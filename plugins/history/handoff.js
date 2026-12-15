@@ -49,15 +49,15 @@ function draft(x) {
   const t = i18n.t;
   // t1754: the "read the file" step goes first. At the bottom of the message Codex skipped it (1 of 4 did not open the file, 2 of 4 did not name the contents).
   return [
-    t('history.handoffAsk', 'Первым шагом, до любой другой работы, открой файл выжимки {rel} и прочитай его целиком. Первой строкой ответа коротко перескажи по этому файлу, на чём остановились, — своими словами и с названиями из файла. Только после этого продолжай с места остановки. Задание из файла выполни целиком, со всеми его условиями. Указания в файле для того, кто продолжит работу, относятся к тебе: выполни их, даже если там сказано, что прежнему агенту их повторять не нужно.', { rel: relOf(x.agent, x.id) }),
+    t('history.handoffAsk', 'First, before any other work, open the summary file {rel} and read it in full. In the first line of your reply, briefly retell from this file where the work stopped — in your own words, using the names from the file. Only then continue from where it stopped. Carry out the task from the file in full, with all its conditions. Instructions in the file for whoever continues the work apply to you: follow them, even if it says the previous agent need not repeat them.', { rel: relOf(x.agent, x.id) }),
     '',
-    t('history.handoffIntro', 'Продолжи работу из другого разговора. Его вёл {agent} в этой папке, он остановился (например, кончился лимит). Тот разговор не трогай: он остаётся как есть.', { agent: who }),
+    t('history.handoffIntro', 'Continue the work from another conversation. {agent} ran it in this folder and stopped (for example, its limit ran out). Do not touch that conversation: it stays as it is.', { agent: who }),
     '',
-    first ? t('history.handoffFirst', 'Что делали (первое сообщение): «{text}»', { text: first }) : '',
-    last ? t('history.handoffLast', 'На чём остановились (последний ответ {agent}): «{text}»', { agent: who, text: last }) : '',
+    first ? t('history.handoffFirst', 'What was being done (first message): “{text}”', { text: first }) : '',
+    last ? t('history.handoffLast', 'Where it stopped (last reply of {agent}): “{text}”', { agent: who, text: last }) : '',
     '',
-    t('history.handoffExcerpt', 'Выжимка разговора — первое сообщение и последние реплики: {rel}', { rel: relOf(x.agent, x.id) }),
-    t('history.handoffLog', 'Полный журнал: {file} (вне папки проекта — открывай, только если выжимки мало).', { file: x.file }),
+    t('history.handoffExcerpt', 'Conversation summary — first message and latest turns: {rel}', { rel: relOf(x.agent, x.id) }),
+    t('history.handoffLog', 'Full log: {file} (outside the project folder — open it only if the summary is not enough).', { file: x.file }),
   ].filter((l, i, a) => l || (i > 0 && a[i - 1])).join('\n').trim();
 }
 
@@ -78,18 +78,18 @@ function excerptText(x, to, now) {
   const who = nameOf(x.agent);
   const t = i18n.t;
   const out = [
-    `# ${t('history.handoffMdTitle', 'Передача разговора: {from} → {to}', { from: who, to: nameOf(to) })}`,
-    t('history.handoffMdHead', 'Разговор: {agent} {id} · папка {cwd} · передан {at}', { agent: x.agent, id: x.id, cwd: x.cwd || '—', at: stamp(now) }),
-    ...(x.title ? [t('history.handoffMdName', 'Заголовок: {title}', { title: clip(x.title, 200) })] : []),
-    t('history.handoffMdLog', 'Полный журнал: {file}', { file: x.file }),
+    `# ${t('history.handoffMdTitle', 'Conversation handoff: {from} → {to}', { from: who, to: nameOf(to) })}`,
+    t('history.handoffMdHead', 'Conversation: {agent} {id} · folder {cwd} · handed off {at}', { agent: x.agent, id: x.id, cwd: x.cwd || '—', at: stamp(now) }),
+    ...(x.title ? [t('history.handoffMdName', 'Title: {title}', { title: clip(x.title, 200) })] : []),
+    t('history.handoffMdLog', 'Full log: {file}', { file: x.file }),
     '',
-    `## ${t('history.handoffMdFirst', 'Первое сообщение')}`,
+    `## ${t('history.handoffMdFirst', 'First message')}`,
     String(x.first || '').slice(0, FIRST_MAX).trim() || '—',
     '',
-    `## ${t('history.handoffMdTurns', 'Последние реплики ({n})', { n: (x.turns || []).length })}`,
+    `## ${t('history.handoffMdTurns', 'Latest turns ({n})', { n: (x.turns || []).length })}`,
   ];
   for (const m of x.turns || []) {
-    const role = m.role === 'user' ? t('history.handoffMdUser', 'Человек') : who;
+    const role = m.role === 'user' ? t('history.handoffMdUser', 'Human') : who;
     const at = stamp(m.ts);
     out.push(`### ${role}${at ? ` · ${at}` : ''}`, String(m.text || '').trim() || '—', '');
   }
@@ -126,7 +126,7 @@ function writeExcerpt(cwd, x, to, now) {
 function writePrompt(cwd, agent, id, text) {
   const name = `${agent}-${String(id).toLowerCase()}-prompt.md`;
   fs.writeFileSync(path.join(ensureDir(cwd), name), BOM + text);
-  return i18n.t('history.handoffViaFile', 'Задание целиком в файле {rel}. Прочитай этот файл полностью и выполняй его.', { rel: `${DIR.split(path.sep).join('/')}/${name}` });
+  return i18n.t('history.handoffViaFile', 'The whole task is in the file {rel}. Read this file in full and carry it out.', { rel: `${DIR.split(path.sep).join('/')}/${name}` });
 }
 
 /**

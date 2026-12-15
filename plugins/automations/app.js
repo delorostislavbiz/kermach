@@ -140,8 +140,8 @@ function batchRow(i) {
   /** @type {any} */
   const row = { recipeName: '', web: !!b.web, lines: Array.isArray(b.lines) ? b.lines.length : 0, files: null, error: '' };
   try {
-    if (!i.project) row.error = i18n.t('auto.why.batchNoProject', 'у пачки нет папки проекта: файлы для запросов берутся из проекта');
-    else if (!require('../../dist/main/dir-alive').ok(i.project)) row.error = i18n.t('auto.bt.away', 'папка проекта сейчас недоступна');
+    if (!i.project) row.error = i18n.t('auto.why.batchNoProject', 'the batch has no project folder: files for the requests are taken from the project');
+    else if (!require('../../dist/main/dir-alive').ok(i.project)) row.error = i18n.t('auto.bt.away', 'the project folder is not available right now');
     else {
       const rec = recipeOf(i.project, b.recipe, settings.langNow());
       if (rec) { row.recipeName = rec.name; if (b.web === undefined) row.web = !!rec.web; }
@@ -168,8 +168,8 @@ function batchFull(i) {
   const x = { files: Array.isArray(b.files) ? b.files : [], lines: Array.isArray(b.lines) ? b.lines : [], web: !!b.web, model: String(cfg.model || ''), instruction: '', recipeName: '',
     cap: BATCH_CAP, limitSet, limit: limitSet ? m.limit : null, busy: Math.round((m.spent + m.held) * 1e8) / 1e8, keySet: keySet(), once: cfg.repeat && cfg.repeat.kind === 'once', perMonth: cfg.repeat ? require('./cli').perMonth(cfg.repeat) : 0, pricedModels: pricedModels(), error: '' };
   try {
-    if (!i.project) throw new Error(i18n.t('auto.why.batchNoProject', 'у пачки нет папки проекта: файлы для запросов берутся из проекта'));
-    if (!require('../../dist/main/dir-alive').ok(i.project)) throw new Error(i18n.t('auto.bt.away', 'папка проекта сейчас недоступна'));
+    if (!i.project) throw new Error(i18n.t('auto.why.batchNoProject', 'the batch has no project folder: files for the requests are taken from the project'));
+    if (!require('../../dist/main/dir-alive').ok(i.project)) throw new Error(i18n.t('auto.bt.away', 'the project folder is not available right now'));
     const batch = require('../credits/batch');
     const rec = recipeOf(i.project, b.recipe, 'ru'); // the run sends the Russian text of the recipe
     const recHere = recipeOf(i.project, b.recipe, settings.langNow());
@@ -192,7 +192,7 @@ function batchFull(i) {
 /** A batch without a monthly limit written by the person is not enabled (t2139): the button in the window is locked, and here it is a refusal. @param {store.Item} i */
 function batchNoLimit(i) {
   const cfg = /** @type {any} */ (i.cfg);
-  return cfg && cfg.batch && !spend.limitSet(/** @type {Ctx} */ (ctx).dataDir) ? i18n.t('auto.bt.needLimit', 'Сначала запишите месячный лимит денег на API-ключе: без него пачка не включается') : '';
+  return cfg && cfg.batch && !spend.limitSet(/** @type {Ctx} */ (ctx).dataDir) ? i18n.t('auto.bt.needLimit', 'First set a monthly money limit for the API key: without it the batch cannot be turned on') : '';
 }
 
 /**
@@ -213,8 +213,8 @@ function permsRow(i) {
  * @param {string} runner node, powershell or bash (store.SCRIPT_EXT)
  */
 function scriptTemplate(runner) {
-  const head = i18n.t('auto.tpl.head', 'Скрипт автоматизации Kermach. Код выхода: 0 — сообщать нечего, 1 — есть что сообщить (вывод уйдёт в итог), другой — сбой.').replace(/[\r\n]+/g, ' ');
-  const ok = i18n.t('auto.tpl.ok', 'проверка прошла').replace(/[\r\n]+/g, ' ');
+  const head = i18n.t('auto.tpl.head', 'Kermach automation script. Exit code: 0 — nothing to report, 1 — something to report (the output goes to the result), other — failure.').replace(/[\r\n]+/g, ' ');
+  const ok = i18n.t('auto.tpl.ok', 'check passed').replace(/[\r\n]+/g, ' ');
   if (runner === 'node') return `// ${head}\nconsole.log('${ok.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}');\nprocess.exit(0);\n`;
   if (runner === 'powershell') return `# ${head}\nWrite-Output '${ok.replace(/'/g, "''")}'\nexit 0\n`;
   if (runner === 'bash') return `# ${head}\necho '${ok.replace(/'/g, "'\\''")}'\nexit 0\n`;
@@ -443,7 +443,7 @@ function open(project) {
   }
   win = new BrowserWindow({
     width: 1100, height: 720, minWidth: 760, minHeight: 480, show: false, frame: false, backgroundColor: settings.background(),
-    title: i18n.t('auto.title', 'Kermach — Автоматизации'),
+    title: i18n.t('auto.title', 'Kermach — Automations'),
     ...winIcon.option('automations'),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -674,9 +674,9 @@ function register(c) {
   // The automation script (t1911): the text and the hash for the "Review and allow" screen. The text is at most store.MAX_SIZE, and the window outputs it through esc().
   handle('auto:script', (dir) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const s = store.scriptState(c.dataDir, i);
-    if (!s) return { error: i18n.t('auto.scr.none', 'у автоматизации нет скрипта') };
+    if (!s) return { error: i18n.t('auto.scr.none', 'the automation has no script') };
     return { kind: s.kind, runner: s.runner, path: s.path, outside: !!s.outside, text: s.text, hash: s.hash, code: s.code, error: s.error, at: s.at, net: s.net, agent: !!(i.cfg && i.cfg.script && i.cfg.script.agent), foreign: i.foreign };
   });
   // "Yes, enable" (t1911): the window sends the hash of what the person saw; store.approveScript recomputes it and refuses if the file changed in the meantime.
@@ -684,7 +684,7 @@ function register(c) {
   // net (t2034) is the network commands shown on the red screen; store finds them in the text itself and gives a network script no "yes" without them.
   handle('auto:script-ok', (dir, hash, net) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const seen = Array.isArray(net) ? net.map(String) : [];
     store.approveScript(c.dataDir, i, String(hash || ''), seen);
     log(`${i.id}: скрипт разрешён человеком, хэш ${String(hash).slice(0, 12)}${seen.length ? `; красное «да» на сетевые команды: ${seen.join(', ')}` : ''}`);
@@ -694,22 +694,22 @@ function register(c) {
   // Permissions with the person's "yes" (t1912, item 18): a skill gives the path, the text and the hash for the "Review and allow" screen; a command gives its exact text and which of the five kinds it is.
   handle('auto:perm', (dir, kind, name) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const p = store.permsState(c.dataDir, i);
     if (kind === 'skill') {
       const s = p && p.skills.find((x) => x.name === name);
-      if (!s) return { error: i18n.t('auto.skill.notListed', 'скилла «{name}» нет в настройках автоматизации', { name: String(name) }) };
+      if (!s) return { error: i18n.t('auto.skill.notListed', 'skill "{name}" is not in the automation settings', { name: String(name) }) };
       return { kind: 'skill', name: s.name, path: s.path, text: s.text, hash: s.hash, code: s.code, error: s.error, at: s.at, foreign: i.foreign };
     }
     const x = p && p.external.find((y) => y.cmd === name);
-    if (!x) return { error: i18n.t('auto.ext.notListed', 'команды «{cmd}» нет среди команд автоматизации, действующих за пределами компьютера', { cmd: String(name) }) };
+    if (!x) return { error: i18n.t('auto.ext.notListed', 'command "{cmd}" is not among the automation commands that act outside the computer', { cmd: String(name) }) };
     return { kind: 'ext', cmd: x.cmd, what: x.kind, code: x.code, at: x.at, foreign: i.foreign };
   });
   // "Yes, allow" (t1912): a skill by the hash the person saw (store recomputes it and refuses if the file changed in the meantime); a command by its exact text.
   // Like auto:script-ok: only the automations window has this channel (fromWindow), the model does not call it, and the "yes" lives in the computer registry, not in automation.json.
   handle('auto:perm-ok', (dir, kind, name, hash) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (kind === 'skill') {
       store.approveSkill(c.dataDir, i, String(name || ''), String(hash || ''));
       log(`${i.id}: скилл «${name}» разрешён человеком, хэш ${String(hash).slice(0, 12)}`);
@@ -748,11 +748,11 @@ function register(c) {
   // "View changes", "Merge", "Discard" (t1920, item 20): the main process finds the copy by the number and the run; a path from the window is not accepted.
   handle('auto:copy', async (dir, stamp, what) => {
     const i = itemOf(dir);
-    if (!i || i.foreign || !i.project || !/^[\d_-]+$/.test(String(stamp))) return { error: i18n.t('auto.err.noCopy', 'нет копии этого прогона') };
+    if (!i || i.foreign || !i.project || !/^[\d_-]+$/.test(String(stamp))) return { error: i18n.t('auto.err.noCopy', 'this run has no copy') };
     const cp = require('./copy');
     const f = await cp.find(i.project, i.id, String(stamp));
     if ('error' in f) return { error: f.error };
-    if (!f.copy) return { error: i18n.t('auto.err.copyGone', 'копии уже нет: её влили или выбросили') };
+    if (!f.copy) return { error: i18n.t('auto.err.copyGone', 'the copy is gone: it was merged or discarded') };
     const one = f.copy;
     if (what === 'diff') return cp.diff(i.project, one);
     if (what !== 'merge' && what !== 'drop') return { error: 'не то действие' };
@@ -763,11 +763,11 @@ function register(c) {
   });
   handle('auto:save', async (f) => {
     let item = f.dir ? itemOf(f.dir) : null;
-    if (f.dir && !item) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (f.dir && !item) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const was = item ? /** @type {any} */ (item.cfg || item.raw) : null;
     const pack = !!(was && typeof was === 'object' && was.batch !== undefined);
     // A batch and an agent form are not mixed (t2139): if the description changed kind while the form was open, it is refused instead of losing the batch field.
-    if (pack !== !!f.batch) return { error: i18n.t('auto.rev.changedWhile', 'автоматизация изменилась, пока вы её смотрели — посмотрите ещё раз') };
+    if (pack !== !!f.batch) return { error: i18n.t('auto.rev.changedWhile', 'the automation changed while you were reviewing it — review it again') };
     const cfg = pack ? batchCfgOf(f, was) : cfgOf(f);
     const task = pack && item ? item.task || '' : String(f.task || '');
     if (pack && item && f.on && !item.on) { const no = batchNoLimit(item); if (no) return { error: no }; }
@@ -775,7 +775,7 @@ function register(c) {
     if (item) store.update(item, cfg, task, i18n.t, c.dataDir);
     else { const id = store.create(c.dataDir, { project: f.project ? String(f.project) : '', cfg, task }); item = store.find(c.dataDir, id); }
     const saved = itemOf(/** @type {store.Item} */ (item).dir);
-    if (!saved) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!saved) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     item = saved;
     // The script file is not yet created in the description folder (t1911): write a starter with the exit codes. It will run only after the person's "yes".
     const sf = cfg.script && cfg.script.file;
@@ -792,13 +792,13 @@ function register(c) {
     if (!held && !!f.on !== item.on) {
       const moved = store.find(c.dataDir, store.setOn(c.dataDir, item, !!f.on));
       // The folder was removed in the middle of saving: there is nothing to look for.
-      if (!moved) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+      if (!moved) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
       item = moved;
     }
     item = /** @type {store.Item} */ (itemOf(item.dir) || item);
     // One that came with the project folder and is not enabled here has no Scheduler task, and its number may belong to an own one, so schedulePut would switch that one off (t472).
     const put = item.foreign ? '' : await inQueue(() => schedulePut(item));
-    const warn = [put, held ? (alien ? i18n.t('auto.rev.needLookForeign', 'пачка пришла с папкой проекта — сначала посмотрите, что она отправит и сколько стоит') : item.agent === 'outside' ? i18n.t('auto.rev.needLookOutside', 'описание изменили мимо окна — сначала посмотрите «было — стало»') : i18n.t('auto.rev.needLook', 'автоматизацию изменил агент — сначала посмотрите «было — стало»')) : ''].filter(Boolean).join('; ');
+    const warn = [put, held ? (alien ? i18n.t('auto.rev.needLookForeign', 'the batch came with the project folder — first review what it will send and what it costs') : item.agent === 'outside' ? i18n.t('auto.rev.needLookOutside', 'the description was changed outside the window — review "before — after" first') : i18n.t('auto.rev.needLook', 'an agent changed this automation — review "before — after" first')) : ''].filter(Boolean).join('; ');
     watch();
     changed();
     return { ok: true, dir: item.dir, warn };
@@ -820,9 +820,9 @@ function register(c) {
   // An agent's edit (t1915, item 16): "was and now" and "Review and enable". The hash is that of what the person saw; if the agent edited it again, it is refused.
   handle('auto:review', (dir) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const rv = store.review(c.dataDir, i);
-    if (!rv) return { error: i18n.t('auto.rev.none', 'агент эту автоматизацию не менял — смотреть нечего') };
+    if (!rv) return { error: i18n.t('auto.rev.none', 'no agent changed this automation — nothing to review') };
     // The four-line retelling (t2110) comes from the same function as kermach auto (cli.summaryLines): one source of text.
     // The language is i18n.t on every request: the person may have changed the language while the window was open.
     const cfg = i.cfg;
@@ -837,7 +837,7 @@ function register(c) {
   });
   handle('auto:review-ok', async (dir, hash) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     { const no = batchNoLimit(i); if (no) return { error: no }; }
     const nid = store.approveReview(c.dataDir, i, String(hash || ''));
     log(`${i.id}: правка агента просмотрена человеком и включена, хэш ${String(hash).slice(0, 12)}`);
@@ -855,10 +855,10 @@ function register(c) {
   handle('auto:templates', () => templates.list(i18n.t, '*'));
   handle('auto:from-template', (id, project) => {
     const x = templates.byId(String(id || ''));
-    if (!x) return { error: i18n.t('auto.tmpl.unknown', 'шаблон не найден') };
+    if (!x) return { error: i18n.t('auto.tmpl.unknown', 'template not found') };
     const proj = project ? String(project) : '';
-    if (x.project && !proj) return { error: i18n.t('auto.tmpl.needProject', 'этому шаблону нужна папка проекта: выберите проект') };
-    if (proj && !projectsOf(c.dataDir).some((p) => path.resolve(p.path).toLowerCase() === path.resolve(proj).toLowerCase())) return { error: i18n.t('auto.tmpl.noProject', 'проект не найден в списке проектов') };
+    if (x.project && !proj) return { error: i18n.t('auto.tmpl.needProject', 'this template needs a project folder: choose a project') };
+    if (proj && !projectsOf(c.dataDir).some((p) => path.resolve(p.path).toLowerCase() === path.resolve(proj).toLowerCase())) return { error: i18n.t('auto.tmpl.noProject', 'project not found in the project list') };
     const one = templates.list(i18n.t).find((t) => t.id === x.id);
     /** @type {any} */
     const cfg = JSON.parse(JSON.stringify(x.cfg));
@@ -867,7 +867,7 @@ function register(c) {
     if (cfg.repeat && (cfg.repeat.kind === 'hours' || cfg.repeat.kind === 'once') && !cfg.repeat.date) { const d = new Date(); cfg.repeat.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
     const nid = store.create(c.dataDir, { project: proj, cfg, task: one ? one.task : x.task, on: false });
     const item = store.find(c.dataDir, nid);
-    if (!item) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!item) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (x.script) { const sp = store.scriptPath(item, x.script.file); if (!fs.existsSync(sp)) fs.writeFileSync(sp, x.script.text); }
     watch();
     changed();
@@ -875,12 +875,12 @@ function register(c) {
   });
   handle('auto:toggle', async (dir, on) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (on) { const no = batchNoLimit(i); if (no) return { error: no }; }
     const id = store.setOn(c.dataDir, i, !!on);
     const now = store.find(c.dataDir, id);
     // The description was removed between the lookup and the write (t1202): without this check the window would get a TypeError about null.
-    if (!now) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!now) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const warn = await inQueue(() => schedulePut(/** @type {store.Item} */ (itemOf(now.dir)) || now));
     watch();
     changed();
@@ -888,7 +888,7 @@ function register(c) {
   });
   handle('auto:delete', async (dir) => {
     const i = itemOf(dir);
-    if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (!i.foreign) {
       let r = await inQueue(() => schedule.drop(i.id, run));
       if (r.code !== 0) { const o = await inQueue(() => schedule.drop(i.id, run, schedule.OLD_FOLDER)); if (o.code === 0) r = o; } // a task that has not been moved yet (t1305)
@@ -901,16 +901,16 @@ function register(c) {
   handle('auto:login', (project, url) => {
     const b = require('./browser');
     const proj = String(project || '');
-    if (proj && !projectsOf(c.dataDir).some((p) => path.resolve(p.path).toLowerCase() === path.resolve(proj).toLowerCase())) return { error: i18n.t('auto.err.loginProject', 'проект не найден в списке проектов') };
-    if (!b.goodUrl(url)) return { error: i18n.t('auto.err.loginUrl', 'нужен полный адрес http:// или https:// без пробелов') };
+    if (proj && !projectsOf(c.dataDir).some((p) => path.resolve(p.path).toLowerCase() === path.resolve(proj).toLowerCase())) return { error: i18n.t('auto.err.loginProject', 'project not found in the project list') };
+    if (!b.goodUrl(url)) return { error: i18n.t('auto.err.loginUrl', 'a full http:// or https:// address without spaces is needed') };
     const h = b.holder(c.dataDir);
-    if (h) return { error: i18n.t('auto.err.loginBusy', 'браузер автоматизаций сейчас занят ({what}) — попробуйте, когда он освободится', { what: String(h.what || '') }) };
+    if (h) return { error: i18n.t('auto.err.loginBusy', 'the automations browser is busy right now ({what}) — try again when it is free', { what: String(h.what || '') }) };
     loginNow(proj, String(url));
     return { ok: true };
   });
   handle('auto:run-now', async (dir) => {
     const i = itemOf(dir);
-    if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (i.error) return { error: i.error };
     if (await store.runningAsync(c.dataDir, i.id)) return { error: 'прогон уже идёт' };
     runNow(i.id);
@@ -920,7 +920,7 @@ function register(c) {
   // If the run did not exit by itself within STOP_WAIT_MS (it hung), we kill its process tree and write the result for it.
   handle('auto:stop', async (dir) => {
     const i = itemOf(dir);
-    if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     // Checking the process number without a cache (t1940, d636): the run may have died without releasing the lock, and Windows may have given its number to another program.
     // PowerShell runs in the background (t2043): the main thread does not wait for it.
     const ls = await store.lockStateAsync(c.dataDir, i.id, true);
@@ -941,8 +941,8 @@ function register(c) {
     const orphan = (st) => {
       const say = require('./lang').sayer(c.dataDir);
       const error = st === 'no'
-        ? say('auto.why.pidReused', 'прогон оборвался, не сняв замок: его номер процесса {pid} теперь у другой программы — её не гашу', { pid: now.pid })
-        : say('auto.why.pidUnknown', 'прогон считаю оборвавшимся: Windows не сказала, когда запущен процесс {pid}, — не гашу его, это может быть другая программа', { pid: now.pid });
+        ? say('auto.why.pidReused', 'the run broke off without releasing its lock: its process number {pid} now belongs to another program — not killing it', { pid: now.pid })
+        : say('auto.why.pidUnknown', 'treating the run as broken off: Windows did not tell when process {pid} started — not killing it, it may be another program', { pid: now.pid });
       log(`прогон ${i.id} ${now.stamp}: «Стоп» — процесс ${now.pid} не опознан как прогон (${st}), не гашу; замок снят, итог «сбой»`);
       killJob(jobName(i.id, now.stamp), (why) => {
         if (why) log(`прогон ${i.id} ${now.stamp}: задание процессов не погашено (${why})`);
@@ -969,7 +969,7 @@ function register(c) {
         const ans = path.join(out, 'ответ.md');
         if (!fs.existsSync(ans)) try {
           let live = ''; try { live = fs.readFileSync(path.join(out, LIVE_FILE), 'utf8'); } catch {}
-          fs.writeFileSync(ans, `${live}\n\n— ${require('./lang').sayer(c.dataDir)('auto.ans.cancelled', 'остановлен вами')}\n`);
+          fs.writeFileSync(ans, `${live}\n\n— ${require('./lang').sayer(c.dataDir)('auto.ans.cancelled', 'stopped by you')}\n`);
         } catch (e) { log(`прогон ${i.id} ${now.stamp}: ответ.md не записан: ${e instanceof Error ? e.message : e}`); }
         const est = settleHold('interrupted');
         if (!fs.existsSync(res)) try { store.writeAtomic(res, JSON.stringify({ stamp: now.stamp, start: now.start, end: new Date().toISOString(), exit: 1, status: 'cancelled', costUnknown: true, ...est }, null, 2)); } catch {}
@@ -997,7 +997,7 @@ function register(c) {
     if (!i || i.foreign || !/^[\d_-]+$/.test(String(stamp))) return { error: 'нет прогона' };
     // The window folder goes through dir-alive (t1300): a dead network path does not hold the main process. A project automation goes as before, without this check.
     const at = i.project || filter;
-    if (!i.project && (!filter || !require('../../dist/main/dir-alive').ok(filter))) return { error: i18n.t('auto.resumeNoWindow', 'Откройте «Автоматизации» из окна проекта: разговор общей автоматизации продолжится во вкладке этого окна') };
+    if (!i.project && (!filter || !require('../../dist/main/dir-alive').ok(filter))) return { error: i18n.t('auto.resumeNoWindow', 'Open Automations from a project window: the shared automation\'s conversation will continue in a tab of that window') };
     if ((await store.runningAsync(c.dataDir, i.id))?.stamp === String(stamp)) return { error: 'прогон ещё идёт' };
     const { result } = store.readRun(path.join(store.runsOf(c.dataDir, i.id), String(stamp)));
     const session = result && typeof result.session === 'string' ? result.session : '';
@@ -1024,27 +1024,27 @@ function register(c) {
   // The tab is terminals.openAgentTask, like the copy agents (git/multi): a long task will be written as the file .kermach\prompts\agent-*.md.
   handle('auto:compose', async (text, project) => {
     const words = String(text || '').trim();
-    if (!words) return { error: i18n.t('auto.compose.empty', 'Напишите, что должна делать автоматизация и когда') };
-    if (words.length > 4000) return { error: i18n.t('auto.compose.long', 'Слишком длинно: до 4000 знаков. Подробности агент спросит сам') };
+    if (!words) return { error: i18n.t('auto.compose.empty', 'Write what the automation should do and when') };
+    if (words.length > 4000) return { error: i18n.t('auto.compose.long', 'Too long: up to 4000 characters. The agent will ask for details itself') };
     const want = String(project || '');
     const key = (/** @type {string} */ x) => path.resolve(x).toLowerCase();
     const hit = want ? projectsOf(c.dataDir).find((p) => key(p.path) === key(want)) : null;
-    if (want && !hit) return { error: i18n.t('auto.compose.noProject', 'Этого проекта нет в списке программы') };
+    if (want && !hit) return { error: i18n.t('auto.compose.noProject', 'This project is not in the app’s list') };
     const own = hit ? hit.path : '';
     const dirAlive = require('../../dist/main/dir-alive');
     const at = own || filter;
-    if (!own && (!filter || !dirAlive.ok(filter))) return { error: i18n.t('auto.compose.noWindow', 'Общую автоматизацию агент создаёт во вкладке окна проекта. Откройте «Автоматизации» из окна любого проекта или выберите проект в поле «Где работает»') };
+    if (!own && (!filter || !dirAlive.ok(filter))) return { error: i18n.t('auto.compose.noWindow', 'The agent creates a shared automation in a tab of a project window. Open Automations from any project window, or pick a project in the “Where it works” field') };
     const say = store.sayOf(c.dataDir);
     const where = own
-      ? i18n.t('auto.compose.taskProject', 'Автоматизация — для этого проекта: {path}.', { path: own })
-      : i18n.t('auto.compose.taskShared', 'Автоматизация общая, не для проекта: создавай её с флагом --shared. Исключение — пачка (--batch): общей она не бывает, потому что читает файлы одного проекта. Если подходит пачка — не создавай её, объясни это человеку простыми словами и предложи выбрать проект.');
+      ? i18n.t('auto.compose.taskProject', 'The automation is for this project: {path}.', { path: own })
+      : i18n.t('auto.compose.taskShared', 'The automation is shared, not for a project: create it with the --shared flag. The exception is a batch (--batch): it cannot be shared because it reads the files of one project. If a batch fits, do not create it: explain this to the person in plain words and suggest they choose a project.');
     const task = [
-      i18n.t('auto.compose.taskHead', 'Человек просит создать автоматизацию Kermach. Его слова:'),
+      i18n.t('auto.compose.taskHead', 'The person asks you to create a Kermach automation. Their words:'),
       `«${words}»`,
       '',
       where,
-      i18n.t('auto.compose.taskHow', 'Работай по инструкции ниже — это текст команды kermach auto guide: задай человеку вопросы, перескажи, что создашь, и создай командой kermach auto new.'),
-      i18n.t('auto.compose.taskSelf', 'Работу делай сам, субагентов не запускай: ни фоновых, ни обычных. Ход не кончай словом «жду»: закончи вопросом человеку или созданной автоматизацией.'),
+      i18n.t('auto.compose.taskHow', 'Follow the instructions below — this is the text of the kermach auto guide command: ask the person questions, sum up what you will create, and create it with kermach auto new.'),
+      i18n.t('auto.compose.taskSelf', 'Do the work yourself, do not start subagents: neither background nor regular ones. Do not end your turn with “waiting”: end it with a question to the person or with the created automation.'),
       '',
       '---',
       say('auto.cli.guide', require('./cli').GUIDE),
@@ -1064,7 +1064,7 @@ function register(c) {
   // "Open the result" of a batch (t2139): the main process builds the path from the run record; the file must lie in the project's .kermach\batch (a link pointing outside is refused).
   handle('auto:batch-open', async (dir, stamp) => {
     const i = itemOf(dir);
-    const none = { error: i18n.t('auto.bt.noFile', 'Файла итога нет: папку пачки удалили или перенесли') };
+    const none = { error: i18n.t('auto.bt.noFile', 'There is no result file: the batch folder was deleted or moved') };
     if (!i || i.foreign || !i.project || !/^[\d_-]+$/.test(String(stamp))) return none;
     if (!require('../../dist/main/dir-alive').ok(i.project)) return none;
     const { result } = store.readRun(path.join(store.runsOf(c.dataDir, i.id), String(stamp)));
@@ -1084,7 +1084,7 @@ function register(c) {
   });
   handle('auto:folder', (dir, stamp) => {
     const i = itemOf(dir);
-    if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
+    if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const d = stamp && /^[\d_-]+$/.test(String(stamp)) ? path.join(store.runsOf(c.dataDir, i.id), String(stamp)) : store.workOf(c.dataDir, i.id);
     fs.mkdirSync(d, { recursive: true });
     shell.openPath(d);

@@ -54,10 +54,10 @@ function goodUrl(u) {
  * @param {any} b @param {(k: string, ru: string, v?: Record<string, any>) => string} say
  */
 function check(b, say) {
-  if (!b || typeof b !== 'object' || Array.isArray(b)) return say('auto.chk.browser', 'browser — объект { "pages": ["https://…"] }');
-  for (const k of Object.keys(b)) if (k !== 'pages') return say('auto.chk.browserKey', 'browser: неизвестный ключ «{k}»: допустим pages', { k });
-  if (!Array.isArray(b.pages) || !b.pages.length || b.pages.length > PAGES_MAX) return say('auto.chk.browserPages', 'browser.pages — список адресов страниц, от 1 до {max}', { max: PAGES_MAX });
-  for (const u of b.pages) if (!goodUrl(u)) return say('auto.chk.browserUrl', 'адрес «{u}» — нужен полный адрес http:// или https:// без пробелов', { u: String(u).slice(0, 200) });
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return say('auto.chk.browser', 'browser — an object { "pages": ["https://…"] }');
+  for (const k of Object.keys(b)) if (k !== 'pages') return say('auto.chk.browserKey', 'browser: unknown key “{k}”: only pages is allowed', { k });
+  if (!Array.isArray(b.pages) || !b.pages.length || b.pages.length > PAGES_MAX) return say('auto.chk.browserPages', 'browser.pages — a list of page addresses, 1 to {max}', { max: PAGES_MAX });
+  for (const u of b.pages) if (!goodUrl(u)) return say('auto.chk.browserUrl', 'address “{u}” — a full http:// or https:// address without spaces is needed', { u: String(u).slice(0, 200) });
   return '';
 }
 

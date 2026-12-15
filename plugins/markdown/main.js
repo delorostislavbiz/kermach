@@ -115,24 +115,24 @@ async function linkedOut(wc, file) {
  * @returns {Promise<{ ok: true, path: string } | { ok: false, error: string }>}
  */
 async function resolveTarget(wc, target) {
-  if (typeof target !== 'string' || !target || target.length > 1024) return { ok: false, error: tr('markdown.err1', 'не путь') };
+  if (typeof target !== 'string' || !target || target.length > 1024) return { ok: false, error: tr('markdown.err1', 'not a path') };
   let { t, full, bad } = parseTarget(target);
-  if (bad) return { ok: false, error: tr('markdown.err2', 'не открываю: {t}', { t }) };
-  if (!TEXT.test(t)) return { ok: false, error: tr('markdown.err3', 'не документ .md: {t}', { t }) };
+  if (bad) return { ok: false, error: tr('markdown.err2', 'not opening: {t}', { t }) };
+  if (!TEXT.test(t)) return { ok: false, error: tr('markdown.err3', 'not an .md document: {t}', { t }) };
   if (full) t = path.resolve(t);
   else {
     const p = projectOf(wc);
-    if (!p) return { ok: false, error: tr('markdown.err4', 'не открываю: {t} — окно без проекта', { t }) };
+    if (!p) return { ok: false, error: tr('markdown.err4', 'not opening: {t} — the window has no project', { t }) };
     const abs = path.resolve(p.path, t);
-    if (!inside(p.path, abs)) return { ok: false, error: tr('markdown.err5', 'вне папки проекта: {t}', { t }) };
+    if (!inside(p.path, abs)) return { ok: false, error: tr('markdown.err5', 'outside the project folder: {t}', { t }) };
     t = abs;
   }
   try {
     const st = await fs.promises.stat(t);
-    if (!st.isFile()) return { ok: false, error: tr('markdown.err6', 'не файл: {t}', { t }) };
-    if (st.size > MAX_BYTES) return { ok: false, error: tr('markdown.err7', 'файл больше {v0} МБ: {t}', { v0: MAX_BYTES / 1024 / 1024, t }) };
-  } catch { return { ok: false, error: tr('markdown.err8', 'нет такого файла: {t}', { t }) }; }
-  if (await linkedOut(wc, t)) return { ok: false, error: tr('markdown.err9', 'ссылка ведёт за пределы папки проекта: {t}', { t }) };
+    if (!st.isFile()) return { ok: false, error: tr('markdown.err6', 'not a file: {t}', { t }) };
+    if (st.size > MAX_BYTES) return { ok: false, error: tr('markdown.err7', 'file is larger than {v0} MB: {t}', { v0: MAX_BYTES / 1024 / 1024, t }) };
+  } catch { return { ok: false, error: tr('markdown.err8', 'no such file: {t}', { t }) }; }
+  if (await linkedOut(wc, t)) return { ok: false, error: tr('markdown.err9', 'the link leads outside the project folder: {t}', { t }) };
   allow(wc, t);
   return { ok: true, path: t };
 }
@@ -161,16 +161,16 @@ async function listDocs(root) {
 
 /** The new document name becomes a path inside the project; without an extension, .md. @param {string} root @param {unknown} name */
 function newPath(root, name) {
-  if (typeof name !== 'string') return { error: tr('markdown.err10', 'нужно имя') };
+  if (typeof name !== 'string') return { error: tr('markdown.err10', 'a name is needed') };
   let n = name.trim().replace(/\\/g, '/');
-  if (!n || n.length > 200) return { error: tr('markdown.err11', 'нужно имя до 200 знаков') };
-  if (/^[a-zA-Z]:|^\//.test(n)) return { error: tr('markdown.err12', 'имя — от папки проекта, без диска и начальной косой') };
+  if (!n || n.length > 200) return { error: tr('markdown.err11', 'a name of up to 200 characters is needed') };
+  if (/^[a-zA-Z]:|^\//.test(n)) return { error: tr('markdown.err12', 'the name is relative to the project folder, without a drive or leading slash') };
   const parts = n.split('/').filter(Boolean);
-  if (!parts.length || parts.some((x) => x === '.' || x === '..' || /[<>:"|?*\x00-\x1f]/.test(x) || /[.\s]$/.test(x) || x.startsWith('.'))) return { error: tr('markdown.err13', 'в имени нельзя «..», скрытые имена и знаки < > : " | ? *') };
+  if (!parts.length || parts.some((x) => x === '.' || x === '..' || /[<>:"|?*\x00-\x1f]/.test(x) || /[.\s]$/.test(x) || x.startsWith('.'))) return { error: tr('markdown.err13', 'the name cannot contain “..”, hidden names or the characters < > : " | ? *') };
   if (!DOC.test(parts[parts.length - 1])) parts[parts.length - 1] += '.md';
   n = parts.join(path.sep);
   const abs = path.resolve(root, n);
-  if (!inside(root, abs)) return { error: tr('markdown.err14', 'вне папки проекта') };
+  if (!inside(root, abs)) return { error: tr('markdown.err14', 'outside the project folder') };
   return { path: abs };
 }
 
@@ -235,13 +235,13 @@ function register(c, projOf) {
   }, true); // also with the plugin off: a bare name is a link even then, and a click will ask in a dialog (t348)
 
   handle('markdown:read', async (e, file) => {
-    if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err15', 'файл не открывался из окна') };
-    if (await linkedOut(e.sender, file)) return { ok: false, error: tr('markdown.err16', 'ссылка ведёт за пределы папки проекта') };
+    if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err15', 'the file was not opened from the window') };
+    if (await linkedOut(e.sender, file)) return { ok: false, error: tr('markdown.err16', 'the link leads outside the project folder') };
     const buf = await fs.promises.readFile(file);
-    if (buf.length > MAX_BYTES) return { ok: false, error: tr('markdown.err17', 'файл слишком большой') };
+    if (buf.length > MAX_BYTES) return { ok: false, error: tr('markdown.err17', 'the file is too large') };
     const bom = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
     let raw;
-    try { raw = new TextDecoder('utf-8', { fatal: true }).decode(bom ? buf.subarray(3) : buf); } catch { return { ok: false, error: tr('markdown.err18', 'файл не в кодировке UTF-8') }; }
+    try { raw = new TextDecoder('utf-8', { fatal: true }).decode(bom ? buf.subarray(3) : buf); } catch { return { ok: false, error: tr('markdown.err18', 'the file is not UTF-8') }; }
     const crlf = (raw.match(/\r\n/g) || []).length;
     const lf = (raw.match(/\n/g) || []).length - crlf;
     const st = await fs.promises.stat(file);
@@ -249,9 +249,9 @@ function register(c, projOf) {
   });
 
   handle('markdown:save', async (e, file, text, eol, bom) => {
-    if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err19', 'файл не открывался из окна') };
-    if (await linkedOut(e.sender, file)) return { ok: false, error: tr('markdown.err20', 'ссылка ведёт за пределы папки проекта') };
-    if (typeof text !== 'string' || text.length > MAX_BYTES) return { ok: false, error: tr('markdown.err21', 'текст не тот или слишком большой') };
+    if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err19', 'the file was not opened from the window') };
+    if (await linkedOut(e.sender, file)) return { ok: false, error: tr('markdown.err20', 'the link leads outside the project folder') };
+    if (typeof text !== 'string' || text.length > MAX_BYTES) return { ok: false, error: tr('markdown.err21', 'the text is wrong or too large') };
     const body = Buffer.from(eol === '\r\n' ? text.replace(/\n/g, '\r\n') : text, 'utf8');
     await writeSafe(file, bom ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), body]) : body);
     const st = await fs.promises.stat(file);
@@ -277,17 +277,17 @@ function register(c, projOf) {
 
   handle('markdown:list', async (e) => {
     const p = projectOf(e.sender);
-    if (!p) return { ok: false, error: tr('markdown.err22', 'окно без проекта') };
+    if (!p) return { ok: false, error: tr('markdown.err22', 'the window has no project') };
     return { ok: true, root: p.path, files: await listDocs(p.path) };
   });
 
   handle('markdown:create', async (e, name) => {
     const p = projectOf(e.sender);
-    if (!p) return { ok: false, error: tr('markdown.err23', 'окно без проекта') };
+    if (!p) return { ok: false, error: tr('markdown.err23', 'the window has no project') };
     const r = newPath(p.path, name);
     if (r.error || !r.path) return { ok: false, error: r.error || 'нет пути' };
     // The new document's folder is a link going outside: create neither folders nor a file in it (t1684).
-    if (await linkedOut(e.sender, r.path)) return { ok: false, error: tr('markdown.err24', 'ссылка ведёт за пределы папки проекта') };
+    if (await linkedOut(e.sender, r.path)) return { ok: false, error: tr('markdown.err24', 'the link leads outside the project folder') };
     await fs.promises.mkdir(path.dirname(r.path), { recursive: true });
     // wx: an existing file is not overwritten but opened as it is.
     let existed = false;
@@ -311,16 +311,16 @@ function register(c, projOf) {
 
   // A document image goes as bytes in data: (the window does not work with file://: img-src 'self' data:). Only a relative path, only images.
   handle('markdown:image', async (e, file, src) => {
-    if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err25', 'файл не открывался из окна') };
-    if (typeof src !== 'string' || !src || src.length > 1024 || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return { ok: false, error: tr('markdown.err26', 'не относительный путь') };
+    if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err25', 'the file was not opened from the window') };
+    if (typeof src !== 'string' || !src || src.length > 1024 || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return { ok: false, error: tr('markdown.err26', 'not a relative path') };
     let rel = src.split(/[?#]/)[0];
     try { rel = decodeURIComponent(rel); } catch {}
     const mime = /** @type {Record<string, string>} */ (IMAGES)[path.extname(rel).toLowerCase()];
-    if (!mime) return { ok: false, error: tr('markdown.err27', 'не картинка') };
+    if (!mime) return { ok: false, error: tr('markdown.err27', 'not an image') };
     const abs = await imageFile(file, rel);
-    if (!abs) return { ok: false, error: tr('markdown.err28', 'картинка вне папки документа') };
+    if (!abs) return { ok: false, error: tr('markdown.err28', 'the image is outside the document folder') };
     const st = await fs.promises.stat(abs);
-    if (!st.isFile() || st.size > MAX_IMAGE) return { ok: false, error: tr('markdown.err29', 'нет файла или он слишком большой') };
+    if (!st.isFile() || st.size > MAX_IMAGE) return { ok: false, error: tr('markdown.err29', 'no file, or it is too large') };
     return { ok: true, url: `data:${mime};base64,${(await fs.promises.readFile(abs)).toString('base64')}` };
   });
 

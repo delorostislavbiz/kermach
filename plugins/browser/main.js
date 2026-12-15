@@ -536,10 +536,9 @@ function registerSwitch(c) {
       const opts = {
         type: /** @type {const} */ ('warning'),
         title: 'Kermach',
-        message: i18n.t('browser.off.ask', 'Вы уверены?'),
-        detail: i18n.n('browser.off.detail', n, ['Закроется {n} вкладка', 'Закроются {n} вкладки', 'Закроются {n} вкладок']
-          .map((s) => `${s} сайта во всех окнах. Вернуть их после включения «Браузера» не получится.\nВходы на сайты сохранятся.`)),
-        buttons: [i18n.t('browser.off.yes', 'Выключить «Браузер»'), i18n.t('common.cancel', 'Отмена')],
+        message: i18n.t('browser.off.ask', 'Are you sure?'),
+        detail: i18n.n('browser.off.detail', n, ['{n} website tab will close in all windows. It can’t be brought back after “Browser” is turned on again.\nWebsite logins will be kept.', '{n} website tabs will close in all windows. They can’t be brought back after “Browser” is turned on again.\nWebsite logins will be kept.', '{n} website tabs will close in all windows. They can’t be brought back after “Browser” is turned on again.\nWebsite logins will be kept.']),
+        buttons: [i18n.t('browser.off.yes', 'Turn off “Browser”'), i18n.t('common.cancel', 'Cancel')],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
@@ -685,13 +684,13 @@ function register(c, of) {
   // The answer is the same as before the editor window existed: { path }, which the window page pastes into the agent's terminal; a cancel is an { error } with the "cancelled" text.
   cmd('browser:shot', async (e, id) => {
     const g = guestOf(e.sender, id);
-    if (!g) return { error: i18n.t('browser.err1', 'вкладка сайта не найдена') };
+    if (!g) return { error: i18n.t('browser.err1', 'site tab not found') };
     for (const w of editing.values()) {
-      if (w.host === e.sender.id) { if (!w.win.isDestroyed()) w.win.focus(); return { error: i18n.t('browser.err2', 'окно правки снимка уже открыто') }; }
+      if (w.host === e.sender.id) { if (!w.win.isDestroyed()) w.win.focus(); return { error: i18n.t('browser.err2', 'the screenshot editor is already open') }; }
     }
     try {
       const img = await g.capturePage();
-      if (img.isEmpty()) return { error: i18n.t('browser.err3', 'снимок страницы пустой — страница ещё не показана') };
+      if (img.isEmpty()) return { error: i18n.t('browser.err3', 'the page screenshot is empty — the page is not shown yet') };
       const shot = img.getSize();
       const png = await edit(e.sender, img);
       if (!png) { c.log(`браузер: снимок страницы ${shot.width}×${shot.height} — правка отменена`); return { error: 'отменено' }; }
@@ -705,7 +704,7 @@ function register(c, of) {
       return { path: file };
     } catch (err) {
       c.log(`браузер: снимок страницы не сохранён: ${err}`);
-      return { error: i18n.t('browser.err4', 'снимок не сохранён: {err}', { err }) };
+      return { error: i18n.t('browser.err4', 'screenshot not saved: {err}', { err }) };
     }
   });
   // The screenshot editor window (t201) takes the screenshot, hands back the finished PNG or cancels. The sender must be a live editor window (editorOf).
@@ -721,7 +720,7 @@ function register(c, of) {
     const w = editorOf(e, 'browser:edit-done');
     if (!w) return sender.refused();
     const png = pngOf(bytes, w.width, w.height);
-    if (!png) { c.log('браузер: окно правки прислало не PNG или PNG больше снимка — не принято'); return { error: i18n.t('browser.err5', 'картинка не прочитана') }; }
+    if (!png) { c.log('браузер: окно правки прислало не PNG или PNG больше снимка — не принято'); return { error: i18n.t('browser.err5', 'the image could not be read') }; }
     w.done(png);
     return { ok: true };
   });
@@ -744,7 +743,7 @@ function register(c, of) {
   // (the tag is in window CSS pixels: dots = pixels × scale) and changed, meaning the userAgent changed and a reload is needed.
   cmd('browser:view', (e, id, kind) => {
     const g = guestOf(e.sender, id);
-    if (!g) return { error: i18n.t('browser.err6', 'вкладка сайта не найдена') };
+    if (!g) return { error: i18n.t('browser.err6', 'site tab not found') };
     const size = kind === 'desktop' ? null : sizeOf(kind);
     if (kind !== 'desktop' && !size) return { error: 'нет такого вида' };
     try {
@@ -752,21 +751,21 @@ function register(c, of) {
       return { kind, size, zoom: e.sender.getZoomFactor(), changed };
     } catch (err) {
       c.log(`браузер: вид ${kind} не применён: ${err}`);
-      return { error: i18n.t('browser.err7', 'вид не применён: {err}', { err }) };
+      return { error: i18n.t('browser.err7', 'view not applied: {err}', { err }) };
     }
   });
   // The person's answer to the "Save the file?" question (t2096): only from the app window page that holds the site tab with this download.
   // The guest (the site page) has no such call; an answer from another window or for an unknown id is refused.
   cmd('browser:download-answer', (e, id, yes) => {
     const rec = typeof id === 'string' ? asking.get(id) : undefined;
-    if (!rec || rec.wc.isDestroyed() || rec.wc.hostWebContents !== e.sender) return { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
-    return answer(/** @type {string} */ (id), yes === true, 'человек отказался') ? {} : { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
+    if (!rec || rec.wc.isDestroyed() || rec.wc.hostWebContents !== e.sender) return { error: i18n.t('browser.dlNoAsk', 'no such download') };
+    return answer(/** @type {string} */ (id), yes === true, 'человек отказался') ? {} : { error: i18n.t('browser.dlNoAsk', 'no such download') };
   });
   // "Pick an element" (t39): on turns the highlight on in the guest and waits for a click; the answer { text } is the description for the agent,
   // { cancelled } means Esc, a second press of the button or a new page; or { error }. on=false turns it off, and a waiting call gets cancelled.
   cmd('browser:pick', (e, id, on) => {
     const g = guestOf(e.sender, id);
-    if (!g) return { error: i18n.t('browser.err8', 'вкладка сайта не найдена') };
+    if (!g) return { error: i18n.t('browser.err8', 'site tab not found') };
     const was = picking.get(g.id);
     if (was) { picking.delete(g.id); was.done({ cancelled: true }); }
     if (!on) { g.send('browser:pick-off'); return { cancelled: true }; }
@@ -791,7 +790,7 @@ function register(c, of) {
     picking.delete(g.id);
     if (raw === null) { w.done({ cancelled: true }); return; }
     const d = grab.sanitize(raw);
-    if (!d) { c.log('браузер: описание элемента не той формы или больше 64 КБ — не вставлено'); w.done({ error: i18n.t('browser.err9', 'описание элемента не прочитано') }); return; }
+    if (!d) { c.log('браузер: описание элемента не той формы или больше 64 КБ — не вставлено'); w.done({ error: i18n.t('browser.err9', 'the element description could not be read') }); return; }
     c.log(`браузер: выбран элемент ${d.target.tagName} ${d.target.selector.slice(0, 120)}`);
     // The "screen" line (t166): the Windows scale and resolution of the display where the project window sits. We do not take them from the page:
     // devicePixelRatio grows with Ctrl+plus, and the page's screen.width is in page pixels, not monitor pixels.
@@ -915,7 +914,7 @@ function edit(host, img) {
   return new Promise((resolve) => {
     const win = new BrowserWindow({
       parent, modal: !!parent, show: false, useContentSize: true, width: w, height: h, minWidth: 640, minHeight: 360,
-      title: i18n.t('browser.shotTitle', 'Снимок страницы — Kermach'), backgroundColor: settings.background(), autoHideMenuBar: true,
+      title: i18n.t('browser.shotTitle', 'Page snapshot — Kermach'), backgroundColor: settings.background(), autoHideMenuBar: true,
       webPreferences: { preload: EDITOR_PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     // macOS (t222-B): the window has no menu of its own; there is one menu for the whole app (main\main.js).

@@ -61,10 +61,10 @@ function blockers(dataDir, item) {
   const say = require('./lang').sayer(dataDir); // language of the skip reasons (t1932)
   if (c.load) {
     const flag = [item.project, dataDir].filter(Boolean).map((d) => path.join(d, LOAD_FLAG)).find((f) => fs.existsSync(f));
-    if (flag) why.push(say('auto.why.load', 'флаг нагрузки {file}', { file: flag }));
+    if (flag) why.push(say('auto.why.load', 'load flag {file}', { file: flag }));
   }
-  if (c.gate && item.project && fs.existsSync(path.join(item.project, 'spikes', 'gate', 'gate.lock'))) why.push(say('auto.why.gate', 'идёт гейт'));
-  if (c.cards && item.project) { const t = cardsWorking(item.project); if (t) why.push(say('auto.why.cards', 'работают агенты карт ({card} в работе)', { card: t })); }
+  if (c.gate && item.project && fs.existsSync(path.join(item.project, 'spikes', 'gate', 'gate.lock'))) why.push(say('auto.why.gate', 'the gate is running'));
+  if (c.cards && item.project) { const t = cardsWorking(item.project); if (t) why.push(say('auto.why.cards', 'card agents are working ({card} in progress)', { card: t })); }
   return why;
 }
 

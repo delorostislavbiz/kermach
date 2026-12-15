@@ -214,7 +214,7 @@ of `.github/workflows/ci.yml` runs it. The three schemas of rows 1–3 only wide
 ## S3. English as the source language (15.12.2026)
 
 Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English texts; the Russian texts move to
-`plugins/translate/ru.json`. Two pull requests: `main/` first, `plugins/` second. This is the state after the first.
+`plugins/translate/ru.json`. Two pull requests: `main/` (#140) first, `plugins/` second.
 
 **What the work found before it changed anything** (inventory in `D:\AI-PROJECTS\Kermach\s3-english-proof\`,
 `inventory-before.txt`, one line per file):
@@ -242,18 +242,36 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
   keeps a Russian text; the Russian reading of `i18n.ts`). Three unit tests had a double of `i18n.t` that returned the
   call's text, which was Russian; the double now reads `ru.json` through `test/unit/ru-texts.mts`. No expectation changed.
 
+**What was changed (`plugins/`, the second pull request):**
+- **647 calls in 16 files** of the plugins' main side (automations, browser, credits, git, history, limits, markdown, roadmap,
+  tasks) carry the English text. 581 new keys in `ru.json`; with `main/` it holds 773 keys (two keys are used on both sides
+  with the same text). One call is a plural form (`browser.off.detail`): its three forms are English now and the Russian
+  forms are in `ru.json`.
+- **`plugins/automations/lang.js`,** the second engine, used by the CLI and by the `--automation` child that the Task
+  Scheduler starts: an empty language is Russian and reads `ru.json` like any other dictionary. The store's Russian
+  translator (`RU` in `store.js`) reads it at its first text, not at load.
+- Together with `main/`: **865 calls, 773 keys.**
+
 **The proof that nothing moves under `--lang ru`:**
-- `D:\AI-PROJECTS\Kermach\s3-english-proof\verify-table.tsv`: one row per converted call, with the check «the old literal is
-  `ru.json[key]`, the new literal is `en.json[key]`». Every row is OK.
+- `D:\AI-PROJECTS\Kermach\s3-english-proof\verify-table-all.tsv`: one row per converted call, with the check «the old literal is
+  `ru.json[key]`, the new literal is `en.json[key]`». Every row is OK (two rows are flagged by the script only because `en.json` itself holds the file name
+  `задание.md`; both were read by eye).
 - The transcripts (`node test/transcripts/replay.cjs`): all eight sessions green, no baseline re-recorded.
 - The ported golden checks (`node test/golden/ported.cjs`): 21 of 21.
 - The unit suite (`vp test run`), the keys test (`i18n-keys.test.mts`), the typecheck.
 
 **What stays (not converted), with the reason:**
-- **Page-side files** (S10): they need `settings:dict` for Russian.
+- **Page-side texts stay Russian: about 1400 dictionary calls in 16 files** (`plugins/*/window.js`, `page.js`, `side.js`,
+  `editor.js`; 1376 of them counted with a dotted key, the legacy pages of `renderer/` come on top). They run in the
+  page, which gets its dictionary from `settings:dict`, and the baselines pin that answer as `null` under `--lang ru`.
+  With English in the code they would show English to a Russian user. Converting them needs `settings:dict` to answer
+  with `ru.json`, which moves a baseline line. See «For the owners' decision», item 1.
 - **Journal lines** (703 in `main/`, 1275 in `plugins/`): the journals stay Russian through 05 (answers-04-s3 §3), and the
   oracle matches them.
-- **Bare strings with no text in `en.json`** (550 pieces in `main/`, 45 in throws; 3615 and 433 in `plugins/`): error
+- **Bare strings in `main/`, by reason** (list, one line per piece: `D:\AI-PROJECTS\Kermach\s3-english-proof\raw-strings-main.tsv`):
+  703 journal lines; 45 throws; 211 pieces whose text a test or a baseline holds; 338 fragments and answers with no
+  text in `en.json` that nothing pins; 1 eval worker (`WORKER`). `plugins/` has 3615 and 433 more by the same kinds.
+- **Bare strings with no text in `en.json`:** error
   answers like «нет связи с демоном», texts for agents, file names. Each needs an English text and a Ukrainian one, and
   many are matched by golden checks or by the transcripts. They are the next scripted pass if the owners want it, not part of this one.
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
@@ -269,4 +287,10 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 
 ## For the owners' decision
 
-Nothing yet. Items will be numbered here from 1 as they appear.
+1. **The page-side texts of the plugins (S3 left them Russian): when to turn them into English?**
+   - (a) **Recommended: in S10, with `renderer/i18n.js`.** One change then makes `settings:dict` answer with `ru.json`, the
+     pages carry English, and the baseline line moves once, as a D-entry with a test red first. Until then nothing breaks:
+     the plugins' own windows are not in 05,; the first new pages (S5) do not need them.
+   - (b) Earlier, when the new pages start to load plugin windows (S7–S8). Then `settings:dict` changes in the middle of
+     05, and every transcript and golden that reads it moves with the pages that are still legacy.
+   - It takes the owners' word because it is a baseline change either way.

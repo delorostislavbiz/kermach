@@ -69,7 +69,7 @@ function limitSet(dataDir) {
  * @param {any} v @param {(key: string, ru: string, vars?: Record<string, any>) => string} [say]
  */
 function checkLimit(v, say = require('./lang').sayer('', '')) {
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= LIMIT_MAX ? '' : say('auto.lim.bad', 'лимит в месяц — число больше 0 и не больше {max} $', { max: LIMIT_MAX });
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= LIMIT_MAX ? '' : say('auto.lim.bad', 'monthly limit — a number greater than 0 and no more than {max} $', { max: LIMIT_MAX });
 }
 
 /**

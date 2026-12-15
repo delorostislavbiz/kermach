@@ -278,28 +278,28 @@ function tgText(o) {
   const ok = o.status === 'done';
   const p = (/** @type {number} */ n) => String(n).padStart(2, '0');
   const when = `${p(o.end.getDate())}.${p(o.end.getMonth() + 1)}, ${p(o.end.getHours())}:${p(o.end.getMinutes())}`;
-  const foot = [say('auto.tgm.project', 'Проект: {name}', { name: o.project ? path.basename(o.project) : say('auto.tgm.common', 'общая автоматизация') }), when,
-    ...(Number.isFinite(o.cost) && Number(o.cost) > 0 ? [say('auto.tgm.cost', 'стоило {sum}', { sum: tgMoney(Number(o.cost)) })] : [])].join(' · ');
+  const foot = [say('auto.tgm.project', 'Project: {name}', { name: o.project ? path.basename(o.project) : say('auto.tgm.common', 'shared automation') }), when,
+    ...(Number.isFinite(o.cost) && Number(o.cost) > 0 ? [say('auto.tgm.cost', 'cost {sum}', { sum: tgMoney(Number(o.cost)) })] : [])].join(' · ');
   // A skip because of the subscription limit (t1909, item 2): the limit line, and the fact that the run does not switch to a key by itself. There is no personal data, so it is the same in both modes.
   if (o.status === 'skipped' && o.limit) {
-    return `${say('auto.tgm.limit', '⏸ Автоматизация «{name}» пропущена: кончился лимит подписки.', { name: o.name })}\n\n${say('auto.tgm.limitLine', 'Сообщение агента: «{line}»', { line: o.limit })}\n${say('auto.tgm.limitNoKey', 'На API-ключ прогон сам не переходит. Следующий — по расписанию.')}\n\n${foot}`;
+    return `${say('auto.tgm.limit', '⏸ Automation “{name}” skipped: the subscription limit ran out.', { name: o.name })}\n\n${say('auto.tgm.limitLine', 'Agent message: “{line}”', { line: o.limit })}\n${say('auto.tgm.limitNoKey', 'The run does not switch to the API key by itself. The next one follows the schedule.')}\n\n${foot}`;
   }
-  const failed = say('auto.tgm.failed', '❌ Автоматизация «{name}» не смогла закончить работу.', { name: o.name });
+  const failed = say('auto.tgm.failed', '❌ Automation “{name}” could not finish its work.', { name: o.name });
   // Permission denials (t1934, d878): the run is not quiet, and the person is told how many times the agent was refused. In "Status only" too (t1941, d883): the number, without the result text.
-  const denied = Number(o.denials) > 0 ? `\n\n${say('auto.tgm.denials', '🚫 Агенту отказали в правах ({n}) — часть задания могла остаться несделанной.', { n: Number(o.denials) })}` : '';
+  const denied = Number(o.denials) > 0 ? `\n\n${say('auto.tgm.denials', '🚫 The agent was denied permissions ({n}) — part of the task may be left undone.', { n: Number(o.denials) })}` : '';
   if (o.mode === 'status') {
-    const head = ok ? say('auto.tgm.look', '⚠️ Автоматизация «{name}» закончилась — есть что посмотреть.', { name: o.name }) : failed;
-    return `${head} ${say('auto.tgm.more', 'Подробности в Kermach.')}${denied}\n\n${foot}`;
+    const head = ok ? say('auto.tgm.look', '⚠️ Automation “{name}” finished — there is something to look at.', { name: o.name }) : failed;
+    return `${head} ${say('auto.tgm.more', 'Details in Kermach.')}${denied}\n\n${foot}`;
   }
   if (ok) {
     const sum = summaryOf(o.md);
-    return `${say('auto.tgm.problem', '⚠️ Автоматизация «{name}» закончилась — есть проблема.', { name: o.name })}\n\n${sum || say('auto.tgm.noSum', 'Агент не написал итог. Подробности в Kermach.')}${denied}\n\n${foot}`;
+    return `${say('auto.tgm.problem', '⚠️ Automation “{name}” finished — there is a problem.', { name: o.name })}\n\n${sum || say('auto.tgm.noSum', 'The agent did not write a summary. Details in Kermach.')}${denied}\n\n${foot}`;
   }
-  const why = o.status === 'budget' ? say('auto.tgm.budget', 'закончился лимит денег на прогон{sum}.', { sum: Number.isFinite(o.budget) ? ` (${tgMoney(Number(o.budget))})` : '' })
-    : o.status === 'stopped' ? say('auto.tgm.stopped', 'прогон шёл дольше {min} минут и был остановлен.', { min: timeoutMin() })
-    : o.status === 'refused' ? say('auto.tgm.refused', 'прогон не начался: {why}.', { why: o.error || say('auto.tgm.badCfg', 'описание с ошибкой') })
-    : o.error ? `${o.error}.` : say('auto.tgm.exit', 'агент закончил работу с ошибкой (код {code}).', { code: o.exit });
-  return `${failed}\n\n${say('auto.tgm.why', 'Причина: {why}', { why: why.replace(/\.\.$/, '.') })}${denied}\n\n${foot}`;
+  const why = o.status === 'budget' ? say('auto.tgm.budget', 'the money limit for the run ran out{sum}.', { sum: Number.isFinite(o.budget) ? ` (${tgMoney(Number(o.budget))})` : '' })
+    : o.status === 'stopped' ? say('auto.tgm.stopped', 'the run took longer than {min} minutes and was stopped.', { min: timeoutMin() })
+    : o.status === 'refused' ? say('auto.tgm.refused', 'the run did not start: {why}.', { why: o.error || say('auto.tgm.badCfg', 'the description has an error') })
+    : o.error ? `${o.error}.` : say('auto.tgm.exit', 'the agent finished with an error (code {code}).', { code: o.exit });
+  return `${failed}\n\n${say('auto.tgm.why', 'Reason: {why}', { why: why.replace(/\.\.$/, '.') })}${denied}\n\n${foot}`;
 }
 
 /** How many characters of a failure reason go into the board note (t1919): more is cut, and the whole text is in the run's answer .md. */
@@ -326,21 +326,21 @@ function boardNote(o) {
     const ok = o.status === 'done';
     const p = (/** @type {number} */ n) => String(n).padStart(2, '0');
     const when = `${p(o.end.getDate())}.${p(o.end.getMonth() + 1)} ${p(o.end.getHours())}:${p(o.end.getMinutes())}`;
-    const cost = Number.isFinite(o.cost) && Number(o.cost) > 0 ? say('auto.note.cost', ', стоил {sum}', { sum: tgMoney(Number(o.cost)) }) : '';
-    const foot = say('auto.note.foot', 'Прогон {when}{cost}. Ответ целиком — в окне «Автоматизации», история прогонов.', { when, cost });
-    const denied = Number(o.denials) > 0 ? `\n\n${say('auto.tgm.denials', '🚫 Агенту отказали в правах ({n}) — часть задания могла остаться несделанной.', { n: Number(o.denials) })}` : '';
+    const cost = Number.isFinite(o.cost) && Number(o.cost) > 0 ? say('auto.note.cost', ', cost {sum}', { sum: tgMoney(Number(o.cost)) }) : '';
+    const foot = say('auto.note.foot', 'Run {when}{cost}. The full answer is in the "Automations" window, run history.', { when, cost });
+    const denied = Number(o.denials) > 0 ? `\n\n${say('auto.tgm.denials', '🚫 The agent was denied permissions ({n}) — part of the task may be left undone.', { n: Number(o.denials) })}` : '';
     let title;
     let text;
     if (ok) {
-      title = say('auto.note.news', 'Автоматизация «{name}»: есть что сообщить', { name });
-      text = `${summaryOf(o.md) || say('auto.tgm.noSum', 'Агент не написал итог. Подробности в Kermach.')}${denied}\n\n${foot}`;
+      title = say('auto.note.news', 'Automation "{name}": something to report', { name });
+      text = `${summaryOf(o.md) || say('auto.tgm.noSum', 'The agent did not write a summary. Details in Kermach.')}${denied}\n\n${foot}`;
     } else {
-      title = say('auto.note.fail', 'Автоматизация «{name}»: не смогла закончить работу', { name });
-      const why = o.status === 'skipped' && o.limit ? say('auto.note.limit', 'пропущена: кончился лимит подписки. Сообщение агента: «{line}»', { line: o.limit })
-        : o.status === 'budget' ? say('auto.tgm.budget', 'закончился лимит денег на прогон{sum}.', { sum: Number.isFinite(o.budget) ? ` (${tgMoney(Number(o.budget))})` : '' })
-        : o.status === 'stopped' ? say('auto.tgm.stopped', 'прогон шёл дольше {min} минут и был остановлен.', { min: timeoutMin() })
-        : o.status === 'refused' ? say('auto.tgm.refused', 'прогон не начался: {why}.', { why: o.error || say('auto.tgm.badCfg', 'описание с ошибкой') })
-        : o.error ? `${o.error}` : say('auto.tgm.exit', 'агент закончил работу с ошибкой (код {code}).', { code: o.exit });
+      title = say('auto.note.fail', 'Automation "{name}": could not finish its work', { name });
+      const why = o.status === 'skipped' && o.limit ? say('auto.note.limit', 'skipped: the subscription limit ran out. Agent message: "{line}"', { line: o.limit })
+        : o.status === 'budget' ? say('auto.tgm.budget', 'the money limit for the run ran out{sum}.', { sum: Number.isFinite(o.budget) ? ` (${tgMoney(Number(o.budget))})` : '' })
+        : o.status === 'stopped' ? say('auto.tgm.stopped', 'the run took longer than {min} minutes and was stopped.', { min: timeoutMin() })
+        : o.status === 'refused' ? say('auto.tgm.refused', 'the run did not start: {why}.', { why: o.error || say('auto.tgm.badCfg', 'the description has an error') })
+        : o.error ? `${o.error}` : say('auto.tgm.exit', 'the agent finished with an error (code {code}).', { code: o.exit });
       const line = why.replace(/\s+/g, ' ').trim();
       // The "error text" label is the board's caption for the verbatim symptom (board.ERROR_LINE): kermach roadmap notes finds a failure by it.
       text = `${board.ERROR_LINE} ${line.length > NOTE_WHY_MAX ? `${line.slice(0, NOTE_WHY_MAX).trimEnd()}…` : line}${denied}\n\n${foot}`;
@@ -365,13 +365,13 @@ function spendText(say, kind, m) {
   const d = new Date(m.to);
   const v = { spent: tgMoney(m.spent), limit: tgMoney(m.limit), pct: Math.floor(m.share * 100), date: `${p(d.getDate())}.${p(d.getMonth() + 1)}` };
   if (kind === 'over') {
-    return { title: say('auto.spend.overTitle', 'Автоматизации: лимит на API-ключе исчерпан'),
-      toast: say('auto.spend.overToast', '{spent} из {limit} — прогоны на ключе стоят до {date}', v),
-      tg: say('auto.spend.overTg', '⏸ Лимит денег в месяц на API-ключе исчерпан: {spent} из {limit}.\n\nАвтоматизации на ключе не запускаются до {date}. Прогоны по подписке идут как обычно. Поднять лимит — в окне «Автоматизации».', v) };
+    return { title: say('auto.spend.overTitle', 'Automations: API key limit used up'),
+      toast: say('auto.spend.overToast', '{spent} of {limit} — key runs are paused until {date}', v),
+      tg: say('auto.spend.overTg', '⏸ The monthly money limit on the API key is used up: {spent} of {limit}.\n\nAutomations on the key do not start until {date}. Subscription runs go on as usual. Raise the limit in the “Automations” window.', v) };
   }
-  return { title: say('auto.spend.warnTitle', 'Автоматизации: 80 % лимита на API-ключе'),
-    toast: say('auto.spend.warnToast', 'потрачено {spent} из {limit} ({pct} %)', v),
-    tg: say('auto.spend.warnTg', '⚠️ Автоматизации на API-ключе потратили {spent} из {limit} в этом месяце ({pct} %).\n\nНа 100 % прогоны на ключе встанут до {date}, по подписке продолжат. Лимит меняется в окне «Автоматизации».', v) };
+  return { title: say('auto.spend.warnTitle', 'Automations: 80 % of the API key limit'),
+    toast: say('auto.spend.warnToast', 'spent {spent} of {limit} ({pct} %)', v),
+    tg: say('auto.spend.warnTg', '⚠️ Automations on the API key spent {spent} of {limit} this month ({pct} %).\n\nAt 100 % key runs pause until {date}, subscription runs go on. The limit is set in the “Automations” window.', v) };
 }
 
 /**
@@ -382,11 +382,11 @@ function spendText(say, kind, m) {
 function stopText(say, o) {
   const why = String(o.error || '').replace(/[.\s]+$/, '');
   const v = { name: o.name, n: o.n, why };
-  const proj = say('auto.tgm.project', 'Проект: {name}', { name: o.project ? path.basename(o.project) : say('auto.tgm.common', 'общая автоматизация') });
-  return { title: say('auto.stop.title', 'Автоматизация «{name}» выключена', v),
-    toast: say('auto.stop.toast', 'Сбоев подряд: {n}, последний: {why}. Включить снова — переключатель в окне «Автоматизации»', v),
-    tg: `${say('auto.stop.tg', '⛔ Автоматизация «{name}» выключена сама: сбоев подряд — {n}.\n\nПоследний сбой: {why}.\n\nПо расписанию она больше не запустится. Когда причина устранена, включите её переключателем в окне «Автоматизации».', v)}\n\n${proj}`,
-    answer: say('auto.stop.answer', 'Автоматизация выключена сама: сбоев подряд — {n}. Включить снова — переключатель в окне «Автоматизации».', v) };
+  const proj = say('auto.tgm.project', 'Project: {name}', { name: o.project ? path.basename(o.project) : say('auto.tgm.common', 'shared automation') });
+  return { title: say('auto.stop.title', 'Automation "{name}" turned off', v),
+    toast: say('auto.stop.toast', 'Failures in a row: {n}, last: {why}. To turn it on again, use the switch in the "Automations" window', v),
+    tg: `${say('auto.stop.tg', '⛔ Automation "{name}" turned itself off: {n} failures in a row.\n\nLast failure: {why}.\n\nIt will no longer run on schedule. Once the cause is fixed, turn it on with the switch in the "Automations" window.', v)}\n\n${proj}`,
+    answer: say('auto.stop.answer', 'The automation turned itself off: {n} failures in a row. To turn it on again, use the switch in the "Automations" window.', v) };
 }
 
 /**
@@ -806,14 +806,14 @@ function scriptCommand(sc, env, held = '', say = require('./lang').sayer('', '')
   }
   if (sc.runner === 'bash') {
     const bash = gitBash();
-    if (!bash) return { file: '', args: [], why: say('auto.scr.noBash', 'нет bash из Git для Windows: для .sh поставьте Git или возьмите run.js / run.ps1') };
+    if (!bash) return { file: '', args: [], why: say('auto.scr.noBash', 'no bash from Git for Windows: install Git for .sh files or use run.js / run.ps1') };
     // The locked copy is started as a file: $0 and BASH_SOURCE are it, in the script's folder. dirname of both leads where it led before,
     // and the usual [[ "${BASH_SOURCE[0]}" == "$0" ]] && main "$@" works. Only the file name differs; the source path is in KERMACH_SCRIPT.
     if (held) return { file: bash, args: [held] };
     // With no copy, the bytes come from the input: bash from Git does not open /dev/stdin on a Node pipe, hence eval. The trailing x preserves the last line breaks.
     return { file: bash, args: ['-c', '__kermach_code=$(cat; printf x); eval "${__kermach_code%x}"', sc.path], stdin: true };
   }
-  return { file: '', args: [], why: say('auto.scr.badKind', 'неизвестный вид скрипта: {file}', { file: sc.path }) };
+  return { file: '', args: [], why: say('auto.scr.badKind', 'unknown script type: {file}', { file: sc.path }) };
 }
 
 /**
@@ -965,7 +965,7 @@ function batchInput(proj, cfg, cap, say = (_k, ru, v) => ru.replace('{id}', Stri
   let rec = null;
   if (b.recipe) {
     rec = cr.recipes(proj, 'ru').find((/** @type {any} */ r) => r.id === b.recipe && !r.own);
-    if (!rec) throw new Error(say('auto.bt.noRecipe', 'нет встроенного рецепта «{id}»', { id: String(b.recipe) }));
+    if (!rec) throw new Error(say('auto.bt.noRecipe', 'there is no built-in recipe “{id}”', { id: String(b.recipe) }));
   }
   const instruction = String((typeof b.prompt === 'string' && b.prompt.trim()) || (rec && rec.instruction) || '').trim();
   /** @type {Record<string, any>} */
@@ -1000,13 +1000,13 @@ async function startBatch(o) {
   const proj = item.project;
   const batch = require('../credits/batch');
   /** A refusal with a record in the history and a notification (it does not count as a failure in a row). @param {string} why @param {Record<string, any>} [extra] */
-  const refuse = (why, extra = {}) => finish(2, 'refused', `${say('auto.ans.batchRefused', 'Пачка не отправлена: {why}.', { why })}\n`, { error: why, pay: 'key', ...extra });
-  if (o.trigger) return refuse(say('auto.why.batchEvent', 'пачка уходит только по расписанию, запуск по событию её не отправляет'));
-  if (!proj) return refuse(say('auto.why.batchNoProject', 'у пачки нет папки проекта: файлы для запросов берутся из проекта'));
+  const refuse = (why, extra = {}) => finish(2, 'refused', `${say('auto.ans.batchRefused', 'The batch was not sent: {why}.', { why })}\n`, { error: why, pay: 'key', ...extra });
+  if (o.trigger) return refuse(say('auto.why.batchEvent', 'a batch is sent only on schedule; a run by event does not send it'));
+  if (!proj) return refuse(say('auto.why.batchNoProject', 'the batch has no project folder: files for the requests are taken from the project'));
   const due = store.lastRun(cfg.repeat, new Date());
   if (!due) {
-    const why = say('auto.why.batchNotYet', 'срок расписания ещё не наступил');
-    return finish(4, 'skipped', `${say('auto.ans.batchNotYet', 'Пропущен: {why} — пачка уходит один раз в каждый срок.', { why })}\n`, { reasons: [why] });
+    const why = say('auto.why.batchNotYet', 'the scheduled time has not come yet');
+    return finish(4, 'skipped', `${say('auto.ans.batchNotYet', 'Skipped: {why} — a batch is sent once per scheduled time.', { why })}\n`, { reasons: [why] });
   }
   const slot = slotKey(due);
   const slotDir = path.join(runs, BATCH_SLOTS);
@@ -1018,11 +1018,11 @@ async function startBatch(o) {
   /** The due-time mark already exists: "sent" is a quiet skip; "sending" means the outcome is unknown, loudly once. @param {any} w */
   function already(w) {
     if (w.state === 'sent') {
-      const why = say('auto.why.batchSent', 'пачка срока {slot} уже отправлена ({pack})', { slot, pack: String(w.pack || '') });
+      const why = say('auto.why.batchSent', 'the batch for {slot} has already been sent ({pack})', { slot, pack: String(w.pack || '') });
       log(`${id}: ${why} — второй не отправляю`);
-      return finish(4, 'skipped', `${say('auto.ans.batchSent', 'Пропущен: {why}. Одна пачка на один срок расписания.', { why })}\n`, { reasons: [why], batch: { state: 'already', slot, pack: String(w.pack || '') } });
+      return finish(4, 'skipped', `${say('auto.ans.batchSent', 'Skipped: {why}. One batch per scheduled time.', { why })}\n`, { reasons: [why], batch: { state: 'already', slot, pack: String(w.pack || '') } });
     }
-    const why = say('auto.why.batchUnknown', 'прошлый прогон оборвался во время отправки пачки срока {slot} — ушла ли она, неизвестно; посмотрите список пачек проекта (kermach batch list). В этот срок повторно не отправляю', { slot });
+    const why = say('auto.why.batchUnknown', 'the previous run broke off while sending the batch for {slot} — it is unknown whether it went out; check the project\'s batch list (kermach batch list). Not sending again for this time', { slot });
     const mark = path.join(runs, BATCH_UNKNOWN);
     let seen = '';
     try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
@@ -1031,22 +1031,22 @@ async function startBatch(o) {
     return refuse(why, { batch: { state: 'unknown', slot, from: String(w.stamp || '') }, ...(seen === slot ? { muted: true } : {}) });
   }
   // The monthly limit is required (the main session's decision): a description without it is not saved, and the limit file may have been deleted later.
-  if (!spend.limitSet(dataDir)) return refuse(say('auto.why.batchLimit', 'не задан месячный лимит денег на API-ключе — задайте его в окне «Автоматизации»'));
+  if (!spend.limitSet(dataDir)) return refuse(say('auto.why.batchLimit', 'no monthly money limit is set on the API key — set it in the “Automations” window'));
   {
     const ak = require('../../dist/main/api-key');
     ak.init(dataDir);
-    if (!ak.helper()) return refuse(say('auto.why.noKey', 'оплата API-ключом, а ключа нет: «Настройки» → «Кредиты API»'));
+    if (!ak.helper()) return refuse(say('auto.why.noKey', 'payment by API key, but there is no key: “Settings” → “API credits”'));
   }
   /** @type {any} */
   let est;
-  try { est = batchEstimate(proj, cfg, say); } catch (e) { return refuse(say('auto.why.batchInput', 'описание пачки не разобрано: {msg}', { msg: e instanceof Error ? e.message : String(e) })); }
+  try { est = batchEstimate(proj, cfg, say); } catch (e) { return refuse(say('auto.why.batchInput', 'the batch description could not be read: {msg}', { msg: e instanceof Error ? e.message : String(e) })); }
   const { cap, input } = est;
   const skipped = skippedText(est.skipped || [], say);
-  if (!est.count) return refuse(say('auto.why.batchEmpty', 'рецепт не нашёл ни одного файла или строки{skipped}', { skipped: skipped ? `; пропущены: ${skipped}` : '' }), { batch: { state: 'empty', slot } });
+  if (!est.count) return refuse(say('auto.why.batchEmpty', 'the recipe found no file or line{skipped}', { skipped: skipped ? `; пропущены: ${skipped}` : '' }), { batch: { state: 'empty', slot } });
   const info = { slot, count: est.count, model: est.model, worst: est.worst, typical: est.typical, cap };
-  if (!est.priced) return refuse(say('auto.why.batchUnpriced', 'цены модели {model} нет в таблице — оценить «в худшем случае» нельзя. Попросите агента сменить модель: {models}', { model: est.model, models: pricedModels() }), { batch: { state: 'price', ...info } });
+  if (!est.priced) return refuse(say('auto.why.batchUnpriced', 'there is no price for model {model} in the table — the worst case cannot be estimated. Ask an agent to change the model: {models}', { model: est.model, models: pricedModels() }), { batch: { state: 'price', ...info } });
   if (est.worst > cap) {
-    return refuse(say('auto.why.batchCap', 'цена в худшем случае {worst} выше порога {cap} для пачки по расписанию — уменьшите число файлов или строк, max_tokens или отправьте пачку сами в окне «Пачки»', { worst: money(est.worst), cap: money(cap) }),
+    return refuse(say('auto.why.batchCap', 'the worst-case price {worst} is above the {cap} threshold for a scheduled batch — reduce the number of files or lines, max_tokens, or send the batch yourself in the “Batches” window', { worst: money(est.worst), cap: money(cap) }),
       { batch: { state: 'cap', ...info } });
   }
   // The "worst case" reserve is taken whole under the limit lock: two runs at once do not share one remainder.
@@ -1055,7 +1055,7 @@ async function startBatch(o) {
     const sm = rv.m;
     if (sm.over && spend.once(dataDir, sm, 'over')) o.note('over', sm);
     const busy = Math.round((sm.spent + sm.held) * 1e8) / 1e8;
-    return refuse(say('auto.why.batchMonth', 'не хватает месячного лимита на API-ключе: пачка в худшем случае {worst}, занято {spent} из {limit}', { worst: money(est.worst), spent: money(busy), limit: money(sm.limit) }),
+    return refuse(say('auto.why.batchMonth', 'not enough monthly limit on the API key: the batch costs {worst} in the worst case, {spent} of {limit} is taken', { worst: money(est.worst), spent: money(busy), limit: money(sm.limit) }),
       { batch: { state: 'month', ...info }, monthLimit: { spent: sm.spent, limit: sm.limit, ...(sm.held ? { held: sm.held } : {}) } });
   }
   const held = { budget: est.worst, spawned: false };
@@ -1092,16 +1092,16 @@ async function startBatch(o) {
     // The due-time mark stays "sending": a repeat in this due time will not send a second batch. The reserve stays and is closed in finish by a row with an estimate.
     if (e && /** @type {any} */ (e).batchPosted) {
       log(`${id}: пачка срока ${slot}: ушла ли она, неизвестно — ${msg}; в этот срок повторно не отправляю`);
-      const lost = say('auto.why.batchLost', 'связь с сервером оборвалась во время отправки пачки срока {slot} ({msg}) — ушла ли она, неизвестно; посмотрите список пачек проекта (kermach batch list). В этот срок повторно не отправляю', { slot, msg });
-      return finish(1, 'error', `${say('auto.ans.batchRefused', 'Пачка не отправлена: {why}.', { why: lost })}\n`, { error: lost, pay: 'key', batch: { state: 'unknown', ...info } });
+      const lost = say('auto.why.batchLost', 'the connection to the server broke off while sending the batch for {slot} ({msg}) — it is unknown whether it went out; check the project\'s batch list (kermach batch list). Not sending again for this time', { slot, msg });
+      return finish(1, 'error', `${say('auto.ans.batchRefused', 'The batch was not sent: {why}.', { why: lost })}\n`, { error: lost, pay: 'key', batch: { state: 'unknown', ...info } });
     }
     // There was definitely no send (an error response from the server, no connection, a failure before the request): no money was spent, so the mark is removed (the due time can be retried)
     // and the reserve is returned in finish.
     held.spawned = false;
     try { fs.unlinkSync(slotFile); } catch {}
     log(`${id}: пачка не отправлена: ${msg}`);
-    const why = say('auto.why.batchServer', 'сервер не принял пачку: {msg}', { msg });
-    return finish(1, 'error', `${say('auto.ans.batchRefused', 'Пачка не отправлена: {why}.', { why })}\n`, { error: why, pay: 'key', batch: { state: 'error', ...info } });
+    const why = say('auto.why.batchServer', 'the server did not accept the batch: {msg}', { msg });
+    return finish(1, 'error', `${say('auto.ans.batchRefused', 'The batch was not sent: {why}.', { why })}\n`, { error: why, pay: 'key', batch: { state: 'error', ...info } });
   }
   const parts = (pk.parts || []).map((/** @type {any} */ p) => p.batch);
   try { store.writeAtomic(slotFile, JSON.stringify({ state: 'sent', stamp, pack: pk.id, worst: est.worst, parts, at: new Date().toISOString() })); } catch (e) { log(`${id}: метка срока ${slot} не обновлена: ${e instanceof Error ? e.message : e} — повтор в этот срок всё равно не отправит`); }
@@ -1112,10 +1112,10 @@ async function startBatch(o) {
   const sm = spend.month(dataDir);
   if (sm.over && spend.once(dataDir, sm, 'over')) { spend.once(dataDir, sm, 'warn'); o.note('over', sm); }
   else if (sm.warn && !sm.over && spend.once(dataDir, sm, 'warn')) o.note('warn', sm);
-  const md = `${say('auto.ans.batchSent2', 'Пачка отправлена: {pack}, запросов {count}, модель {model}, в худшем случае {worst} (обычно около {typical}). Итог придёт, когда сервер её доделает (до суток).', { pack: pk.id, count: est.count, model: est.model, worst: money(est.worst), typical: money(est.typical) })}\n`
-    + `${pk.error ? `\n${say('auto.ans.batchPartial', 'Внимание: {msg}', { msg: pk.error })}\n` : ''}${skipped ? `\n${say('auto.ans.batchSkipped', 'Пропущены: {list}', { list: skipped })}\n` : ''}`;
+  const md = `${say('auto.ans.batchSent2', 'Batch sent: {pack}, requests {count}, model {model}, worst case {worst} (usually about {typical}). The result will come when the server finishes it (up to a day).', { pack: pk.id, count: est.count, model: est.model, worst: money(est.worst), typical: money(est.typical) })}\n`
+    + `${pk.error ? `\n${say('auto.ans.batchPartial', 'Attention: {msg}', { msg: pk.error })}\n` : ''}${skipped ? `\n${say('auto.ans.batchSkipped', 'Skipped: {list}', { list: skipped })}\n` : ''}`;
   // A successful send is quiet: the result will come as a notification. If only part of the packages went or there is no polling task, it is loud.
-  const taskMd = taskWhy ? `\n${say('auto.ans.batchNoTask', 'Задача Планировщика для забора итога не создана: {why}. Итог придёт, когда открыто окно проекта.', { why: taskWhy })}\n` : '';
+  const taskMd = taskWhy ? `\n${say('auto.ans.batchNoTask', 'The Task Scheduler task that collects the result was not created: {why}. The result will arrive while the project window is open.', { why: taskWhy })}\n` : '';
   finish(0, 'done', md + taskMd, { ...(pk.error || taskWhy ? {} : { quiet: true }), pay: 'key', model: est.model, costEstimate: est.worst, batch: { state: 'sent', pack: pk.id, parts, ...info, ...(pk.error ? { error: pk.error } : {}) } });
   // Only now (the "sent" result is already written) can the batch be closed: settleBatches does not touch the "sending" of a live process.
   try { store.writeAtomic(pendFile(dataDir, id, stamp), JSON.stringify({ ...pend, state: 'sent', pack: pk.id })); } catch (e) { log(`${id}: ожидание пачки не обновлено: ${e instanceof Error ? e.message : e}`); }
@@ -1246,8 +1246,8 @@ async function batchTell(dataDir, p, text, log) {
     const it = store.find(dataDir, p.id);
     if (it && it.cfg) { toast = it.cfg.notify !== false; mode = it.cfg.telegram || 'text'; }
   } catch {}
-  const title = inLang(dataDir, (say) => say('auto.toast.title', 'Автоматизация «{name}»', { name: p.name }));
-  const proj = inLang(dataDir, (say) => say('auto.tgm.project', 'Проект: {name}', { name: path.basename(p.project) }));
+  const title = inLang(dataDir, (say) => say('auto.toast.title', 'Automation “{name}”', { name: p.name }));
+  const proj = inLang(dataDir, (say) => say('auto.tgm.project', 'Project: {name}', { name: path.basename(p.project) }));
   // The text of the model's answers does not go to Telegram in any mode: only numbers, the price and where the result is.
   await Promise.all([...(mode !== 'off' ? [tgSend(`${title}: ${text}\n\n${proj}`, log, p.id)] : []),
     ...(toast ? [notify(title, text, log, { dataDir, id: p.id, stamp: p.stamp, project: p.project })] : [])]);
@@ -1266,13 +1266,13 @@ async function finishBatch(dataDir, p, pack, log, over = false) {
   const folder = pack ? path.join(batch.DIR, pack.id, 'итог.md') : '';
   const bad = state === 'lost' || state === 'expired' || state === 'removed' || (state === 'done' && !ok);
   const text = inLang(dataDir, (say) => {
-    const v = { ok, total, failed: total - ok, cost: priced ? money(cost) : say('auto.batch.noPrice', 'неизвестна (в лимите оценка {worst})', { worst: money(Number(p.worst)) }), file: folder };
-    if (state === 'removed') return say('auto.batch.removed', 'пачку убрали из списка до забора итога');
-    const head = state === 'lost' ? say('auto.batch.lost', 'результаты пачки не забраны: сервер их уже удалил (хранит 29 дней). Удачных запросов {ok} из {total}, цена {cost}.', v)
-      : state === 'canceled' ? say('auto.batch.canceled', 'пачка отменена: удачных запросов {ok} из {total}, цена {cost}.', v)
-        : state === 'expired' ? say('auto.batch.expired', 'пачка истекла: сервер не успел за 24 часа, удачных запросов {ok} из {total}, цена {cost}.', v)
-          : say('auto.batch.done', 'пачка готова: удачных запросов {ok} из {total}, неудачных {failed}, цена {cost}.', v);
-    return `${head} ${say('auto.batch.file', 'Итог: {file}', v)}`;
+    const v = { ok, total, failed: total - ok, cost: priced ? money(cost) : say('auto.batch.noPrice', 'unknown (the limit holds the estimate {worst})', { worst: money(Number(p.worst)) }), file: folder };
+    if (state === 'removed') return say('auto.batch.removed', 'the batch was removed from the list before its result was collected');
+    const head = state === 'lost' ? say('auto.batch.lost', 'the batch results were not collected: the server has already deleted them (it keeps them for 29 days). Successful requests: {ok} of {total}, price: {cost}.', v)
+      : state === 'canceled' ? say('auto.batch.canceled', 'the batch was canceled: successful requests {ok} of {total}, price: {cost}.', v)
+        : state === 'expired' ? say('auto.batch.expired', 'the batch expired: the server did not finish within 24 hours, successful requests {ok} of {total}, price: {cost}.', v)
+          : say('auto.batch.done', 'the batch is ready: successful requests {ok} of {total}, failed {failed}, price: {cost}.', v);
+    return `${head} ${say('auto.batch.file', 'Result: {file}', v)}`;
   });
   const dir = pendRunDir(dataDir, p);
   if (dir) {
@@ -1351,7 +1351,7 @@ async function collectBatches({ dataDir, log }) {
     if (!(Date.now() - Number(p.at) > LATE_MS)) continue;
     try { fs.closeSync(fs.openSync(pendMark(dataDir, p, 'late'), 'wx')); } catch { continue; }
     const reason = why.get(path.resolve(p.project).toLowerCase()) || '';
-    await batchTell(dataDir, p, inLang(dataDir, (say) => say('auto.batch.late', 'итог пачки не пришёл за сутки{why}. Продолжаю спрашивать.', { why: reason ? `: ${reason}` : '' })), log);
+    await batchTell(dataDir, p, inLang(dataDir, (say) => say('auto.batch.late', 'the batch result has not arrived in a day{why}. I keep asking.', { why: reason ? `: ${reason}` : '' })), log);
   }
   await dropBatchTask(dataDir, log);
 }
@@ -1557,14 +1557,14 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
           const say = require('./lang').sayer(dataDir, lang); // the language of Telegram and the toast (t1932)
           const tg = mode !== 'off' ? tgText({ say, name, status, md, mode, project: (item && item.project) || '', end: new Date(res.end), cost: extra.cost, budget: budgetUsed !== undefined ? budgetUsed : item && item.cfg ? item.cfg.budget : undefined, error: extra.error, exit, denials, limit: extra.limit }) : '';
           // The toast: the status, the failure reason (t1934, d876), permission refusals (d878), the price.
-          const parts = [extra.limit ? say('auto.toast.limit', 'пропущен: лимит подписки') : say(`auto.toast.${status}`, /** @type {any} */ (STATUS_TEXT)[status] || status)];
+          const parts = [extra.limit ? say('auto.toast.limit', 'skipped: subscription limit') : say(`auto.toast.${status}`, /** @type {any} */ (STATUS_TEXT)[status] || status)];
           if (status !== 'done' && extra.error) parts[0] += `: ${extra.error}`;
-          if (denials) parts.push(say('auto.toast.denials', 'отказов в правах: {n}', { n: denials }));
+          if (denials) parts.push(say('auto.toast.denials', 'permission denials: {n}', { n: denials }));
           // An edit in a copy (t1920, item 20): "prepared an edit: N files"; a pause because of unmerged copies comes with its reason.
-          if (extra.copy && extra.copy.files) parts.push(say('auto.toast.copy', 'подготовила правку: файлов {n}', { n: extra.copy.files }));
+          if (extra.copy && extra.copy.files) parts.push(say('auto.toast.copy', 'prepared a change: {n} files', { n: extra.copy.files }));
           if (extra.paused && extra.reasons) parts[0] = extra.reasons.join('; ');
           if (extra.cost !== undefined) parts.push(money(Number(extra.cost)));
-          msg = { tg, title: say('auto.toast.title', 'Автоматизация «{name}»', { name }), toast: parts.join(', ') };
+          msg = { tg, title: say('auto.toast.title', 'Automation “{name}”', { name }), toast: parts.join(', ') };
           break;
         } catch (e) { log(`${id}: текст уведомления не собран${lang === '' ? ' и по-русски' : ''}: ${e instanceof Error ? e.message : e}`); }
       }
@@ -1584,14 +1584,14 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       if (scriptHold) { releaseHold(scriptHold); scriptHold = null; }
       const msg = e instanceof Error ? e.message : String(e);
       // A lock failure (d882) gets a reason in words: which folder cannot be created.
-      const error = e === lockErr ? say0('auto.why.runsDir', 'не создать папку прогонов {dir}: {msg}', { dir: runs, msg }) : say0('auto.why.crash', 'ошибка программы: {msg}', { msg });
+      const error = e === lockErr ? say0('auto.why.runsDir', 'cannot create the runs folder {dir}: {msg}', { dir: runs, msg }) : say0('auto.why.crash', 'program error: {msg}', { msg });
       finish(1, 'error', `Прогон оборвался ошибкой: ${msg}\n`, { error });
     };
     try {
     if (early) throw early;
-    if (!item) return refuse(say0('auto.why.noItem', 'нет описания: номера нет в реестре этого компьютера или папку описания удалили'));
-    if (item.error || !item.cfg) return refuse(item.error || say0('auto.why.unread', 'описание не прочитано'));
-    if (item.project && !fs.existsSync(item.project)) return refuse(say0('auto.why.noProject', 'нет папки проекта {dir}', { dir: item.project }));
+    if (!item) return refuse(say0('auto.why.noItem', 'no description: the number is not in this computer’s registry or the description folder was deleted'));
+    if (item.error || !item.cfg) return refuse(item.error || say0('auto.why.unread', 'the description could not be read'));
+    if (item.project && !fs.existsSync(item.project)) return refuse(say0('auto.why.noProject', 'no project folder {dir}', { dir: item.project }));
     // An edit by an agent (t1915, item 16): until the person has looked at "was, now", it runs neither on schedule nor by the button.
     // The Scheduler task may have stayed on (the kermach auto command switches it off, but the Scheduler may not have answered), and this refusal is the guarantee.
     // Bypassing the window (t1973): the description files did not match the hash the person approved, so the same refusal and "was, now" in the window; a repeat is quiet
@@ -1601,24 +1601,24 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     }
     if (item.agent) {
       const why = item.agent === 'new'
-        ? say0('auto.why.agentNew', 'автоматизацию создал агент — посмотрите её и нажмите «Посмотреть и включить» в окне «Автоматизации»')
+        ? say0('auto.why.agentNew', 'an agent created this automation — review it and click "Enable" in the "Automations" window')
         : item.agent === 'outside'
-          ? say0('auto.why.outside', 'описание изменено мимо окна: файлы automation.json или задание.md правили напрямую — посмотрите «было — стало» и нажмите «Включить» в окне «Автоматизации»')
+          ? say0('auto.why.outside', 'the description was changed outside the window: automation.json or задание.md was edited directly — review "before — after" and click "Enable" in the "Automations" window')
           : item.agent === 'foreign'
-            ? say0('auto.why.agentForeign', 'пачка пришла с папкой проекта, на этом компьютере её никто не подтверждал — посмотрите, что она отправит и сколько стоит, и нажмите «Разрешить и включить» в окне «Автоматизации»')
-            : say0('auto.why.agentEdit', 'автоматизацию изменил агент — посмотрите «было — стало» и нажмите «Посмотреть и включить» в окне «Автоматизации»');
+            ? say0('auto.why.agentForeign', 'the batch came with the project folder and nobody has confirmed it on this computer — review what it will send and what it costs and click "Allow and turn on" in the "Automations" window')
+            : say0('auto.why.agentEdit', 'an agent changed this automation — review "before — after" and click "Enable" in the "Automations" window');
       const mark = path.join(runs, AGENT_REFUSED);
       const rv = store.review(dataDir, item);
       const key = `${item.agent}\n${rv ? rv.hash : ''}`;
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
       if (seen !== key) write(AGENT_REFUSED, () => fs.writeFileSync(mark, key));
-      return finish(2, 'refused', `${say0('auto.ans.agentRefused', 'Прогон не запущен: {why}.', { why })}\n`, { error: why, agentState: item.agent, ...(seen === key ? { muted: true } : {}) });
+      return finish(2, 'refused', `${say0('auto.ans.agentRefused', 'Run not started: {why}.', { why })}\n`, { error: why, agentState: item.agent, ...(seen === key ? { muted: true } : {}) });
     }
     // A start on an event (t1916): a switched-off automation does not run. On schedule the Scheduler holds it (the task is off), but an event bypasses it.
     // Quiet: a switched-off one would otherwise notify on every commit. The events window does not start it anyway; this is the second wall.
     if (trigger && !item.on) {
-      const off = say0('auto.why.eventOff', 'автоматизация выключена — запуск по событию не идёт');
+      const off = say0('auto.why.eventOff', 'the automation is turned off — no run on the event');
       log(`${id}: ${off}`);
       return finish(4, 'skipped', `${off}\n`, { reasons: [off] });
     }
@@ -1629,13 +1629,13 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     if (why.length && trigger) {
       // On an event (t1916) there is no catch-up: the event has passed, and a catch-up would bypass the per-hour limit.
       const sayS = require('./lang').sayer(dataDir);
-      return finish(4, 'skipped', `${sayS('auto.ans.skippedEvent', 'Пропущен: {why}. Запуск по событию не догоняется.', { why: why.join('; ') })}\n`, { reasons: why });
+      return finish(4, 'skipped', `${sayS('auto.ans.skippedEvent', 'Skipped: {why}. A run on an event is not caught up later.', { why: why.join('; ') })}\n`, { reasons: why });
     }
     if (why.length) {
       let merged = 1;
       try { merged = conditions.markSkipped(dataDir, id, cfg, why).count; } catch (e) { log(`${id}: пропуск не записан: ${e instanceof Error ? e.message : e}`); }
       const sayS = require('./lang').sayer(dataDir); // the answer's language (t1932)
-      return finish(4, 'skipped', `${sayS('auto.ans.skipped', 'Пропущен: {why}. Прогон догонится один раз, когда условие снимется.', { why: why.join('; ') })}\n`, { reasons: why, merged });
+      return finish(4, 'skipped', `${sayS('auto.ans.skipped', 'Skipped: {why}. The run will catch up once, when the condition is lifted.', { why: why.join('; ') })}\n`, { reasons: why, merged });
     }
     // The run is going, so the waiting skip is fulfilled by it.
     conditions.clearPending(dataDir, id);
@@ -1675,27 +1675,27 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     const sc = store.scriptRun(dataDir, item);
     // The "Site addresses" field (t2102) is empty, so the script has nothing to check: the run does not start and says where to enter the addresses.
     if (sc && Array.isArray(cfg.sites) && !cfg.sites.length) {
-      const why = say0('auto.why.sitesEmpty', 'впишите адреса в поле «Адреса сайтов» в настройках автоматизации');
+      const why = say0('auto.why.sitesEmpty', 'enter the addresses in the “Site addresses” field in the automation settings');
       const mark = path.join(runs, SCRIPT_REFUSED);
       const key = 'sites-empty';
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
       if (seen !== key) write(SCRIPT_REFUSED, () => fs.writeFileSync(mark, key));
-      return finish(2, 'refused', `${say0('auto.ans.sitesEmpty', 'Скрипт не запущен: адресов сайтов нет — {why}.', { why })}\n`, { error: why, scriptState: 'sites', ...(seen === key ? { muted: true } : {}) });
+      return finish(2, 'refused', `${say0('auto.ans.sitesEmpty', 'The script did not run: there are no site addresses — {why}.', { why })}\n`, { error: why, scriptState: 'sites', ...(seen === key ? { muted: true } : {}) });
     }
     if (sc && sc.code !== 'ok') {
       const why = sc.code === 'bad' ? sc.error
-        : sc.code === 'changed' ? say0('auto.why.scriptChanged', 'скрипт изменился после вашего «да» ({file}) — посмотрите его и разрешите заново в окне «Автоматизации»', { file: sc.path || sc.text })
+        : sc.code === 'changed' ? say0('auto.why.scriptChanged', 'the script changed after your "yes" ({file}) — review it and allow it again in the "Automations" window', { file: sc.path || sc.text })
         // Network commands in the text (t2034): an ordinary "yes" is not enough and a separate red one is needed, including for a "yes" given before t2034.
-        : sc.code === 'net' ? say0('auto.why.scriptNet', 'в скрипте есть команды, которые ходят в сеть ({list}): такой скрипт может отправить данные наружу — нужно отдельное красное «да» в окне «Автоматизации»', { list: sc.net.join(', ') })
-        : say0('auto.why.scriptNone', 'скрипт ещё не разрешён — посмотрите его и нажмите «Да, включить» в окне «Автоматизации»');
+        : sc.code === 'net' ? say0('auto.why.scriptNet', 'the script contains commands that go to the network ({list}): such a script can send data out — a separate red "yes" is needed in the "Automations" window', { list: sc.net.join(', ') })
+        : say0('auto.why.scriptNone', 'the script is not allowed yet — review it and click "Yes, enable" in the "Automations" window');
       // One notification per same refusal: repeats on schedule are quiet until the file, the "yes" or the reason changes.
       const mark = path.join(runs, SCRIPT_REFUSED);
       const key = `${sc.code}\n${sc.hash}\n${sc.approved}\n${sc.error}`;
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
       if (seen !== key) write(SCRIPT_REFUSED, () => fs.writeFileSync(mark, key));
-      return finish(2, 'refused', `${say0('auto.ans.scriptRefused', 'Скрипт не запущен: {why}.', { why })}\n`, { error: why, scriptState: sc.code, ...(seen === key ? { muted: true } : {}) });
+      return finish(2, 'refused', `${say0('auto.ans.scriptRefused', 'Script not started: {why}.', { why })}\n`, { error: why, scriptState: sc.code, ...(seen === key ? { muted: true } : {}) });
     }
     // Permissions with the person's "yes" (t1912, item 18): skills by name and commands outside the computer (ssh, scp, curl, git push, npm publish).
     // The check comes before the script and before the money reserve: in the "script, then agent" combination the script will not run in vain and the reserve will not hang.
@@ -1706,10 +1706,10 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const whys = [];
       for (const s of pm.skills) {
         if (s.code === 'bad') whys.push(s.error);
-        else if (s.code === 'changed') whys.push(say0('auto.why.skillChanged', 'скилл «{name}» изменился после вашего «да» ({file}) — посмотрите его и разрешите заново в окне «Автоматизации»', { name: s.name, file: s.path }));
-        else if (s.code === 'none') whys.push(say0('auto.why.skillNone', 'скилл «{name}» ещё не разрешён — посмотрите его текст и нажмите «Да, разрешить» в окне «Автоматизации»', { name: s.name }));
+        else if (s.code === 'changed') whys.push(say0('auto.why.skillChanged', 'skill "{name}" changed after your "yes" ({file}) — review it and allow it again in the "Automations" window', { name: s.name, file: s.path }));
+        else if (s.code === 'none') whys.push(say0('auto.why.skillNone', 'skill "{name}" is not allowed yet — review its text and click "Yes, allow" in the "Automations" window', { name: s.name }));
       }
-      for (const x of pm.external) if (x.code !== 'ok') whys.push(say0('auto.why.extNone', 'команда «{cmd}» действует за пределами компьютера и ещё не разрешена — разрешите её отдельно в окне «Автоматизации»', { cmd: x.cmd }));
+      for (const x of pm.external) if (x.code !== 'ok') whys.push(say0('auto.why.extNone', 'command "{cmd}" acts outside the computer and is not allowed yet — allow it separately in the "Automations" window', { cmd: x.cmd }));
       const firstSkill = pm.skills.find((s) => s.code !== 'ok');
       const permState = firstSkill ? `skill-${firstSkill.code}` : 'ext-none';
       const why = whys.join('; ');
@@ -1719,7 +1719,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
       if (seen !== key) write(PERMS_REFUSED, () => fs.writeFileSync(mark, key));
-      return finish(2, 'refused', `${say0('auto.ans.permsRefused', 'Агент не запущен: {why}.', { why })}\n`, { error: why, permState, ...(seen === key ? { muted: true } : {}) });
+      return finish(2, 'refused', `${say0('auto.ans.permsRefused', 'The agent was not started: {why}.', { why })}\n`, { error: why, permState, ...(seen === key ? { muted: true } : {}) });
     }
     /** The run's script (t1911): code 0 is quiet, 1 means something to report (in a combination, the agent goes next), any other is a failure. @param {NonNullable<typeof sc>} s */
     const startScript = (s) => {
@@ -1749,7 +1749,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       if (s.kind === 'file') {
         copy = path.join(out, `${SCRIPT_COPY}${path.extname(s.path).toLowerCase()}`);
         if (!bytes) {
-          const why = say0('auto.why.scriptCopy', 'не записать копию скрипта {file}: {msg}', { file: copy, msg: 'нет байтов сверенного файла' });
+          const why = say0('auto.why.scriptCopy', 'could not write a copy of the script {file}: {msg}', { file: copy, msg: 'нет байтов сверенного файла' });
           scriptRes = { exit: null, verdict: 'fail', runner: s.runner };
           return finish(1, 'error', `${why}\n`, { error: why });
         }
@@ -1806,7 +1806,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       }, STOP_POLL_MS);
       const timer = setTimeout(() => { timedOut = true; se += `\nобёртка: скрипт дольше ${timeoutMin()} мин — остановлен\n`; stopByTime(p, 'скрипт'); }, timeoutMs());
       p.on('error', (/** @type {any} */ e) => {
-        spawnErr = e && e.code === 'ENOENT' ? say0('auto.why.scriptMissing', 'не найдена программа для скрипта: {file}', { file: sh.file }) : say0('auto.why.scriptStart', 'скрипт не запустился: {msg}', { msg: e.message });
+        spawnErr = e && e.code === 'ENOENT' ? say0('auto.why.scriptMissing', 'program for the script not found: {file}', { file: sh.file }) : say0('auto.why.scriptStart', 'the script did not start: {msg}', { msg: e.message });
       });
       p.on('close', (/** @type {number | null} */ code) => {
         try {
@@ -1827,16 +1827,16 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
           log(`${id}: скрипт закончил работу, код ${code} — ${verdict}`);
           const body = so.trim() ? `${so.trimEnd()}\n` : '';
           const errTail = se.trim() ? `\n${se.trim().slice(-2000)}\n` : '';
-          if (cancelled) return finish(1, 'cancelled', `${body}\n— ${say0('auto.ans.cancelled', 'остановлен вами')}\n`, {});
+          if (cancelled) return finish(1, 'cancelled', `${body}\n— ${say0('auto.ans.cancelled', 'stopped by you')}\n`, {});
           if (timedOut) return finish(1, 'stopped', `${body}${errTail}`, {});
           if (spawnErr) return finish(1, 'error', `${body}${errTail}${spawnErr}\n`, { error: spawnErr });
-          if (verdict === 'quiet') return finish(0, 'done', body || `${say0('auto.ans.scriptQuiet', 'Скрипт вернул код 0 — сообщать нечего.')}\n`, { quiet: true });
+          if (verdict === 'quiet') return finish(0, 'done', body || `${say0('auto.ans.scriptQuiet', 'The script returned code 0 — nothing to report.')}\n`, { quiet: true });
           if (verdict === 'news') {
             // The combination (item 4): the agent runs only when the script found something to report; the script's output goes to it as data.
             if (cfg.script && cfg.script.agent) { log(`${id}: скрипт вернул 1 — запускаю агента`); return startAgent(so); }
-            return finish(0, 'done', body || `${say0('auto.ans.scriptNews', 'Скрипт вернул код 1 — есть что сообщить, но ничего не вывел.')}\n`, {});
+            return finish(0, 'done', body || `${say0('auto.ans.scriptNews', 'The script returned code 1 — something to report, but it printed nothing.')}\n`, {});
           }
-          const error = say0('auto.why.scriptExit', 'скрипт закончил работу с кодом {code}', { code: String(code) });
+          const error = say0('auto.why.scriptExit', 'the script finished with code {code}', { code: String(code) });
           return finish(1, 'error', `${body}${errTail}${body || errTail ? '' : `${error}\n`}`, { error });
         } catch (e) { crash(e); }
       });
@@ -1862,7 +1862,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       // A repeat on schedule is quiet while the project is the same (the mark works like the one for an agent-edit refusal): otherwise there would be a notification and Telegram on every run.
       const noGitMark = path.join(runs, NOGIT_MARK);
       if (!require('../../dist/main/worktree').isGit(proj)) {
-        const why = say0('auto.why.copyNoGit', '«Писать в папку проекта» работает только в проекте под git: правка идёт в копию проекта, влить её решаете вы. Сделайте в проекте git init и первый коммит или снимите галочку');
+        const why = say0('auto.why.copyNoGit', '"Write to the project folder" works only in a git project: the change goes to a project copy, and you decide whether to merge it. Run git init and make a first commit in the project, or clear the checkbox');
         let seen = '';
         try { seen = fs.readFileSync(noGitMark, 'utf8'); } catch {}
         if (seen !== proj) write(NOGIT_MARK, () => fs.writeFileSync(noGitMark, proj));
@@ -1871,20 +1871,20 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       try { fs.unlinkSync(noGitMark); } catch {}
       (async () => {
         const left = await copies.pending(proj, id);
-        if (!left) return refuse(say0('auto.why.copyGit', 'git не ответил о копиях проекта {dir}', { dir: proj }));
+        if (!left) return refuse(say0('auto.why.copyGit', 'git did not answer about project copies {dir}', { dir: proj }));
         if (left.length >= copies.MAX_PENDING) {
           const sayP = require('./lang').sayer(dataDir);
-          const reason = sayP('auto.why.paused', 'на паузе: {n} невлитых правок в копиях проекта', { n: left.length });
+          const reason = sayP('auto.why.paused', 'paused: {n} unmerged changes in project copies', { n: left.length });
           const mark = path.join(runs, PAUSE_MARK);
           const key = left.map((c) => c.name).sort().join('\n');
           let seen = '';
           try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
           if (seen !== key) write(PAUSE_MARK, () => fs.writeFileSync(mark, key));
-          return finish(4, 'skipped', `${sayP('auto.ans.paused', 'Пропущен: автоматизация на паузе — {n} подготовленных правок ждут решения. Откройте прошлые прогоны в окне «Автоматизации» и нажмите «Влить» или «Выбросить»; после этого прогоны пойдут снова.', { n: left.length })}\n`,
+          return finish(4, 'skipped', `${sayP('auto.ans.paused', 'Skipped: the automation is paused — {n} prepared changes are waiting for your decision. Open past runs in the "Automations" window and click "Merge" or "Discard"; after that runs will start again.', { n: left.length })}\n`,
             { reasons: [reason], paused: left.map((c) => c.name), ...(seen === key ? { muted: true } : {}) });
         }
         const c = await copies.make(proj, id, stamp);
-        if ('error' in c) return refuse(say0('auto.why.copyMake', 'копия проекта для правки не создана: {msg}', { msg: c.error }));
+        if ('error' in c) return refuse(say0('auto.why.copyMake', 'project copy for the change was not created: {msg}', { msg: c.error }));
         runCopy = { ...c, project: proj, settled: false };
         log(`${id}: прогон пишет в копию ${c.path} (ветка ${c.branch})`);
         return startAgentIn(scriptOut, runCopy);
@@ -1913,8 +1913,8 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     if (alt && alt.endsWith('.js')) { file = process.execPath; pre = [alt]; env.ELECTRON_RUN_AS_NODE = '1'; }
     else if (alt) file = alt;
     else { const found = findProgram(agent); if (found) { file = found.file; pre = found.pre; } }
-    if (!file && codex) return finish(1, 'error', `${say0('auto.ans.noCodex', 'Нет codex: не найден codex.exe или codex.cmd в PATH, ~\\.local\\bin и %APPDATA%\\npm.')}\n`, { agent, error: say0('auto.why.noCodex', 'codex не найден: нет codex.exe или codex.cmd в PATH, ~\\.local\\bin и %APPDATA%\\npm') });
-    if (!file) return finish(1, 'error', `${say0('auto.ans.noClaude', 'Нет claude: не найден claude.exe или claude.cmd в PATH, ~\\.local\\bin и %APPDATA%\\npm.')}\n`, { error: say0('auto.why.noClaude', 'claude не найден: нет claude.exe или claude.cmd в PATH, ~\\.local\\bin и %APPDATA%\\npm') });
+    if (!file && codex) return finish(1, 'error', `${say0('auto.ans.noCodex', 'No codex: codex.exe or codex.cmd not found in PATH, ~\\.local\\bin and %APPDATA%\\npm.')}\n`, { agent, error: say0('auto.why.noCodex', 'codex not found: no codex.exe or codex.cmd in PATH, ~\\.local\\bin and %APPDATA%\\npm') });
+    if (!file) return finish(1, 'error', `${say0('auto.ans.noClaude', 'No claude: claude.exe or claude.cmd not found in PATH, ~\\.local\\bin and %APPDATA%\\npm.')}\n`, { error: say0('auto.why.noClaude', 'claude not found: no claude.exe or claude.cmd in PATH, ~\\.local\\bin and %APPDATA%\\npm') });
 
     const args = codex ? codexFlags(cfg, { work, project: wp }) : flags(cfg, { work, project: wp });
     // Folder watching (t1918): claude reads without asking only in the launch folder, so the folder of new files is added to it (--add-dir: reading;
@@ -1925,7 +1925,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     if (wc && !codex) args.unshift('--add-dir', work);
     const model = modelOf(cfg);
     // Payment (t1909, item 2). A key is for claude only: codex has no "Credits" key (store.check also does not allow pay: key for codex).
-    if (cfg.pay === 'key' && codex) return refuse(say0('auto.why.keyCodex', 'API-ключ из «Кредитов» — только для claude, у codex оплата подпиской'));
+    if (cfg.pay === 'key' && codex) return refuse(say0('auto.why.keyCodex', 'the “Credits” API key is for claude only, codex is paid by subscription'));
     const pay = payOf(cfg);
     if (pay === 'key') {
       // The key goes through apiKeyHelper in the --settings file (like the credits tab): it does not reach the environment, the arguments or cmd.txt.
@@ -1933,13 +1933,13 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const ak = require('../../dist/main/api-key');
       ak.init(dataDir);
       const helper = ak.helper();
-      if (!helper) return refuse(say0('auto.why.noKey', 'оплата API-ключом, а ключа нет: «Настройки» → «Кредиты API»'));
+      if (!helper) return refuse(say0('auto.why.noKey', 'payment by API key, but there is no key: “Settings” → “API credits”'));
       // The money limit per month (t1910, item 19; t1947): a reserve for the run's budget, cut to the remaining limit, is taken under the lock, so two runs at once
       // do not share one remainder. If there is no remainder (it is spent, counting the estimates of runs without a price and the reserves of running ones), the run does not start until the 1st. No catch-up.
       /** @type {ReturnType<typeof spend.reserve>} */
       let rv;
       try { rv = spend.reserve(dataDir, { id, stamp, budget: Number(cfg.budget), pid: process.pid, project: proj || work, model: model || '' }); } catch (e) {
-        return refuse(say0('auto.why.crash', 'ошибка программы: {msg}', { msg: `резерв денег на прогон не записан: ${e instanceof Error ? e.message : e}` }));
+        return refuse(say0('auto.why.crash', 'program error: {msg}', { msg: `резерв денег на прогон не записан: ${e instanceof Error ? e.message : e}` }));
       }
       const sm = rv.m;
       if (!rv.ok) {
@@ -1948,8 +1948,8 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         const sayM = require('./lang').sayer(dataDir);
         const busy = Math.round((sm.spent + sm.held) * 1e8) / 1e8;
         const mv = { spent: money(busy), limit: money(sm.limit) };
-        return finish(4, 'skipped', `${sayM('auto.ans.monthLimit', 'Пропущен: лимит денег в месяц на API-ключе исчерпан ({spent} из {limit}). Прогоны на ключе снова пойдут с 1-го числа или после того, как поднимете лимит в окне «Автоматизации».', mv)}\n`,
-          { agent, model: model || undefined, reasons: [sayM('auto.why.monthLimit', 'лимит в месяц на ключе ({spent} из {limit})', mv)], pay, monthLimit: { spent: sm.spent, limit: sm.limit, ...(sm.held ? { held: sm.held } : {}) } });
+        return finish(4, 'skipped', `${sayM('auto.ans.monthLimit', 'Skipped: the monthly money limit on the API key is used up ({spent} of {limit}). Key runs start again on the 1st or once you raise the limit in the “Automations” window.', mv)}\n`,
+          { agent, model: model || undefined, reasons: [sayM('auto.why.monthLimit', 'monthly limit on the key ({spent} of {limit})', mv)], pay, monthLimit: { spent: sm.spent, limit: sm.limit, ...(sm.held ? { held: sm.held } : {}) } });
       }
       held = { budget: rv.budget, spawned: false };
       budgetUsed = rv.budget;
@@ -2046,8 +2046,8 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     p.on('error', (/** @type {any} */ e) => {
       se += `\nобёртка: ${agent} не запустился — ${e.message}\n`;
       // The reason in words (t1934, d876): "claude not found: path", not "code -4058".
-      spawnErr = codex ? (e && e.code === 'ENOENT' ? say0('auto.why.codexMissing', 'codex не найден: {file}', { file }) : say0('auto.why.codexStart', 'codex не запустился: {msg}', { msg: e.message }))
-        : e && e.code === 'ENOENT' ? say0('auto.why.claudeMissing', 'claude не найден: {file}', { file }) : say0('auto.why.claudeStart', 'claude не запустился: {msg}', { msg: e.message });
+      spawnErr = codex ? (e && e.code === 'ENOENT' ? say0('auto.why.codexMissing', 'codex not found: {file}', { file }) : say0('auto.why.codexStart', 'codex did not start: {msg}', { msg: e.message }))
+        : e && e.code === 'ENOENT' ? say0('auto.why.claudeMissing', 'claude not found: {file}', { file }) : say0('auto.why.claudeStart', 'claude did not start: {msg}', { msg: e.message });
     });
     p.on('close', (/** @type {number | null} */ code) => {
       try {
@@ -2078,7 +2078,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
           /** @type {Record<string, any>} */
           const cp = n ? { copy: { name: wc.name, branch: wc.branch, path: wc.path, files: n, list: cs.files.slice(0, 50).map((f) => f.path) } }
             : cs.error ? { copy: { name: wc.name, branch: wc.branch, path: wc.path, files: 0, error: cs.error } } : {};
-          const m2 = n ? `${m.replace(/\s*$/, '')}\n\n— ${sayC('auto.ans.copy', 'Подготовлена правка в копии проекта: файлов {n}. Сама в проект она не вливается: посмотреть, влить или выбросить — в окне «Автоматизации», на экране этого прогона.', { n })}\n` : m;
+          const m2 = n ? `${m.replace(/\s*$/, '')}\n\n— ${sayC('auto.ans.copy', 'A change is prepared in a project copy: {n} files. It is never merged into the project by itself: view, merge or discard it in the "Automations" window, on this run\'s screen.', { n })}\n` : m;
           const ex2 = { ...extra, ...cp };
           if (n) delete ex2.quiet;
           finish(ex, st, m2, ex2);
@@ -2094,14 +2094,14 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         limitHit = limitOf(r && typeof r.result === 'string' ? r.result : '', `${se}\n${etail}`);
       }
       // Stopped: the answer is everything the agent managed to write. The price comes from the result event; if it did not arrive, the price is "unknown", not zero.
-      const md = status === 'cancelled' ? `${(r && r.result) || parsed.text}\n\n— ${require('./lang').sayer(dataDir)('auto.ans.cancelled', 'остановлен вами')}\n`
+      const md = status === 'cancelled' ? `${(r && r.result) || parsed.text}\n\n— ${require('./lang').sayer(dataDir)('auto.ans.cancelled', 'stopped by you')}\n`
         : r ? `${r.result || ''}\n` : `${parsed.text ? `${parsed.text}\n\n` : ''}Нет ответа ${agent}, код ${exit}.\n${cx && cx.error ? `${cx.error}\n` : ''}${se.slice(-2000)}`;
       // codex has no price at all (the window shows "—"), and the conversation number is thread: "Continue" opens only a claude conversation (session).
       /** @type {Record<string, any>} */
       const costPart = cx ? (cx.thread ? { thread: cx.thread } : {}) : r ? { cost: r.total_cost_usd, session: r.session_id, denials: (r.permission_denials || []).length } : status === 'cancelled' ? { costUnknown: true } : {};
       // The failure reason in words (t1934, d876): claude did not start or exited without a result event; for codex, the text of its error.
-      const error = status !== 'error' ? undefined : spawnErr || (cx && cx.error ? say0('auto.why.codexError', 'codex сообщил об ошибке: {msg}', { msg: cx.error.slice(0, 300) }) : undefined)
-        || (!r ? say0('auto.why.noResult', 'агент не прислал итог (код выхода {code})', { code: exit }) : undefined);
+      const error = status !== 'error' ? undefined : spawnErr || (cx && cx.error ? say0('auto.why.codexError', 'codex reported an error: {msg}', { msg: cx.error.slice(0, 300) }) : undefined)
+        || (!r ? say0('auto.why.noResult', 'the agent did not send a result (exit code {code})', { code: exit }) : undefined);
       // Quiet (t1902) only without permission refusals (t1934, d878): if something was refused, part of the work may not have been done, so we tell the person.
       const quiet = status === 'done' && r && quietText(r.result) && !(costPart.denials > 0);
       // A run on a key (t1909): the spending goes into the "Credits" journal, also on a failure or a stop (if the price did not arrive, a row without a price).
@@ -2134,8 +2134,8 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       // A skip by the subscription limit (t1909, item 2): "skipped: subscription limit", no catch-up, and it does not switch to a key by itself. The person's "Stop" takes priority.
       if (limitHit && status !== 'cancelled') {
         const sayL = require('./lang').sayer(dataDir);
-        const reason = sayL('auto.why.subLimit', 'лимит подписки');
-        const mdL = `${sayL('auto.ans.limit', 'Пропущен: кончился лимит подписки. На API-ключ прогон сам не переходит.')}\n\n${limitHit}\n`;
+        const reason = sayL('auto.why.subLimit', 'subscription limit');
+        const mdL = `${sayL('auto.ans.limit', 'Skipped: the subscription limit ran out. The run does not switch to the API key by itself.')}\n\n${limitHit}\n`;
         return fin(4, 'skipped', mdL, { agent, model: model || undefined, reasons: [reason], limit: limitHit, files, ...costPart });
       }
       // The agent and model go into the run's result (t1908): the history row shows them. A codex model "as in the settings" that was not found in config.toml is ''.
@@ -2153,19 +2153,19 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const stopped = () => fs.existsSync(stopFile);
       let electronOk = false;
       try { electronOk = typeof require('electron').BrowserWindow === 'function'; } catch {}
-      if (!electronOk) return refuse(say0('auto.why.noBrowser', 'браузер доступен только прогону программы (Kermach.exe --automation), а этот процесс запущен без Electron'));
+      if (!electronOk) return refuse(say0('auto.why.noBrowser', 'the browser is only available to a program run (Kermach.exe --automation), and this process was started without Electron'));
       const got = await br.acquire(dataDir, `прогон ${id}`, stopped, (m) => log(`${id}: ${m}`));
-      if (got === 'stop') return finish(1, 'cancelled', `${say0('auto.ans.cancelled', 'остановлен вами')}\n`, {});
+      if (got === 'stop') return finish(1, 'cancelled', `${say0('auto.ans.cancelled', 'stopped by you')}\n`, {});
       if (got === 'busy') {
-        const reason = say0('auto.why.browserBusy', 'браузер автоматизаций занят другим прогоном или окном «Войти на сайты»');
-        return finish(4, 'skipped', `${say0('auto.ans.browserBusy', 'Пропущен: {why}.', { why: reason })}\n`, { reasons: [reason] });
+        const reason = say0('auto.why.browserBusy', 'the automations browser is busy with another run or the “Sign in to sites” window');
+        return finish(4, 'skipped', `${say0('auto.ans.browserBusy', 'Skipped: {why}.', { why: reason })}\n`, { reasons: [reason] });
       }
       const from = new Date().toISOString();
       /** @type {Awaited<ReturnType<typeof br.readPages>> | null} */
       let r = null;
       try { r = await br.readPages({ project: proj || '', pages: cfg.browser.pages, out, log: (m) => log(`${id}: ${m}`), stopped }); } finally { br.unlock(dataDir); }
       write('замок.json', () => fs.writeFileSync(path.join(out, br.OUT_DIR, 'замок.json'), JSON.stringify({ pid: process.pid, from, to: new Date().toISOString() })));
-      if (stopped()) return finish(1, 'cancelled', `${say0('auto.ans.cancelled', 'остановлен вами')}\n`, {});
+      if (stopped()) return finish(1, 'cancelled', `${say0('auto.ans.cancelled', 'stopped by you')}\n`, {});
       browserRun = r;
       return begin();
     })().catch(crash);

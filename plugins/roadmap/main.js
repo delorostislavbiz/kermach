@@ -747,13 +747,13 @@ function reviewTask(project, opts) {
   const lang = board.boardLang(project);
   const tf = prompt.templateFile(opts.dataDir, REVIEW, lang);
   let text = '';
-  try { text = read(tf.file); } catch (e) { if (!tf.own) return { error: tr('roadmap.err1', 'задание проверяющего {what} не прочитано: {v1}', { what, v1: why(e) }) }; warnings.push(`своя копия ${tf.file}: ${why(e)} — взят встроенный текст`); }
+  try { text = read(tf.file); } catch (e) { if (!tf.own) return { error: tr('roadmap.err1', 'the reviewer task {what} could not be read: {v1}', { what, v1: why(e) }) }; warnings.push(`своя копия ${tf.file}: ${why(e)} — взят встроенный текст`); }
   if (!text && tf.own) {
     if (!warnings.length) warnings.push(`в своей копии ${tf.file} нет ${none} — взят встроенный текст`);
     tf.file = prompt.builtinIn(REVIEW, lang); tf.own = false;
-    try { text = read(tf.file); } catch (e) { return { error: tr('roadmap.err2', 'задание проверяющего {what} не прочитано: {v1}', { what, v1: why(e) }) }; }
+    try { text = read(tf.file); } catch (e) { return { error: tr('roadmap.err2', 'the reviewer task {what} could not be read: {v1}', { what, v1: why(e) }) }; }
   }
-  if (!text) return { error: tr('roadmap.err3', 'в {v0} нет {none}', { v0: path.basename(tf.file), none }) };
+  if (!text) return { error: tr('roadmap.err3', '{v0} has no {none}', { v0: path.basename(tf.file), none }) };
   if (tf.own && tf.ownRu) warnings.unshift(ownRuWarn(tf));
   const summary = String(opts.summary || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, ORCH_SUMMARY_MAX);
   const prev = String(opts.prev || '').trim();
@@ -904,11 +904,11 @@ function companion(project, topic, opts = {}) {
   if (!hasBoard) { try { lang = String(require('../../dist/main/settings').get().lang || ''); } catch { lang = ''; } }
   const tf = prompt.templateFile(opts.dataDir, COMP, lang);
   let text = null;
-  try { text = sectionOf(tf.file); } catch (e) { if (!tf.own) return { error: tr('roadmap.err4', 'правила сопутствующей сессии не прочитаны: {v0}', { v0: why(e) }) }; warnings.push(`своя копия ${tf.file}: ${why(e)} — взят встроенный текст`); }
+  try { text = sectionOf(tf.file); } catch (e) { if (!tf.own) return { error: tr('roadmap.err4', 'the companion session rules could not be read: {v0}', { v0: why(e) }) }; warnings.push(`своя копия ${tf.file}: ${why(e)} — взят встроенный текст`); }
   if (!text && tf.own) {
     if (!warnings.length) warnings.push(`в своей копии ${tf.file} нет раздела «## ${head}» — взят встроенный текст`);
     tf.file = prompt.builtinIn(COMP, lang); tf.own = false;
-    try { text = sectionOf(tf.file); } catch (e) { return { error: tr('roadmap.err5', 'правила сопутствующей сессии не прочитаны: {v0}', { v0: why(e) }) }; }
+    try { text = sectionOf(tf.file); } catch (e) { return { error: tr('roadmap.err5', 'the companion session rules could not be read: {v0}', { v0: why(e) }) }; }
   }
   if (!text) return prompt.fail('noSection', 'в {file} нет раздела «## {head}»', { file: path.basename(tf.file), head });
   /** @type {Record<string, string>} */
@@ -1248,13 +1248,13 @@ module.exports = (ctx) => {
   const setMain = async (sid) => {
     if (!sid) { setTask('orch', null); ctx.log('главная вкладка: пометка снята'); sendMain(); return { sid: '' }; }
     const r = await ctx.terminals();
-    if (!r || 'error' in r) return { error: tr('roadmap.err6', 'демон не ответил: {v0}', { v0: r ? r.error : 'нет ответа' }) };
+    if (!r || 'error' in r) return { error: tr('roadmap.err6', 'the daemon did not answer: {v0}', { v0: r ? r.error : 'нет ответа' }) };
     const t = r.tabs.find((/** @type {any} */ x) => x.sid === sid);
-    if (!t || t.alive === false) return { error: tr('roadmap.err7', 'вкладки {sid} нет среди живых', { sid }) };
+    if (!t || t.alive === false) return { error: tr('roadmap.err7', 'tab {sid} is not among the live ones', { sid }) };
     const busy = new Set();
     for (const v of [...Object.values(runsOf()), ...Object.values(pastOf())]) if (v && typeof v.sid === 'string') busy.add(v.sid);
     for (const bag of /** @type {const} */ (['compose', 'newcard'])) { const c = taskOf(bag); if (c) busy.add(c.sid); }
-    if (busy.has(sid) || /^t\d+(\s|$)/.test(String(t.ownTitle || '')) || t.kind === 'shell') return { error: tr('roadmap.err8', 'главной может быть вкладка агента без карты: не агент карты, не задание «Роадмапа», не простой терминал') };
+    if (busy.has(sid) || /^t\d+(\s|$)/.test(String(t.ownTitle || '')) || t.kind === 'shell') return { error: tr('roadmap.err8', 'the main tab can only be an agent tab without a card: not a card agent, not a Roadmap task, not a plain terminal') };
     const sess = String(t.claudeSessionId || t.codexSessionId || '');
     setTask('orch', { sid, started: Date.now(), title: String(t.ownTitle || ''), kind: String(t.kind || 'claude'), ...(sess ? { sess } : {}) });
     ctx.log(`главная вкладка: ${sid} (${t.kind})`);
@@ -1972,7 +1972,7 @@ module.exports = (ctx) => {
         // No more than NUDGE_MAX reminders per card: an agent that keeps standing is then a matter of "stuck cards" (t1490), not a circle of lines into the tab.
         if (!rec0.nudged && (Number(rec0.nudges) || 0) < NUDGE_MAX) {
           ch[id] = { ...rec0, nudged: true, nudges: (Number(rec0.nudges) || 0) + 1 };
-          const nudge = tr('roadmap.tellGoOn', '[Роадмап] Ты остановился без вопроса, а работа не закончена: продолжай — текущая карта {id} или следующая из пачки. Ждёшь свой прогон — жди в этом же ходе: until <итог есть>; do sleep 30; done. Вопрос человеку — впиши в карту и поставь status: ждёт ответа.', { id });
+          const nudge = tr('roadmap.tellGoOn', '[Roadmap] You stopped without a question, but the work is not finished: go on — the current card {id} or the next one in the batch. Waiting for your own run — wait in this same turn: until <result exists>; do sleep 30; done. A question for the human — write it in the card and set status: awaiting answer.', { id });
           const nudgeSid = t.sid;
           // t1654: the journal about delivery goes only after the Enter write; if a deferred Enter waits, afterEnter holds the journal line until it. If the window was closed in the pause, the journal and the person were told by tellBye.
           after.push(() => typeTo(nudgeSid, nudge).then((e) => {
@@ -2267,11 +2267,11 @@ module.exports = (ctx) => {
    */
   const waveResume = (id) => {
     const i = cut.findIndex((x) => x.id === id);
-    if (i < 0) return { error: tr('roadmap.err9', 'прерванной волны {id} нет', { id }) };
+    if (i < 0) return { error: tr('roadmap.err9', 'there is no interrupted wave {id}', { id }) };
     const w = cut[i];
-    if (Date.now() - w.closedAt > WAVE_STALE_MS) return { error: tr('roadmap.err10', 'волна {letter} прервана больше суток назад — карты могли поменяться, запустите новую волну', { letter: w.letter }), stale: true };
+    if (Date.now() - w.closedAt > WAVE_STALE_MS) return { error: tr('roadmap.err10', 'wave {letter} was interrupted more than a day ago — cards may have changed, start a new wave', { letter: w.letter }), stale: true };
     const b = board.read(project);
-    if (b.errors.some((e) => e.file === board.DIR)) return { error: tr('roadmap.err11', 'папка доски не читается') };
+    if (b.errors.some((e) => e.file === board.DIR)) return { error: tr('roadmap.err11', 'the board folder cannot be read') };
     const busy = inWaves();
     /** @type {string[]} */
     const off = [];
@@ -2327,15 +2327,15 @@ module.exports = (ctx) => {
     return !(rec && !rec.gone && !(rec.grade && rec.grade.st === 'done'));
   };
   const waveStart = (phase, mode, ids, force = false) => {
-    if (!['free', 'all', 'sel'].includes(mode)) return { error: tr('roadmap.err12', 'нет такого вида волны: {mode}', { mode }) };
+    if (!['free', 'all', 'sel'].includes(mode)) return { error: tr('roadmap.err12', 'no such wave kind: {mode}', { mode }) };
     const b = board.read(project);
     dropFinishedCut(b);
     const f = b.phases.find((x) => x.id === phase);
-    if (!f) return { error: tr('roadmap.err13', 'фазы {phase} нет на доске', { phase }) };
+    if (!f) return { error: tr('roadmap.err13', 'phase {phase} is not on the board', { phase }) };
     if (noLaunch(project, f)) return { error: launchRefuse(project, f) };
     const byId = new Map(b.cards.map((c) => [c.id, c]));
     const want = mode === 'sel' ? new Set(Array.isArray(ids) ? ids.map(String) : []) : null;
-    if (want && !want.size) return { error: tr('roadmap.err14', 'не выделено ни одной карты') };
+    if (want && !want.size) return { error: tr('roadmap.err14', 'no cards selected') };
     const mine = runsOf();
     const busy = inWaves();
     /** @type {{ id: string, why: string, st?: string }[]} */
@@ -2385,7 +2385,7 @@ module.exports = (ctx) => {
   /** "Stop": no new launches, the live tabs of the wave are closed by the window (waveClose); those launched by hand (manual, t728) stay. @param {string} id */
   const waveStop = (id) => {
     const w = waves.find((x) => x.id === id);
-    if (!w) return { error: tr('roadmap.err15', 'волны {id} нет', { id }) };
+    if (!w) return { error: tr('roadmap.err15', 'there is no wave {id}', { id }) };
     if (w.state !== 'run') return { wave: waveView(w) };
     w.state = 'stopped';
     w.ended = Date.now();
@@ -2435,13 +2435,13 @@ module.exports = (ctx) => {
     const r = await ctx.terminals();
     if (!r || 'error' in r) return { error: r ? r.error : 'нет ответа' };
     const t = r.tabs.find((x) => x.sid === sid);
-    return t && t.hidden ? { tab: t } : { error: tr('roadmap.err16', 'вкладки {sid} нет среди скрытых', { sid }) };
+    return t && t.hidden ? { tab: t } : { error: tr('roadmap.err16', 'tab {sid} is not among the hidden ones', { sid }) };
   };
   /** @param {string} sid */
   const bgShow = async (sid) => {
     const f = await bgTabOf(sid);
     if ('error' in f) return f;
-    if (typeof ctx.showTab !== 'function') return { error: tr('roadmap.err17', 'ядро не умеет показывать скрытые вкладки (нужна t1059)') };
+    if (typeof ctx.showTab !== 'function') return { error: tr('roadmap.err17', 'the core cannot show hidden tabs (needs t1059)') };
     const r = await ctx.showTab(sid, { focus: true });
     if (!r || 'error' in r) return { error: r ? r.error : 'нет ответа' };
     const mine = runsOf();
@@ -3071,16 +3071,16 @@ module.exports = (ctx) => {
                   : x.status === 'в работе' && !(rd && !rd.gone) && !starting.has(x.id) && old ? 'без вкладки' : '';
               if (!s) continue;
               keys.push(`${d}=${s}`);
-              const what = s === 'нет' ? tr('roadmap.depNoCard', 'карты {d} нет на доске — убрать её из depends: или создать', { d })
-                : s === 'пауза' ? tr('roadmap.depPause', '{d} на паузе — запустить её снова или убрать из depends:', { d })
-                  : s === 'проверка' ? tr('roadmap.depHold', '{d} на проверке дольше {n} мин — проверяющий завис: перезапустить проверку или принять карту', { d, n: String(Math.round(stallCfg().quiet / 60000)) })
-                    : s === 'очередь' ? tr('roadmap.depQueue', '{d} в очереди, но не в этой волне — её никто не запустит: запустить вручную или добавить в волну', { d })
-                      : s === 'без вкладки' ? tr('roadmap.depNoTab', '{d} «в работе», но вкладки агента нет — перезапустить карту', { d })
-                  : s === 'черновик' ? tr('roadmap.depDraft', '{d} — черновик, волна его не берёт: снять draft: или запустить вручную', { d })
-                    : tr('roadmap.depAsk', '{d} ждёт ответа дольше {n} мин — ответить в карте', { d, n: String(Math.round(stallCfg().quiet / 60000)) });
+              const what = s === 'нет' ? tr('roadmap.depNoCard', 'card {d} is not on the board — remove it from depends: or create it', { d })
+                : s === 'пауза' ? tr('roadmap.depPause', '{d} is paused — run it again or remove it from depends:', { d })
+                  : s === 'проверка' ? tr('roadmap.depHold', '{d} has been in testing for over {n} min — the reviewer hung: restart the check or accept the card', { d, n: String(Math.round(stallCfg().quiet / 60000)) })
+                    : s === 'очередь' ? tr('roadmap.depQueue', '{d} is queued, but not in this wave — nobody will run it: run it by hand or add it to the wave', { d })
+                      : s === 'без вкладки' ? tr('roadmap.depNoTab', '{d} is «in progress», but there is no agent tab — restart the card', { d })
+                  : s === 'черновик' ? tr('roadmap.depDraft', '{d} is a draft, the wave does not take it: remove draft: or run it by hand', { d })
+                    : tr('roadmap.depAsk', '{d} has been waiting for an answer for over {n} min — answer in the card', { d, n: String(Math.round(stallCfg().quiet / 60000)) });
               whys.push(what);
             }
-            if (keys.length) stallNote(it.id, `dep:${keys.join(',')}`, tr('roadmap.stallDep', 'ждёт {list}: {what}', { list: keys.map((k) => k.split('=')[0]).join(', '), what: whys.join('; ') }), c);
+            if (keys.length) stallNote(it.id, `dep:${keys.join(',')}`, tr('roadmap.stallDep', 'waiting for {list}: {what}', { list: keys.map((k) => k.split('=')[0]).join(', '), what: whys.join('; ') }), c);
             else { const s0 = stallsOf()[it.id]; if (s0 && String(s0.key).startsWith('dep:')) stallClear(it.id, 'зависимость снова движется'); }
             continue;
           }
@@ -3152,15 +3152,15 @@ module.exports = (ctx) => {
     if (m.kind === 'comp' || m.kind === 'ask' || m.kind === 'stuck' || m.kind === 'grader') return m.q;
     let q = m.q;
     if (m.kind === 'perm') {
-      return tr('roadmap.tellPerm', '[Роадмап] {id} просит разрешение: {text}; открыть вкладку — «в фоне» у «+» или «Показать» в «Роадмапе»',
-        { id: m.id, text: oneLine(prompt.defuseAt(q || tr('roadmap.tellPermNone', 'что именно — во вкладке агента', {})), 200) });
+      return tr('roadmap.tellPerm', '[Roadmap] {id} asks for permission: {text}; open the tab — “in background” next to “+” or “Show” in Roadmap',
+        { id: m.id, text: oneLine(prompt.defuseAt(q || tr('roadmap.tellPermNone', 'what exactly — in the agent tab', {})), 200) });
     }
     if (!q && m.kind === 'wait') { try { const r = await ctx.readTab(m.sid, 'text'); q = replyOf(r && typeof r === 'object' && 'text' in r ? r.text : r); } catch {} }
-    if (!q) q = m.kind === 'wait' ? tr('roadmap.tellNoQuestion', 'вопроса в карте нет — посмотрите вкладку агента', {}) : '—';
+    if (!q) q = m.kind === 'wait' ? tr('roadmap.tellNoQuestion', 'no question in the card, look at the agent tab', {}) : '—';
     // t1128: the line goes into the tab as person input: an "@path" from an agent question would attach a file for the orchestrator.
     q = prompt.defuseAt(q);
-    return m.kind === 'wait' ? tr('roadmap.tellWait', '[Роадмап] {id} ждёт ответа: {text}', { id: m.id, text: oneLine(q, 300) })
-      : tr('roadmap.tellDone', '[Роадмап] {id} готово: {text}', { id: m.id, text: oneLine(q, 300) });
+    return m.kind === 'wait' ? tr('roadmap.tellWait', '[Roadmap] {id} is waiting for a reply: {text}', { id: m.id, text: oneLine(q, 300) })
+      : tr('roadmap.tellDone', '[Roadmap] {id} done: {text}', { id: m.id, text: oneLine(q, 300) });
   };
   /** If there is no source tab, a Windows notification by the agent tab. @param {(typeof tells)[number]} m @param {string} text @param {string} why */
   const tellNotify = (m, text, why) => {
@@ -3234,16 +3234,16 @@ module.exports = (ctx) => {
     const sid = run ? String(run.sid || '') : '';
     hushTab(sid, false);
     ctx.log(`${id}: вопрос карты — человеку: ${why}`);
-    if (toast && typeof ctx.notify === 'function') ctx.notify({ sid, state: 'waiting', text: tr('roadmap.askHuman', '[Роадмап] {id} ждёт вашего ответа: {why}', { id, why: oneLine(why, 160) }) });
+    if (toast && typeof ctx.notify === 'function') ctx.notify({ sid, state: 'waiting', text: tr('roadmap.askHuman', '[Roadmap] {id} is waiting for your answer: {why}', { id, why: oneLine(why, 160) }) });
     void sendSnapshot();
     return true;
   };
   /** t2135: why the question did not reach the main session: in words for a person. @param {'typed' | 'ask' | ''} how */
   const unsentWhy = (how) => {
     const n = String(Math.max(1, Math.round(stallCfg().send / 60000)));
-    return how === 'typed' ? tr('roadmap.unsentTyped', 'не смог доставить главной за {n} мин: в её поле ввода набран текст', { n })
-      : how === 'ask' ? tr('roadmap.unsentAsk', 'не смог доставить главной за {n} мин: в её вкладке открыт запрос', { n })
-        : tr('roadmap.unsent', 'не смог доставить главной за {n} мин', { n });
+    return how === 'typed' ? tr('roadmap.unsentTyped', 'couldn\'t deliver to the main session in {n} min: text is typed in its input field', { n })
+      : how === 'ask' ? tr('roadmap.unsentAsk', 'couldn\'t deliver to the main session in {n} min: a prompt is open in its tab', { n })
+        : tr('roadmap.unsent', 'couldn\'t deliver to the main session in {n} min', { n });
   };
   /** t2135: the line with the question went to the main session: the "main did not answer" term and the reminder count from this minute. @param {(typeof tells)[number]} m */
   const askSent = (m) => {
@@ -3483,7 +3483,7 @@ module.exports = (ctx) => {
           if (typeof ctx.notify === 'function') ctx.notify({ sid: m.sid, state: m.kind !== 'done' ? 'waiting' : 'done', text: `[Роадмап] ${UNSURE} (вкладка ${m.from}). ${UNSURE_SAY}. Строка: «${oneLine(text, 300)}»` });
           continue;
         }
-        if (fail) { tellNotify(m, fail === TYPED_OVER ? typedSay(text) + (m.stash ? tr('roadmap.stashSay', ' Ваш прежний текст отложен: вернётся после отправки или по Ctrl+S в пустом поле', {}) : '') : text, `вкладка ${m.from} не приняла строку: ${fail}`); continue; }
+        if (fail) { tellNotify(m, fail === TYPED_OVER ? typedSay(text) + (m.stash ? tr('roadmap.stashSay', ' Your earlier text is stashed: it returns after you send, or with Ctrl+S in an empty field', {}) : '') : text, `вкладка ${m.from} не приняла строку: ${fail}`); continue; }
         let gone = untold.delete(m.id);
         for (const [id, u] of untold) if (u.from === m.from) { untold.delete(id); gone = true; }
         if (gone) void sendSnapshot();
@@ -3616,7 +3616,7 @@ module.exports = (ctx) => {
     const hb = graderHealth.broken;
     if (!hb) { ctx.log(`проверяющий снова работает, главной сказать не удалось: ${because}`); return; }
     const was = graderSaid() || {};
-    const text = tr('roadmap.graderDown', 'Карты не проверяются с {at}: проверяющий не запускается. Программа пробует снова раз в {min} мин. Главной сессии сказать не удалось.', graderHuman(hb));
+    const text = tr('roadmap.graderDown', 'The cards have not been checked since {at}: the checker does not start. The program retries every {min} min. The main session could not be told.', graderHuman(hb));
     ctx.log(`проверяющий не запускается, главной сказать не удалось: ${because} — строка в окне`);
     graderSay({ at: hb.at, how: 'human', toast: true });
     void sendSnapshot();
@@ -3636,7 +3636,7 @@ module.exports = (ctx) => {
         if (said.how === 'main') {
           // The breakage line is still waiting (text typed in the main session): only the repair needs to be told now.
           for (let i = tells.length - 1; i >= 0; i--) if (tells[i].kind === 'grader') tells.splice(i, 1);
-          tells.push({ id: GRADER_WARN, kind: 'grader', sid: '', from: '', q: tr('roadmap.tellGraderOk', '[Роадмап] проверяющий карт снова работает', {}), at: Date.now() });
+          tells.push({ id: GRADER_WARN, kind: 'grader', sid: '', from: '', q: tr('roadmap.tellGraderOk', '[Roadmap] the card checker works again', {}), at: Date.now() });
           tellFlush();
         }
         return;
@@ -3648,7 +3648,7 @@ module.exports = (ctx) => {
       if (graderHealth.broken !== hb || stopped) return;
       graderSay({ at: hb.at, how: 'main', toast: !!(said && said.at === hb.at && said.toast) });
       if (said) void sendSnapshot();
-      tells.push({ id: GRADER_WARN, kind: 'grader', sid: '', from: '', q: prompt.defuseAt(tr('roadmap.tellGrader', '[Роадмап] проверяющий карт не запускается с {at}: {error}. Новые «готово» остаются непроверенными, пробный запуск раз в {min} мин. Почини или скажи человеку обычными словами, что случилось и что решить', { ...graderHuman(hb), error: oneLine(hb.error, 200) })), at: Date.now() });
+      tells.push({ id: GRADER_WARN, kind: 'grader', sid: '', from: '', q: prompt.defuseAt(tr('roadmap.tellGrader', '[Roadmap] the card checker has not been starting since {at}: {error}. New done cards stay unchecked, a test run every {min} min. Fix it or tell the human in plain words what happened and what to decide', { ...graderHuman(hb), error: oneLine(hb.error, 200) })), at: Date.now() });
       tellFlush();
     } catch (e) { ctx.log(`проверяющий: сообщение главной: ${why(e)}`); }
   };
@@ -3679,7 +3679,7 @@ module.exports = (ctx) => {
     for (const e of list) if (st[e[0]] && st[e[0]].key === 'gone' && st[e[0]].sid) { e[1] = goneWhy(st[e[0]].sid); st[e[0]].why = e[1]; }
     for (const [id, w] of list) if (st[id]) ch[id] = { ...st[id], why: w, told: now };
     if (Object.keys(ch).length) patchStalls(ch);
-    stallPush(list.map(([id]) => id), tr('roadmap.tellStuck', '[Роадмап] встали {list}. Что делать — абзац «{para}» в CLAUDE.md проекта', { para: stuckPara(), list: list.map(([id, w]) => `${id} (${oneLine(w, 160)})`).join(', ') }));
+    stallPush(list.map(([id]) => id), tr('roadmap.tellStuck', '[Roadmap] stuck: {list}. What to do — the «{para}» paragraph in the project CLAUDE.md', { para: stuckPara(), list: list.map(([id, w]) => `${id} (${oneLine(w, 160)})`).join(', ') }));
   };
   /**
    * t1490: the card tab is not at the daemon. The reason is by the window tab file (tabs\<project>.json of the program data folder): if there is a record, the window holds the tab
@@ -3705,9 +3705,9 @@ module.exports = (ctx) => {
         if (all.length) code = all[all.length - 1][1];
       } catch { /* no journal: without a code */ }
     }
-    if (inWin === true) return code ? tr('roadmap.goneExit', 'процесс агента вышел, код {code}', { code }) : tr('roadmap.goneExitNoCode', 'процесс агента вышел', {});
-    if (inWin === false) return tr('roadmap.goneHuman', 'вкладка закрыта, закрыл человек', {});
-    return code ? tr('roadmap.goneAnyCode', 'вкладка закрыта или процесс вышел, код {code}', { code }) : tr('roadmap.goneAny', 'вкладка закрыта или процесс вышел', {});
+    if (inWin === true) return code ? tr('roadmap.goneExit', 'the agent process exited, code {code}', { code }) : tr('roadmap.goneExitNoCode', 'the agent process exited', {});
+    if (inWin === false) return tr('roadmap.goneHuman', 'the tab was closed by a human', {});
+    return code ? tr('roadmap.goneAnyCode', 'the tab was closed or the process exited, code {code}', { code }) : tr('roadmap.goneAny', 'the tab was closed or the process exited', {});
   };
   /** The program data folder (above plugins-data) or '' for a stub core. */
   const appDir = () => (path.basename(path.dirname(ctx.dataDir || '')) === 'plugins-data' ? path.resolve(ctx.dataDir, '..', '..') : '');
@@ -3869,7 +3869,7 @@ module.exports = (ctx) => {
         screensNext = Date.now() + WRITE_RETRY_MS;
         if (screensFails <= WRITE_RETRY_N) { ctx.log(`вставшие карты: отпечатки экранов не сохранены: ${reason}; ${retryTail(screensFails)}`); return; }
         screensQuit = true;
-        gaveUp('вставшие карты', '', tr('roadmap.screensUnsaved', '[Роадмап] отпечатки экранов вкладок не сохранены — {why}. Программа пробовала {n} раз и до перезапуска окна больше не пробует. Без них после перезапуска окна тишина агентов считается заново, и вставшую карту заметят позже. Файл: {file}',
+        gaveUp('вставшие карты', '', tr('roadmap.screensUnsaved', '[Roadmap] the tab screen fingerprints were not saved — {why}. The app tried {n} times and will not try again until the window is restarted. Without them, after a window restart the agents’ silence is counted from scratch, and a stalled card will be noticed later. File: {file}',
           { why: oneLine(reason, 200), n: WRITE_RETRY_N + 1, file: screensFile }));
         return;
       }
@@ -3905,7 +3905,7 @@ module.exports = (ctx) => {
       if (!patchStalls({ [id]: { ...s, tgWarn: now } })) return;
       const run = runsOf()[id];
       tellNotify({ id, kind: s.key === 'ask' ? 'wait' : 'stuck', sid: run ? String(run.sid || '') : '', from: '', q: '', at: now },
-        tr('roadmap.tgOff', '[Роадмап] {id}: {why} — главной вкладки нет, а Telegram не настроен (Настройки → Telegram)', { id, why: oneLine(s.why, 160) }), 'главной вкладки нет, Telegram не настроен');
+        tr('roadmap.tgOff', '[Roadmap] {id}: {why} — there is no main tab and Telegram is not set up (Settings → Telegram)', { id, why: oneLine(s.why, 160) }), 'главной вкладки нет, Telegram не настроен');
       if (s.key !== 'ask') { untold.set(id, { st: String(s.st || (c ? c.status : '')), why: 'главной вкладки нет, Telegram не настроен', from: '' }); void sendSnapshot(); }
       return;
     }
@@ -3941,7 +3941,7 @@ module.exports = (ctx) => {
       }
       if (!patchStalls({ [id]: { ...cur, tgFails: fails, tg: t } })) return;
       const run = runsOf()[id];
-      gaveUp(id, run ? String(run.sid || '') : '', tr('roadmap.tgUnsent', '[Роадмап] {id}: напоминание в Telegram не ушло — {why}. Программа пробовала {n} раз и больше не пробует. Само напоминание: {text}',
+      gaveUp(id, run ? String(run.sid || '') : '', tr('roadmap.tgUnsent', '[Roadmap] {id}: the Telegram reminder was not sent — {why}. The app tried {n} times and will not try again. The reminder itself: {text}',
         { id, why: oneLine(err, 200), n: WRITE_RETRY_N + 1, text: oneLine(text, 300) }));
     };
     // t2176: the question is a block for the person and options (askOf); "irreversible / prod" is by the whole question with the block and options, not by the first line.
@@ -4013,10 +4013,10 @@ module.exports = (ctx) => {
         const asks = late.filter((id) => cur[id] && cur[id].key === 'ask'), rest = late.filter((id) => !asks.includes(id));
         if (asks.length) {
           ctx.log(`${asks.join(',')}: напоминание главной — вопрос без ответа`);
-          stallPush(asks, tr('roadmap.tellRemindAsk', '[Роадмап] напоминание: {list} ждёт ответа уже {n} мин — вопрос в карте, ответить в ней', { list: asks.join(', '), n }));
+          stallPush(asks, tr('roadmap.tellRemindAsk', '[Roadmap] reminder: {list} has been waiting for an answer for {n} min — the question is in the card, answer there', { list: asks.join(', '), n }));
         }
         if (rest.length) {
-          const text = tr('roadmap.tellRemind', '[Роадмап] напоминание: {list} всё ещё стоят, реакции нет {n} мин. Что делать — абзац «{para}» в CLAUDE.md проекта', { para: stuckPara(), list: rest.map((id) => `${id} (${oneLine(cur[id].why, 160)})`).join(', '), n });
+          const text = tr('roadmap.tellRemind', '[Roadmap] reminder: {list} are still stuck, no reaction for {n} min. What to do — the «{para}» paragraph in the project CLAUDE.md', { para: stuckPara(), list: rest.map((id) => `${id} (${oneLine(cur[id].why, 160)})`).join(', '), n });
           ctx.log(`${rest.join(',')}: напоминание главной — реакции нет`);
           stallPush(rest, text);
         }
@@ -4038,7 +4038,7 @@ module.exports = (ctx) => {
         const lim = limitOfTab(scr, String(t.kind || run.kind || ''));
         if (lim) {
           const at = lim.until ? hhmm(lim.until) : '';
-          stallNote(id, `limit:${at}`, at ? tr('roadmap.stallLimit', 'лимит до {at}', { at }) : tr('roadmap.stallLimitNoTime', 'лимит подписки', {}), c, { until: lim.until || now + 20 * 60000 });
+          stallNote(id, `limit:${at}`, at ? tr('roadmap.stallLimit', 'limit until {at}', { at }) : tr('roadmap.stallLimitNoTime', 'subscription limit', {}), c, { until: lim.until || now + 20 * 60000 });
           continue;
         }
         if (s0 && String(s0.key).startsWith('limit:') && now > Number(s0.until || 0)) stallClear(id, 'лимит сброшен');
@@ -4053,7 +4053,7 @@ module.exports = (ctx) => {
         const err = loop ? loop.line : '';
         // A circle: the same error two polls in a row, and repeats increased or the screen stands. Old identical lines while the agent writes on are not a circle.
         if (loop && prev && prev.err === err && (loop.n > Number(prev.errN || 0) || prev.sig === sig)) {
-          stallNote(id, `err:${err.slice(0, 120)}`, tr('roadmap.stallErr', 'одна ошибка по кругу: «{err}»', { err: oneLine(err.replace(/#/g, 'N'), 120) }), c);
+          stallNote(id, `err:${err.slice(0, 120)}`, tr('roadmap.stallErr', 'the same error over and over: «{err}»', { err: oneLine(err.replace(/#/g, 'N'), 120) }), c);
           screens.set(t.sid, { ...prev, err, errN: loop.n });
           continue;
         }
@@ -4067,7 +4067,7 @@ module.exports = (ctx) => {
         const q = quietOf(c);
         if (now - prev.at >= q) {
           const m = Math.round(q / 60000);
-          stallNote(id, 'quiet', m >= 1 ? tr('roadmap.stallQuiet', '{n} мин без нового вывода', { n: String(m) }) : tr('roadmap.stallQuietSec', '{n} с без нового вывода', { n: String(Math.round(q / 1000)) }), c);
+          stallNote(id, 'quiet', m >= 1 ? tr('roadmap.stallQuiet', '{n} min without new output', { n: String(m) }) : tr('roadmap.stallQuietSec', '{n} s without new output', { n: String(Math.round(q / 1000)) }), c);
         }
       }
       for (const k of [...screens.keys()]) if (!seen.has(k)) screens.delete(k);
@@ -4095,7 +4095,7 @@ module.exports = (ctx) => {
       const runs = runsOf();
       const live = Object.keys(runs).filter((id) => runs[id] && !runs[id].gone).sort();
       if (!live.length) return;
-      const text = tr('roadmap.stallBye', '[Роадмап] окно закрыто — слежение за вставшими картами остановлено, идут {list}. Откройте окно проекта: вставшие карты главная узнает после открытия', { list: live.join(', ') });
+      const text = tr('roadmap.stallBye', '[Roadmap] the window is closed — watching for stuck cards has stopped, running: {list}. Open the project window: the main session learns about stuck cards after it opens', { list: live.join(', ') });
       ctx.log(`слежение остановлено (${how || 'stop'}), идут ${live.join(', ')} — уведомление человеку`);
       if (typeof ctx.notify === 'function') ctx.notify({ sid: String(runs[live[0]].sid || ''), state: 'waiting', text });
     } catch (e) { ctx.log(`вставшие карты: предупреждение при закрытии не ушло: ${why(e)}`); }
@@ -4498,7 +4498,7 @@ module.exports = (ctx) => {
         f.next = Date.now() + WRITE_RETRY_MS;
         if (f.fails <= WRITE_RETRY_N) { ctx.log(`${id}: строка checked: снова не записана: ${f.why}; ${retryTail(f.fails)}`); continue; }
         checkedLater.delete(id);
-        gaveUp(id, f.sid, tr('roadmap.checkedUnsaved', '[Роадмап] {id}: итог проверки не записан в карту (строка checked:) — {why}. Программа пробовала {n} раз и больше не пробует; карта остаётся «готово». Итог: «{line}»',
+        gaveUp(id, f.sid, tr('roadmap.checkedUnsaved', '[Roadmap] {id}: the check result was not written to the card (the checked: line) — {why}. The app tried {n} times and will not try again; the card stays “done”. Result: “{line}”',
           { id, why: oneLine(f.why, 200), n: WRITE_RETRY_N + 1, line: oneLine(f.line, 200) }));
       }
     }
@@ -4537,7 +4537,7 @@ module.exports = (ctx) => {
       ctx.log(`${id}: статус «${f.status}» снова не записан (${f.fails}-й отказ): ${f.why}; следующая попытка через ${pause < 60000 ? `${Math.round(pause / 1000)} с` : `${Math.round(pause / 60000)} мин`}`);
       gradeWake(f.next);
       if (f.fails !== GRADE_REPUT_TELL) return {};
-      const text = tr('roadmap.gradeUnsaved', '[Роадмап] {id}: статус не записан — {why}. Итог проверки «{status}» программа запишет сама, когда файл карты освободится; проверяющий второй раз не запускается',
+      const text = tr('roadmap.gradeUnsaved', '[Roadmap] {id}: status not written — {why}. The app will write the check result “{status}” itself once the card file is free; the checker is not started a second time',
         { id, why: oneLine(f.why, 200), status: f.status });
       return { say: { id, kind: 'stuck', sid: String(run.sid || ''), from: '', q: prompt.defuseAt(text), at: now } };
     }
@@ -4929,17 +4929,17 @@ module.exports = (ctx) => {
     await board.prime(project, { fresh: true });
     const b = board.read(project, { primed: true });
     const c = b.cards.find((x) => x.id === ref);
-    if (!c) return { error: tr('roadmap.err18', 'карты {ref} нет на доске или файл с ошибкой', { ref }) };
+    if (!c) return { error: tr('roadmap.err18', 'card {ref} is not on the board or its file has an error', { ref }) };
     // The phase is in the file, but there is no such phase on the board (f9): the card is also in "Inbox" (t516).
-    if (!c.phase || b.inbox.includes(ref)) return { error: tr('roadmap.err19', 'карта во «Входящих»: запускаются только карты фазы') };
-    if (c.status === 'готово') return { error: tr('roadmap.err20', 'карта уже готова') };
+    if (!c.phase || b.inbox.includes(ref)) return { error: tr('roadmap.err19', 'the card is in the Inbox: only phase cards are started') };
+    if (c.status === 'готово') return { error: tr('roadmap.err20', 'the card is already done') };
     { const f = b.phases.find((x) => x.id === c.phase); if (noLaunch(project, f)) return { error: launchRefuse(project, f) }; }
     // t1989: a state write is rejected now: the launch would not be written: the tab is open, and "Roadmap" does not know about it.
     if (refusing()) return { error: `карта ${ref} не запущена — ${REFUSED}` };
     // Any agent of the core catalog (t576): not installed, switched off, unknown, does not take the task at launch: the reason is named by the core in the openTab answer.
     const agent = c.agent || 'claude';
     // Before the first await: a second call, while the first waits for the daemon or the tab, sees the flag (t554).
-    if (starting.has(ref)) return { error: tr('roadmap.err21', 'карта {ref} уже запускается', { ref }) };
+    if (starting.has(ref)) return { error: tr('roadmap.err21', 'card {ref} is already starting', { ref }) };
     starting.add(ref);
     const bg = !!(opt && opt.bg) || !!ctx.settings.get().bg;
     try { return await start(ref, c, agent, !!(opt && opt.quiet), bg, (opt && opt.from) || '', !!(opt && opt.credits), b); } finally { starting.delete(ref); }
@@ -4950,8 +4950,8 @@ module.exports = (ctx) => {
    */
   const showRun = async (ref) => {
     const rec = runsOf()[ref];
-    if (!rec || rec.gone) return { error: tr('roadmap.err22', 'у карты {ref} нет живой вкладки', { ref }) };
-    if (typeof ctx.showTab !== 'function') return { error: tr('roadmap.err23', 'ядро не умеет показывать скрытые вкладки (нужна t1059)') };
+    if (!rec || rec.gone) return { error: tr('roadmap.err22', 'card {ref} has no live tab', { ref }) };
+    if (typeof ctx.showTab !== 'function') return { error: tr('roadmap.err23', 'the core cannot show hidden tabs (needs t1059)') };
     const r = await ctx.showTab(rec.sid, { focus: true });
     if (!r || 'error' in r) return { error: r ? r.error : 'нет ответа' };
     const now = runsOf()[ref];
@@ -5079,7 +5079,7 @@ module.exports = (ctx) => {
         const lp = longPrompt(project, ref, text, subj);
         ctx.log(`${who}: ${cause} — целиком в файле ${lp.rel}, первое сообщение — ссылка на него`);
         return { first: lp.first, file: path.join(project, LONG_DIR, `${ref}.md`) };
-      } catch (e) { return { error: tr('roadmap.err24', '{cause}, а файл для него не записан: {v1}', { cause, v1: why(e) }), why: { k: 'longFile', v: { e: why(e), cause, ...c } } }; }
+      } catch (e) { return { error: tr('roadmap.err24', '{cause}, and the file for it was not written: {v1}', { cause, v1: why(e) }), why: { k: 'longFile', v: { e: why(e), cause, ...c } } }; }
     };
     if (text.length > PROMPT_MAX) {
       const f = viaFile(`${what} ${text.length} знаков длиннее ${PROMPT_MAX}`, { c: 'long', what, n: text.length, max: PROMPT_MAX });
@@ -5104,7 +5104,7 @@ module.exports = (ctx) => {
   const openCredits = async (o, ref, text) => {
     /** @type {{ rel: string, first: string }} */
     let lp;
-    try { lp = longPrompt(project, ref, text); } catch (e) { return { error: tr('roadmap.err25', 'промпт не записан в файл: {v0}', { v0: why(e) }) }; }
+    try { lp = longPrompt(project, ref, text); } catch (e) { return { error: tr('roadmap.err25', 'the prompt was not written to a file: {v0}', { v0: why(e) }) }; }
     ctx.log(`${ref}: на кредитах — промпт целиком в файле ${lp.rel}, первое сообщение — ссылка на него`);
     const r = await ctx.openTab(o);
     if (!r || 'error' in r) return r;
@@ -5222,14 +5222,14 @@ module.exports = (ctx) => {
    */
   const start = async (ref, c, agent, quiet, bg, from, credits, b) => {
     // On credits (t1358): only Claude and only with a saved key: the core would not open the tab wrapper otherwise.
-    if (credits && agent !== 'claude') return { error: tr('roadmap.err26', 'на кредитах запускается только карта агента claude, у {ref} — {agent}', { ref, agent }) };
-    if (credits && !creditsKey()) return { error: tr('roadmap.err27', 'ключ API не задан: «Настройки» → «Кредиты API»') };
+    if (credits && agent !== 'claude') return { error: tr('roadmap.err26', 'only claude agent cards run on credits, {ref} has {agent}', { ref, agent }) };
+    if (credits && !creditsKey()) return { error: tr('roadmap.err27', 'API key not set: “Settings” → “API credits”') };
     const prev = runsOf()[ref];
     if (prev && !prev.gone) {
       const r = await ctx.terminals();
       const t = r && 'tabs' in r ? runTabOf(r.tabs, prev) : undefined;
-      if (t) return { error: tr('roadmap.err28', 'карта уже запущена: вкладка {sid}', { sid: t.sid }) };
-      if (waitingOf(r).has(prev.sid)) return { error: tr('roadmap.err29', 'карта уже запущена: её вкладка ещё подключается после перезапуска') };
+      if (t) return { error: tr('roadmap.err28', 'the card is already running: tab {sid}', { sid: t.sid }) };
+      if (waitingOf(r).has(prev.sid)) return { error: tr('roadmap.err29', 'the card is already running: its tab is still reconnecting after a restart') };
       // t2044: while we waited for the core, the card could have been edited: the board for the prompt anew, by the same read by a fresh warm-up. c stays from run, as before.
       await board.prime(project, { fresh: true });
       b = board.read(project, { primed: true });
@@ -5239,7 +5239,7 @@ module.exports = (ctx) => {
     if (up.note) ctx.log(`${ref}: ${up.note}`);
     // The prompt is after the step: for an attempt on sonnet (a tier or the ladder) the task has an advisor line (prompt.js, t1046).
     const pr = prompt.build(project, ref, { dataDir: ctx.dataDir, model: up.model, board: b });
-    if ('error' in pr) return { error: tr('roadmap.err30', 'промпт не собран: {error}', { error: pr.error }) };
+    if ('error' in pr) return { error: tr('roadmap.err30', 'the prompt was not built: {error}', { error: pr.error }) };
     staleLog(ref);
     const la = agents.launchArgs(agent, up.model, up.effort);
     if (la.skipped) ctx.log(`${ref}: ${la.skipped}`);
@@ -5356,7 +5356,7 @@ module.exports = (ctx) => {
     const f = b.phases.find((x) => x.id === ph);
     if (!f) return { error: want.length ? `карты ${want[0]} нет в фазе на доске` : `фазы ${phase} нет на доске` };
     if (noLaunch(project, f)) return { error: launchRefuse(project, f) };
-    if (want.length > ONE_MAX) return { error: tr('roadmap.err31', 'в пачке больше {ONE_MAX} карт: {length}', { ONE_MAX, length: want.length }) };
+    if (want.length > ONE_MAX) return { error: tr('roadmap.err31', 'more than {ONE_MAX} cards in the batch: {length}', { ONE_MAX, length: want.length }) };
     const mine = runsOf();
     const busy = inWaves();
     /** @type {{ id: string, why: string, st?: string }[]} */
@@ -5380,7 +5380,7 @@ module.exports = (ctx) => {
     try {
       const up = nextOf(list[0]);
       const pr = oneText(b, list, up.model);
-      if ('error' in pr) return { error: tr('roadmap.err32', 'промпт не собран: {error}', { error: pr.error }) };
+      if ('error' in pr) return { error: tr('roadmap.err32', 'the prompt was not built: {error}', { error: pr.error }) };
       staleLog(`пачка ${refs.join(', ')}`);
       const la = agents.launchArgs(agent, up.model, up.effort);
       // t1113: like a single launch: a flag the agent does not know goes into the journal.
@@ -5455,7 +5455,7 @@ module.exports = (ctx) => {
         const t = composeTabOf(r.tabs, was);
         if (t) {
           if (t.sid !== was.sid) { setTask(bag, { ...was, sid: t.sid }); ctx.log(`${k.who}: вкладка ${was.sid} запущена заново — теперь ${t.sid}`); }
-          return { error: tr('roadmap.err33', 'вкладка {of} уже открыта: {sid}', { of: k.of, sid: t.sid }), sid: t.sid };
+          return { error: tr('roadmap.err33', 'tab {of} is already open: {sid}', { of: k.of, sid: t.sid }), sid: t.sid };
         }
         if (waitingOf(r).has(was.sid)) return prompt.fail('reconnecting', `вкладка ${k.of} уже открыта: она ещё подключается после перезапуска`, { of: k.of, bag });
         ctx.log(`${k.who}: вкладки ${was.sid} нет у демона — открываю новую`);
@@ -5635,14 +5635,14 @@ module.exports = (ctx) => {
   /** A card → an "agent" task. o is from the form; if empty, the Kermach suggestion. @param {string} id @param {{ model?: string, effort?: string, budget?: string }} [o] */
   const creditsSend = (id, o = {}) => {
     const cs = credStore();
-    if (!cs) return { error: tr('roadmap.err34', 'плагина «Кредиты» нет') };
+    if (!cs) return { error: tr('roadmap.err34', 'the Credits plugin is missing') };
     const b = board.read(project);
     const c = b.cards.find((x) => x.id === id);
-    if (!c) return { error: tr('roadmap.err35', 'нет карты {id}', { id }) };
-    if (c.status !== 'в очереди') return { error: tr('roadmap.err36', '{id}: на кредиты уходит карта «в очереди», а она «{status}»', { id, status: c.status }) };
-    if (c.agent && c.agent !== 'claude') return { error: tr('roadmap.err37', '{id}: на кредитах только агент claude, у карты — {agent}', { id, agent: c.agent }) };
+    if (!c) return { error: tr('roadmap.err35', 'no card {id}', { id }) };
+    if (c.status !== 'в очереди') return { error: tr('roadmap.err36', '{id}: only a queued card goes on credits, and this one is “{status}”', { id, status: c.status }) };
+    if (c.agent && c.agent !== 'claude') return { error: tr('roadmap.err37', '{id}: only the claude agent runs on credits, the card has {agent}', { id, agent: c.agent }) };
     const prev = credJobs()[id];
-    if (prev && ['в очереди', 'идёт'].includes(prev.head.status)) return { error: tr('roadmap.err38', '{id} уже на кредитах: задание {v1}', { id, v1: prev.id }) };
+    if (prev && ['в очереди', 'идёт'].includes(prev.head.status)) return { error: tr('roadmap.err38', '{id} is already on credits: job {v1}', { id, v1: prev.id }) };
     const s = credSuggest(c);
     const budget = String(o.budget || s.budget).replace(/^\s*\$/, '').replace(',', '.').trim();
     const model = String(o.model || s.model);
@@ -5756,7 +5756,7 @@ module.exports = (ctx) => {
       ctx.log(`${cid}: задание ${job} прошло, карта «готово», а запись запуска не записана: ${err} — проверяющий не зовётся, пока её нет; ${retryTail(f.fails)}`);
     } else {
       credRunLater.delete(cid);
-      gaveUp(cid, '', tr('roadmap.creditsRunUnsaved', '[Роадмап] {id}: задание на кредитах {job} прошло, карта «готово», а запись запуска не записана — {why}. Программа пробовала {n} раз и больше не пробует: проверяющий эту карту не проверит. Проверьте работу сами или верните карту «в работу»',
+      gaveUp(cid, '', tr('roadmap.creditsRunUnsaved', '[Roadmap] {id}: the credits job {job} finished, the card is “done”, but the run record was not written — {why}. The app tried {n} times and will not try again: the checker will not check this card. Check the work yourself or put the card back “in progress”',
         { id: cid, job, why: oneLine(err, 200), n: WRITE_RETRY_N + 1 }));
     }
     credRetryWake();
@@ -5797,7 +5797,7 @@ module.exports = (ctx) => {
     } else {
       credFail.delete(k);
       credSeen.add(k);
-      gaveUp(cid, String((runsOf()[cid] || {}).sid || ''), tr('roadmap.creditsUnsaved', '[Роадмап] {id}: итог задания на кредитах {job} не перенесён в карту — {why}. Программа пробовала {n} раз и больше не пробует; карта осталась «в работе». Освободите файл карты и переоткройте окно проекта — перенос пойдёт заново',
+      gaveUp(cid, String((runsOf()[cid] || {}).sid || ''), tr('roadmap.creditsUnsaved', '[Roadmap] {id}: the result of the credits job {job} was not carried over to the card — {why}. The app tried {n} times and will not try again; the card stays “in progress”. Free the card file and reopen the project window — the transfer will run again',
         { id: cid, job, why: oneLine(f.why, 200), n: WRITE_RETRY_N + 1 }));
     }
     credRetryWake();
@@ -6338,19 +6338,19 @@ module.exports = (ctx) => {
   const phaseSum = async (ph, force) => {
     const b = board.read(project);
     const f = b.phases.find((x) => x.id === ph);
-    if (!f) return { error: tr('roadmap.err39', 'фазы {ph} нет на доске', { ph }) };
-    if (!reportText(b, f)) return { error: tr('roadmap.err40', 'в фазе {ph} не все карты готовы — отчёта нет', { ph }) };
+    if (!f) return { error: tr('roadmap.err39', 'phase {ph} is not on the board', { ph }) };
+    if (!reportText(b, f)) return { error: tr('roadmap.err40', 'not all cards in phase {ph} are done — no report', { ph }) };
     writeReports(b);
     const rel = reportRel(ph);
-    if (!fs.existsSync(path.join(project, rel))) return { error: tr('roadmap.err41', 'отчёт {rel} не записан — причина в журнале', { rel }) };
-    if (sumOpening.has(ph)) return { error: tr('roadmap.err42', 'вкладка уже открывается') };
+    if (!fs.existsSync(path.join(project, rel))) return { error: tr('roadmap.err41', 'report {rel} was not written — the reason is in the log', { rel }) };
+    if (sumOpening.has(ph)) return { error: tr('roadmap.err42', 'the tab is already opening') };
     if (!force && await loadFlagOn()) { ctx.log(`итог ${ph}: стоит флаг нагрузки — жду подтверждения человека`); return { load: true }; }
     sumOpening.add(ph);
     try {
       const was = sums.get(ph);
       if (was) {
         const r = await ctx.terminals();
-        if (r && 'tabs' in r && r.tabs.some((/** @type {any} */ t) => t.sid === was.sid)) return { error: tr('roadmap.err43', 'итог фазы {ph} уже пишется: вкладка {sid}', { ph, sid: was.sid }), sid: was.sid };
+        if (r && 'tabs' in r && r.tabs.some((/** @type {any} */ t) => t.sid === was.sid)) return { error: tr('roadmap.err43', 'the summary of phase {ph} is already being written: tab {sid}', { ph, sid: was.sid }), sid: was.sid };
       }
       const mark = sumText(ph);
       const text = [`Итог фазы ${ph} «${f.title}». Отчёт фазы собран программой: ${rel} в папке проекта.`,
@@ -6537,7 +6537,7 @@ module.exports = (ctx) => {
       if (cmd === 'waveForce') {
         const ph = String(args[0] || '');
         const e = checks.get(ph);
-        if (!e || e.why !== 'wave') return { error: tr('roadmap.err44', 'у фазы {ph} нет волны, остановленной проверкой роадмапа', { ph }) };
+        if (!e || e.why !== 'wave') return { error: tr('roadmap.err44', 'phase {ph} has no wave stopped by the roadmap check', { ph }) };
         return waveStart(ph, e.mode, e.ids, true);
       }
       if (cmd === 'checkDrop') { checks.delete(String(args[0] || '')); sendIfChanged(); return {}; }
@@ -6574,7 +6574,7 @@ module.exports = (ctx) => {
       if (cmd === 'companions') return { list: compList() };
       if (cmd === 'companionNamed') {
         const c = compOfSid(String(args[0] || ''));
-        if (!c) return { error: tr('roadmap.err45', 'нет сопутствующей с такой вкладкой') };
+        if (!c) return { error: tr('roadmap.err45', 'no companion session with this tab') };
         if (!c[1].named) patchComps({ [c[0]]: { ...c[1], named: true } });
         return { ok: true };
       }
@@ -6594,7 +6594,7 @@ module.exports = (ctx) => {
       }
       if (cmd === 'update') {
         const [ref, changes, base] = args;
-        if (!changes || typeof changes !== 'object' || !Object.keys(changes).length) return { error: tr('roadmap.err46', 'нечего сохранять') };
+        if (!changes || typeof changes !== 'object' || !Object.keys(changes).length) return { error: tr('roadmap.err46', 'nothing to save') };
         try {
           // base is the values the form stands on. If the field in the file was changed outside meanwhile (the watch has not delivered yet), we do not write, we give the item from the file.
           // The check is for a card, phase and passport (t513): we look for the item by the reference kind, the field value is valueOf.

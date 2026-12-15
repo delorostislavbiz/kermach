@@ -371,20 +371,20 @@ async function agentsReady() {
 /** The first message to the agent: the whole task, without paths outside the project. The template is in the t2166 report. @param {string} name the project name @param {any} t the task from store.read */
 function solveText(name, t) {
   const h = t.head || {};
-  const no = i18n.t('tasks.agentTask.none', 'нет');
+  const no = i18n.t('tasks.agentTask.none', 'none');
   const desc = store.bodyOf(t.body).desc;
   const labels = String(h.labels || '').replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
   return [
-    i18n.t('tasks.agentTask.head', 'Дело из «Дел» Kermach: {id} в проекте «{project}». Реши его здесь, в папке проекта.', { id: t.id, project: name }),
+    i18n.t('tasks.agentTask.head', 'A task from Kermach «Tasks»: {id} in the «{project}» project. Solve it here, in the project folder.', { id: t.id, project: name }),
     '',
-    `${i18n.t('tasks.agentTask.title', 'Название')}: ${String(h.title || t.id)}`,
-    `${i18n.t('tasks.agentTask.desc', 'Описание')}:${desc ? `\n${desc}` : ` ${no}`}`,
-    `${i18n.t('tasks.agentTask.due', 'Срок')}: ${h.due ? String(h.due) : no}${h.deadline ? `; ${i18n.t('tasks.agentTask.deadline', 'дедлайн')} ${h.deadline}` : ''}`,
-    `${i18n.t('tasks.agentTask.prio', 'Приоритет')}: P${String(h.priority || '4')}`,
-    `${i18n.t('tasks.agentTask.labels', 'Метки')}: ${labels.length ? labels.join(', ') : no}`,
+    `${i18n.t('tasks.agentTask.title', 'Title')}: ${String(h.title || t.id)}`,
+    `${i18n.t('tasks.agentTask.desc', 'Description')}:${desc ? `\n${desc}` : ` ${no}`}`,
+    `${i18n.t('tasks.agentTask.due', 'Due')}: ${h.due ? String(h.due) : no}${h.deadline ? `; ${i18n.t('tasks.agentTask.deadline', 'deadline')} ${h.deadline}` : ''}`,
+    `${i18n.t('tasks.agentTask.prio', 'Priority')}: P${String(h.priority || '4')}`,
+    `${i18n.t('tasks.agentTask.labels', 'Labels')}: ${labels.length ? labels.join(', ') : no}`,
     '',
-    i18n.t('tasks.agentTask.self', 'Работу делай сам, субагентов не запускай: ни фоновых, ни обычных. Ход не кончай словом «жду»: закончи вопросом человеку или сделанной работой.'),
-    i18n.t('tasks.agentTask.done', 'Когда закончишь — напиши коротко, что сделано.'),
+    i18n.t('tasks.agentTask.self', 'Do the work yourself, do not start subagents: neither background nor regular ones. Do not end your turn with «waiting»: end it with a question to the person or with finished work.'),
+    i18n.t('tasks.agentTask.done', 'When you finish, write briefly what was done.'),
   ].join('\n');
 }
 
@@ -406,27 +406,27 @@ function windowOf(p) {
  */
 async function solve(dir, id, agentId) {
   const fail = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => ({ error: i18n.t(`tasks.agentTask.${k}`, ru, v) });
-  if (same(dir, inboxDir())) return fail('noProject', 'У дела нет проекта: агенту некуда его взять. Перенесите дело в проект');
-  if (!alive.ok(dir) || !fs.existsSync(dir)) return fail('noFolder', 'Папки проекта нет: {path}', { path: dir });
+  if (same(dir, inboxDir())) return fail('noProject', 'The task has no project: the agent has nowhere to take it. Move the task to a project');
+  if (!alive.ok(dir) || !fs.existsSync(dir)) return fail('noFolder', 'The project folder does not exist: {path}', { path: dir });
   const t = store.read(dir).find((x) => x.id === id);
-  if (!t) return fail('gone', '{id}: дела больше нет', { id });
-  if (t.error) return fail('broken', '{id}: файл дела с ошибкой — {e}', { id, e: t.error });
+  if (!t) return fail('gone', '{id}: the task no longer exists', { id });
+  if (t.error) return fail('broken', '{id}: the task file has an error — {e}', { id, e: t.error });
   const key = agentKey(dir, id);
-  if (solving.has(key)) return fail('busy', '{id}: вкладка для этого дела уже открывается', { id });
+  if (solving.has(key)) return fail('busy', '{id}: a tab for this task is already opening', { id });
   solving.add(key);
   try {
     const a = (await require('../../dist/main/agents').listAsync()).find((x) => x.id === agentId);
-    if (!a) return fail('noAgent', 'Агента {a} нет в программе', { a: agentId });
-    if (!a.found) return fail('notFound', '{a} не установлен на этом компьютере', { a: a.title });
-    if (!a.enabled) return fail('off', '{a} выключен: включите его в «Настройках» → «Агенты»', { a: a.title });
+    if (!a) return fail('noAgent', 'There is no agent {a} in the program', { a: agentId });
+    if (!a.found) return fail('notFound', '{a} is not installed on this computer', { a: a.title });
+    if (!a.enabled) return fail('off', '{a} is turned off: turn it on in «Settings» → «Agents»', { a: a.title });
     const p = projectFull(dir);
-    if (!p) return fail('noKermach', 'Этого проекта нет в списке программы');
+    if (!p) return fail('noKermach', 'This project is not in the program\'s list');
     const terms = require('../../dist/main/terminals');
     const ping = await terms.projectTabs(p.id).catch((/** @type {any} */ e) => ({ error: String(e) }));
-    if (!ping || 'error' in ping) return fail('daemon', 'Терминалы не отвечают: {e}. Вкладка не открыта', { e: ping ? ping.error : '' });
+    if (!ping || 'error' in ping) return fail('daemon', 'Terminals do not respond: {e}. The tab was not opened', { e: ping ? ping.error : '' });
     windowOf(p);
     const r = await terms.openAgentTask(p, a.id, solveText(p.name, t));
-    if (!r || 'error' in r) { log(`${id}: вкладка ${a.id} в ${p.path} не открыта — ${r ? r.error : 'нет ответа'}`); return fail('failed', 'Вкладка агента не открылась: {e}', { e: r ? r.error : '' }); }
+    if (!r || 'error' in r) { log(`${id}: вкладка ${a.id} в ${p.path} не открыта — ${r ? r.error : 'нет ответа'}`); return fail('failed', 'The agent tab did not open: {e}', { e: r ? r.error : '' }); }
     const sid = String(r.session.sid);
     require('../../dist/main/project-window').showTab(p.id, sid);
     const all = agentTabsRead();
@@ -442,7 +442,7 @@ async function solve(dir, id, agentId) {
 /** A jump to the task's tab: the sid is from its own record, and we do not trust the window. @param {string} dir @param {string} id */
 async function agentGo(dir, id) {
   const rec = agentTabsRead()[agentKey(dir, id)];
-  const gone = { error: i18n.t('tasks.agentTask.tabGone', 'Вкладки агента уже нет') };
+  const gone = { error: i18n.t('tasks.agentTask.tabGone', 'The agent tab is already gone') };
   if (!rec) return gone;
   const p = projectFull(dir);
   if (!p) return gone;
@@ -507,7 +507,7 @@ function open(project, task, view) {
   }
   win = new BrowserWindow({
     width: 1100, height: 740, minWidth: 330, minHeight: 360, show: false, frame: false, backgroundColor: settings.background(),
-    title: i18n.t('tasks.title', 'Kermach — Дела'),
+    title: i18n.t('tasks.title', 'Kermach — Tasks'),
     ...winIcon.option('tasks'),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -591,13 +591,13 @@ function remCheck() {
       if (first) {
         missed = due.map((r) => ({ p: r.p, id: r.id, at: r.at }));
         const one = due.length === 1 ? due[0] : null;
-        notify.remind({ key: 'tasks:missed', title: i18n.t('tasks.missedTitle', 'Дела: пропущено напоминаний: {n}', { n: due.length }),
-          body: one ? `${one.title} — ${one.at.slice(11)}, ${i18n.t('tasks.remProject', 'проект {name}', { name: one.name })}` : i18n.t('tasks.missedBody', 'Kermach был закрыт. Список — в «Сегодня»'),
+        notify.remind({ key: 'tasks:missed', title: i18n.t('tasks.missedTitle', 'Tasks: missed reminders: {n}', { n: due.length }),
+          body: one ? `${one.title} — ${one.at.slice(11)}, ${i18n.t('tasks.remProject', 'project {name}', { name: one.name })}` : i18n.t('tasks.missedBody', 'Kermach was closed. See the list in Today'),
           on, click: () => open(one ? one.p : '', one ? one.id : '', 'today') }, log);
         log(`напоминания: пропущено ${due.length}`);
       } else for (const r of due) {
-        notify.remind({ key: `tasks:${r.p}|${r.id}`, title: i18n.t('tasks.remTitle', 'Дела: {title} — {time}', { title: r.title, time: r.at.slice(11) }),
-          body: i18n.t('tasks.remProject', 'проект {name}', { name: r.name }), on, click: () => open(r.p, r.id) }, log);
+        notify.remind({ key: `tasks:${r.p}|${r.id}`, title: i18n.t('tasks.remTitle', 'Tasks: {title} — {time}', { title: r.title, time: r.at.slice(11) }),
+          body: i18n.t('tasks.remProject', 'project {name}', { name: r.name }), on, click: () => open(r.p, r.id) }, log);
         log(`напоминание: ${r.id} ${r.at}`);
       }
       tell('changed');
@@ -701,7 +701,7 @@ function register(c) {
     // t1219: like a terminal link, we do not launch a program, and open a script as text in Notepad (TextEdit); the task window will show a refusal.
     const mac = process.platform === 'darwin';
     const kind = openRules.how(f, fs.statSync(f), mac);
-    if (kind === 'program') { log(`вложение-программа не запущено: ${f}`); return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t: path.basename(f) }) }; }
+    if (kind === 'program') { log(`вложение-программа не запущено: ${f}`); return { error: i18n.t('link.program', 'not launching a program: {t}', { t: path.basename(f) }) }; }
     if (kind === 'text') {
       // Notepad by name, with the path as one argument and no shell: the file name will not become a command.
       const cp = require('child_process');
