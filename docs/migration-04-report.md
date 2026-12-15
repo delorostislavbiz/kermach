@@ -64,7 +64,7 @@ under the item.
         Rostyslav updated his live app from 1.1.1 to the draft with tabs open: every tab came back and its conversation
         resumed. 1.2.0 was published on 15.12.2026 (14:36 UTC).
   - [x] 1.2.0 is now a release users update from: `release-stable.yml` downloads it too, pinned by the sha256 of its
-        published `Kermach-Setup.exe` (`aeb9244e…d9d1`), and the install smoke updates from it (#PR).
+        published `Kermach-Setup.exe` (`aeb9244e…d9d1`), and the install smoke updates from it (#116).
 - [ ] **Perf is within +10 % of the baseline,** and the start after a reboot is measured (S10).
   - [x] the start within +10 % of a fresh 1.1.1: cold +7.1 %, warm +8.0 %, three tabs +5.6 % (S10, #80, #88, #89; `main` at
         `88b89e6`, two sittings). Accepted by the owners on 14.12: the three-tab row at +11.2 % in the final sitting on
