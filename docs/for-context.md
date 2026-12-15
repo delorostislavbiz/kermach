@@ -6,13 +6,13 @@ working copy and not inside it: inside, `pnpm`, `tsgo` and `vp` would see their 
 | Folder | Repository | Branch | Read at (15.12.2026) |
 |---|---|---|---|
 | `docs-effect` | https://github.com/frappe64/docs-effect | `master` | `be82ff0` (10.12, unchanged) |
-| `effect` | https://github.com/Effect-TS/effect | `main` | `a6b739c299` |
+| `effect` | https://github.com/Effect-TS/effect | `main` | `f47205ca5c` (before S2) |
 | `effectcn` | https://github.com/Effect-TS/effectcn | `main` | `d5a89ca` (08.12, unchanged) |
-| `tsgo` | https://github.com/Effect-TS/tsgo | `main` | `ec086cd0` |
-| `website` | https://github.com/Effect-TS/website | `main` | `152716fb` |
+| `tsgo` | https://github.com/Effect-TS/tsgo | `main` | `ec086cd0` (before S2, unchanged) |
+| `website` | https://github.com/Effect-TS/website | `main` | `71d8705d` (before S2) |
 | `opencode` | https://github.com/anomalyco/opencode | `dev` | `0038c6b861` (13.12.2026) |
 
-Pulled on 15.12.2026 (`docs/answers-05-outline.md` §5.4): `effect` first, `tsgo` second, the others with `--ff-only`;
+Pulled on 15.12.2026 (`docs/answers-05-outline.md` §5.4), again before S2 (`docs/answers-05-spikes.md` §5.4): `effect` first, `tsgo` second, the others with `--ff-only`;
 `opencode` stays at its commit. The lockfile bundles `effect` 4.2.1: look APIs up at the tag `effect@4.2.1`.
 
 Full clones of the default branch. The six stay siblings: `docs-effect` is built from `../website` and `../effect`.
