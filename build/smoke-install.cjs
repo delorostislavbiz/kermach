@@ -204,6 +204,16 @@ try {
   // Nor those of Migration 04 S9: bin/src and daemon/src.
   for (const d of ['bin/src', 'daemon/src'])
     check(`the sources of ${d}/ are not shipped`, !fs.existsSync(path.join(APP, d)));
+  // The new pages (Migration 05 S4, docs/renderer-design.md §8.4): renderer/dist/ with their production CSP, no
+  // renderer/next/, no devtools code. The same check as test/unit/renderer-build.test.mts on the staged layout.
+  {
+    const problems = require('./renderer-check.cjs').rendererProblems(path.join(APP, 'renderer'));
+    check(
+      'the new pages: built, each with its CSP, no sources, no devtools',
+      problems.length === 0,
+      problems.join('; '),
+    );
+  }
   {
     let missing = 'paths.js not loaded';
     try {

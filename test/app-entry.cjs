@@ -19,7 +19,9 @@ function appEntry(root) {
   if (built) {
     // The tree's own check: build/stale-build.cjs, plain JavaScript (main/paths.js held it up to Migration 04 part B).
     const own = path.join(root, 'build', 'stale-build.cjs');
-    const why = require(fs.existsSync(own) ? own : path.join(root, 'main', 'paths.js')).staleBuild(root);
+    const check = require(fs.existsSync(own) ? own : path.join(root, 'main', 'paths.js'));
+    // The renderer build (Migration 05 S4): a tree before it has no staleRenderer.
+    const why = check.staleBuild(root) || (check.staleRenderer ? check.staleRenderer(root) : '');
     if (why) throw new Error(`${root}: ${why}`);
   }
   if (!fs.existsSync(entry)) throw new Error(`no ${path.relative(root, entry)} in ${root}`);

@@ -96,10 +96,12 @@ function plan(o) {
     sandbox,
     data,
     pipe,
-    // The development build, the same two steps as `pnpm run build:dev` (the test holds them equal).
+    // The development build, the same steps as `pnpm run build:dev` (the test holds them equal): dist/, main's source
+    // maps, and the new pages of renderer/next/ (Migration 05 S4).
     build: [
       [node, [vp, 'pack']],
       [node, [vp, 'pack', '-F', 'main', '--sourcemap']],
+      [node, [vp, 'build', '-c', 'renderer/next/vite.config.ts', '--sourcemap']],
     ],
     electron: { file: o.electron, args: [entry, ...(o.args || [])], env },
   };

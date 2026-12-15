@@ -122,4 +122,47 @@ function staleBuild(root = ROOT) {
   return staleScripts(root);
 }
 
-module.exports = { staleBuild, SCRIPT_BUILDS };
+/** The pages of the renderer build (renderer/next/vite.config.ts), and the folders they are built from. */
+const RENDERER_PAGES = ['renderer/dist/project.html', 'renderer/dist/projects.html'];
+const RENDERER_SOURCES = ['renderer/next', 'contract'];
+
+/**
+ * In a working tree (renderer/next/ beside renderer/dist/, Migration 05 S4, docs/renderer-design.md §8.4): why the
+ * renderer build is missing or older than a file of renderer/next/ or contract/ (the bundle holds the contract's
+ * schemas), or ''. Checked by the staging and by the test entry, not at main's start: a tree that never built the
+ * renderer still starts on the legacy pages. The installed app has no renderer/next/, so there it is always ''.
+ * @param {string} [root] the tree; this file's own by default
+ * @returns {string}
+ */
+function staleRenderer(root = ROOT) {
+  if (!fs.existsSync(path.join(root, 'renderer', 'next'))) return '';
+  let built = Infinity;
+  for (const page of RENDERER_PAGES) {
+    try {
+      built = Math.min(built, fs.statSync(path.join(root, page)).mtimeMs);
+    } catch {
+      return `${page} is missing: run "pnpm run build:renderer"`;
+    }
+  }
+  /** @type {string[]} */
+  const stack = [...RENDERER_SOURCES];
+  while (stack.length) {
+    const rel = /** @type {string} */ (stack.pop());
+    const dir = path.join(root, rel);
+    if (!fs.existsSync(dir)) continue;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) {
+        stack.push(r);
+        continue;
+      }
+      if (!/\.(ts|html|css|json)$/.test(e.name)) continue;
+      if (built < fs.statSync(path.join(root, r)).mtimeMs) {
+        return `renderer/dist is older than ${r}: run "pnpm run build:renderer"`;
+      }
+    }
+  }
+  return '';
+}
+
+module.exports = { staleBuild, staleRenderer, SCRIPT_BUILDS, RENDERER_PAGES };

@@ -120,7 +120,13 @@ function stageElectron(version: string): void {
 }
 
 function stageApp(version: string): void {
-  // The code, the daemon bundle and main's build (build/app-files.mts).
+  // The new pages (Migration 05 S4, docs/renderer-design.md §8.1): built here, so a staged app never carries an old
+  // renderer/dist/. Main and the daemon are built before the staging, as before (copyAppCode checks them).
+  const pnpm = process.env.PNPM || 'pnpm';
+  say(`${pnpm} run build:renderer`);
+  const built = spawnSync(`${pnpm} run build:renderer`, { cwd: ROOT, stdio: 'inherit', shell: true });
+  if (built.status !== 0) fail('the renderer build failed');
+  // The code, the daemon bundle, main's build and the renderer's (build/app-files.mts).
   copyAppCode(ROOT, APP);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const staged = { ...pkg, version, productName: PRODUCT, channel: 'next' };
@@ -131,7 +137,6 @@ function stageApp(version: string): void {
 
   // Production node_modules: same lockfile and the same hoisted layout as in development.
   for (const f of ['pnpm-lock.yaml', 'pnpm-workspace.yaml']) fs.copyFileSync(path.join(ROOT, f), path.join(APP, f));
-  const pnpm = process.env.PNPM || 'pnpm';
   say(`${pnpm} install --prod --frozen-lockfile  (in out/stage/app)`);
   const r = spawnSync(`${pnpm} install --prod --frozen-lockfile`, { cwd: APP, stdio: 'inherit', shell: true });
   if (r.status !== 0) fail('production install failed');
