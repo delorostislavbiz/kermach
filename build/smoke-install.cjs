@@ -5,6 +5,7 @@
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
 // the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
+// the installed exe with --pages=next: both new pages load, hidden, on its own data dir (test/smoke/installed-pages.cjs) ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
 // the same update when the daemon runs but cannot be reached (a wrong key file), and with three tabs open ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
@@ -281,6 +282,43 @@ try {
   check('KERMACH_DAEMON_IMPL=legacy: it is stopped', !l2.error && l2.via === 'already running', l2.error || l2.via);
   sleep(2000);
   check('KERMACH_DAEMON_IMPL=legacy: daemon gone after shutdown', mine().length === 0, shown());
+
+  // 3c2. The new pages in the installed app (Migration 05 S4, docs/plan-migration-05.md §5): the installed exe is started with
+  // --pages=next on a data folder and a pipe of its own, and both windows must load their page of renderer/dist/ (address,
+  // production CSP, no CSP violation, data-ready, a bridge call answered). This is the proof before S5 flips the default of
+  // channel next. test/smoke/installed-pages.cjs does it and stops the app by its PID tree; no window is shown.
+  {
+    const probe = spawnSync(
+      process.execPath,
+      [
+        path.join(ROOT, 'test', 'smoke', 'installed-pages.cjs'),
+        '--exe',
+        EXE,
+        '--data',
+        path.join(base, 'pages-data'),
+        '--pipe',
+        guard.mintPipe('inst'),
+        '--project',
+        path.join(base, 'pages-project'),
+        '--root',
+        INST,
+        '--timeout',
+        '150000',
+      ],
+      { encoding: 'utf8', timeout: 240000, windowsHide: true },
+    );
+    const out = String(probe.stdout || '');
+    process.stdout.write(out.replace(/^/gm, '    '));
+    const bad = out.split(/\r?\n/).filter((l) => l.startsWith('FAIL'));
+    check(
+      'installed --pages=next: both new pages load (projects window, project window)',
+      probe.status === 0 && /^RESULT: ok$/m.test(out),
+      probe.error ? String(probe.error.message) : bad.join(' | ').slice(0, 400) || `exit ${probe.status}`,
+    );
+    sleep(1000);
+    check('installed --pages=next: no process of the install left', mine().length === 0, shown());
+    killMine();
+  }
 
   // 3d. The real names (docs/answers-03-channel.md §2.1 (4), docs/answers-03-r30.md §5). Every step above and below
   // gives the installed app a pipe and a data folder of the test, and a test that overrides the names derived from
