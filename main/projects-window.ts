@@ -457,7 +457,10 @@ function register(c: Ctx) {
     if (!sender.allowed(e, 'projects:enableHistory')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     if (!p) return { error: i18n.t('projects.err8', 'no project {id}', { id }) };
-    const r = await require('../plugins/git/enable').enable(p.path, { run: hrun(), log: c.log });
+    const r = await (require('../plugins/git/enable') as typeof import('../plugins/git/enable.js')).enable(p.path, {
+      run: hrun(),
+      log: c.log,
+    });
     if ('ok' in r) {
       changed();
       return r;

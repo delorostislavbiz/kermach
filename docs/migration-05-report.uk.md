@@ -234,6 +234,60 @@ TypeScript поглинає його. Тому `dirty` став `Schema.Array(Sc
 раніше, підходить і тепер.
 `contract-baselines.test.mts` розбирає новими схемами кожну записану відповідь, і він зелений.
 
+### Відповіді власників на «Чого тип не перевіряє» (15.12.2026)
+
+Власники прийняли всі чотири рекомендації, але лише в межах того, що читають нові сторінки 05. Усе зроблено одним
+запитом на злиття:
+
+1. **Варіанти з помилкою, у яких є ще поля: модульний тест справжньої відповіді.** Тест розбирає відповідь схемою з
+   договору, і зайвий ключ там — помилка.
+   - `projects:create`: `{ field: 'name', error }` для порожньої назви і `{ field: 'dir', error }` для папки, де вже є
+     файли (`test/main-domain/page-answers.test.mts`). Обидві відповіді підходили й під договір, який був.
+   - `link:has`: **не зроблено.** Обробник реєструється всередині `start()` у `main/app.ts:583`, разом із `linkPath`
+     (`:543`), а `start()` запускає всю програму. Щоб перевірити справжню відповідь, обробник треба винести в окремий
+     модуль, а це зміна коду, який виконується. Я запитав про це оркестратора. Поки що в записаних еталонах є лише
+     `{ has: false }` і відмова, а `{ has: false, error }` і `{ has, dir }` тестом не покриті.
+   - `plugin:call` лишається без типу.
+2. **Обробники, що відповідали `any` і які читають нові сторінки, тепер мають тип.** Кожна правка стосується лише типів:
+   - `settings:version`: результат `require('../package.json')` читається як `{ version: string }`.
+   - `settings:dict`: `require('./i18n')` має тип самого модуля, тож відповідь — `{ lang, dict } | null`.
+   - `settings:schemes`: тип результату в `schemes()`.
+   - `settings:look`: типи результату в `look()`, `uiThemes.palette()` і `uiThemes.termius()`. **Схема була хибна:**
+     Termius Dark зі схемою теми відповідає без `list` (`main/ui-themes.ts`, `termius`; на `v1.2.0` так само). Тому
+     `Look.list` тепер необов'язкове. `list` не читає жодна сторінка: ні `renderer/theme.js`, ні `renderer/next/`, ні
+     вікна плагінів. Остання гілка `look()`, гола схема без `ui` і `vars`, не виконується ніколи: `cur.ui` завжди є
+     одним із `uiThemes.UIS` (`clean()`). Цю гілку типізовано приведенням, а коментар до `LookAnswer` пояснює чому.
+   - `settings:set`: `require('./telegram')` має тип самого модуля. Налаштування і стан Telegram підходять під схему.
+   - `codexHook:status`, `codexHook:recheck`: `state.codexCheck` має тип `CodexCheck | null`. Це копія в
+     `main/codex-hook.ts` типу `CodexHookCheck` з `daemon/next/infra/HookFiles.ts`. Значення приходить від демона як
+     `any`, тож цей тип — твердження, а не перевірка.
+   - `projects:enableHistory`: `require('../plugins/git/enable')` має тип модуля, узятий з його JSDoc.
+
+   Значення, прочитане з файлу (`themes.json`, `settings.json`) чи отримане від демона, тип не перевіряє. Тому
+   `page-answers.test.mts` розбирає схемою з договору справжні відповіді: `settings:version`, `settings:dict`,
+   `settings:schemes`, `settings:look` (Termius Dark із вбудованою схемою `github-dark-default`, тема програми, Termius
+   Dark без схеми) і `settings:set` (зміна налаштувань і `telegramOp`).
+   Після правок проба знаходить лише один обробник, що відповідає `any`: `plugin:call`, і він лишається `Unknown`.
+   `pluginWin:look` відповідає тим самим `look()` з налаштувань, тож та сама правка дала тип і йому.
+3. **`image`** — необов'язковий рядок у `project:info` і в рядку `projects:rail`. Тут `Schema.optional`, а не
+   `Schema.optionalKey`: коли в проєкту немає картинки, ключ усе одно є, зі значенням `undefined`.
+
+Тест `removeCopy` тепер працює на тому самому стенді, що й новий тест: `test/main-domain/projects-window-harness.ts`.
+
+**Після 05.** `pluginWin:look` іде разом із вікнами плагінів (docs/answers-05-outline.md §5). Його відповідь уже має
+тип через `look()`. Схему і те, хто її читає, переглянемо ще раз, коли перероблятимемо вікна плагінів.
+
+**Збірка.** `dist/main/*.js` збігаються байт у байт із `64593e0`. Змінився лише `dist/contract-main.cjs`: `Look` і два
+поля `image`.
+
+**Докази** (`D:\AI-PROJECTS\Kermach\typed-answers-proof\p2\`):
+- `unit-red-old-contract.txt`: `page-answers.test.mts` із договором `64593e0`. Червоні 3 з 11: вигляд Termius Dark зі
+  схемою (`list`) і два тести `image`. `unit-green.txt`: обидва тести відповідей після правок.
+- `any-probe-after.txt`: обробники, які ще відповідають `any`, — лише `plugin:call`.
+- `green-typecheck.txt`: `pnpm typecheck`, 0 помилок у кожному проєкті. `unit-all.txt`: `vp test run`, 1863 пройшли,
+  9 пропущено, 0 упало.
+- `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: збірка до і після.
+
 ## S3. Англійська як мова коду (15.12.2026)
 
 План S3 і відповіді §3.11. Тексти в коді `main/` і `plugins/` стають англійськими, а російські переходять у

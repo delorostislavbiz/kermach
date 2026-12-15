@@ -35,7 +35,11 @@ const FONT_KERMACH =
  * Agent states take window roles: working is accent, ready is info, needs an answer is warn, error is danger; they are distinguishable in every theme.
  * @param {string} ui @param {'light' | 'dark'} mode @param {string} sysAccent the macOS accent as #rrggbb
  */
-export function palette(ui: string, mode: 'light' | 'dark', sysAccent: string) {
+export function palette(
+  ui: string,
+  mode: 'light' | 'dark',
+  sysAccent: string,
+): { window: Record<string, string>; terminal: Record<string, string>; vars: Record<string, string> } {
   const dark = mode === 'dark';
   if (ui === 'kermach') {
     // The layout's Light and Dark (t651). ok is "working" (renderer\states.js), info is links and the site tab's "ready".
@@ -528,7 +532,7 @@ export function look(o: { ui: string; appearance: string; systemDark: boolean; s
  * With a scheme, its colours are used; the layout's variables are derived from it, and ok is the green of its terminal.
  * @param {any} scheme
  */
-export function termius(scheme: any) {
+export function termius(scheme: any): TermiusLook | null {
   if (!scheme || !scheme.window) return null;
   const W = scheme.window;
   const m = W.mutedRgb || (/^#[0-9a-f]{6}$/i.test(W.muted || '') ? rgb(W.muted) : '141,145,165');
@@ -553,6 +557,19 @@ export function termius(scheme: any) {
     },
   };
 }
+
+/**
+ * The Termius Dark look with a scheme: the scheme's fields (from themes.json, so not checked by a type) with `ui` and
+ * `vars`; no `list` (settings:look, contract/shapes.ts Look).
+ */
+export type TermiusLook = {
+  id: string;
+  kind: string;
+  ui: string;
+  window: Record<string, any>;
+  terminal: Record<string, any>;
+  vars: Record<string, string>;
+};
 
 /** The macOS accent from systemPreferences.getAccentColor(): "rrggbbaa" becomes #rrggbb; if it was not read, ''. @param {string} s */
 export const accentOf = (s: string): string =>

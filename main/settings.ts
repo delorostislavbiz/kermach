@@ -519,10 +519,17 @@ function apply(w: Page) {
 }
 
 /**
+ * What settings:look answers (contract/shapes.ts Look): a theme's look, or Termius Dark with a scheme (no `list`).
+ * look()'s last branch, the bare scheme without `ui` and `vars`, is not reached: `cur.ui` is always one of
+ * uiThemes.UIS (clean(), on load and on set), and uiThemes.look answers every one of them but termius.
+ */
+type LookAnswer = NonNullable<ReturnType<typeof uiThemes.look>> | uiThemes.TermiusLook;
+
+/**
  * The colours of the current theme: Light, Dark and Nahorniak's themes have their own (main\ui-themes.js); Termius Dark is a Themes plugin scheme
  * with the layout's variables (uiThemes.termius, t651), and without a scheme it is null, and the window uses the colours of theme.css and renderer\ui-kermach.css.
  */
-function look() {
+function look(): LookAnswer | null {
   const ui = uiThemes.look({
     ui: cur.ui,
     appearance: cur.appearance,
@@ -530,7 +537,7 @@ function look() {
     sysAccent: sysAccent(),
   });
   if (ui) return ui;
-  return cur.ui === 'termius' ? uiThemes.termius(scheme()) : scheme();
+  return cur.ui === 'termius' ? uiThemes.termius(scheme()) : (scheme() as LookAnswer | null);
 }
 
 /**
@@ -576,7 +583,7 @@ function scheme() {
 }
 
 /** The schemes for the Theme list in Settings (t723): [{ id, name, kind }], all from themes.json except termius-dark; the plugin's switch does not matter except for choosing the folder (schemeFile, t866). */
-function schemes() {
+function schemes(): { id: string; name: string; kind: 'light' | 'dark' }[] {
   const f = schemeFile();
   if (!f) return [];
   return f.all
@@ -858,7 +865,8 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // telegramOp (t1496) is an action of the Telegram section: the token goes to telegram.js and is encrypted, and it does not reach set() or settings.json.
   serveSettings('settings:set', (e, patch) => {
     if (!sender.allowed(e, 'settings:set')) return sender.refused();
-    if (patch && typeof patch === 'object' && patch.telegramOp) return require('./telegram').op(patch.telegramOp);
+    if (patch && typeof patch === 'object' && patch.telegramOp)
+      return (require('./telegram') as typeof import('./telegram.ts')).op(patch.telegramOp);
     return plain(set(patch));
   });
   // The "New projects folder" and "Inbox folder" fields (t1286): the system folder picker, with a cancel giving ''.
@@ -901,12 +909,12 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // The theme before the first drawing (t257): preload asks synchronously, and renderer\theme.js sets the colours in <head>, so there is no dark flash.
   // The version number for Settings (t1264): version from src\package.json, read directly, since app.getVersion() in probes gives the Electron number.
   // A sync read answers by its value; the adapter checks the sender first and answers null (or []) to a refused one.
-  serveSettings('settings:version', () => require('../package.json').version);
+  serveSettings('settings:version', () => (require('../package.json') as { version: string }).version);
   serveSettings('settings:look', () => look());
   // The schemes for the Theme list (t723): synchronous, and Settings builds the list at opening.
   serveSettings('settings:schemes', () => schemes());
   // The language dictionary for the window (t258): synchronous, and the window asks in <head> before drawing. If there is no language, null, and the disk is not touched.
-  serveSettings('settings:dict', () => require('./i18n').dict());
+  serveSettings('settings:dict', () => (require('./i18n') as typeof import('./i18n.ts')).dict());
 }
 
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */

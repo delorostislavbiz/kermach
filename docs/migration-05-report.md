@@ -211,6 +211,59 @@ The replay of the transcripts (`pnpm test:transcripts`) starts Electron, so it w
 of `.github/workflows/ci.yml` runs it. The three schemas of rows 1–3 only widen, so an answer that fit before still fits.
 `contract-baselines.test.mts` decodes every recorded answer with the new schemas: green.
 
+### The owners' answers to «What the type does not check» (15.12.2026)
+
+The owners answered the four items as recommended, scoped to what 05's pages read. Done in one pull request:
+
+1. **Error members with more fields: a unit test of the real answer**, decoded with the contract (unknown keys an
+   error).
+   - `projects:create`: `{ field: 'name', error }` for an empty name and `{ field: 'dir', error }` for a folder that has
+     files (`test/main-domain/page-answers.test.mts`). Both fit the contract as it was.
+   - `link:has`: **not done.** Its handler is registered inside `start()` of `main/app.ts:583`, with `linkPath`
+     (`:543`), and `start()` starts the whole program. A test of the real answer needs the handler moved to a module of
+     its own, which changes code that runs. The orchestrator is asked. Until then the baselines hold only `{ has: false }`
+     and the refusal; `{ has: false, error }` and `{ has, dir }` are not covered.
+   - `plugin:call` stays raw.
+2. **The handlers that answered `any` and that the new pages read are typed.** Each edit is a type only:
+   - `settings:version`: `require('../package.json')` read as `{ version: string }`.
+   - `settings:dict`: `require('./i18n')` read as the module's own type, so the answer is `{ lang, dict } | null`.
+   - `settings:schemes`: a return type on `schemes()`.
+   - `settings:look`: return types on `look()`, `uiThemes.palette()` and `uiThemes.termius()`. **The schema was wrong:**
+     Termius Dark with a Themes scheme answers without `list` (`main/ui-themes.ts`, `termius`; the same on `v1.2.0`), so
+     `Look.list` is optional now. No page reads `list`: not `renderer/theme.js`, not `renderer/next/`, not the plugins'
+     windows. The last branch of `look()`, the bare scheme without `ui` and `vars`, is not reached, because `cur.ui` is
+     always one of `uiThemes.UIS` (`clean()`). That branch is typed with a cast, and the comment of `LookAnswer` says why.
+   - `settings:set`: `require('./telegram')` read as the module's own type. The settings and the Telegram state fit.
+   - `codexHook:status`, `codexHook:recheck`: `state.codexCheck` is `CodexCheck | null`, a copy in `main/codex-hook.ts`
+     of `CodexHookCheck` of `daemon/next/infra/HookFiles.ts`. The value comes from the daemon as `any`, so this type is
+     a statement, not a check.
+   - `projects:enableHistory`: `require('../plugins/git/enable')` read as the module's type, from its JSDoc.
+
+   A value read from a file (`themes.json`, `settings.json`) or from the daemon is not checked by a type. So
+   `page-answers.test.mts` decodes the real answers with the contract: `settings:version`, `settings:dict`,
+   `settings:schemes`, `settings:look` (Termius Dark with the built-in scheme `github-dark-default`, a theme of the
+   program, Termius Dark without a scheme) and `settings:set` (a patch and a `telegramOp`).
+   After the edits the probe finds one handler that answers `any`: `plugin:call`, which stays `Unknown`.
+   `pluginWin:look` answers `look()` of the settings, so the same edit types it.
+3. **`image`** is an optional string in `project:info` and in the row of `projects:rail`. It is `Schema.optional`, not
+   `Schema.optionalKey`: when the project has no picture, the key is there with `undefined`.
+
+The test of `removeCopy` uses the same stand as the new test now, `test/main-domain/projects-window-harness.ts`.
+
+**After 05.** `pluginWin:look` goes with the plugins' windows (docs/answers-05-outline.md §5). Its answer is typed now
+through `look()`; its schema and its readers are looked at again when the plugins' windows are rebuilt.
+
+**The build.** `dist/main/*.js` are byte for byte the same as on `64593e0`. Only `dist/contract-main.cjs` changed: `Look`
+and the two `image` fields.
+
+**Proof** (`D:\AI-PROJECTS\Kermach\typed-answers-proof\p2\`):
+- `unit-red-old-contract.txt`: `page-answers.test.mts` with the contract of `64593e0`. 3 of 11 are red: the look of
+  Termius Dark with a scheme (`list`) and the two `image` tests. `unit-green.txt`: both answer tests after the edits.
+- `any-probe-after.txt`: the handlers that still answer `any`, only `plugin:call`.
+- `green-typecheck.txt`: `pnpm typecheck`, 0 errors in every project. `unit-all.txt`: `vp test run`, 1863 passed, 9
+  skipped, 0 failed.
+- `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: the build before and after.
+
 ## S3. English as the source language (15.12.2026)
 
 Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English texts; the Russian texts move to
