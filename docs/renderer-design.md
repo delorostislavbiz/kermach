@@ -5,7 +5,7 @@ This is step S2 of `docs/plan-migration-05.md`. It is written from the code at `
 merged). The executor STOPS here for the owners' OK. The questions are in section 13.
 
 The Effect sources were read at `main` of `effect` `f47205ca5c` and `tsgo` `ec086cd0` (the copy of `for-context` pulled on
-15.12), then `effectcn` `d5a89ca` and `docs-effect` `be82ff0`. `docs-effect` mirrors `effect/ai-docs` of 10.12 and says
+15.12), then `effectcn` `d5a89ca` and `docs-effect` `be82ff0`. `docs-effect` mirrors `effect/ai-docs` and says
 nothing the repository does not. Every API this note names was looked up at the tag `effect@4.2.1` (`97bb35b0d0`), the
 version in the lockfile: section 10.
 
@@ -118,8 +118,16 @@ options list: "A stale entry is still served at once; it refetches … on a host
 - **The pause of 250 ms stays.** At the tag, invalidating a watched entry "refetches at once, a fetch in flight is
   restarted" (`Query.ts:290-291`). Agent states come in bursts of up to 20 a second, so a key per event would ask main 20
   times a second. Today both windows ask at most once per 250 ms and never while an answer is outstanding (`SYNC_GAP`,
-  `project-page.js:2314`; `GAP`, `projects-page.js:513`). The hub keeps that rule for `term:list` and `projects`: the first
-  event after a quiet publishes at once, later ones in the pause publish once at its end.
+  `project-page.js:2314`; `GAP`, `projects-page.js:513`). The hub keeps both halves of that rule for `term:list` and
+  `projects`:
+  - the pause: the first event after a quiet publishes at once, later ones in the pause publish once at its end;
+  - no second call while the first is out: every call of a member goes through `adapter/call.ts`, so the adapter counts
+    the calls of each tag that have not answered yet. While one is out, the hub only notes that an event came; it
+    publishes when the answer arrives. A restart of the fetch by the cache (`Query.ts:290-291`) never happens, because
+    no key is published while a fetch is in flight.
+
+  The unit test of the hub fires 20 `term:changed` events with a fake bridge that answers after 400 ms, and checks that
+  `term:list` was called twice: the first event and one after the answer.
 
 ### 1.4 The lift
 
@@ -135,6 +143,12 @@ the same tag, the same payload schema, the success without its error members, an
 | an `error` that is part of the value | `apikey:check` (`{ ok, error? }`), `link:has` (`{ has, dir?, error? }`) | kept as it is: `error` is optional there and the page reads it as a value | as the row it is in |
 | a value that answers a refusal with `false` | `term:paste`, `projects:canCopy`, `projects:isCopy`, `projects:orcaHas`, `projects:canHistory` | as it is: `false` cannot be told from a refusal | `IpcError` for a rejected invoke only |
 | not lifted | `plugin:call` (`Schema.Unknown`, `{ error }` or `{ error, mainOff }` is the plugin's answer), the sends, the sync reads | as it is | `IpcError` for a rejected invoke only |
+
+Two operations are in two rows, because both rules apply to them. `projects:canHistory` is
+`Boolean or { git } or ErrorAnswer`: the lift removes `ErrorAnswer` (row 2), and its `false` stays a value (row 5).
+`link:has` is a union with `ErrorAnswer` (row 2) whose success member also has an optional `error` (row 4). The type test
+of this section takes each operation's lifted success from one place, the helper, so it does not matter in how many rows
+of this table the operation appears.
 
 - The helper finds the error members structurally: a `Schema.Struct` member of the union with a required `error`
   key. `layout:get`'s `Record` member also fits `{ error }`, so the members are tested in the order of the union, the
@@ -172,7 +186,7 @@ also add calls the baselines do not have.
 - `Denied { channel }`: the answer is the refusal of `sender.refused()`. `IpcError { channel, reason, message, detail? }`:
   `reason` is `"answer"` for an `{ error }` answer and `"rejected"` for a rejected invoke.
 - **No other tags.** Today's answers have two texts that look like kinds, «нет связи с демоном»
-  (`main/terminals/service.ts:357` and four more) and «демон не ответил за N с» (`main/daemon-link-core.ts:60`). A tag
+  (`main/terminals/service.ts:357`, `:641` and others) and «демон не ответил за N с» (`main/daemon-link-core.ts:60`). A tag
   would match on that text. Some texts of the same answers go through `i18n.t`, and S3 changes main's strings, so a match
   would break silently. No page today acts differently on them: it shows the text. Q8.
 
@@ -324,6 +338,10 @@ All in the group `settings`, access `app`, the usual refusal.
   localStorage: применён, метка записана».
 - **What is read:** `kermach.rightWidth`, every `kermach.sideOff:*` key, `kermach.rail` (or the old `kermach.railOff`,
   turned into `rail` as `project-page.js:259-280` does) and `kermach.grpOff`.
+- **Where the values live.** `file://` and `kermach-app://app` have separate stores. Only the project page writes the
+  four keys: `project-page.js:246` (`sideOff`), `:280` (`rail`), `:2183` (`grpOff`), and `right-resize.js`
+  (`rightWidth`), which only that page loads. The project page is on the scheme since t1404. So the scheme's store holds
+  the current values, and both new pages read the same store. The legacy projects page on `file://` writes none of them.
 - **Main decides.** The first `prefs:import` writes the values and the mark `imported: true`. Main's handlers run one at a
   time, so a second window that sends its import a moment later finds the mark and gets `imported: false` with the
   current values. The page then uses main's values.
@@ -719,12 +737,12 @@ there. None needs a newer release.
 | `TestHtmlHost.layer` | `effect/src/ui/html/testing/TestHtmlHost.ts:404` | 4.2.0 | tests of the HTML host with no DOM |
 | `TestQuery.layer` | `effect/src/ui/testing/TestQuery.ts:184` | 4.2.0 | queries in tests |
 | `Locator.testId` | `effect/src/ui/testing/Locator.ts:241` | 4.2.0 | the testids of 7.1 in Plays |
-| `AsyncResult.match`, `AsyncResult.builder` | `effect/src/reactivity/AsyncResult.ts` (`builder` `:808`) | 4.0.0 | a query's result in the view |
+| `AsyncResult.match`, `AsyncResult.builder` | `effect/src/reactivity/AsyncResult.ts:609`, `:808` | 4.0.0 | a query's result in the view |
 | `Reactivity.Reactivity`, `Reactivity.layer`, `invalidateUnsafe` | `effect/src/reactivity/Reactivity.ts` | 4.0.0 | the EventHub |
-| `Rpc.make`, `RpcGroup.make`, `Rpc.Payload`, `Rpc.Success` | `effect/src/rpc/` | 4.0.0 | the lift, the type test |
-| `Context.Service`, `Layer.sync`, `Layer.launch`, `Effect.runFork`, `Effect.acquireRelease`, `Stream.callback` | `effect/src/` | 4.0.0 (`Context.Service`, `Stream.callback`), 2.0.0 (the others) | services, the entries, the island |
-| `Schema.TaggedError`, `Schema.Union` | `effect/src/Schema.ts` | 3.10.0 | `Denied`, `IpcError` |
-| `Effect.retry`, `Schedule.spaced` | `effect/src/` | 2.0.0 | the retry of reads |
+| `Rpc.make`, `RpcGroup.make`, `Rpc.Payload`, `Rpc.Success` | `effect/src/rpc/` (`Rpc.ts:449` `Payload`, `:298` `Success`) | 4.0.0 | the lift, the type test |
+| `Context.Service`, `Layer.sync`, `Layer.launch`, `Effect.runFork`, `Effect.acquireRelease`, `Stream.callback` | `effect/src/` (`Layer.ts:973`, `:2279`; `Effect.ts:9659`, `:7148`; `Stream.ts:774`) | 4.0.0 (`Context.Service`, `Stream.callback`), 2.0.0 (the others) | services, the entries, the island |
+| `Schema.TaggedError`, `Schema.Union` | `effect/src/Schema.ts:17763`, `:5031` (the spike's `Denied` and `IpcError` use the same export) | 3.10.0 | `Denied`, `IpcError` |
+| `Effect.retry`, `Schedule.spaced` | `effect/src/Effect.ts:4420`, `Schedule.ts:1247` | 2.0.0 | the retry of reads |
 | `DevToolsVite.plugin`, `Options.workbench` | `ui/devtools/src/node/DevToolsVite.ts:57-91` (`@effect/ui-devtools` 4.2.1) | 4.2.0 | the workbench |
 
 **Not used, newer than the tag:**
