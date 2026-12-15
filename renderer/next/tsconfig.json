@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/@effect/tsgo/schema.json",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        // experimentalApiUsage and unstableApiUsage are off here by the owners' decision (docs/answers-05-spikes.md
+        // §1.2): the new pages are written with effect/ui and effect/rpc, and that risk is held by the pin of effect and
+        // the setting `pages`. Every other diagnostic stays on.
+        "diagnosticSeverity": {
+          "experimentalApiUsage": "off",
+          "unstableApiUsage": "off",
+          "runEffectInsideEffect": "error",
+          "tryCatchInEffectGen": "error",
+          "schemaNumber": "error",
+          "unknownInEffectCatch": "error",
+          "unsafeEffectTypeAssertion": "error"
+        }
+      }
+    ]
+  },
+  "include": ["src/**/*.ts", "vite.config.ts", "vite.dev.config.ts"]
+}

@@ -1,0 +1,122 @@
+// The Build tests of Migration 05 (docs/plan-migration-05.md §3, docs/renderer-design.md §8.4). The renderer build is
+// made by `pnpm run build:daemon` (or `build:renderer`) before the tests, as main's is; this file checks it and stages
+// the app code into a temporary folder (build/app-files.mts), the layout the installer ships:
+// - the staged app has renderer/dist/project.html and projects.html, and no renderer/next/;
+// - every staged page carries its production CSP, and renderer/dist/ holds no devtools code, no dev address, no
+//   /node_modules/, no fetch( and no eval (build/renderer-check.cjs, the same check the install smoke runs);
+// - the stale check (build/stale-build.cjs staleRenderer) names a missing or old build.
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { copyAppCode } from '../../build/app-files.mts';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const { staleRenderer, RENDERER_PAGES } = require('../../build/stale-build.cjs') as {
+  staleRenderer: (root?: string) => string;
+  RENDERER_PAGES: string[];
+};
+
+const { CSP, rendererProblems, listFiles } = require('../../build/renderer-check.cjs') as {
+  CSP: Record<string, string>;
+  rendererProblems: (renderer: string) => string[];
+  listFiles: (dir: string) => string[];
+};
+
+describe('renderer build (Migration 05 S4)', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-renderer-build-'));
+  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it('the tree has the build of renderer/next/, not older than its sources', () => {
+    expect(staleRenderer(ROOT)).toBe('');
+  });
+
+  it('stages renderer/dist/ with both pages and without renderer/next/', () => {
+    const app = path.join(tmp, 'app');
+    copyAppCode(ROOT, app);
+    for (const page of RENDERER_PAGES) expect(fs.existsSync(path.join(app, page)), page).toBe(true);
+    expect(fs.existsSync(path.join(app, 'renderer', 'next'))).toBe(false);
+    // The legacy pages stay until S10.
+    for (const page of ['index.html', 'projects.html', 'plugin-worker.js'])
+      expect(fs.existsSync(path.join(app, 'renderer', page)), page).toBe(true);
+  });
+
+  it('the staged renderer/ passes the Build check: CSP, no sources, no devtools (build/renderer-check.cjs)', () => {
+    expect(rendererProblems(path.join(tmp, 'app', 'renderer'))).toEqual([]);
+  });
+
+  it('the staged pages link the legacy CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
+    const dist = path.join(tmp, 'app', 'renderer', 'dist');
+    for (const page of Object.keys(CSP)) {
+      expect(fs.readFileSync(path.join(dist, page), 'utf8'), page).toMatch(
+        /<link rel="stylesheet" href="\.\.\/theme\.css"/,
+      );
+    }
+    expect(listFiles(dist).filter((f) => f.endsWith('.css') && /theme/.test(f))).toEqual([]);
+  });
+
+  it('the Build check names each problem', () => {
+    const bad = path.join(tmp, 'bad', 'renderer');
+    fs.mkdirSync(path.join(bad, 'next'), { recursive: true });
+    fs.mkdirSync(path.join(bad, 'dist', 'assets'), { recursive: true });
+    const meta = (csp: string) => `<meta http-equiv="Content-Security-Policy" content="${csp}">`;
+    const project = CSP['project.html'] ?? '';
+    fs.writeFileSync(path.join(bad, 'dist', 'project.html'), meta(project) + meta('default-src *'));
+    fs.writeFileSync(path.join(bad, 'dist', 'projects.html'), meta(project));
+    fs.writeFileSync(path.join(bad, 'dist', 'assets', 'a.js'), 'import("@effect/ui-devtools"); fetch("x"); eval("1")');
+    fs.writeFileSync(path.join(bad, 'dist', 'assets', 'a.js.map'), '{}');
+    expect(rendererProblems(bad)).toEqual([
+      'renderer/next/ is shipped',
+      `project.html: CSP ${JSON.stringify([project, 'default-src *'])}`,
+      `projects.html: CSP ${JSON.stringify([project])}`,
+      'assets/a.js: ui-devtools',
+      'assets/a.js: fetch(',
+      'assets/a.js: eval or new Function',
+      'assets/a.js.map: a source map',
+    ]);
+  });
+
+  describe('the stale check', () => {
+    /** A tree with renderer/next/ and, if asked, a build of both pages written at `builtAt`. */
+    const tree = (name: string, builtAt?: number): string => {
+      const root = path.join(tmp, name);
+      fs.mkdirSync(path.join(root, 'renderer', 'next', 'src'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'renderer', 'next', 'src', 'project.ts'), '');
+      if (builtAt !== undefined) {
+        fs.mkdirSync(path.join(root, 'renderer', 'dist'), { recursive: true });
+        for (const page of RENDERER_PAGES) {
+          fs.writeFileSync(path.join(root, page), '');
+          fs.utimesSync(path.join(root, page), builtAt / 1000, builtAt / 1000);
+        }
+      }
+      return root;
+    };
+
+    it('a tree without renderer/next/ (the installed app) is never stale', () => {
+      expect(staleRenderer(path.join(tmp, 'none'))).toBe('');
+    });
+
+    it('names a missing page', () => {
+      expect(staleRenderer(tree('missing'))).toBe(
+        'renderer/dist/project.html is missing: run "pnpm run build:renderer"',
+      );
+    });
+
+    it('names a source newer than the build, in renderer/next/ or contract/', () => {
+      const old = tree('old', Date.now() - 60_000);
+      expect(staleRenderer(old)).toBe(
+        'renderer/dist is older than renderer/next/src/project.ts: run "pnpm run build:renderer"',
+      );
+      const fresh = tree('contract', Date.now() + 60_000);
+      expect(staleRenderer(fresh)).toBe('');
+      fs.mkdirSync(path.join(fresh, 'contract'));
+      fs.writeFileSync(path.join(fresh, 'contract', 'bridge.ts'), '');
+      fs.utimesSync(path.join(fresh, 'contract', 'bridge.ts'), Date.now() / 1000 + 120, Date.now() / 1000 + 120);
+      expect(staleRenderer(fresh)).toBe(
+        'renderer/dist is older than contract/bridge.ts: run "pnpm run build:renderer"',
+      );
+    });
+  });
+});

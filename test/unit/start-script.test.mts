@@ -133,6 +133,7 @@ describe('pnpm start: the build', () => {
     expect(p.build).toEqual([
       ['node.exe', [vp, 'pack']],
       ['node.exe', [vp, 'pack', '-F', 'main', '--sourcemap']],
+      ['node.exe', [vp, 'build', '-c', 'renderer/next/vite.config.ts', '--sourcemap']],
     ]);
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     expect(pkg.scripts['build:dev']).toBe(
