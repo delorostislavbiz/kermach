@@ -82,6 +82,7 @@ They are carried below, some of them changed.
   - i18n beyond §3.11;
   - capabilities for user plugins;
   - `PluginLifecycles`;
+  - D-021 for the plugins' keys (§3.5);
   - `"type": "module"`;
   - the journals in English;
   - the `macos` merge.
@@ -127,20 +128,38 @@ This replaces the transport spike of plan 04 §0.2 and §8.
 
 ### 3.5 Window state, and D-021
 
-The window state is the panel widths, the collapsed groups, the side panel and the rail: today's `kermach.*` keys in
-`localStorage`.
-- **Main keeps the new page's window state** in a file in the data folder, written as settings are written.
-  - It is served through the `settings` group and the first read (§3.6).
-  - On its first run, the new page imports today's `kermach.*` keys once from its own `localStorage`. The origin is the
-    same, `kermach-app://app`.
-  - The new page never reads `storage:legacy`.
-- **D-021:**
-  - for the new page, the risk is gone, because the state is no longer in `localStorage`;
-  - the legacy carry-over stays as it is until the legacy page is removed (only an update from 1.0.6 or older can lose
-    it);
-  - D-021 is then closed as superseded.
-- **The alternative,** keeping `localStorage` and fixing D-021 as decided (`legacy-storage.done` only once a later launch
-  sees the mark, about 150 runs red first), is rejected. It keeps the cut-off risk and costs more.
+Main already keeps most of a window's state, in the data folder:
+- its place and size (`windows.json`);
+- its tabs (`tabs\<project id>.json`);
+- its split layout (`tabs\<project id>.layout.json`);
+- the settings (`settings.json`).
+
+Only four small preferences of the shell are in the page's `localStorage` today:
+- `kermach.rightWidth`: the width of the right panel, one for all windows;
+- `kermach.sideOff:<project path>`: whether the side panel is hidden, per project;
+- `kermach.rail`, with the older `kermach.railOff`: the rail's settings, one for all windows;
+- `kermach.grpOff`: the collapsed groups of the tab list, one for all windows (t2108).
+
+**Main keeps these four for the new pages,** beside the files above, and writes them the way settings are written.
+- They are read as a query, through the `settings` group and the first read (§3.6), and they are changed by a command.
+- In Effect UI's terms, main owns the value. A component's Model holds only the interaction, such as a drag in progress,
+  and sends the command when the drag ends (`ai-docs/src/90_ui/05_state/10_who-owns-the-state.ts`).
+- On its first run, the new page imports the four from its own `localStorage`, once. The origin is the same,
+  `kermach-app://app`.
+
+**The plugins' window parts keep their own `localStorage`.**
+- `history`, `prompts` and `roadmap` keep a filter and their open tab there (`plugins/*/window.js`).
+- That is plugin code under the frozen v1, so it stays.
+- The new pages keep the same origin, so these values survive the switch.
+
+**D-021:**
+- the shell's own state leaves `localStorage`, so the cut-off risk no longer touches it;
+- for the plugins' keys, the risk stays as it is in 1.2.0. D-021 stays open with that narrower scope and goes on the
+  after-05 list, with the plugins' own code;
+- the carry-over in the preload (`storage:legacy`, t1409) is left as it is. The new page's own code never reads it.
+
+**The alternative is rejected:** keeping all of it in `localStorage`, and fixing D-021 in 05 (`legacy-storage.done` only
+once a later launch sees the mark, about 150 runs red first). It keeps the cut-off risk for the shell and costs more.
 
 ### 3.6 The first paint: one read before the mount
 
@@ -169,7 +188,7 @@ The window state is the panel widths, the collapsed groups, the side panel and t
 - **Types and lint:** `renderer/next/` has its own `tsconfig`, with `strict` and `exactOptionalPropertyTypes`. It is in
   `scripts/typecheck.cjs` at 0 errors from its first pull request, and it has 0 type-aware lint warnings.
 - **The CSP:**
-  - the Vite dev server and a dev CSP (`ws://localhost:*`) are for development runs only;
+  - the Vite dev server is for the browser workbench only (§3.13). The app's windows always load built pages;
   - a test asserts that every staged page carries its production CSP.
 
 ### 3.8 The look: Kermach's own CSS
@@ -226,10 +245,55 @@ The new pages are written with English texts, and the i18n keys test covers `ren
 - **Refusing is decided at the step that removes the legacy page,** from the journals of 1.2.0 and later. If the app's
   own pages wrote no D-017 line, invalid payloads are refused, as a D-entry, red first.
 
-### 3.13 Devtools
+### 3.13 Devtools: a browser workbench for development
 
-- **Effect UI's message log and its server for coding agents:** in a development run only, behind the dev CSP.
-- **Never in a staged build.** The CSP test of §3.7 proves it.
+`@effect/ui-devtools` is on npm at 4.2.1 (06.12), the same version as `effect`. Its README still says to install it
+from a snapshot; that is out of date. It has three parts:
+- **an overlay in the page:** the message timeline, each component's Model and what changed, the chain of cause and
+  effect, Pick (click an element to find the component that drew it) and time travel;
+- **`DevToolsVite.plugin`,** active during `vite dev` only. It:
+  - adds the overlay without touching the entry module;
+  - redraws an edited component in place, keeping its Model and query results;
+  - starts the MCP server;
+  - can serve a workbench page that shows one `Case` at a time;
+- **a local MCP server** (`http://127.0.0.1:4774/mcp`). Its tools let an agent:
+  - list the instances;
+  - read a Model and the query results, and diff them;
+  - find which component drew an element;
+  - paint the page as it was at an earlier entry;
+  - only with `dispatch: true`, send messages.
+
+**It is used in development, in a browser, not in the Electron window.**
+- `vp dev` serves `renderer/next/` at a loopback address. The fake adapter layer of §4.2 and fixture data stand in for
+  `window.kermach`.
+- That is the workbench where screens are built and where the executor's agent reads their state through MCP.
+- **Why not in the Electron window:** the pages there come from `kermach-app://app`.
+  - The devtools server accepts WebSocket connections only from loopback origins (`allowed` in
+    `packages/ui/devtools/src/internal/server.ts`).
+  - The sender check refuses a page served by the dev server.
+  - Making both work would widen the sender check, which is a security change. It is not part of 05. If the owners want
+    it later, it is a separate decision, for runs from a source tree only.
+
+**The states of a screen are written once, as `Case`s** (`ai-docs/src/90_ui/10_testing/80_case.ts`), next to the
+component.
+- The same Cases run as Plays under vitest and show in the workbench.
+- The states the inventory lists become Cases.
+
+**Two dev dependencies, in their own commit:** `@effect/ui-devtools`, and `@effect/platform-node` (its peer for
+`/node`).
+- They are pinned to the version of `effect` and upgraded with it (§5.3).
+- They are not runtime dependencies: nothing of them ships.
+
+**Never in a staged build.**
+- The plugin is active only in `vite dev`, and no production entry imports `DevTools`.
+- A test asserts that the staged bundle holds no devtools code and that every staged page carries its production CSP
+  (§3.7).
+
+**Safe defaults:**
+- `dispatch` stays off unless a step needs an agent to drive a screen;
+- the workbench uses fixtures only, never the user's data or secrets;
+- the server listens on loopback and has no token, like the Vite dev server itself;
+- the agent's MCP entry (`http://127.0.0.1:4774/mcp`) is the executor's own session setting and is not committed.
 
 ## 4. How 05 is checked
 
@@ -326,7 +390,6 @@ The outline's list, with these changes:
 10. **The legacy page removed,** with:
     - the errors onto the wire (§3.4);
     - the payload decision (§3.12);
-    - D-021 closed (§3.5);
     - the sync reads gone.
 11. **Docs:**
     - the report;
@@ -368,6 +431,7 @@ The outline's list, with these changes:
 - **Read the freshest sources first:**
   - `effect/ai-docs/src/90_ui` and `effect/packages/effect/src/ui`, with its tests, at `main`;
   - `effectcn` for how the kit is used;
+  - `effect/packages/ui/devtools/README.md` for the devtools (§3.13), because `docs-effect` only names the package;
   - then `docs-effect`, which was built on 10.12: where it and the `effect` repository differ, the repository wins.
 
   Do not write from memory, from blog posts, or from the API facts of notes §1 (they are of 4.2.0 and already partly out
@@ -402,7 +466,9 @@ The outline's list, with these changes:
      - `connect-src 'none'` is kept;
      - the sender check accepts exactly the new pages;
      - any scheme privilege added is named, with its reason;
-   - the adapter check of §3.3, with `term:list` and `term:changed`.
+   - the adapter check of §3.3, with `term:list` and `term:changed`;
+   - the workbench of §3.13: `vp dev` with the fake adapter for that screen, `DevToolsVite` on, and the MCP server
+     answering `list_instances` and `get_state`.
 
    The findings go in `docs/migration-05-spikes.md`, in a docs pull request that names the branch and its commit.
 3. **The renderer inventory, read only** → `docs/renderer-inventory.md`. For both windows, it lists:
@@ -426,8 +492,9 @@ Not yet: `renderer/next/` on `main`, the version bump, and the English pass. The
 - §3.3: no `MessagePort` spike (plan 04 §0.2, §8);
 - §3.1: the plugin windows are out of 05 (`answers-04-s2.md` #2);
 - §3.2: whole windows, not regions (notes §4.2);
-- §3.5: the window state in main, so D-021 is not fixed but superseded. It fits Effect UI: the state is read like any
-  other query through `UiRpc`, and it is written by a Command;
+- §3.5: the shell's four preferences move to main. It fits Effect UI: the state is read like any other query through
+  `UiRpc`, and it is written by a Command. D-021 is narrowed to the plugins' keys and moves after 05 (corrected 15.12,
+  16:50: the first version said «superseded»);
 - §4.1: the A/B gate for the new pages, at +10 % against the legacy page.
 
 **For the second owner:** before the first 05 code lands, tell him about §5.5.
