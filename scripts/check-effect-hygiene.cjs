@@ -3,6 +3,8 @@
 //   - timer of the platform (`setTimeout`, `setInterval`),
 //   - promise made by hand (`new Promise`, `Promise.withResolvers`),
 //   - empty `catch` (a comment inside does not fill it),
+//   - empty handler of a promise or an event, on one line: `.catch(() => {})`, `.catch((e) => {})`, `.catch(e => {})`,
+//     `.catch(function () {})` and `.on('error', () => {})` (also `function () {}`, either quote, any blanks),
 // except at the places of ALLOW, each with its reason: the thin wrappers over a callback of Node or Electron, and the
 // one bridge from the fibers to the promises of the plain facades (main-clock.ts promiseOf).
 // The rule of the daemon (test/unit/layers.test.mts, "outside infra/") is the same; this is main's.
@@ -19,9 +21,14 @@ const MAIN = path.join(__dirname, '..', 'main');
 const KINDS = {
   timer: /\bset(Timeout|Interval)\b/g,
   promise: /\bnew\s+Promise\b|\bPromise\.withResolvers\b/g,
+  // `.catch(<empty function>)`: a rejection swallowed as an empty `catch` swallows a throw.
+  catchfn: /\.catch\(\s*(?:async\s+)?(?:\(\s*\w*\s*\)\s*=>|\w+\s*=>|function\s*\w*\s*\(\s*\w*\s*\))\s*\{\s*\}\s*\)/g,
+  // `.on('error', <empty function>)`: an error event swallowed (without a listener it would be thrown).
+  onerror:
+    /\.on\(\s*(['"])error\1\s*,\s*(?:async\s+)?(?:\(\s*\w*\s*\)\s*=>|\w+\s*=>|function\s*\w*\s*\(\s*\w*\s*\))\s*\{\s*\}\s*\)/g,
 };
 /** An empty catch, over lines: `catch {}`, `catch (e) {}`, with only blanks (and comments, removed before) inside. */
-const EMPTY_CATCH = /\bcatch\s*(\([^)]*\))?\s*\{\s*\}/g;
+const EMPTY_CATCH = /(?<!\.\s*)\bcatch\s*(\([^)]*\))?\s*\{\s*\}/g;
 
 /**
  * The code without its comments, line for line (the line numbers stay). A block comment and a line comment are blanked;
@@ -153,6 +160,22 @@ const ALLOW = [
     "run(): the promise of the plain facade (plugins/files), settled by the launch thread's answer message (the map `wait` of resolvers), not by a time",
   ],
   [
+    "daemon-wire.ts | onerror | sock.on('error', () => {});",
+    "DaemonClient: the socket's error is only to have a listener (an 'error' event with none is thrown); it is always followed by 'close', which rejects every pending request with «канал к демону закрыт» and emits close, so the failure is reported there",
+  ],
+  [
+    'exec-worker-life.ts | catchfn | x.terminate().catch(() => {});',
+    'end(): terminate of the launch thread after its stop or without one; the thread is dropped already (w = null) and a failed terminate (the thread has exited) leaves nothing to do or to report',
+  ],
+  [
+    'exec-worker-life.ts | catchfn | x.terminate().catch(() => {});',
+    "end(): the same terminate, after STOP_MS passed without the thread's answer; the log line just before says it, and a thread that is gone already cannot fail it again",
+  ],
+  [
+    'exec-worker-life.ts | catchfn | x.terminate().catch(() => {});',
+    "end(): the same terminate, after the thread's `stopped` answer; the thread has finished by itself, a failed terminate changes nothing",
+  ],
+  [
     'main-clock.ts | timer | const t = setTimeout(() => resume(Effect.void), Math.max(0, Duration.toMillis(d)));',
     "unrefClock: the sleep of Effect's Clock itself, on an unref'd timer, so a bare-node process is not kept alive (1.1.1's unref'd timers)",
   ],
@@ -212,11 +235,11 @@ module.exports = { ALLOW, KINDS, check, hitsOf, keyOf, modules, scan, stripComme
 if (require.main === module) {
   const found = scan();
   for (const m of found) {
-    const by = { timer: 0, promise: 0, catch: 0 };
+    const by = { timer: 0, promise: 0, catch: 0, catchfn: 0, onerror: 0 };
     for (const h of m.hits) by[h.kind]++;
     const total = m.hits.length;
     console.log(
-      `${m.file.padEnd(28)} ${String(total).padStart(2)}${total ? `  (timer ${by.timer}, promise ${by.promise}, empty catch ${by.catch})` : ''}`,
+      `${m.file.padEnd(28)} ${String(total).padStart(2)}${total ? `  (timer ${by.timer}, promise ${by.promise}, empty catch ${by.catch}, empty .catch() ${by.catchfn}, empty on-error ${by.onerror})` : ''}`,
     );
   }
   const { extra, stale } = check(found);

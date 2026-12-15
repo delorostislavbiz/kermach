@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vite-plus/test';
 
-type Hit = { kind: 'timer' | 'promise' | 'catch'; line: number; at: string };
+type Hit = { kind: 'timer' | 'promise' | 'catch' | 'catchfn' | 'onerror'; line: number; at: string };
 const hygiene = createRequire(import.meta.url)('../../scripts/check-effect-hygiene.cjs') as {
   ALLOW: [string, string][];
   check: (found: { file: string; hits: Hit[] }[], allow?: [string, string][]) => { extra: string[]; stale: string[] };
@@ -52,7 +52,11 @@ describe('the counter (a fixture of each kind)', () => {
     "const url = 'https://example.org'; // setTimeout in a comment is not a timer", // 13
     '/* new Promise in a block comment */ const re = /\\/\\/ new Promise/;', // 14: inside a regexp, counted as code
     "const s = 'setTimeout in a string';", // 15: a string is code
-    'p.catch(() => {});', // 16: a promise handler, not a catch statement
+    'p.catch(() => {});', // 16: an empty handler of a promise
+    'p.catch( (e) => { } ); q.catch(e=>{}); r.catch(function () {}); s.catch(() => { log(); });', // 17: three empty (one line, three hits? see below), one not
+    "sock.on('error', () => {});", // 18: an empty error listener
+    'sock.on("error", function (e) {});', // 19: either quote, function form
+    "sock.on('error', () => { log(); }); sock.on('close', () => {});", // 20: not empty; not an error event
   ].join('\n');
 
   it('counts each kind on its line, and names the statement before an empty catch', () => {
@@ -66,6 +70,12 @@ describe('the counter (a fixture of each kind)', () => {
       '11 catch other(); } catch {}',
       '14 promise const re = /\\/\\/ new Promise/;',
       "15 timer const s = 'setTimeout in a string';",
+      '16 catchfn p.catch(() => {});',
+      '17 catchfn p.catch( (e) => { } ); q.catch(e=>{}); r.catch(function () {}); s.catch(() => { log(); });',
+      '17 catchfn p.catch( (e) => { } ); q.catch(e=>{}); r.catch(function () {}); s.catch(() => { log(); });',
+      '17 catchfn p.catch( (e) => { } ); q.catch(e=>{}); r.catch(function () {}); s.catch(() => { log(); });',
+      "18 onerror sock.on('error', () => {});",
+      '19 onerror sock.on("error", function (e) {});',
     ]);
   });
 
@@ -92,14 +102,14 @@ describe('the counter (a fixture of each kind)', () => {
         "import { Effect } from 'effect'; declare const t: typeof setTimeout;",
       );
       const found = hygiene.scan(dir);
-      expect(found.map((m) => [m.file, m.hits.length])).toEqual([['sub/fx.ts', 8]]);
+      expect(found.map((m) => [m.file, m.hits.length])).toEqual([['sub/fx.ts', 14]]);
       // A hit not in the list fails the check; an entry of the list that finds nothing fails it too.
       const allow: [string, string][] = [
         ['sub/fx.ts | timer | const a = setTimeout(() => {}, 10);', 'the reason'],
         ['sub/fx.ts | timer | gone();', 'the reason'],
       ];
       const r = hygiene.check(found, allow);
-      expect(r.extra.length).toBe(7);
+      expect(r.extra.length).toBe(13);
       expect(r.stale).toEqual(['sub/fx.ts | timer | gone();']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
