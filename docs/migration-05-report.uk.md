@@ -234,6 +234,87 @@ TypeScript поглинає його. Тому `dirty` став `Schema.Array(Sc
 раніше, підходить і тепер.
 `contract-baselines.test.mts` розбирає новими схемами кожну записану відповідь, і він зелений.
 
+### Відповіді власників на «Чого тип не перевіряє» (15.12.2026)
+
+Власники прийняли всі чотири рекомендації, але лише в межах того, що читають нові сторінки 05. Усе зроблено одним
+запитом на злиття:
+
+1. **Варіанти з помилкою, у яких є ще поля: модульний тест справжньої відповіді.** Тест розбирає відповідь схемою з
+   договору, і зайвий ключ там — помилка.
+   - `projects:create`: `{ field: 'name', error }` для порожньої назви і `{ field: 'dir', error }` для папки, де вже є
+     файли (`test/main-domain/page-answers.test.mts`). Обидві відповіді підходили й під договір, який був.
+   - `link:has`: обробник реєструвався всередині `start()` у `main/app.ts` разом із `linkPath`, а `start()` запускає
+     всю програму. Тому обробник і `linkPath` перенесено в `main/ipc/links.ts` рядок у рядок, окремим комітом. Змінився
+     лише один рядок: `const linkPath` став `export const linkPath`. `main/app.ts` реєструє `link:has` у тому самому
+     місці (`serveLinks({ fs })`) і бере `linkPath` для `link:open`, `link:project` і `link:terminal`. `links.ts`
+     отримує `node:fs` від `main/app.ts`, бо новий модуль не бере `fs` сам (`test/unit/main-node-debt.ts`). Поведінка
+     не змінилася, тож запис D не потрібен.
+     `test/main-domain/link-answers.test.mts` викликає справжній обробник: `{ has, dir }` для папки, файлу й шляху,
+     якого немає; `{ has: false, error }` для назви з крапкою в кінці і для відносного шляху з вікна без проєкту. У
+     записаних еталонах були лише `{ has: false }` і відмова. Усі ці форми підходять і під договір, який був, тож тест
+     зелений від початку: схему виправляти не було чого.
+   - `plugin:call` лишається без типу.
+2. **Обробники, що відповідали `any` і які читають нові сторінки, тепер мають тип.** Кожна правка стосується лише типів:
+   - `settings:version`: результат `require('../package.json')` читається як `{ version: string }`.
+   - `settings:dict`: `require('./i18n')` має тип самого модуля, тож відповідь — `{ lang, dict } | null`.
+   - `settings:schemes`: тип результату в `schemes()`.
+   - `settings:look`: типи результату в `look()`, `uiThemes.palette()` і `uiThemes.termius()`. **Схема була хибна:**
+     Termius Dark зі схемою теми відповідає без `list` (`main/ui-themes.ts`, `termius`; на `v1.2.0` так само). Тому
+     `Look.list` тепер необов'язкове. `list` не читає жодна сторінка: ні `renderer/theme.js`, ні `renderer/next/`, ні
+     вікна плагінів. Остання гілка `look()`, гола схема без `ui` і `vars`, не виконується ніколи: `cur.ui` завжди є
+     одним із `uiThemes.UIS` (`clean()`). Цю гілку типізовано приведенням, а коментар до `LookAnswer` пояснює чому.
+   - `settings:set`: `require('./telegram')` має тип самого модуля. Налаштування і стан Telegram підходять під схему.
+   - `codexHook:status`, `codexHook:recheck`: `state.codexCheck` має тип `CodexCheck | null`. Це копія в
+     `main/codex-hook.ts` типу `CodexHookCheck` з `daemon/next/infra/HookFiles.ts`. Значення приходить від демона як
+     `any`, тож цей тип — твердження, а не перевірка.
+   - `projects:enableHistory`: `require('../plugins/git/enable')` має тип модуля, узятий з його JSDoc.
+
+   Значення, прочитане з файлу (`themes.json`, `settings.json`) чи отримане від демона, тип не перевіряє. Тому
+   `page-answers.test.mts` розбирає схемою з договору справжні відповіді: `settings:version`, `settings:dict`,
+   `settings:schemes`, `settings:look` (Termius Dark із вбудованою схемою `github-dark-default`, тема програми, Termius
+   Dark без схеми) і `settings:set` (зміна налаштувань і `telegramOp`).
+   Після правок проба знаходить лише один обробник, що відповідає `any`: `plugin:call`, і він лишається `Unknown`.
+   `pluginWin:look` відповідає тим самим `look()` з налаштувань, тож та сама правка дала тип і йому.
+3. **`image`** — необов'язковий рядок у `project:info` і в рядку `projects:rail`. Тут `Schema.optional`, а не
+   `Schema.optionalKey`: коли в проєкту немає картинки, ключ усе одно є, зі значенням `undefined`.
+
+Тест `removeCopy` тепер працює на тому самому стенді, що й новий тест: `test/main-domain/projects-window-harness.ts`.
+
+**Відкрите, помічене дорогою (не виправлено):**
+- `Project` у `contract/shapes.ts` (проєкти `projects:list` та інших каналів) не має `image`, хоча main його надсилає, як
+  і в `project:info` та рядку `projects:rail`. Нові сторінки його поки не читають. Коли почнуть, `Project` теж
+  знадобиться `image` як необов'язковий рядок.
+- Коментарі до `LangDict` (`contract/shapes.ts:20`) і до `settings:dict` (`contract/ipc/settings.ts:41`) кажуть «null for
+  Russian, the source language». Для російської відповідь справді досі `null`, і так задумано до S10
+  (`main/i18n.ts:9`). Але після S3 вихідна мова — англійська, тож слова «the source language» застаріли.
+
+**Після 05.** `pluginWin:look` іде разом із вікнами плагінів (docs/answers-05-outline.md §5). Його відповідь уже має
+тип через `look()`. Схему і те, хто її читає, переглянемо ще раз, коли перероблятимемо вікна плагінів.
+
+**Збірка.** Від `64593e0` відрізняються три файли `dist/`:
+- `dist/contract-main.cjs`: `Look` і два поля `image`;
+- `dist/main/app.js` і новий `dist/main/ipc/links.js`: через перенесення `link:has` і `linkPath`.
+
+Усі інші файли `dist/main` збігаються байт у байт, бо там змінилися лише типи. Збірка нових сторінок (`renderer/dist`)
+теж та сама: вона не імпортує договір.
+
+**Як збережено коміти.** Власники попросили зливати комітом злиття, а не squash. Ще вони попросили тримати тест «спершу
+червоний» окремим комітом від виправлення. У цьому запиті на злиття перенесення `link:has` і його тест — два окремі
+коміти. Перший коміт (`b79d448`) я відправив ще до цього слова, і в ньому тести й виправлення пунктів 2 і 3 разом.
+Щоб розділити його тепер, потрібне примусове відправлення (force push), а його ми не робимо. Тому його червоний прогон
+лежить у доказах (`unit-red-old-contract.txt`).
+
+**Докази** (`D:\AI-PROJECTS\Kermach\typed-answers-proof\p2\`):
+- `unit-red-old-contract.txt`: `page-answers.test.mts` із договором `64593e0`. Червоні 3 з 11: вигляд Termius Dark зі
+  схемою (`list`) і два тести `image`. `unit-green.txt`: обидва тести відповідей після правок.
+- `any-probe-after.txt`: обробники, які ще відповідають `any`, — лише `plugin:call`.
+- `link-green.txt`: `link-answers.test.mts`, 6 із 6.
+- `green-typecheck.txt`: `pnpm typecheck`, 0 помилок у кожному проєкті. `unit-all.txt`: `vp test run` після
+  перенесення, 1869 пройшли, 9 пропущено, 0 упало.
+- `dist-diff-links.txt`: збірка `64593e0` проти цієї гілки: `contract-main.cjs`, `main/app.js`, новий
+  `main/ipc/links.js`. `renderer-before.sha256`, `renderer-after.sha256`: збірка нових сторінок, та сама.
+- `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: збірка до і після.
+
 ## S3. Англійська як мова коду (15.12.2026)
 
 План S3 і відповіді §3.11. Тексти в коді `main/` і `plugins/` стають англійськими, а російські переходять у

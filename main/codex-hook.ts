@@ -13,6 +13,18 @@ export interface CodexHookClient {
   request(cmd: string, fields?: Record<string, unknown>, sync?: undefined, ms?: number): Promise<any>;
 }
 
+/**
+ * The daemon's check of the Codex hook (CodexHookCheck of daemon/next/infra/HookFiles.ts), as codexHook:status and
+ * codexHook:recheck answer it (contract/ipc/terminals.ts).
+ */
+export type CodexCheck = {
+  args: string[];
+  state: 'ok' | 'fixed' | 'off';
+  version: string;
+  why: string;
+  at: number;
+};
+
 /** The fields of the request: the Codex to ask, the tab folder, "Check again". */
 export interface CodexHookAsk {
   readonly file: string;
@@ -29,7 +41,7 @@ export async function askCodexHook(
   d: CodexHookClient,
   ask: CodexHookAsk,
   ms: number = CODEX_HOOK_MS,
-): Promise<{ args: string[]; check?: unknown }> {
+): Promise<{ args: string[]; check: CodexCheck | null } | { args: string[] }> {
   try {
     // The frame's fields in the order of 1.1.1 (the transcripts compare frames).
     const fields = { file: ask.file, pre: ask.pre, cwd: ask.cwd, again: ask.again };

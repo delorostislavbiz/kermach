@@ -15,6 +15,8 @@ const RailProject = Schema.Struct({
   name: Schema.String,
   color: Schema.String,
   icon: Schema.String,
+  // The project's own picture (projects.json `image`); the key is there with undefined when it has none (main/app.ts).
+  image: Schema.optional(Schema.String),
   open: Schema.Boolean,
   openedAt: Schema.String,
   pinned: Schema.Boolean,
@@ -140,6 +142,8 @@ export const projects = RpcGroup.make(
           path: Schema.String,
           color: Schema.String,
           icon: Schema.String,
+          // As in a rail row: the key is there with undefined when the project has no picture.
+          image: Schema.optional(Schema.String),
         }),
       ),
     ),
