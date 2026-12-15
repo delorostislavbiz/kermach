@@ -41,6 +41,10 @@
 - [ ] **Швидкодія:**
   - [ ] порівняння A/B у межах +10 % для обох вікон за кожним рядком;
   - [ ] правило старту main виконано в кожному запиті, що торкався старту;
+    - **Ще попереду, до S5:** вимір старту main проти свіжої 1.1.1 з налаштуванням `legacy`, методом D-031 (два сеанси,
+      блоки по черзі, тиша перед кожним, по 18 на бік, разом). Він охоплює #143 (вибір сторінки й нові обробники),
+      перенесення `link:has` у `main/ipc/links.ts` (#147, ще один модуль на старті) і обробник першого читання (частина 4
+      S4). Його запустимо, щойно частину 4 S4 буде злито. Проміжні сеанси на #143 — у розділі S4.
   - [ ] цифри збірок перемикання проти 1.1.1 подано;
   - [ ] година перевірки пам'яті пройшла.
   - Зроблено раніше: вимір термінала на старій сторінці й перші цифри (S1, #130; нижче). Порівняння A/B чекає на S4.
@@ -398,7 +402,27 @@ TypeScript поглинає його. Тому `dirty` став `Schema.Array(Sc
   ярлики користувача, тому його не запускали. Пробу запустили на підготовленій теці (`node build/stage.mts --stage-only`,
   скопійованій у тимчасову теку так, як це робить інсталятор, з `Kermach.exe`): 19 ok на повній збірці; червона без
   `renderer/dist` (9 FAIL) і зі зміненою CSP на сторінці (1 FAIL).
-- **Доказ на справжньому інсталяторі потрібен на раннері:** і `release-win.yml`, і `release-stable.yml` мають `workflow_dispatch`.
+- **Доведено на справжніх інсталяторах.** #146 змінив `build/`, тож його злиття `a6c28a5` запустило `release-win`
+  (прогін 49664750645, канал next) і `release-stable` (прогін 49664750668, стабільний). Обидва зелені, з «INSTALL SMOKE:
+  ok». Крок 3c2 в обох; рядки з журналу 49664750645 (стабільний прогін друкує ті самі):
+  ```
+  ok   the new pages: built, each with its CSP, no sources, no devtools
+      ok   the installed exe opens the inspector of main (--inspect-brk)
+      ok   the project window loads dist/project.html from the scheme — kermach-app://app/renderer/dist/project.html
+      ok   the projects window loads dist/projects.html from the scheme — kermach-app://app/renderer/dist/projects.html, kermach-app://app/renderer/dist/project.html
+      ok   project.html: mounted, data-ready set, the body visible
+      ok   project.html: the bridge answers (the sender check, D-033)
+      ok   project.html: no CSP violation in its console
+      ok   projects.html: mounted, data-ready set, the body visible
+      ok   projects.html: the bridge answers (the sender check, D-033)
+      ok   projects.html: no CSP violation in its console
+      ok   no window is visible
+      ok   no error dialogs
+      ok   main.log: no «схема: не отдан», no refusal of a new page
+      ok   installed --pages=next: both new pages load (projects window, project window) — exit 0
+  ok   installed --pages=next: no process of the install left
+  ```
+  `workflow_dispatch` не знадобився.
 
 - **#135, #137–#143 злито через squash.** План §1 (1) вимагає `--merge --delete-branch`, а в завданнях виконавця
   помилково стояло `--squash`. Вміст `main` той самий. Втрачено лише окремий коміт «спершу червоний» в історії #138 і
