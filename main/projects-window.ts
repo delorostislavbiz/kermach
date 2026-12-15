@@ -13,6 +13,9 @@ import fs from 'fs';
 import * as alive from './dir-alive.ts';
 import path from 'path';
 import { TARGETS } from './paths.ts';
+import * as appScheme from './app-scheme.ts';
+import * as legacyStorage from './legacy-storage.ts';
+import * as pages from './pages.ts';
 import * as projects from './projects.ts';
 import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';
@@ -792,7 +795,17 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
     wtTimer.unref?.();
   }
   void syncCopies();
-  void win.loadFile(TARGETS.projectsPage);
+  // The page (Migration 05, main/pages.ts, docs/renderer-design.md §4.3): the legacy page stays on file://, as it is. The
+  // new one comes from the scheme, after the localStorage snapshot of t1409: this window is usually the first, and the
+  // preload of the first kermach-app page takes the snapshot.
+  if (pages.choose('projects', c.log) === 'next') {
+    const w = win;
+    // The carry-over's channels (storage:legacy, which the preload reads): the project window registers them too.
+    legacyStorage.register(c);
+    void legacyStorage.take().then(() => {
+      if (!w.isDestroyed()) void w.loadURL(appScheme.pageUrl(pages.NEXT_PAGE.projects));
+    });
+  } else void win.loadFile(TARGETS.projectsPage);
   return win;
 }
 
