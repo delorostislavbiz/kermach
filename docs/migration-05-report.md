@@ -261,10 +261,17 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - The unit suite (`vp test run`), the keys test (`i18n-keys.test.mts`), the typecheck.
 
 **What stays (not converted), with the reason:**
-- **Page-side files** (S10): they need `settings:dict` for Russian.
+- **Page-side texts stay Russian: about 1400 dictionary calls in 16 files** (`plugins/*/window.js`, `page.js`, `side.js`,
+  `editor.js`; 1376 of them counted with a dotted key, the legacy pages of `renderer/` come on top). They run in the
+  page, which gets its dictionary from `settings:dict`, and the baselines pin that answer as `null` under `--lang ru`.
+  With English in the code they would show English to a Russian user. Converting them needs `settings:dict` to answer
+  with `ru.json`, which moves a baseline line. See «For the owners' decision», item 1.
 - **Journal lines** (703 in `main/`, 1275 in `plugins/`): the journals stay Russian through 05 (answers-04-s3 §3), and the
   oracle matches them.
-- **Bare strings with no text in `en.json`** (550 pieces in `main/`, 45 in throws; 3615 and 433 in `plugins/`): error
+- **Bare strings in `main/`, by reason** (list, one line per piece: `D:\AI-PROJECTS\Kermach\s3-english-proof\raw-strings-main.tsv`):
+  703 journal lines; 45 throws; 211 pieces whose text a test or a baseline holds; 338 fragments and answers with no
+  text in `en.json` that nothing pins; 1 eval worker (`WORKER`). `plugins/` has 3615 and 433 more by the same kinds.
+- **Bare strings with no text in `en.json`:** error
   answers like «нет связи с демоном», texts for agents, file names. Each needs an English text and a Ukrainian one, and
   many are matched by golden checks or by the transcripts. They are the next scripted pass if the owners want it, not part of this one.
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
@@ -280,4 +287,10 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 
 ## For the owners' decision
 
-Nothing yet. Items will be numbered here from 1 as they appear.
+1. **The page-side texts of the plugins (S3 left them Russian): when to turn them into English?**
+   - (a) **Recommended: in S10, with `renderer/i18n.js`.** One change then makes `settings:dict` answer with `ru.json`, the
+     pages carry English, and the baseline line moves once, as a D-entry with a test red first. Until then nothing breaks:
+     the plugins' own windows are not in 05,; the first new pages (S5) do not need them.
+   - (b) Earlier, when the new pages start to load plugin windows (S7–S8). Then `settings:dict` changes in the middle of
+     05, and every transcript and golden that reads it moves with the pages that are still legacy.
+   - It takes the owners' word because it is a baseline change either way.
