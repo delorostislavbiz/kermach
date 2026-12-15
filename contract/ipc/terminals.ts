@@ -73,7 +73,9 @@ export const terminals = RpcGroup.make(
     orError(Schema.Struct({ ok: Schema.Boolean, ctxWin: Schema.String, ctxRun: Schema.String })),
     tab,
   ),
-  invoke0('term:ctxDefault', orError(Schema.Struct({ value: Schema.String }))),
+  // autoCompactWindow of Claude's settings.json as written, a number or a string; '' when absent
+  // (main/terminals/conversations.ts claudeCtxDefault).
+  invoke0('term:ctxDefault', orError(Schema.Struct({ value: Schema.Union([Schema.String, Num]) }))),
   invoke1('term:restart', Schema.Struct({ sid: Schema.String, cols: Num, rows: Num }), orError(Ok), tab),
   invoke1(
     'term:reorder',

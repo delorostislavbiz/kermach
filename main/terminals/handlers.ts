@@ -618,7 +618,7 @@ export function start(c: Ctx, win: TermWindows) {
         await revive(c, cl, p, Number(cols) || 80, Number(rows) || 24).catch((err) => {
           log(`перезапуск вкладки ${id} в ${p.path}: ${err}`);
         });
-        return notices.has(id) ? { error: notices.get(id) } : { ok: true };
+        return notices.has(id) ? { error: notices.get(id)! } : { ok: true };
       } finally {
         if (reviving.get(p.id) === job) reviving.delete(p.id);
         reviveLeft.delete(p.id);
@@ -713,7 +713,7 @@ export function start(c: Ctx, win: TermWindows) {
     paste(wc: Wc, sid: any, text: any, mode: any) {
       const h = queueOf(wc.id, sid);
       if (h)
-        return new Promise((done) => {
+        return new Promise<boolean>((done) => {
           if (!pushEarly(h, sid, { text, mode, done }, String(text).length)) done(false);
         });
       if (!state.client || !subs.get(wc.id)?.has(sid)) return false;
