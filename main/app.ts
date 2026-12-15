@@ -7,6 +7,7 @@ import { app, dialog, clipboard, session, shell, Menu } from 'electron';
 import * as sender from './sender.ts';
 import * as ipc from './ipc/adapter.ts';
 import * as pageLog from './ipc/page-log.ts';
+import { linkPath, serveLinks } from './ipc/links.ts';
 import * as appScheme from './app-scheme.ts';
 import fs from 'fs';
 import path from 'path';
@@ -537,28 +538,6 @@ function start(asked: string) {
     markdown: 'из просмотра markdown',
   };
   /**
-   * A path from a link to a full path (t58, t162, t1209): the tail :line[:column] is dropped; the path is a full one or from the window's project folder (not beyond it);
-   * a dot and a space at the end of a name, a ":" beyond the drive, a path from the drive root or from ~ are refused. Shared by link:open and link:has.
-   */
-  const linkPath = (
-    wc: Electron.WebContents,
-    target: string,
-  ): { path: string; error?: undefined } | { path?: undefined; error: string } => {
-    const t = target.replace(/(?::\d+){1,2}$/, '');
-    const full = MAC ? t.startsWith('/') : /^[a-zA-Z]:[\\/]/.test(t);
-    // Windows drops a dot and a space at the end of a name ("run.cmd." is run.cmd), and a ":" beyond the drive is an NTFS stream: such paths are not opened.
-    // A path from the drive root (\Windows) and from the home folder (~\) is not opened either: it is not the project folder.
-    if (/[.\s]$/.test(t) || t.includes(':', full && !MAC ? 2 : 0) || (!full && /^[\\/~]/.test(t)))
-      return { error: i18n.t('link.refuse', 'not opening: {t}', { t }) };
-    if (full) return { path: path.resolve(t) };
-    const p = projectWindow.projectOf(wc);
-    if (!p) return { error: i18n.t('link.noProject', 'not opening: {t} — the window has no project', { t }) };
-    const rel = path.relative(p.path, path.resolve(p.path, t));
-    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))
-      return { error: i18n.t('link.outside', 'outside the project folder: {t}', { t }) };
-    return { path: path.resolve(p.path, t) };
-  };
-  /**
    * The file was downloaded from the internet (t2096): it lies in the Downloads folder or carries a Zone.Identifier mark with ZoneId 3 (internet) or 4 (dangerous sites).
    * On macOS there is no Zone.Identifier mark, only the Downloads folder.
    * file: a full path
@@ -578,16 +557,8 @@ function start(asked: string) {
     const mark = await fs.promises.readFile(`${file}:Zone.Identifier`, 'utf8').catch(() => '');
     return /^\s*ZoneId\s*=\s*[34]\s*$/im.test(mark);
   };
-  // Whether a file or folder exists for a link (t1209, d128, d161): the window asks, so as not to underline "and/or" and not to offer opening a file that does not exist.
-  // It opens nothing; a refusal by the link:open rules is also "no".
-  serveApp('link:has', async (e, target) => {
-    if (!sender.allowed(e, 'link:has')) return sender.refused();
-    if (typeof target !== 'string' || !target || target.length > 1024) return { has: false };
-    const r = linkPath(e.sender, target);
-    if (r.error) return { has: false, error: r.error };
-    const st = await fs.promises.stat(r.path as string).catch(() => null);
-    return { has: !!st, dir: !!st && st.isDirectory() };
-  });
+  // link:has and the path rule linkPath it shares with link:open are main/ipc/links.ts (Migration 05).
+  serveLinks({ fs });
   serveApp('link:open', async (e, target, from) => {
     if (!sender.allowed(e, 'link:open')) return sender.refused();
     let t = String(target);
