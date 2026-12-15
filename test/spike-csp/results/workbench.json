@@ -1,0 +1,184 @@
+{
+  "steps": ["started vp-dev", "started browser", "instances read"],
+  "before": [],
+  "devServer": true,
+  "pageMeta": [
+    "<meta charset=\"utf-8\">",
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:5174 http://127.0.0.1:4774 ws://127.0.0.1:4774\">",
+    "<meta name=\"effect-ui-devtools\" content=\"{&quot;url&quot;:&quot;http://127.0.0.1:4774&quot;,&quot;size&quot;:1000}\">"
+  ],
+  "pageScripts": [
+    "<script type=\"module\" src=\"/@effect-ui/devtools\">",
+    "<script type=\"module\" src=\"/@vite/client\">",
+    "<script type=\"module\" src=\"/@effect-ui/hot\">",
+    "<script type=\"module\" src=\"./src/workbench.ts\">"
+  ],
+  "initialize": {
+    "status": 200,
+    "server": {
+      "name": "effect-ui-devtools",
+      "version": "0.1.0"
+    },
+    "session": true
+  },
+  "tools": [
+    "list_sessions",
+    "list_instances",
+    "list_entries",
+    "count_entries",
+    "get_entry",
+    "get_chain",
+    "get_state",
+    "diff_state",
+    "show_entry",
+    "resume",
+    "set_recording",
+    "get_message_schema",
+    "find_instances",
+    "get_picked",
+    "dispatch",
+    "wait"
+  ],
+  "sessions": {
+    "isError": false,
+    "value": {
+      "result": [
+        {
+          "session": "mxoxv84d-k0",
+          "app": "Terms",
+          "host": "browser",
+          "connected": true,
+          "controllable": true,
+          "notRecording": [],
+          "instances": 1,
+          "entries": 6,
+          "first": 1,
+          "last": 6
+        }
+      ]
+    }
+  },
+  "instances": {
+    "isError": false,
+    "value": {
+      "result": [
+        {
+          "instance": 0,
+          "path": "/Terms",
+          "component": "Terms",
+          "mounted": 2
+        }
+      ]
+    }
+  },
+  "instanceNumbers": [0],
+  "states": [
+    {
+      "instance": 0,
+      "isError": false,
+      "value": {
+        "result": {
+          "instance": 0,
+          "path": "/Terms",
+          "at": 6,
+          "model": {},
+          "props": {},
+          "queries": {
+            "keyed": [
+              "{}",
+              0,
+              {
+                "sessions": [
+                  {
+                    "sid": "fixture-1",
+                    "kind": "shell",
+                    "title": "shell",
+                    "ownTitle": "",
+                    "color": "",
+                    "icon": "",
+                    "state": "idle",
+                    "alive": true,
+                    "pics": false,
+                    "pid": 1000,
+                    "createdAt": "2026-12-15T12:00:00.000Z"
+                  },
+                  {
+                    "sid": "fixture-2",
+                    "kind": "claude",
+                    "title": "agent",
+                    "ownTitle": "",
+                    "color": "",
+                    "icon": "",
+                    "state": "idle",
+                    "alive": true,
+                    "pics": false,
+                    "pid": 1000,
+                    "createdAt": "2026-12-15T12:00:00.000Z"
+                  }
+                ]
+              },
+              1797353499639,
+              false,
+              [false, null]
+            ],
+            "unkeyed": [
+              "{}",
+              0,
+              {
+                "sessions": [
+                  {
+                    "sid": "fixture-1",
+                    "kind": "shell",
+                    "title": "shell",
+                    "ownTitle": "",
+                    "color": "",
+                    "icon": "",
+                    "state": "idle",
+                    "alive": true,
+                    "pics": false,
+                    "pid": 1000,
+                    "createdAt": "2026-12-15T12:00:00.000Z"
+                  },
+                  {
+                    "sid": "fixture-2",
+                    "kind": "claude",
+                    "title": "agent",
+                    "ownTitle": "",
+                    "color": "",
+                    "icon": "",
+                    "state": "idle",
+                    "alive": true,
+                    "pics": false,
+                    "pid": 1000,
+                    "createdAt": "2026-12-15T12:00:00.000Z"
+                  }
+                ]
+              },
+              1797353499641,
+              false,
+              [false, null]
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "dispatch": {
+    "isError": true,
+    "value": "Dispatch is off. Start the server with dispatch: true in the Vite plugin, or --dispatch."
+  },
+  "originStatus": 403,
+  "listening": ["127.0.0.1:4774", "127.0.0.1:5174"],
+  "after": [],
+  "vp-dev.log": [
+    "Effect UI DevTools: http://127.0.0.1:4774",
+    "Effect UI DevTools MCP server: http://127.0.0.1:4774/mcp",
+    "  \u001b[34m\u001b[1mVITE+\u001b[22m v1.10.0\u001b[39m  \u001b[2mready in \u001b[0m\u001b[1m1224\u001b[22m\u001b[2m\u001b[0m ms\u001b[22m",
+    "  \u001b[32m➜\u001b[39m  \u001b[1mLocal\u001b[22m:   \u001b[36mhttp://127.0.0.1:\u001b[1m5174\u001b[22m/\u001b[39m"
+  ],
+  "browser.log": [
+    "console debug: [vite] connecting...",
+    "loaded http://127.0.0.1:5174/workbench.html visible=false",
+    "console debug: [vite] connected."
+  ]
+}

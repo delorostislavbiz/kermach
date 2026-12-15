@@ -2,15 +2,15 @@
   "lines": [],
   "served": [
     "200 kermach-app://app/renderer/dist/project.html",
-    "200 kermach-app://app/renderer/dist/assets/project-OjvAACPF.js",
-    "200 kermach-app://app/renderer/dist/assets/checks-BXDmkm57.js",
+    "200 kermach-app://app/renderer/dist/assets/project-Bo1HdFXn.js",
+    "200 kermach-app://app/renderer/dist/assets/checks-BVX3YrAi.js",
     "200 kermach-app://app/renderer/dist/assets/project-GVL3fBIr.css",
     "200 kermach-app://app/renderer/dist/assets/lazy-ClXyj9ge.js",
     "200 kermach-app://app/renderer/plugin-worker.js",
     "200 kermach-app://app/own/spike-own/plugin.js",
     "200 kermach-app://app/renderer/dist/projects.html",
-    "200 kermach-app://app/renderer/dist/assets/projects-BXOrr3EA.js",
-    "200 kermach-app://app/renderer/dist/assets/checks-BXDmkm57.js",
+    "200 kermach-app://app/renderer/dist/assets/projects-CfToApm8.js",
+    "200 kermach-app://app/renderer/dist/assets/checks-BVX3YrAi.js",
     "200 kermach-app://app/renderer/dist/assets/lazy-ClXyj9ge.js"
   ],
   "console": [
@@ -84,7 +84,7 @@
     ]
   },
   "adapter": {
-    "sid": "b5fa5bb1-0943-4103-a5be-1678c09616ba",
+    "sid": "e9b36663-eab1-4a67-a542-c08219eb5f11",
     "before": {
       "keyed": {
         "state": "success",
@@ -100,8 +100,8 @@
     "after": {
       "keyed": {
         "state": "success",
-        "sids": "b5fa5bb1-0943-4103-a5be-1678c09616ba",
-        "text": "b5fa5bb1-0943-4103-a5be-1678c09616ba"
+        "sids": "e9b36663-eab1-4a67-a542-c08219eb5f11",
+        "text": "e9b36663-eab1-4a67-a542-c08219eb5f11"
       },
       "unkeyed": {
         "state": "success",

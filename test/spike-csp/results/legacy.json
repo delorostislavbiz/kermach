@@ -10,10 +10,10 @@
     "200 kermach-app://app/renderer/icons.js",
     "200 kermach-app://app/renderer/ui-glass.css",
     "200 kermach-app://app/renderer/ui-studio.css",
-    "200 kermach-app://app/renderer/ui-kermach.css",
     "200 kermach-app://app/renderer/ui-deck.css",
-    "200 kermach-app://app/renderer/ui-kermach-project.css",
+    "200 kermach-app://app/renderer/ui-kermach.css",
     "200 kermach-app://app/renderer/ui-kermach-projects.css",
+    "200 kermach-app://app/renderer/ui-kermach-project.css",
     "200 kermach-app://app/renderer/states.js",
     "200 kermach-app://app/renderer/keys.js",
     "200 kermach-app://app/renderer/dialogs.js",
@@ -31,17 +31,17 @@
     "200 kermach-app://app/plugins/automations/side.js",
     "200 kermach-app://app/plugins/credits/window.js",
     "200 kermach-app://app/plugins/files/window.js",
-    "200 kermach-app://app/plugins/themes/window.js",
+    "200 kermach-app://app/plugins/history/window.js",
+    "200 kermach-app://app/plugins/git/window.js",
+    "200 kermach-app://app/plugins/limits/window.js",
     "200 kermach-app://app/plugins/frame/window.js",
     "200 kermach-app://app/plugins/markdown/window.js",
-    "200 kermach-app://app/plugins/roadmap/window.js",
-    "200 kermach-app://app/plugins/limits/window.js",
     "200 kermach-app://app/plugins/prompts/window.js",
-    "200 kermach-app://app/plugins/git/window.js",
-    "200 kermach-app://app/plugins/tasks/side.js",
+    "200 kermach-app://app/plugins/themes/window.js",
+    "200 kermach-app://app/plugins/translate/window.js",
     "200 kermach-app://app/plugins/stream/window.js",
-    "200 kermach-app://app/plugins/history/window.js",
-    "200 kermach-app://app/plugins/translate/window.js"
+    "200 kermach-app://app/plugins/tasks/side.js",
+    "200 kermach-app://app/plugins/roadmap/window.js"
   ],
   "console": [],
   "projectUrl": "kermach-app://app/renderer/index.html",
@@ -49,7 +49,7 @@
   "legacy": {
     "termList": "{\"sessions\":[]}",
     "projectsUrl": "file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/projects.html",
-    "projectsList": "{\"groups\":[],\"projects\":[{\"id\":\"4d99f17acf27\",\"name\":\"project\",\"path\":\"%TEMP%\\\\kermach-s"
+    "projectsList": "{\"groups\":[],\"projects\":[{\"id\":\"f09d5b6c5eb1\",\"name\":\"project\",\"path\":\"%TEMP%\\\\kermach-s"
   },
   "ok": true
 }

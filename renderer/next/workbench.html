@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The dev CSP (§3.7): the production one plus the dev server's and the devtools server's loopback sockets. Never staged. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:5174 http://127.0.0.1:4774 ws://127.0.0.1:4774">
+<title>Kermach workbench (spike)</title>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./src/workbench.ts"></script>
+</body>
+</html>

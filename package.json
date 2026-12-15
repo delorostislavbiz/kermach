@@ -33,7 +33,9 @@
     "node-pty": "1.2.0-beta.19"
   },
   "devDependencies": {
+    "@effect/platform-node": "4.2.1",
     "@effect/tsgo": "0.78.0",
+    "@effect/ui-devtools": "4.2.1",
     "@types/node": "^24.19.4",
     "electron": "45.7.0",
     "typescript": "^7.0.2",

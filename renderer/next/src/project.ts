@@ -1,8 +1,8 @@
 // The spike's project page (docs/answers-05-outline.md §6 (2)): an Effect UI mount over the adapter, xterm and its
 // WebGL addon from the bundle, a user plugin's Worker, and the CSP checks. Served from kermach-app://app.
-import { Effect, Layer, Schema } from 'effect';
-import { AsyncResult, Reactivity } from 'effect/reactivity';
-import { BrowserHost, Html } from 'effect/ui/html';
+import { Effect, Layer } from 'effect';
+import { Reactivity } from 'effect/reactivity';
+import { BrowserHost } from 'effect/ui/html';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
@@ -10,37 +10,9 @@ import '@xterm/xterm/css/xterm.css';
 import { ChangeEvents } from './adapter/bridge.ts';
 import { TermList, TermListUnkeyed, TerminalsClient } from './adapter/terminals.ts';
 import { common, spike } from './checks.ts';
+import { Terms } from './screens/terms.ts';
 
 const r = spike.results;
-
-// One list per query: the probe reads data-sids after it creates a tab.
-const Terms = Html.component({
-  name: 'Terms',
-  model: Schema.Struct({}),
-  message: Schema.Never,
-  queries: {
-    keyed: { query: TermList, args: () => ({}) },
-    unkeyed: { query: TermListUnkeyed, args: () => ({}) },
-  },
-}).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) =>
-    h.div(
-      ...(['keyed', 'unkeyed'] as const).map((name) =>
-        AsyncResult.match(h.queries[name], {
-          onInitial: () => h.p.attr('id', name).attr('data-state', 'initial').children('…'),
-          onFailure: ({ cause }) => h.p.attr('id', name).attr('data-state', 'failure').children(String(cause)),
-          onSuccess: ({ value }) =>
-            h.ul
-              .attr('id', name)
-              .attr('data-state', 'success')
-              .attr('data-sids', value.sessions.map((s) => s.sid).join(','))
-              .children(value.sessions.map((s) => h.li.key(s.sid).children(s.sid))),
-        }),
-      ),
-    ),
-});
 
 const Queries = Layer.mergeAll(TermList.layer, TermListUnkeyed.layer).pipe(Layer.provide(TerminalsClient.layer));
 const App = Layer.mergeAll(
