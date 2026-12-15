@@ -163,6 +163,15 @@ export const BRIDGE = {
     dict: sync('settings:dict'),
     version: sync('settings:version'),
     onChanged: onWhole('settings:changed'),
+    // Migration 05: the first read of a new page (docs/renderer-design.md §2.4). The legacy pages never call it.
+    first: invoke('settings:first'),
+  },
+  // Migration 05: the four preferences main keeps (docs/renderer-design.md §3). The legacy pages never call them.
+  prefs: {
+    get: invoke('prefs:get'),
+    set: invoke('prefs:set'),
+    import: invoke('prefs:import'),
+    onChanged: onWhole('prefs:changed'),
   },
   update: {
     check: invoke('update:check'),

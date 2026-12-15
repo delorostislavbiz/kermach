@@ -217,6 +217,16 @@ const bridge = {
     version: () => sendSync('settings:version'),
     // It returns the unsubscribe function (t218): the Browser subscribes at every turning on and unsubscribes at turning off.
     onChanged: (cb: (s: EventArgs<'settings:changed'>[0]) => void) => listen('settings:changed', (_e, s) => cb(s)),
+    // Migration 05: the first read of a new page, one call before its first paint (docs/renderer-design.md §2). The
+    // legacy pages never call it.
+    first: (ask?: Args<'settings:first'>[0]) => invoke('settings:first', ask),
+  },
+  // Migration 05: the four preferences main keeps (main/window-prefs.ts). The legacy pages never call them.
+  prefs: {
+    get: () => invoke('prefs:get'),
+    set: (patch: Args<'prefs:set'>[0]) => invoke('prefs:set', patch),
+    import: (found: Args<'prefs:import'>[0]) => invoke('prefs:import', found),
+    onChanged: (cb: (p: EventArgs<'prefs:changed'>[0]) => void) => listen('prefs:changed', (_e, p) => cb(p)),
   },
   // The update check on a click (main\update.js, t1623): the window passes no addresses or paths. onProgress returns the unsubscribe function.
   update: {

@@ -84,6 +84,11 @@ export const CHANNELS = {
   'apikey:check': { group: 'settings', kind: 'invoke', args: 'none', access: 'app', refusal: REFUSED },
   'tabIcons:add': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
   'tabIcons:remove': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
+  // Migration 05: the first read of a new page and the four preferences (main/window-prefs.ts).
+  'settings:first': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
+  'prefs:get': { group: 'settings', kind: 'invoke', args: 'none', access: 'app', refusal: REFUSED },
+  'prefs:set': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
+  'prefs:import': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
   'settings:look': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
   'settings:dict': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
   'settings:schemes': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: [] },

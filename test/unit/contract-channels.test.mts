@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { channels } from '../../contract/index.ts';
+import { ADDED_IN_05 } from './new-in-05.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const MAIN = path.join(ROOT, 'main');
@@ -29,6 +30,8 @@ const MOVED_BY_S5 = [
 ];
 /** The channels of the plugins' own windows that main serves from S5 (main/plugin-windows.js, §8.3). */
 const ADDED_BY_S5 = ['pluginWin:look', 'pluginWin:dict', 'pluginWin:win'];
+// Main registers them too (main/settings.ts register), through the adapter.
+const ADDED_05 = ADDED_IN_05;
 
 type Kind = 'invoke' | 'send' | 'sync';
 const registered = new Map<string, Kind>();
@@ -89,8 +92,8 @@ const contract = Object.entries(channels()).flatMap(([k, list]) => list.map((c) 
 
 describe('contract: the channel set (first form)', () => {
   it("the contract's channels are main's registrations minus the plugin-owned ones, kind by kind", () => {
-    expect(registered.size).toBe(97 - MOVED_BY_S5.length + ADDED_BY_S5.length);
-    for (const c of ADDED_BY_S5) expect(registered.has(c)).toBe(true);
+    expect(registered.size).toBe(97 - MOVED_BY_S5.length + ADDED_BY_S5.length + ADDED_05.length);
+    for (const c of [...ADDED_BY_S5, ...ADDED_05]) expect(registered.has(c)).toBe(true);
     const owned = [...registered].filter(([c]) => !PLUGIN_OWNED_IN_MAIN.includes(c));
     expect([...fromPlugins.keys()].sort()).toEqual([...SERVED_FROM_PLUGINS].sort());
     expect(sorted(contract)).toEqual(sorted([...owned, ...fromPlugins]));
@@ -127,9 +130,11 @@ describe('contract: the channel set (first form)', () => {
       if (r.k === 'ipc') swept.add(`${r.kind} ${ch}`);
       if (r.k === 'ipc' && step === 'refusal-sweep') inSweep.add(`${r.kind} ${ch}`);
     }
-    expect(sorted(contract).filter((x) => !swept.has(x))).toEqual([]);
+    // The channels of 05 are not in 1.1.1 (test/unit/new-in-05.ts).
+    const old = sorted(contract).filter((x) => !ADDED_05.includes(x.split(' ')[1] as string));
+    expect(old.filter((x) => !swept.has(x))).toEqual([]);
     // browser:picked comes with the browser's register, with a project window too.
-    expect(sorted(contract).filter((x) => !inSweep.has(x))).toEqual([
+    expect(old.filter((x) => !inSweep.has(x))).toEqual([
       'invoke plugin:call',
       'invoke project:info',
       'send browser:picked',
