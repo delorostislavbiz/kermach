@@ -30,6 +30,8 @@ export const DIAG_KEEP = 30;
 // A profile no longer than 20 s: Chromium kills a main thread that hangs longer anyway (d427).
 const MAX_PROFILE_MS = 20000;
 
+// The Russian comments inside WORKER stay on purpose: the transcript recorder pins the sha256 of this string in the oracle
+// (test/transcripts/record.cjs). They are translated in the step after 05 that makes the journals English and re-records it.
 /** The thread's code as a string, so it does not depend on a neighbouring file when packaged. */
 const WORKER = `
 'use strict';

@@ -130,7 +130,8 @@ Changed or new:
 |---|---|---|
 | The daemon link: connect, the wait of D-014, the `hello` retry of t1220, reconnect, `term:lost` | an Effect service (`DaemonLink`) with `Schedule`, `Scope`, typed errors | promise chains with hand-written retries |
 | Pollers: agent limits, Codex and Claude limits, the updater's checks | `Schedule` on `Clock`, one fiber each, ended with its scope | `setInterval` and flags |
-| Telegram relay, worktrees, `exec-worker`, the hang watch, the lifecycles of plugin main parts (`plugin-bridge.js`: instances, `stop()`) | `Scope`, `acquireRelease`, `FiberMap` where they own processes, timers or sockets | cleanup by hand |
+| Telegram relay, worktrees, `exec-worker`, the hang watch | `Scope`, `acquireRelease`, `FiberMap` where they own processes, timers or sockets | cleanup by hand |
+| The lifecycles of plugin main parts (`plugin-bridge.js`: instances, `stop()`) | not built in 04: the bridge is plain and the plugins keep their own timers; `PluginLifecycles` with deadlines is on the list for after 05 (`docs/plan-migration-05-outline.md` §5; `docs/answers-04-s11.md` §3, item 19) | |
 | Window buttons, clipboard, dialogs, settings reads, most of `projects*.js` | plain TypeScript | Effect for its own sake |
 | The runtime | **one `MainRuntime`,** made after `app.whenReady()`, disposed on `will-quit`; thin `Context.Service` wrappers only for the Electron APIs the Effect modules use | `NodeRuntime.runMain`: Electron owns the process |
 
