@@ -1104,11 +1104,11 @@ with 05), 10 (a throw on `main-clock` writes a line; #83, #95), 11 (renamed now;
       object Node still holds. Windows can give the pid of an exited process to a new one.
     - The question: move this kill onto `Processes.killTree`, or accept it, because the process is the program's own child
       and is killed right after its answer.
-    - **Done in #?? (D-031):** the kill goes through `Processes.killTree` (no kill of an exited child).
+    - **Done in #115 (D-031):** the kill goes through `Processes.killTree` (no kill of an exited child).
 22. **`main/notify.ts` calls `fs` and `child_process` directly (rule 1 of `docs/main-architecture.md` §3).**
     - What: `whoOwns` reads `require('fs').existsSync` (:144), and `iconOf` runs `require('child_process').execFile`
       (:166) with `powershell.exe` by its short name. Rule 1 says the application layer imports no `node:fs` or
       `node:child_process`, but `test/unit/main-layers.test.mts` checks `electron` only, so nothing fails.
     - The question: move them behind ports, as #93 did for Electron, and widen the test to `fs` and `child_process` (other
       modules may then show up); or write the rule as it is tested.
-    - **Done in #?? (D-031):** `notify.ts` has no `fs` and no `child_process` of its own; `powershell.exe` by its System32 path (also in `update.ts`); the layer test checks both, with a shrink-only list of 57 files.
+    - **Done in #115 (D-031):** `notify.ts` has no `fs` and no `child_process` of its own; `powershell.exe` by its System32 path (also in `update.ts`); the layer test checks both, with a shrink-only list of 57 files.
