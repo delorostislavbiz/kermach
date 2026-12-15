@@ -59,9 +59,12 @@ under the item.
         `release-win.yml` at `de63934`, run 49307720447, «INSTALL SMOKE: ok» (#96);
   - [x] the whole update path, end to end, on the built app in CI: release list, pick, download, sha256, installer started
         with `/S /CLOSEAPP`, and the bad cases (#106; D-030: a `-mac` tag is ignored on Windows by its tag);
-  - [ ] the install smoke on a release, and the update from 1.1.1 to the draft of 1.2.0 (S11). Missing: the tag `v1.2.0`;
-        the install smoke runs in the release workflows, and the update is Rostyslav's hours on the draft (see the
-        Ukrainian report, «Кроки для Ростислава»).
+  - [x] the install smoke on a release, and the update from 1.1.1 to the draft of 1.2.0 (S11). The tag `v1.2.0` is on
+        `46f748a`; `release-stable.yml` built the draft with the install smoke green (updates from 1.0.9 and 1.1.1, #111).
+        Rostyslav updated his live app from 1.1.1 to the draft with tabs open: every tab came back and its conversation
+        resumed. 1.2.0 was published on 15.12.2026 (14:36 UTC).
+  - [x] 1.2.0 is now a release users update from: `release-stable.yml` downloads it too, pinned by the sha256 of its
+        published `Kermach-Setup.exe` (`aeb9244e…d9d1`), and the install smoke updates from it (#116).
 - [ ] **Perf is within +10 % of the baseline,** and the start after a reboot is measured (S10).
   - [x] the start within +10 % of a fresh 1.1.1: cold +7.1 %, warm +8.0 %, three tabs +5.6 % (S10, #80, #88, #89; `main` at
         `88b89e6`, two sittings). Accepted by the owners on 14.12: the three-tab row at +11.2 % in the final sitting on
