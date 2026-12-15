@@ -59,6 +59,15 @@ allowed to load local resource», and no violation event fires. The result is th
 
 The console of the new pages has 14 lines, all of them the controls' refusals above. The legacy run has none.
 
+WebGL: the terminal is opened before `loadAddon(new WebglAddon())`. The addon throws when it gets no WebGL2 context,
+so `loaded` with no throw and no `onContextLoss` means the context was obtained. The window was hidden (`show: false`
+and the probe stubs `show`); a shown window was not tried.
+
+The origin of the projects window changes from `file://` to `kermach-app://app`, the project window's origin. Of the
+legacy projects page's scripts only `theme.js` uses `localStorage` (the one-time `terminalus.*` → `kermach.*` move);
+`projects-page.js` keeps nothing there. The `kermach-app://app` storage is the one the t1409 carry-over already fills
+for the project window, so the move loses nothing the projects page keeps.
+
 ### 1.3 The sender check
 
 `main/sender.ts` today accepts **any file under `renderer/`** as a page (`path.relative(PAGES, file)` inside the
@@ -71,6 +80,11 @@ narrows it to a list:
 Refused, each with a journal line: the new pages from `file://`, another `.html` of `dist/`, a chunk, the sources in
 `renderer/next/`, `plugin-worker.js`, `projects-page.js`, an own plugin's file, another host of the scheme, `https:`, and
 a subframe of a new page. Query and hash do not matter (`dist/project.html?x=1#y` passes).
+
+How it was proved: the acceptance of the two new pages goes through real IPC (their `term:list` and `projects:list`
+answered, §2.1). The 17 addresses of `results.sender` go through main's own `sender.allowed` with events built by the
+probe (a frame with the address; the subframe case has a frame other than `mainFrame`); no foreign page was loaded
+in a window.
 
 ### 1.4 What the spike did not check
 
@@ -120,7 +134,16 @@ assertion keeps the lifted success plus `{ error }` equal to the contract's answ
 renderer side of §3.4 («the adapter turns the errors inside the success unions into the `error` channel»); once errors
 move onto the wire (§3.4, last item), the lift goes.
 
-### 2.3 Effect APIs called, checked at `effect@4.2.1`
+### 2.3 A side finding: the bridge type takes `never[]`
+
+`KermachBridge['term']['list']` is `(...a: never[]) => Promise<…>`, so the adapter restates its own type from the
+contract (`terminals.ts`). The same holds for `projects.list`, `projects.add` and `layout.set`; `term.create`,
+`term.attach`, `term.hide` and `term.reorder` have real parameters. The members seen as `never[]` are those of the
+table `BRIDGE` declared without `fields`, which go through `ChannelArgs` (`contract/bridge.ts:204`, used at `:216`).
+The cause is a suspicion, not traced. The effect: `satisfies KermachBridge` at `main/preload.ts:271` cannot catch
+wrong arguments on those members, since any parameter list is assignable to `never[]`. Not fixed in the spike.
+
+### 2.4 Effect APIs called, checked at `effect@4.2.1`
 
 | API | `@since` |
 |---|---|
@@ -133,6 +156,11 @@ move onto the wire (§3.4, last item), the lift goes.
 | `Context.Service` | 4.0.0 |
 | `Schema.TaggedError`, `Schema.Union` | 3.10.0 |
 | `Effect.retry`, `Schedule.spaced` | 2.0.0 |
+
+`node_modules/effect` is 4.2.1, so the 0 errors of `tsc` below cover every call, `Layer.*` and `Effect.*` included.
+Between the tag and `main` (`a6b739c299`), `UiRpc.ts` changes only `UiRpcError` (a `status` for a rejected WebSocket
+upgrade) and `Query.ts` adds `Query.invalidate` and `Cache.invalidate`; `reactivityKeys` and the type `Client` are the
+same.
 
 Not used: `Query.invalidate` (`@since 4.2.2`, not released). At 4.2.1 the query class's own `invalidate(args?)` and a
 Command's `invalidates` exist too; `reactivityKeys` was chosen because the adapter, not a component, owns the event.
