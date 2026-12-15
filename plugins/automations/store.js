@@ -207,8 +207,10 @@ function netOf(body) {
  * Translation of an error text (t1950): (key, Russian text, substitutions {name}) gives the text in the person's language.
  * @typedef {(key: string, ru: string, vars?: Record<string, any>) => string} Say
  */
-/** The Russian text from the code, used when no translator was given. @type {Say} */
-const RU = require('./lang').sayer('', '');
+/** The Russian text (ru.json), used when no translator was given. Read at the first text, not at load. @type {Say} */
+let ruSay = /** @type {Say | null} */ (null);
+const RU = (/** @type {string} */ key, /** @type {string} */ en, /** @type {Record<string, any> | undefined} */ vars) =>
+  (ruSay || (ruSay = require('./lang').sayer('', '')))(key, en, vars);
 /**
  * A translator into the language of the data folder (the lang field in settings.json, as for a run, see lang.js). The dictionary is read at the first error text:
  * list is called on every change in the window, and errors in descriptions are rare. @param {string} dataDir @returns {Say}
@@ -221,23 +223,23 @@ function sayOf(dataDir) {
 
 /** Checks automation.json. Returns the error text or ''. The rules come from the probes in spikes\t252-auto\ (the analysis document, section 1). @param {any} cfg @param {Say} [say] the error language (t1950) */
 function check(cfg, say = RU) {
-  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return say('auto.chk.notObject', 'automation.json — не объект');
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return say('auto.chk.notObject', 'automation.json is not an object');
   const text = JSON.stringify(cfg);
-  if (/add[-_]?dir/i.test(text)) return say('auto.chk.addDir', 'запрещено --add-dir: он пускает запись вне папки автоматизации (проба i)');
-  if (/mcp__/i.test(text)) return say('auto.chk.mcp', 'MCP выключены: инструменты mcp__ в automation.json не принимаются');
-  for (const k of Object.keys(cfg)) if (!KEYS.includes(k)) return say('auto.chk.unknownKey', 'неизвестный ключ «{k}»: допустимы {list}', { k, list: KEYS.join(', ') });
+  if (/add[-_]?dir/i.test(text)) return say('auto.chk.addDir', '--add-dir is forbidden: it allows writing outside the automation folder (probe i)');
+  if (/mcp__/i.test(text)) return say('auto.chk.mcp', 'MCP is off: mcp__ tools are not accepted in automation.json');
+  for (const k of Object.keys(cfg)) if (!KEYS.includes(k)) return say('auto.chk.unknownKey', 'unknown key “{k}”: allowed {list}', { k, list: KEYS.join(', ') });
   if (cfg.batch !== undefined) return checkBatch(cfg, say);
-  if (cfg.agent !== undefined && !AGENTS.includes(cfg.agent)) return say('auto.chk.agent', 'agent — один из {list}', { list: AGENTS.join(', ') });
+  if (cfg.agent !== undefined && !AGENTS.includes(cfg.agent)) return say('auto.chk.agent', 'agent — one of {list}', { list: AGENTS.join(', ') });
   if (cfg.agent === 'codex') {
-    if (typeof cfg.model !== 'string' || !(cfg.model === 'auto' || CODEX_MODEL_RE.test(cfg.model))) return say('auto.chk.codexModel', 'модель codex — auto (как в настройках codex) или имя модели, например gpt-6-luna');
-  } else if (!MODELS.includes(cfg.model)) return say('auto.chk.model', 'модель — одна из {list}', { list: MODELS.join(', ') });
-  if (cfg.pay !== undefined && !PAYS.includes(cfg.pay)) return say('auto.chk.pay', 'pay — sub (подписка) или key (API-ключ из «Кредитов»)');
-  if (cfg.pay === 'key' && cfg.agent === 'codex') return say('auto.chk.keyCodex', 'API-ключ из «Кредитов» — только для claude: у codex оплата только подпиской (pay: sub)');
-  if (typeof cfg.budget !== 'number' || !(cfg.budget > 0) || cfg.budget > 100) return say('auto.chk.budget', 'нет лимита денег: ключ budget, число больше 0 (доллары на прогон)');
-  for (const k of ['catchUp', 'notify', 'writeProject', 'internet']) if (cfg[k] !== undefined && typeof cfg[k] !== 'boolean') return say('auto.chk.bool', '{k} — true или false', { k });
-  if (cfg.memory !== undefined && !(Number.isInteger(cfg.memory) && cfg.memory >= 0 && cfg.memory <= 5)) return say('auto.chk.memory', 'memory — целое число от 0 до 5 (сколько прошлых итогов помнить)');
-  if (cfg.telegram !== undefined && !['text', 'status', 'off'].includes(cfg.telegram)) return say('auto.chk.telegram', 'telegram — text (с текстом итога), status (только статус) или off (не отправлять)');
-  if (cfg.name !== undefined && (typeof cfg.name !== 'string' || cfg.name.length > 200)) return say('auto.chk.name', 'name — строка до 200 знаков');
+    if (typeof cfg.model !== 'string' || !(cfg.model === 'auto' || CODEX_MODEL_RE.test(cfg.model))) return say('auto.chk.codexModel', 'codex model — auto (as in codex settings) or a model name, e.g. gpt-6-luna');
+  } else if (!MODELS.includes(cfg.model)) return say('auto.chk.model', 'model — one of {list}', { list: MODELS.join(', ') });
+  if (cfg.pay !== undefined && !PAYS.includes(cfg.pay)) return say('auto.chk.pay', 'pay — sub (subscription) or key (API key from “Credits”)');
+  if (cfg.pay === 'key' && cfg.agent === 'codex') return say('auto.chk.keyCodex', 'the API key from “Credits” is for claude only: codex is paid by subscription only (pay: sub)');
+  if (typeof cfg.budget !== 'number' || !(cfg.budget > 0) || cfg.budget > 100) return say('auto.chk.budget', 'no money limit: key budget, a number greater than 0 (dollars per run)');
+  for (const k of ['catchUp', 'notify', 'writeProject', 'internet']) if (cfg[k] !== undefined && typeof cfg[k] !== 'boolean') return say('auto.chk.bool', '{k} — true or false', { k });
+  if (cfg.memory !== undefined && !(Number.isInteger(cfg.memory) && cfg.memory >= 0 && cfg.memory <= 5)) return say('auto.chk.memory', 'memory — a whole number from 0 to 5 (how many past results to remember)');
+  if (cfg.telegram !== undefined && !['text', 'status', 'off'].includes(cfg.telegram)) return say('auto.chk.telegram', 'telegram — text (with the result text), status (status only) or off (do not send)');
+  if (cfg.name !== undefined && (typeof cfg.name !== 'string' || cfg.name.length > 200)) return say('auto.chk.name', 'name — a string up to 200 characters');
   if (cfg.repeat !== undefined) { const bad = checkRepeat(cfg.repeat, say); if (bad) return bad; }
   if (cfg.events !== undefined) { const bad = checkEvents(cfg.events, say); if (bad) return bad; } // start on an event (t1916)
   { const bad = require('./conditions').check(cfg.conditions); if (bad) return bad; } // run conditions (t1907)
@@ -245,17 +247,17 @@ function check(cfg, say = RU) {
   if (cfg.browser !== undefined) { const bad = require('./browser').check(cfg.browser, say); if (bad) return bad; } // the built-in browser (t1922)
   if (cfg.sites !== undefined) { const bad = checkSites(cfg.sites, say); if (bad) return bad; } // site addresses for the script (t2102)
   if (cfg.skills !== undefined) { // skills by name (t1912, item 18)
-    if (!Array.isArray(cfg.skills) || cfg.skills.length > SKILLS_MAX) return say('auto.chk.skills', 'skills — список имён скиллов, не больше {max}, например ["wp-backup"]', { max: SKILLS_MAX });
-    for (const s of cfg.skills) if (typeof s !== 'string' || !SKILL_RE.test(s)) return say('auto.chk.skillName', 'имя скилла «{s}» — латинские буквы, цифры, «-» и «_», до 64 знаков: это имя папки скилла', { s: String(s) });
-    if (new Set(cfg.skills.map((s) => s.toLowerCase())).size !== cfg.skills.length) return say('auto.chk.skillTwice', 'скилл назван в skills дважды');
-    if (cfg.skills.length && cfg.agent === 'codex') return say('auto.chk.skillCodex', 'скиллы — только для claude: codex их не получает');
+    if (!Array.isArray(cfg.skills) || cfg.skills.length > SKILLS_MAX) return say('auto.chk.skills', 'skills — a list of skill names, at most {max}, for example ["wp-backup"]', { max: SKILLS_MAX });
+    for (const s of cfg.skills) if (typeof s !== 'string' || !SKILL_RE.test(s)) return say('auto.chk.skillName', 'skill name "{s}" — Latin letters, digits, "-" and "_", up to 64 characters: it is the name of the skill folder', { s: String(s) });
+    if (new Set(cfg.skills.map((s) => s.toLowerCase())).size !== cfg.skills.length) return say('auto.chk.skillTwice', 'a skill is listed in skills twice');
+    if (cfg.skills.length && cfg.agent === 'codex') return say('auto.chk.skillCodex', 'skills are for claude only: codex does not get them');
   }
   const cmds = cfg.commands === undefined ? [] : cfg.commands;
-  if (!Array.isArray(cmds)) return say('auto.chk.commands', 'commands — список команд, например ["git status"]');
+  if (!Array.isArray(cmds)) return say('auto.chk.commands', 'commands — a list of commands, e.g. ["git status"]');
   for (const c of cmds) {
-    if (typeof c !== 'string' || !c.trim()) return say('auto.chk.emptyCmd', 'пустая команда в commands');
-    if (/^(write|edit)\b/i.test(c.trim())) return say('auto.chk.bareWrite', 'голое {c} не принимается: запись разрешена только в свою папку (проба j3)', { c: c.trim() });
-    if (/^bash\b/i.test(c.trim()) || /[*;&|<>`$()]/.test(c)) return say('auto.chk.notNamed', 'команда «{c}» не поимённая: нужна одна команда без звёздочек и цепочек, например "git status"', { c });
+    if (typeof c !== 'string' || !c.trim()) return say('auto.chk.emptyCmd', 'empty command in commands');
+    if (/^(write|edit)\b/i.test(c.trim())) return say('auto.chk.bareWrite', 'bare {c} is not accepted: writing is allowed only in its own folder (probe j3)', { c: c.trim() });
+    if (/^bash\b/i.test(c.trim()) || /[*;&|<>`$()]/.test(c)) return say('auto.chk.notNamed', 'command “{c}” is not specific: use one command without wildcards or chains, e.g. "git status"', { c });
   }
   return '';
 }
@@ -266,29 +268,29 @@ function check(cfg, say = RU) {
  */
 function checkBatch(cfg, say) {
   const b = cfg.batch;
-  for (const k of BATCH_NOT) if (cfg[k] !== undefined) return say('auto.chk.batchNot', 'у вида «пачка» нет ключа «{k}»: пачка — это запросы к Claude без агента, скрипта и событий', { k });
-  if (!b || typeof b !== 'object' || Array.isArray(b)) return say('auto.chk.batchObj', 'batch — объект: prompt или recipe, files и/или lines, web, maxTokens, effort');
-  for (const k of Object.keys(b)) if (!BATCH_KEYS.includes(k)) return say('auto.chk.batchKey', 'неизвестный ключ batch.{k}: допустимы {list}', { k, list: BATCH_KEYS.join(', ') });
-  if (cfg.pay !== 'key') return say('auto.chk.batchPay', 'пачка оплачивается только API-ключом из «Кредитов»: нужен pay: key');
-  if (!BATCH_MODELS.includes(cfg.model)) return say('auto.chk.batchModel', 'модель пачки — одна из {list}', { list: BATCH_MODELS.join(', ') });
-  if (!cfg.repeat) return say('auto.chk.batchRepeat', 'у пачки нужно расписание (repeat): одна пачка на один срок расписания');
+  for (const k of BATCH_NOT) if (cfg[k] !== undefined) return say('auto.chk.batchNot', 'the “batch” kind has no key “{k}”: a batch is requests to Claude without an agent, script or events', { k });
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return say('auto.chk.batchObj', 'batch is an object: prompt or recipe, files and/or lines, web, maxTokens, effort');
+  for (const k of Object.keys(b)) if (!BATCH_KEYS.includes(k)) return say('auto.chk.batchKey', 'unknown key batch.{k}: allowed are {list}', { k, list: BATCH_KEYS.join(', ') });
+  if (cfg.pay !== 'key') return say('auto.chk.batchPay', 'a batch is paid only with the API key from “Credits”: pay: key is required');
+  if (!BATCH_MODELS.includes(cfg.model)) return say('auto.chk.batchModel', 'the batch model is one of {list}', { list: BATCH_MODELS.join(', ') });
+  if (!cfg.repeat) return say('auto.chk.batchRepeat', 'a batch needs a schedule (repeat): one batch per scheduled time');
   { const bad = checkRepeat(cfg.repeat, say); if (bad) return bad; }
-  if (b.prompt !== undefined && (typeof b.prompt !== 'string' || b.prompt.length > BATCH_PROMPT_MAX)) return say('auto.chk.batchPrompt', 'batch.prompt — текст до {max} знаков', { max: BATCH_PROMPT_MAX });
-  if (b.recipe !== undefined && !BATCH_RECIPES.includes(b.recipe)) return say('auto.chk.batchRecipe', 'batch.recipe — один из встроенных рецептов: {list}', { list: BATCH_RECIPES.join(', ') });
-  if (!(typeof b.prompt === 'string' && b.prompt.trim()) && !b.recipe) return say('auto.chk.batchNoPrompt', 'у пачки нет указания: нужен batch.prompt или batch.recipe');
+  if (b.prompt !== undefined && (typeof b.prompt !== 'string' || b.prompt.length > BATCH_PROMPT_MAX)) return say('auto.chk.batchPrompt', 'batch.prompt is text of up to {max} characters', { max: BATCH_PROMPT_MAX });
+  if (b.recipe !== undefined && !BATCH_RECIPES.includes(b.recipe)) return say('auto.chk.batchRecipe', 'batch.recipe is one of the built-in recipes: {list}', { list: BATCH_RECIPES.join(', ') });
+  if (!(typeof b.prompt === 'string' && b.prompt.trim()) && !b.recipe) return say('auto.chk.batchNoPrompt', 'the batch has no instruction: batch.prompt or batch.recipe is required');
   const list = (/** @type {any} */ v, /** @type {number} */ max, /** @type {number} */ len) => v === undefined || (Array.isArray(v) && v.length <= max && v.every((x) => typeof x === 'string' && x.trim() && x.length <= len));
-  if (!list(b.files, BATCH_FILES_MAX, FOLDER_MASK_MAX)) return say('auto.chk.batchFiles', 'batch.files — список масок файлов проекта, не больше {max}, например ["docs/*.md"]', { max: BATCH_FILES_MAX });
-  if (!list(b.lines, BATCH_LINES_MAX, BATCH_LINE_MAX)) return say('auto.chk.batchLines', 'batch.lines — список строк, не больше {max}, каждая до {len} знаков', { max: BATCH_LINES_MAX, len: BATCH_LINE_MAX });
-  if (!((b.files || []).length || (b.lines || []).length)) return say('auto.chk.batchNoSource', 'у пачки нет источника: нужен batch.files или batch.lines');
-  for (const f of b.files || []) if (/^[\\/]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/.test(f.trim())) return say('auto.chk.batchOutside', 'маска «{f}» ведёт вне папки проекта', { f });
-  if (b.web !== undefined && typeof b.web !== 'boolean') return say('auto.chk.bool', '{k} — true или false', { k: 'batch.web' });
-  if (b.maxTokens !== undefined && !(Number.isInteger(b.maxTokens) && b.maxTokens > 0 && b.maxTokens <= BATCH_TOKENS_MAX)) return say('auto.chk.batchTokens', 'batch.maxTokens — целое от 1 до {max}', { max: BATCH_TOKENS_MAX });
-  if (b.effort !== undefined && !['low', 'medium', 'high'].includes(b.effort)) return say('auto.chk.batchEffort', 'batch.effort — low, medium или high');
-  if (cfg.budget !== undefined && (typeof cfg.budget !== 'number' || !(cfg.budget > 0) || cfg.budget > 100)) return say('auto.chk.budget', 'нет лимита денег: ключ budget, число больше 0 (доллары на прогон)');
-  for (const k of ['catchUp', 'notify']) if (cfg[k] !== undefined && typeof cfg[k] !== 'boolean') return say('auto.chk.bool', '{k} — true или false', { k });
-  if (cfg.memory !== undefined && !(Number.isInteger(cfg.memory) && cfg.memory >= 0 && cfg.memory <= 5)) return say('auto.chk.memory', 'memory — целое число от 0 до 5 (сколько прошлых итогов помнить)');
-  if (cfg.telegram !== undefined && !['text', 'status', 'off'].includes(cfg.telegram)) return say('auto.chk.telegram', 'telegram — text (с текстом итога), status (только статус) или off (не отправлять)');
-  if (cfg.name !== undefined && (typeof cfg.name !== 'string' || cfg.name.length > 200)) return say('auto.chk.name', 'name — строка до 200 знаков');
+  if (!list(b.files, BATCH_FILES_MAX, FOLDER_MASK_MAX)) return say('auto.chk.batchFiles', 'batch.files is a list of project file masks, at most {max}, for example ["docs/*.md"]', { max: BATCH_FILES_MAX });
+  if (!list(b.lines, BATCH_LINES_MAX, BATCH_LINE_MAX)) return say('auto.chk.batchLines', 'batch.lines is a list of lines, at most {max}, each up to {len} characters', { max: BATCH_LINES_MAX, len: BATCH_LINE_MAX });
+  if (!((b.files || []).length || (b.lines || []).length)) return say('auto.chk.batchNoSource', 'the batch has no source: batch.files or batch.lines is required');
+  for (const f of b.files || []) if (/^[\\/]|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/.test(f.trim())) return say('auto.chk.batchOutside', 'the mask “{f}” leads outside the project folder', { f });
+  if (b.web !== undefined && typeof b.web !== 'boolean') return say('auto.chk.bool', '{k} — true or false', { k: 'batch.web' });
+  if (b.maxTokens !== undefined && !(Number.isInteger(b.maxTokens) && b.maxTokens > 0 && b.maxTokens <= BATCH_TOKENS_MAX)) return say('auto.chk.batchTokens', 'batch.maxTokens is an integer from 1 to {max}', { max: BATCH_TOKENS_MAX });
+  if (b.effort !== undefined && !['low', 'medium', 'high'].includes(b.effort)) return say('auto.chk.batchEffort', 'batch.effort is low, medium or high');
+  if (cfg.budget !== undefined && (typeof cfg.budget !== 'number' || !(cfg.budget > 0) || cfg.budget > 100)) return say('auto.chk.budget', 'no money limit: key budget, a number greater than 0 (dollars per run)');
+  for (const k of ['catchUp', 'notify']) if (cfg[k] !== undefined && typeof cfg[k] !== 'boolean') return say('auto.chk.bool', '{k} — true or false', { k });
+  if (cfg.memory !== undefined && !(Number.isInteger(cfg.memory) && cfg.memory >= 0 && cfg.memory <= 5)) return say('auto.chk.memory', 'memory — a whole number from 0 to 5 (how many past results to remember)');
+  if (cfg.telegram !== undefined && !['text', 'status', 'off'].includes(cfg.telegram)) return say('auto.chk.telegram', 'telegram — text (with the result text), status (status only) or off (do not send)');
+  if (cfg.name !== undefined && (typeof cfg.name !== 'string' || cfg.name.length > 200)) return say('auto.chk.name', 'name — a string up to 200 characters');
   { const bad = require('./conditions').check(cfg.conditions); if (bad) return bad; }
   return '';
 }
@@ -299,7 +301,7 @@ function checkBatch(cfg, say) {
  */
 function batchLimit(cfg, dataDir, say) {
   if (!cfg || cfg.batch === undefined || !dataDir) return '';
-  return require('./spend').limitSet(dataDir) ? '' : say('auto.chk.batchLimit', 'у пачки нет месячного лимита денег: задайте «Лимит в месяц на API-ключе» в окне «Автоматизации» — без него пачка по расписанию не сохраняется');
+  return require('./spend').limitSet(dataDir) ? '' : say('auto.chk.batchLimit', 'the batch has no monthly money limit: set the “Monthly limit on the API key” in the “Automations” window — a scheduled batch is not saved without it');
 }
 
 /**
@@ -308,16 +310,16 @@ function batchLimit(cfg, dataDir, say) {
  * At least one event or one automation in after. An own number in after and a loop in the chain are caught by chainLoop: they need the registry. @param {any} e @param {Say} [say]
  */
 function checkEvents(e, say = RU) {
-  if (!e || typeof e !== 'object' || Array.isArray(e)) return say('auto.chk.events', 'events — объект: { "on": ["commit"], "after": ["a-1234abcd"], "perHour": 6 }');
-  for (const k of Object.keys(e)) if (!EVENT_KEYS.includes(k)) return say('auto.chk.eventsKey', 'events: неизвестный ключ «{k}»: допустимы {list}', { k, list: EVENT_KEYS.join(', ') });
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return say('auto.chk.events', 'events is an object: { "on": ["commit"], "after": ["a-1234abcd"], "perHour": 6 }');
+  for (const k of Object.keys(e)) if (!EVENT_KEYS.includes(k)) return say('auto.chk.eventsKey', 'events: unknown key "{k}": allowed are {list}', { k, list: EVENT_KEYS.join(', ') });
   const on = e.on === undefined ? [] : e.on;
-  if (!Array.isArray(on) || on.some((/** @type {any} */ x) => !EVENTS.includes(x)) || new Set(on).size !== on.length) return say('auto.chk.eventsOn', 'events.on — список без повторов из {list}', { list: EVENTS.join(', ') });
+  if (!Array.isArray(on) || on.some((/** @type {any} */ x) => !EVENTS.includes(x)) || new Set(on).size !== on.length) return say('auto.chk.eventsOn', 'events.on — a list without repeats from {list}', { list: EVENTS.join(', ') });
   const after = e.after === undefined ? [] : e.after;
-  if (!Array.isArray(after) || after.length > AFTER_MAX || after.some((/** @type {any} */ x) => typeof x !== 'string' || !ID_RE.test(x)) || new Set(after).size !== after.length) return say('auto.chk.eventsAfter', 'events.after — номера автоматизаций вида a-1234abcd без повторов, не больше {max}', { max: AFTER_MAX });
-  if (e.perHour !== undefined && !(Number.isInteger(e.perHour) && e.perHour >= 1 && e.perHour <= 60)) return say('auto.chk.perHour', 'events.perHour — сколько раз в час можно запускать по событию: целое число от 1 до 60');
-  if (e.waitHours !== undefined && !(Number.isInteger(e.waitHours) && e.waitHours >= 1 && e.waitHours <= 168)) return say('auto.chk.waitHours', 'events.waitHours — сколько часов карта ждёт ответа до запуска: целое число от 1 до 168');
+  if (!Array.isArray(after) || after.length > AFTER_MAX || after.some((/** @type {any} */ x) => typeof x !== 'string' || !ID_RE.test(x)) || new Set(after).size !== after.length) return say('auto.chk.eventsAfter', 'events.after — automation numbers like a-1234abcd, no repeats, at most {max}', { max: AFTER_MAX });
+  if (e.perHour !== undefined && !(Number.isInteger(e.perHour) && e.perHour >= 1 && e.perHour <= 60)) return say('auto.chk.perHour', 'events.perHour — how many times per hour it may run on events: a whole number from 1 to 60');
+  if (e.waitHours !== undefined && !(Number.isInteger(e.waitHours) && e.waitHours >= 1 && e.waitHours <= 168)) return say('auto.chk.waitHours', 'events.waitHours — how many hours a card waits for a reply before the run: a whole number from 1 to 168');
   if (e.folder !== undefined) { const bad = checkFolder(e.folder, say); if (bad) return bad; }
-  if (!on.length && !after.length && e.folder === undefined) return say('auto.chk.eventsEmpty', 'events: не выбрано ни одного события');
+  if (!on.length && !after.length && e.folder === undefined) return say('auto.chk.eventsEmpty', 'events: no event selected');
   return '';
 }
 
@@ -329,12 +331,12 @@ const maskParts = (mask) => String(mask || '').split(/[,;]/).map((x) => x.trim()
  * @param {any} f @param {Say} [say]
  */
 function checkFolder(f, say = RU) {
-  if (!f || typeof f !== 'object' || Array.isArray(f)) return say('auto.chk.folder', 'events.folder — объект: { "path": "D:\\\\Входящие", "mask": "*.pdf", "each": false }');
-  for (const k of Object.keys(f)) if (!FOLDER_KEYS.includes(k)) return say('auto.chk.folderKey', 'events.folder: неизвестный ключ «{k}»: допустимы {list}', { k, list: FOLDER_KEYS.join(', ') });
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return say('auto.chk.folder', 'events.folder — an object: { "path": "D:\\\\Inbox", "mask": "*.pdf", "each": false }');
+  for (const k of Object.keys(f)) if (!FOLDER_KEYS.includes(k)) return say('auto.chk.folderKey', 'events.folder: unknown key "{k}": allowed are {list}', { k, list: FOLDER_KEYS.join(', ') });
   const p = f.path;
-  if (typeof p !== 'string' || !p.trim() || p.length > FOLDER_PATH_MAX || /[\u0000-\u001f"<>|*?]/.test(p) || !path.isAbsolute(p)) return say('auto.chk.folderPath', 'events.folder.path — полный путь папки, например D:\\Входящие, не длиннее {max} знаков', { max: FOLDER_PATH_MAX });
-  if (f.mask !== undefined && (typeof f.mask !== 'string' || f.mask.length > FOLDER_MASK_MAX || !maskParts(f.mask).every((x) => MASK_PART_RE.test(x)))) return say('auto.chk.folderMask', 'events.folder.mask — маски имён файлов через запятую, например *.pdf, *.docx; без папок, не длиннее {max} знаков', { max: FOLDER_MASK_MAX });
-  if (f.each !== undefined && typeof f.each !== 'boolean') return say('auto.chk.folderEach', 'events.folder.each — true (прогон на каждый файл) или false (один прогон на пачку файлов)');
+  if (typeof p !== 'string' || !p.trim() || p.length > FOLDER_PATH_MAX || /[\u0000-\u001f"<>|*?]/.test(p) || !path.isAbsolute(p)) return say('auto.chk.folderPath', 'events.folder.path — the full path of a folder, for example D:\\Inbox, no longer than {max} characters', { max: FOLDER_PATH_MAX });
+  if (f.mask !== undefined && (typeof f.mask !== 'string' || f.mask.length > FOLDER_MASK_MAX || !maskParts(f.mask).every((x) => MASK_PART_RE.test(x)))) return say('auto.chk.folderMask', 'events.folder.mask — file name masks separated by commas, for example *.pdf, *.docx; no folders, no longer than {max} characters', { max: FOLDER_MASK_MAX });
+  if (f.each !== undefined && typeof f.each !== 'boolean') return say('auto.chk.folderEach', 'events.folder.each — true (a run for every file) or false (one run for a batch of files)');
   return '';
 }
 
@@ -399,20 +401,20 @@ function chainLoop(dataDir, id, cfg, say = RU) {
   walk(id, [id]);
   if (!loop) return '';
   const names = /** @type {string[]} */ (loop).map((x) => `«${/** @type {any} */ (g.get(x)).name}»`).join(' → ');
-  return say('auto.chk.chainLoop', 'цепочка замыкается в круг: {path}. Автоматизация запустила бы сама себя — уберите одну из связей «Запускать после»', { path: names });
+  return say('auto.chk.chainLoop', 'the chain closes into a loop: {path}. The automation would start itself — remove one of the "Run after" links', { path: names });
 }
 
 /** The script key (t1911): exactly one of file and command; agent is true or false. The error text or ''. @param {any} s @param {Say} [say] the error language (t1950) */
 function checkScript(s, say = RU) {
-  if (!s || typeof s !== 'object' || Array.isArray(s)) return say('auto.chk.scriptObj', 'script — объект: { "file": "run.js" } или { "command": "…" }');
-  for (const k of Object.keys(s)) if (!SCRIPT_KEYS.includes(k)) return say('auto.chk.scriptKey', 'script: неизвестный ключ «{k}»: допустимы {list}', { k, list: SCRIPT_KEYS.join(', ') });
-  if ((s.file === undefined) === (s.command === undefined)) return say('auto.chk.scriptOne', 'script — либо file (файл скрипта), либо command (команда), одно из двух');
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return say('auto.chk.scriptObj', 'script — an object: { "file": "run.js" } or { "command": "…" }');
+  for (const k of Object.keys(s)) if (!SCRIPT_KEYS.includes(k)) return say('auto.chk.scriptKey', 'script: unknown key “{k}”: allowed {list}', { k, list: SCRIPT_KEYS.join(', ') });
+  if ((s.file === undefined) === (s.command === undefined)) return say('auto.chk.scriptOne', 'script — either file (a script file) or command (a command), one of the two');
   if (s.file !== undefined) {
-    if (typeof s.file !== 'string' || !s.file.trim() || s.file.length > 500 || /[\0\r\n]/.test(s.file)) return say('auto.chk.scriptFile', 'script.file — путь к файлу скрипта до 500 знаков');
-    if (!Object.prototype.hasOwnProperty.call(SCRIPT_EXT, path.extname(s.file.trim()).toLowerCase())) return say('auto.chk.scriptExt', 'script.file — файл {list}', { list: Object.keys(SCRIPT_EXT).join(', ') });
+    if (typeof s.file !== 'string' || !s.file.trim() || s.file.length > 500 || /[\0\r\n]/.test(s.file)) return say('auto.chk.scriptFile', 'script.file — path to the script file, up to 500 characters');
+    if (!Object.prototype.hasOwnProperty.call(SCRIPT_EXT, path.extname(s.file.trim()).toLowerCase())) return say('auto.chk.scriptExt', 'script.file — a {list} file', { list: Object.keys(SCRIPT_EXT).join(', ') });
   }
-  if (s.command !== undefined && (typeof s.command !== 'string' || !s.command.trim() || s.command.length > 2000 || /[\0\r\n]/.test(s.command))) return say('auto.chk.scriptCmd', 'script.command — команда одной строкой до 2000 знаков');
-  if (s.agent !== undefined && typeof s.agent !== 'boolean') return say('auto.chk.scriptAgent', 'script.agent — true или false');
+  if (s.command !== undefined && (typeof s.command !== 'string' || !s.command.trim() || s.command.length > 2000 || /[\0\r\n]/.test(s.command))) return say('auto.chk.scriptCmd', 'script.command — a single-line command up to 2000 characters');
+  if (s.agent !== undefined && typeof s.agent !== 'boolean') return say('auto.chk.scriptAgent', 'script.agent — true or false');
   return '';
 }
 
@@ -444,18 +446,18 @@ function siteOk(s) {
  * An empty list is allowed: the run then does not start and asks for addresses. The error text or ''. @param {any} v @param {Say} [say]
  */
 function checkSites(v, say = RU) {
-  if (!Array.isArray(v) || v.length > SITES_MAX) return say('auto.chk.sites', 'Адреса сайтов — список, не больше {max} адресов', { max: SITES_MAX });
-  for (const s of v) if (!siteOk(s)) return say('auto.chk.siteBad', 'Адреса сайтов: «{s}» — не адрес сайта. Пишите по одному в строке, например https://example.com', { s: String(s).slice(0, 80) });
+  if (!Array.isArray(v) || v.length > SITES_MAX) return say('auto.chk.sites', 'Site addresses — a list of at most {max} addresses', { max: SITES_MAX });
+  for (const s of v) if (!siteOk(s)) return say('auto.chk.siteBad', 'Site addresses: “{s}” is not a site address. Write one per line, for example https://example.com', { s: String(s).slice(0, 80) });
   return '';
 }
 
 /** @param {any} r @param {Say} [say] the error language (t1950) */
 function checkRepeat(r, say = RU) {
-  if (!r || typeof r !== 'object' || !KINDS.includes(r.kind)) return say('auto.chk.repeatKind', 'повтор — один из {list}', { list: KINDS.join(', ') });
-  if (typeof r.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) return say('auto.chk.repeatTime', 'время повтора — ЧЧ:ММ');
-  if ((r.kind === 'once' || r.kind === 'hours') && !(typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date))) return say('auto.chk.repeatDate', 'у повтора нет даты ГГГГ-ММ-ДД');
-  if (r.kind === 'weekly' && !(Number.isInteger(r.day) && r.day >= 0 && r.day <= 6)) return say('auto.chk.repeatDay', 'день недели — число 0–6');
-  if (r.kind === 'hours' && !(Number.isInteger(r.hours) && r.hours >= 1 && r.hours <= 24)) return say('auto.chk.repeatHours', 'каждые N часов — N от 1 до 24');
+  if (!r || typeof r !== 'object' || !KINDS.includes(r.kind)) return say('auto.chk.repeatKind', 'repeat — one of {list}', { list: KINDS.join(', ') });
+  if (typeof r.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) return say('auto.chk.repeatTime', 'repeat time — HH:MM');
+  if ((r.kind === 'once' || r.kind === 'hours') && !(typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date))) return say('auto.chk.repeatDate', 'the repeat has no date YYYY-MM-DD');
+  if (r.kind === 'weekly' && !(Number.isInteger(r.day) && r.day >= 0 && r.day <= 6)) return say('auto.chk.repeatDay', 'day of the week — a number 0–6');
+  if (r.kind === 'hours' && !(Number.isInteger(r.hours) && r.hours >= 1 && r.hours <= 24)) return say('auto.chk.repeatHours', 'every N hours — N from 1 to 24');
   return '';
 }
 
@@ -657,8 +659,8 @@ function readSmall(file) {
 function checkSave(cfg, task, say = RU) {
   const size = Buffer.byteLength(task);
   // Start on an event (t1916) may have no repeat: then only events start it.
-  return check(cfg, say) || (cfg.repeat || hasEvents(cfg) ? '' : say('auto.chk.noWhen', 'нет ни повтора, ни события запуска: автоматизация не запустится никогда'))
-    || (size > MAX_SIZE ? say('auto.chk.taskBig', 'задание.md слишком большой: {size} байт, предел {max}', { size, max: MAX_SIZE }) : '');
+  return check(cfg, say) || (cfg.repeat || hasEvents(cfg) ? '' : say('auto.chk.noWhen', 'no repeat and no start event: the automation will never run'))
+    || (size > MAX_SIZE ? say('auto.chk.taskBig', 'задание.md is too large: {size} bytes, limit {max}', { size, max: MAX_SIZE }) : '');
 }
 
 /**
@@ -869,12 +871,12 @@ function setOn(dataDir, item, on, seen) {
   const reg = registry(dataDir);
   let { id, dir } = item;
   // An agent's edit (t1915): only "Review and enable" on the "was and now" screen (approveReview) enables it, not the switch.
-  if (on && reg[id] && same(reg[id].dir, dir) && agentOf(reg[id])) throw new Error(sayOf(dataDir)('auto.rev.needLook', 'автоматизацию изменил агент — сначала посмотрите «было — стало»'));
+  if (on && reg[id] && same(reg[id].dir, dir) && agentOf(reg[id])) throw new Error(sayOf(dataDir)('auto.rev.needLook', 'an agent changed this automation — review "before — after" first'));
   // Read once: what is checked is what gets approved. The folder could have been swapped after the list was shown.
   const text = seen || (on ? descText(dir) : undefined);
-  if (on && !seen && text && lookOf(reg[id] && same(reg[id].dir, dir) ? reg[id] : null, text.cfg)) throw new Error(sayOf(dataDir)('auto.rev.needLookForeign', 'пачка пришла с папкой проекта — сначала посмотрите, что она отправит и сколько стоит'));
+  if (on && !seen && text && lookOf(reg[id] && same(reg[id].dir, dir) ? reg[id] : null, text.cfg)) throw new Error(sayOf(dataDir)('auto.rev.needLookForeign', 'the batch came with the project folder — first review what it will send and what it costs'));
   // Outside the window (t1973): the same, only "Enable" on the "was and now" screen. Checked against the disk again: the description from the window may be stale.
-  if (on && !seen && reg[id] && same(reg[id].dir, dir) && (item.agent === 'outside' || !cleanNow(dataDir, item))) throw new Error(sayOf(dataDir)('auto.rev.needLookOutside', 'описание изменили мимо окна — сначала посмотрите «было — стало»'));
+  if (on && !seen && reg[id] && same(reg[id].dir, dir) && (item.agent === 'outside' || !cleanNow(dataDir, item))) throw new Error(sayOf(dataDir)('auto.rev.needLookOutside', 'the description was changed outside the window — review "before — after" first'));
   // A loop in the chain (t1916): a description with one is not enabled, even if the files were assembled outside the window.
   if (on && item.cfg) { const loop = chainLoop(dataDir, id, item.cfg, sayOf(dataDir)); if (loop) throw new Error(loop); }
   if (reg[id] && !same(reg[id].dir, dir)) {
@@ -944,12 +946,12 @@ function moveIf(from, to) {
 function trash(dataDir, item, by = 'agent') {
   const say = sayOf(dataDir);
   regWritable(dataDir);
-  if (running(dataDir, item.id)) throw new Error(say('auto.trash.running', 'у автоматизации {id} сейчас идёт прогон — удалить нельзя. Подождите, пока он закончится, или остановите его в окне «Автоматизации»', { id: item.id }));
+  if (running(dataDir, item.id)) throw new Error(say('auto.trash.running', 'automation {id} has a run in progress — it cannot be deleted. Wait until it finishes, or stop it in the “Automations” window', { id: item.id }));
   const reg = registry(dataDir);
   const own = reg[item.id] && same(reg[item.id].dir, item.dir) ? reg[item.id] : null;
   const box = trashBox(dataDir, item.project, item.id);
   const meta = trashData(dataDir, item.id);
-  if (fs.existsSync(meta) || fs.existsSync(box)) throw new Error(say('auto.trash.busy', 'в корзине уже лежит автоматизация с номером {id} — сначала верните её: kermach auto restore {id}', { id: item.id }));
+  if (fs.existsSync(meta) || fs.existsSync(box)) throw new Error(say('auto.trash.busy', 'the trash already holds an automation with number {id} — bring it back first: kermach auto restore {id}', { id: item.id }));
   const runs = own ? runsOf(dataDir, item.id) : '';
   const runsIn = !runs ? '' : same(path.dirname(runs), path.join(dataDir, RUNS)) ? 'data' : 'project';
   if (item.project) {
@@ -1035,18 +1037,18 @@ function trashList(dataDir, proj) {
  */
 function restore(dataDir, id) {
   const say = sayOf(dataDir);
-  if (!ID_RE.test(id)) throw new Error(say('auto.trash.badId', 'нужен номер автоматизации вида a-1234abcd'));
+  if (!ID_RE.test(id)) throw new Error(say('auto.trash.badId', 'an automation number like a-1234abcd is needed'));
   regWritable(dataDir);
   const m = trashMeta(dataDir, id);
-  if (!m) throw new Error(say('auto.trash.none', 'в корзине нет автоматизации {id}. Что лежит в корзине — kermach auto list --deleted', { id }));
+  if (!m) throw new Error(say('auto.trash.none', 'there is no automation {id} in the trash. What is in the trash — kermach auto list --deleted', { id }));
   if (m.project && !fs.existsSync(m.project)) throw new Error(`нет папки проекта ${m.project}`);
   const meta = trashData(dataDir, id);
   const box = trashBox(dataDir, m.project, id);
   const dir = path.join(m.project ? projectRoot(m.project) : commonRoot(dataDir), id);
   const reg = registry(dataDir);
-  if (reg[id] || fs.existsSync(dir)) throw new Error(say('auto.trash.taken', 'номер {id} уже занят другой автоматизацией — вернуть нельзя', { id }));
+  if (reg[id] || fs.existsSync(dir)) throw new Error(say('auto.trash.taken', 'number {id} is already taken by another automation — it cannot be brought back', { id }));
   if (m.project) { ownPath(m.project, box); ownPath(m.project, dir); }
-  if (!fs.existsSync(path.join(box, 'desc'))) throw new Error(say('auto.trash.lost', 'файлов автоматизации {id} в корзине нет — вернуть нечего', { id }));
+  if (!fs.existsSync(path.join(box, 'desc'))) throw new Error(say('auto.trash.lost', 'the files of automation {id} are not in the trash — nothing to bring back', { id }));
   /** @type {[string, string][]} */
   const done = [];
   const step = (/** @type {string} */ from, /** @type {string} */ to) => { if (moveIf(from, to)) done.push([from, to]); };
@@ -1170,12 +1172,12 @@ function agentEdit(dataDir, item, cfg, task) {
   // A loop in the chain (t1916) is checked before the agent mark: a refusal must not switch the automation off and mark it "edited by an agent".
   const bad = checkSave(cfg, task, say) || chainLoop(dataDir, item.id, cfg, say) || batchLimit(cfg, dataDir, say);
   if (bad) throw new Error(bad);
-  if (!item.project) throw new Error(say('auto.cli.commonNo', 'общие автоматизации агент не меняет — только автоматизации своего проекта'));
+  if (!item.project) throw new Error(say('auto.cli.commonNo', 'an agent does not change shared automations — only automations of its own project'));
   ownPath(item.project, item.dir);
   regWritable(dataDir);
   const reg = registry(dataDir);
   const cur = reg[item.id];
-  if (cur && !same(cur.dir, item.dir)) throw new Error(say('auto.cli.idTaken', 'номер {id} на этом компьютере у другой папки — поправьте автоматизацию в окне «Автоматизации»', { id: item.id }));
+  if (cur && !same(cur.dir, item.dir)) throw new Error(say('auto.cli.idTaken', 'number {id} belongs to another folder on this computer — edit the automation in the "Automations" window', { id: item.id }));
   const now = new Date().toISOString();
   const was = cur && agentOf(cur) ? /** @type {AgentMark} */ (cur.agent) : null;
   if (!was) {
@@ -1238,10 +1240,10 @@ function review(dataDir, item) {
 function approveReview(dataDir, item, hash) {
   const say = sayOf(dataDir);
   const rv = review(dataDir, item);
-  if (!rv) throw new Error(say('auto.rev.none', 'агент эту автоматизацию не менял — смотреть нечего'));
+  if (!rv) throw new Error(say('auto.rev.none', 'no agent changed this automation — nothing to review'));
   // rv.now is what the person saw (the hash is checked below): it becomes the approved version (t1973).
-  if (rv.hash !== hash) throw new Error(say('auto.rev.changedWhile', 'автоматизация изменилась, пока вы её смотрели — посмотрите ещё раз'));
-  if (item.error || !item.cfg) throw new Error(item.error || say('auto.why.unread', 'описание не прочитано'));
+  if (rv.hash !== hash) throw new Error(say('auto.rev.changedWhile', 'the automation changed while you were reviewing it — review it again'));
+  if (item.error || !item.cfg) throw new Error(item.error || say('auto.why.unread', 'the description could not be read'));
   if (rv.kind === 'foreign') return setOn(dataDir, item, true, rv.now); // t2141
   { const loop = chainLoop(dataDir, item.id, item.cfg, say); if (loop) throw new Error(loop); } // a loop in the chain (t1916)
   if (item.project) ownPath(item.project, item.dir);
@@ -1331,9 +1333,9 @@ function regWarn(dataDir) {
   let bad = '';
   try {
     const text = fs.readFileSync(regFile(dataDir), 'utf8');
-    if (text.length <= MAX_SIZE) { const r = JSON.parse(text); if (!r || typeof r !== 'object' || Array.isArray(r)) bad = sayOf(dataDir)('auto.reg.notMap', 'в нём не список записей'); }
+    if (text.length <= MAX_SIZE) { const r = JSON.parse(text); if (!r || typeof r !== 'object' || Array.isArray(r)) bad = sayOf(dataDir)('auto.reg.notMap', 'it is not a list of entries'); }
   } catch (e) { if (/** @type {any} */ (e).code !== 'ENOENT') bad = e instanceof Error ? e.message : String(e); }
-  if (bad) return sayOf(dataDir)('auto.reg.unread', 'реестр {file} не прочитан ({msg}). Все автоматизации показаны выключенными, как не включённые на этом компьютере: включите нужные заново или верните файл из копии.', { file: regFile(dataDir), msg: bad });
+  if (bad) return sayOf(dataDir)('auto.reg.unread', 'registry {file} could not be read ({msg}). All automations are shown as off, as if not enabled on this computer: enable the ones you need again or restore the file from a backup.', { file: regFile(dataDir), msg: bad });
   try { regWritable(dataDir); return ''; } catch (e) { return `${e instanceof Error ? e.message : e}. Все автоматизации показаны выключенными, как не включённые на этом компьютере.`; }
 }
 
@@ -1631,15 +1633,15 @@ function readScript(item, say = RU) {
   // Outside the project (t1948, the decision on question 1 of review f75): such a path is allowed, but the "Yes" screen says the file is outside the project.
   const outside = !scriptInside(item.project || '', file) && !scriptInside(item.dir, file);
   const base = { kind: /** @type {'file' | 'command'} */ ('file'), runner, path: file, text: '', hash: '', outside, net: /** @type {string[]} */ ([]), bytes: none };
-  if (!fs.existsSync(file)) return { ...base, error: say('auto.scr.noFile', 'нет файла скрипта {file}', { file }) };
+  if (!fs.existsSync(file)) return { ...base, error: say('auto.scr.noFile', 'script file not found: {file}', { file }) };
   try {
-    if (fs.lstatSync(file).isSymbolicLink()) return { ...base, error: say('auto.scr.link', 'файл скрипта — ссылка, не запускаю: {file}', { file }) };
+    if (fs.lstatSync(file).isSymbolicLink()) return { ...base, error: say('auto.scr.link', 'the script file is a link, not running it: {file}', { file }) };
     const size = fs.statSync(file).size;
-    if (size > MAX_SIZE) return { ...base, error: say('auto.scr.big', 'файл скрипта слишком большой: {size} байт, предел {max}', { size, max: MAX_SIZE }) };
+    if (size > MAX_SIZE) return { ...base, error: say('auto.scr.big', 'the script file is too large: {size} bytes, limit {max}', { size, max: MAX_SIZE }) };
     const buf = fs.readFileSync(file);
-    if (buf.length > MAX_SIZE) return { ...base, error: say('auto.scr.big', 'файл скрипта слишком большой: {size} байт, предел {max}', { size: buf.length, max: MAX_SIZE }) };
+    if (buf.length > MAX_SIZE) return { ...base, error: say('auto.scr.big', 'the script file is too large: {size} bytes, limit {max}', { size: buf.length, max: MAX_SIZE }) };
     return { ...base, text: buf.toString('utf8'), hash: sha(`file\0${runner}\0${file.toLowerCase()}\0`, buf), error: '', net: netOf(buf), bytes: buf };
-  } catch (e) { return { ...base, error: say('auto.scr.unread', 'файл скрипта не прочитан: {msg}', { msg: e instanceof Error ? e.message : String(e) }) }; }
+  } catch (e) { return { ...base, error: say('auto.scr.unread', 'the script file could not be read: {msg}', { msg: e instanceof Error ? e.message : String(e) }) }; }
 }
 
 /**
@@ -1694,13 +1696,13 @@ function scriptRun(dataDir, item) {
  */
 function approveScript(dataDir, item, hash, net) {
   const say = sayOf(dataDir);
-  if (item.foreign) throw new Error(say('auto.scr.foreign', 'автоматизация пришла с папкой проекта — сначала включите её на этом компьютере'));
+  if (item.foreign) throw new Error(say('auto.scr.foreign', 'the automation came with the project folder — enable it on this computer first'));
   const sc = scriptOf(item, say);
-  if (!sc) throw new Error(say('auto.scr.none', 'у автоматизации нет скрипта'));
+  if (!sc) throw new Error(say('auto.scr.none', 'the automation has no script'));
   if (sc.error) throw new Error(sc.error);
-  if (sc.hash !== hash) throw new Error(say('auto.scr.changedWhile', 'скрипт изменился, пока вы его смотрели — посмотрите ещё раз'));
+  if (sc.hash !== hash) throw new Error(say('auto.scr.changedWhile', 'the script changed while you were reviewing it — review it again'));
   const seen = Array.isArray(net) ? net.map((w) => String(w).toLowerCase()) : [];
-  if (sc.net.some((w) => !seen.includes(w))) throw new Error(say('auto.scr.netRed', 'в скрипте есть команды, которые ходят в сеть ({list}) — разрешите его на красном экране в окне «Автоматизации»', { list: sc.net.join(', ') }));
+  if (sc.net.some((w) => !seen.includes(w))) throw new Error(say('auto.scr.netRed', 'the script contains commands that go to the network ({list}) — allow it on the red screen in the "Automations" window', { list: sc.net.join(', ') }));
   if (item.project) ownPath(item.project, item.dir);
   regWritable(dataDir);
   const reg = registry(dataDir);
@@ -1729,19 +1731,19 @@ function readSkill(item, name, say = RU) {
   const places = skillPlaces(item, name);
   const file = places.find((f) => fs.existsSync(f)) || '';
   const base = { name, path: file, text: '', hash: '', bytes: /** @type {Buffer | null} */ (null) };
-  if (!file) return { ...base, error: say('auto.skill.noFile', 'скилл «{name}» не найден: нет {list}', { name, list: places.join(', ') }) };
+  if (!file) return { ...base, error: say('auto.skill.noFile', 'skill "{name}" not found: no {list}', { name, list: places.join(', ') }) };
   try {
-    if (fs.lstatSync(file).isSymbolicLink()) return { ...base, error: say('auto.skill.link', 'SKILL.md скилла «{name}» — ссылка, не читаю: {file}', { name, file }) };
+    if (fs.lstatSync(file).isSymbolicLink()) return { ...base, error: say('auto.skill.link', 'SKILL.md of skill "{name}" is a link, not reading it: {file}', { name, file }) };
     const buf = fs.readFileSync(file);
-    if (buf.length > MAX_SIZE) return { ...base, error: say('auto.skill.big', 'скилл «{name}» слишком большой: {size} байт, предел {max}', { name, size: buf.length, max: MAX_SIZE }) };
+    if (buf.length > MAX_SIZE) return { ...base, error: say('auto.skill.big', 'skill "{name}" is too large: {size} bytes, limit {max}', { name, size: buf.length, max: MAX_SIZE }) };
     const h = crypto.createHash('sha256').update(`skill\0${file.toLowerCase()}\0`).update(buf);
     // The neighbouring files of the skill folder (t2057, d928): SKILL.md may tell the run to read them, and the run has Read. Any edit to them needs a new "yes".
     // A skill made of SKILL.md alone gives the old hash: "yes" answers already given for such skills stay valid.
     const side = skillSide(path.dirname(file), say);
-    if (side.error) return { ...base, error: say('auto.skill.unread', 'скилл «{name}» не прочитан: {msg}', { name, msg: side.error }) };
+    if (side.error) return { ...base, error: say('auto.skill.unread', 'skill "{name}" could not be read: {msg}', { name, msg: side.error }) };
     for (const f of side.files) h.update(`\0side\0${f.rel.toLowerCase()}\0`).update(f.buf);
     return { ...base, text: buf.toString('utf8'), hash: h.digest('hex'), error: '', bytes: buf };
-  } catch (e) { return { ...base, error: say('auto.skill.unread', 'скилл «{name}» не прочитан: {msg}', { name, msg: e instanceof Error ? e.message : String(e) }) }; }
+  } catch (e) { return { ...base, error: say('auto.skill.unread', 'skill "{name}" could not be read: {msg}', { name, msg: e instanceof Error ? e.message : String(e) }) }; }
 }
 
 /** How many neighbouring skill files go into the hash (t2057) and their total byte limit: above that the skill counts as unread and no "yes" can be given. */
@@ -1762,13 +1764,13 @@ function skillSide(dir, say = RU) {
     for (const e of ents) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (!rel && e.name.toLowerCase() === 'skill.md') continue;
-      if (e.isSymbolicLink()) return say('auto.skill.sideLink', 'в папке скилла ссылка {file}', { file: r });
+      if (e.isSymbolicLink()) return say('auto.skill.sideLink', 'the skill folder contains a link {file}', { file: r });
       if (e.isDirectory()) { const w = walk(r); if (w) return w; continue; }
       if (!e.isFile()) continue;
-      if (files.length >= SKILL_SIDE_MAX) return say('auto.skill.sideMany', 'в папке скилла больше {max} файлов', { max: SKILL_SIDE_MAX });
+      if (files.length >= SKILL_SIDE_MAX) return say('auto.skill.sideMany', 'the skill folder has more than {max} files', { max: SKILL_SIDE_MAX });
       const buf = fs.readFileSync(path.join(dir, r));
       bytes += buf.length;
-      if (bytes > SKILL_SIDE_BYTES) return say('auto.skill.sideBig', 'файлы папки скилла больше {max} байт', { max: SKILL_SIDE_BYTES });
+      if (bytes > SKILL_SIDE_BYTES) return say('auto.skill.sideBig', 'the skill folder files exceed {max} bytes', { max: SKILL_SIDE_BYTES });
       files.push({ rel: r, buf });
     }
     return '';
@@ -1848,7 +1850,7 @@ function permsState(dataDir, item) {
 
 /** The registry entry for a "yes": the own one, or a new one with the current state. One that came with a project folder must be enabled here first. @param {string} dataDir @param {Item} item @param {Say} say */
 function approveBase(dataDir, item, say) {
-  if (item.foreign) throw new Error(say('auto.scr.foreign', 'автоматизация пришла с папкой проекта — сначала включите её на этом компьютере'));
+  if (item.foreign) throw new Error(say('auto.scr.foreign', 'the automation came with the project folder — enable it on this computer first'));
   if (item.project) ownPath(item.project, item.dir);
   regWritable(dataDir);
   const reg = registry(dataDir);
@@ -1863,10 +1865,10 @@ function approveBase(dataDir, item, say) {
 function approveSkill(dataDir, item, name, hash) {
   const say = sayOf(dataDir);
   const names = item.cfg && Array.isArray(item.cfg.skills) ? item.cfg.skills : [];
-  if (!names.includes(name)) throw new Error(say('auto.skill.notListed', 'скилла «{name}» нет в настройках автоматизации', { name }));
+  if (!names.includes(name)) throw new Error(say('auto.skill.notListed', 'skill "{name}" is not in the automation settings', { name }));
   const sk = readSkill(item, name, say);
   if (sk.error) throw new Error(sk.error);
-  if (sk.hash !== hash) throw new Error(say('auto.skill.changedWhile', 'скилл изменился, пока вы его смотрели — посмотрите ещё раз'));
+  if (sk.hash !== hash) throw new Error(say('auto.skill.changedWhile', 'the skill changed while you were viewing it — review it again'));
   const { reg, was } = approveBase(dataDir, item, say);
   reg[item.id] = { ...was, skills: { ...(was.skills || {}), [name]: { hash, at: new Date().toISOString() } } };
   saveRegistry(dataDir, reg);
@@ -1881,7 +1883,7 @@ function approveExternal(dataDir, item, cmd) {
   const c = String(cmd || '').trim();
   const cmds = item.cfg && Array.isArray(item.cfg.commands) ? item.cfg.commands.map((x) => x.trim()) : [];
   const net = netFolderOf(item.cfg);
-  if (!c || !((cmds.includes(c) && externalFor(c, item.cfg)) || (net && c === net))) throw new Error(say('auto.ext.notListed', 'команды «{cmd}» нет среди команд автоматизации, действующих за пределами компьютера', { cmd: c }));
+  if (!c || !((cmds.includes(c) && externalFor(c, item.cfg)) || (net && c === net))) throw new Error(say('auto.ext.notListed', 'command "{cmd}" is not among the automation commands that act outside the computer', { cmd: c }));
   const { reg, was } = approveBase(dataDir, item, say);
   const list = (Array.isArray(was.external) ? was.external : []).filter((/** @type {any} */ x) => x && x.cmd !== c);
   reg[item.id] = { ...was, external: [...list, { cmd: c, at: new Date().toISOString() }] };

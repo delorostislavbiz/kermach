@@ -231,14 +231,14 @@ function apply(cfg, o, say) {
   if (o['write-project'] !== undefined) cfg.writeProject = yes('write-project', o['write-project']);
   if (cfg.batch !== undefined) return applyBatch(cfg, o, say);
   const alien = [...BATCH_FLAGS, 'batch'].find((k) => o[k] !== undefined);
-  if (alien) die(say('auto.cli.batch.only', '--{k} — поле вида «пачка»: новая пачка — kermach auto new --batch. Обычную автоматизацию в пачку не переделать — создайте новую', { k: alien }), 1);
+  if (alien) die(say('auto.cli.batch.only', '--{k} is a field of the batch kind: a new batch is kermach auto new --batch. An ordinary automation cannot be turned into a batch — create a new one', { k: alien }), 1);
   const scriptOnly = !!cfg.script && !cfg.script.agent;
   if (o.sites !== undefined) {
-    if (!cfg.script) die(say('auto.cli.sitesNoScript', '--sites — адреса для проверки «сайт отвечает»: их получает только скрипт сторожа сайтов. Создайте сторожа: kermach auto new --template sites --sites "…". Страницы, которые должен прочитать агент, — --pages'), 1);
+    if (!cfg.script) die(say('auto.cli.sitesNoScript', '--sites are addresses for the "site responds" check: only the site watcher script receives them. Create the watcher: kermach auto new --template sites --sites "…". Pages the agent should read go in --pages'), 1);
     cfg.sites = urlsOf(o.sites).map(store.normSite);
   }
   if (o.pages !== undefined) {
-    if (scriptOnly || Array.isArray(cfg.sites)) die(say('auto.cli.pagesSites', '--pages — страницы, которые прочитает агент прогона; эта автоматизация работает скриптом и страниц не читает. Адрес сайта для проверки «сайт отвечает» — в --sites'), 1);
+    if (scriptOnly || Array.isArray(cfg.sites)) die(say('auto.cli.pagesSites', '--pages are pages the run\'s agent will read; this automation works as a script and reads no pages. A site address for the "site responds" check goes in --sites'), 1);
     cfg.browser = { pages: urlsOf(o.pages) };
   }
   return cfg;
@@ -250,9 +250,9 @@ function apply(cfg, o, say) {
  * @param {any} cfg @param {Record<string, string>} o @param {store.Say} say
  */
 function applyBatch(cfg, o, say) {
-  if (o.shared !== undefined) die(say('auto.cli.batch.noShared', 'у вида «пачка» нет --shared: общей (для всех проектов) пачка не бывает, она читает файлы одного проекта. Объясни это человеку и предложи выбрать проект: для этого проекта создай без --shared'), 1);
+  if (o.shared !== undefined) die(say('auto.cli.batch.noShared', 'the batch kind has no --shared: a batch cannot be shared (for all projects), it reads the files of one project. Explain this to the person and suggest they choose a project: for this project create it without --shared'), 1);
   const no = ['template', 'budget'].find((k) => o[k] !== undefined);
-  if (no) die(say('auto.cli.batch.no', 'у вида «пачка» нет --{k}: пачка работает с файлами одного проекта, а деньги ограничивает месячный лимит, который записал человек', { k: no }), 1);
+  if (no) die(say('auto.cli.batch.no', 'the batch kind has no --{k}: a batch works with the files of one project, and money is capped by the monthly limit set by the person', { k: no }), 1);
   if (o.sites !== undefined) cfg.sites = urlsOf(o.sites);
   if (o.pages !== undefined) cfg.browser = { pages: urlsOf(o.pages) };
   const b = cfg.batch;
@@ -281,14 +281,14 @@ function applyBatch(cfg, o, say) {
 /** The batch's task .md file: its instruction, or the recipe name without one. The run sends the batch field; the file is for the person. @param {any} cfg @param {store.Say} say */
 function batchTask(cfg, say) {
   const b = cfg.batch && typeof cfg.batch === 'object' ? cfg.batch : {};
-  return (typeof b.prompt === 'string' && b.prompt.trim()) || say('auto.cli.batch.recipe', 'Рецепт «{r}»', { r: String(b.recipe || '') });
+  return (typeof b.prompt === 'string' && b.prompt.trim()) || say('auto.cli.batch.recipe', 'Recipe "{r}"', { r: String(b.recipe || '') });
 }
 
 /** A batch model with no price in the table (request.PRICE): the run will never send it, so no description is written. Returns the refusal text or ''. @param {any} cfg @param {store.Say} say */
 function unpriced(cfg, say) {
   const request = require('../credits/request');
   const model = request.modelId(cfg.model);
-  return Object.prototype.hasOwnProperty.call(request.PRICE, model) ? '' : say('auto.cli.batch.unpriced', 'цены модели {model} нет в таблице — оценить пачку нельзя, прогон её не отправит. Модели с известной ценой (--model): {models}', { model, models: pricedModels() });
+  return Object.prototype.hasOwnProperty.call(request.PRICE, model) ? '' : say('auto.cli.batch.unpriced', 'the price of model {model} is not in the table — the batch cannot be estimated, the run will not send it. Models with a known price (--model): {models}', { model, models: pricedModels() });
 }
 
 /** An estimate sum: from one cent up, rounded up to cents; smaller is shown as $0.0042. @param {number} n */
@@ -302,21 +302,21 @@ function estimateLines(say, data, cfg, e) {
   const skipped = skippedText(e.skipped.slice(0, 10), say) + (e.skipped.length > 10 ? ` … +${e.skipped.length - 10}` : '');
   const lines = [];
   let bad = '';
-  if (!e.count) bad = say('auto.cli.batch.empty', 'сейчас под маски не подходит ни один файл и нет ни одной строки — отправлять нечего, цены нет');
-  else if (!e.priced) bad = say('auto.cli.batch.unpriced', 'цены модели {model} нет в таблице — оценить пачку нельзя, прогон её не отправит. Модели с известной ценой (--model): {models}', { model: e.model, models: pricedModels() });
+  if (!e.count) bad = say('auto.cli.batch.empty', 'no file matches the masks now and there are no lines — nothing to send, no price');
+  else if (!e.priced) bad = say('auto.cli.batch.unpriced', 'the price of model {model} is not in the table — the batch cannot be estimated, the run will not send it. Models with a known price (--model): {models}', { model: e.model, models: pricedModels() });
   else {
-    lines.push(say('auto.cli.batch.price', 'Одна пачка сейчас: запросов {n}, модель {model}; обычно около {typical}, в худшем случае {worst}. Оценка по файлам, к серверу не обращался.', { n: e.count, model: e.model, typical: cents(e.typical), worst: cents(e.worst) }));
+    lines.push(say('auto.cli.batch.price', 'One batch now: {n} requests, model {model}; usually about {typical}, worst case {worst}. Estimated from the files, the server was not contacted.', { n: e.count, model: e.model, typical: cents(e.typical), worst: cents(e.worst) }));
     const n = cfg.repeat ? perMonth(cfg.repeat) : 0;
-    if (n > 1) lines.push(say('auto.cli.batch.month', 'В месяц: пачек около {n}, обычно около {sum}.', { n, sum: cents(n * e.typical) }));
-    lines.push(e.worst > e.cap ? say('auto.cli.batch.over', 'Порог одной пачки — {cap}: сейчас в худшем случае дороже, прогон её не отправит и сообщит об этом. Уменьшите число файлов, длину ответа (--max-tokens) или возьмите модель дешевле.', { cap: money(e.cap) })
-      : say('auto.cli.batch.cap', 'Порог одной пачки — {cap} в худшем случае: дороже прогон не отправит и сообщит об этом.', { cap: money(e.cap) }));
+    if (n > 1) lines.push(say('auto.cli.batch.month', 'Per month: about {n} batches, usually about {sum}.', { n, sum: cents(n * e.typical) }));
+    lines.push(e.worst > e.cap ? say('auto.cli.batch.over', 'The threshold for one batch is {cap}: now the worst case is higher, the run will not send it and will say so. Reduce the number of files, the answer length (--max-tokens) or take a cheaper model.', { cap: money(e.cap) })
+      : say('auto.cli.batch.cap', 'The threshold for one batch is {cap} in the worst case: the run does not send anything more expensive and says so.', { cap: money(e.cap) }));
   }
-  if (skipped) lines.push(say('auto.cli.batch.skipped', 'Пропущены: {list}', { list: skipped }));
+  if (skipped) lines.push(say('auto.cli.batch.skipped', 'Skipped: {list}', { list: skipped }));
   const spend = require('./spend');
   if (spend.limitSet(data)) {
     const m = spend.month(data);
-    lines.push(say('auto.cli.batch.limit', 'Месячный лимит человека: {limit}, уже занято {spent}.', { limit: money(m.limit), spent: cents(m.spent + (m.held || 0)) }));
-  } else lines.push(say('auto.cli.batch.noLimit', 'Месячный лимит не задан — пачка не сохранится. Записывает его человек: окно «{win}» → строка с расходом за месяц → «{edit}».', { win: say('auto.name', 'Автоматизации'), edit: say('auto.spend.edit', 'Изменить лимит') }));
+    lines.push(say('auto.cli.batch.limit', 'Monthly limit set by the person: {limit}, already taken {spent}.', { limit: money(m.limit), spent: cents(m.spent + (m.held || 0)) }));
+  } else lines.push(say('auto.cli.batch.noLimit', 'The monthly limit is not set — the batch will not be saved. The person sets it: the "{win}" window → the line with this month\'s spending → "{edit}".', { win: say('auto.name', 'Automations'), edit: say('auto.spend.edit', 'Change limit') }));
   return { lines, bad };
 }
 
@@ -362,11 +362,11 @@ const when = (d) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth
 
 /** The repeat in words, in the person's language. @param {store.Say} say @param {any} r */
 function repeatWords(say, r) {
-  if (r.kind === 'daily') return say('auto.cli.rep.daily', 'каждый день в {time}', { time: r.time });
-  if (r.kind === 'weekdays') return say('auto.cli.rep.weekdays', 'по будням (пн–пт) в {time}', { time: r.time });
-  if (r.kind === 'weekly') return say('auto.cli.rep.weekly', 'раз в неделю, {day}, в {time}', { time: r.time, day: say(`auto.cli.day${r.day}`, ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'][r.day] || String(r.day)) });
-  if (r.kind === 'hours') return say('auto.cli.rep.hours', 'каждые {n} ч (отсчёт с {date} {time})', { n: r.hours, date: r.date, time: r.time });
-  if (r.kind === 'once') return say('auto.cli.rep.once', 'один раз: {date} в {time}', { date: r.date, time: r.time });
+  if (r.kind === 'daily') return say('auto.cli.rep.daily', 'every day at {time}', { time: r.time });
+  if (r.kind === 'weekdays') return say('auto.cli.rep.weekdays', 'on weekdays (Mon–Fri) at {time}', { time: r.time });
+  if (r.kind === 'weekly') return say('auto.cli.rep.weekly', 'once a week, {day}, at {time}', { time: r.time, day: say(`auto.cli.day${r.day}`, ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'][r.day] || String(r.day)) });
+  if (r.kind === 'hours') return say('auto.cli.rep.hours', 'every {n} h (counting from {date} {time})', { n: r.hours, date: r.date, time: r.time });
+  if (r.kind === 'once') return say('auto.cli.rep.once', 'once: {date} at {time}', { date: r.date, time: r.time });
   return String(r.kind);
 }
 
@@ -387,11 +387,11 @@ function batchWhat(say, cfg, name) {
   const b = cfg.batch && typeof cfg.batch === 'object' ? cfg.batch : {};
   const first = batchTask(cfg, say).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
   const src = [
-    ...(Array.isArray(b.files) && b.files.length ? [say('auto.cli.sum.batchFiles', 'файлы {list}', { list: b.files.slice(0, 5).join(', ') + (b.files.length > 5 ? '…' : '') })] : []),
-    ...(Array.isArray(b.lines) && b.lines.length ? [say('auto.cli.sum.batchLines', 'строк {n}', { n: b.lines.length })] : []),
+    ...(Array.isArray(b.files) && b.files.length ? [say('auto.cli.sum.batchFiles', 'files {list}', { list: b.files.slice(0, 5).join(', ') + (b.files.length > 5 ? '…' : '') })] : []),
+    ...(Array.isArray(b.lines) && b.lines.length ? [say('auto.cli.sum.batchLines', 'lines: {n}', { n: b.lines.length })] : []),
   ].join(', ');
-  return say('auto.cli.sum.batchWhat', '{name}: пачка запросов к Claude ({model}{web}) — {src}; с каждым: {what}. Итог обычно меньше чем за час, предел сутки', {
-    name, model: cfg.model, web: b.web ? say('auto.cli.sum.batchWeb', ', с веб-поиском') : '', src, what: first.length > 160 ? `${first.slice(0, 157)}…` : first.replace(/[.!]+$/, '') });
+  return say('auto.cli.sum.batchWhat', '{name}: a batch of requests to Claude ({model}{web}) — {src}; with each: {what}. The result usually comes in under an hour, a day at most', {
+    name, model: cfg.model, web: b.web ? say('auto.cli.sum.batchWeb', ', with web search') : '', src, what: first.length > 160 ? `${first.slice(0, 157)}…` : first.replace(/[.!]+$/, '') });
 }
 
 /**
@@ -406,32 +406,32 @@ function summaryLines(say, cfg, task, it) {
   const first = String(task || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
   const isBatch = cfg.batch !== undefined;
   let what = isBatch ? batchWhat(say, cfg, name) : scriptOnly
-    ? say('auto.cli.sum.script', '{name}: работает скриптом {file}, без модели', { name, file: cfg.script.file || cfg.script.command })
+    ? say('auto.cli.sum.script', '{name}: works as the script {file}, without a model', { name, file: cfg.script.file || cfg.script.command })
     : `${name}: ${first.length > 160 ? `${first.slice(0, 157)}…` : first.replace(/[.!]+$/, '')}`;
-  if (Array.isArray(cfg.sites)) what += say('auto.cli.sum.sites', '. Проверяет, отвечают ли сайты: {list}', { list: cfg.sites.length ? cfg.sites.join(', ') : say('auto.cli.sum.sitesNone', 'адреса не вписаны') });
-  if (cfg.browser && Array.isArray(cfg.browser.pages)) what += say('auto.cli.sum.pages', '. Читает страницы: {list}', { list: cfg.browser.pages.join(', ') });
+  if (Array.isArray(cfg.sites)) what += say('auto.cli.sum.sites', '. Checks whether the sites respond: {list}', { list: cfg.sites.length ? cfg.sites.join(', ') : say('auto.cli.sum.sitesNone', 'no addresses entered') });
+  if (cfg.browser && Array.isArray(cfg.browser.pages)) what += say('auto.cli.sum.pages', '. Reads pages: {list}', { list: cfg.browser.pages.join(', ') });
   const r = cfg.repeat;
   const ev = cfg.events;
   let whenText;
   if (r) {
     const next = store.nextRun(r, new Date());
-    whenText = `${repeatWords(say, r)}${next ? say('auto.cli.sum.next', ' (следующий запуск — {at}{ifOn})', { at: when(next), ifOn: it.on ? '' : say('auto.cli.sum.ifOn', ', если к этому времени включат') }) : say('auto.cli.sum.noNext', ' (больше запусков не будет)')}`;
-  } else if (ev) whenText = say('auto.cli.sum.events', 'по событию: {list}, не чаще {n} в час', { list: repeatShort(null, ev).replace(/^events /, ''), n: Number.isInteger(ev.perHour) ? ev.perHour : store.PER_HOUR });
-  else whenText = say('auto.cli.sum.manual', 'только кнопкой «Запустить сейчас»');
+    whenText = `${repeatWords(say, r)}${next ? say('auto.cli.sum.next', ' (next run — {at}{ifOn})', { at: when(next), ifOn: it.on ? '' : say('auto.cli.sum.ifOn', ', if it is turned on by then') }) : say('auto.cli.sum.noNext', ' (no more runs)')}`;
+  } else if (ev) whenText = say('auto.cli.sum.events', 'on an event: {list}, at most {n} per hour', { list: repeatShort(null, ev).replace(/^events /, ''), n: Number.isInteger(ev.perHour) ? ev.perHour : store.PER_HOUR });
+  else whenText = say('auto.cli.sum.manual', 'only with the "Run now" button');
   let cost;
   const runs = r ? perMonth(r) : 0;
-  const month = isBatch ? '' : runs ? say('auto.cli.sum.month', ', около {sum} в месяц ({n} прогонов)', { sum: money(runs * cfg.budget), n: runs }) : say('auto.cli.sum.monthEv', ', в месяц — по числу событий');
-  if (isBatch) cost = say('auto.cli.sum.batch', 'API-ключ, вдвое дешевле обычных запросов: в худшем случае не дороже {cap} за пачку и не больше месячного лимита', { cap: money(BATCH_CAP) });
-  else if (scriptOnly) cost = say('auto.cli.sum.free', '$0 — скрипт без модели, денег не тратит');
-  else if (cfg.agent === 'codex') cost = say('auto.cli.sum.codex', 'по подписке codex: лимита денег на прогон у codex нет');
-  else if (cfg.script && cfg.script.agent) cost = say('auto.cli.sum.both', 'скрипт бесплатно; агент — только когда скрипт вернул 1: до {sum} за прогон', { sum: money(cfg.budget) }) + month;
-  else cost = say('auto.cli.sum.budget', 'до {sum} за прогон', { sum: money(cfg.budget) }) + month;
-  const where = it.project ? say('auto.cli.sum.project', 'этот проект — {path}', { path: it.project }) : say('auto.cli.sum.shared', 'все проекты — общая автоматизация, в окне в группе «Общие»');
+  const month = isBatch ? '' : runs ? say('auto.cli.sum.month', ', about {sum} per month ({n} runs)', { sum: money(runs * cfg.budget), n: runs }) : say('auto.cli.sum.monthEv', ', per month — depends on the number of events');
+  if (isBatch) cost = say('auto.cli.sum.batch', 'API key, half the price of ordinary requests: at most {cap} per batch in the worst case and no more than the monthly limit', { cap: money(BATCH_CAP) });
+  else if (scriptOnly) cost = say('auto.cli.sum.free', '$0 — a script without a model, spends no money');
+  else if (cfg.agent === 'codex') cost = say('auto.cli.sum.codex', 'by codex subscription: codex has no money limit per run');
+  else if (cfg.script && cfg.script.agent) cost = say('auto.cli.sum.both', 'the script is free; the agent runs only when the script returned 1: up to {sum} per run', { sum: money(cfg.budget) }) + month;
+  else cost = say('auto.cli.sum.budget', 'up to {sum} per run', { sum: money(cfg.budget) }) + month;
+  const where = it.project ? say('auto.cli.sum.project', 'this project — {path}', { path: it.project }) : say('auto.cli.sum.shared', 'all projects — a shared automation, in the window under "Global"');
   const lines = [
-    say('auto.cli.sum.what', 'Что: {v}', { v: what }),
-    say('auto.cli.sum.when', 'Когда: {v}', { v: whenText }),
-    say('auto.cli.sum.cost', 'Сколько стоит: {v}', { v: cost }),
-    say('auto.cli.sum.where', 'Где: {v}', { v: where }),
+    say('auto.cli.sum.what', 'What: {v}', { v: what }),
+    say('auto.cli.sum.when', 'When: {v}', { v: whenText }),
+    say('auto.cli.sum.cost', 'Cost: {v}', { v: cost }),
+    say('auto.cli.sum.where', 'Where: {v}', { v: where }),
   ];
   return lines;
 }
@@ -445,33 +445,33 @@ function summaryLines(say, cfg, task, it) {
 function summary(say, cfg, task, it, data) {
   const lines = summaryLines(say, cfg, task, it);
   if (cfg.batch !== undefined && it.project) {
-    try { const r = estimateLines(say, data, cfg, batchEstimate(it.project, cfg, say)); lines.push(...(r.bad ? [r.bad] : []), ...r.lines); } catch (e) { lines.push(say('auto.cli.batch.fail', 'Оценка не посчитана: {why}', { why: e instanceof Error ? e.message : String(e) })); }
+    try { const r = estimateLines(say, data, cfg, batchEstimate(it.project, cfg, say)); lines.push(...(r.bad ? [r.bad] : []), ...r.lines); } catch (e) { lines.push(say('auto.cli.batch.fail', 'The estimate was not calculated: {why}', { why: e instanceof Error ? e.message : String(e) })); }
   }
   const name = cfg.name || it.id;
-  const win = say('auto.name', 'Автоматизации');
+  const win = say('auto.name', 'Automations');
   // A batch that arrived with the folder (t2141) is enabled through the same screen, with the price.
   const held = it.agent === 'new' || it.agent === 'edit' || it.agent === 'foreign' || (it.foreign && cfg.batch !== undefined);
   // Changed outside the window (t1973): the old path through "was and now"; the single t2110 button is only for what the agent created or edited.
-  if (it.agent === 'outside') lines.push(say('auto.cli.sum.howOn', 'Включить (только человек): окно «{win}» → строка «{name}» → «{view}» → «{yes}».', { win, name, view: say('auto.rev.view', 'Посмотреть «было — стало»'), yes: say('auto.rev.yes', 'Включить') }));
-  else if (held) lines.push(say('auto.cli.sum.howOn1', 'Включить (только человек): окно «{win}» → строка «{name}» → «{view}» → «{yes}».', { win, name, view: say('auto.rev.viewAll', 'Посмотреть и включить'), yes: say('auto.rev.yesAll', 'Разрешить и включить') }));
-  else lines.push(it.on ? say('auto.cli.sum.isOn', 'Включена.') : say('auto.cli.sum.howOnPlain', 'Выключена. Включить (только человек): окно «{win}» → строка «{name}» → переключатель.', { win, name }));
+  if (it.agent === 'outside') lines.push(say('auto.cli.sum.howOn', 'To turn on (only a person): the "{win}" window → the "{name}" row → "{view}" → "{yes}".', { win, name, view: say('auto.rev.view', 'Review "before — after"'), yes: say('auto.rev.yes', 'Enable') }));
+  else if (held) lines.push(say('auto.cli.sum.howOn1', 'To turn on (only a person): the "{win}" window → the "{name}" row → "{view}" → "{yes}".', { win, name, view: say('auto.rev.viewAll', 'Review and turn on'), yes: say('auto.rev.yesAll', 'Allow and turn on') }));
+  else lines.push(it.on ? say('auto.cli.sum.isOn', 'Turned on.') : say('auto.cli.sum.howOnPlain', 'Turned off. To turn on (only a person): the "{win}" window → the "{name}" row → the switch.', { win, name }));
   if (!held && cfg.script && it.dir) {
     const s = store.scriptState(data, /** @type {any} */ (store.find(data, it.id) || it));
-    if (!s || s.code !== 'ok') lines.push(say('auto.cli.sum.scriptAsk', 'Скрипт разрешает тоже человек: там же «{view}» → «{yes}».', { view: say('auto.scriptView', 'Посмотреть и разрешить'), yes: say('auto.scriptYes', 'Да, включить') }));
+    if (!s || s.code !== 'ok') lines.push(say('auto.cli.sum.scriptAsk', 'The script is also allowed by a person: in the same place "{view}" → "{yes}".', { view: say('auto.scriptView', 'Review and allow'), yes: say('auto.scriptYes', 'Yes, enable') }));
   }
-  if (Array.isArray(cfg.sites) && !cfg.sites.length) lines.push(say('auto.cli.sum.sitesAsk', 'Адресов сайтов нет — прогон не запустится. Впишите их: kermach auto edit {id} --sites "https://…" или в окне «{settings}» → «{field}».', { id: it.id, settings: say('auto.settings', 'Настройки'), field: say('auto.fSites', 'Адреса сайтов') }));
+  if (Array.isArray(cfg.sites) && !cfg.sites.length) lines.push(say('auto.cli.sum.sitesAsk', 'No site addresses — the run will not start. Enter them: kermach auto edit {id} --sites "https://…" or in the window "{settings}" → "{field}".', { id: it.id, settings: say('auto.settings', 'Settings'), field: say('auto.fSites', 'Site addresses') }));
   return lines.join('\n');
 }
 
 /** The state in words: enabled, disabled, waiting for the person. @param {store.Say} say @param {store.Item} i */
 function stateWords(say, i) {
-  if (i.error) return say('auto.cli.st.error', 'ошибка в описании: {why}', { why: i.error });
-  if (i.agent === 'outside') return say('auto.cli.st.outside', 'не идёт: файлы изменены мимо окна, ждёт человека');
-  if (i.agent === 'new') return say('auto.cli.st.new', 'выключена: создал агент, ждёт человека');
-  if (i.agent === 'foreign') return say('auto.cli.st.foreignBatch', 'не идёт: пачка пришла с папкой проекта, ждёт человека');
-  if (i.agent) return say('auto.cli.st.agent', 'выключена: правка агента ждёт человека');
-  if (i.foreign) return say('auto.cli.st.foreign', 'не включена на этом компьютере');
-  return i.on ? say('auto.cli.st.on', 'включена') : say('auto.cli.st.off', 'выключена');
+  if (i.error) return say('auto.cli.st.error', 'error in the description: {why}', { why: i.error });
+  if (i.agent === 'outside') return say('auto.cli.st.outside', 'not running: files changed outside the window, waiting for a person');
+  if (i.agent === 'new') return say('auto.cli.st.new', 'turned off: created by an agent, waiting for a person');
+  if (i.agent === 'foreign') return say('auto.cli.st.foreignBatch', 'not running: the batch came with the project folder, waiting for a person');
+  if (i.agent) return say('auto.cli.st.agent', 'turned off: the agent\'s change is waiting for a person');
+  if (i.foreign) return say('auto.cli.st.foreign', 'not turned on on this computer');
+  return i.on ? say('auto.cli.st.on', 'turned on') : say('auto.cli.st.off', 'turned off');
 }
 
 /** A run result in words (t2107, kermach auto last). @param {store.Say} say @param {any} r the result .json of the run @param {string} md the answer */
@@ -480,16 +480,16 @@ function resultWords(say, r, md) {
   // The first one or two lines of the answer (t2107): for a site watcher the first is the "not responding" header and the second is the address itself.
   const line = String(r.error || md.split(/\r?\n/).map((l) => l.trim().replace(/^#+\s*/, '')).filter(Boolean).slice(0, 2).join(' ') || '');
   const cut = line.length > 240 ? `${line.slice(0, 237)}…` : line;
-  const head = s === 'done' && r.batch && r.batch.state === 'sent' ? say('auto.cli.res.batchSent', 'пачка отправлена, итог ещё не пришёл (обычно меньше часа, предел сутки)')
-    : s === 'done' ? (r.quiet ? say('auto.cli.res.quiet', 'прошёл, сообщать нечего') : say('auto.cli.res.done', 'прошёл'))
-    : s === 'error' ? say('auto.cli.res.error', 'ошибка')
-    : s === 'budget' ? say('auto.cli.res.budget', 'остановлен: кончился лимит денег на прогон')
-    : s === 'stopped' ? say('auto.cli.res.stopped', 'остановлен: шёл слишком долго')
-    : s === 'cancelled' ? say('auto.cli.res.cancelled', 'остановлен человеком')
-    : s === 'refused' ? say('auto.cli.res.refused', 'не начался')
-    : s === 'skipped' ? say('auto.cli.res.skipped', 'пропущен по условию')
-    : say('auto.cli.res.cut', 'прерван или ещё идёт');
-  const cost = typeof r.cost === 'number' ? say('auto.cli.res.cost', ', потрачено {sum}', { sum: money(r.cost) }) : '';
+  const head = s === 'done' && r.batch && r.batch.state === 'sent' ? say('auto.cli.res.batchSent', 'the batch is sent, the result has not come yet (usually under an hour, a day at most)')
+    : s === 'done' ? (r.quiet ? say('auto.cli.res.quiet', 'passed, nothing to report') : say('auto.cli.res.done', 'passed'))
+    : s === 'error' ? say('auto.cli.res.error', 'error')
+    : s === 'budget' ? say('auto.cli.res.budget', 'stopped: the money limit per run ran out')
+    : s === 'stopped' ? say('auto.cli.res.stopped', 'stopped: it ran too long')
+    : s === 'cancelled' ? say('auto.cli.res.cancelled', 'stopped by a person')
+    : s === 'refused' ? say('auto.cli.res.refused', 'did not start')
+    : s === 'skipped' ? say('auto.cli.res.skipped', 'skipped by a condition')
+    : say('auto.cli.res.cut', 'interrupted or still running');
+  const cost = typeof r.cost === 'number' ? say('auto.cli.res.cost', ', spent {sum}', { sum: money(r.cost) }) : '';
   return `${head}${cost}${cut ? `: ${cut}` : '.'}`;
 }
 
@@ -524,21 +524,21 @@ async function del(rest) {
   const data = dataDir();
   const say = store.sayOf(data);
   const { pos } = flags(rest);
-  if (pos.length !== 1) die(say('auto.cli.del.oneId', 'нужен один номер: kermach auto delete a-1234abcd. Номера — kermach auto list'), 1);
+  if (pos.length !== 1) die(say('auto.cli.del.oneId', 'one number is needed: kermach auto delete a-1234abcd. Numbers — kermach auto list'), 1);
   const proj = project();
   const i = itemById(data, proj, pos[0], true);
   const name = (i.cfg && i.cfg.name) || (i.raw && typeof i.raw.name === 'string' ? i.raw.name : '') || i.id;
-  if (store.running(data, i.id)) die(say('auto.trash.running', 'у автоматизации {id} сейчас идёт прогон — удалить нельзя. Подождите, пока он закончится, или остановите его в окне «Автоматизации»', { id: i.id }), 4);
+  if (store.running(data, i.id)) die(say('auto.trash.running', 'automation {id} has a run in progress — it cannot be deleted. Wait until it finishes, or stop it in the “Automations” window', { id: i.id }), 4);
   const wasOn = i.on;
   if (!i.foreign) {
     const bad = await dropTask(i.id);
-    if (bad) die(say('auto.cli.del.taskFail', 'задачу Планировщика для {id} снять не вышло ({why}) — автоматизацию не удаляю. Удалите её в окне «Автоматизации»: строка «{name}» → «Настройки» → «Удалить»', { id: i.id, why: bad, name }), 4);
+    if (bad) die(say('auto.cli.del.taskFail', 'could not remove the Task Scheduler task for {id} ({why}) — the automation is not deleted. Delete it in the “Automations” window: row “{name}” → “Settings” → “Delete”', { id: i.id, why: bad, name }), 4);
   }
   let m;
   try { m = store.trash(data, i, 'agent'); } catch (e) { return die(e instanceof Error ? e.message : String(e), 4); }
-  const out = [say('auto.cli.del.done', 'Удалена «{name}» ({id}). Она в корзине до {date}: описание и прогоны сохранены.', { name, id: i.id, date: day(m.until) })];
-  if (wasOn) out.push(say('auto.cli.del.wasOn', 'Была включена — выключена, задача Планировщика снята.'));
-  out.push(say('auto.cli.del.back', 'Вернуть: kermach auto restore {id} — вернётся выключенной, включит человек в окне. После {date} корзина очистится сама.', { id: i.id, date: day(m.until) }));
+  const out = [say('auto.cli.del.done', 'Deleted “{name}” ({id}). It is in the trash until {date}: the description and runs are kept.', { name, id: i.id, date: day(m.until) })];
+  if (wasOn) out.push(say('auto.cli.del.wasOn', 'It was turned on — now turned off, the Task Scheduler task is removed.'));
+  out.push(say('auto.cli.del.back', 'Bring back: kermach auto restore {id} — it comes back turned off, a person turns it on in the window. After {date} the trash is emptied automatically.', { id: i.id, date: day(m.until) }));
   process.stdout.write(`${out.join('\n')}\n`);
 }
 
@@ -547,13 +547,13 @@ async function restore(rest) {
   const data = dataDir();
   const say = store.sayOf(data);
   const { pos } = flags(rest);
-  if (pos.length !== 1 || !store.ID_RE.test(pos[0])) die(say('auto.cli.del.oneIdBack', 'нужен один номер: kermach auto restore a-1234abcd. Что в корзине — kermach auto list --deleted'), 1);
+  if (pos.length !== 1 || !store.ID_RE.test(pos[0])) die(say('auto.cli.del.oneIdBack', 'one number is needed: kermach auto restore a-1234abcd. What is in the trash — kermach auto list --deleted'), 1);
   const proj = project();
   const m0 = store.trashMeta(data, pos[0]);
-  if (m0 && m0.project && !(proj && path.resolve(m0.project).toLowerCase() === path.resolve(proj).toLowerCase())) die(say('auto.cli.del.otherProj', 'автоматизация {id} из другого проекта ({path}) — вернуть её можно из папки того проекта', { id: pos[0], path: m0.project }), 1);
+  if (m0 && m0.project && !(proj && path.resolve(m0.project).toLowerCase() === path.resolve(proj).toLowerCase())) die(say('auto.cli.del.otherProj', 'automation {id} is from another project ({path}) — it can be brought back from that project\'s folder', { id: pos[0], path: m0.project }), 1);
   let m;
   try { m = store.restore(data, pos[0]); } catch (e) { return die(e instanceof Error ? e.message : String(e), 4); }
-  process.stdout.write(`${say('auto.cli.del.restored', 'Возвращена «{name}» ({id}), выключена. Включит человек: окно «{win}» → строка «{name}».', { name: m.name, id: m.id, win: say('auto.name', 'Автоматизации') })}\n`);
+  process.stdout.write(`${say('auto.cli.del.restored', 'Brought back “{name}” ({id}), turned off. A person turns it on: “{win}” window → row “{name}”.', { name: m.name, id: m.id, win: say('auto.name', 'Automations') })}\n`);
 }
 
 /** A batch is requested: --batch or a batch field in --config. @param {Record<string, string>} o */
@@ -574,9 +574,9 @@ function estimate(data, proj, o, pos, say) {
   let base = { model: 'sonnet', pay: 'key', batch: {} };
   if (pos.length) {
     const i = itemById(data, proj, pos[0]);
-    if (!i.cfg || /** @type {any} */ (i.cfg).batch === undefined) die(say('auto.cli.batch.notBatch', '{id} — не пачка: оценка считается только у вида «пачка»', { id: i.id }), 1);
+    if (!i.cfg || /** @type {any} */ (i.cfg).batch === undefined) die(say('auto.cli.batch.notBatch', '{id} is not a batch: the estimate works only for the batch kind', { id: i.id }), 1);
     base = JSON.parse(JSON.stringify(i.cfg));
-  } else if (!batchAsked(o)) die(say('auto.cli.batch.estHow', 'оценка считается для пачки: kermach auto estimate --batch --files "…" --text "…" или kermach auto estimate a-1234abcd'), 1);
+  } else if (!batchAsked(o)) die(say('auto.cli.batch.estHow', 'the estimate is for a batch: kermach auto estimate --batch --files "…" --text "…" or kermach auto estimate a-1234abcd'), 1);
   const cfg = apply(base, o, say);
   // A schedule is not required for an estimate: without one we validate with an arbitrary one, and the "per month" line is not shown.
   const bad = store.check(cfg.repeat === undefined ? { ...cfg, repeat: { kind: 'daily', time: '09:00' } } : cfg, say);
@@ -609,10 +609,10 @@ async function main(argv) {
     const tpl = require('./templates');
     const t = (/** @type {string} */ k, /** @type {string} */ ru) => say(k, ru);
     for (const x of tpl.list(t, '*')) {
-      const tags = [x.project ? say('auto.cli.tpl.project', 'только для проекта') : say('auto.cli.tpl.any', 'для проекта или общая'), x.script ? say('auto.cli.tpl.script', 'скрипт без модели') : `${x.cfg.model}, ${money(x.cfg.budget)}`];
+      const tags = [x.project ? say('auto.cli.tpl.project', 'project only') : say('auto.cli.tpl.any', 'for a project or shared'), x.script ? say('auto.cli.tpl.script', 'script without a model') : `${x.cfg.model}, ${money(x.cfg.budget)}`];
       process.stdout.write(`${x.id}\t${x.name} (${tags.join('; ')})\n    ${x.desc}\n`);
     }
-    process.stdout.write(`${say('auto.cli.tpl.how', 'Создать: kermach auto new --template id [--shared] [поля]. У sites адреса — --sites "https://…".')}\n`);
+    process.stdout.write(`${say('auto.cli.tpl.how', 'Create: kermach auto new --template id [--shared] [fields]. For sites, the addresses go in --sites "https://…".')}\n`);
     return;
   }
 
@@ -621,25 +621,25 @@ async function main(argv) {
   // A shared automation (t2107) does not need a project folder; list --shared, show and last see shared ones too.
   if (!proj && !(shared && cmd !== 'edit')) die('нет папки .kermach ни в текущей папке, ни выше — kermach auto работает в папке проекта Kermach (общая автоматизация — с флагом --shared)', 1);
   if (cmd === 'estimate') return estimate(data, proj, o, pos, say);
-  if (shared && cmd === 'edit') die(say('auto.cli.commonNo', 'общие автоматизации агент не меняет — только автоматизации своего проекта'), 1);
+  if (shared && cmd === 'edit') die(say('auto.cli.commonNo', 'an agent does not change shared automations — only automations of its own project'), 1);
 
   if (cmd === 'list' && o.deleted !== undefined) {
     const box = store.trashList(data, shared ? '' : proj);
-    if (!box.length) process.stdout.write(`${say('auto.cli.del.empty', 'корзина пуста')}\n`);
-    for (const m of box) process.stdout.write(`${m.id}\t${say('auto.cli.del.until', 'лежит до {date}', { date: day(m.until) })}\t${m.name}${m.by === 'agent' ? `\t${say('auto.cli.del.byAgent', 'удалил агент')}` : ''}\n`);
-    if (box.length) process.stdout.write(`${say('auto.cli.del.howBack', 'Вернуть: kermach auto restore <номер> — вернётся выключенной.')}\n`);
+    if (!box.length) process.stdout.write(`${say('auto.cli.del.empty', 'the trash is empty')}\n`);
+    for (const m of box) process.stdout.write(`${m.id}\t${say('auto.cli.del.until', 'kept until {date}', { date: day(m.until) })}\t${m.name}${m.by === 'agent' ? `\t${say('auto.cli.del.byAgent', 'deleted by an agent')}` : ''}\n`);
+    if (box.length) process.stdout.write(`${say('auto.cli.del.howBack', 'Bring back: kermach auto restore <number> — it comes back turned off.')}\n`);
     return;
   }
 
   if (cmd === 'list') {
     const items = itemsOf(data, shared ? '' : proj);
-    if (!items.length) process.stdout.write(shared ? `${say('auto.cli.noShared', 'общих автоматизаций нет')}\n` : 'автоматизаций в проекте нет\n');
+    if (!items.length) process.stdout.write(shared ? `${say('auto.cli.noShared', 'there are no shared automations')}\n` : 'автоматизаций в проекте нет\n');
     for (const i of items) {
       const st = i.error ? 'ошибка' : i.agent ? (i.agent === 'new' ? 'выключена: создал агент, ждёт человека' : i.agent === 'outside' ? 'не идёт: файлы изменены мимо окна, ждёт человека' : i.agent === 'foreign' ? 'не идёт: пачка пришла с папкой проекта, ждёт человека' : 'выключена: изменил агент, ждёт человека') : i.foreign ? 'не включена на этом компьютере' : i.on ? 'включена' : 'выключена';
       const name = i.cfg && i.cfg.name ? i.cfg.name : i.raw && typeof i.raw.name === 'string' ? i.raw.name : '';
       process.stdout.write(`${i.id}\t${st}\t${repeatShort(i.cfg && i.cfg.repeat, i.cfg && i.cfg.events)}\t${name}${i.error ? `\t${i.error}` : ''}\n`);
     }
-    if (!shared) { const n = itemsOf(data, '').length; if (n) process.stdout.write(`${say('auto.cli.sharedCount', 'общих автоматизаций: {n} — kermach auto list --shared', { n })}\n`); }
+    if (!shared) { const n = itemsOf(data, '').length; if (n) process.stdout.write(`${say('auto.cli.sharedCount', 'shared automations: {n} — kermach auto list --shared', { n })}\n`); }
     return;
   }
 
@@ -659,16 +659,16 @@ async function main(argv) {
     if (i.cfg && i.cfg.script) {
       const s = store.scriptState(data, i);
       const code = s ? s.code : 'none';
-      out.push(code === 'ok' ? say('auto.cli.last.scriptOk', 'Скрипт разрешён человеком.')
-        : code === 'changed' ? say('auto.cli.last.scriptChanged', 'Скрипт изменили после «да» — не запустится, пока человек не разрешит его снова.')
-        : code === 'bad' ? say('auto.cli.last.scriptBad', 'Скрипт не прочитан: {why}', { why: s ? s.error : '' })
-        : say('auto.cli.last.scriptNone', 'Скрипт ещё не разрешён — не запустится, пока человек не нажмёт «{view}» → «{yes}».', { view: say('auto.scriptView', 'Посмотреть и разрешить'), yes: say('auto.scriptYes', 'Да, включить') }));
+      out.push(code === 'ok' ? say('auto.cli.last.scriptOk', 'The script is allowed by a person.')
+        : code === 'changed' ? say('auto.cli.last.scriptChanged', 'The script was changed after the "yes" — it will not run until a person allows it again.')
+        : code === 'bad' ? say('auto.cli.last.scriptBad', 'The script was not read: {why}', { why: s ? s.error : '' })
+        : say('auto.cli.last.scriptNone', 'The script is not allowed yet — it will not run until a person clicks "{view}" → "{yes}".', { view: say('auto.scriptView', 'Review and allow'), yes: say('auto.scriptYes', 'Yes, enable') }));
     }
     const last = store.runs(data, i.id, 1)[0];
-    if (!last) out.push(say('auto.cli.last.none', 'Прогонов ещё не было.'));
+    if (!last) out.push(say('auto.cli.last.none', 'There have been no runs yet.'));
     else {
       const run = store.readRun(path.join(store.runsOf(data, i.id), last.stamp));
-      out.push(say('auto.cli.last.run', 'Последний прогон {at}: {res}', { at: stampDate(last.stamp), res: resultWords(say, run.result, run.md) }));
+      out.push(say('auto.cli.last.run', 'Last run {at}: {res}', { at: stampDate(last.stamp), res: resultWords(say, run.result, run.md) }));
     }
     process.stdout.write(`${out.join('\n')}\n`);
     return;
@@ -685,8 +685,8 @@ async function main(argv) {
     if (o.template !== undefined && !base.batch) {
       const tpl = require('./templates');
       const x = tpl.byId(o.template);
-      if (!x) die(say('auto.cli.tplUnknown', 'шаблона «{id}» нет. Список — kermach auto templates', { id: o.template }), 1);
-      if (x.project && !where) die(say('auto.cli.tplProject', 'шаблону «{id}» нужна папка проекта: создайте его без --shared, из папки проекта', { id: x.id }), 1);
+      if (!x) die(say('auto.cli.tplUnknown', 'there is no template "{id}". List: kermach auto templates', { id: o.template }), 1);
+      if (x.project && !where) die(say('auto.cli.tplProject', 'the template "{id}" needs a project folder: create it without --shared, from the project folder', { id: x.id }), 1);
       const one = tpl.list((k, ru) => say(k, ru), '*').find((t) => t.id === x.id);
       base = { ...base, ...JSON.parse(JSON.stringify(x.cfg)), name: one ? one.name : x.name };
       // A repeat with a start date (every N hours, once) starts from today, as the template button in the window does (app.js).
@@ -707,7 +707,7 @@ async function main(argv) {
     const item = store.find(data, id);
     // The template's script file (t2107) goes next to the description, as with the template button in the window. Only a person gives the "yes" for a script.
     if (script && item) { const sp = store.scriptPath(item, script.file); if (!fs.existsSync(sp)) fs.writeFileSync(sp, script.text); }
-    process.stdout.write(`${say('auto.cli.created', 'создана {id}, выключена. Включит человек в окне «Автоматизации» кнопкой «Разрешить и включить».', { id })}\n`);
+    process.stdout.write(`${say('auto.cli.created', 'created {id}, disabled. A person will turn it on in the "Automations" window with the "Allow and turn on" button.', { id })}\n`);
     process.stdout.write(`${summary(say, cfg, task, { project: where, agent: 'new', on: false, id, dir: item ? item.dir : '' }, data)}\n`);
     if (o.json !== undefined) process.stdout.write(`${JSON.stringify(cfg, null, 2)}\n`);
     return;
@@ -715,7 +715,7 @@ async function main(argv) {
 
   // edit
   if (pos.length !== 1) die('нужен один номер: kermach auto edit a-1234abcd [поля]', 1);
-  if (o.template !== undefined) die(say('auto.cli.tplEdit', '--template — только для new: шаблон создаёт новую автоматизацию'), 1);
+  if (o.template !== undefined) die(say('auto.cli.tplEdit', '--template is only for new: a template creates a new automation'), 1);
   const i = itemById(data, proj, pos[0]);
   const base = i.cfg || i.raw;
   if (!base) die(`${i.id}: automation.json не прочитан (${i.error}) — поправьте файл или задайте все поля через --config`, 1);
@@ -729,8 +729,8 @@ async function main(argv) {
   let warn = '';
   // A Scheduler task exists only for an automation with a repeat (t1916: "by event only" has no task).
   if (res.wasOn && base.repeat) warn = await disableTask(res.id);
-  process.stdout.write(`${say('auto.cli.edited', 'изменена {id}, выключена. Человек увидит пересказ и «было — стало» в окне «Автоматизации» и включит сам кнопкой «Разрешить и включить».', { id: res.id })}\n`);
-  if (warn) process.stdout.write(`${say('auto.cli.taskWarn', 'задачу Планировщика не выключить ({why}) — прогон всё равно откажет, пока человек не посмотрит правку', { why: warn })}\n`);
+  process.stdout.write(`${say('auto.cli.edited', 'changed {id}, disabled. A person will see the summary and "before — after" in the "Automations" window and turn it on with the "Allow and turn on" button.', { id: res.id })}\n`);
+  if (warn) process.stdout.write(`${say('auto.cli.taskWarn', 'could not disable the Task Scheduler task ({why}) — the run will still refuse until a person reviews the change', { why: warn })}\n`);
   process.stdout.write(`${summary(say, cfg, task, { project: i.project, agent: 'edit', on: false, id: res.id, dir: i.dir }, data)}\n`);
   if (o.json !== undefined) process.stdout.write(`${JSON.stringify(cfg, null, 2)}\n`);
 }

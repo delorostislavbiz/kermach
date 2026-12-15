@@ -94,7 +94,7 @@ const cleanText = (v) => String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').r
 /** The default text in the program language. */
 const defaultText = () => {
   const ru = 'Продолжай с того места, где остановился.';
-  return i18n ? i18n.t('limits.continueDefault', 'Продолжай с того места, где остановился.') : ru;
+  return i18n ? i18n.t('limits.continueDefault', 'Continue from where you left off.') : ru;
 };
 /** t1881: the default timer text. */
 const defaultTimerText = () => {

@@ -134,7 +134,7 @@ rows and the machine log are in `D:\AI-PROJECTS\Kermach\term-measure-proof\sit\`
 ## S3. English as the source language (15.12.2026)
 
 Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English texts; the Russian texts move to
-`plugins/translate/ru.json`. Two pull requests: `main/` first, `plugins/` second. This is the state after the first.
+`plugins/translate/ru.json`. Two pull requests: `main/` (#140) first, `plugins/` second.
 
 **What the work found before it changed anything** (inventory in `D:\AI-PROJECTS\Kermach\s3-english-proof\`,
 `inventory-before.txt`, one line per file):
@@ -162,9 +162,20 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
   keeps a Russian text; the Russian reading of `i18n.ts`). Three unit tests had a double of `i18n.t` that returned the
   call's text, which was Russian; the double now reads `ru.json` through `test/unit/ru-texts.mts`. No expectation changed.
 
+**What was changed (`plugins/`, the second pull request):**
+- **647 calls in 16 files** of the plugins' main side (automations, browser, credits, git, history, limits, markdown, roadmap,
+  tasks) carry the English text. 581 new keys in `ru.json`; with `main/` it holds 773 keys (two keys are used on both sides
+  with the same text). One call is a plural form (`browser.off.detail`): its three forms are English now and the Russian
+  forms are in `ru.json`.
+- **`plugins/automations/lang.js`,** the second engine, used by the CLI and by the `--automation` child that the Task
+  Scheduler starts: an empty language is Russian and reads `ru.json` like any other dictionary. The store's Russian
+  translator (`RU` in `store.js`) reads it at its first text, not at load.
+- Together with `main/`: **865 calls, 773 keys.**
+
 **The proof that nothing moves under `--lang ru`:**
-- `D:\AI-PROJECTS\Kermach\s3-english-proof\verify-table.tsv`: one row per converted call, with the check «the old literal is
-  `ru.json[key]`, the new literal is `en.json[key]`». Every row is OK.
+- `D:\AI-PROJECTS\Kermach\s3-english-proof\verify-table-all.tsv`: one row per converted call, with the check «the old literal is
+  `ru.json[key]`, the new literal is `en.json[key]`». Every row is OK (two rows are flagged by the script only because `en.json` itself holds the file name
+  `задание.md`; both were read by eye).
 - The transcripts (`node test/transcripts/replay.cjs`): all eight sessions green, no baseline re-recorded.
 - The ported golden checks (`node test/golden/ported.cjs`): 21 of 21.
 - The unit suite (`vp test run`), the keys test (`i18n-keys.test.mts`), the typecheck.

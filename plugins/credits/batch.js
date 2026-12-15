@@ -257,11 +257,11 @@ function collect(dir, src) {
  */
 function skipWhy(why, say) {
   const big = /^больше (\d+) КБ$/.exec(why);
-  if (big) return say('auto.bt.skBig', 'больше {n} КБ', { n: big[1] });
-  if (why === 'нет файла') return say('auto.bt.skNone', 'нет файла');
-  if (why === 'не файл') return say('auto.bt.skNot', 'не файл');
-  if (why === 'секрет: имя файла') return say('auto.bt.skName', 'секрет: имя файла');
-  if (why === 'секрет: ключ или пароль в тексте') return say('auto.bt.skText', 'секрет: ключ или пароль в тексте');
+  if (big) return say('auto.bt.skBig', 'larger than {n} KB', { n: big[1] });
+  if (why === 'нет файла') return say('auto.bt.skNone', 'no such file');
+  if (why === 'не файл') return say('auto.bt.skNot', 'not a file');
+  if (why === 'секрет: имя файла') return say('auto.bt.skName', 'secret: file name');
+  if (why === 'секрет: ключ или пароль в тексте') return say('auto.bt.skText', 'secret: key or password in the text');
   return why;
 }
 

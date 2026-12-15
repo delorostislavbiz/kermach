@@ -42,10 +42,10 @@ function save(ctx, runs) {
 /** The record and the item by the numbers from the window. @param {any[]} runs @param {any} id @param {any} [i] */
 function itemOf(runs, id, i) {
   const run = runs.find((r) => r.id === id);
-  if (!run) return { error: i18n.t('git.multiNoRun', 'Запись об этом запуске не найдена') };
+  if (!run) return { error: i18n.t('git.multiNoRun', 'The record of this run was not found') };
   if (i === undefined) return { run };
   const item = Number.isInteger(i) ? run.items[i] : null;
-  if (!item) return { error: i18n.t('git.multiNoRun', 'Запись об этом запуске не найдена') };
+  if (!item) return { error: i18n.t('git.multiNoRun', 'The record of this run was not found') };
   return { run, item };
 }
 
@@ -54,15 +54,15 @@ function itemOf(runs, id, i) {
  * @param {string} task @param {string} me @param {string[]} others
  */
 function taskFor(task, me, others) {
-  const list = others.length > 1 ? `${others.slice(0, -1).join(', ')}${i18n.t('git.multiTaskAnd', ' и ')}${others[others.length - 1]}` : others[0];
+  const list = others.length > 1 ? `${others.slice(0, -1).join(', ')}${i18n.t('git.multiTaskAnd', ' and ')}${others[others.length - 1]}` : others[0];
   return [
-    `${i18n.t('git.multiTaskMe', 'Эту копию проекта делаешь ты ({me}).', { me })} ${i18n.t('git.multiTaskOthers', 'Ещё копий с этой же задачей: {n}. Их делают {list}.', { n: others.length, list })}`,
-    i18n.t('git.multiTaskWhy', 'Вы работаете отдельно и друг другу не мешаете. Потом человек сравнит решения и возьмёт одно. Работай только в этой папке.'),
+    `${i18n.t('git.multiTaskMe', 'You are doing this copy of the project ({me}).', { me })} ${i18n.t('git.multiTaskOthers', 'Other copies with this same task: {n}. They are being done by {list}.', { n: others.length, list })}`,
+    i18n.t('git.multiTaskWhy', 'You work separately and do not disturb each other. Then a human will compare the solutions and take one. Work only in this folder.'),
     '',
-    i18n.t('git.multiTaskTitle', 'Задача:'),
+    i18n.t('git.multiTaskTitle', 'Task:'),
     task,
     '',
-    i18n.t('git.multiTaskRule', 'Работу делай сам, субагентов не запускай. Ход кончается вопросом человеку, а не словами «жду» или «продолжу».'),
+    i18n.t('git.multiTaskRule', 'Do the work yourself, do not start subagents. A turn ends with a question to the human, not with the words “waiting” or “I will continue”.'),
   ].join('\n');
 }
 
@@ -76,7 +76,7 @@ function writeTask(dir, text) {
   try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: длинные задания агентам — не для git.\n*\n', { flag: 'wx' }); } catch { /* already exists */ }
   const name = `multi-${Date.now().toString(36)}.md`;
   fs.writeFileSync(path.join(d, name), `﻿${text}`); // UTF-8 with BOM: otherwise Codex on Windows reads Cyrillic as cp1251 (t1749, t1755)
-  return i18n.t('git.multiFileFirst', 'Задание целиком в файле {rel} в папке проекта. Прочитай этот файл полностью и выполняй его.', { rel: `.kermach/prompts/${name}` });
+  return i18n.t('git.multiFileFirst', 'The whole task is in the file {rel} in the project folder. Read this file completely and carry it out.', { rel: `.kermach/prompts/${name}` });
 }
 
 /**
@@ -100,9 +100,9 @@ async function launch(p, id, model, text) {
 async function start(ctx, o) {
   const dir = ctx.project.path;
   const task = String((o && o.task) || '').trim();
-  if (!task) return { error: i18n.t('git.multiNoTask', 'Нет текста задачи') };
+  if (!task) return { error: i18n.t('git.multiNoTask', 'There is no task text') };
   const asked = o && Array.isArray(o.items) ? o.items : [];
-  if (asked.length < 2) return { error: i18n.t('git.multiNeedTwo', 'Выберите хотя бы двух агентов.') };
+  if (asked.length < 2) return { error: i18n.t('git.multiNeedTwo', 'Select at least two agents.') };
   const known = await ctx.agents();
   const mine = await worktree.copies(dir);
   if (!mine) return { error: 'git worktree list не ответил' };
@@ -111,10 +111,10 @@ async function start(ctx, o) {
   const items = [];
   for (const it of asked) {
     const entry = known.find((/** @type {any} */ a) => a.id === it.agent);
-    if (!entry) return { error: i18n.t('git.multiBadAgent', 'Агента {id} нет или он выключен', { id: String(it.agent) }) };
+    if (!entry) return { error: i18n.t('git.multiBadAgent', 'Agent {id} is missing or turned off', { id: String(it.agent) }) };
     const p = bridge.projectNow({ id: String(it.copyId) });
     const copy = p.path ? mine.find((c) => samePath(c.path) === samePath(p.path)) : null;
-    if (!copy) return { error: i18n.t('git.multiNotCopy', 'Папка {id} — не копия этого проекта', { id: String(it.copyId) }) };
+    if (!copy) return { error: i18n.t('git.multiNotCopy', 'Folder {id} is not a copy of this project', { id: String(it.copyId) }) };
     // An agent that takes the task only as typed input cannot receive a model key: the window does not show the field.
     const model = entry.prompt === false ? '' : String(it.model || '').trim();
     items.push({ p, agent: entry.id, model, label: String(it.label || entry.title).slice(0, 120), copyId: p.id, name: copy.name, path: copy.path, branch: copy.branch, sid: '', error: '' });
@@ -204,9 +204,9 @@ async function take(ctx, id, i) {
   const got = itemOf(runs, id, i);
   if (got.error) return got;
   const it = /** @type {any} */ (got.item);
-  if (it.taken) return { error: i18n.t('git.multiAlready', 'Это решение уже взято') };
+  if (it.taken) return { error: i18n.t('git.multiAlready', 'This solution has already been taken') };
   const tabs = await require('../../dist/main/terminals').projectTabs(it.copyId).catch(() => null);
-  if (stateOf(it, tabs) === 'working') return { error: i18n.t('git.multiStillWorking', 'Агент ещё работает. Дождитесь конца или остановите его.') };
+  if (stateOf(it, tabs) === 'working') return { error: i18n.t('git.multiStillWorking', 'The agent is still working. Wait until it finishes or stop it.') };
   const st = await worktree.diffCopy(ctx.project.path, it, { stat: true });
   if ('error' in st) return st;
   const saved = await worktree.saveCopy(it.path, `Kermach: решение ${it.label}`);

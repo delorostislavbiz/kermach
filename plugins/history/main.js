@@ -555,7 +555,7 @@ module.exports = (ctx) => {
     // The tab exited (Codex ran out of limit, the agent closed), so the daemon does not have it: the kind and number come from the window.
     const tab = all.find((t) => String(t.sid) === sid) || { sid, kind: String(a.kind || ''), runs: String(a.runs || ''), claudeSessionId: a.claudeSessionId, codexSessionId: a.codexSessionId };
     const agent = handoff.OF_KIND[String(tab.runs || '') || String(tab.kind || '')];
-    if (!agent) return { error: T('history.handoffNotAgent', 'У этой вкладки нет разговора, который читает «История»: передать можно разговор Claude Code, Codex, Grok или Antigravity') };
+    if (!agent) return { error: T('history.handoffNotAgent', 'This tab has no conversation that “History” reads: you can hand off a Claude Code, Codex, Grok or Antigravity conversation') };
     const own = (/** @type {any} */ t) => String((t && (t.claudeSessionId || t.codexSessionId || t.resumeId)) || '').toLowerCase();
     let id = own(tab);
     if (id) return { agent, id, guessed: false };
@@ -567,7 +567,7 @@ module.exports = (ctx) => {
     const taken = new Set(all.filter((t) => String(t.sid) !== sid).map(own).filter(Boolean));
     const opened = Number(tab.createdAt) || Date.parse(String(tab.createdAt || '')) || 0;
     const g = opened ? handoff.guessOf(items, opened, taken) : items.find((it) => !taken.has(String(it.id).toLowerCase())) || null;
-    if (!g) return { error: T('history.handoffNoTalk', 'Разговор этой вкладки не найден в «Истории». Подождите, пока агент ответит хотя бы раз, или выберите разговор в «Истории»') };
+    if (!g) return { error: T('history.handoffNoTalk', 'This tab’s conversation is not found in “History”. Wait until the agent replies at least once, or pick the conversation in “History”') };
     id = String(g.id).toLowerCase();
     return { agent, id, guessed: true };
   }
@@ -597,19 +597,19 @@ module.exports = (ctx) => {
     const to = String(a.to || '');
     const list = await targets();
     const entry = list.find((t) => t.id === to);
-    if (!entry) return { error: T('history.handoffBadTarget', 'Агента {id} нет или он выключен', { id: to }) };
+    if (!entry) return { error: T('history.handoffBadTarget', 'Agent {id} is missing or turned off', { id: to }) };
     const x = await excerptOf(o.k);
     if (!x || x.error) return { error: (x && x.error) || 'нет выжимки' };
     const text = String(a.text || '').trim() || handoff.draft(x);
     const cwd = workdir(x.cwd);
     /** @type {string} */
     let file;
-    try { file = handoff.writeExcerpt(cwd, x, to, Date.now()); } catch (e) { return { error: T('history.handoffNoFile', 'Выжимка не записана: {why}', { why: why(e) }) }; }
+    try { file = handoff.writeExcerpt(cwd, x, to, Date.now()); } catch (e) { return { error: T('history.handoffNoFile', 'Summary not saved: {why}', { why: why(e) }) }; }
     const tune = require('../roadmap/agents');
     const terminals = require('../../dist/main/terminals');
     const p = require('../../dist/main/plugin-bridge').projectNow(ctx.project);
     const model = entry.canModel ? String(a.model || '').trim() : '';
-    if (model && !entry.models.includes(model)) return { error: T('history.handoffBadModel', 'Модели {model} нет у {agent}', { model, agent: entry.title }) };
+    if (model && !entry.models.includes(model)) return { error: T('history.handoffBadModel', '{agent} has no model {model}', { model, agent: entry.title }) };
     /** @type {any} */
     let r;
     let how = 'arg';
@@ -625,7 +625,7 @@ module.exports = (ctx) => {
       if (!r || r.code === 'cmd-unsafe') {
         how = 'file';
         let first;
-        try { first = handoff.writePrompt(cwd, o.k.agent, o.k.id, text); } catch (e) { return { error: T('history.handoffNoFile', 'Выжимка не записана: {why}', { why: why(e) }) }; }
+        try { first = handoff.writePrompt(cwd, o.k.agent, o.k.id, text); } catch (e) { return { error: T('history.handoffNoFile', 'Summary not saved: {why}', { why: why(e) }) }; }
         r = await ctx.openTab({ ...base, prompt: first });
       }
     }
@@ -667,19 +667,19 @@ module.exports = (ctx) => {
     async trash(a) {
       const o = await one(a);
       if ('error' in o) return o;
-      if (o.live) return { error: tr('history.err1', 'идущий разговор удалить нельзя') };
+      if (o.live) return { error: tr('history.err1', 'a running conversation cannot be deleted') };
       // agy (t1122): the journal is only part of the conversation, and the summary and step database stay with agy; "History" only reads its files.
-      if (o.k.agent === 'agy') return { error: tr('history.err2', 'разговор Antigravity в Корзину не убирается: его файлы «История» только читает') };
+      if (o.k.agent === 'agy') return { error: tr('history.err2', 'an Antigravity conversation cannot go to the Recycle Bin: “History” only reads its files') };
       // Grok (t1118): the journal is one file of about ten in the conversation folder, and the project's prompt_history.jsonl refers to the number; "History" only reads Grok files.
-      if (o.k.agent === 'grok') return { error: tr('history.err3', 'разговор Grok в Корзину не убирается: его файлы «История» только читает') };
+      if (o.k.agent === 'grok') return { error: tr('history.err3', 'a Grok conversation cannot go to the Recycle Bin: “History” only reads its files') };
       const root = rootOf(o.row);
-      if (!insideReal(o.row.file, root)) return { error: tr('history.err4', 'журнал вне папки журналов {root} — не удаляю', { root }) };
+      if (!insideReal(o.row.file, root)) return { error: tr('history.err4', 'the log is outside the log folder {root} — not deleting', { root }) };
       const { shell } = require('electron');
       const items = [o.row.file];
       const own = path.join(path.dirname(o.row.file), o.k.id);
       if (o.k.agent === 'claude' && fs.existsSync(own) && insideReal(own, root)) items.push(own);
       for (const it of items) {
-        try { await shell.trashItem(it); } catch (e) { ctx.log(`в Корзину не ушёл ${it}: ${why(e)}`); return { error: tr('history.err5', 'в Корзину не ушло: {v0}', { v0: why(e) }) }; }
+        try { await shell.trashItem(it); } catch (e) { ctx.log(`в Корзину не ушёл ${it}: ${why(e)}`); return { error: tr('history.err5', 'did not go to the Recycle Bin: {v0}', { v0: why(e) }) }; }
       }
       ctx.log(`в Корзину: разговор ${o.k.agent} ${o.k.id} (${items.length === 2 ? 'журнал и папка' : 'журнал'})`);
       await call(ctx, 'forget', { key: o.k.key });
@@ -689,7 +689,7 @@ module.exports = (ctx) => {
     async reveal(a) {
       const o = await one(a);
       if ('error' in o) return o;
-      if (!insideReal(o.row.file, rootOf(o.row))) return { error: tr('history.err6', 'журнал вне папки журналов') };
+      if (!insideReal(o.row.file, rootOf(o.row))) return { error: tr('history.err6', 'the log is outside the log folder') };
       require('electron').shell.showItemInFolder(o.row.file);
       return { ok: true };
     },
@@ -700,7 +700,7 @@ module.exports = (ctx) => {
       // Only a folder: shell.openPath would launch a path to an .exe, .cmd or .lnk taken from a journal (t793).
       let dir = false;
       try { dir = !!cwd && fs.statSync(cwd).isDirectory(); } catch { /* missing or no access, treated as "no folder" */ }
-      if (!dir) return { error: tr('history.err7', 'папки нет: {v0}', { v0: cwd || '(не записана)' }) };
+      if (!dir) return { error: tr('history.err7', 'folder missing: {v0}', { v0: cwd || '(не записана)' }) };
       const err = await require('electron').shell.openPath(cwd);
       return err ? { error: err } : { ok: true };
     },
@@ -746,7 +746,7 @@ module.exports = (ctx) => {
         if (!seen) return { error: 'нет seen — время разговора, которое видел человек' };
         if (a.done) m[k.key] = { seen };
         else if (typeof a.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.until) && a.until > dayOf(Date.now())) m[k.key] = { seen, until: a.until };
-        else return { error: tr('history.err8', 'отложить можно до даты позже сегодняшней (ГГГГ-ММ-ДД)') };
+        else return { error: tr('history.err8', 'you can postpone only to a date after today (YYYY-MM-DD)') };
       }
       saveMarks(ctx);
       for (const u of users) u.send('changed', null);
@@ -755,7 +755,7 @@ module.exports = (ctx) => {
     staleDays(a) {
       if (a.days !== undefined) {
         const d = Number(a.days);
-        if (!Number.isFinite(d) || d <= 0 || d > 3650) return { error: tr('history.err9', 'порог — число дней от 1 до 3650') };
+        if (!Number.isFinite(d) || d <= 0 || d > 3650) return { error: tr('history.err9', 'the threshold is a number of days from 1 to 3650') };
         if (!ctx.settings) return { error: 'настроек нет' };
         ctx.settings.set({ ...ctx.settings.get(), staleDays: d });
       }

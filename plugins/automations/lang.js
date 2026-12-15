@@ -1,6 +1,7 @@
 // @ts-check
 // Language of the run's texts (t1932): the Telegram message and the skip reasons are written by a run started from the Task Scheduler, a separate process without main\i18n.js.
-// The language is the lang field of settings.json in the data folder; the dictionary is plugins\translate\<lang>.json next to it. No file, field or key: the Russian text from the code.
+// The language is the lang field of settings.json in the data folder; the dictionary is plugins\translate\<lang>.json next to it. No file or key: the English text from the code.
+// An empty lang is Russian (the program's own language): its dictionary is ru.json, read like any other (Migration 05 S3; English is the source of the code).
 const fs = require('fs');
 const path = require('path');
 
@@ -18,12 +19,12 @@ function langOf(dataDir) {
 }
 
 /**
- * t('key', 'Russian text', { substitutions }) in the language of the data folder. lang can be passed directly (checks).
+ * t('key', 'English text', { substitutions }) in the language of the data folder. lang can be passed directly (checks); '' is Russian.
  * @param {string} dataDir @param {string} [lang]
- * @returns {(key: string, ru: string, vars?: Record<string, any>) => string}
+ * @returns {(key: string, en: string, vars?: Record<string, any>) => string}
  */
 function sayer(dataDir, lang) {
-  const l = lang === undefined ? langOf(dataDir) : lang;
+  const l = (lang === undefined ? langOf(dataDir) : lang) || 'ru';
   /** @type {Record<string, any>} */
   let dict = {};
   if (l) try {

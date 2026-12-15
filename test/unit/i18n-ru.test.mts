@@ -36,16 +36,13 @@ describe('ru.json', () => {
       else if (!CYR.test(JSON.stringify(v))) bad.push(`${k}: not Russian`);
     }
     expect(bad).toEqual([]);
-    expect(Object.keys(ru).length).toBeGreaterThan(150);
+    expect(Object.keys(ru).length).toBeGreaterThan(700);
   });
 });
 
 /** A dictionary call with a string literal key and a string literal text: the text is what the code carries. */
 const CALL =
   /(?<![\w$.])(?:t|T|tr|say\w*|RU|i18n\.[tn]|o\.[tn]|io\.t|sayOf\([^)]*\))\(\s*(['"`])[\w.-]+\1\s*,\s*(['"`])((?:(?!\2)[^\\\n]|\\.)*)\2/g;
-
-/** The folders converted so far: main/ in the first pull request of S3, plugins/ in the second. */
-const SCOPES = ['main'];
 
 /** Files of main/ and plugins/ that run in the main process or the CLI: the ones without the page's global I18n. */
 function processFiles(): string[] {
@@ -61,7 +58,8 @@ function processFiles(): string[] {
       }
     }
   };
-  for (const d of SCOPES) walk(d);
+  walk('main');
+  walk('plugins');
   return out.sort();
 }
 
