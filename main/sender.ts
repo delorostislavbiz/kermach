@@ -68,5 +68,18 @@ export function allowed(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, 
   return false;
 }
 
+/**
+ * Whether `url` is one of the two new pages of Migration 05 (D-033), by the same rules as allowed: the scheme, a file
+ * inside the renderer folder, dist/project.html or dist/projects.html. main/settings.ts sends prefs:changed only to
+ * these (D-036): a legacy page and a plugin's own window get nothing new.
+ */
+export function nextPage(url: string): boolean {
+  if (!url.startsWith(`${appScheme.SCHEME}:`)) return false;
+  const file = appScheme.fileOf(url, '');
+  const inside = file ? path.relative(PAGES, file) : '';
+  if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return false;
+  return NEXT.has(inside.split(path.sep).join('/'));
+}
+
 /** The reply to a rejected invoke. */
 export const refused = (): { error: string } => ({ error: 'вызов не из окна программы' });

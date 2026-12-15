@@ -29,7 +29,7 @@ export const events = {
   'term:hide': Schema.Struct({ sid: Schema.String }),
   'update:progress': Num,
   'tabIcons:changed': Schema.Array(Schema.Unknown),
-  // The four preferences after a write (Migration 05, main/window-prefs.ts): to every program window.
+  // The four preferences after a write (Migration 05, main/window-prefs.ts): only to the windows on a new page (D-036).
   'prefs:changed': Prefs,
   // A plugin's ctx.send(event, payload) (main/plugin-bridge.js:146): the payload is the plugin's.
   'plugin:event': Schema.Struct({ id: Schema.String, event: Schema.String, payload: Schema.Unknown }),

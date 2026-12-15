@@ -13,6 +13,7 @@ import * as windowPrefs from './window-prefs.ts';
 export interface Page {
   isDestroyed(): boolean;
   getType(): string;
+  getURL(): string;
   setZoomFactor(factor: number): void;
   on(event: 'dom-ready', fn: () => void): unknown;
 }
@@ -920,8 +921,9 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // pages never call them. window-prefs.json is read at the first of these calls, not here.
   windowPrefs.init(c);
   const tellPrefs = (prefs: windowPrefs.Prefs) => {
-    // As apply() sends settings:changed: a Page is the window's webContents.
-    for (const w of pages()) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
+    // As apply() sends settings:changed (a Page is the window's webContents), but only to the windows on a new page
+    // (D-036, as term:attached by answer Q2): a legacy page and a plugin's own window get no new event.
+    for (const w of pages()) if (sender.nextPage(w.getURL())) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
   };
   serveSettings('settings:first', (e, ask) => {
     if (!sender.allowed(e, 'settings:first')) return sender.refused();
