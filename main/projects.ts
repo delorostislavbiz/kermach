@@ -309,9 +309,9 @@ function importFromOrca(
   opt: { orcaFile?: string; log?: (m: string) => void } = {},
 ): { count: number } | { error: string } {
   const file = opt.orcaFile || ORCA_FILE;
-  if (!hasOrca(file)) return { error: i18n.t('projects.orcaNone', 'Орка на этом компьютере не найдена') };
+  if (!hasOrca(file)) return { error: i18n.t('projects.orcaNone', 'Orca was not found on this computer') };
   if (!importOrca(data, file, opt.log || (() => {})))
-    return { error: i18n.t('projects.orcaBad', 'Файл проектов Орки не прочитан') };
+    return { error: i18n.t('projects.orcaBad', 'Could not read the Orca projects file') };
   save(dataDir, data);
   return { count: (data.importedFromOrca as OrcaImport).count };
 }
@@ -373,7 +373,7 @@ function checkLook(
       error?: undefined;
     }
   | { error: string; fields?: undefined } {
-  if (!f || typeof f !== 'object') return { error: i18n.t('projects.err20', 'нечего менять') };
+  if (!f || typeof f !== 'object') return { error: i18n.t('projects.err20', 'nothing to change') };
   const out: {
     title?: string;
     name?: string;
@@ -388,11 +388,11 @@ function checkLook(
     const v = f[k];
     if (k === 'title' || k === 'name') {
       const s = typeof v === 'string' ? v.trim() : '';
-      if (!s || s.length > 60) return { error: i18n.t('projects.err21', 'имя — от 1 до 60 знаков') };
+      if (!s || s.length > 60) return { error: i18n.t('projects.err21', 'name — 1 to 60 characters') };
       out[k] = s;
     } else if (k === 'color') {
       if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v))
-        return { error: i18n.t('projects.err22', 'не цвет: {v}', { v }) };
+        return { error: i18n.t('projects.err22', 'not a color: {v}', { v }) };
       out.color = v;
     } else if (k === 'image') {
       if (v !== '' && !require('../renderer/icons').isImage(v)) {
@@ -406,24 +406,24 @@ function checkLook(
     } else if (k === 'pinned') {
       if (typeof v !== 'boolean')
         return {
-          error: i18n.t('projects.err23', 'закрепление — только true или false: {v0}', { v0: JSON.stringify(v) }),
+          error: i18n.t('projects.err23', 'pinning — only true or false: {v0}', { v0: JSON.stringify(v) }),
         };
       out.pinned = v;
     } else if (k === 'bypass') {
       if (typeof v !== 'boolean')
         return {
-          error: i18n.t('projects.err24', 'без вопросов о разрешениях — только true или false: {v0}', {
+          error: i18n.t('projects.err24', 'no permission prompts — only true or false: {v0}', {
             v0: JSON.stringify(v),
           }),
         };
       out.bypass = v;
     } else {
       if (typeof v !== 'string' || !require('../renderer/icons').GRID.includes(v))
-        return { error: i18n.t('projects.err25', 'нет такого значка: {v}', { v }) };
+        return { error: i18n.t('projects.err25', 'no such icon: {v}', { v }) };
       out.icon = v;
     }
   }
-  return Object.keys(out).length ? { fields: out } : { error: i18n.t('projects.err26', 'нечего менять') };
+  return Object.keys(out).length ? { fields: out } : { error: i18n.t('projects.err26', 'nothing to change') };
 }
 
 /**
@@ -475,11 +475,11 @@ function remove(dataDir: string, data: ProjectsData, id: string): Project | null
  */
 function checkGroupName(data: ProjectsData, name: unknown, except: string = ''): { name: string } | { error: string } {
   const n = typeof name === 'string' ? name.trim() : '';
-  if (!n) return { error: i18n.t('projects.groupEmpty', 'Имя группы пустое') };
-  if (n.length > 60) return { error: i18n.t('projects.groupLong', 'Имя группы длиннее 60 знаков') };
+  if (!n) return { error: i18n.t('projects.groupEmpty', 'Group name is empty') };
+  if (n.length > 60) return { error: i18n.t('projects.groupLong', 'Group name is longer than 60 characters') };
   const low = n.toLocaleLowerCase();
   const same = data.groups.find((g) => g.id !== except && g.name.toLocaleLowerCase() === low);
-  if (same) return { error: i18n.t('projects.groupExists', 'Группа «{name}» уже есть', { name: same.name }) };
+  if (same) return { error: i18n.t('projects.groupExists', 'Group “{name}” already exists', { name: same.name }) };
   return { name: n };
 }
 
@@ -495,7 +495,7 @@ function addGroup(
   const c = checkGroupName(data, name);
   if (!('name' in c)) return c;
   const p = pid ? data.projects.find((x) => x.id === pid) : null;
-  if (pid && !p) return { error: i18n.t('projects.err27', 'нет проекта {pid}', { pid }) };
+  if (pid && !p) return { error: i18n.t('projects.err27', 'no project {pid}', { pid }) };
   const group = { id: crypto.randomUUID(), name: c.name };
   data.groups.push(group);
   if (p) p.group = group.id;
@@ -510,7 +510,7 @@ function renameGroup(
   name: unknown,
 ): { group: { id: string; name: string } } | { error: string } {
   const g = data.groups.find((x) => x.id === id);
-  if (!g) return { error: i18n.t('projects.err28', 'нет группы {id}', { id }) };
+  if (!g) return { error: i18n.t('projects.err28', 'no group {id}', { id }) };
   const c = checkGroupName(data, name, id);
   if (!('name' in c)) return c;
   g.name = c.name;
@@ -521,10 +521,10 @@ function renameGroup(
 /** "Higher" (-1) and "Lower" (1): swaps places with the neighbour. The group order is the order in the file. */
 function moveGroup(dataDir: string, data: ProjectsData, id: string, step: number) {
   const i = data.groups.findIndex((x) => x.id === id);
-  if (i < 0) return { error: i18n.t('projects.err29', 'нет группы {id}', { id }) };
+  if (i < 0) return { error: i18n.t('projects.err29', 'no group {id}', { id }) };
   const j = i + step;
   if ((step !== 1 && step !== -1) || j < 0 || j >= data.groups.length)
-    return { error: i18n.t('projects.err30', 'группу {id} некуда сдвинуть', { id }) };
+    return { error: i18n.t('projects.err30', 'group {id} cannot be moved further', { id }) };
   // Both are inside the list (checked above).
   [data.groups[i], data.groups[j]] = [data.groups[j]!, data.groups[i]!];
   save(dataDir, data);
@@ -534,7 +534,7 @@ function moveGroup(dataDir: string, data: ProjectsData, id: string, step: number
 /** Delete a group: its projects stay in the list, under "No group". */
 function removeGroup(dataDir: string, data: ProjectsData, id: string): { moved: number } | { error: string } {
   const i = data.groups.findIndex((x) => x.id === id);
-  if (i < 0) return { error: i18n.t('projects.err31', 'нет группы {id}', { id }) };
+  if (i < 0) return { error: i18n.t('projects.err31', 'no group {id}', { id }) };
   data.groups.splice(i, 1);
   let moved = 0;
   for (const p of data.projects)
@@ -549,9 +549,9 @@ function removeGroup(dataDir: string, data: ProjectsData, id: string): { moved: 
 /** Move a project into a group; null means "No group". */
 function setGroup(dataDir: string, data: ProjectsData, id: string, groupId: string | null) {
   const p = data.projects.find((x) => x.id === id);
-  if (!p) return { error: i18n.t('projects.err32', 'нет проекта {id}', { id }) };
+  if (!p) return { error: i18n.t('projects.err32', 'no project {id}', { id }) };
   if (groupId !== null && !data.groups.some((g) => g.id === groupId))
-    return { error: i18n.t('projects.err33', 'нет группы {groupId}', { groupId }) };
+    return { error: i18n.t('projects.err33', 'no group {groupId}', { groupId }) };
   p.group = groupId;
   save(dataDir, data);
   return { project: p };

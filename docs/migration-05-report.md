@@ -131,6 +131,53 @@ What these numbers do not say:
 The machine: HP OMEN 17, i9-11900H, 32 GB, on AC. Node 24.23.0, Electron 45.7.0. The owner's Kermach ran beside it. The raw
 rows and the machine log are in `D:\AI-PROJECTS\Kermach\term-measure-proof\sit\`.
 
+## S3. English as the source language (15.12.2026)
+
+Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English texts; the Russian texts move to
+`plugins/translate/ru.json`. Two pull requests: `main/` first, `plugins/` second. This is the state after the first.
+
+**What the work found before it changed anything** (inventory in `D:\AI-PROJECTS\Kermach\s3-english-proof\`,
+`inventory-before.txt`, one line per file):
+- A text of the program reaches a person in two ways: through the dictionary (`i18n.t('key', 'text', {vars})`, the text in
+  the call is the fallback), or as a bare string (an error answer, a throw, a journal line).
+- **Page-side code cannot be converted in S3.** The pages (`window.js`, `page.js`, `side.js`, `editor.js` of the plugins,
+  and the legacy pages) ask `settings:dict` for the dictionary, and the baselines pin that answer as `null` for Russian.
+  With English in the page code a Russian user would see English unless `settings:dict` returned `ru.json`, and that moves
+  a baseline line. So the page-side files are listed for S10 (2740 of the 3625 dictionary pieces of both folders).
+- **`record.cjs` pins one kind of string:** the hash of the code of each `eval` worker. The two of them,
+  `WORKER` (`main/hang-watch.ts`) and `EXEC_THREAD` (`main/processes.ts`), are untouched.
+- The recorded plugins answer carries `lang` of `plugin.json` (the names «Українська», «Deutsch» are in six baselines).
+  So `ru` is **not** added to it; `ru.json` is read by `main/i18n.ts` directly.
+
+**What was changed (`main/`):**
+- **218 calls in 20 files** now carry the English text: the Russian text of the call is replaced by the text of `en.json`
+  for the same key (one of the calls is a plural form, `tray.status`). The 194 keys and today's Russian texts are in
+  `plugins/translate/ru.json`, byte for byte.
+- **`main/i18n.ts`:** `t(key, en, vars)` and `n(key, n, en, vars)`. Russian (an empty `lang`, or `ru`) reads `ru.json` of the
+  translate plugin directly, once, whether or not the translate plugin is switched on: Russian does not depend on a
+  plugin, as before. `dict()`, the answer of `settings:dict`, stays `null` for Russian.
+- **One journal line:** «язык: словарь … не прочитан (…), тексты по-русски» now ends «тексты из кода» (the texts of the
+  code are English). No test or baseline holds it.
+- **Tests:** `test/unit/i18n-ru.test.mts` is new (ru.json against en.json: keys, shape, placeholders; no process-side call
+  keeps a Russian text; the Russian reading of `i18n.ts`). Three unit tests had a double of `i18n.t` that returned the
+  call's text, which was Russian; the double now reads `ru.json` through `test/unit/ru-texts.mts`. No expectation changed.
+
+**The proof that nothing moves under `--lang ru`:**
+- `D:\AI-PROJECTS\Kermach\s3-english-proof\verify-table.tsv`: one row per converted call, with the check «the old literal is
+  `ru.json[key]`, the new literal is `en.json[key]`». Every row is OK.
+- The transcripts (`node test/transcripts/replay.cjs`): all eight sessions green, no baseline re-recorded.
+- The ported golden checks (`node test/golden/ported.cjs`): 21 of 21.
+- The unit suite (`vp test run`), the keys test (`i18n-keys.test.mts`), the typecheck.
+
+**What stays (not converted), with the reason:**
+- **Page-side files** (S10): they need `settings:dict` for Russian.
+- **Journal lines** (703 in `main/`, 1275 in `plugins/`): the journals stay Russian through 05 (answers-04-s3 §3), and the
+  oracle matches them.
+- **Bare strings with no text in `en.json`** (550 pieces in `main/`, 45 in throws; 3615 and 433 in `plugins/`): error
+  answers like «нет связи с демоном», texts for agents, file names. Each needs an English text and a Ukrainian one, and
+  many are matched by golden checks or by the transcripts. They are the next scripted pass if the owners want it, not part of this one.
+- **`WORKER` and `EXEC_THREAD`** (pinned by hash).
+
 ## CI on `main`
 
 - **15.12, the hang of #97 in the legacy suite.** The merge of #131 (`3e13882`, run 49609386464) failed `golden`: its

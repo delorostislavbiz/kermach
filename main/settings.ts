@@ -776,9 +776,9 @@ function setDir(key: any, value: any) {
   const v = typeof value === 'string' ? value.trim() : '';
   if (v && !path.isAbsolute(v))
     return {
-      error: i18n.t('dialogs.dirNotAbs', 'Нужен полный путь, например D:\\Проекты: «{p}» не подходит', { p: v }),
+      error: i18n.t('dialogs.dirNotAbs', 'A full path is needed, for example D:\\Projects: “{p}” won’t do', { p: v }),
     };
-  if (v.length > 500) return { error: i18n.t('dialogs.dirLong', 'Путь длиннее 500 знаков') };
+  if (v.length > 500) return { error: i18n.t('dialogs.dirLong', 'The path is longer than 500 characters') };
   if (!v) return set({ [key]: '' });
   let timer: NodeJS.Timeout | undefined;
   const slow = new Promise<'slow'>((res) => {
@@ -787,9 +787,9 @@ function setDir(key: any, value: any) {
   const stat = fs.promises.stat(v).catch(() => null);
   return Promise.race([stat, slow]).then((st) => {
     clearTimeout(timer);
-    if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Папка не отвечает: {p}', { p: v }) };
-    if (!st) return { error: i18n.t('dialogs.dirMissing', 'Нет такой папки: {p}', { p: v }) };
-    if (!st.isDirectory()) return { error: i18n.t('dialogs.dirFile', 'Это файл, а не папка: {p}', { p: v }) };
+    if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Folder is not responding: {p}', { p: v }) };
+    if (!st) return { error: i18n.t('dialogs.dirMissing', 'No such folder: {p}', { p: v }) };
+    if (!st.isDirectory()) return { error: i18n.t('dialogs.dirFile', 'This is a file, not a folder: {p}', { p: v }) };
     return set({ [key]: path.normalize(v) });
   });
 }
@@ -853,8 +853,8 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
     const opt = {
       title:
         key === 'inboxDir'
-          ? i18n.t('dialogs.inboxDir', 'Папка Входящих')
-          : i18n.t('dialogs.projectsBase', 'Папка новых проектов'),
+          ? i18n.t('dialogs.inboxDir', 'Inbox folder')
+          : i18n.t('dialogs.projectsBase', 'New projects folder'),
       defaultPath: (key === 'inboxDir' ? cur.inboxDir : cur.projectsBase) || undefined,
       properties: ['openDirectory', 'createDirectory'] as const,
     };

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
+import { ruT } from './ru-texts.mts';
 import { AUTO_DIR, LINK_DIR, launchSpec, type Found, type LaunchPorts } from '../../main/terminals/launch-spec.ts';
 
 const ID = '0f6a3e0e-1d2b-4c5d-8e9f-0a1b2c3d4e5f';
@@ -26,10 +27,6 @@ const NOTIFY = [
   '-c',
   'check_for_update_on_startup=false',
 ];
-
-/** The fill of a text with its {vars}, as i18n does for the default language. */
-const fill = (def: string, vars?: Record<string, unknown>) =>
-  def.replace(/\{(\w+)\}/g, (_m, k: string) => String(vars ? vars[k] : `{${k}}`));
 
 /** What the fake machine holds; each test changes what it needs. */
 type Machine = {
@@ -119,7 +116,7 @@ function ports(m: Machine): LaunchPorts {
     dataDir: () => m.dataDir,
     creditsTab: () => 'C:/Kermach/daemon/credits-tab.js',
     tabEnv: (p, env) => ({ ...env, KERMACH_PROJECT: p.id }),
-    t: (_key, def, vars) => fill(def, vars),
+    t: ruT,
   };
 }
 

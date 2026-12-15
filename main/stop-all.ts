@@ -139,29 +139,29 @@ async function confirmStop(
 ): Promise<boolean> {
   const parts = sessions
     ? [
-        working ? i18n.t('stop.working', 'работают: {n}', { n: working }) : '',
-        waiting ? i18n.t('stop.waiting', 'ждут ответа: {n}', { n: waiting }) : '',
+        working ? i18n.t('stop.working', 'working: {n}', { n: working }) : '',
+        waiting ? i18n.t('stop.waiting', 'waiting for a reply: {n}', { n: waiting }) : '',
       ]
         .filter(Boolean)
         .join(', ')
-    : i18n.t('stop.unknown', 'не известны: демон не отвечает');
+    : i18n.t('stop.unknown', 'unknown: the daemon is not responding');
   const opts = c.tray
     ? trayAsk(sessions, working, waiting, c.tray.windows)
     : {
         type: 'warning' as const,
         title: 'Kermach',
-        message: i18n.t('stop.ask', 'Остановить всё?'),
+        message: i18n.t('stop.ask', 'Stop all?'),
         detail: sessions
           ? i18n.t(
               'stop.detail',
-              'Агенты {parts}. Их работа прервётся.\nВкладки вернутся при следующем запуске, разговоры Claude — тоже.',
+              'Agents: {parts}. Their work will be interrupted.\nTabs will come back on the next start, and so will Claude conversations.',
               { parts },
             )
           : i18n.t(
               'stop.detailNoDaemon',
-              'Демон терминалов не отвечает: что делают агенты, неизвестно. Их работа прервётся.\nДемон будет погашен вместе со всеми вкладками.',
+              'The terminal daemon is not responding: what the agents are doing is unknown. Their work will be interrupted.\nThe daemon will be shut down together with all tabs.',
             ),
-        buttons: [i18n.t('stop.yes', 'Остановить всё'), i18n.t('common.cancel', 'Отмена')],
+        buttons: [i18n.t('stop.yes', 'Stop all'), i18n.t('common.cancel', 'Cancel')],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
@@ -260,34 +260,34 @@ function trayAsk(sessions: any[] | null, working: number, waiting: number, windo
   const what = sessions
     ? i18n.t(
         'tray.askCounts',
-        'Агентов во вкладках: {agents}, из них работают: {working}, ждут ответа: {waiting}. Вкладок всего: {tabs}.',
+        'Agents in tabs: {agents}, of them working: {working}, waiting for a reply: {waiting}. Tabs in total: {tabs}.',
         { agents, working, waiting, tabs: sessions.length },
       )
     : i18n.t(
         'stop.detailNoDaemon',
-        'Демон терминалов не отвечает: что делают агенты, неизвестно. Их работа прервётся.\nДемон будет погашен вместе со всеми вкладками.',
+        'The terminal daemon is not responding: what the agents are doing is unknown. Their work will be interrupted.\nThe daemon will be shut down together with all tabs.',
       );
   return {
     type: 'warning' as const,
     title: 'Kermach',
-    message: i18n.t('tray.ask', 'Выключить демона?'),
+    message: i18n.t('tray.ask', 'Turn off the daemon?'),
     detail: [
       what,
       sessions
         ? i18n.t(
             'tray.askWhat',
-            'Демон запишет список вкладок и закроет их процессы: работа агентов прервётся там, где она сейчас.',
+            "The daemon will save the list of tabs and close their processes: the agents' work will stop where it is now.",
           )
         : '',
-      windows ? i18n.t('tray.askWindows', 'Окна Kermach закроются.') : '',
+      windows ? i18n.t('tray.askWindows', 'Kermach windows will close.') : '',
       i18n.t(
         'tray.askBack',
-        'При следующем запуске Kermach вкладки вернутся: Claude и Codex продолжат свои разговоры, остальные агенты и терминалы начнут заново.',
+        'On the next Kermach start the tabs will come back: Claude and Codex will continue their conversations, other agents and terminals will start anew.',
       ),
     ]
       .filter(Boolean)
       .join('\n'),
-    buttons: [i18n.t('tray.stopYes', 'Выключить демона'), i18n.t('common.cancel', 'Отмена')],
+    buttons: [i18n.t('tray.stopYes', 'Turn off the daemon'), i18n.t('common.cancel', 'Cancel')],
     defaultId: 1,
     cancelId: 1,
     noLink: true,

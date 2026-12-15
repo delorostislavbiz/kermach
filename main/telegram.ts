@@ -381,15 +381,19 @@ async function save(patch: any) {
   }
   if (typeof pt.token === 'string' && pt.token.trim()) {
     const tk = pt.token.trim();
-    if (process.platform !== 'win32') return { error: tr('telegram.err1', 'Хранение токена пока только на Windows') };
+    if (process.platform !== 'win32')
+      return { error: tr('telegram.err1', 'Token storage works only on Windows for now') };
     if (!/^\d{5,}:[\w-]{20,200}$/.test(tk))
       return {
-        error: tr('telegram.err2', 'Это не похоже на токен бота: он выглядит как 123456789:AAE… (выдаёт @BotFather)'),
+        error: tr(
+          'telegram.err2',
+          'This does not look like a bot token: it looks like 123456789:AAE… (issued by @BotFather)',
+        ),
       };
     try {
       s.enc = await protect(tk);
     } catch (e) {
-      return { error: tr('telegram.err3', 'Токен не зашифрован: {v0}', { v0: scrub(e) }) };
+      return { error: tr('telegram.err3', 'Token not encrypted: {v0}', { v0: scrub(e) }) };
     }
     tokenMem = tk;
     s.last4 = tk.slice(-4).replace(/[^\w-]/g, '');
@@ -404,13 +408,15 @@ async function save(patch: any) {
   if (pt.dupMin !== undefined) {
     const n = Number(pt.dupMin);
     if (!Number.isFinite(n) || n <= 0 || n > DUP_MAX)
-      return { error: tr('telegram.err4', 'Минуты до дубля — число больше 0 и не больше {DUP_MAX}', { DUP_MAX }) };
+      return {
+        error: tr('telegram.err4', 'Minutes until a repeat — a number above 0 and at most {DUP_MAX}', { DUP_MAX }),
+      };
     s.dupMin = n;
   }
   try {
     write(clean(s));
   } catch (e) {
-    return { error: tr('telegram.err5', 'telegram.json не записан: {v0}', { v0: scrub(e) }) };
+    return { error: tr('telegram.err5', 'telegram.json not written: {v0}', { v0: scrub(e) }) };
   }
   log(
     `telegram: ${s.enc ? 'токен сохранён (DPAPI)' : 'токена нет'}, группа ${s.chat ? `«${s.chat.title}»` : 'не найдена'}, минуты до дубля ${s.dupMin}`,
@@ -425,7 +431,7 @@ async function save(patch: any) {
  */
 async function check() {
   let s = read();
-  if (!s.enc) return { ok: false, error: tr('telegram.err6', 'Токен бота не задан') };
+  if (!s.enc) return { ok: false, error: tr('telegram.err6', 'Bot token not set') };
   if (ensureCode(s)) write(clean(s));
   try {
     const me = await api('getMe');
@@ -450,7 +456,7 @@ async function check() {
             ok: false,
             error: tr(
               'telegram.codeChanged',
-              'Код сменился: в группе стоит старый код {old}, он больше не действует. Новый код — {c}. Напишите его в группе (лучше «Ответить» на сообщение бота) и нажмите «Проверить» ещё раз',
+              "The code has changed: the group has the old code {old}, it no longer works. The new code is {c}. Post it in the group (best as a «Reply» to the bot's message) and press «Check» again",
               { old: s.prevCode, c: code },
             ),
           };
@@ -478,7 +484,7 @@ async function check() {
     if (s2.enc !== s.enc)
       return {
         ok: false,
-        error: tr('telegram.err7', 'Настройки Telegram сменились во время проверки — нажмите «Проверить» ещё раз'),
+        error: tr('telegram.err7', 'Telegram settings changed during the check — press “Check” again'),
       };
     s2.chat = s.chat;
     s2.owner = s.owner;
@@ -571,7 +577,7 @@ function tr(key: string, ru: string, vars?: any): string {
     return ru.replace(/\{(\w+)\}/g, (m: string, k: string) => (vars && k in vars ? String(vars[k]) : m));
   }
 }
-const replyHint = () => tr('telegram.replyHint', '\n\nЧтобы ответить, нажмите «Ответить» на это сообщение.');
+const replyHint = () => tr('telegram.replyHint', '\n\nTo answer, press «Reply» on this message.');
 /**
  * t2176: m.ask is a card's question to the person. The whole human block (m.human) goes out, without "[project]", the card number, "waiting for an answer" and the "Reply" hint.
  * With no block, a short "The agent of project X is waiting for your decision, open Kermach"; the technical text (m.text) is not sent.
@@ -597,11 +603,13 @@ async function send(m: {
   if (m.ask) {
     text = String(m.human || '').trim()
       ? String(m.human).trim().slice(0, 3700)
-      : tr('telegram.askShort', 'Агент проекта «{name}» ждёт вашего решения. Откройте Kermach.', { name: m.name });
+      : tr('telegram.askShort', 'The agent of project “{name}” is waiting for your decision. Open Kermach.', {
+          name: m.name,
+        });
     if (m.irrev)
       text += tr(
         'telegram.irrevNote',
-        '\n\nЭто необратимое действие или боевой сайт — подтвердите в Kermach. Ответ из Telegram здесь не принимается.',
+        '\n\nThis is an irreversible action or a live site — confirm in Kermach. A reply from Telegram is not accepted here.',
       );
     if (opts.length)
       extra.reply_markup = { inline_keyboard: [opts.map((o) => ({ text: String(o.n), callback_data: `o:${o.n}` }))] };
@@ -763,14 +771,14 @@ async function choose(e: Sent, n: number, from: any, chat: number, rmid: number,
       await api('editMessageText', {
         chat_id: chat,
         message_id: e.mid,
-        text: `${e.head ? `${e.head}\n\n` : ''}${tr('telegram.accepted', 'Принято: {pick}', { pick })}`,
+        text: `${e.head ? `${e.head}\n\n` : ''}${tr('telegram.accepted', 'Accepted: {pick}', { pick })}`,
         reply_markup: { inline_keyboard: [] },
       });
     } catch (er) {
       log(`telegram: сообщение «Принято» не поставлено: ${scrub(er)}`);
     }
   } else if (r.done) await dropKeys(chat, e.mid);
-  if (cb) await cbAnswer(cb, r.saved ? tr('telegram.accepted', 'Принято: {pick}', { pick }) : r.say);
+  if (cb) await cbAnswer(cb, r.saved ? tr('telegram.accepted', 'Accepted: {pick}', { pick }) : r.say);
   else await reply(chat, rmid, `[${e.name}] ${r.say}`);
 }
 
@@ -792,13 +800,13 @@ async function press(q: any) {
     log(
       `telegram: нажатие кнопки от чужого аккаунта ${w.user ? `@${w.user}` : w.name || ''} (id ${w.id}) — не принято`,
     );
-    await cbAnswer(id, tr('telegram.cbStranger', 'Отвечать может только владелец бота.'));
+    await cbAnswer(id, tr('telegram.cbStranger', 'Only the bot owner can answer.'));
     return;
   }
   const e = s.sent.find((x) => x.mid === Number(msg.message_id));
   const n = Number((/^o:([1-9])$/.exec(String(q.data || '')) || [])[1]) || 0;
   if (!e || !e.ask) {
-    await cbAnswer(id, tr('telegram.cbGone', 'Этот вопрос уже не ждёт ответа.'));
+    await cbAnswer(id, tr('telegram.cbGone', 'This question no longer waits for an answer.'));
     await dropKeys(s.chat.id, Number(msg.message_id));
     return;
   }
@@ -806,14 +814,14 @@ async function press(q: any) {
     log(`telegram: ${e.card} (${e.name}) — нажатие кнопки не принято: вопрос «необратимое / прод»`);
     await cbAnswer(
       id,
-      tr('telegram.irrevSay', '«{name}»: это необратимое действие или боевой сайт — подтвердите в Kermach.', {
+      tr('telegram.irrevSay', '“{name}”: this is an irreversible action or a live site — confirm in Kermach.', {
         name: e.name,
       }),
     );
     return;
   }
   if (!optOf(e, n)) {
-    await cbAnswer(id, tr('telegram.cbGone', 'Этот вопрос уже не ждёт ответа.'));
+    await cbAnswer(id, tr('telegram.cbGone', 'This question no longer waits for an answer.'));
     return;
   }
   await choose(e, n, w, s.chat.id, 0, id);
@@ -848,7 +856,7 @@ async function poll() {
           await reply(
             s.chat.id,
             m.message_id,
-            tr('telegram.irrevSay', '«{name}»: это необратимое действие или боевой сайт — подтвердите в Kermach.', {
+            tr('telegram.irrevSay', '“{name}”: this is an irreversible action or a live site — confirm in Kermach.', {
               name: one.name,
             }),
           );
@@ -940,14 +948,14 @@ function op(op: any) {
 /** The "New code" button (t1527): the previous code no longer assigns an owner. */
 function newCodeOp() {
   const s = read();
-  if (!s.enc) return { error: tr('telegram.err8', 'Токен бота не задан') };
+  if (!s.enc) return { error: tr('telegram.err8', 'Bot token not set') };
   if (s.chat && s.owner) return info(s);
   s.prevCode = s.code || s.prevCode;
   s.code = newCode();
   try {
     write(clean(s));
   } catch (e) {
-    return { error: tr('telegram.err9', 'telegram.json не записан: {v0}', { v0: scrub(e) }) };
+    return { error: tr('telegram.err9', 'telegram.json not written: {v0}', { v0: scrub(e) }) };
   }
   log('telegram: новый код для группы');
   return info(s);

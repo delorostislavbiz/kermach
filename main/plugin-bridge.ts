@@ -452,7 +452,7 @@ function mainOff(id: string, p: Project) {
     );
   }
   return {
-    error: tr('bridge.err1', 'главная часть плагина {id} не включена: галочка «главная часть» в «Настройках»', { id }),
+    error: tr('bridge.err1', 'the main part of plugin {id} is off: the “main part” checkbox in “Settings”', { id }),
     mainOff: true,
   };
 }

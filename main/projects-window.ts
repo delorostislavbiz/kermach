@@ -144,12 +144,12 @@ async function addFolder(
   c: Ctx,
   dir: unknown,
 ): Promise<{ project: import('./projects').Project; added: boolean; error?: undefined } | { error: string }> {
-  if (typeof dir !== 'string' || !dir) return { error: i18n.t('projects.err3', 'не указана папка') };
+  if (typeof dir !== 'string' || !dir) return { error: i18n.t('projects.err3', 'no folder given') };
   const p = projects.normPath(dir);
   // A network path on a switched-off computer would make statSync hold all windows for 21 s (t1300).
   const st = await alive.state(p);
-  if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Папка не отвечает: {p}', { p }) };
-  if (st !== 'dir') return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p }) };
+  if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Folder is not responding: {p}', { p }) };
+  if (st !== 'dir') return { error: i18n.t('projects.noDir', 'no such folder: {p}', { p }) };
   const r = projects.add(c.dataDir, data as any, p);
   c.log(r.added ? `добавлен проект ${r.project.path}` : `проект уже в списке: ${r.project.path}`);
   if (r.added) changed();
@@ -237,7 +237,7 @@ function register(c: Ctx) {
   serveProjects('projects:collapse', (e, keys, shut) => {
     if (!sender.allowed(e, 'projects:collapse')) return sender.refused();
     if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string'))
-      return { error: i18n.t('projects.err1', 'нет групп') };
+      return { error: i18n.t('projects.err1', 'no groups') };
     const set = new Set(view.collapsed);
     for (const k of keys) {
       if (shut) set.add(k);
@@ -251,7 +251,7 @@ function register(c: Ctx) {
   serveProjects('projects:mode', (e, mode) => {
     if (!sender.allowed(e, 'projects:mode')) return sender.refused();
     if (mode !== 'list' && mode !== 'tiles')
-      return { error: i18n.t('projects.err2', 'нет такого вида: {mode}', { mode }) };
+      return { error: i18n.t('projects.err2', 'no such view: {mode}', { mode }) };
     view.mode = mode;
     saveView();
     return { ok: true, mode };
@@ -261,7 +261,7 @@ function register(c: Ctx) {
     if (!sender.allowed(e, 'projects:section')) return sender.refused();
     if (!isSection(section))
       return {
-        error: i18n.t('projects.errSection', 'нет такого раздела: {section}', {
+        error: i18n.t('projects.errSection', 'no such section: {section}', {
           section: String(section).slice(0, 60),
         }),
       };
@@ -277,10 +277,10 @@ function register(c: Ctx) {
     const opt: OpenDialogOptions =
       kind === 'new'
         ? {
-            title: i18n.t('projects.newPickTitle', 'Папка нового проекта'),
+            title: i18n.t('projects.newPickTitle', 'Folder for the new project'),
             properties: ['openDirectory', 'createDirectory'] as const,
           }
-        : { title: i18n.t('projects.addTitle', 'Добавить папку как проект'), properties: ['openDirectory'] as const };
+        : { title: i18n.t('projects.addTitle', 'Add a folder as a project'), properties: ['openDirectory'] as const };
     const r = parent ? await dialog.showOpenDialog(parent, opt) : await dialog.showOpenDialog(opt);
     return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
   });
@@ -314,7 +314,7 @@ function register(c: Ctx) {
     // data is the list of register(), set before any window can call.
     const imageBefore = data!.projects.find((x) => x.id === String(id))?.image || '';
     const p = projects.setLook(c.dataDir, data as any, String(id), f.fields);
-    if (!p) return { error: i18n.t('projects.err4', 'нет проекта {id}', { id }) };
+    if (!p) return { error: i18n.t('projects.err4', 'no project {id}', { id }) };
     if (f.fields.name) c.log(`проект ${p.path}: имя «${p.name}»`);
     if (f.fields.color || f.fields.icon) c.log(`проект ${p.path}: цвет ${p.color}, значок ${p.icon}`);
     if (f.fields.image !== undefined && f.fields.image !== imageBefore)
@@ -335,7 +335,7 @@ function register(c: Ctx) {
   serveProjects('projects:remove', (e, id) => {
     if (!sender.allowed(e, 'projects:remove')) return sender.refused();
     const p = projects.remove(c.dataDir, data as any, String(id));
-    if (!p) return { error: i18n.t('projects.err5', 'нет проекта {id}', { id }) };
+    if (!p) return { error: i18n.t('projects.err5', 'no project {id}', { id }) };
     c.log(`убран из списка проект ${p.path}`);
     const gone = require('./project-window').forgetIcons(c.dataDir, p.id);
     if (gone) c.log(`значки проекта ${p.path} удалены: ${gone}`);
@@ -351,10 +351,11 @@ function register(c: Ctx) {
   serveProjects('projects:copy', async (e, id) => {
     if (!sender.allowed(e, 'projects:copy')) return sender.refused();
     const src = data?.projects.find((x) => x.id === String(id));
-    if (!src) return { error: i18n.t('projects.err6', 'нет проекта {id}', { id }) };
+    if (!src) return { error: i18n.t('projects.err6', 'no project {id}', { id }) };
     if (!worktree.isGit(src.path))
-      return { error: i18n.t('projects.copyNoGit', 'Копию можно сделать только у проекта под git') };
-    if (copying.has(src.id)) return { error: i18n.t('projects.copyBusy', 'Копия этого проекта уже создаётся') };
+      return { error: i18n.t('projects.copyNoGit', 'A copy can only be made for a project under git') };
+    if (copying.has(src.id))
+      return { error: i18n.t('projects.copyBusy', 'A copy of this project is already being created') };
     copying.add(src.id);
     try {
       const r = await worktree.create(src.path, { log: c.log });
@@ -364,7 +365,7 @@ function register(c: Ctx) {
       }
       const d = data as any;
       const added = projects.add(c.dataDir, d, r.path);
-      added.project.name = i18n.t('projects.copyName', '{name} — копия', { name: src.name });
+      added.project.name = i18n.t('projects.copyName', '{name} — copy', { name: src.name });
       added.project.color = src.color;
       added.project.icon = src.icon;
       if (src.image) added.project.image = src.image;
@@ -388,16 +389,15 @@ function register(c: Ctx) {
   serveProjects('projects:removeCopy', async (e, id, force) => {
     if (!sender.allowed(e, 'projects:removeCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
-    if (!p) return { error: i18n.t('projects.err7', 'нет проекта {id}', { id }) };
-    if (!isCopyDir(p.path)) return { error: i18n.t('projects.removeCopyNot', 'Это не копия проекта') };
-    if (copying.has(p.id)) return { error: i18n.t('projects.removeCopyBusy', 'Копия уже удаляется') };
+    if (!p) return { error: i18n.t('projects.err7', 'no project {id}', { id }) };
+    if (!isCopyDir(p.path)) return { error: i18n.t('projects.removeCopyNot', 'This is not a project copy') };
+    if (copying.has(p.id)) return { error: i18n.t('projects.removeCopyBusy', 'The copy is already being deleted') };
     copying.add(p.id);
     try {
       if (!force) {
         const dirty = await worktree.leftovers(p.path);
-        if (dirty === null) return { error: i18n.t('projects.removeCopyGit', 'git status не ответил в копии') };
-        if (dirty.length)
-          return { error: i18n.t('projects.removeCopyDirty', 'В копии есть несохранённые правки'), dirty };
+        if (dirty === null) return { error: i18n.t('projects.removeCopyGit', 'git status did not answer in the copy') };
+        if (dirty.length) return { error: i18n.t('projects.removeCopyDirty', 'The copy has unsaved changes'), dirty };
       }
       const stopped = await stopInside(p.path);
       if ('error' in stopped) return stopped;
@@ -408,7 +408,7 @@ function register(c: Ctx) {
           return {
             error: i18n.t(
               'projects.removeCopyHeld',
-              'Папку копии держит другая программа (редактор, сервер разработки, проводник). Вкладки копии уже остановлены. Закройте программу и повторите удаление.',
+              "Another program holds the copy folder (editor, dev server, Explorer). The copy's tabs are already stopped. Close that program and try removing again.",
             ),
           };
         if (!r.leftover) return r;
@@ -420,7 +420,7 @@ function register(c: Ctx) {
         return {
           error: i18n.t(
             'projects.removeCopyLeft',
-            'Копия убрана из списка, но удалилась не вся: файл занят другой программой. Остаток — в папке {dir}, удалите её вручную.',
+            'The copy was removed from the list, but not all of it was deleted: a file is held by another program. The rest is in {dir}; delete it manually.',
             { dir: r.leftover },
           ),
         };
@@ -453,7 +453,7 @@ function register(c: Ctx) {
   serveProjects('projects:enableHistory', async (e, id) => {
     if (!sender.allowed(e, 'projects:enableHistory')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
-    if (!p) return { error: i18n.t('projects.err8', 'нет проекта {id}', { id }) };
+    if (!p) return { error: i18n.t('projects.err8', 'no project {id}', { id }) };
     const r = await require('../plugins/git/enable').enable(p.path, { run: hrun(), log: c.log });
     if ('ok' in r) {
       changed();
@@ -465,12 +465,12 @@ function register(c: Ctx) {
           r.error === 'files'
             ? i18n.t(
                 'projects.historyBig',
-                'Папка слишком большая для истории: больше {n} файлов. Включите историю в подпапке с кодом.',
+                'The folder is too big for history: more than {n} files. Turn on history in a subfolder with code.',
                 { n: '50 000' },
               )
             : i18n.t(
                 'projects.historyBytes',
-                'Папка слишком большая для истории: больше 2 ГБ. Включите историю в подпапке с кодом.',
+                'The folder is too big for history: more than 2 GB. Turn on history in a subfolder with code.',
               ),
       };
     c.log(`история ${p.path}: не включена — ${r.error}`);
@@ -505,13 +505,10 @@ function register(c: Ctx) {
         field: 'name',
         error:
           why === 'empty'
-            ? i18n.t('projects.newNoName', 'Впишите название')
+            ? i18n.t('projects.newNoName', 'Enter a name')
             : why === 'long'
-              ? i18n.t('projects.newLong', 'Название длиннее 120 знаков')
-              : i18n.t(
-                  'projects.newChars',
-                  'В названии не должно быть знаков < > : " / \\ | ? * и точки или пробела в конце',
-                ),
+              ? i18n.t('projects.newLong', 'The name is longer than 120 characters')
+              : i18n.t('projects.newChars', 'The name must not contain < > : " / \\ | ? * or end with a dot or space'),
       };
     const busy = newProject.checkDir(dir);
     if (busy)
@@ -519,11 +516,11 @@ function register(c: Ctx) {
         field: 'dir',
         error:
           busy === 'relative'
-            ? i18n.t('projects.newRelative', 'Укажите полный путь к папке')
-            : i18n.t('projects.newBusy', 'Папка уже есть и в ней есть файлы — выберите другую'),
+            ? i18n.t('projects.newRelative', 'Enter the full path to the folder')
+            : i18n.t('projects.newBusy', 'The folder exists and has files in it — choose another one'),
       };
     const preset = newProject.list().presets.find((p) => p.name === (o && o.preset));
-    if (!preset) return { error: i18n.t('projects.err9', 'нет варианта {v0}', { v0: o && o.preset }) };
+    if (!preset) return { error: i18n.t('projects.err9', 'no preset {v0}', { v0: o && o.preset }) };
     let w;
     try {
       w = newProject.write(dir, preset);
@@ -531,14 +528,14 @@ function register(c: Ctx) {
       c.log(`новый проект ${dir}: папка не создана — ${String(err)}`);
       return {
         field: 'dir',
-        error: i18n.t('projects.newFail', 'Папка не создана: {why}', { why: String((err as any).message || err) }),
+        error: i18n.t('projects.newFail', 'Folder not created: {why}', { why: String((err as any).message || err) }),
       };
     }
     let warn: string = '';
     if (o && o.git) {
       const r = await require('../plugins/git/enable').enable(dir, { run: hrun(), log: c.log });
       if (!('ok' in r)) {
-        warn = i18n.t('projects.newNoGit', 'Проект создан, но история не включена: {why}', { why: r.error });
+        warn = i18n.t('projects.newNoGit', 'Project created, but history is not on: {why}', { why: r.error });
         c.log(`новый проект ${dir}: история не включена — ${r.error}`);
       }
     }
@@ -588,7 +585,7 @@ function register(c: Ctx) {
     const from = d.groups.findIndex((g) => g.id === String(id));
     const to = Math.max(0, Math.min(d.groups.length - 1, Math.trunc(Number(index))));
     if (from < 0 || !Number.isFinite(to))
-      return { error: i18n.t('projects.err29', 'нет группы {id}', { id: String(id) }) };
+      return { error: i18n.t('projects.err29', 'no group {id}', { id: String(id) }) };
     const step = to > from ? 1 : -1;
     for (let i = from; i !== to; i += step) {
       const r = projects.moveGroup(c.dataDir, data as any, String(id), step);
@@ -674,7 +671,7 @@ async function syncCopies() {
         root: (dir) => worktree.target(dir, new Date()).root,
         add: (main, w) => {
           const added = projects.add(c.dataDir, d, w.path);
-          added.project.name = i18n.t('projects.copyName', '{name} — копия', { name: main.name });
+          added.project.name = i18n.t('projects.copyName', '{name} — copy', { name: main.name });
           added.project.color = main.color;
           added.project.icon = main.icon;
           if (main.image) added.project.image = main.image;
@@ -737,7 +734,8 @@ async function stopInside(dir: string): Promise<{ n: number } | { error: string 
   });
   try {
     for (const sid of sids) await d.request('kill', { sid });
-    if (!(await gone)) return { error: i18n.t('projects.removeCopySlow', 'Вкладки копии не остановились за 5 секунд') };
+    if (!(await gone))
+      return { error: i18n.t('projects.removeCopySlow', "The copy's tabs did not stop within 5 seconds") };
   } catch (err) {
     return { error: String((err as any).message || err) };
   } finally {
@@ -771,7 +769,7 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
       : { frame: false }),
     show: false,
     backgroundColor: settings.background(),
-    title: i18n.t('projects.kermachProekty', 'Kermach — Проекты'),
+    title: i18n.t('projects.kermachProekty', 'Kermach — Projects'),
     webPreferences: { preload: TARGETS.preload, contextIsolation: true, sandbox: true },
   });
   // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).

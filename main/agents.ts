@@ -168,11 +168,11 @@ export function launchOf(id: string): { file: string; args: string[] } | { error
   if (!a) return { error: `неизвестный агент: ${id}` };
   if (!enabled(a))
     return {
-      error: i18n.t('agents.off', '{title} выключен — включите его в «Настройки» → «Агенты».', { title: a.title }),
+      error: i18n.t('agents.off', '{title} is turned off — turn it on in “Settings” → “Agents”.', { title: a.title }),
     };
   const p = find(a);
   if (!p)
-    return { error: i18n.t('agents.notFound', '{title} не найден: {why}.', { title: a.title, why: notFound(a.cmd) }) };
+    return { error: i18n.t('agents.notFound', '{title} not found: {why}.', { title: a.title, why: notFound(a.cmd) }) };
   return { file: p.file, args: [...p.pre, ...a.args] };
 }
 

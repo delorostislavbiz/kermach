@@ -113,7 +113,7 @@ function bypassOff(io: LaunchPorts, dir: string): string {
 const bypassOffText = (io: LaunchPorts, file: string) =>
   io.t(
     'term.bypassOff',
-    'Режим «без вопросов о разрешениях» запрещён настройками Claude: {file} (permissions.disableBypassPermissionsMode)',
+    '“No permission prompts” mode is disabled by Claude settings: {file} (permissions.disableBypassPermissionsMode)',
     { file },
   );
 /**
@@ -148,7 +148,7 @@ function launch(
   if (kind === 'claude') {
     const found = io.findProgram('claude');
     if (!found)
-      return { error: io.t('term.noClaude', 'Claude Code не найден: {why}.', { why: io.notFound(['claude']) }) };
+      return { error: io.t('term.noClaude', 'Claude Code not found: {why}.', { why: io.notFound(['claude']) }) };
     // The hint is also given with --resume: Claude records the instructions at the conversation's first request and then takes the recorded ones (--system-prompt-snapshot).
     const p = io.withHint(kind, found);
     // --settings extends ~/.claude/settings.json and does not replace it (probe t10): the user's hooks keep working.
@@ -193,7 +193,7 @@ function launch(
   }
   if (kind === 'codex') {
     const found = io.findProgram('codex');
-    if (!found) return { error: io.t('term.noCodex', 'Codex не найден: {why}.', { why: io.notFound(['codex']) }) };
+    if (!found) return { error: io.t('term.noCodex', 'Codex not found: {why}.', { why: io.notFound(['codex']) }) };
     // Without the flag Codex raises a shared background server (app-server --managed-daemon), which outlives the tab.
     // It must not be killed: it is shared by all Codex instances. With --no-daemon the server lives inside the tab and closes with it (the t05 Codex server report file).
     // Codex notifications are OSC 9 in the tab's output, always, even when the window is in focus: the daemon learns "done" and "needs an answer" from them (t26).
@@ -229,7 +229,7 @@ function launch(
   // Claude Agent on API credits (t1357): in the terminal it is the daemon\credits-tab.js wrapper, which runs claude -p with the key through apiKeyHelper.
   // The program's own binary as node: under Electron without ELECTRON_RUN_AS_NODE the program window would open. The conversation number is as for Claude.
   if (kind === 'credits') {
-    if (!io.apiKeySet()) return { error: io.t('term.noApiKey', 'Ключ API не задан: «Настройки» → «Кредиты API».') };
+    if (!io.apiKeySet()) return { error: io.t('term.noApiKey', 'No API key: Settings → API credits.') };
     const dataDir = io.dataDir() ?? '';
     const sessionId = resume || io.randomUUID();
     const args = [
@@ -249,7 +249,7 @@ function launch(
       const node = io.findProgram('node');
       if (!node)
         return {
-          error: io.t('term.noNode', 'Для вкладки на кредитах нужен Node.js: {why}.', { why: io.notFound(['node']) }),
+          error: io.t('term.noNode', 'The API credits tab needs Node.js: {why}.', { why: io.notFound(['node']) }),
         };
       return { file: node.file, args: [...node.pre, ...args], meta };
     }
@@ -333,7 +333,7 @@ export const LINK_DIR = Symbol('linkDir');
 function linkCwd(io: LaunchPorts, kind: string, o: any): { dir: string } | { error: string } {
   const dir = o[LINK_DIR];
   const no = (why: string) => ({
-    error: io.t('term.linkDir', 'Папка {dir} — не открыть во вкладке «Терминал»: {why}', { dir: String(dir), why }),
+    error: io.t('term.linkDir', 'Folder {dir} cannot be opened in a Terminal tab: {why}', { dir: String(dir), why }),
   });
   if (kind !== 'shell') return no('только вкладка «Терминал»');
   if (typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir)
@@ -341,7 +341,7 @@ function linkCwd(io: LaunchPorts, kind: string, o: any): { dir: string } | { err
   if (dir.split(/[\\/]+/).includes('..')) return no('путь с ..');
   if (['args', 'env', 'mcp', 'agent', 'prompt', 'resume'].some((k) => o[k] !== undefined && o[k] !== ''))
     return no('свои аргументы, окружение, MCP, агент и первое сообщение запрещены');
-  if (!io.isDir(dir)) return { error: io.t('term.noDir', 'нет папки {dir}', { dir }) };
+  if (!io.isDir(dir)) return { error: io.t('term.noDir', 'no folder {dir}', { dir }) };
   return { dir: path.resolve(dir) };
 }
 /** The automation runs folder in the program data: store.RUNS of the automations plugin (src\plugins\automations\store.js). */
@@ -353,7 +353,7 @@ const AUTO_RUNS = 'automation-runs';
 function autoCwd(io: LaunchPorts, kind: string, o: any): { dir: string } | { error: string } {
   const dir = o[AUTO_DIR];
   const no = (why: string) => ({
-    error: io.t('term.autoDir', 'Папка {dir} — не папка прогона общей автоматизации: {why}', {
+    error: io.t('term.autoDir', 'Folder {dir} is not a shared automation run folder: {why}', {
       dir: String(dir),
       why,
     }),
@@ -464,7 +464,7 @@ const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
  */
 function mcpConfig(io: LaunchPorts, names: string[], project: string): { file: string } | { error: string } {
   const data = io.dataDir();
-  if (data === null) return { error: io.t('term.notReady', 'терминалы ещё не готовы') };
+  if (data === null) return { error: io.t('term.notReady', 'terminals are not ready yet') };
   const read = (f: string) => {
     try {
       return JSON.parse(io.readText(f));
@@ -607,7 +607,7 @@ function checkExtra(
     return {
       error: io.t(
         'term.bypassHuman',
-        'Режим «без вопросов о разрешениях» включает только человек: пункт меню «+» или настройка проекта',
+        'Only a person can turn on “no permission prompts” mode: the “+” menu item or the project setting',
       ),
     };
   const x: {
@@ -677,9 +677,9 @@ function checkExtra(
     let isDir = false;
     // The project folder on a dead network path: statSync would hold the windows for 21 s (t1300).
     if (!io.dirAlive(p.path))
-      return { error: io.t('term.dirDead', 'папка проекта не отвечает: {path}', { path: p.path }) };
+      return { error: io.t('term.dirDead', 'the project folder does not respond: {path}', { path: p.path }) };
     isDir = io.isDir(dir) === true;
-    if (!isDir) return { error: io.t('term.noDir', 'нет папки {dir}', { dir }) };
+    if (!isDir) return { error: io.t('term.noDir', 'no folder {dir}', { dir }) };
     if (rel) x.cwd = dir;
   }
   if (o.env !== undefined) {
@@ -727,7 +727,7 @@ function checkExtra(
       return {
         error: io.t(
           'term.noPrompt',
-          '{title} не берёт первое сообщение при запуске: задание вводят во вкладке после старта.',
+          "{title} doesn't take a first message at launch: type the task in the tab after it starts.",
           { title: io.agentTitle(kind.slice(6)) || kind },
         ),
       };
@@ -752,7 +752,7 @@ function checkExtra(
       return { error: 'resume: номер разговора вида xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' };
     if (!io.hasConversation(o.resume, kind, x.env)) {
       return {
-        error: io.t('term.noConversation', 'разговора {agent} {id} нет в {dir}', {
+        error: io.t('term.noConversation', 'no {agent} conversation {id} in {dir}', {
           agent: kind === 'claude' ? 'Claude' : 'Codex',
           id: o.resume,
           dir: kind === 'claude' ? io.conversationsDir() : io.codexSessionsDir(x.env),
@@ -773,9 +773,13 @@ function checkExtra(
     if (!found && resume) agentSkipped = o.agent;
     else if (!found)
       return {
-        error: io.t('term.noAgent', 'агента Claude {name} нет ни в ~/.claude/agents, ни в .claude\\agents проекта', {
-          name: o.agent,
-        }),
+        error: io.t(
+          'term.noAgent',
+          'Claude agent {name} is in neither ~/.claude/agents nor the project .claude\\agents',
+          {
+            name: o.agent,
+          },
+        ),
       };
     else ag = { name: found.name, mode: found.mode };
   }
@@ -879,7 +883,7 @@ function wakeOf(
     file: w.file,
     args: w.args,
     env: io.tabEnv(p, w.env),
-    note: io.t('term.sleepNote', 'спит — нажмите клавишу'),
+    note: io.t('term.sleepNote', 'asleep — press a key'),
   };
 }
 

@@ -132,7 +132,7 @@ export function raise(project: string, what: string, log: Log): void {
   }
   target.flashFrame(true);
   if (MAC) taskbar().dockBadge('●');
-  else target.setOverlayIcon(badgeImage(), i18n.t('attention.badge', 'Агент ждёт ответа'));
+  else target.setOverlayIcon(badgeImage(), i18n.t('attention.badge', 'Agent is waiting for a reply'));
   marked.add(target);
   log(`внимание: ${what} — панель задач, окно «${target.getTitle()}»${target.isMinimized() ? ' (свёрнуто)' : ''}`);
 }

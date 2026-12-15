@@ -101,7 +101,7 @@ export function pickSaved(t: import('../tabs.ts').TabEntry, dir: string) {
     state: exits.get(t.sid) || 'exited',
     notice:
       notices.get(t.sid) ||
-      i18n.t('term.notStarted', '{title} не запущен — откройте окно заново', { title: titleOf(s) }),
+      i18n.t('term.notStarted', '{title} is not running — reopen the window', { title: titleOf(s) }),
   };
 }
 /** The same while a tab waits its turn in revive: the window draws it at once and replaces it with a live one when term:changed arrives (t192). */
@@ -111,7 +111,7 @@ export function pickConnecting(t: import('../tabs.ts').TabEntry, dir: string) {
     connecting: true,
     failed: false,
     state: '',
-    notice: i18n.t('term.connecting', 'подключается…'),
+    notice: i18n.t('term.connecting', 'connecting…'),
   };
 }
 /**
