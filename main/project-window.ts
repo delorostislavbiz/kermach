@@ -155,7 +155,8 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
   void legacyStorage.take().then(() => {
-    if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl('index.html'));
+    if (!win.isDestroyed())
+      void win.loadURL(appScheme.pageUrl(appScheme.nextPages() ? 'dist/project.html' : 'index.html'));
   });
   c.log(`окно проекта ${p.path}`);
   return win;

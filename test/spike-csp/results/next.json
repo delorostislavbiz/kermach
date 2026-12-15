@@ -1,0 +1,240 @@
+{
+  "lines": [],
+  "served": [
+    "200 kermach-app://app/renderer/dist/project.html",
+    "200 kermach-app://app/renderer/dist/assets/project-OjvAACPF.js",
+    "200 kermach-app://app/renderer/dist/assets/checks-BXDmkm57.js",
+    "200 kermach-app://app/renderer/dist/assets/project-GVL3fBIr.css",
+    "200 kermach-app://app/renderer/dist/assets/lazy-ClXyj9ge.js",
+    "200 kermach-app://app/renderer/plugin-worker.js",
+    "200 kermach-app://app/own/spike-own/plugin.js",
+    "200 kermach-app://app/renderer/dist/projects.html",
+    "200 kermach-app://app/renderer/dist/assets/projects-BXOrr3EA.js",
+    "200 kermach-app://app/renderer/dist/assets/checks-BXDmkm57.js",
+    "200 kermach-app://app/renderer/dist/assets/lazy-ClXyj9ge.js"
+  ],
+  "console": [
+    "1 error:  Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.",
+    "1 error:  Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.",
+    "1 error: Connecting to 'kermach-app://app/renderer/theme.css' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked.",
+    "1 error: Fetch API cannot load kermach-app://app/renderer/theme.css. Refused to connect because it violates the document's Content Security Policy.",
+    "1 error: Loading the script 'https://example.invalid/x.js' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked.",
+    "1 error: Not allowed to load local resource: file:///C:/Windows/win.ini",
+    "1 error:  Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.",
+    "1 error: Loading the script 'https://example.invalid/y.js' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked.",
+    "3 error:  Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.",
+    "3 error:  Note that 'script-src' was not explicitly set, so 'default-src' is used as a fallback.",
+    "3 error: Connecting to 'kermach-app://app/renderer/theme.css' violates the following Content Security Policy directive: \"connect-src 'none'\". The action has been blocked.",
+    "3 error: Fetch API cannot load kermach-app://app/renderer/theme.css. Refused to connect because it violates the document's Content Security Policy.",
+    "3 error: Loading the script 'https://example.invalid/x.js' violates the following Content Security Policy directive: \"default-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked.",
+    "3 error: Not allowed to load local resource: file:///C:/Windows/win.ini"
+  ],
+  "projectUrl": "kermach-app://app/renderer/dist/project.html",
+  "daemon": true,
+  "projectPage": {
+    "done": true,
+    "results": {
+      "xterm": "opened",
+      "webglModule": "function",
+      "webglContext": "loaded",
+      "webglCanvas": 2,
+      "xtermParsed": "spike green",
+      "chunk": "lazy-chunk-loaded",
+      "eval": "refused: EvalError",
+      "newFunction": "refused: EvalError",
+      "fetchSelf": "refused: TypeError",
+      "importNet": "refused: TypeError",
+      "importFile": "refused: TypeError",
+      "node": {
+        "require": "undefined",
+        "process": "undefined",
+        "module": "undefined"
+      },
+      "origin": "kermach-app://app",
+      "href": "kermach-app://app/renderer/dist/project.html",
+      "worker": {
+        "logs": [
+          "ready setup=true",
+          "log: setup ran",
+          "log: eval refused EvalError",
+          "started ok=true",
+          "log: отказ: политика окна запретила eval (script-src)",
+          "log: отказ: политика окна запретила https://example.invalid/y.js (script-src-elem)",
+          "log: import refused TypeError"
+        ]
+      }
+    },
+    "violations": [
+      {
+        "directive": "script-src",
+        "blocked": "eval"
+      },
+      {
+        "directive": "script-src",
+        "blocked": "eval"
+      },
+      {
+        "directive": "connect-src",
+        "blocked": "kermach-app"
+      },
+      {
+        "directive": "script-src-elem",
+        "blocked": "https://example.invalid/x.js"
+      }
+    ]
+  },
+  "adapter": {
+    "sid": "b5fa5bb1-0943-4103-a5be-1678c09616ba",
+    "before": {
+      "keyed": {
+        "state": "success",
+        "sids": "",
+        "text": ""
+      },
+      "unkeyed": {
+        "state": "success",
+        "sids": "",
+        "text": ""
+      }
+    },
+    "after": {
+      "keyed": {
+        "state": "success",
+        "sids": "b5fa5bb1-0943-4103-a5be-1678c09616ba",
+        "text": "b5fa5bb1-0943-4103-a5be-1678c09616ba"
+      },
+      "unkeyed": {
+        "state": "success",
+        "sids": "",
+        "text": ""
+      }
+    }
+  },
+  "projectsUrl": "kermach-app://app/renderer/dist/projects.html",
+  "projectsPage": {
+    "done": true,
+    "results": {
+      "chunk": "lazy-chunk-loaded",
+      "eval": "refused: EvalError",
+      "newFunction": "refused: EvalError",
+      "fetchSelf": "refused: TypeError",
+      "importNet": "refused: TypeError",
+      "importFile": "refused: TypeError",
+      "node": {
+        "require": "undefined",
+        "process": "undefined",
+        "module": "undefined"
+      },
+      "origin": "kermach-app://app",
+      "href": "kermach-app://app/renderer/dist/projects.html",
+      "projectsList": "ok, 376 chars"
+    },
+    "violations": [
+      {
+        "directive": "script-src",
+        "blocked": "eval"
+      },
+      {
+        "directive": "script-src",
+        "blocked": "eval"
+      },
+      {
+        "directive": "connect-src",
+        "blocked": "kermach-app"
+      },
+      {
+        "directive": "script-src-elem",
+        "blocked": "https://example.invalid/x.js"
+      }
+    ],
+    "mounted": "projects page"
+  },
+  "sender": [
+    {
+      "url": "kermach-app://app/renderer/dist/project.html",
+      "want": true,
+      "got": true
+    },
+    {
+      "url": "kermach-app://app/renderer/dist/projects.html",
+      "want": true,
+      "got": true
+    },
+    {
+      "url": "kermach-app://app/renderer/dist/project.html?x=1#y",
+      "want": true,
+      "got": true
+    },
+    {
+      "url": "kermach-app://app/renderer/index.html",
+      "want": true,
+      "got": true
+    },
+    {
+      "url": "file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/projects.html",
+      "want": true,
+      "got": true
+    },
+    {
+      "url": "file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/index.html",
+      "want": true,
+      "got": true
+    },
+    {
+      "url": "file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/dist/project.html",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/dist/projects.html",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/renderer/dist/other.html",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/renderer/dist/assets/lazy.js",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/renderer/next/project.html",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/renderer/plugin-worker.js",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/renderer/projects-page.js",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/own/spike-own/plugin.js",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://evil/renderer/dist/project.html",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "https://example.com/renderer/dist/project.html",
+      "want": false,
+      "got": false
+    },
+    {
+      "url": "kermach-app://app/renderer/dist/project.html (subframe)",
+      "want": false,
+      "got": false
+    }
+  ],
+  "ok": true
+}

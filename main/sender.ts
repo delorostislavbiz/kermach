@@ -10,6 +10,14 @@ import { fileURLToPath } from 'node:url';
 import * as appScheme from './app-scheme.ts';
 
 const PAGES = TARGETS.renderer;
+/**
+ * The pages that get an answer, by their path inside the renderer folder (the spike of Migration 05 narrows "any file
+ * in renderer/" to these): the legacy pages, and the two pages Vite builds into renderer/dist/. Not the chunks, not
+ * renderer/next/'s sources, not another html of the output.
+ */
+const LEGACY = new Set(['index.html', 'projects.html']);
+/** The new pages come only from the scheme: Chromium does not run their module scripts from file://. */
+const NEXT = new Set(['dist/project.html', 'dist/projects.html']);
 
 let log: (m: string) => void = () => {};
 /** The last refusal line per channel and address: no more often than once a second, so a foreign page cannot flood the journal. */
@@ -43,6 +51,11 @@ export function allowed(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, 
         } catch {}
       const inside = file ? path.relative(PAGES, file) : '';
       if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) why = 'чужая страница';
+      else {
+        const page = inside.split(path.sep).join('/');
+        const scheme = url.startsWith(`${appScheme.SCHEME}:`);
+        if (!LEGACY.has(page) && !(scheme && NEXT.has(page))) why = 'не страница программы';
+      }
     }
   }
   if (!why) return true;

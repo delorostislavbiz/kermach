@@ -13,6 +13,7 @@ import fs from 'fs';
 import * as alive from './dir-alive.ts';
 import path from 'path';
 import { TARGETS } from './paths.ts';
+import * as appScheme from './app-scheme.ts';
 import * as projects from './projects.ts';
 import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';
@@ -792,7 +793,9 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
     wtTimer.unref?.();
   }
   void syncCopies();
-  void win.loadFile(TARGETS.projectsPage);
+  // The spike (main/app-scheme.ts nextPages): the new projects page comes from the scheme, not from file://.
+  if (appScheme.nextPages()) void win.loadURL(appScheme.pageUrl('dist/projects.html'));
+  else void win.loadFile(TARGETS.projectsPage);
   return win;
 }
 

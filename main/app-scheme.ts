@@ -63,6 +63,12 @@ export function fileOf(url: string, dataDir: string): string {
 export const pluginUrl = (id: string, rel: string, own: boolean): string =>
   `${ORIGIN}/${own ? 'own' : 'plugins'}/${[id, ...rel.split(path.sep)].map(encodeURIComponent).join('/')}`;
 
+/**
+ * The spike of Migration 05 (docs/answers-05-outline.md §6 (2), branch m05/spike-csp-adapter, never merged): with
+ * KERMACH_NEXT_PAGES=1 both windows load the pages Vite built into renderer/dist/, from this scheme.
+ */
+export const nextPages = (): boolean => process.env.KERMACH_NEXT_PAGES === '1';
+
 /** The address of the window page (index.html) in the scheme. */
 export const pageUrl = (page: string): string => `${ORIGIN}/renderer/${page}`;
 

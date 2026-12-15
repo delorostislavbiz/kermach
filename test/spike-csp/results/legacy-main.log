@@ -1,0 +1,55 @@
+2026-12-15T15:32:46.644Z [14372] перенос из Орки пропущен: чистая папка данных
+2026-12-15T15:32:46.664Z [14372] уведомления: запуск не из собранной программы — ключи в реестре не пишу
+2026-12-15T15:32:46.703Z [14372] язык надписей по системе: ru (getLocale ru)
+2026-12-15T15:32:46.837Z [14372] окно проекта %TEMP%\kermach-smoke-spike-zxDJYS\project
+2026-12-15T15:32:46.838Z [14372] окно проекта открыто; от запуска 206 мс
+2026-12-15T15:32:46.842Z [14372] браузер: команда kermach слушает \\.\pipe\kermach-smoke-26992-mxov1rw2-1-browser
+2026-12-15T15:32:46.984Z [14372] перенос localStorage: снято ключей 0
+2026-12-15T15:32:47.063Z [14372] перенос localStorage: применён, метка записана
+2026-12-15T15:32:47.195Z [14372] подключился к демону, pid 26492; запустил его сам (rundll32); хуки Claude: %TEMP%\kermach-smoke-spike-zxDJYS\data\hooks-settings.json
+2026-12-15T15:32:47.405Z [14372] значок проекта project: %TEMP%\kermach-smoke-spike-zxDJYS\data\icons\4d99f17acf27-737373-folder.png
+2026-12-15T15:32:47.438Z [14372] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate
+2026-12-15T15:32:47.476Z [14372] [окно] плагин browser: включён
+2026-12-15T15:32:47.511Z [14372] [окно] плагин automations: включён
+2026-12-15T15:32:47.512Z [14372] [окно] плагин automations: загружен
+2026-12-15T15:32:47.531Z [14372] плагин credits: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\credits\main.js)
+2026-12-15T15:32:47.535Z [14372] [окно] плагин credits: включён
+2026-12-15T15:32:47.536Z [14372] [окно] плагин credits: загружен
+2026-12-15T15:32:47.547Z [14372] плагин files: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\files\main.js)
+2026-12-15T15:32:47.548Z [14372] [окно] плагин files: включён
+2026-12-15T15:32:47.549Z [14372] [окно] плагин files: загружен
+2026-12-15T15:32:47.550Z [14372] [окно] плагин frame: включён
+2026-12-15T15:32:47.550Z [14372] [окно] плагин frame: загружен
+2026-12-15T15:32:47.559Z [14372] плагин git: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\git\main.js)
+2026-12-15T15:32:47.565Z [14372] [окно] плагин git: включён
+2026-12-15T15:32:47.566Z [14372] [окно] плагин git: загружен
+2026-12-15T15:32:47.566Z [14372] [окно] плагин history: включён
+2026-12-15T15:32:47.567Z [14372] [окно] плагин history: загружен
+2026-12-15T15:32:47.575Z [14372] плагин limits: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\limits\main.js)
+2026-12-15T15:32:47.577Z [14372] [окно] плагин limits: включён
+2026-12-15T15:32:47.577Z [14372] [окно] плагин limits: загружен
+2026-12-15T15:32:47.579Z [14372] [окно] плагин markdown: включён
+2026-12-15T15:32:47.579Z [14372] [окно] плагин markdown: загружен
+2026-12-15T15:32:47.580Z [14372] [окно] плагин prompts: включён
+2026-12-15T15:32:47.580Z [14372] [окно] плагин prompts: загружен
+2026-12-15T15:32:47.635Z [14372] плагин roadmap: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\roadmap\main.js)
+2026-12-15T15:32:47.639Z [14372] [окно] плагин roadmap: включён
+2026-12-15T15:32:47.640Z [14372] [окно] плагин roadmap: загружен
+2026-12-15T15:32:47.640Z [14372] [окно] плагин stream: загружен
+2026-12-15T15:32:47.648Z [14372] плагин tasks: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\tasks\main.js), без stop()
+2026-12-15T15:32:47.650Z [14372] [окно] плагин tasks: включён
+2026-12-15T15:32:47.650Z [14372] [окно] плагин tasks: загружен
+2026-12-15T15:32:47.651Z [14372] [окно] плагин themes: загружен
+2026-12-15T15:32:47.652Z [14372] [окно] плагин translate: загружен
+2026-12-15T15:32:49.048Z [14372] плагин history: главная часть подключена для %TEMP%\kermach-smoke-spike-zxDJYS\project (D:\AI-PROJECTS\Kermach\spike-csp\plugins\history\main.js)
+2026-12-15T15:32:49.050Z [14372] плагин history: поток индекса запущен: Claude %USERPROFILE%\.claude, Codex %USERPROFILE%\.codex, Antigravity %USERPROFILE%\.gemini\antigravity-cli, Grok %USERPROFILE%\.grok, база %TEMP%\kermach-smoke-spike-zxDJYS\data\plugins-data\history\index.sqlite
+2026-12-15T15:32:50.891Z [14372] плагин history: главная часть подключена для  (D:\AI-PROJECTS\Kermach\spike-csp\plugins\history\main.js)
+2026-12-15T15:32:51.085Z [14372] плагин credits: главная часть остановлена — окно проекта закрыто (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.086Z [14372] плагин files: главная часть остановлена — окно проекта закрыто (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.087Z [14372] плагин git: главная часть остановлена — окно проекта закрыто (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.088Z [14372] плагин limits: главная часть остановлена — окно проекта закрыто (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.089Z [14372] плагин roadmap: главная часть остановлена — окно проекта закрыто (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.090Z [14372] плагин tasks: окно проекта закрыто — главная часть без stop(), остаётся работать до выхода программы (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.091Z [14372] плагин history: главная часть остановлена — окно проекта закрыто (%TEMP%\kermach-smoke-spike-zxDJYS\project)
+2026-12-15T15:32:51.097Z [14372] process exit 0
+2026-12-15T15:32:51.098Z [14372] quit

@@ -1,0 +1,23 @@
+2026-12-15T15:32:42.442Z [30884] перенос из Орки пропущен: чистая папка данных
+2026-12-15T15:32:42.459Z [30884] уведомления: запуск не из собранной программы — ключи в реестре не пишу
+2026-12-15T15:32:42.487Z [30884] язык надписей по системе: ru (getLocale ru)
+2026-12-15T15:32:42.602Z [30884] окно проекта %TEMP%\kermach-smoke-spike-Q9hoZD\project
+2026-12-15T15:32:42.602Z [30884] окно проекта открыто; от запуска 169 мс
+2026-12-15T15:32:42.606Z [30884] браузер: команда kermach слушает \\.\pipe\kermach-smoke-26992-mxov1onk-browser
+2026-12-15T15:32:42.746Z [30884] перенос localStorage: снято ключей 0
+2026-12-15T15:32:42.818Z [30884] перенос localStorage: применён, метка записана
+2026-12-15T15:32:42.888Z [30884] подключился к демону, pid 37188; запустил его сам (rundll32); хуки Claude: %TEMP%\kermach-smoke-spike-Q9hoZD\data\hooks-settings.json
+2026-12-15T15:32:43.885Z [30884] вкладка spike (терминал b5fa5bb1-0943-4103-a5be-1678c09616ba) дописана в 9323023398ee.json
+2026-12-15T15:32:44.718Z [30884] вызов spike отклонён (не страница программы, window 0): file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/dist/project.html
+2026-12-15T15:32:44.718Z [30884] вызов spike отклонён (не страница программы, window 0): file:///D:/AI-PROJECTS/Kermach/spike-csp/renderer/dist/projects.html
+2026-12-15T15:32:44.719Z [30884] вызов spike отклонён (не страница программы, window 0): kermach-app://app/renderer/dist/other.html
+2026-12-15T15:32:44.720Z [30884] вызов spike отклонён (не страница программы, window 0): kermach-app://app/renderer/dist/assets/lazy.js
+2026-12-15T15:32:44.720Z [30884] вызов spike отклонён (не страница программы, window 0): kermach-app://app/renderer/next/project.html
+2026-12-15T15:32:44.721Z [30884] вызов spike отклонён (не страница программы, window 0): kermach-app://app/renderer/plugin-worker.js
+2026-12-15T15:32:44.722Z [30884] вызов spike отклонён (не страница программы, window 0): kermach-app://app/renderer/projects-page.js
+2026-12-15T15:32:44.722Z [30884] вызов spike отклонён (чужая страница, window 0): kermach-app://app/own/spike-own/plugin.js
+2026-12-15T15:32:44.723Z [30884] вызов spike отклонён (чужая страница, window 0): kermach-app://evil/renderer/dist/project.html
+2026-12-15T15:32:44.724Z [30884] вызов spike отклонён (чужая страница, window 0): https://example.com/renderer/dist/project.html
+2026-12-15T15:32:44.724Z [30884] вызов spike отклонён (не главный кадр, window 0): kermach-app://app/renderer/dist/project.html
+2026-12-15T15:32:44.736Z [30884] process exit 0
+2026-12-15T15:32:44.737Z [30884] quit
