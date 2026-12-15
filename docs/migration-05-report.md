@@ -43,6 +43,10 @@ item is done yet: the pages of 05 are not built. What already exists is written 
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
+    - **Pending, due before S5:** the main-start measure against a fresh 1.1.1, the setting at `legacy`, with the D-031
+      method (two sittings, alternated blocks, a quiet wait, 18 a side, pooled). It covers #143 (the page choice and the
+      new handlers), the move of `link:has` into `main/ipc/links.ts` (#147, one more module at the start) and the first
+      read's handler (S4 part 4). It runs once S4 part 4 is merged. The interim sittings on #143 are in the S4 section.
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -370,7 +374,27 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
   uninstall record and shortcuts, so it was not run. The probe was run on the staged layout (`node build/stage.mts --stage-only`,
   copied into a temp folder as the installer lays it out, with `Kermach.exe`): 19 ok on the complete layout; red on a layout
   without `renderer/dist` (9 FAIL) and on a page with a changed CSP (1 FAIL).
-- **The proof on a real installer needs a runner:** `release-win.yml` and `release-stable.yml` both have `workflow_dispatch`.
+- **Proven on real installers.** #146 touched `build/`, so its merge `a6c28a5` ran `release-win` (run 49664750645,
+  channel next) and `release-stable` (run 49664750668, stable), both green with «INSTALL SMOKE: ok». Step 3c2 in both,
+  from the log of 49664750645 (the stable run prints the same rows):
+  ```
+  ok   the new pages: built, each with its CSP, no sources, no devtools
+      ok   the installed exe opens the inspector of main (--inspect-brk)
+      ok   the project window loads dist/project.html from the scheme — kermach-app://app/renderer/dist/project.html
+      ok   the projects window loads dist/projects.html from the scheme — kermach-app://app/renderer/dist/projects.html, kermach-app://app/renderer/dist/project.html
+      ok   project.html: mounted, data-ready set, the body visible
+      ok   project.html: the bridge answers (the sender check, D-033)
+      ok   project.html: no CSP violation in its console
+      ok   projects.html: mounted, data-ready set, the body visible
+      ok   projects.html: the bridge answers (the sender check, D-033)
+      ok   projects.html: no CSP violation in its console
+      ok   no window is visible
+      ok   no error dialogs
+      ok   main.log: no «схема: не отдан», no refusal of a new page
+      ok   installed --pages=next: both new pages load (projects window, project window) — exit 0
+  ok   installed --pages=next: no process of the install left
+  ```
+  No `workflow_dispatch` was needed.
 
 - **#135, #137–#143 were squash-merged.** Plan §1 (1) asks for `--merge --delete-branch`; the executor's briefs said
   `--squash` by mistake. The content on `main` is the same; what is lost is the separate red-first commit in the history
