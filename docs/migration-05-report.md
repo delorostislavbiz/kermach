@@ -277,6 +277,13 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
 
+## Process: how the pull requests were merged
+
+- **#135, #137–#143 were squash-merged.** Plan §1 (1) asks for `--merge --delete-branch`; the executor's briefs said
+  `--squash` by mistake. The content on `main` is the same; what is lost is the separate red-first commit in the history
+  of #138 and #141–#143 (their branches still hold it until deleted). From the owners' word of 15.12 on, every pull
+  request is merged with `--merge --delete-branch`, and the red-first commit stays apart from the fix.
+
 ## CI on `main`
 
 - **15.12, the hang of #97 in the legacy suite.** The merge of #131 (`3e13882`, run 49609386464) failed `golden`: its
@@ -285,9 +292,23 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
   is unknown. #131 changed types only, and the next push (#132, `8087674`) is green on every job. Comment on #97:
   https://github.com/delorostislavbiz/kermach/issues/97#issuecomment-7746043492.
 
+## Smoke flakes (not quarantined)
+
+- **#144, the Tasks window's listeners check** (`test/smoke/listeners.cjs`): «nothing grows with the window closed —
+  MainRuntime fibers live 0 → 1», twice in local runs during S4 (the branches of #141 and #143), green in the next four
+  runs. Not seen in CI yet. Not quarantined, as the owners said (15.12).
+
 ## For the owners' decision
 
-1. **The page-side texts of the plugins (S3 left them Russian): when to turn them into English?**
+1. **Answered (15.12): (a), split in two.**
+   - The plugins' window parts that run in the app's pages: in S10, with the new pages' i18n.
+   - The plugins' own windows (`page.js`, `side.js`, `editor.js` of automations, tasks, dashboard and the snapshot
+     editor): after 05, with those windows (plan §8).
+   - The journal line that S3 changed in `main/i18n.ts` («тексты по-русски» → «тексты из кода») is D-035.
+
+   The question as it was asked:
+
+   **The page-side texts of the plugins (S3 left them Russian): when to turn them into English?**
    - (a) **Recommended: in S10, with `renderer/i18n.js`.** One change then makes `settings:dict` answer with `ru.json`, the
      pages carry English, and the baseline line moves once, as a D-entry with a test red first. Until then nothing breaks:
      the plugins' own windows are not in 05,; the first new pages (S5) do not need them.
