@@ -13,7 +13,12 @@ const LEGACY = [
   'main/**/*.html',
   'main/**/*.txt',
   'plugins/**',
-  'renderer/**',
+  // The legacy pages and their scripts (removed in Migration 05 S10). renderer/next/, the new pages, is checked like
+  // any new code (docs/plan-migration-05.md §3, Lint); renderer/dist/ is its build.
+  'renderer/*.js',
+  'renderer/*.html',
+  'renderer/*.css',
+  'renderer/dist/**',
   'fonts/**',
   'icons/**',
   'docs/**',
@@ -65,6 +70,12 @@ export default defineConfig({
         // module of effect/rpc is `@stability unstable`; only Rpc.make, RpcGroup and Schema are used).
         files: ['contract/**'],
         rules: { 'effecttsgo/unstable-api-usage': 'off' },
+      },
+      {
+        // The new pages are written with effect/ui and effect/rpc, experimental and unstable at the tag: off there by
+        // the owners' decision (docs/answers-05-spikes.md §1.2), as in renderer/next/tsconfig.json.
+        files: ['renderer/next/**'],
+        rules: { 'effecttsgo/unstable-api-usage': 'off', 'effecttsgo/experimental-api-usage': 'off' },
       },
     ],
   },

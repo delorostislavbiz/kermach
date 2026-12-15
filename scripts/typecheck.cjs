@@ -31,6 +31,8 @@ const PROJECTS = [
   { dir: 'contract', strict: true },
   // The CLI, bin/src/kermach.ts (Migration 04 S9): at 0, so strict.
   { dir: 'bin', strict: true },
+  // The new pages (Migration 05 S4, docs/renderer-design.md §8.5): strict from the first file.
+  { dir: 'renderer/next', strict: true },
 ];
 const all = process.argv.includes('--all');
 const update = process.argv.includes('--update');
