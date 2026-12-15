@@ -24,7 +24,8 @@ const KINDS = {
   // `.catch(<empty function>)`: a rejection swallowed as an empty `catch` swallows a throw.
   catchfn: /\.catch\(\s*(?:async\s+)?(?:\(\s*\w*\s*\)\s*=>|\w+\s*=>|function\s*\w*\s*\(\s*\w*\s*\))\s*\{\s*\}\s*\)/g,
   // `.on('error', <empty function>)`: an error event swallowed (without a listener it would be thrown).
-  onerror: /\.on\(\s*(['"])error\1\s*,\s*(?:async\s+)?(?:\(\s*\w*\s*\)\s*=>|\w+\s*=>|function\s*\w*\s*\(\s*\w*\s*\))\s*\{\s*\}\s*\)/g,
+  onerror:
+    /\.on\(\s*(['"])error\1\s*,\s*(?:async\s+)?(?:\(\s*\w*\s*\)\s*=>|\w+\s*=>|function\s*\w*\s*\(\s*\w*\s*\))\s*\{\s*\}\s*\)/g,
 };
 /** An empty catch, over lines: `catch {}`, `catch (e) {}`, with only blanks (and comments, removed before) inside. */
 const EMPTY_CATCH = /(?<!\.\s*)\bcatch\s*(\([^)]*\))?\s*\{\s*\}/g;

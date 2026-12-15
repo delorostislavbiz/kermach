@@ -53,7 +53,7 @@ describe('the counter (a fixture of each kind)', () => {
     '/* new Promise in a block comment */ const re = /\\/\\/ new Promise/;', // 14: inside a regexp, counted as code
     "const s = 'setTimeout in a string';", // 15: a string is code
     'p.catch(() => {});', // 16: an empty handler of a promise
-    "p.catch( (e) => { } ); q.catch(e=>{}); r.catch(function () {}); s.catch(() => { log(); });", // 17: three empty (one line, three hits? see below), one not
+    'p.catch( (e) => { } ); q.catch(e=>{}); r.catch(function () {}); s.catch(() => { log(); });', // 17: three empty (one line, three hits? see below), one not
     "sock.on('error', () => {});", // 18: an empty error listener
     'sock.on("error", function (e) {});', // 19: either quote, function form
     "sock.on('error', () => { log(); }); sock.on('close', () => {});", // 20: not empty; not an error event
