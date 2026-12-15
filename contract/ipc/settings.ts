@@ -86,8 +86,8 @@ export const settings = RpcGroup.make(
   invokeN('prefs:set', [PrefsPatch], orError(Prefs)),
   invokeN('prefs:import', [PrefsFound], orError(Schema.Struct({ imported: Schema.Boolean, prefs: Prefs }))),
   sync0('settings:look', LookAnswer, { refusal: null }),
-  // The dictionary of the UI language and its code; null for Russian until S10 (the pages' texts are still Russian; the
-  // source language is English since S3). A value is a text, or its
+  // The dictionary of the UI language and its code; null for Russian until S10 (main/i18n.ts:9); English is the source
+  // language since S3. A value is a text, or its
   // three plural forms (main/i18n.js:137).
   sync0('settings:dict', LangDict, {
     refusal: null,

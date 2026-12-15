@@ -18,8 +18,8 @@ export const Look = Schema.Struct({
   window: Colors,
 });
 /**
- * The dictionary of the UI language and its code (settings:dict, pluginWin:dict). Null for Russian: the pages' own texts
- * are still Russian until S10, although the source language of main and plugins/ is English since S3.
+ * The dictionary of the UI language and its code (settings:dict, pluginWin:dict). Null for Russian until S10
+ * (main/i18n.ts:9: the pages carry their own Russian texts); English is the source language since S3.
  */
 export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) }));
 /** A map whose values the baselines do not show (always empty there): typed in S6 proper from its handler. */
