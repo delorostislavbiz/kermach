@@ -1,11 +1,12 @@
 # Migration 05: the spikes before the plan
 
 The findings of the spike branch of `docs/answers-05-outline.md` §6 (2). The branch is
-`m05/spike-csp-adapter`, commit `f7dbe44`, pushed without a pull request; it is never merged. It was cut from
+`m05/spike-csp-adapter`, pushed without a pull request; it is never merged. Commit `f7dbe44` holds the CSP and adapter
+checks (§1, §2); commit `b376ed1` adds the workbench of §3.13 (§3) and runs the CSP probe again. It was cut from
 `main` at `9d5852f`. Effect was read at `main` of `effect` (`a6b739c299`, 15.12) and every API called was checked at
 the tag `effect@4.2.1` (`97bb35b0d0`), the version in the lockfile.
 
-**Result: the CSP check passes on both windows, and the adapter check passes. Nothing calls for the `MessagePort`
+**Result: the CSP check passes on both windows, the adapter check passes, and the workbench answers over MCP. Nothing calls for the `MessagePort`
 spike of plan 04 §0.2.** One finding changes how the adapter is typed (§2.2), and the owners have three questions (§4).
 
 ## 1. The CSP check (notes §4.1)
@@ -168,9 +169,63 @@ Command's `invalidates` exist too; `reactivityKeys` was chosen because the adapt
 `tsc -p renderer/next/tsconfig.json` (`strict`, `exactOptionalPropertyTypes`): 0 errors. It reports 23 warnings in
 `renderer/next/` (9 `experimentalApiUsage` for `effect/ui`, 14 `unstableApiUsage` for `effect/rpc` and
 `effect/reactivity`) and 2 suggestions (`schemaClassMissingBrand` on the two error classes). `contract/tsconfig.json`
-turns `unstableApiUsage` off; the plan decides the same for `renderer/next/` (§4, question 2).
+turns `unstableApiUsage` off; the plan decides the same for `renderer/next/` (§5, question 2).
 
-## 3. The branch's changes to main
+## 3. The workbench (§3.13)
+
+### 3.1 What the branch adds (commit `b376ed1`)
+
+- **Two dev dependencies**, pinned to `effect`: `@effect/ui-devtools` 4.2.1 (npm, 06.12) and its peer
+  `@effect/platform-node` 4.2.1. They were not in the lockfile. Read at the tag `effect@4.2.1`
+  (`packages/ui/devtools`); between the tag and `main` the package changes only `internal/inspector.ts`. pnpm also
+  installs `redis` 6.4.0, a required peer of `@effect/platform-node` (dev only, §5 question 4).
+- `renderer/next/vite.dev.config.ts`: `vp dev` serves `renderer/next/` on `127.0.0.1:5174` (`strictPort`) with
+  `DevToolsVite.plugin({ overlay: true, hot: true, dispatch: false })` (`@since 4.2.0`). The build config is unchanged.
+- `renderer/next/workbench.html` and `src/workbench.ts`: the project page's screen, moved to `src/screens/terms.ts`, over
+  a fake adapter (`src/adapter/fake.ts`). The fake is a layer of the same `TerminalsClient` service that answers two
+  fixture tabs; it never reads `window.kermach`. Under a dev CSP: the production one with `connect-src 'self'
+  ws://127.0.0.1:5174 http://127.0.0.1:4774 ws://127.0.0.1:4774`.
+- `test/spike-csp/workbench.cjs` starts `vp dev`, opens the page in a hidden Electron window used as a plain browser
+  (no preload, no scheme, no app code), talks MCP (Streamable HTTP) to `http://127.0.0.1:4774/mcp`, and kills both
+  processes by PID tree. Its output is `test/spike-csp/results/workbench.json`.
+
+### 3.2 What it found
+
+| Check | Result | Proof (`results/workbench.json`) |
+|---|---|---|
+| `vp dev` serves the workbench with `DevToolsVite` on | yes | the page carries `<meta name="effect-ui-devtools" content='{"url":"http://127.0.0.1:4774","size":1000}'>` and the scripts `/@effect-ui/devtools` and `/@effect-ui/hot` before the entry; the entry module is untouched |
+| The MCP server answers | yes | `initialize` → `effect-ui-devtools` 0.1.0; `tools/list` → 16 tools |
+| `list_instances` | yes | `list_sessions`: one session, app `Terms`, host `browser`, `connected: true`, `controllable: true`; `list_instances`: `{ instance: 0, path: "/Terms", component: "Terms" }` |
+| `get_state` | yes | instance 0: `model: {}`, `props: {}`, and the results of both queries, `keyed` and `unkeyed`, each with the two fixture tabs |
+| `dispatch` stays off | yes | the tool answers «Dispatch is off» |
+| Loopback only | yes | while it ran, the only listeners on the two ports were `127.0.0.1:4774` and `127.0.0.1:5174`; a POST to `/mcp` with an `Origin` header got `403` |
+| Killed by PID at the end | yes | `after`: no listener on either port; no process of the run left |
+| Nothing of devtools in the build | yes | `vp build -c renderer/next/vite.config.ts` builds `project.html` and `projects.html` only; no `ui-devtools`, `@effect-ui` or `4774` in `renderer/dist/` |
+
+With the dev CSP the page's console has only Vite's `connecting` / `connected` lines. Without a CSP (the first run),
+Electron warned «Insecure Content-Security-Policy»; the dev CSP above is enough for the dev client, the overlay and the
+MCP link. The overlay itself (its panel and Pick) was not looked at: the window is hidden and no screenshot was taken.
+
+The CSP probe of §1 was run again after the screen moved to `src/screens/terms.ts`: the same results (0 sender
+mismatches, no request to `/node_modules/`, only `200` answers, the adapter refetch and the control as before).
+
+### 3.3 What it did not do
+
+- No `Case` and no workbench page (`DevToolsVite`'s `workbench` option): §6 (2) asks for `list_instances` and
+  `get_state` only. The Cases come with the screens (§3.13).
+- `@effect/tsgo patch` (the `prepare` script) did not run in the spike's own `node_modules`, so `vp lint` and the
+  Effect diagnostics there fail with «Unknown plugin: 'effecttsgo'». They were run with the patched toolchain of the
+  working copy instead: 0 errors in `renderer/next/`, now 26 warnings (11 `experimentalApiUsage`, 15
+  `unstableApiUsage`) and 2 suggestions.
+
+### 3.4 What §3.5 and §3.13 of the answers change for the spike
+
+- §3.5 (main keeps the four shell keys; the plugins' keys stay in `localStorage`, D-021 open for them after 05): the
+  spike stores no state, so nothing changes. §1.2's note on the projects window holds: its page keeps none of the four.
+- §3.13 (a dev-only browser workbench, not the Electron window): followed. The Electron window used here is only the
+  browser of the test, and the Kermach windows and the sender check are not touched.
+
+## 4. The branch's changes to main
 
 | File | Change |
 |---|---|
@@ -182,7 +237,7 @@ turns `unstableApiUsage` off; the plan decides the same for `renderer/next/` (§
 `tsc -p main/tsconfig.ts.json`: 0 errors in `main/`. The legacy run (`results/legacy.json`): `term:list` answers
 `{"sessions":[]}` and the projects window on `file://` answers `projects:list`.
 
-## 4. For the owners
+## 5. For the owners
 
 1. **The sender list now or later.** The narrowed `sender.allowed` (§1.3) also closes «any file under `renderer/`» for
    the legacy pages. Should it land on `main` before 05's first page, or with it?
@@ -192,4 +247,8 @@ turns `unstableApiUsage` off; the plan decides the same for `renderer/next/` (§
 3. **The lift of §2.2** is the adapter's way to put `Denied | IpcError` on the error channel over a contract whose errors
    are in the success. Accept it for 05, or move the errors onto the wire earlier (§3.4)?
 
-No newer Effect API was needed; no upgrade is asked for.
+4. **`redis` in the dev tree.** `@effect/platform-node` 4.2.1 declares `redis` as a required peer, so pnpm installs
+   `redis` 6.4.0 and its five `@redis/*` packages with the devtools. Accept it, or mark the peer optional for pnpm
+   (`peerDependencyRules`)?
+
+No newer Effect API or devtools release was needed; no upgrade is asked for.
