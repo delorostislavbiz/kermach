@@ -164,8 +164,10 @@ let busy: { cancel: () => void } | null = null;
 let ready: { file: string; sha: string; version: string; digest: string } | null = null;
 /** A new check removed the downloaded file, while a window may still ask about installing this file (t1647). */
 let superseded = false;
+/** What download() and install() answer: `{ ok: true }`, or `{ error }` with the reason (contract/ipc/app.ts). */
+type Done = import('./update-net.ts').DownloadDone;
 /** The installer launch in progress: two calls in a row wait for one launch. */
-let installing: Promise<{ ok?: boolean; error?: string }> | null = null;
+let installing: Promise<Done> | null = null;
 /** The installer is already running: the program is about to close, and a second launch is not needed. */
 let launched = false;
 /** The windows where Settings may ask about installing the downloaded file: they downloaded it, or the check answered "already downloaded" (t1648). */
@@ -317,7 +319,7 @@ async function check(o: { platform?: string; locations?: string[] } = {}) {
  * @param {(pct: number) => void} progress
  * @returns {Promise<{ ok?: boolean, error?: string }>}
  */
-function download(progress: (pct: number) => void): Promise<{ ok?: boolean; error?: string }> {
+function download(progress: (pct: number) => void): Promise<Done> {
   if (busy) return Promise.resolve({ error: 'busy' });
   if (!last || !last.installable) return Promise.resolve({ error: 'nofile' });
   // This release is already downloaded, for example from another window. Downloading again would erase the file whose installation that window asks about.
@@ -408,7 +410,7 @@ function sha256(file: string): Promise<string> {
  * Two calls give one launch. The answer: { ok: true } or { error: 'stale' | 'nofile' | 'digest' | 'run' }; stale means another release came out, and the old file is not run.
  * @returns {Promise<{ ok?: boolean, error?: string }>}
  */
-function install(): Promise<{ ok?: boolean; error?: string }> {
+function install(): Promise<Done> {
   if (launched) return Promise.resolve({ ok: true });
   if (!installing)
     installing = runInstaller().finally(() => {
@@ -419,7 +421,7 @@ function install(): Promise<{ ok?: boolean; error?: string }> {
 }
 
 /** @returns {Promise<{ ok?: boolean, error?: string }>} */
-async function runInstaller(): Promise<{ ok?: boolean; error?: string }> {
+async function runInstaller(): Promise<Done> {
   if (superseded) return { error: 'stale' };
   // The file finished downloading after a check that found another release.
   if (ready && !fileFits(last)) {

@@ -2,3 +2,10 @@ nodeLinker: hoisted
 allowBuilds:
   electron: true # postinstall downloads the Electron binary
   node-pty: true # prebuilds should make this a no-op; allowed for the fallback
+# The workbench's dev dependencies (docs/plan-migration-05.md S4): @effect/platform-node names redis as a peer, and
+# nothing of Kermach uses it. Optional, so it is not installed (docs/answers-05-spikes.md §1.4).
+packageExtensions:
+  '@effect/platform-node@4':
+    peerDependenciesMeta:
+      redis:
+        optional: true

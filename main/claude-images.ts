@@ -9,7 +9,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 
 /** A picture's answer: its data address, or missing. */
-export type Image = { url?: string; missing?: boolean };
+export type Image = { url: string; missing?: undefined } | { missing: true; url?: undefined };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A found result is kept for 2 minutes: hovering and clicking the same number ask for it more than once. */

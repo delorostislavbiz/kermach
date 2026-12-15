@@ -72,7 +72,8 @@ export const projects = RpcGroup.make(
     [Id, Schema.Boolean],
     Schema.Union([
       Schema.Struct({ ok: Schema.Boolean, branch: Schema.String, branchDeleted: Schema.Boolean, stopped: Num }),
-      Schema.Struct({ error: Schema.String, dirty: Schema.optionalKey(Schema.Boolean) }),
+      // `dirty`: the changed files of the copy, from worktree.leftovers (main/projects-window.ts:397-400).
+      Schema.Struct({ error: Schema.String, dirty: Schema.optionalKey(Schema.Array(Schema.String)) }),
     ]),
   ),
   // `{ git }` when the folder is not a git repository yet (main/projects-window.js:358).
@@ -121,20 +122,26 @@ export const projects = RpcGroup.make(
   invokeN('projects:groupRemove', [Id], orError(Schema.Struct({ moved: Num }))),
   invokeN('projects:setGroup', [Id, Schema.NullOr(Id)], orError(Ok)),
   send1('projects:open', Id),
-  invoke0('projects:rail', orError(Schema.Struct({ current: Schema.String, projects: Schema.Array(RailProject) })), {
-    access: 'project',
-  }),
+  invoke0(
+    'projects:rail',
+    // `{ projects: [] }` without `current` before the projects are loaded (main/app.ts:337).
+    orError(Schema.Struct({ current: Schema.optionalKey(Schema.String), projects: Schema.Array(RailProject) })),
+    { access: 'project' },
+  ),
   send1('projects:railOpen', Id, { access: 'project' }),
   invoke0(
     'project:info',
+    // null for a window that is not a project's (main/project-window.ts:71).
     orError(
-      Schema.Struct({
-        id: Schema.String,
-        name: Schema.String,
-        path: Schema.String,
-        color: Schema.String,
-        icon: Schema.String,
-      }),
+      Schema.NullOr(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          path: Schema.String,
+          color: Schema.String,
+          icon: Schema.String,
+        }),
+      ),
     ),
     { access: 'project' },
   ),

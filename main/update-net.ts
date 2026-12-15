@@ -154,8 +154,11 @@ export interface DownloadPorts {
    * The end, once, after the part file is closed: error '' with the checksum, or the error. update.js renames or
    * removes the part file and gives the answer.
    */
-  readonly after: (error: string, sha?: string) => { ok?: boolean; error?: string };
+  readonly after: (error: string, sha?: string) => DownloadDone;
 }
+
+/** The answer of a download: `{ ok: true }`, or `{ error }` with the reason (contract/ipc/app.ts, update:download). */
+export type DownloadDone = { ok: true; error?: undefined } | { error: string; ok?: undefined };
 
 /**
  * The download of 1.1.1, line for line: the stall (no data for stallMs) ends it with 'net', every redirect and every
@@ -167,9 +170,9 @@ export function download(
   net: ElectronNet['Service'],
   runner: Runner,
   o: DownloadPorts,
-): { readonly done: Promise<{ ok?: boolean; error?: string }>; readonly cancel: () => void } {
+): { readonly done: Promise<DownloadDone>; readonly cancel: () => void } {
   let cancel: () => void = () => {};
-  const done = new Promise<{ ok?: boolean; error?: string }>((resolve) => {
+  const done = new Promise<DownloadDone>((resolve) => {
     const req = net.request({
       url: o.url,
       method: 'GET',

@@ -14,6 +14,7 @@
 //      returned to Electron's emitter (an async send's promise, term:seen, as before).
 // Events go out through emit() (§1.4): the names and payloads of contract/events.ts.
 import type { EventArgs, EventName, GroupName, Kind } from '../../contract/index.ts';
+import type { AnswerOf, Tag } from '../../contract/bridge.ts';
 import { ipcMain as electronIpc } from 'electron';
 import * as sender from '../sender.ts';
 import * as paths from '../paths.ts';
@@ -32,8 +33,18 @@ type Table = typeof CHANNELS;
 export type TagsOf<G extends GroupName> = {
   [K in ChannelName]: Table[K]['group'] extends G ? K : never;
 }[ChannelName];
-/** The handlers a module gives for its part of a group: a channel the group lacks fails the type check. */
-export type Handlers<G extends GroupName> = { readonly [K in TagsOf<G>]?: Handler };
+/**
+ * The handler of one channel: the arguments stay loose (the adapter is lenient on purpose, §1.3), the return value is
+ * the contract's answer of the channel or a promise of it (docs/answers-05-s2.md §2).
+ */
+export type HandlerOf<K extends ChannelName> = K extends Tag
+  ? (e: any, ...args: any[]) => AnswerOf<K> | Promise<AnswerOf<K>>
+  : never;
+/**
+ * The handlers a module gives for its part of a group: a channel the group lacks, or an answer that leaves the
+ * contract, fails the type check.
+ */
+export type Handlers<G extends GroupName> = { readonly [K in TagsOf<G>]?: HandlerOf<K> };
 
 /**
  * The channels whose sender check is their handler's own, with the reason. The adapter registers them and checks the
@@ -212,8 +223,9 @@ export function serve<G extends GroupName>(group: G, handlers: Handlers<G>): voi
  * A group's channels one at a time, for a module that registers them one by one where it registered them before:
  * `const serveProjects = part('projects'); serveProjects('projects:list', handler)` is `serve('projects', { … })`.
  */
-export function part<G extends GroupName>(group: G): <K extends TagsOf<G>>(tag: K, fn: Handler) => void {
-  return (tag, fn) => serve(group, { [tag]: fn } as Handlers<G>);
+export function part<G extends GroupName>(group: G): <K extends TagsOf<G>>(tag: K, fn: HandlerOf<K>) => void {
+  // One entry of the group's table: TypeScript cannot see that `{ [tag]: fn }` is a Handlers<G>, K being generic.
+  return (tag, fn) => serve(group, { [tag]: fn } as unknown as Handlers<G>);
 }
 
 /**

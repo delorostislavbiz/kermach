@@ -547,7 +547,12 @@ function removeGroup(dataDir: string, data: ProjectsData, id: string): { moved: 
 }
 
 /** Move a project into a group; null means "No group". */
-function setGroup(dataDir: string, data: ProjectsData, id: string, groupId: string | null) {
+function setGroup(
+  dataDir: string,
+  data: ProjectsData,
+  id: string,
+  groupId: string | null,
+): { error: string } | { project: Project } {
   const p = data.projects.find((x) => x.id === id);
   if (!p) return { error: i18n.t('projects.err32', 'no project {id}', { id }) };
   if (groupId !== null && !data.groups.some((g) => g.id === groupId))
