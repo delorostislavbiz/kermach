@@ -1092,7 +1092,7 @@ with 05), 10 (a throw on `main-clock` writes a line; #83, #95), 11 (renamed now;
       stay until the quit's `dispose()`. #91 tests this behaviour, as a characterization.
     - The question: build `PluginLifecycles` (Effect scopes, with these timers; the tests of #91 then change), or write down
       that the bridge is plain and the plugins keep their own timers (design §4.3, the plan's table, ADR 0007).
-20. **The hygiene counter does not see two kinds of empty handler (#84).**
+20. **The hygiene counter does not see two kinds of empty handler (#84).** — DONE in #114: the counter sees both shapes; the four places are allowed with reasons.
     - What: `.catch(() => {})` at `main/exec-worker-life.ts:87`, `:97` and `:102`, and `sock.on('error', () => {})` at
       `main/daemon-wire.ts:82`. They swallow an error as an empty `catch` does, and the counter reads only `catch` blocks.
     - The question: add these two shapes to the rule, with the allow list for the ones that must stay, or leave the rule as
