@@ -193,6 +193,9 @@ export function fromFound(found: unknown): { prefs: Partial<Prefs>; keys: number
  */
 export function importFound(found: unknown): { imported: boolean; prefs: Prefs } {
   if (now().imported) return { imported: false, prefs: get() };
+  // Only an object is what a page found in its localStorage (renderer/next/src/adapter/prefs-import.ts): any other
+  // value imports nothing and leaves the mark off, so a crooked call cannot spend the one import.
+  if (!isObject(found)) return { imported: false, prefs: get() };
   const { prefs, keys } = fromFound(found);
   const next: Prefs = { ...copy(now()), ...prefs, imported: true };
   cur = next;
