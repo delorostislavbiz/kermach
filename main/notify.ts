@@ -43,6 +43,15 @@ export interface Toasts {
   /** new Notification(o). */
   create(o: { title: string; body: string; silent: boolean }): Toast;
 }
+/**
+ * What the key owner check takes from the file system (item 22 of Migration 04): whether a file is there. The live one is
+ * adapters/node/files.ts, loaded at the first use; a probe gives `dep.exists` to whoOwns.
+ */
+export interface KeyFiles {
+  /** fs.existsSync. */
+  exists(file: string): boolean;
+}
+const keyFiles = (): KeyFiles => (require('./adapters/node/files') as typeof import('./adapters/node/files.ts')).files;
 /** The live notifications, loaded at the first use, as Electron was. */
 let live: Toasts | null = null;
 const toasts = (): Toasts =>
@@ -141,7 +150,7 @@ async function whoOwns(
   } = {},
 ): Promise<{ owner: boolean; why: string }> {
   const same = (a: string, b: string) => path.win32.resolve(a).toLowerCase() === path.win32.resolve(b).toLowerCase();
-  const exists = dep.exists || require('fs').existsSync;
+  const exists = dep.exists || keyFiles().exists;
   const exeIn = (dir: string) => path.win32.join(dir, dep.exe || path.basename(process.execPath));
   const locations = await (dep.locations || require('./update').installLocations)();
   if (locations.some((l: string) => same(l, execDir))) return { owner: true, why: 'установленная копия' };
@@ -163,11 +172,13 @@ function iconOf(id: string): Promise<string> {
   const key = `HKCU:\\Software\\Classes\\AppUserModelId\\${id}`.replace(/'/g, "''");
   const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-ItemProperty -LiteralPath '${key}' -ErrorAction SilentlyContinue).IconUri`;
   return new Promise((resolve, reject) => {
-    require('child_process').execFile(
-      'powershell.exe',
+    // Processes (main/processes.ts): a hidden window and utf8 output; powershell.exe by its full System32 path (D-031).
+    const { processes, POWERSHELL } = require('./processes') as typeof import('./processes.ts');
+    processes().execFile(
+      POWERSHELL,
       ['-NoProfile', '-NonInteractive', '-Command', ps],
-      { encoding: 'utf8', windowsHide: true, timeout: 15000 },
-      (err: Error | null, out: string) => (err ? reject(err) : resolve(String(out || ''))),
+      { timeout: 15000 },
+      (err, out) => (err ? reject(err) : resolve(String(out || ''))),
     );
   });
 }

@@ -16,6 +16,8 @@ import { serviceOf } from './main-clock.ts';
 const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 /** taskkill by full path (t802): the PATH of the program may be trimmed. */
 export const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
+/** powershell.exe by full path (t802, D-031): the program's PATH may be trimmed, and a short name runs whatever file of that name the PATH finds first. */
+export const POWERSHELL = path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 /** The bound of one taskkill, as before (t480 b): a hung taskkill must not hold the stop of a poll or the exit. */
 export const TASKKILL_MS = 10000;
 

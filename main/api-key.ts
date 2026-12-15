@@ -9,7 +9,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawn, execFile } from 'child_process';
+import { spawn, execFile, type ChildProcess } from 'child_process';
 /** t1811: the error text in the program's language; without the main process, Russian. */
 const tr = (k: string, ru: string, v?: any) => {
   try {
@@ -207,19 +207,18 @@ function cleanEnv(env: NodeJS.ProcessEnv = process.env) {
   return out;
 }
 
-/** Kills the process tree: claude.cmd → node → claude; kill() would kill only the top one. */
-function killTree(pid: number | undefined) {
-  if (!pid) return;
-  if (process.platform === 'win32')
-    execFile(
-      path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'),
-      ['/T', '/F', '/PID', String(pid)],
-      { windowsHide: true },
-      () => {},
-    );
-  else {
+/**
+ * Kills the process tree: claude.cmd → node → claude; kill() would kill only the top one. On Windows through Processes.killTree
+ * (D-031, the rule of D-023): it takes the child itself and kills only while Node still holds it and it has not exited, so a pid
+ * that Windows gave to another process is never killed. Never rejects.
+ */
+function killTree(c: ChildProcess) {
+  if (!c.pid) return;
+  if (process.platform === 'win32') {
+    void (require('./processes') as typeof import('./processes.ts')).processes().killTree(c);
+  } else {
     try {
-      process.kill(pid);
+      process.kill(c.pid);
     } catch {
       // nothing to do, as before
     }
@@ -283,7 +282,7 @@ async function check(
       if (done) return;
       done = true;
       clearTimeout(timer);
-      killTree(c.pid);
+      killTree(c);
       log(`кредиты API: «Проверить» — ${r.ok ? `ключ работает ($${r.cost})` : `ошибка: ${r.error}`}`);
       res(r);
     };
