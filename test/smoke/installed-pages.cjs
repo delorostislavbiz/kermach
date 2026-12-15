@@ -128,7 +128,8 @@ const connect = (url) =>
     );
   });
 
-const killTree = (pid) => spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
+const killTree = (pid) =>
+  spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
 /** The processes whose exe lies inside the install folder (the detached daemon is not a child of the app). */
 const under = (root) => {
   try {
@@ -155,8 +156,7 @@ const under = (root) => {
   fs.mkdirSync(DATA, { recursive: true });
   fs.mkdirSync(PROJECT, { recursive: true });
   const env = { ...guard.scrub(process.env), KERMACH_DATA: DATA, KERMACH_PIPE: PIPE };
-  for (const k of ['KERMACH_CHANNEL', 'ELECTRON_RUN_AS_NODE', 'KERMACH_SOUND', 'KERMACH_AUTOSTART'])
-    delete env[k];
+  for (const k of ['KERMACH_CHANNEL', 'ELECTRON_RUN_AS_NODE', 'KERMACH_SOUND', 'KERMACH_AUTOSTART']) delete env[k];
   Object.assign(env, { KERMACH_CODEX_LIMITS: '0', KERMACH_AGENT_LIMITS: '0' });
   const child = spawn(EXE, [`--inspect-brk=127.0.0.1:${port}`, '--pages=next', '--project', PROJECT], {
     env,
@@ -183,7 +183,11 @@ const under = (root) => {
       }
       if (!target) await sleep(250);
     }
-    check('the installed exe opens the inspector of main (--inspect-brk)', !!target, exited === null ? '' : `exit ${exited}`);
+    check(
+      'the installed exe opens the inspector of main (--inspect-brk)',
+      !!target,
+      exited === null ? '' : `exit ${exited}`,
+    );
     if (!target) return;
     const cdp = await connect(target);
     const paused = new Promise((r) => cdp.on((m) => m.method === 'Debugger.paused' && r(m.params)));
@@ -198,7 +202,11 @@ const under = (root) => {
       expression: PREAMBLE,
       returnByValue: true,
     });
-    check('the preamble ran in main', !pre.exceptionDetails, pre.exceptionDetails ? JSON.stringify(pre.exceptionDetails).slice(0, 300) : '');
+    check(
+      'the preamble ran in main',
+      !pre.exceptionDetails,
+      pre.exceptionDetails ? JSON.stringify(pre.exceptionDetails).slice(0, 300) : '',
+    );
     if (pre.exceptionDetails) return;
     await cdp.send('Debugger.resume');
     const inMain = async (expression) => {
@@ -217,7 +225,9 @@ const under = (root) => {
     check('the project window loads dist/project.html from the scheme', projectUp, await urls());
     if (!projectUp) return;
     // The Projects window, opened from the project page as its header button does.
-    await inMain(`__kp.run(${JSON.stringify(PAGE.project)}, 'window.kermach.projects.window()').catch(() => {})`).catch(() => {});
+    await inMain(`__kp.run(${JSON.stringify(PAGE.project)}, 'window.kermach.projects.window()').catch(() => {})`).catch(
+      () => {},
+    );
     let projectsUp = false;
     for (let i = 0; i < 80 && !projectsUp; i++) {
       projectsUp = await loaded(PAGE.projects);
@@ -232,12 +242,22 @@ const under = (root) => {
       if (!up) continue;
       let s = null;
       for (let i = 0; i < 20 && !(s && s.ready); i++) {
-        s = await inMain(`__kp.run(${JSON.stringify(url)}, ${JSON.stringify(PAGE_STATE)})`).catch((e) => ({ failed: String(e) }));
+        s = await inMain(`__kp.run(${JSON.stringify(url)}, ${JSON.stringify(PAGE_STATE)})`).catch((e) => ({
+          failed: String(e),
+        }));
         if (!(s && s.ready)) await sleep(250);
       }
       s = s || {};
-      check(`${name}: mounted, data-ready set, the body visible`, !!s.ready && s.root === 1 && s.visible === 'visible', JSON.stringify(s));
-      check(`${name}: its production CSP, once`, JSON.stringify(s.csp) === JSON.stringify([CSP[name]]), JSON.stringify(s.csp));
+      check(
+        `${name}: mounted, data-ready set, the body visible`,
+        !!s.ready && s.root === 1 && s.visible === 'visible',
+        JSON.stringify(s),
+      );
+      check(
+        `${name}: its production CSP, once`,
+        JSON.stringify(s.csp) === JSON.stringify([CSP[name]]),
+        JSON.stringify(s.csp),
+      );
       check(`${name}: ../theme.css applied`, !!s.theme && s.bg !== '', `--bg ${s.bg}`);
       check(`${name}: the bridge answers (the sender check, D-033)`, !!s.answered, String(s.error || ''));
       const lines = await inMain(`__kp.consoleAt(${JSON.stringify(url)})`).catch(() => []);

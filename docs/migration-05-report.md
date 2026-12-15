@@ -277,7 +277,20 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
 
-## Process: how the pull requests were merged
+## Install smoke with --pages=next (15.12.2026)
+
+The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
+the default in channel next. Step 3c2 of `build/smoke-install.cjs` runs `test/smoke/installed-pages.cjs` on the installed
+`Kermach.exe` (own data folder and pipe, no window shown, the app stopped by its PID tree and everything left under the install
+folder). The exe is not patched: it is started with `--inspect-brk`, and the probe runs a preamble in main (hidden windows, console
+lines kept) and then asks both pages what `test/smoke/pages-next.cjs` asks of the tree (address, production CSP once, no CSP
+violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`).
+
+- **Proven locally, not on a runner.** The installer cannot be built here (no NSIS) and the full smoke writes the user's
+  uninstall record and shortcuts, so it was not run. The probe was run on the staged layout (`node build/stage.mts --stage-only`,
+  copied into a temp folder as the installer lays it out, with `Kermach.exe`): 19 ok on the complete layout; red on a layout
+  without `renderer/dist` (9 FAIL) and on a page with a changed CSP (1 FAIL).
+- **The proof on a real installer needs a runner:** `release-win.yml` and `release-stable.yml` both have `workflow_dispatch`.
 
 - **#135, #137–#143 were squash-merged.** Plan §1 (1) asks for `--merge --delete-branch`; the executor's briefs said
   `--squash` by mistake. The content on `main` is the same; what is lost is the separate red-first commit in the history
