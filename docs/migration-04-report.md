@@ -60,7 +60,8 @@ under the item.
   - [x] the whole update path, end to end, on the built app in CI: release list, pick, download, sha256, installer started
         with `/S /CLOSEAPP`, and the bad cases (#106; D-030: a `-mac` tag is ignored on Windows by its tag);
   - [x] the install smoke on a release, and the update from 1.1.1 to the draft of 1.2.0 (S11). The tag `v1.2.0` is on
-        `46f748a`; `release-stable.yml` built the draft with the install smoke green (updates from 1.0.9 and 1.1.1, #111).
+        `46f748a`; `release-stable.yml` built the draft with the install smoke green (run 49406894547 on the tag, updates from 1.0.9
+        and from 1.1.1, #111).
         Rostyslav updated his live app from 1.1.1 to the draft with tabs open: every tab came back and its conversation
         resumed. 1.2.0 was published on 15.12.2026 (14:36 UTC).
   - [x] 1.2.0 is now a release users update from: `release-stable.yml` downloads it too, pinned by the sha256 of its
