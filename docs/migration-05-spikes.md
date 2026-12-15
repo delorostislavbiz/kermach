@@ -1,7 +1,7 @@
 # Migration 05: the spikes before the plan
 
 The findings of the spike branch of `docs/answers-05-outline.md` §6 (2). The branch is
-`m05/spike-csp-adapter`, commit `004b590`, pushed without a pull request; it is never merged. It was cut from
+`m05/spike-csp-adapter`, commit `f7dbe44`, pushed without a pull request; it is never merged. It was cut from
 `main` at `9d5852f`. Effect was read at `main` of `effect` (`a6b739c299`, 15.12) and every API called was checked at
 the tag `effect@4.2.1` (`97bb35b0d0`), the version in the lockfile.
 
