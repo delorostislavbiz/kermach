@@ -139,7 +139,9 @@ rows and the machine log are in `D:\AI-PROJECTS\Kermach\term-measure-proof\sit\`
 `test/main-domain`, not in `main/`, so the build of `dist/main` does not get one more file.
 
 **The count.** On `275def9` with the new type, `tsc` found **11 errors**: 10 handlers and 1 cast inside the adapter. The
-typecheck shows the first mismatch of each call only, so after the fixes it ran again: no new errors came up.
+typecheck shows the first mismatch of each call only, so it ran again after the fixes. One more error came up, from my
+own edit: the narrower type of `update:download` met the type of `main/update-net.ts` (`main/update.ts:388`), so that
+type changed too. No handler showed a second mismatch.
 
 | # | Channel | Where (`275def9`) | What main answers | What the schema said | Verdict | The fix |
 |---|---|---|---|---|---|---|
@@ -157,7 +159,8 @@ typecheck shows the first mismatch of each call only, so after the fixes it ran 
 
 The owners' instruction named two verdicts: "schema wrong" and "looks like a bug". Rows 4–10 are a third kind. The wire
 is right and fits the schema, but main declared a wider type than it sends. They were fixed with type-only edits, without
-changing the code that runs. No row looks like a bug.
+changing the code that runs. No row looks like a bug. Rows 1–3 and `removeCopy` answer the same on the tag `v1.2.0`
+(`main/app.ts:337`, `main/project-window.ts:71`, `main/terminals/conversations.ts:70`, `main/projects-window.ts:400`).
 
 **`projects:removeCopy` is not in the count.** Its schema said `dirty: Boolean`, and the handler answers
 `{ error, dirty: string[] }`. The typecheck did not see it. TypeScript infers the handler's answer as
@@ -171,6 +174,8 @@ copy in `%TEMP%`, with Electron and `ipcMain` stood in. The answer is `{ error, 
 - **An error member with more fields** is absorbed the same way when the handler also returns `sender.refused()`. Only a
   test of the answer catches it. Candidates, by the error shapes of main-design §1.3: `projects:create` (`{ field?, error }`), `link:has`,
   `plugin:call` (`{ error, mainOff }`). Recommendation: a unit test of the answer for each, as for `removeCopy`.
+- **`any` inside an answer.** A field that comes from the daemon or from `data as any` passes as `any`. The probe below
+  found only the answers that are `any` as a whole.
 - **10 handlers answer `any`**, so their answer is not checked: `codexHook:status`, `codexHook:recheck`
   (`main/ipc/terminals.ts:98, 101`), `plugin:call` (`main/plugin-bridge.ts:395`), `pluginWin:look`
   (`main/plugin-windows.ts:47`), `projects:enableHistory` (`main/projects-window.ts:453`), `settings:set`,
@@ -194,9 +199,16 @@ type alias stands above it.
 - `unit-red-old-schema.txt`: the unit test with the contract of `275def9`, red (`Expected boolean at ["dirty"]`).
   `unit-green.txt`: the same test after the fix.
 - `unit-related.txt`: 15 test files of the contract, the adapter, the bridge, the transcripts and the build, 110 of 110.
+- `unit-guards.txt`: `test/main-domain` and the guards (hygiene, leftovers, layers, runtime, quarantine, i18n keys),
+  210 of 210. `unit-all.txt`: `vp test run`, 1829 passed, 9 skipped, 0 failed.
 - `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: the build before and after.
 
-The replay of the transcripts (`pnpm test:transcripts`) starts Electron and was not run here; CI runs it.
+The Effect hygiene list (`scripts/check-effect-hygiene.cjs`) keys its exceptions by the text of the line. The line of the
+download's promise in `main/update-net.ts` now names `DownloadDone`, so its key names it too. The exception and its
+reason are the same.
+
+The replay of the transcripts (`pnpm test:transcripts`) starts Electron, so it was not run here; the job `transcripts`
+of `.github/workflows/ci.yml` runs it. The three schemas of rows 1–3 only widen, so an answer that fit before still fits.
 `contract-baselines.test.mts` decodes every recorded answer with the new schemas: green.
 
 ## CI on `main`

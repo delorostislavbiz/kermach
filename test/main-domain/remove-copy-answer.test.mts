@@ -118,10 +118,14 @@ beforeAll(async () => {
 afterAll(() => {
   try {
     git(MAIN, 'worktree', 'remove', '--force', COPY);
-  } catch {}
+  } catch {
+    // the folder goes below anyway
+  }
   try {
     fs.rmSync(root, { recursive: true, force: true });
-  } catch {}
+  } catch {
+    // a file still held on Windows: the system cleans its temporary folder
+  }
 });
 
 describe('projects:removeCopy: the answer of a copy with unsaved changes', () => {
@@ -136,6 +140,8 @@ describe('projects:removeCopy: the answer of a copy with unsaved changes', () =>
     expect(fs.existsSync(path.join(COPY, 'note.txt'))).toBe(true);
     const op = byTag.get('projects:removeCopy');
     expect(op).toBeDefined();
+    // register() and the handler write nothing to the journal on this path.
+    expect(logs).toEqual([]);
     const exit = decode(op!.success, answer);
     expect(Exit.isSuccess(exit), Exit.isFailure(exit) ? String(exit.cause).slice(0, 400) : '').toBe(true);
   });
