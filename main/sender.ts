@@ -1,5 +1,5 @@
 // Who sent a window call (t112). The second layer after t61 (navigation): answer only the main frame of our own page,
-// index.html or projects.html from the renderer folder next to the program code (the project window goes by the scheme kermach-app://app/renderer/, t1404).
+// index.html or projects.html (and only those two files) from the renderer folder next to the program code (the project window goes by the scheme kermach-app://app/renderer/, t1404).
 // preload runs on any address of the main frame. If the window's page were replaced, a foreign page would get
 // the whole window.kermach bridge, while the window would still count as a project window (projectOf, term:write subscriptions go by e.sender).
 // Plugin code is attached by a <script> tag in the page itself (renderer\project-page.js); its calls come from the main frame and pass.
@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import * as appScheme from './app-scheme.ts';
 
 const PAGES = TARGETS.renderer;
+/** The pages that get an answer, by their path inside the renderer folder: the two legacy pages only (D-032), not the other files there. */
+const LEGACY = new Set(['index.html', 'projects.html']);
 
 let log: (m: string) => void = () => {};
 /** The last refusal line per channel and address: no more often than once a second, so a foreign page cannot flood the journal. */
@@ -43,6 +45,7 @@ export function allowed(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, 
         } catch {}
       const inside = file ? path.relative(PAGES, file) : '';
       if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) why = 'чужая страница';
+      else if (!LEGACY.has(inside.split(path.sep).join('/'))) why = 'не страница программы';
     }
   }
   if (!why) return true;
