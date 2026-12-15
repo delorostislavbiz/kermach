@@ -131,6 +131,14 @@ What these numbers do not say:
 The machine: HP OMEN 17, i9-11900H, 32 GB, on AC. Node 24.23.0, Electron 45.7.0. The owner's Kermach ran beside it. The raw
 rows and the machine log are in `D:\AI-PROJECTS\Kermach\term-measure-proof\sit\`.
 
+## CI on `main`
+
+- **15.12, the hang of #97 in the legacy suite.** The merge of #131 (`3e13882`, run 49609386464) failed `golden`: its
+  part `ported (legacy)` (job 152774523936) hit the 20-minute job cap in «Ported checks on the frozen legacy daemon».
+  The 15-minute step limit did not fire. The job log was not uploaded (`BlobNotFound`), so the check the watcher names
+  is unknown. #131 changed types only, and the next push (#132, `8087674`) is green on every job. Comment on #97:
+  https://github.com/delorostislavbiz/kermach/issues/97#issuecomment-7746043492.
+
 ## For the owners' decision
 
 Nothing yet. Items will be numbered here from 1 as they appear.
