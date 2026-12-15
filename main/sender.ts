@@ -59,12 +59,30 @@ export function allowed(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, 
     }
   }
   if (!why) return true;
+  refuse(e, channel, why, url);
+  return false;
+}
+
+/** The journal line of a refusal: no more often than once a second per channel and address. */
+function refuse(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, channel: string, why: string, url: string) {
   const key = `${channel} ${url}`;
   const now = Date.now();
   if (now - (said.get(key) || 0) >= 1000) {
     said.set(key, now);
     log(`вызов ${channel} отклонён (${why}, ${e.sender.getType()} ${e.sender.id}): ${url.slice(0, 300)}`);
   }
+}
+
+/**
+ * The check of the four channels of Migration 05 (settings:first, prefs:get, prefs:set, prefs:import; D-036): allowed,
+ * and the page is one of the two new pages. A legacy page gets the same refusal as a foreign one, with the reason
+ * «не новая страница» (the owner's decision of 16.12.2026, variant (b)): under legacy no file, no import, no event.
+ */
+export function allowedNext(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, channel: string): boolean {
+  if (!allowed(e, channel)) return false;
+  const url = String(e.senderFrame ? e.senderFrame.url : '');
+  if (nextPage(url)) return true;
+  refuse(e, channel, 'не новая страница', url);
   return false;
 }
 
