@@ -11,7 +11,11 @@
 // After each start the memory of the app's processes and of the daemon is taken (working set and private bytes),
 // PB_SAMPLE ms after the first window is ready. "Program start" is the moment the script spawns the process.
 //
-//   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl] [--first-only]
+//   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl] [--first-only] [--pages v]
+//
+// --pages v (Migration 05 S4): the app is started with --pages=v (main/pages.ts); a row then has `data_ms`, program
+// start → the first window's page set `data-ready` (a new page only, docs/renderer-design.md §2.6), and `gap_ms`,
+// its ready-to-show → data-ready.
 //
 // --first-only: one cold start and nothing else — no warm-up start, no warm and tabs starts (docs/main-design.md §10:
 // the start after a reboot, files not in the disk cache; scripts/perf-reboot.cjs runs it once per reboot).
@@ -33,6 +37,7 @@ const APP = path.resolve(opt('app', ''));
 const FIRST_ONLY = argv.includes('--first-only');
 const rounds = FIRST_ONLY ? 1 : Number(opt('rounds', '7'));
 const OUT = opt('out', '');
+const PAGES = opt('pages', '');
 const SAMPLE_MS = Number(process.env.PB_SAMPLE || 8000);
 // The app's entry is its package.json `main`: main/main.js up to 1.1.1, dist/main/main.js from Migration 04 S4.
 const entryOf = (dir) => {
@@ -75,6 +80,7 @@ const env = (notes) => ({
   PB_APP: APP,
   PB_NOTES: notes,
   PB_HOLD: String(SAMPLE_MS + 1500),
+  ...(PAGES ? { PB_PAGES: PAGES } : {}),
 });
 // The client of this script reads its pipe and data folder from the environment when it is loaded, as the app does.
 process.env.KERMACH_DATA = DATA;
@@ -200,6 +206,12 @@ async function start(kind) {
     if (ready && row.window_ms === undefined) {
       row.window_ms = Number(ready[1]) - t0;
       if (born) row.before_js_ms = Number(born[1]) - t0;
+    }
+    // The first window's page: the first data-ready note after its ready-to-show.
+    const dataReady = ready && /^\d+ \d+ data-ready (\d+)/m.exec(text);
+    if (dataReady && row.data_ms === undefined) {
+      row.data_ms = Number(dataReady[1]) - t0;
+      row.gap_ms = Number(dataReady[1]) - Number(ready[1]);
     }
     if (ready && !sampled && Date.now() - Number(ready[1]) >= SAMPLE_MS) {
       sampled = true;
