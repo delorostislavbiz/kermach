@@ -201,7 +201,11 @@ app.whenReady().then(async () => {
         ])`,
       )
       .catch((e) => [{ failed: String(e) }]);
-    foreign.destroy();
+    // The foreign window stays open and listens: a window not on a new page gets no prefs:changed (D-036), not even
+    // after the project page's own write below.
+    await foreign.webContents.executeJavaScript(
+      'window.__prefsSeen = 0; window.kermach.prefs.onChanged(() => { window.__prefsSeen++; }); 0',
+    );
     await sleep(300);
     const after = fs.readFileSync(path.join(process.env.KERMACH_DATA, 'window-prefs.json'), 'utf8');
     const seen = await project.webContents.executeJavaScript('window.__prefsSeen');
@@ -220,6 +224,13 @@ app.whenReady().then(async () => {
       'the project page: prefs:set writes window-prefs.json and prefs:changed comes back',
       wrote.rightWidth === 420 && disk.rightWidth === 420 && disk.v === 1 && seen2 === 1,
       JSON.stringify({ wrote, disk, seen2 }).slice(0, 300),
+    );
+    const seenForeign = await foreign.webContents.executeJavaScript('window.__prefsSeen');
+    foreign.destroy();
+    check(
+      'a window not on a new page: no prefs:changed after the project page wrote',
+      seenForeign === 0,
+      JSON.stringify({ seenForeign }),
     );
     check(
       'no window is visible',
