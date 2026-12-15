@@ -38,25 +38,28 @@ export type Entry =
   | { readonly kind: 'plugin.on'; readonly ev: 'plugin:event' }
   | { readonly kind: 'local' };
 
+/**
+ * The `fields` of an entry, when the helper was given them. `F` comes from the argument only: under the table's
+ * `satisfies` an inference from the expected type would make it `readonly string[]` (Entry's `fields`), and a member
+ * without fields would take `(...a: never[])`, any argument list (docs/answers-05-spikes.md §2).
+ */
+type FieldsOf<F> = [F] extends [never] ? unknown : { readonly fields: F };
 const invoke = <const T extends Tag, const F extends ReadonlyArray<string> = never>(ch: T, fields?: F) =>
-  (fields ? { kind: 'invoke', ch, fields } : { kind: 'invoke', ch }) as { readonly kind: 'invoke'; readonly ch: T } & ([
-    F,
-  ] extends [never]
-    ? unknown
-    : { readonly fields: F });
+  (fields ? { kind: 'invoke', ch, fields } : { kind: 'invoke', ch }) as {
+    readonly kind: 'invoke';
+    readonly ch: T;
+  } & FieldsOf<NoInfer<F>>;
 const send = <const T extends Tag, const F extends ReadonlyArray<string> = never>(ch: T, fields?: F) =>
-  (fields ? { kind: 'send', ch, fields } : { kind: 'send', ch }) as { readonly kind: 'send'; readonly ch: T } & ([
-    F,
-  ] extends [never]
-    ? unknown
-    : { readonly fields: F });
+  (fields ? { kind: 'send', ch, fields } : { kind: 'send', ch }) as {
+    readonly kind: 'send';
+    readonly ch: T;
+  } & FieldsOf<NoInfer<F>>;
 const sync = <const T extends Tag>(ch: T) => ({ kind: 'sync', ch }) as { readonly kind: 'sync'; readonly ch: T };
 const on = <const N extends EventName, const F extends ReadonlyArray<string> = never>(ev: N, fields?: F) =>
-  (fields ? { kind: 'on', ev, fields } : { kind: 'on', ev }) as { readonly kind: 'on'; readonly ev: N } & ([F] extends [
-    never,
-  ]
-    ? unknown
-    : { readonly fields: F });
+  (fields ? { kind: 'on', ev, fields } : { kind: 'on', ev }) as {
+    readonly kind: 'on';
+    readonly ev: N;
+  } & FieldsOf<NoInfer<F>>;
 const onWhole = <const N extends EventName>(ev: N) =>
   ({ kind: 'on', ev, whole: true }) as { readonly kind: 'on'; readonly ev: N; readonly whole: true };
 const local = { kind: 'local' } as const;
