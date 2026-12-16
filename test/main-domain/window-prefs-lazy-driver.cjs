@@ -37,7 +37,7 @@ const settings = require(path.join(out, 'settings.js'));
 settings.load(data);
 settings.register({ dataDir: data, log: () => {} });
 const afterRegister = loaded();
-Promise.resolve(handles.get('prefs:get')({ sender: { id: 1 } })).then((prefs) => {
+void Promise.resolve(handles.get('prefs:get')({ sender: { id: 1 } })).then((prefs) => {
   console.log(JSON.stringify({ afterRegister, afterFirstCall: loaded(), prefs }));
   process.exit(0);
 });
