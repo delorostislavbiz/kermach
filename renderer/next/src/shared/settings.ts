@@ -55,6 +55,28 @@ export class SettingsChange extends Command.Service<SettingsChange>()('kermach/S
   );
 }
 
+/** The two folders of the settings (t1286). */
+export const Folder = Schema.Literals(['projectsBase', 'inboxDir']);
+export type Folder = typeof Folder.Type;
+/**
+ * Writes a folder; '' is the default one. Main checks the path: a wrong one fails with main's text, and the settings
+ * stay. The answer is the whole settings, shown at once.
+ */
+export class FolderChange extends Command.Service<FolderChange>()('kermach/FolderChange', {
+  args: { folder: Folder, path: Schema.String },
+  success: Schema.Void,
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const client = yield* SettingsClient;
+      return ({ folder, path }) =>
+        client('settings:dir', [folder, path]).pipe(Effect.map((next) => registry.set(settingsAtom, next)));
+    }),
+  );
+}
+
 /** The steps of the window's zoom, per cent. */
 export const ZOOMS: readonly number[] = [90, 100, 110, 125];
 /**

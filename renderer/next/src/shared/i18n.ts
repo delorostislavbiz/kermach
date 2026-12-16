@@ -55,6 +55,11 @@ export type Translator = {
   readonly t: (key: string, en: string, vars?: Vars) => string;
   readonly n: (key: string, count: number, en: Forms, vars?: Vars) => string;
   readonly say: (text: Text, vars?: Vars) => string;
+  /**
+   * The name of a plugin by its id, else the one of its plugin.json: the one key that is not a literal, since the plugins
+   * are those main finds.
+   */
+  readonly plugin: (id: string, name: string) => string;
   /** The index of the form for a count: for a table with its own three words (states.ts). */
   readonly form: (count: number) => 0 | 1 | 2;
 };
@@ -75,6 +80,7 @@ const make = (lang: LangValue): Translator => {
       return fill(forms[formOf(count, own ? code : 'en')] ?? '', { n: count, ...vars });
     },
     say: (x, vars) => text(x.key, x.en, vars),
+    plugin: (id, name) => text(`plugin.${id}`, name),
     form: (count) => formOf(count, code),
   };
 };
