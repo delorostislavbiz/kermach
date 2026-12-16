@@ -1,0 +1,7 @@
+[
+  { "ch": "settings:look", "field": "look" },
+  { "ch": "settings:dict", "field": "dict" },
+  { "ch": "settings:schemes", "field": "schemes" },
+  { "ch": "settings:version", "field": "version" },
+  { "ch": "tabIcons:list", "field": "tabIcons" }
+]

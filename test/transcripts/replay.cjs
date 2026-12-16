@@ -5,10 +5,15 @@
 //       by meaning (meaning.cjs) with the baselines in test/transcripts/main/. Prints the first difference: session,
 //       step, window or connection, channel. Exit 1 on any difference, on a baseline whose sha256 is not the one in
 //       main/SHA256SUMS, and on a run that left a process alive.
+//       Each launch gets the app's switch --pages=legacy, so the default page of the channel does not matter here.
+//   node test/transcripts/replay.cjs --pages=projects:next,project:legacy [--session a,b] [...]
+//       the second driver (docs/renderer-design.md §7): the twins of the sessions, test/transcripts/next/ (all of them, or
+//       the named ones), on the new pages, against the same baselines. --pages=next is refused until the new project page
+//       has something to drive (next-pages.cjs READY).
 //   node test/transcripts/replay.cjs --record --app-root <tree> [--session a,b] [--force]
 //       records the baselines on <tree> (the tag v1.1.1) and writes their sha256 into main/SHA256SUMS. An existing
 //       baseline is not recorded again without --force: recording again removes the oracle (§7.6), a session that has to
-//       change gets a new name.
+//       change gets a new name. The launches get no --pages.
 //
 // What the baseline may differ in, besides the normalizations:
 //   test/transcripts/moved.json — the rename map of S5: [{ "from": "<ch>", "kind": "invoke|send|sync|event",
@@ -30,7 +35,11 @@
 //       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
 //       and leave "answer" out for a send. Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
-//       nothing is refused. A divergence is visible here, never made by editing a baseline.
+//       nothing is refused. Any entry may say "pages": "next" or "legacy": it is applied only to a run on those pages
+//       (the second driver, or the sessions on the legacy pages); without it, to both. A divergence is visible here, never
+//       made by editing a baseline.
+//   test/transcripts/folded.json — the second driver only: [{ "ch": "<sync ch>", "field" }]: the sync read of the legacy page
+//       and the field of the new page's settings:first it is compared with (next-pages.cjs fold).
 // And besides the comparison (S6): every call of a main-owned channel that the run recorded is decoded with the
 // contract's schemas (schemas.mts, as test/unit/contract-baselines.test.mts does for the baselines); a call that does
 // not fit, or a session with no answer checked, is red.
@@ -42,6 +51,7 @@ const { spawnSync } = require('child_process');
 const { runSession } = require('./session.cjs');
 const { normalize } = require('./normalize.cjs');
 const { meaning } = require('./meaning.cjs');
+const { pagesOf, twinNames, twinProblems, fold, TWINS } = require('./next-pages.cjs');
 
 const HERE = __dirname;
 const WORKTREE = path.join(HERE, '..', '..');
@@ -61,18 +71,31 @@ const SESSIONS = [
 
 function args() {
   const a = process.argv.slice(2);
-  const o = { record: false, force: false, keep: false, appRoot: WORKTREE, sessions: SESSIONS, out: '' };
+  const o = { record: false, force: false, keep: false, appRoot: WORKTREE, sessions: SESSIONS, out: '', pages: '' };
+  let named = false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--record') o.record = true;
     else if (a[i] === '--force') o.force = true;
     else if (a[i] === '--keep') o.keep = true;
     else if (a[i] === '--app-root') o.appRoot = path.resolve(a[++i]);
-    else if (a[i] === '--session') o.sessions = String(a[++i]).split(',').filter(Boolean);
+    else if (a[i] === '--session') {
+      o.sessions = String(a[++i]).split(',').filter(Boolean);
+      named = true;
+    } else if (a[i] === '--pages') o.pages = String(a[++i]);
+    else if (a[i].startsWith('--pages=')) o.pages = a[i].slice('--pages='.length);
     else if (a[i] === '--out') o.out = path.resolve(a[++i]);
     else throw new Error(`unknown argument ${a[i]}`);
   }
   for (const s of o.sessions) if (!SESSIONS.includes(s)) throw new Error(`no session ${s}`);
-  return o;
+  if (o.record && o.pages) throw new Error('--record takes no --pages: the baselines are of the legacy pages');
+  const pages = pagesOf(o.pages || 'legacy');
+  if (pages.kind === 'next') {
+    const twins = twinNames();
+    if (!named) o.sessions = SESSIONS.filter((s) => twins.includes(s));
+    for (const s of o.sessions) if (!twins.includes(s)) throw new Error(`no twin of ${s} in test/transcripts/next/`);
+    if (!o.sessions.length) throw new Error('no twin to run: test/transcripts/next/ has none');
+  }
+  return { ...o, pages };
 }
 
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -112,13 +135,25 @@ const readJson = (name) => JSON.parse(fs.readFileSync(path.join(HERE, name), 'ut
 /**
  * The baseline after the rename map and the divergences.
  * @param {string} session @param {any[]} records
- * @param {any[]} [moved] test/transcripts/moved.json @param {any[]} [divs] test/transcripts/divergences.json
+ * @param {any[]} [moved] test/transcripts/moved.json @param {any[]} [all] test/transcripts/divergences.json
+ * @param {'legacy' | 'next'} [kind] the pages of the run: an entry with "pages" is applied only to its own kind
  */
-function adjusted(session, records, moved = readJson('moved.json'), divs = readJson('divergences.json')) {
+function adjusted(
+  session,
+  records,
+  moved = readJson('moved.json'),
+  all = readJson('divergences.json'),
+  kind = 'legacy',
+) {
   const fill = (tpl, key, value) => JSON.parse(JSON.stringify(tpl), (_k, v) => (v === key ? value : v));
-  for (const d of divs)
+  for (const d of all) {
     if (!/^D-\d{3}$/.test(String(d.id)) || typeof d.session !== 'string' || typeof d.step !== 'string')
       throw new Error(`divergences.json: an entry without id, session and step: ${JSON.stringify(d).slice(0, 200)}`);
+    if ('pages' in d && d.pages !== 'next' && d.pages !== 'legacy')
+      throw new Error(`divergences.json: "pages" is "next" or "legacy": ${JSON.stringify(d).slice(0, 200)}`);
+  }
+  // Before the checks below: an entry of the other pages is not one that does nothing.
+  const divs = all.filter((d) => !d.pages || d.pages === kind);
   const adds = divs.filter((d) => d.session === session && d.add);
   const drops = divs.filter((d) => d.session === session && d.drop);
   for (const d of drops)
@@ -328,6 +363,7 @@ async function main() {
       encoding: 'utf8',
       windowsHide: true,
     });
+  if (!o.record) log(`pages: ${o.pages.value}`);
   leftoverGuard('before');
   const sums = readSums();
   let failed = false;
@@ -353,8 +389,26 @@ async function main() {
       failed = true;
       continue;
     }
+    const twin = o.pages.kind === 'next';
+    if (twin) {
+      const bad = twinProblems(
+        require(path.join(HERE, 'sessions', `${name}.cjs`)),
+        require(path.join(TWINS, `${name}.cjs`)),
+      );
+      if (bad.length) {
+        log(`${name}: the twin is not the session: ${bad.join('; ')}`);
+        failed = true;
+        continue;
+      }
+    }
     const t0 = Date.now();
-    const run = await runSession(name, { appRoot: o.appRoot, keep: o.keep, log: (s) => log(`  ${name}: ${s}`) });
+    const run = await runSession(name, {
+      appRoot: o.appRoot,
+      keep: o.keep,
+      log: (s) => log(`  ${name}: ${s}`),
+      pages: o.record ? '' : o.pages.value,
+      twin,
+    });
     run.versions = [...new Set([versionOf(o.appRoot), versionOf(WORKTREE)].filter(Boolean))];
     const records = normalize(run);
     if (o.out) {
@@ -367,7 +421,6 @@ async function main() {
       failed = true;
     }
     const bad = run.launches.filter((l) => l.code !== 0);
-    const mine = meaning(records);
     if (bad.length || run.launches.length === 0) {
       log(`${name}: the run failed (exit ${bad.map((l) => l.code).join(', ')}); its journal:`);
       for (const l of run.launches) log(l.diag.split('\n').slice(-12).join('\n'));
@@ -375,7 +428,7 @@ async function main() {
       continue;
     }
     if (o.record) {
-      const empty = vacuous(mine);
+      const empty = vacuous(meaning(records));
       if (empty.length) {
         log(`${name}: nothing recorded of ${empty.join(', ')}: not written`);
         failed = true;
@@ -387,7 +440,10 @@ async function main() {
       log(`${name}: recorded ${records.length} records on ${o.appRoot} in ${secs} s -> ${rel}`);
       continue;
     }
-    const baseline = meaning(adjusted(name, fromLines(fs.readFileSync(file, 'utf8'))));
+    const base = adjusted(name, fromLines(fs.readFileSync(file, 'utf8')), undefined, undefined, o.pages.kind);
+    const sides = twin ? fold(base, records, readJson('folded.json'), o.pages.isNext) : { base, now: records };
+    const baseline = meaning(sides.base, o.pages.isNext);
+    const mine = meaning(sides.now, o.pages.isNext);
     const empty = [...new Set([...vacuous(baseline), ...vacuous(mine)])];
     const counts = Object.entries(mine.counts)
       .map(([k, v]) => `${k} ${v}`)
@@ -433,7 +489,7 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-module.exports = { firstDifference, vacuous, adjusted };
+module.exports = { SESSIONS, firstDifference, vacuous, adjusted };
 
 if (require.main === module)
   main().catch((e) => {

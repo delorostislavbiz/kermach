@@ -4,7 +4,7 @@
 // <app root>/main/main.js and drives one launch of a scripted session by clicking the page's own elements.
 //
 // Started only by test/transcripts/session.cjs with TRANSCRIPT_CTX = a JSON file of the run:
-//   { session, launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs] }
+//   { session, file (of its steps), launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs] }
 // Every record goes to `out` as one JSON line, raw (real paths, pids, sids); test/transcripts/normalize.cjs makes them
 // comparable. The recorder writes with the fs functions it took before main loaded: hang-watch wraps the sync ones
 // (main/main.js:15) and would count the recorder's own writes as stalls of main.
@@ -13,6 +13,7 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
+const { pageName: nameOfPage } = require('./page-name.cjs');
 
 const CTX = JSON.parse(fs.readFileSync(String(process.env.TRANSCRIPT_CTX), 'utf8'));
 const OUT = CTX.out;
@@ -643,21 +644,14 @@ function winName(wc, url0) {
   }
 }
 function pageName(wc, url0) {
-  {
-    if (wc.getType() === 'webview') return 'guest';
-    const url = String(url0 || wc.getURL() || '');
-    if (url.startsWith('data:')) return 'foreign';
-    const page = url.split(/[?#]/)[0].replace(/\\/g, '/');
-    const bw = BrowserWindow.fromWebContents(wc);
-    const title = bw && !bw.isDestroyed() ? bw.getTitle() : '';
-    if (page.endsWith('/renderer/projects.html')) return 'projects';
-    if (page.endsWith('/renderer/index.html') || (!page && title.endsWith(' — Kermach')))
-      return projectOfTitle(title) ? `project:${projectOfTitle(title)}` : 'blank';
-    if (page.endsWith('legacy-storage.html')) return 'legacy-storage';
-    const pl = /\/plugins\/([^/]+)\//.exec(page);
-    if (pl) return `plugin:${pl[1]}`;
-    return page ? `page:${path.posix.basename(page)}` : 'blank';
-  }
+  const type = wc.getType();
+  const bw = type === 'webview' ? null : BrowserWindow.fromWebContents(wc);
+  return nameOfPage({
+    type,
+    url: String(url0 || wc.getURL() || ''),
+    title: bw && !bw.isDestroyed() ? bw.getTitle() : '',
+    projectOf: projectOfTitle,
+  });
 }
 
 // ---- calls from pages (§7.2 "Calls from pages") ----
@@ -1034,7 +1028,7 @@ process.on('exit', () => {
   diag(`exit; page errors: ${pageErrors.length}`);
 });
 
-const SESSION = require(`./sessions/${CTX.session}.cjs`);
+const SESSION = require(CTX.file);
 const LAUNCH = SESSION.launches[CTX.launch];
 // The first step starts before main loads: main's start-up calls and its first daemon connection belong to it.
 rec({ k: 'step', name: LAUNCH.steps[0].name });
