@@ -38,7 +38,8 @@ describe('i18n keys of the code', () => {
         fs.writeFileSync(path.join(root, f), text);
       };
       for (const d of ['main', 'plugins', 'bin']) fs.mkdirSync(path.join(root, d));
-      // An English text beside its key, whatever the call is named; a channel, a path and a file name are not keys.
+      // An English text beside its key, whatever the call is named; a channel, a path, a file name and a
+      // localStorage key are not.
       put(
         'renderer/next/src/a.ts',
         [
@@ -47,6 +48,7 @@ describe('i18n keys of the code', () => {
           "const b = plural('next.forms', n, ['{n} tab', '{n} tabs', '{n} tabs']);",
           "const row = { key: 'next.row', en: 'Open' };",
           "const c = [...head('next.spread', `Group`)];",
+          "localStorage.setItem('kermach.moved', '1');",
           "const d = [call(bridge, 'settings:first', 'a'), link('theme.css', 'rel')];",
         ].join('\n'),
       );

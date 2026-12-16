@@ -225,6 +225,8 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
         : String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`;
       for (const m of s.matchAll(new RegExp(row, 'g'))) {
         if (/\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i.test(m[2])) continue;
+        // A localStorage key of the program (renderer/theme.js); no dictionary key starts so.
+        if (next && /^(?:kermach|terminalus)\./.test(m[2])) continue;
         const i = m.index + m[0].indexOf(m[2]);
         if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i);
       }
