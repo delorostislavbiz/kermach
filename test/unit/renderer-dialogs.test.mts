@@ -1,0 +1,525 @@
+// The menu and the dialogs of the new pages (docs/renderer-inventory.md S7–S11; renderer/next/src/shared/menu.ts,
+// modal.ts, rename.ts, confirm.ts, color-icon.ts) on Effect's TestHost, over the fake bridge. The host does not run the
+// work of an element (the keys, the focus, the place of the menu): `mounted` gives its result here, the bodies run
+// below on nodes of nothing, and the whole runs in a hidden window (test/smoke/dialogs-next.cjs).
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { Effect, Exit, Layer, Schema, Scope } from 'effect';
+import { AtomRegistry } from 'effect/reactivity';
+import { Mount, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { HtmlPlay } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import { makeFake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
+import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { ColorIcon, checkOn } from '../../renderer/next/src/shared/color-icon.ts';
+import { Confirm } from '../../renderer/next/src/shared/confirm.ts';
+import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
+import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
+import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
+import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
+import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
+import { Rename } from '../../renderer/next/src/shared/rename.ts';
+import { Surface } from '../../renderer/next/src/shared/surface.ts';
+import { TESTID } from '../../renderer/next/src/shared/testids.ts';
+import { langOf } from './legacy-page.mts';
+
+const item = (id: string) => Locator.and(Locator.testId(TESTID.menuItem), Locator.attr('data-id', id));
+const ok = Locator.testId(TESTID.dialogOk);
+const cancel = Locator.testId(TESTID.dialogCancel);
+const field = Locator.testId(TESTID.dialogField);
+
+type Services = Layer.Success<ReturnType<typeof pageLayer>> | TestHost.TestHost | Scope.Scope;
+/** Runs `use` with the services of a page, over the fake bridge. */
+const page = <A,>(
+  use: Effect.Effect<A, unknown, Services>,
+  handlers: Record<string, FakeHandler> = {},
+): { run: Promise<A>; calls: ReturnType<typeof makeFake>['calls'] } => {
+  const fake = makeFake(handlers);
+  const layer = pageLayer(fake.layer).pipe(Layer.provideMerge(TestHost.layer()));
+  return {
+    run: Effect.runPromise(Effect.scoped(use).pipe(Effect.orDie, Effect.provide(layer))),
+    calls: fake.calls,
+  };
+};
+const setLang = (lang: string) =>
+  AtomRegistry.AtomRegistry.pipe(Effect.map((registry) => registry.set(langAtom, langOf(lang))));
+
+describe('renderer/next: the menu (S7)', () => {
+  const ITEMS = [
+    { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
+    { head: 'Group' },
+    '-',
+    { id: 'off', label: 'Not now', disabled: true },
+    { id: 'remove', label: 'Remove', danger: true },
+  ] as const;
+  const menu = HtmlPlay.make(Menu, { x: 10, y: 20, items: ITEMS });
+
+  it('a click on an item answers its id, Esc and a press outside answer null', async () => {
+    const closed = (how: (play: Effect.Success<typeof menu>) => Effect.Effect<void, unknown>) =>
+      page(
+        Effect.gen(function* () {
+          const play = yield* menu;
+          yield* how(play);
+          return play.root.emitted.map((e) => e.id);
+        }),
+      ).run;
+    expect(await closed((p) => p.click(item('open')))).toEqual(['open']);
+    expect(await closed((p) => p.click(item('remove')))).toEqual(['remove']);
+    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([null]);
+    const back = Locator.className('dlg-menu-back');
+    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([null]);
+    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([null]);
+  });
+  it('a group label, a separator and a disabled item neither answer nor close', async () => {
+    await page(
+      Effect.gen(function* () {
+        const play = yield* menu;
+        for (const at of [Locator.className('ghead'), Locator.className('sep'), item('off')])
+          for (const event of ['mousedown', 'click', 'contextmenu']) {
+            yield* play.fire(at, event, { button: 0 });
+            yield* play.expectIgnored();
+          }
+        expect(play.root.emitted).toEqual([]);
+      }),
+    ).run;
+  });
+  it('the markup the themes style: classes, the key hint, the icon', async () => {
+    await page(
+      Effect.gen(function* () {
+        const play = yield* menu;
+        yield* play.expect(item('open')).toHaveAttributes({ class: 'item', 'data-kbd': 'Enter' });
+        yield* play.expect(item('off')).toHaveAttribute('class', 'item off');
+        yield* play.expect(item('remove')).toHaveAttribute('class', 'item danger');
+        yield* play.expect(Locator.className('ghead')).toHaveText('Group');
+        yield* play.expect(Locator.inside(item('open'), Locator.tag('svg'))).toHaveAttribute('width', '14');
+      }),
+    ).run;
+  });
+  it('the place: at the cursor, to the left and up at the edges, not over the frame of the window', () => {
+    const at = (x: number, y: number, edge = 4) => placeOf({ x, y, width: 200, height: 100, vw: 800, vh: 600, edge });
+    expect(at(50, 60)).toEqual({ left: 50, top: 60, origin: 'top left' });
+    expect(at(700, 60)).toEqual({ left: 500, top: 60, origin: 'top right' });
+    expect(at(50, 550)).toEqual({ left: 50, top: 450, origin: 'bottom left' });
+    expect(at(799, 599, 8)).toEqual({ left: 592, top: 492, origin: 'bottom right' });
+    expect(at(0, 0)).toEqual({ left: 4, top: 4, origin: 'top left' });
+    // Taller than the window: the top edge stays in it.
+    expect(placeOf({ x: 5, y: 300, width: 200, height: 900, vw: 800, vh: 600, edge: 4 }).top).toBe(4);
+  });
+});
+
+describe('renderer/next: "Rename" (S10)', () => {
+  const closed = (how: (play: HtmlPlay.HtmlPlay<any, any, any, any>) => Effect.Effect<void, unknown>, more = {}) =>
+    page(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(Rename, { value: 'One', ...more });
+        yield* how(play as never);
+        return play.root.emitted.map((e) => e.name);
+      }),
+    ).run;
+
+  it('"Done" and Enter answer the trimmed name; the same name, "Cancel", the cross and Esc answer null', async () => {
+    for (const how of [(p: any) => p.click(ok), (p: any) => p.mounted(Surface, 'enter')]) {
+      expect(await closed((p) => Effect.andThen(p.type(field, '  Two '), how(p)))).toEqual(['Two']);
+      expect(await closed(how)).toEqual([null]);
+    }
+    expect(await closed((p) => p.click(cancel))).toEqual([null]);
+    expect(await closed((p) => p.click(Locator.className('x')))).toEqual([null]);
+    expect(await closed((p) => Effect.andThen(p.type(field, 'Two'), p.mounted(Surface, 'close')))).toEqual([null]);
+  });
+  it('an empty name is not taken', async () => {
+    const names = await closed((p) =>
+      Effect.gen(function* () {
+        yield* p.type(field, '   ');
+        yield* p.expect(ok).toBeDisabled();
+        yield* p.mounted(Surface, 'enter');
+        yield* p.type(field, 'x');
+        yield* p.expect(ok).toBeDisabled(false);
+      }),
+    );
+    expect(names).toEqual([]);
+  });
+  it('the length, the title, the tile of the icon; nothing of it without an icon', async () => {
+    const pic = Locator.className('pic');
+    await closed((p) =>
+      Effect.gen(function* () {
+        yield* p.expect(field).toHaveAttribute('maxlength', '60');
+        yield* p.expect(Locator.className('t')).toHaveText('Rename');
+        yield* p.expect(pic).toBeAbsent();
+      }),
+    );
+    await closed(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.expect(field).toHaveAttribute('maxlength', '30');
+          yield* p.expect(Locator.className('t')).toHaveText('Size name');
+          yield* p.expect(pic).toExist();
+          yield* p
+            .expect(Locator.className('dlg'))
+            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc' });
+        }),
+      { title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' },
+    );
+  });
+});
+
+describe('renderer/next: "Are you sure?" (S11)', () => {
+  it('only the button of consent answers yes; Enter outside a button does nothing', async () => {
+    const closed = (how: (play: HtmlPlay.HtmlPlay<any, any, any, any>) => Effect.Effect<void, unknown>, more = {}) =>
+      page(
+        Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(Confirm, { title: 'Remove?', text: 'One', ok: 'Remove', ...more });
+          yield* play.expectMount(Surface({ enter: false }));
+          yield* how(play as never);
+          return play.root.emitted.map((e) => e.yes);
+        }),
+      ).run;
+    expect(await closed((p) => p.click(ok))).toEqual([true]);
+    expect(await closed((p) => p.click(cancel))).toEqual([false]);
+    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([false]);
+    await closed(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.expect(ok).toHaveAttribute('class', 'danger yes');
+          yield* p.expect(Locator.className('muted')).toHaveText('Files stay');
+          // The focus starts on "Cancel" (surface.ts).
+          yield* p.expect(cancel).toHaveAttribute('data-focus', '');
+        }),
+      { danger: true, note: 'Files stay' },
+    );
+  });
+});
+
+const ICON = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
+const PNG = `data:image/png;base64,${'A'.repeat(40)}=`;
+const svgFile = (text = '<svg viewBox="0 0 9 9"><circle r="4"/></svg>') => new File([text], 'dot.svg');
+
+describe('renderer/next: "Color, icon and name" (S8, S9)', () => {
+  const START = { name: 'One', sub: 'D:/one', color: PALETTE[2] as string, icon: 'cpu' };
+  const sw = (c: string) => Locator.and(Locator.className('sw'), Locator.attr('data-c', c));
+  const cell = (n: string) => Locator.and(Locator.className('g'), Locator.attr('data-n', n));
+  const find = Locator.attr('placeholder', 'Search icons');
+  const dialog = (
+    props: Record<string, unknown>,
+    use: (p: HtmlPlay.HtmlPlay<any, any, any, any>) => Effect.Effect<void, unknown, any>,
+    handlers: Record<string, FakeHandler> = {},
+    own: readonly unknown[] = [],
+  ) => {
+    const r = page(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        registry.set(ownAtom, acceptOwn(own));
+        const play = yield* HtmlPlay.make(ColorIcon, { ...START, ...props } as never);
+        yield* use(play as never);
+        return play.root.emitted.map((e) => e.look);
+      }),
+      handlers,
+    );
+    return r.run.then((looks) => ({ looks, calls: r.calls }));
+  };
+
+  it('the colour of the palette and the icon of the grid come back; Esc and "Cancel" answer null', async () => {
+    const color = PALETTE[5] as string;
+    const { looks } = await dialog({}, (p) =>
+      Effect.gen(function* () {
+        yield* p.expect(Locator.className('sw')).toHaveCount(PALETTE.length);
+        yield* p.expect(Locator.inside(sw(START.color), Locator.tag('svg'))).toExist();
+        yield* p.click(sw(color));
+        yield* p.expect(sw(color)).toHaveAttribute('class', 'sw on');
+        yield* p.expect(sw(START.color)).toHaveAttribute('class', 'sw');
+        yield* p.click(cell('folder'));
+        yield* p.expect(cell('folder')).toHaveAttribute('class', 'g on');
+        yield* p.click(ok);
+      }),
+    );
+    expect(looks).toEqual([{ color, icon: 'folder' }]);
+    expect((await dialog({}, (p) => p.click(cancel))).looks).toEqual([null]);
+    expect((await dialog({}, (p) => p.mounted(Surface, 'close'))).looks).toEqual([null]);
+  });
+  it("a colour of one's own is marked as such; a wrong colour or icon starts as the default", async () => {
+    const own = Locator.className('own');
+    const { looks } = await dialog({ color: 'red', icon: 'no-such' }, (p) =>
+      Effect.gen(function* () {
+        yield* p.expect(own).toHaveAttribute('class', 'own on');
+        yield* p.click(sw(PALETTE[0] as string));
+        yield* p.expect(own).toHaveAttribute('class', 'own');
+        yield* p.type(Locator.attr('type', 'color'), '#123456');
+        yield* p.expect(own).toHaveAttribute('class', 'own on');
+        yield* p.mounted(Surface, 'enter');
+      }),
+    );
+    expect(looks).toEqual([{ color: '#123456', icon: 'folder' }]);
+  });
+  it('the check mark is the one of the two colours that is seen better', () => {
+    for (const c of ['#5262E0', '#008463', '#A0643C', '#000000']) expect(checkOn(c), c).toBe('#FFFFFF');
+    for (const c of ['#FFFFFF', '#ECA855', 'red']) expect(checkOn(c), c).toBe('#141729');
+  });
+  it('the search finds by the name and by the caption of the language', async () => {
+    await page(
+      Effect.gen(function* () {
+        yield* setLang('uk');
+        const play = yield* HtmlPlay.make(ColorIcon, START);
+        const search = Locator.attr('placeholder', 'Пошук значка');
+        yield* play.type(search, ' CPU ');
+        yield* play.expect(cell('cpu')).toExist();
+        yield* play.expect(cell('folder')).toBeAbsent();
+        yield* play.type(search, 'пап');
+        yield* play.expect(cell('folder')).toExist();
+        yield* play.type(search, 'немає такого');
+        yield* play.expect(Locator.className('none')).toHaveText('Такого значка немає');
+        yield* play.type(search, '');
+        yield* play.expect(Locator.className('g')).toHaveCount(BUILTIN.length);
+      }),
+    ).run;
+  });
+  it('with a name: it is shown at the top at once, an empty one is not taken', async () => {
+    const { looks } = await dialog({ rename: true }, (p) =>
+      Effect.gen(function* () {
+        yield* p.expect(Locator.className('t')).toHaveText('Color, icon and name');
+        yield* p.expect(field).toHaveAttribute('data-focus', '');
+        yield* p.type(field, '  ');
+        yield* p.expect(ok).toBeDisabled();
+        yield* p.expect(Locator.className('n')).toHaveText('One');
+        yield* p.mounted(Surface, 'enter');
+        yield* p.type(field, ' Two ');
+        yield* p.expect(Locator.className('n')).toHaveText('Two');
+        yield* p.click(ok);
+      }),
+    );
+    expect(looks).toEqual([{ color: START.color, icon: 'cpu', name: 'Two' }]);
+    await dialog({}, (p) => p.expect(field).toBeAbsent());
+  });
+  it('the picture of a project: kept, and taken off by a choice of an icon', async () => {
+    expect((await dialog({ image: PNG }, (p) => p.click(ok))).looks).toEqual([
+      { color: START.color, icon: 'cpu', image: PNG },
+    ]);
+    const { looks } = await dialog({ image: PNG }, (p) =>
+      Effect.gen(function* () {
+        yield* p.expect(cell('cpu')).toHaveAttribute('class', 'g');
+        yield* p.click(cell('cpu'));
+        yield* p.expect(cell('cpu')).toHaveAttribute('class', 'g on');
+        yield* p.click(ok);
+      }),
+    );
+    expect(looks).toEqual([{ color: START.color, icon: 'cpu', image: '' }]);
+    await dialog({}, (p) => p.expect(Locator.className('ci-upload')).toBeAbsent());
+  });
+  it('an own icon: added through main, chosen at once, taken off again', async () => {
+    const file = Locator.inside(Locator.className('ci-own'), Locator.tag('input'));
+    const { looks, calls } = await dialog(
+      {},
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.change(file, { files: [svgFile()] });
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
+          yield* p.expect(cell(ICON.id)).toHaveAttribute('class', 'g on');
+          yield* p.expect(cell('cpu')).toHaveAttribute('class', 'g');
+          yield* p.click(Locator.attr('data-del', ICON.id));
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
+          yield* p.expect(cell(ICON.id)).toBeAbsent();
+          yield* p.click(ok);
+        }),
+      { 'tabIcons:add': () => ({ id: ICON.id, list: [ICON] }), 'tabIcons:remove': () => ({ list: [] }) },
+    );
+    expect(calls).toEqual([
+      { ch: 'tabIcons:add', args: ['<svg viewBox="0 0 9 9"><circle r="4"/></svg>', 'dot.svg'] },
+      { ch: 'tabIcons:remove', args: [ICON.id] },
+    ]);
+    // The icon that was chosen is gone: back to the one the dialog was opened with.
+    expect(looks).toEqual([{ color: START.color, icon: 'cpu' }]);
+  });
+  it('an own icon that is not taken says why; the next file clears it', async () => {
+    const file = Locator.inside(Locator.className('ci-own'), Locator.tag('input'));
+    const err = Locator.className('ci-own-err');
+    const answers: unknown[] = [
+      { error: 'many' },
+      { error: 'empty' },
+      { error: 'whatever' },
+      { id: ICON.id, list: [ICON] },
+    ];
+    const { calls } = await dialog(
+      {},
+      (p) =>
+        Effect.gen(function* () {
+          const choose = (f: File) =>
+            p
+              .change(file, { files: [f] })
+              .pipe(Effect.andThen(Effect.promise(() => new Promise((r) => setTimeout(r, 30)))));
+          yield* choose(svgFile('x'.repeat(21 * 1024)));
+          yield* p.expect(err).toHaveText(/larger than 20 KB/);
+          for (const text of [/already have 60/, /no shapes/, /cannot be read as svg/, /^$/]) {
+            yield* choose(svgFile());
+            yield* p.expect(err).toHaveText(text);
+          }
+        }),
+      { 'tabIcons:add': () => answers.shift() },
+    );
+    // The file that is too large is not sent.
+    expect(calls).toHaveLength(4);
+  });
+});
+
+describe('renderer/next: a picture file (S8, D-039)', () => {
+  it('its size is checked before it is read', async () => {
+    const file = { size: IMAGE_MAX + 1, name: 'a.png', type: 'image/png' } as File;
+    const r = await Effect.runPromise(Effect.flip(readPicture(file)));
+    expect(r.reason).toBe('big');
+  });
+  it('each error has its own text in the four languages (divergence: D-039)', async () => {
+    const seen = new Set<string>();
+    for (const lang of ['en', 'uk', 'de', 'ru']) {
+      const { dict } = langOf(lang);
+      for (const key of ['imageBig', 'imageNotSvg', 'imageEmpty', 'kartinkaNeChitaetsya']) {
+        const text = dict[`dialogs.${key}`];
+        expect(typeof text, `${lang} ${key}`).toBe('string');
+        seen.add(text);
+      }
+    }
+    expect(seen.size).toBe(16);
+    const file = Locator.inside(Locator.className('ci-image'), Locator.tag('input'));
+    await page(
+      Effect.gen(function* () {
+        yield* setLang('de');
+        const play = yield* HtmlPlay.make(ColorIcon, { name: 'a', sub: 'b', color: '#123456', icon: 'cpu', image: '' });
+        const big = new File(['x'], 'a.png');
+        Object.defineProperty(big, 'size', { value: IMAGE_MAX + 1 });
+        yield* play.change(file, { files: [big] });
+        yield* play.expect(Locator.className('ci-image-err')).toHaveText(langOf('de').dict['dialogs.imageBig']);
+      }),
+    ).run;
+  });
+});
+
+/** A document of nothing, and nodes in it, as far as surface.ts and menu.ts touch them. */
+const nodeOf = (doc: EventTarget, focus?: Record<string, unknown>) =>
+  ({
+    ownerDocument: doc,
+    isConnected: true,
+    contains: () => false,
+    querySelector: (s: string) => (s === '[data-focus]' ? (focus ?? null) : null),
+  }) as unknown as HTMLElement;
+
+describe('renderer/next: the keys and the focus of a surface', () => {
+  const press = (doc: EventTarget, key: string, tagName = 'INPUT') => {
+    const ev = new Event('keydown', { cancelable: true });
+    const stop = vi.spyOn(ev, 'stopPropagation');
+    Object.defineProperties(ev, { key: { value: key }, target: { value: { tagName } } });
+    doc.dispatchEvent(ev);
+    return [ev.defaultPrevented, stop.mock.calls.length];
+  };
+  const open = (doc: EventTarget, enter: boolean, focus?: Record<string, unknown>) =>
+    Effect.gen(function* () {
+      const told: string[] = [];
+      const scope = yield* Scope.make();
+      yield* Mount.run(Surface, {
+        node: nodeOf(doc, focus),
+        args: { enter },
+        send: (v) => Effect.sync(() => void told.push(v)),
+      }).pipe(Scope.provide(scope), Effect.forkIn(scope));
+      yield* Effect.sleep(5);
+      return { told, close: Scope.close(scope, Exit.void) };
+    });
+
+  it("Esc closes, Enter agrees but on a button; other keys stay the page's", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const doc = new EventTarget();
+        const s = yield* open(doc, true);
+        expect(press(doc, 'a')).toEqual([false, 0]);
+        expect(press(doc, 'Enter', 'BUTTON')).toEqual([false, 0]);
+        expect(press(doc, 'Enter')).toEqual([true, 1]);
+        expect(press(doc, 'Escape')).toEqual([true, 1]);
+        yield* Effect.sleep(5);
+        expect(s.told).toEqual(['enter', 'close']);
+        yield* s.close;
+        expect(press(doc, 'Escape')).toEqual([false, 0]);
+        const menu = yield* open(doc, false);
+        expect(press(doc, 'Enter')).toEqual([false, 0]);
+        yield* menu.close;
+      }),
+    );
+  });
+  it('a new surface closes the one before it; a closed one closes nothing', async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const doc = new EventTarget();
+        const a = yield* open(doc, false);
+        const b = yield* open(doc, false);
+        yield* Effect.sleep(5);
+        expect([a.told, b.told]).toEqual([['close'], []]);
+        // The first one goes after the second came, as when an item of a menu opens a dialog.
+        yield* a.close;
+        const c = yield* open(doc, false);
+        yield* Effect.sleep(5);
+        expect(b.told).toEqual(['close']);
+        yield* b.close;
+        yield* c.close;
+        const d = yield* open(doc, false);
+        yield* Effect.sleep(5);
+        expect(c.told).toEqual([]);
+        yield* d.close;
+      }),
+    );
+  });
+  it('the focus goes to the marked element, the text of a field is selected', async () => {
+    const focus = { tagName: 'INPUT', focus: vi.fn(), select: vi.fn() };
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const s = yield* open(new EventTarget(), true, focus);
+        expect([focus.focus.mock.calls.length, focus.select.mock.calls.length]).toEqual([1, 1]);
+        yield* s.close;
+      }),
+    );
+  });
+});
+
+describe('renderer/next: the cases of the workbench', () => {
+  it('each of them mounts', async () => {
+    const { ColorIconCases, ConfirmCases, MenuCases, RenameCases } = cases;
+    const cover = Locator.and(Locator.attr('popover', 'manual'), Locator.tag('div'));
+    const mounts = [
+      ...Object.values(MenuCases).map((c) => HtmlPlay.fromCase(c)),
+      ...Object.values(RenameCases).map((c) => HtmlPlay.fromCase(c)),
+      ...Object.values(ConfirmCases).map((c) => HtmlPlay.fromCase(c)),
+      ...Object.values(ColorIconCases).map((c) => HtmlPlay.fromCase(c)),
+    ];
+    expect(mounts).toHaveLength(8);
+    for (const mount of mounts)
+      await page(Effect.scoped(Effect.flatMap(mount, (play) => play.expect(cover).toExist()))).run;
+  });
+});
+
+describe('renderer/next: an item of a menu that opens a dialog', () => {
+  it('the dialog stays when the menu goes, with one field of the model for both', async () => {
+    const Msg = UiSchema.TaggedEnum({
+      Closed: { id: Schema.NullOr(Schema.String) },
+      Named: { name: Schema.NullOr(Schema.String) },
+    });
+    const Open = Schema.NullOr(Schema.Literals(['menu', 'rename']));
+    const Screen = Html.component({ name: 'Screen', model: Open, message: Msg }).make({
+      init: () => 'menu' as const,
+      update: ($, message) =>
+        Msg.match(message, { Closed: ({ id }) => (id ? ('rename' as const) : null), Named: () => null }),
+      view: (h, model) =>
+        h.div(
+          model === 'menu' &&
+            Menu(h, {
+              props: { x: 1, y: 1, items: [{ id: 'rename', label: 'Rename' }] },
+              onEmit: { Closed: ({ id }) => Msg.Closed({ id }) },
+            }),
+          model === 'rename' &&
+            Rename(h, { props: { value: 'One' }, onEmit: { Closed: ({ name }) => Msg.Named({ name }) } }),
+        ),
+    });
+    await page(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(Screen, {});
+        yield* play.expectMount(Place({ x: 1, y: 1 }));
+        yield* play.click(item('rename'));
+        yield* play.expect(Locator.className('dlg-menu')).toBeAbsent();
+        yield* play.expect(field).toHaveValue('One');
+        yield* play.click(ok);
+        yield* play.expect(Locator.testId(TESTID.dialogRoot)).toBeAbsent();
+      }),
+    ).run;
+  });
+});

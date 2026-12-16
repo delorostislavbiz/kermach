@@ -19,6 +19,8 @@ const LEGACY = [
   'renderer/*.html',
   'renderer/*.css',
   'renderer/dist/**',
+  // Copies of the CSS of the legacy scripts, character by character (test/unit/renderer-css.test.mts).
+  'renderer/next/src/shared/css/**',
   'fonts/**',
   'icons/**',
   'docs/**',

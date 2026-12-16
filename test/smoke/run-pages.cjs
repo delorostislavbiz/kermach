@@ -1,8 +1,9 @@
 // Runner for test/smoke/pages-next.cjs (Migration 05 S4): one start of the app with --pages=next on an isolated data
 // dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
 // --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
-// language at the first visible frame (S5). Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0,
-// and the new one against it (S5). Then cleanup by PID, as test/smoke/run.cjs does.
+// language at the first visible frame (S5). Then dialogs-next.cjs: the menu and the dialogs on a page of their own, built
+// here, without the app (S5). Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new
+// one against it (S5). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (by hand: SMOKE_ONLY=list, the phases whose name begins so; SMOKE_SHOTS)
 'use strict';
 const fs = require('fs');
@@ -87,7 +88,12 @@ const holdStore = (run) => {
 
 let failed = false;
 const ONLY = process.env.SMOKE_ONLY || '';
-const SCRIPT = { look: 'pages-look.cjs', 'list-old': 'pages-list.cjs', 'list-new': 'pages-list.cjs' };
+const SCRIPT = {
+  look: 'pages-look.cjs',
+  dialogs: 'dialogs-next.cjs',
+  'list-old': 'pages-list.cjs',
+  'list-new': 'pages-list.cjs',
+};
 const start = (run, phase, title, n = 1) => {
   if (!phase.startsWith(ONLY)) return;
   const out = path.join(base, `result-${phase}-${n}.txt`);
@@ -127,6 +133,33 @@ holdStore(runs[1]);
 start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
 // This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
 start(runs[2], 'look', 'the look and the language at the first frame');
+// The menu and the dialogs: the page is built into the folder of this run (renderer/next/vite.probe.config.ts). No app is
+// started on this data dir, so it has no daemon and is not in `runs`.
+const probe = path.join(base, 'probe');
+/** Whether SMOKE_ONLY asks for this phase: its page is not built for nothing. */
+const asked = 'dialogs'.startsWith(ONLY);
+const built =
+  asked &&
+  spawnSync(
+    process.execPath,
+    [path.join(ROOT, 'node_modules', 'vite-plus', 'bin', 'vp'), 'build', '-c', 'renderer/next/vite.probe.config.ts'],
+    {
+      cwd: ROOT,
+      env: { ...process.env, KERMACH_PROBE_OUT: probe },
+      encoding: 'utf8',
+      timeout: 120000,
+      windowsHide: true,
+    },
+  );
+if (built && built.status === 0) {
+  const data = path.join(base, 'data-dialogs');
+  fs.mkdirSync(data);
+  const env = { ...runs[2].env, SMOKE_DATA: data, SMOKE_PIPE: guard.mintPipe('smoke'), SMOKE_PROBE: probe };
+  start({ env, data }, 'dialogs', 'the menu and the dialogs');
+} else if (built) {
+  console.log(`the page of the dialogs was not built (exit ${built.status})\n${built.stdout}${built.stderr}`);
+  failed = true;
+}
 start(runs[3], 'list-old', 'the projects window of 1.3.0');
 start(runs[4], 'list-new', 'the new projects window against it');
 

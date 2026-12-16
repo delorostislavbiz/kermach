@@ -24,7 +24,7 @@ const IDS: readonly string[] = Object.values(TESTID);
  * The testids that the driver's helpers use and no component renders yet (drive.cjs SHARED_IDS). They enter the table with
  * the menu and the dialogs of the shared layer (S5), and leave this list then: the test demands it.
  */
-const NOT_RENDERED_YET = ['dialog.cancel', 'dialog.field', 'dialog.ok', 'dialog.root', 'menu.item'];
+const NOT_RENDERED_YET: readonly string[] = [];
 
 /** A `data-testid` given a text instead of an entry of the table. */
 const LITERAL = /data-testid['"]?\s*[,:=\]]\s*['"`]/;

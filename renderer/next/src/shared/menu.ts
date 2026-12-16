@@ -1,0 +1,105 @@
+// The context menu, the one of the program (docs/renderer-inventory.md S7: t666, t2081, t2143), from renderer/dialogs.js
+// `menu`. The parent draws it while it is open and closes it on `Closed`:
+//   model.menu && Menu(h, { props: { x, y, items }, onEmit: { Closed: ({ id }) => Msg.ClosedMenu({ id }) } })
+// `id` is the chosen item, or null: Esc, a press outside, or another menu or dialog took its place.
+import { Effect, Schema } from 'effect';
+import { Component, Mount, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { OwnIcons, iconView } from './icons.ts';
+import { Look } from './look.ts';
+import { Surface, backdrop } from './surface.ts';
+import { TESTID } from './testids.ts';
+import { tone } from './tone.ts';
+
+const MenuItem = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  icon: Schema.optionalKey(Schema.String),
+  danger: Schema.optionalKey(Schema.Boolean),
+  /** The hint of a key on the right ("F2"). */
+  kbd: Schema.optionalKey(Schema.String),
+  /** Grey, cannot be chosen (t2081). */
+  disabled: Schema.optionalKey(Schema.Boolean),
+});
+/** An item, the label of a group (t2143), or a line between items. */
+export const MenuEntry = Schema.Union([MenuItem, Schema.Struct({ head: Schema.String }), Schema.Literal('-')]);
+export type MenuEntry = typeof MenuEntry.Type;
+
+type Box = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+/**
+ * Where the menu stands: at the cursor; with no room on the right it opens to the left, with no room below upwards, as in
+ * Windows; never nearer to the edge than `edge`. `origin` is its corner at the cursor: it grows from there.
+ */
+export const placeOf = (o: Box & { readonly vw: number; readonly vh: number; readonly edge: number }) => {
+  const toLeft = o.x + o.width + 4 > o.vw;
+  const up = o.y + o.height + 4 > o.vh;
+  return {
+    left: Math.max(o.edge, Math.min(toLeft ? o.x - o.width : o.x, o.vw - o.width - o.edge)),
+    top: Math.max(o.edge, Math.min(up ? o.y - o.height : o.y, o.vh - o.height - o.edge)),
+    origin: `${up ? 'bottom' : 'top'} ${toLeft ? 'right' : 'left'}`,
+  };
+};
+
+/** Puts the menu at its point, before its first frame. */
+export const Place = Mount.make('Place', { args: { x: Schema.Finite, y: Schema.Finite } }, (node: HTMLElement, at) =>
+  Effect.sync(() => {
+    // The padding of <body> is the frame of the project's colour (d196): the menu does not go under it.
+    const edge = Math.max(4, parseFloat(getComputedStyle(document.body).paddingRight) || 0);
+    const size = { width: node.offsetWidth, height: node.offsetHeight };
+    const { left, top, origin } = placeOf({ ...at, ...size, vw: innerWidth, vh: innerHeight, edge });
+    node.style.left = `${left}px`;
+    node.style.top = `${top}px`;
+    node.style.transformOrigin = origin;
+    return Component.noop;
+  }),
+);
+
+const MenuMessage = UiSchema.TaggedEnum({ Chose: { id: Schema.String }, Left: {} });
+export const MenuEvents = UiSchema.TaggedEnum({ Closed: { id: Schema.NullOr(Schema.String) } });
+
+export const Menu = Html.component({
+  name: 'Menu',
+  props: Schema.Struct({ x: Schema.Finite, y: Schema.Finite, items: Schema.Array(MenuEntry) }),
+  model: Schema.Null,
+  message: MenuMessage,
+  events: MenuEvents,
+  reads: { look: Look, own: OwnIcons },
+}).make({
+  init: () => null,
+  update: ($, message) =>
+    MenuMessage.match(message, {
+      Chose: ({ id }) => $.emit(MenuEvents.Closed({ id })),
+      Left: () => $.emit(MenuEvents.Closed({ id: null })),
+    }),
+  view: (h) => {
+    const { x, y, items } = h.props;
+    const { look, own } = h.reads;
+    const entry = (it: MenuEntry, i: number) => {
+      if (it === '-') return h.div.key(`-${i}`).class('sep');
+      if ('head' in it) return h.div.key(`-${i}`).class('ghead').children(it.head);
+      const color = it.danger ? tone(look, 'dangerHover', '#F46E70') : tone(look, 'muted', '#8D91A5');
+      const row = h.div
+        .key(it.id)
+        .class('item', it.danger && 'danger', it.disabled && 'off')
+        .attrs({ 'data-testid': TESTID.menuItem, 'data-id': it.id })
+        .attr('data-kbd', it.kbd || undefined);
+      return (it.disabled ? row : row.on('click', MenuMessage.Chose({ id: it.id }))).children(
+        it.icon ? iconView(h, own, it.icon, { color, size: 14 }) : null,
+        h.span(it.label),
+      );
+    };
+    return backdrop(h, 'dlg-menu-back')
+      .on('mousedown', MenuMessage.Left())
+      .on('contextmenu', MenuMessage.Left(), { preventDefault: true })
+      .onMount(Surface({ enter: false }).pipe(Mount.map(() => MenuMessage.Left())))
+      .children(
+        h.div
+          .class('dlg-menu', 'pop')
+          .on('mousedown', () => undefined)
+          .on('contextmenu', () => undefined, { preventDefault: 'always' })
+          .on('click', () => undefined)
+          .onMount(Place({ x, y }))
+          .children(...items.map(entry)),
+      );
+  },
+});

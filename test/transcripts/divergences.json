@@ -4072,5 +4072,22 @@
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
       ]
     }
+  },
+  {
+    "id": "D-039",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "dialogs.kartinkaNeChitaetsya",
+      "keys": {
+        "dialogs.imageBig": "Файл більший за 20 МБ. Виберіть меншу картинку",
+        "dialogs.imageNotSvg": "Файл названо .svg, але svg-картинки в ньому немає",
+        "dialogs.imageEmpty": "Картинка порожня: у неї немає ширини або висоти"
+      }
+    }
   }
 ]

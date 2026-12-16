@@ -582,8 +582,8 @@ The pre-04 fixture loads: that is T6's twin.
 ### 7.1 The `data-testid` scheme
 
 - **The form:** `<area>.<thing>`, lowercase, English, dot-separated. Examples: `projects.add`, `projects.new-project`,
-  `projects.row`, `projects.group-row`, `project.tab`, `project.plus`, `project.plus.codex`, `dialog.ok`,
-  `dialog.cancel`, `dialog.field`, `menu.item`, `settings.section`, `settings.plugin-switch`.
+  `projects.row`, `projects.group-row`, `project.tab`, `project.plus`, `project.plus.codex`, `dialog.root` (a
+  dialog with the dimmed page under it: not there when no dialog is open), `dialog.ok`, `dialog.cancel`, `dialog.field`, `menu.item`, `settings.section`, `settings.plugin-switch`.
 - **A list element's id is its own attribute,** never part of the testid: `data-sid` (tabs, panes, also P38), `data-id`
   (project rows; menu items, with the item id of S7), `data-gid` (groups), `data-plugin`.
 - **One table, `src/shared/testids.ts`,** is the only place testids are written. Components take them from it. A unit

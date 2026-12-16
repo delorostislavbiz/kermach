@@ -175,6 +175,43 @@ describe('replay: a journal line in another form (D-022)', () => {
   });
 });
 
+describe('replay: new keys of a dictionary (D-039)', () => {
+  const dict = (words: Record<string, string> | null) =>
+    ipc('projects', 'settings:dict', [], words && { lang: 'uk', dict: words }, 'sync');
+  const base = [launch(0), step('a'), dict({ a: '1', b: '2' }), launch(1), step('a'), dict(null)];
+  const now = (words: Record<string, string>) => [launch(0), step('a'), dict(words), launch(1), step('a'), dict(null)];
+  const div = {
+    id: 'D-039',
+    session: 's',
+    launch: 0,
+    step: 'a',
+    win: 'projects',
+    ch: 'settings:dict',
+    insert: { field: 'dict', after: 'a', keys: { n: '3' } },
+  };
+  it('a new key is red without the entry and green with it', () => {
+    expect(diff(base, now({ a: '1', n: '3', b: '2' }))).not.toBeNull();
+    expect(diff(base, now({ a: '1', n: '3', b: '2' }), MOVED, [div])).toBeNull();
+  });
+  it('another text, a key more, a key less and a changed old text stay red', () => {
+    for (const words of [
+      { a: '1', n: '4', b: '2' },
+      { a: '1', n: '3', m: '4', b: '2' },
+      { a: '1', b: '2' },
+      { a: '1', n: '3', b: '5' },
+    ] as Record<string, string>[])
+      expect(diff(base, now(words), MOVED, [div]), JSON.stringify(words)).not.toBeNull();
+  });
+  it('an entry that inserts nothing, or a key the baseline has, is refused', () => {
+    const on = (d: object) => () => adjusted('s', base, MOVED, [{ ...div, ...d }]);
+    expect(on({ launch: 1 })).toThrow(/inserts nothing/);
+    expect(on({ insert: { ...div.insert, after: 'x' } })).toThrow(/inserts nothing/);
+    expect(on({ insert: { ...div.insert, keys: { b: '3' } } })).toThrow(/the baseline has/);
+    expect(on({ insert: { ...div.insert, keys: {} } })).toThrow(/an insert without/);
+    expect(on({ win: undefined })).toThrow(/an insert without/);
+  });
+});
+
 describe('replay: added records (D-025)', () => {
   const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
   const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [
