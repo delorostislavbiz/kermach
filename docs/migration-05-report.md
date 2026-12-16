@@ -794,6 +794,20 @@ found no mark `kermach.legacy`.
 - **Main's ci run on the merge of #166:** 49860717850 on `169d8d9`, green in attempt 1.
 - **Repeats of the check («start 2 of 3») on main:** 0 in runs 49860717850 and 49867582847.
 
+**#171, the pages check waits for the localStorage of the start before it, tests only.** Run 49875505521 on #168 failed in `static`
+(App smoke test): the mixed case was green, its second start (`after`) was red: «the store has the value changed on the legacy
+page — null» and «the project page imports once, the changed width». This is not the failure of #166: the snapshot of t1409 was
+taken, and main.log has no line about it in that start.
+- **The cause.** `after` starts on the data folder of `mixed` as soon as that program has exited. If the storage process of the
+  first program still holds the LevelDB of localStorage, the new window gets an empty store.
+- **Reproduced:** with the store held by another process the second start gives exactly these two lines; the values are on the disk
+  all the time. **Ruled out:** without the check's own wait for the disk it stays green. **Not proven:** that the store was held in
+  the CI run; the run kept no trace of it. From now on a failed phase says whether the store was held at its start.
+- **The change.** Before a start on a data folder the check waits until the store is free, 30 s at most, and prints the wait; a
+  store that stays held is still red. No assertion is changed, nothing is repeated, the program is not changed. Locally: held 20 s,
+  before the change: red with the two lines; held 8 s, after: waited 8.1 s, green; held 60 s: red after the wait; ordinary run: green.
+- **Main's ci run after #171:** 49880024333 on `29c7487`, green in attempt 1; repeats («start 2 of 3»): 0.
+
 ### The shared layer: look, language, icons, states, keys (PR 3, #167)
 
 What every new page has around its screen. The pages are still empty frames and the default stays `legacy`. Nothing that main
