@@ -229,6 +229,20 @@ const nextRun = async () => {
       wrote.rightWidth === 420 && disk.rightWidth === 420 && disk.v === 1 && seen2 === 1,
       JSON.stringify({ wrote, disk, seen2 }).slice(0, 300),
     );
+    // A patch that changes nothing (the owners, report item 2 (a)): the current values, no write, no prefs:changed. The
+    // file is taken away first, so a write would bring it back.
+    fs.rmSync(path.join(process.env.KERMACH_DATA, 'window-prefs.json'));
+    const noop = await project.webContents.executeJavaScript(
+      'Promise.all([window.kermach.prefs.set({}), window.kermach.prefs.set({ rightWidth: 420 }), window.kermach.prefs.set({ rightWidth: "x" })])',
+    );
+    await sleep(300);
+    const seen3 = await project.webContents.executeJavaScript('window.__prefsSeen');
+    const rewritten = fs.existsSync(path.join(process.env.KERMACH_DATA, 'window-prefs.json'));
+    check(
+      'the project page: a prefs:set that changes nothing answers the current values, writes nothing, sends no prefs:changed',
+      noop.every((p) => p && p.rightWidth === 420) && !rewritten && seen3 === 1,
+      JSON.stringify({ noop, rewritten, seen3 }).slice(0, 300),
+    );
     const seenForeign = await foreign.webContents.executeJavaScript('window.__prefsSeen');
     foreign.destroy();
     check(
