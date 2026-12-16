@@ -12,6 +12,7 @@ import { call } from '../adapter/call.ts';
 import { EventHub } from '../adapter/events.ts';
 import { firstReadOf, type Page } from '../first-read.ts';
 import { installGlobals } from './globals.ts';
+import { isMac } from './keys.ts';
 import { langAtom, translator, type LangValue } from './i18n.ts';
 import { acceptOwn, ownAtom } from './icons.ts';
 import { lookAtom, lookWriter, type LookValue } from './look.ts';
@@ -49,6 +50,8 @@ export const startShell = (page: Page) =>
 
     // Before the import of the preferences, which reads the new names.
     moveOldKeys();
+    // macOS has its own window buttons, on the left; the style sheets hide ours and make room (t233).
+    root.classList.toggle('mac', isMac());
     // Endless animations pause while the window is hidden (t654; the rule is in renderer/ui-kermach.css).
     const hidden = (): void => void root.classList.toggle('k-hidden', document.hidden);
     hidden();

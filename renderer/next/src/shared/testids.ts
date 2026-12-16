@@ -8,6 +8,25 @@ export const TESTID = {
   /** The roots of the two pages (frame.ts). */
   projectsRoot: 'projects.root',
   projectRoot: 'project.root',
+  /** The projects window (projects/): its buttons, the line of counts, the notice, the list. */
+  projectsMinimize: 'projects.minimize',
+  projectsMaximize: 'projects.maximize',
+  projectsClose: 'projects.close',
+  projectsTotal: 'projects.total',
+  projectsAgents: 'projects.agents',
+  projectsNeed: 'projects.need',
+  projectsViewList: 'projects.view-list',
+  projectsViewTiles: 'projects.view-tiles',
+  projectsError: 'projects.error',
+  projectsErrorClose: 'projects.error-close',
+  projectsList: 'projects.list',
+  /** The heading of a block, with data-gid. */
+  projectsGroup: 'projects.group',
+  /** A project, with data-id: a row of the table, an older row or a tile. */
+  projectsRow: 'projects.row',
+  projectsEmpty: 'projects.empty',
+  projectsEmptyAdd: 'projects.empty-add',
+  projectsEmptyOrca: 'projects.empty-orca',
 } as const;
 
 export type TestId = (typeof TESTID)[keyof typeof TESTID];

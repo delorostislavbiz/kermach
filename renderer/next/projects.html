@@ -9,10 +9,35 @@
     <title>Kermach — Projects</title>
     <!-- The legacy CSS, served by the scheme from renderer/ (docs/renderer-design.md §8.2): not bundled, not copied. -->
     <link rel="stylesheet" href="../theme.css" vite-ignore />
+    <!-- The rules of the <style> of renderer/projects.html, between the two sheets as there: ui.css overrides them by its
+         place. A <link> to a file of the build would land after ui.css, so it is an import of this <style>, which Vite puts
+         in here. -->
+    <style>
+      @import './src/projects/page.css';
+    </style>
     <link rel="stylesheet" href="../ui.css" vite-ignore />
     <style>
       html:not([data-ready]) body {
         visibility: hidden;
+      }
+      /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
+      #app,
+      #app > * {
+        display: contents;
+      }
+      /* Three rules of ui-studio.css that ask for a child of <body>, for this page, at the same strength. */
+      html[data-ui='studio'] div > #list {
+        margin: 0 12px;
+        padding: 10px 10px 12px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        border-radius: var(--r-lg) var(--r-lg) 0 0;
+      }
+      html[data-ui='studio'][data-mode='light'] div > #list {
+        box-shadow:
+          0 1px 3px rgba(16, 24, 40, 0.04),
+          0 6px 24px rgba(16, 24, 40, 0.035);
       }
     </style>
   </head>

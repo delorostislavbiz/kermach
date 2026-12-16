@@ -1,8 +1,9 @@
 // Runner for test/smoke/pages-next.cjs (Migration 05 S4): one start of the app with --pages=next on an isolated data
 // dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
 // --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
-// language at the first visible frame (S5). Then cleanup by PID, as test/smoke/run.cjs does.
-// Usage: node test/smoke/run-pages.cjs
+// language at the first visible frame (S5). Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0,
+// and the new one against it (S5). Then cleanup by PID, as test/smoke/run.cjs does.
+// Usage: node test/smoke/run-pages.cjs     (by hand: SMOKE_ONLY=list, the phases whose name begins so; SMOKE_SHOTS)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -26,14 +27,15 @@ fs.mkdirSync(project);
 const guard = require('../guard.cjs');
 /**
  * An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036, `look` for
- * the Light theme and Ukrainian of pages-look.cjs.
+ * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs.
  */
-const runs = ['next', 'mixed', 'look'].map((name) => {
+const runs = ['next', 'mixed', 'look', 'list-old', 'list-new'].map((name) => {
   const data = path.join(base, `data-${name}`);
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, 'smoke');
   const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
+  env.SMOKE_LEGACY = path.join(base, 'legacy-list.json');
   delete env.ELECTRON_RUN_AS_NODE;
   return { name, data, pipe, env };
 });
@@ -84,11 +86,14 @@ const holdStore = (run) => {
 };
 
 let failed = false;
+const ONLY = process.env.SMOKE_ONLY || '';
+const SCRIPT = { look: 'pages-look.cjs', 'list-old': 'pages-list.cjs', 'list-new': 'pages-list.cjs' };
 const start = (run, phase, title, n = 1) => {
+  if (!phase.startsWith(ONLY)) return;
   const out = path.join(base, `result-${phase}-${n}.txt`);
   waitStore(run);
   const busy = held(run);
-  const r = spawnSync(electron, [path.join(__dirname, phase === 'look' ? 'pages-look.cjs' : 'pages-next.cjs')], {
+  const r = spawnSync(electron, [path.join(__dirname, SCRIPT[phase] || 'pages-next.cjs')], {
     cwd: ROOT,
     env: {
       ...run.env,
@@ -122,6 +127,8 @@ holdStore(runs[1]);
 start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
 // This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
 start(runs[2], 'look', 'the look and the language at the first frame');
+start(runs[3], 'list-old', 'the projects window of 1.3.0');
+start(runs[4], 'list-new', 'the new projects window against it');
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
 for (const run of runs) {

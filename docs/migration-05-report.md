@@ -820,6 +820,47 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr3\`.
 
+### The frame of the window and the list of projects (PR 6, #169)
+
+Inventory rows W1, W2, W3, W5, W10, W14, W15, W20. The default stays `legacy`. Nothing that main runs at its start changed, so
+there is no trace.
+
+- **`projects/frame.ts`** is the root: the window's buttons, the counts, the error bar, the list. `feed.ts` has the numbers and the
+  blocks, `list.ts`, `row.ts`, `tile.ts` draw them: the table and the tiles of the new looks, the row of two lines and the older
+  tile of the other themes.
+- **W2.** A burst of `projects:changed` is one question and one redraw; the pause of 250 ms is the rule of the EventHub.
+- **W3.** Main sends no event after `projects:mode`, so the window keeps the answer until the next list.
+- **W10, `order.ts`.** The order is taken again half a second after the window came to the front, if the mouse was not pressed, and
+  at once when the window is hidden.
+- **The styles.** `projects/page.css` has the rules of the `<style>` of `projects.html`, in the same place between the two sheets. A
+  test holds the two together. `ui-studio.css` has rules for a child of `<body>`; the page repeats them for the list.
+- **The build check** looked for the text `fetch(` and met `prefetch(`, a method of every effect/ui query. It now looks for a call
+  named exactly `fetch`; a test holds both sides.
+
+**Red first:** a project's picture in its row, and the burst. The assertion of the burst counted every commit of the renderer. One of
+them only marks the query as waiting and changes nothing on the page, so the test now names the changes of each redraw.
+
+**The new window against the old one:** `pages-list.cjs`, two new phases of `run-pages.cjs`. Both pages get the same made-up list in a
+hidden window: 6 looks, 2 widths, 4 states, 48 in all. Each element is compared: classes, text, tooltip, place, attributes, 33 computed styles.
+It was red on a real fault: 8 px of padding in the list instead of 16, because a style sheet knows this window by `#barTools`.
+
+**`mediaAtom` in a real hidden window:** the width crossed 900 px three times and the page followed each time, before any picture was
+taken. The change event of `matchMedia` came all three times too, so the run does not show that `resize` alone is enough; the unit
+test does.
+
+**The places of the next parts:** the header in `#bar` and `#barTools` (PR 7), the search in `#bar` and its count in `#total` (PR 8),
+the sections in `#secs` (PR 9), the menu on the row and the tile (PR 10). `LATER` in `pages-list.cjs` lists what is taken out of the
+legacy page for the comparison; each part takes its own line out. The twins of the transcripts start with PR 7, not here.
+
+**Not proven:** the theme Glass: main offers it on macOS only, and CI runs this check on Windows only; the native buttons of macOS (only the mark on `<html>`).
+
+**Put off:** collapsing a group and its tooltip (PR 9); the colour dialog, the highlight and the scroll after "Add folder" (PR 10). The
+saved section is not applied until PR 9: the window shows all projects.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr6\`, with pictures of the old and the new window side by side.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
