@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The head of projects.html: the same CSP, the same legacy CSS. Built by test/smoke/run-pages.cjs alone. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'none'; connect-src 'none'"
+    />
+    <title>Kermach — the menu and the dialogs</title>
+    <link rel="stylesheet" href="../theme.css" vite-ignore />
+    <link rel="stylesheet" href="../ui.css" vite-ignore />
+  </head>
+  <body class="projwin">
+    <div id="app"></div>
+    <script type="module" src="./src/dialogs.probe.ts"></script>
+  </body>
+</html>

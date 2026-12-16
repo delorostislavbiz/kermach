@@ -852,7 +852,50 @@ about the terminal font. The projects window does not use them. The zoom keys of
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
+**Main's ci run on the merge of #167:** 49867582847 on `f80fd72`, green in attempt 1.
+
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr3\`.
+
+### The menu and the dialogs (PR 4, #170)
+
+The menu, the frame of a dialog, «Color and icon», «Rename» and the question «Are you sure?» (inventory S7–S11) as components
+in `renderer/next/src/shared/`. No page draws them yet: the screens of PR 7, 9 and 10 do. The default stays `legacy`, and
+nothing that main runs at its start changed, so there is no trace.
+
+- **How a screen calls them.** It keeps what is open in its own model, draws the component while it is open, and closes it on the
+  event `Closed`: `menu.ts` (`{ id }`), `rename.ts` (`{ name }`), `confirm.ts` (`{ yes }`), `color-icon.ts` (`{ look }`). Cancelled is
+  `null` (`false` for the question). A dialog of its own fills the slots of `modal.ts`. The first lines of each file show the call.
+- **A screen draws them at its root, not in a header or a row.** They are in the top layer of the page, so the place does not cut
+  or cover them, but the size and the spacing of letters still come from the parent, and the themes set those on `<body>`.
+- **`surface.ts`** holds what they share: Esc and Enter are heard before the page and do not reach it, one is open at a time, the
+  first focus. The shortcuts of the page see `modal: true` meanwhile.
+- **The CSS** is three verbatim copies in `shared/css/` (§8.2, Q6): of `dialogs.js`, of the «New project» dialog and of
+  `projects.html`. `renderer-css.test.mts` compares each with its legacy text. The dialogs take only `dialogs.css`; they lean on a
+  few rules of the `<style>` of `projects.html` (`box-sizing`, `.bbtn`, `[hidden]`), which the page of a screen has to have.
+  The projects window takes them from its own `projects/page.css` (#169), so no page uses `shared/css/projects.css` yet.
+- **An own icon** goes to main through two commands that `ColorIcon` brings itself (`own-icons.ts`). The answer of `tabIcons:add` has a
+  field `id` that the contract does not name; the command reads it with a check, and the contract stays as it is.
+- **D-038** records the three differences of PR 3 named above. **D-039:** a picture file that is not taken says why.
+- **A new key of a dictionary turns the transcripts red.** The baseline of the session `settings` holds the whole Ukrainian
+  dictionary, so the three new keys made `transcripts (2)` red in the first ci run of #170 (49876735632). No baseline was recorded
+  again. `divergences.json` has a new form of entry, `insert`: it names each new key with its text and its place, and any other
+  difference stays red. A later PR that adds keys needs an entry of its own.
+- **The testids** `menu.item`, `dialog.root`, `dialog.field`, `dialog.ok`, `dialog.cancel`: the list of those not drawn yet is empty.
+
+**Red first:** the unit tests, the CSS test and the testids test, in the first commit.
+
+**Checked in a hidden window:** `test/smoke/dialogs-next.cjs`, a new phase of `run-pages.cjs`, on a page of its own that is built for the
+run and never staged: the place of the menu, real presses of Esc and Enter, the focus, a dialog opened by an item of a menu, a png
+and an svg read and shrunk. Once by hand the four were laid beside the legacy ones at 900x700 in the five looks (none, kermach, termius,
+deck, glass): the same elements, the same places, the same 19 properties of each. That comparison is not in the repository.
+
+**Not proven:** the system's window for a file and the system's colour picker were not opened (the check answers for them). The
+own icon went through the fake bridge here; `pages-look.cjs` adds one through main, without the dialog. `window.Dialogs` for the plugins
+is not there: the design note has it in S7 (§9).
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr4\`.
 
 ### The frame of the window and the list of projects (PR 6, #169)
 

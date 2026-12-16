@@ -35,7 +35,9 @@
 //       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
 //       and leave "answer" out for a send. Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
-//       nothing is refused. Any entry may say "pages": "next" or "legacy": it is applied only to a run on those pages
+//       nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
+//       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
+//       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. Any entry may say "pages": "next" or "legacy": it is applied only to a run on those pages
 //       (the second driver, or the sessions on the legacy pages); without it, to both. A divergence is visible here, never
 //       made by editing a baseline.
 //   test/transcripts/folded.json — the second driver only: [{ "ch": "<sync ch>", "field" }]: the sync read of the legacy page
@@ -170,6 +172,21 @@ function adjusted(
     if (typeof d.launch !== 'number' || typeof d.relog.from !== 'string' || typeof d.relog.to !== 'string')
       throw new Error(`divergences.json: a relog without the launch, from or to: ${JSON.stringify(d).slice(0, 200)}`);
   const relogged = new Map(relogs.map((d) => [d, 0]));
+  // Keys an object of an answer has now and had not (D-039: new texts of a dictionary): each is named with its value.
+  const inserts = divs.filter((d) => d.session === session && d.insert);
+  for (const d of inserts)
+    if (
+      typeof d.launch !== 'number' ||
+      typeof d.win !== 'string' ||
+      typeof d.ch !== 'string' ||
+      typeof d.insert.field !== 'string' ||
+      typeof d.insert.after !== 'string' ||
+      !Object.keys(d.insert.keys || {}).length
+    )
+      throw new Error(
+        `divergences.json: an insert without the launch, win, ch, field, after or keys: ${JSON.stringify(d).slice(0, 200)}`,
+      );
+  const inserted = new Map(inserts.map((d) => [d, 0]));
   let step = '';
   let launch = 0;
   const out = [];
@@ -214,7 +231,7 @@ function adjusted(
       }
     }
     for (const d of divs) {
-      if (d.add || d.drop || d.relog) continue;
+      if (d.add || d.drop || d.relog || d.insert) continue;
       if (
         d.session === session &&
         d.step === step &&
@@ -233,9 +250,23 @@ function adjusted(
         }
       }
     }
+    for (const d of inserts) {
+      if (r.k !== 'ipc' || d.launch !== launch || d.step !== step || d.win !== r.win || d.ch !== r.ch) continue;
+      const old = r.answer && r.answer[d.insert.field];
+      if (!old || typeof old !== 'object' || !(d.insert.after in old)) continue;
+      const known = Object.keys(d.insert.keys).filter((k) => k in old);
+      if (known.length) throw new Error(`divergences.json: an insert of keys the baseline has: ${known.join(', ')}`);
+      const entries = Object.entries(old).flatMap((e) =>
+        e[0] === d.insert.after ? [e, ...Object.entries(d.insert.keys)] : [e],
+      );
+      r = { ...r, answer: { ...r.answer, [d.insert.field]: Object.fromEntries(entries) } };
+      inserted.set(d, (inserted.get(d) || 0) + 1);
+    }
     out.push(r);
   }
   flush();
+  for (const [d, n] of inserted)
+    if (!n) throw new Error(`divergences.json: an insert that inserts nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of dropped)
     if (!n) throw new Error(`divergences.json: a drop that takes away nothing: ${JSON.stringify(d)}`);
   for (const [d, n] of relogged)
