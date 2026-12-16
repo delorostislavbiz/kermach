@@ -332,6 +332,13 @@ const threadCode =
   clockCode +
   `{ const bc = new (require('worker_threads').BroadcastChannel)(${JSON.stringify(THREAD_CHANNEL)}); if (bc.unref) bc.unref();\n` +
   `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}, ${JSON.stringify(!!CTX.strict)}); }\n`;
+// The thread of the History plugin. It says in main.log that the watch of the Codex folder is not on: the home of a run
+// has no such folder, so each start of the thread writes that line once, after its first walk.
+const isHistory = (file) => /[\\/]history[\\/]scan\.js$/.test(file);
+// By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_HISTORY=<ms> holds the thread's lines about the watch back.
+const SLOW_HISTORY = Number(process.env.TRANSCRIPT_SLOW_HISTORY || 0);
+const slowCode = `{ const port = require('worker_threads').parentPort; const post = port.postMessage.bind(port);
+port.postMessage = (m, t) => (m && /^слежение за/.test(m.log) ? void setTimeout(post, ${SLOW_HISTORY}, m) : post(m, t)); }\n`;
 {
   const wt = require('worker_threads');
   const W = wt.Worker;
@@ -352,7 +359,10 @@ const threadCode =
         super(m ? `${m[0]}\n${threadCode}${code.slice(m[0].length)}` : threadCode + code, opts);
       } else {
         const p = file instanceof URL ? require('url').fileURLToPath(file) : path.resolve(String(file));
-        super(`${threadCode}require(${JSON.stringify(p)});\n`, { ...opts, eval: true });
+        super(`${threadCode}${SLOW_HISTORY && isHistory(p) ? slowCode : ''}require(${JSON.stringify(p)});\n`, {
+          ...opts,
+          eval: true,
+        });
       }
     }
   };
