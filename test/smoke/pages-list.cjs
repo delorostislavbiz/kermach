@@ -413,7 +413,7 @@ const run = async () => {
       if (menus.length) lines.push(`info ${look.ui}, the menu: ${menus.join('; ')}`);
     }
 
-    // The buttons. On both pages main is asked; the legacy page hides the refusal of two of them (D-040), the new one says it.
+    // The buttons. On both pages main is asked; the legacy page hides the refusal of two of them (D-041), the new one says it.
     await size(WIDTHS[0]);
     const said = [];
     for (const id of ['dash', 'navTasks', 'autos']) {

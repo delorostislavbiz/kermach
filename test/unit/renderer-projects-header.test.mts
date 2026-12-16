@@ -132,7 +132,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     ]);
   });
 
-  it('D-040: an error of each of the three buttons is in the bar of errors, and the next press takes it away', async () => {
+  it('D-041: an error of each of the three buttons is in the bar of errors, and the next press takes it away', async () => {
     const bad = {
       'tasks:open': { error: 'tasks' },
       'auto:open': { error: 'automations' },
