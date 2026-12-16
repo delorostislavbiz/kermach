@@ -10,6 +10,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const shotLib = require(path.join(__dirname, '..', '_lib', 'shot.js'));
+// The row of a project: `.row[data-id]` on the legacy page, its testid on the new one (--pages, ported.cjs).
+const { rowOf } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
@@ -118,7 +120,7 @@ const RM = '.pane.page:has(#plugin-roadmap-panel)';
 const HI = '.pane.page:has(#plugin-history-panel)';
 const active = () => js(`(() => { const p = document.querySelector('#panes .pane.on'); return !p ? 'нет' : p.querySelector('#plugin-roadmap-panel') ? 'roadmap' : p.querySelector('#plugin-history-panel') ? 'history' : p.classList.contains('page') ? 'страница' : 'терминал'; })()`);
 async function openProject() {
-  await pjs(`document.querySelector('.row[data-id="${proj.id}"]').click()`);
+  await pjs(`document.querySelector('${rowOf(proj.id)}').click()`);
   await waitFor(() => (w = byTitle(`${proj.name} — Kermach`)[0]), 15000);
   if (!w) return false;
   w.webContents.setBackgroundThrottling(false);
@@ -184,7 +186,7 @@ async function scenes() {
 async function run() {
   await waitFor(() => (pw = byTitle('Kermach — Проекты')[0]), 15000);
   if (!ok(!!pw, 'окно «Проекты» открылось')) return;
-  ok(await waitFor(() => pjs(`!!document.querySelector('.row[data-id="${proj.id}"]')`)), 'проект в списке');
+  ok(await waitFor(() => pjs(`!!document.querySelector('${rowOf(proj.id)}')`)), 'проект в списке');
   ok(await openProject(), 'окно проекта открылось');
   if (!w) return;
   await waitFor(async () => (cl = await client.connect({ role: 'test', name: 't1315 check' })), 10000);

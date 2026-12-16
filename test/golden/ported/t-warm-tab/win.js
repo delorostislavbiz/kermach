@@ -22,6 +22,8 @@ process.on('uncaughtException', (e) => {
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+// The row of a project: `.row[data-id]` on the legacy page, its testid on the new one (--pages, ported.cjs).
+const { rowOf } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
 const os = require('os');
 const { execFileSync } = require('child_process');
 
@@ -114,7 +116,7 @@ const byTitle = (t) => all().filter((w) => w.getTitle() === t);
 const pageMsgs = [];
 const js = (w, code) => w.webContents.executeJavaScript(code);
 async function openProject(pw, p) {
-  await js(pw, `document.querySelector('.row[data-id="${p.id}"]').click()`);
+  await js(pw, `document.querySelector('${rowOf(p.id)}').click()`);
   let w = null;
   await waitFor(() => (w = byTitle(`${p.name} — Kermach`)[0]), 20000);
   if (!w) return null;
@@ -205,7 +207,7 @@ async function run() {
   let pw = null;
   await waitFor(() => (pw = byTitle('Kermach — Проекты')[0]), 15000);
   if (!ok(!!pw, 'окно «Проекты» открылось')) return;
-  await waitFor(() => js(pw, `!!document.querySelector('.row[data-id="${pA.id}"]')`));
+  await waitFor(() => js(pw, `!!document.querySelector('${rowOf(pA.id)}')`));
   const w = await openProject(pw, pA);
   if (!ok(!!w, 'окно проекта открылось')) return;
   watch = await client.connect({ role: 'test', name: 't2039 watch' });

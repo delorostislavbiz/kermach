@@ -75,26 +75,28 @@ export type Block = {
  * a project can be dragged into it; then "No group". Inside a block the recently opened come first, the never opened
  * after them in the order of the file.
  */
-export const blocksOf = (list: List, seen: Seen): readonly Block[] => {
+export const blocksOf = (list: List, seen: Seen, query = ''): readonly Block[] => {
   const all = seeNew(seen, list.projects);
   const at = (p: Project): string => all[p.id] ?? '';
   const recent = (items: readonly Project[]) => items.toSorted((a, b) => at(b).localeCompare(at(a)));
   const groups = new Set(list.groups.map((g) => g.id));
   const shut = new Set(list.collapsed);
-  const rest = list.projects.filter((p) => !p.pinned);
+  const shown = found(list, query);
+  const rest = shown.filter((p) => !p.pinned);
   const block = (key: string, kind: Block['kind'], name: string, items: readonly Project[]): Block => ({
     key,
     kind,
     name,
     items: recent(items),
-    shut: !!key && shut.has(key),
+    // A search shows what it found in a collapsed group too (the collapsed state is remembered as it was).
+    shut: !query && !!key && shut.has(key),
   });
   return [
     block(
       '',
       'pinned',
       '',
-      list.projects.filter((p) => p.pinned),
+      shown.filter((p) => p.pinned),
     ),
     ...list.groups.map((g) =>
       block(
@@ -110,5 +112,17 @@ export const blocksOf = (list: List, seen: Seen): readonly Block[] => {
       '',
       rest.filter((p) => !p.group || !groups.has(p.group)),
     ),
-  ].filter((b) => b.items.length > 0 || b.kind === 'group');
+    // An empty group is visible, so a project can be dragged into it; while searching there are no empty blocks.
+  ].filter((b) => b.items.length > 0 || (!query && b.kind === 'group'));
 };
+
+/** What a search looks for, as the page compares it: trimmed, in lower case. */
+export const queryOf = (text: string): string => text.trim().toLowerCase();
+/** The projects whose name or path has the query in them (W4); all of them without a query. `query` is already `queryOf`. */
+export const found = (list: List, query: string): readonly Project[] =>
+  query
+    ? list.projects.filter((p) => p.name.toLowerCase().includes(query) || p.path.toLowerCase().includes(query))
+    : list.projects;
+/** The ids of the projects in the order of the page: the blocks one after another, each in its own order. */
+export const idsOf = (blocks: readonly Block[]): readonly string[] =>
+  blocks.flatMap((b) => (b.shut ? [] : b.items.map((p) => p.id)));
