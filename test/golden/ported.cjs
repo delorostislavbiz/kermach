@@ -13,7 +13,12 @@ const DIR = path.join(__dirname, 'ported');
 // itself and reads nothing from here, so the guard goes into every Node process of the check: there net.connect and
 // server.listen refuse the real pipes of this user.
 const guard = require('../guard.cjs');
-/** name, runtime, entry, args. One line per entry point; a check may have several. */
+const { idOf, argsOf } = require('./ported-args.cjs');
+/**
+ * name, runtime, entry, needs ('ru'), screen ('wide'), pages (the app's switch `--pages`). One line per entry point; a
+ * check may have several. The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
+ * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5).
+ */
 const CHECKS = [
   ['t85-daemon', 'node', 'check.js'],
   ['t333-title', 'node', 'check.js'],
@@ -41,7 +46,7 @@ const CHECKS = [
 ];
 
 if (process.argv.includes('--list')) {
-  for (const [n, rt, e] of CHECKS) console.log(`${n}\t${rt}\t${e}`);
+  for (const [n, rt, e, , , pages] of CHECKS) console.log(`${n}\t${rt}\t${e}${pages ? `\t--pages=${pages}` : ''}`);
   process.exit(0);
 }
 // --daemon <file>: run on another daemon file. Only the checks that start the daemon file themselves can do it;
@@ -139,15 +144,17 @@ const QUARANTINE = new Map(
 const retried = new Set();
 let failed = 0;
 let skipped = 0;
-for (const [name, runtime, entry, needs, screen] of todo) {
+for (const row of todo) {
+  const [name, runtime, entry, needs, screen] = row;
+  const id = idOf(row);
   if (screen === 'wide' && process.env.GITHUB_ACTIONS) {
     skipped++;
-    console.log(`skip ${name}/${entry}  needs a wide window: the runner's screen wraps the input field rule`);
+    console.log(`skip ${id}  needs a wide window: the runner's screen wraps the input field rule`);
     continue;
   }
   if (needs === 'ru' && !russian) {
     skipped++;
-    console.log(`skip ${name}/${entry}  needs a Russian UI language (window titles)`);
+    console.log(`skip ${id}  needs a Russian UI language (window titles)`);
     continue;
   }
   const env = { ...process.env, KERMACH_CHECK_DIR: path.join(work, 'project') };
@@ -162,15 +169,11 @@ for (const [name, runtime, entry, needs, screen] of todo) {
   Object.assign(env, guard.childOptions(env));
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
   const t0 = Date.now();
-  console.log(`start ${name}/${entry}`);
-  const watcher = watch(`${name}/${entry}`);
+  console.log(`start ${id}`);
+  const watcher = watch(id);
   const r = spawnSync(
     runtime !== 'node' ? electron : process.execPath,
-    [
-      ...(runtime === 'electron' && needs === 'ru' ? ['--lang=ru'] : []),
-      path.join(DIR, name, entry),
-      ...(TAKES_DAEMON.includes(name) ? ['--daemon', DAEMON] : []),
-    ],
+    argsOf(row, { dir: DIR, daemon: TAKES_DAEMON.includes(name) ? DAEMON : '' }),
     {
       cwd: path.join(DIR, name),
       env,
@@ -212,14 +215,13 @@ for (const [name, runtime, entry, needs, screen] of todo) {
       timeout: 30000,
     });
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${name}/${entry}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}${timedOut ? ` (timeout after ${CHECK_MS / 1000} s)` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
+    `${ok ? 'ok  ' : 'FAIL'} ${id}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}${timedOut ? ` (timeout after ${CHECK_MS / 1000} s)` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
   );
   if (!ok) {
     // Flake policy (plan 03 §4): a check listed in test/quarantine.json gets one more run; the second run must pass.
-    const id = `${name}/${entry}`;
     if (QUARANTINE.has(id) && !retried.has(id)) {
       retried.add(id);
-      todo.push([name, runtime, entry, needs, screen]);
+      todo.push(row);
       console.log(`      quarantined (${QUARANTINE.get(id)}): one retry at the end of the run`);
       continue;
     }

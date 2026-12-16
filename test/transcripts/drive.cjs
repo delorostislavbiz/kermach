@@ -4,6 +4,20 @@
 // and never the clipboard (`webContents.paste` would read the real one).
 'use strict';
 
+/** The element with this testid of a new page (renderer/next/src/shared/testids.ts). @param {string} id */
+const byId = (id) => `[data-testid="${id}"]`;
+/**
+ * The testids of the shared menu and dialogs of the new pages that the helpers below use (docs/renderer-design.md §7.1).
+ * `root` is the dialog with its backdrop: no such element means that no dialog is open.
+ */
+const SHARED_IDS = {
+  item: 'menu.item',
+  root: 'dialog.root',
+  field: 'dialog.field',
+  ok: 'dialog.ok',
+  cancel: 'dialog.cancel',
+};
+
 /** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void, nextRecord: (pred: (r: any) => boolean) => Promise<any>, inFlight: (win: string, ch: string) => number }} o */
 function helpers(o) {
   const { BrowserWindow, winName, output, sleep } = o;
@@ -24,6 +38,16 @@ function helpers(o) {
     }
   };
   const js = (w, code) => w.webContents.executeJavaScript(code);
+  /** A right click on the page's element `sel`; it must be there. */
+  const rightClick = async (w, sel) => {
+    const ok = await js(
+      w,
+      `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); return true; })()`,
+    );
+    if (!ok) throw new Error(`no element ${sel}`);
+  };
+  const there = (sel) => `!!document.querySelector(${JSON.stringify(sel)})`;
+  const gone = (sel) => `!document.querySelector(${JSON.stringify(sel)})`;
   const h = {
     sleep,
     settle: o.settle,
@@ -60,11 +84,7 @@ function helpers(o) {
     },
     /** A right click on the page's element `sel`, then the item `id` of the menu it opens (dialogs.js menu). */
     menuOf: async (w, sel, id) => {
-      const ok = await js(
-        w,
-        `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); return true; })()`,
-      );
-      if (!ok) throw new Error(`no element ${sel}`);
+      await rightClick(w, sel);
       await h.until(w, `!!document.querySelector('.dlg-menu .item[data-id="${id}"]')`, 5000);
       await h.click(w, `.dlg-menu .item[data-id="${id}"]`);
     },
@@ -145,8 +165,49 @@ function helpers(o) {
         }),
       ]).finally(() => clearTimeout(t));
     },
+    /**
+     * The same for a window on its new page: the elements by testid (the twins of test/transcripts/next/). `more` narrows
+     * the element by its own attribute, as `[data-id="<id>"]` (docs/renderer-design.md §7.1).
+     */
+    next: {
+      /** @param {string} id the testid @param {string} [more] */
+      sel: (id, more = '') => byId(id) + more,
+      click: (w, id, more = '') => h.click(w, byId(id) + more),
+      /** Until the element is there. */
+      wait: (w, id, more = '', ms = 10000) => h.until(w, there(byId(id) + more), ms),
+      /** Until no such element is there. */
+      gone: (w, id, more = '', ms = 10000) => h.until(w, gone(byId(id) + more), ms),
+      /** A right click on an element, then the item `item` of the menu it opens. */
+      menuOf: async (w, id, more, item) => {
+        await rightClick(w, byId(id) + more);
+        const sel = `${byId(SHARED_IDS.item)}[data-id="${item}"]`;
+        await h.until(w, there(sel), 5000);
+        await h.click(w, sel);
+      },
+      /** The open dialog's text field gets `value`, then its "Done". */
+      fillDialog: async (w, value) => {
+        const root = byId(SHARED_IDS.root);
+        const field = `${root} ${byId(SHARED_IDS.field)}`;
+        await h.until(w, there(field), 5000);
+        await js(
+          w,
+          `(() => { const f = document.querySelector(${JSON.stringify(field)}); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+        // Its own call: the page has taken the text into its model and drawn before the click.
+        await h.click(w, `${root} ${byId(SHARED_IDS.ok)}`);
+        await h.until(w, gone(root), 5000);
+      },
+      /** The open dialog's button, `ok` or `cancel`, and the dialog is gone. */
+      dialogButton: async (w, which) => {
+        const root = byId(SHARED_IDS.root);
+        const sel = `${root} ${byId(SHARED_IDS[which])}`;
+        await h.until(w, there(sel), 10000);
+        await h.click(w, sel);
+        await h.until(w, gone(root), 10000);
+      },
+    },
   };
   return h;
 }
 
-module.exports = { helpers };
+module.exports = { helpers, SHARED_IDS };

@@ -679,6 +679,35 @@ start.
   a command of Effect 4.2.1 can write a whole entry or make it read again, which would add a `projects:list` that 1.3.0
   does not send. The window applies the answer, as the legacy page does.
 
+**#163, the second driver: the device, without sessions** (design note §7). One row of the inventory, §7.5 (element ids). The proof is in
+`D:\AI-PROJECTS\Kermach\s5-proof\pr5\`.
+- `replay.cjs --pages=projects:next,project:legacy` runs the twins of `test/transcripts/next/` against the same baselines.
+  Without `--pages` it runs the legacy sessions as before and gives each launch `--pages=legacy`. `--pages=next` is
+  refused: two steps of `projects-window` open a project window, and its new page is an empty frame until S7.
+- The new windows have the names of the legacy ones in the records (`page-name.cjs`).
+- `folded.json`: five sync reads of the legacy page, each with its field in `settings:first`. The fold compares the value
+  exactly, in the same step and window. A read that the new page does not ask again is red. The folded field is written
+  `<folded>` in the record of `settings:first`, so its entry in `divergences.json` does not repeat the dictionary.
+- An entry of `divergences.json` may say `"pages": "next"` or `"legacy"`. None does yet.
+- `settings:get` and `prefs:get` asked twice in a step count once, as §7.3 says, only in a window on its new page.
+- `renderer/next/src/shared/testids.ts`: the table of testids, with the two roots. `test/unit/renderer-testids.test.mts`
+  holds it: a testid is written nowhere else, and each entry is rendered. The driver's helpers (`h.next` in `drive.cjs`)
+  use five testids of the menu and the dialogs that nothing renders yet. The test lists them by name and demands that
+  they leave the list when they come.
+- CI: a second step of the job `transcripts` runs the twins of the group. The check of the groups moved from `ci.yml` to
+  `test/transcripts/groups.cjs`, and a twin of no group fails every group. There is no twin yet, so the step does not run.
+- `ported.cjs` has a column for `--pages`, for the twins of T1 and T2. No row uses it yet.
+- **Red first:** a new page was named `page:projects.html`, and an entry for the new pages was applied to a legacy run.
+- **The comparison of the legacy sessions did not change.** The meaning of all eight adjusted baselines is the same byte
+  for byte before and after. All eight are green with `--pages=legacy` (a local run, and CI).
+- **The device was tried on the real new page** with a throwaway twin of `start`, not committed. The window was named
+  `projects`, its first read was recorded, and the run was red at the first call that the empty frame does not make
+  (`auto:summary`), as it should be.
+- **Seen in that run, for the first twin:** the new projects page asks `storage:legacy`, gets `{}`, and then sends
+  `storage:legacy-done`.
+- **Put off:** the twins of `start`, `settings` and `projects-window` come with the screens they drive; the rows of T1 and
+  T2 in `ported.cjs` too.
+
 ### The Russian texts and the dictionary of the first read (#161)
 
 The new pages carry English texts, so under Russian they need `ru.json`. It had 6 of the 407 keys the collector sees on

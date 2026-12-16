@@ -363,7 +363,7 @@ Six sync reads in all, as in `docs/answers-05-outline.md` §3.6; `renderer/next/
 | DOM event `kermach:handoff` | Page fires | "Hand over to another agent" | History plugin | t1475 | `project-page.js:1257` | none |
 | DOM event `kermach:rtabs` | Page fires | The right-panel tabs were redrawn | plugins | t2113 | `project-page.js:2078` | none |
 | `window.Theme`, `I18n`, `Icons`, `States`, `Keys`, `Dialogs`, `AgentLogos`, `RightResize`, `Layout`-object `L` | Page offers | The shared objects; plugins and `dialogs.js` read them | all | - | each file's end | none |
-| Element ids that main or tests read | Page offers | `[data-sid]` per tab (main waits for it before `term:show`); `#addCodex`, `#tabs .tab[data-sid]`, `.dlg-menu .item`, `#plugin-roadmap`, `.row[data-id]`, `#bottom [data-plugin]` | main, T1, T2, T6 | t253 | `main/project-window.ts:186` | T1, T2, T6 |
+| Element ids that main or tests read | Page offers | `[data-sid]` per tab (main waits for it before `term:show`); `#addCodex`, `#tabs .tab[data-sid]`, `.dlg-menu .item`, `#plugin-roadmap`, `.row[data-id]`, `#bottom [data-plugin]` | main, T1, T2, T6 | t253 | `main/project-window.ts:186` | T1, T2, T6; the testids of the new pages: `renderer-testids.test.mts` |
 
 ## 8. The plugin host API in use
 

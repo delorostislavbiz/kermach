@@ -599,8 +599,11 @@ The pre-04 fixture loads: that is T6's twin.
   fixture, the same launches, and the same step names in the same order. Only each step's `run` differs: it clicks by
   testid.
 - **A unit test compares** each twin's launches and step names with the legacy session's.
-- **`replay.cjs --pages=next`** starts each launch with the switch `--pages=next`. `record.cjs` `winName` (`:628-654`)
-  also names `dist/projects.html` `projects` and `dist/project.html` `project:<pN>`.
+- **`replay.cjs --pages=<switch>`** starts each launch with that switch. `record.cjs` `winName` (its rules are in
+  `page-name.cjs`) also names `dist/projects.html` `projects` and `dist/project.html` `project:<pN>`.
+  - In S5 the switch is `projects:next,project:legacy`. `projects-window` opens a project window and closes it by its
+    `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
+  - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared
 
