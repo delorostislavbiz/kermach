@@ -38,7 +38,35 @@ const carryOver = () =>
     .slice(logBefore.length)
     .split(/\r?\n/)
     .filter((l) => /перенос localStorage/.test(l));
-const done = (ok) => {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The files of Chromium's localStorage (LevelDB) of this data folder hold these bytes. */
+const inStore = (bytes) => {
+  const dir = path.join(String(process.env.KERMACH_DATA), 'chromium', 'Local Storage', 'leveldb');
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((f) => /\.(log|ldb)$/.test(f))
+      .some((f) => fs.readFileSync(path.join(dir, f)).includes(bytes));
+  } catch {
+    return false;
+  }
+};
+const STORE_WAIT = 15000;
+/**
+ * What a page puts in localStorage is in memory first. Chromium writes it seconds later or when the program ends, and a
+ * slow machine may end the storage process before that: the next start then finds no mark kermach.legacy, while
+ * legacy-storage.done says that the carry-over is over (run 49921212204). So a start waits until it is in the files.
+ */
+const stored = async (bytes, what) => {
+  const from = Date.now();
+  while (!inStore(bytes) && Date.now() - from < STORE_WAIT) {
+    for (const w of wins()) w.webContents.session.flushStorageData();
+    await sleep(200);
+  }
+  lines.push(`info ${what} in the files of the store: ${inStore(bytes)}, after ${Date.now() - from} ms`);
+};
+const done = async (ok) => {
+  if (carryOver().some((l) => /метка записана/.test(l))) await stored('kermach.legacy', 'the mark of the carry-over');
   if (!ok) lines.push(...carryOver().map((l) => `info main.log: ${l}`));
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   try {
@@ -94,7 +122,6 @@ app.on('web-contents-created', (_e, wc) => {
     consoleOf.set(url, [...(consoleOf.get(url) || []), String(ev.message)]);
   });
 });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 const PAGE = {
   project: 'kermach-app://app/renderer/dist/project.html',
@@ -349,11 +376,6 @@ const waitPage = async (url, cond, tries = 60) => {
   }
   return null;
 };
-/** Chromium writes localStorage to disk later: the next launch reads what is flushed. */
-const flush = async (w) => {
-  await w.webContents.session.flushStorageData();
-  await sleep(1000);
-};
 
 /** The first launch of the mixed case: the projects window on its new page, the project window on its legacy page. */
 const mixedRun = async () => {
@@ -393,7 +415,8 @@ const mixedRun = async () => {
     );
     // A change on the legacy project page between the two flips: the project page must import this value later.
     await project.webContents.executeJavaScript("localStorage.setItem('kermach.rightWidth', '433'); 0");
-    await flush(project);
+    // As it stands in the files: a byte for the kind of the text, then the text.
+    await stored('\u0001433', 'the changed width');
     check(
       'no window is visible',
       wins().every((w) => !w.isVisible()),
