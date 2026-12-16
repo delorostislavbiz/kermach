@@ -36,7 +36,10 @@ const SKIP_FILES = new Set([
   'plugins/automations/lang.js',
   'plugins/markdown/marked.umd.js',
 ]);
-const SKIP_DIRS = ['plugins/roadmap/codemap/vendor/'];
+/** Vendored code, and the build of renderer/next/: its keys are counted in the sources. */
+const SKIP_DIRS = ['plugins/roadmap/codemap/vendor/', 'renderer/dist/'];
+/** The new pages of Migration 05: their texts are English. */
+const NEXT = 'renderer/next/';
 /** A full dictionary key: dotted words. */
 const KEY = String.raw`[A-Za-z][\w-]*(?:\.[\w-]+)+`;
 /** The literal a prefixed wrapper takes: one word or dotted words. */
@@ -199,8 +202,9 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     for (const w of ws) {
       const lead = before(w.at);
       const lit = w.prefix ? PART : KEY;
+      // Not a method `x.t(`, but a spread `...t(` is a call of the wrapper (renderer/projects-page.js `...hd(`).
       const re = new RegExp(
-        String.raw`(?<![\w$.])${esc(w.name)}\(\s*${lead}(?:(['"])(${lit})\1\s*[,)]|([^\s'")][^,)]*))`,
+        String.raw`(?<![\w$]|(?<!\.\.)\.)${esc(w.name)}\(\s*${lead}(?:(['"])(${lit})\1\s*[,)]|([^\s'")][^,)]*))`,
         'g',
       );
       for (const m of s.matchAll(re)) {
@@ -211,14 +215,15 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     // The tables whose keys a call takes through a variable (renderer/dialogs.js SECTIONS, main/notify.js): a key literal
     // in an array or object, followed by its Russian text. Only in a file without a prefixed wrapper: there a table key
     // may be a suffix. A last word that is a file extension is a file name ('automation.json', 'задание.md').
-    if (!ws.some((w) => w.prefix)) {
+    // In renderer/next/ the text is English, and the key counts in any call too, whatever its name: a key literal, maybe
+    // the number of a plural, then the text or its forms.
+    const next = file.startsWith(NEXT);
+    if (next || !ws.some((w) => w.prefix)) {
       const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
-      for (const m of s.matchAll(
-        new RegExp(
-          String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`,
-          'g',
-        ),
-      )) {
+      const row = next
+        ? String.raw`[([{,:]\s*(['"])(${KEY})\1\s*,\s*(?:[\w$.]+\s*,\s*)?(?:\w+:\s*)?\[?\s*['"\x60]`
+        : String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`;
+      for (const m of s.matchAll(new RegExp(row, 'g'))) {
         if (/\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i.test(m[2])) continue;
         const i = m.index + m[0].indexOf(m[2]);
         if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i);
