@@ -1,0 +1,206 @@
+# Migration 05: the main-start gate on the owners' desktop
+
+Measured 16.12.2026 for main after #151. A measurement: no product code was changed.
+
+**Result: by the rule fixed before sitting 1, the gate does not pass. Main's warm first window is +13.1 % against 1.1.1 (limit
++10 %).** But 1.2.0 itself is over the limit on the same row (+12.9 %), so the comparison to read first is main against 1.2.0:
+**on every gate row main is within ±0.6 % of 1.2.0.** On this machine, main after #151 starts as fast as the released 1.2.0.
+
+The desktop counts: it is not more lenient than the laptop by more than the 3 points allowed (§6).
+
+## 1. The machine
+
+| | |
+|---|---|
+| **Processor** | AMD Ryzen 5 5600GT, 6 cores, 12 threads |
+| **Memory** | 64 GB (2 × 32 GB Kingston KF3200C16D4/32GX, running at 2400 MT/s) |
+| **Disk** | drive C: is a Samsung SSD 870 QVO 2 TB (SATA). The builds, the runs' data folders and TEMP are all on it |
+| **Board** | Gigabyte B550 AORUS ELITE V2 |
+| **Windows** | Windows 10 Pro N, build 19045.7846 |
+| **Power** | a desktop on AC, no battery; the plan was already «High performance», and it was not changed |
+| **Defender** | `Get-MpComputerStatus` reports real-time protection off |
+
+## 2. The three sides
+
+| Side | Commit | Staged version | Entry |
+|---|---|---|---|
+| **1.1.1** | `1504980` (tag `v1.1.1`) | 1.1.1 | `main/main.js` |
+| **1.2.0** | `46f748a` (tag `v1.2.0`) | 1.2.0 | `dist/main/main.js` |
+| **main** | `95cecaa` (the merge of #151) | 1.3.0 | `dist/main/main.js` |
+
+Each side has its own detached worktree and its own `node_modules`. Each was built under Node 24.22.1 with pnpm 12.29.0:
+
+1. `pnpm install --frozen-lockfile`
+2. `vp pack`
+3. `node -e "require('electron')"`, which downloads the Electron binary (§7)
+4. `node build/stage.mts --channel next --stage-only`, which gives `out/stage/app`
+
+Each staged `package.json` has `"channel": "next"`. All three sides ran on one binary, the Electron 45.7.0 of the `95cecaa`
+worktree. Main ran with its default pages, which at this commit are still the legacy ones (`main/pages.ts`), so the new pages
+are not measured here.
+
+## 3. The method and the driver
+
+The driver is `scripts/perf-gate.cjs`. It was committed before the throwaway blocks, with the verdict rule in it.
+
+- **A block** is `perf-baseline.cjs --app <side> --rounds 3 --out <file>`: one warm-up start that is not counted, then cold,
+  warm and tabs, three times. The script is the one of `95cecaa`, for every side, under Node 24.22.1.
+- **A sitting** is three blocks a side. Sitting 1 ran 1.1.1 → 1.2.0 → main, three times; sitting 2 ran main → 1.2.0 → 1.1.1,
+  three times. That is 9 values a side a sitting and 18 pooled.
+- **The quiet rule**, before every block: the processor is sampled every 5 s, and the block starts when the mean of the last 12
+  samples is under 15 % and more than 9000 MB is available. A wait of 15 minutes would have stopped the run.
+- **Before sitting 1**, one throwaway block a side was run. It is not counted.
+- **Isolation**: each start had its own data folder, pipe and `APPDATA` in TEMP, with its windows hidden. No installed Kermach
+  was touched. No process and no TEMP folder of the runs was left.
+
+Percentages are computed from the medians before rounding.
+
+The raw rows, the output of each block, every quiet sample and the summary are on the desktop, in
+`C:\tmp\.test\kermach-measure\raw\` (`s0` is the throwaway, `s1` and `s2` are the sittings). `node scripts/perf-gate.cjs sum
+--dir <that folder>` prints the tables and the verdict again.
+
+## 4. The quiet log
+
+The owner closed their apps and left the machine alone. The shortest possible wait is about 71 s (§7), and no block waited longer.
+
+**Sitting 1**
+
+| Block | Side | First start (UTC) | Wait | Mean load in the wait | Processor at the first start | Available memory | Kermach processes |
+|---|---|---|---|---|---|---|---|
+| 01 | 1.1.1 | 12:16:22 | 71 s | 2.2 % | 4 % | 56,539 MB | 0 |
+| 02 | 1.2.0 | 12:19:28 | 71 s | 2.6 % | 1 % | 56,533 MB | 0 |
+| 03 | main | 12:22:34 | 71 s | 1.6 % | 1 % | 56,562 MB | 0 |
+| 04 | 1.1.1 | 12:25:41 | 71 s | 1.4 % | 1 % | 56,599 MB | 0 |
+| 05 | 1.2.0 | 12:28:47 | 71 s | 1.9 % | 2 % | 56,603 MB | 0 |
+| 06 | main | 12:31:53 | 71 s | 1.9 % | 1 % | 56,589 MB | 0 |
+| 07 | 1.1.1 | 12:34:59 | 71 s | 2.5 % | 0 % | 56,537 MB | 0 |
+| 08 | 1.2.0 | 12:38:05 | 71 s | 2.1 % | 2 % | 56,554 MB | 0 |
+| 09 | main | 12:41:11 | 71 s | 2.2 % | 1 % | 56,501 MB | 0 |
+
+**Sitting 2**
+
+| Block | Side | First start (UTC) | Wait | Mean load in the wait | Processor at the first start | Available memory | Kermach processes |
+|---|---|---|---|---|---|---|---|
+| 01 | main | 12:44:18 | 71 s | 1.9 % | 0 % | 56,510 MB | 0 |
+| 02 | 1.2.0 | 12:47:24 | 71 s | 1.2 % | 1 % | 56,551 MB | 0 |
+| 03 | 1.1.1 | 12:50:30 | 71 s | 1.5 % | 1 % | 56,560 MB | 0 |
+| 04 | main | 12:53:36 | 71 s | 1.2 % | 1 % | 56,556 MB | 0 |
+| 05 | 1.2.0 | 12:56:42 | 71 s | 1.2 % | 1 % | 56,542 MB | 0 |
+| 06 | 1.1.1 | 12:59:48 | 71 s | 1.8 % | 2 % | 56,556 MB | 0 |
+| 07 | main | 13:02:54 | 71 s | 1.8 % | 2 % | 56,571 MB | 0 |
+| 08 | 1.2.0 | 13:06:00 | 71 s | 1.4 % | 1 % | 56,526 MB | 0 |
+| 09 | 1.1.1 | 13:09:06 | 71 s | 1.6 % | 2 % | 56,553 MB | 0 |
+
+## 5. The numbers
+
+Each cell is the median and the range. All 162 counted starts gave a full row: no errors, and three tabs attached in every tabs
+start. "Gates" marks the rows the verdict uses; memory is the app's processes, 8 s after the first window is ready.
+
+### 5.1 Pooled, n = 18 a side
+
+| Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
+|---|---|---|---|---|---|---|---|
+| first window ready, cold, ms | yes | 284 [280..290] | 309.5 [304..317] | 309.5 [303..315] | +9.0 % | +9.0 % | +0.0 % |
+| first window ready, warm, ms | yes | 272 [268..282] | 307 [291..311] | 307.5 [289..313] | +13.1 % | +12.9 % | +0.2 % |
+| first window ready, three tabs, ms | yes | 336 [328..387] | 364 [355..417] | 362 [347..409] | +7.7 % | +8.3 % | −0.5 % |
+| third tab attached, ms | yes | 553.5 [543..625] | 585 [575..655] | 585.5 [574..650] | +5.8 % | +5.7 % | +0.1 % |
+| app memory, cold, working set, MB | yes | 361.7 [357.4..367.5] | 376.8 [373.7..380.9] | 376.9 [373..385] | +4.2 % | +4.2 % | +0.0 % |
+| app memory, cold, private, MB | yes | 271.5 [263.2..278.3] | 276.5 [270.5..283.7] | 276.7 [270.5..284.3] | +1.9 % | +1.8 % | +0.1 % |
+| app memory, warm, working set, MB | yes | 410.4 [395.7..465.7] | 414.1 [400..425.2] | 414.2 [403..423.9] | +0.9 % | +0.9 % | +0.0 % |
+| app memory, warm, private, MB | yes | 265.6 [259.3..341.4] | 273.2 [264..279.1] | 272.8 [264.9..282.7] | +2.7 % | +2.8 % | −0.1 % |
+| app memory, three tabs, working set, MB | yes | 578.1 [559.8..634.4] | 581.3 [571.5..591.7] | 582.6 [566.3..594.1] | +0.8 % | +0.6 % | +0.2 % |
+| app memory, three tabs, private, MB | yes | 468.5 [459.7..545.4] | 474.8 [465.9..480] | 475.2 [465.3..480.1] | +1.4 % | +1.3 % | +0.1 % |
+| connected to the daemon, cold, ms | no | 322 [320..325] | 349 [346..353] | 349 [346..353] | +8.4 % | +8.4 % | +0.0 % |
+| connected to the daemon, warm, ms | no | 162 [159..169] | 190 [187..192] | 190 [187..193] | +17.3 % | +17.3 % | +0.0 % |
+| connected to the daemon, three tabs, ms | no | 156.5 [152..167] | 183 [181..186] | 183 [180..188] | +16.9 % | +16.9 % | +0.0 % |
+| first line of JavaScript, cold, ms | no | 23 [22..25] | 23 [22..24] | 23 [21..24] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, warm, ms | no | 23 [22..25] | 23 [23..25] | 23 [22..24] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, three tabs, ms | no | 23 [22..25] | 23 [22..25] | 23 [22..25] | +0.0 % | +0.0 % | +0.0 % |
+
+### 5.2 Sitting 1 (1.1.1 first), n = 9 a side
+
+| Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
+|---|---|---|---|---|---|---|---|
+| first window ready, cold, ms | yes | 286 [280..289] | 309 [304..312] | 312 [304..315] | +9.1 % | +8.0 % | +1.0 % |
+| first window ready, warm, ms | yes | 271 [268..279] | 306 [291..310] | 308 [289..313] | +13.7 % | +12.9 % | +0.7 % |
+| first window ready, three tabs, ms | yes | 336 [329..380] | 365 [359..417] | 364 [347..409] | +8.3 % | +8.6 % | −0.3 % |
+| third tab attached, ms | yes | 553 [547..619] | 585 [575..655] | 586 [579..647] | +6.0 % | +5.8 % | +0.2 % |
+| app memory, cold, working set, MB | yes | 361.6 [357.4..364.7] | 376.9 [374..380.9] | 377.1 [373..380.9] | +4.3 % | +4.2 % | +0.1 % |
+| app memory, cold, private, MB | yes | 270.8 [263.5..276.6] | 276.5 [270.7..280.8] | 274.2 [270.5..283] | +1.3 % | +2.1 % | −0.8 % |
+| app memory, warm, working set, MB | yes | 409.1 [403.1..465.7] | 415.1 [404.8..420.6] | 414 [403.9..421.3] | +1.2 % | +1.5 % | −0.3 % |
+| app memory, warm, private, MB | yes | 263.9 [259.3..341.4] | 272.5 [264..278.8] | 272.3 [264.9..277.8] | +3.2 % | +3.3 % | −0.1 % |
+| app memory, three tabs, working set, MB | yes | 576.9 [565.6..589.1] | 582.4 [574.3..591.7] | 582.6 [571.5..593.8] | +1.0 % | +1.0 % | +0.0 % |
+| app memory, three tabs, private, MB | yes | 467.9 [463.4..470.9] | 474.7 [469.6..479.7] | 475.2 [470.9..479.9] | +1.6 % | +1.5 % | +0.1 % |
+| connected to the daemon, cold, ms | no | 322 [320..325] | 349 [346..350] | 350 [347..352] | +8.7 % | +8.4 % | +0.3 % |
+| connected to the daemon, warm, ms | no | 162 [160..165] | 190 [187..192] | 190 [187..193] | +17.3 % | +17.3 % | +0.0 % |
+| connected to the daemon, three tabs, ms | no | 157 [153..158] | 183 [181..186] | 184 [180..188] | +17.2 % | +16.6 % | +0.5 % |
+| first line of JavaScript, cold, ms | no | 23 [22..25] | 23 [22..24] | 23 [21..24] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, warm, ms | no | 23 [22..24] | 23 [23..24] | 23 [22..24] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, three tabs, ms | no | 23 [22..24] | 23 [22..25] | 24 [22..25] | +4.3 % | +0.0 % | +4.3 % |
+
+### 5.3 Sitting 2 (main first), n = 9 a side
+
+| Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
+|---|---|---|---|---|---|---|---|
+| first window ready, cold, ms | yes | 283 [281..290] | 311 [306..317] | 308 [303..314] | +8.8 % | +9.9 % | −1.0 % |
+| first window ready, warm, ms | yes | 277 [268..282] | 308 [291..311] | 307 [292..311] | +10.8 % | +11.2 % | −0.3 % |
+| first window ready, three tabs, ms | yes | 336 [328..387] | 363 [355..411] | 361 [355..409] | +7.4 % | +8.0 % | −0.6 % |
+| third tab attached, ms | yes | 555 [543..625] | 597 [581..655] | 582 [574..650] | +4.9 % | +7.6 % | −2.5 % |
+| app memory, cold, working set, MB | yes | 361.7 [357.4..367.5] | 376.3 [373.7..379.3] | 376.7 [375..385] | +4.1 % | +4.0 % | +0.1 % |
+| app memory, cold, private, MB | yes | 273.2 [263.2..278.3] | 276.4 [270.5..283.7] | 279 [271.9..284.3] | +2.1 % | +1.2 % | +0.9 % |
+| app memory, warm, working set, MB | yes | 411.6 [395.7..414.1] | 412 [400..425.2] | 414.3 [403..423.9] | +0.7 % | +0.1 % | +0.6 % |
+| app memory, warm, private, MB | yes | 265.7 [262.5..269.9] | 273.8 [265.6..279.1] | 272.9 [267.1..282.7] | +2.7 % | +3.0 % | −0.3 % |
+| app memory, three tabs, working set, MB | yes | 578.2 [559.8..634.4] | 580.1 [571.5..588.7] | 582.2 [566.3..594.1] | +0.7 % | +0.3 % | +0.4 % |
+| app memory, three tabs, private, MB | yes | 468.6 [459.7..545.4] | 475.2 [465.9..480] | 474.1 [465.3..480.1] | +1.2 % | +1.4 % | −0.2 % |
+| connected to the daemon, cold, ms | no | 323 [321..325] | 350 [348..353] | 348 [346..353] | +7.7 % | +8.4 % | −0.6 % |
+| connected to the daemon, warm, ms | no | 164 [159..169] | 190 [188..192] | 190 [187..193] | +15.9 % | +15.9 % | +0.0 % |
+| connected to the daemon, three tabs, ms | no | 156 [152..167] | 183 [181..186] | 182 [181..184] | +16.7 % | +17.3 % | −0.5 % |
+| first line of JavaScript, cold, ms | no | 23 [22..25] | 23 [23..24] | 23 [22..24] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, warm, ms | no | 23 [22..25] | 23 [23..25] | 23 [22..24] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, three tabs, ms | no | 23 [22..25] | 23 [22..25] | 23 [22..24] | +0.0 % | +0.0 % | +0.0 % |
+
+## 6. The verdict
+
+**Does the desktop count?** Yes. The rule: 1.2.0 against 1.1.1 is no more than 3 points below the laptop's quiet re-measure
+(`docs/migration-04-measure.md`).
+
+| First window, 1.2.0 vs 1.1.1 | Laptop | Lowest allowed | Desktop | Counts |
+|---|---|---|---|---|
+| cold | +8.8 % | +5.8 % | +9.0 % | yes |
+| warm | +9.8 % | +6.8 % | +12.9 % | yes |
+| three tabs | +8.7 % | +5.7 % | +8.3 % | yes |
+
+**Main against 1.2.0.** This comes first because 1.2.0 itself is over +10 % here, on the warm first window (+12.9 %). Pooled,
+no gate row of main differs from 1.2.0 by more than 0.6 %: cold +0.0 %, warm +0.2 %, three tabs −0.5 %, third tab +0.1 %, memory
+−0.1 % to +0.2 %. The work between 1.2.0 and #151 shows no cost to the start on this machine.
+
+**Main against 1.1.1, the gate.** It **does not pass**: one of the ten gate rows is over +10 %.
+
+| Gate row | Main vs 1.1.1 | Within +10 %? |
+|---|---|---|
+| first window, cold | +9.0 % | yes |
+| first window, warm | **+13.1 %** | **no** |
+| first window, three tabs | +7.7 % | yes |
+| third tab attached | +5.8 % | yes |
+| memory, all six rows | +0.8 % to +4.2 % | yes |
+
+- **The warm row is over in both sittings**: +13.7 % and +10.8 %. For 1.2.0 it is +12.9 % and +11.2 %.
+- **In milliseconds** the warm gap is 35.5 ms (272 → 307.5). On the laptop, 1.2.0's gap was 54.5 ms (555.5 → 610), which is a
+  smaller percentage because the laptop starts more slowly.
+- **The daemon connection**, which does not gate, is +17.3 % on the warm start for both main and 1.2.0 (162 → 190 ms). The laptop
+  had +15.9 % for 1.2.0.
+
+No cause was looked for, nothing was tuned and no third sitting was run. What to do about the warm row is for the owners to decide.
+
+## 7. What went differently from the plan
+
+1. **Electron had to be fetched by hand.** `pnpm install` of these versions does not download the Electron binary, so the first
+   staging of each side stopped with «no Electron binary». `node -e "require('electron')"`, the command that message gives, was
+   run in each worktree, and the staging was run again. `vp pack` was not repeated. `electron.exe` has the same SHA-256 in all
+   three worktrees.
+2. **The 60 s window is about 71 s long.** It is 12 samples with a 5 s pause between them, and taking each sample adds time.
+   The rule is therefore slightly stricter than planned.
+3. **The measure folder already existed**, with only a note of the owner's in it. The note was left as it was.
+4. **`origin/main` moved during the work**, to `80c7abd` (#152). "Main" in this document is `95cecaa`, as planned; #152 is not
+   measured.
+5. **The "first line of JavaScript" rows were added** to the tables, because the script records them anyway. They do not gate.
