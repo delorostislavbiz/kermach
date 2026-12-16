@@ -365,11 +365,11 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
 
-## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #151, #152, #155, #@PR9@)
+## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #151, #152, #155, #156)
 
 Plan S4 and `docs/renderer-design.md`. The parts so far, each green on its own. The proof is in
 `D:\AI-PROJECTS\Kermach\s4-frame-proof\`: `pr2\` (#141), `pr3\` (#143), `pr4\` and `pr4\fix\` (#149), the files
-`pr6-*` and the folder `pr6-crooked\` (#151), `pr8-*` (#155), `pr5\` (#@PR9@, the workbench), `trace\` (#152),
+`pr6-*` and the folder `pr6-crooked\` (#151), `pr8-*` (#155), `pr5\` (#156, the workbench), `trace\` (#152),
 `measure\` (the sittings).
 
 **#139, the dependencies.** `@effect/platform-node` 4.2.1 and `@effect/ui-devtools` 4.2.1 as dev dependencies, at
@@ -467,7 +467,7 @@ line, so main's start has one more module. The main-start measure covers it.
 
   Looked at on 16.12: neither `%APPDATA%\Kermach` nor `%APPDATA%\Kermach-Next` has a `window-prefs.json`.
 
-**#@PR9@, the workbench** (plan §2.10). `pnpm run workbench` (`vp dev -c renderer/next/vite.dev.config.ts`) serves
+**#156, the workbench** (plan §2.10). `pnpm run workbench` (`vp dev -c renderer/next/vite.dev.config.ts`) serves
 `renderer/next/` on `127.0.0.1:5174` with a strict port: DevToolsVite with the overlay, hot reload, the MCP server on
 `127.0.0.1:4774`, `dispatch: false` and the `Case`s of `src/**/*.cases.ts`. `workbench.html` has the project page's
 production CSP, with only the loopback sockets of the two servers in `connect-src`.
