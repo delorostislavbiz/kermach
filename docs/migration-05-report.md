@@ -482,6 +482,8 @@ production CSP, with only the loopback sockets of the two servers in `connect-sr
   `window.kermach`) and the `Case` `/__workbench/Projects/empty` (one root). The MCP server listed the instance
   `Projects` and refused `dispatch` («Dispatch is off»). After the probe both ports were free; it killed its own
   processes by PID tree.
+- **Main's ci run on the merge:** 49831266399 on `58d323e`, red in attempt 1 (`ported (legacy)`), green in attempt 2
+  after the one re-run of the failed jobs. The check and its lines are in «CI on `main`»; the issue is #157.
 
 **The trace of one warm start** (the owners' word of 16.12, item 1; the method of `docs/migration-04-measure.md`:
 `perf-fix-proof\trace3-main.cjs` times every module's compile and run and every file resolution up to the first
@@ -661,6 +663,23 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
   The 15-minute step limit did not fire. The job log was not uploaded (`BlobNotFound`), so the check the watcher names
   is unknown. #131 changed types only, and the next push (#132, `8087674`) is green on every job. Comment on #97:
   https://github.com/delorostislavbiz/kermach/issues/97#issuecomment-7746043492.
+- **The rule from 16.12 on (the owners).** After every merge to main, wait for main's ci run on the merge commit and
+  write its run id and result in that PR's entry. A red run on main stops new work until it has a log excerpt and
+  either an issue or a fix.
+- **16.12, a flake of `t1013-race` in the legacy suite.** The merge of #156 (`58d323e`, run 49831266399) failed
+  `golden`: its part `ported (legacy)` (job 153539743209) was red in «Ported checks on the frozen legacy daemon», 1
+  check of 20. The failing check is `t1013-race/run.js`, mode `gate-sd-1970` (the artifact `golden-reports-legacy`,
+  `t1013-race/result-red.txt`):
+
+  ```
+  НЕТ  gate-sd-1970 (8.0 с)
+       НЕТ  после выхода демона его детей нет; живы: 7536, 2412
+  ```
+
+  («after the daemon exited it has no children; alive: 7536, 2412».) The other seven modes passed. It is not the hang
+  of #97: the check finished in 56 s. #156 changed no daemon file and not this check. The failed jobs were re-run once:
+  attempt 2 is green, 20 of 20. What the two processes were is unknown, because the check prints only their numbers.
+  Not quarantined. Issue: https://github.com/delorostislavbiz/kermach/issues/157.
 
 ## Smoke flakes (not quarantined)
 
