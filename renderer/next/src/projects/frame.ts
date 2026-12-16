@@ -2,8 +2,8 @@
 // counts, the notice and the list. The ids and classes are those of the style sheets of 1.3.0, which the page loads as
 // they are (docs/renderer-design.md §8.2); the testids are beside them.
 // The search stands in #bar with the keys of the list (keyboard.ts) and the zoom, and the header after it (header.ts).
-// The places of the next parts of S5: the sections
-// in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and list.ts name the places inside them.
+// The places of the next parts of S5: the sections in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and
+// list.ts name the places inside them.
 import { Layer, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Subscription, UiAtom, UiSchema } from 'effect/ui';

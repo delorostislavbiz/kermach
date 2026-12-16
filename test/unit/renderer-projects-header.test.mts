@@ -132,7 +132,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     ]);
   });
 
-  it('D-041: an error of each of the three buttons is in the bar of errors, and the next press takes it away', async () => {
+  it('an error of each of the three buttons is in the bar of errors, and the next press takes it away (divergence: D-041)', async () => {
     const bad = {
       'tasks:open': { error: 'tasks' },
       'auto:open': { error: 'automations' },
@@ -185,6 +185,19 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
           expect(page.fake.calls.filter((c) => c.ch === 'app:stop-all')).toHaveLength(3);
         }),
       { 'app:stop-all': () => new Promise((resolve) => (answer = resolve)) },
+    );
+  });
+
+  it('"Stop all" is on again when the call itself is rejected (divergence: D-041)', async () => {
+    await open(
+      {},
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.click('projects.stop-all');
+          expect(page.fake.calls.filter((c) => c.ch === 'app:stop-all')).toHaveLength(1);
+          expect(page.one('projects.stop-all').attrs['disabled']).toBeUndefined();
+        }),
+      { 'app:stop-all': () => Promise.reject(new Error('gone')) },
     );
   });
 
