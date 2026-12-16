@@ -33,7 +33,9 @@ describe('renderer build (Migration 05 S4)', () => {
     expect(staleRenderer(ROOT)).toBe('');
   });
 
-  it('stages renderer/dist/ with both pages and without renderer/next/', () => {
+  // It copies the whole app code: 0.4 s as a rule, 10.7 s on a runner with a slow disk (run 49909116218), over the
+  // default 5 s. What is checked is the files, not the time.
+  it('stages renderer/dist/ with both pages and without renderer/next/', { timeout: 60000 }, () => {
     const app = path.join(tmp, 'app');
     copyAppCode(ROOT, app);
     for (const page of RENDERER_PAGES) expect(fs.existsSync(path.join(app, page)), page).toBe(true);
