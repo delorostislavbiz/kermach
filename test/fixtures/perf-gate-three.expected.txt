@@ -1,0 +1,77 @@
+## Pooled
+
+| Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
+|---|---|---|---|---|---|---|---|
+| first window ready, cold, ms | yes | 1009 [1001..1017] | 919 [918..920] | 939 [931..947] | −6.9 % | −8.9 % | +2.2 % |
+| first window ready, warm, ms | yes | 909 [901..917] | 819 [818..820] | 839 [831..847] | −7.7 % | −9.9 % | +2.4 % |
+| first window ready, three tabs, ms | yes | 1009 [1001..1017] | 919 [918..920] | 939 [931..947] | −6.9 % | −8.9 % | +2.2 % |
+| third tab attached, ms | yes | 900 [900..900] | 900 [900..900] | 900 [900..900] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, cold, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, cold, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, warm, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, warm, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, three tabs, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, three tabs, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, cold, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, warm, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, three tabs, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, cold, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, warm, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, three tabs, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+
+values a median: 18..18
+
+## Sitting 1
+
+| Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
+|---|---|---|---|---|---|---|---|
+| first window ready, cold, ms | yes | 1002 [1001..1003] | 919 [918..920] | 946 [945..947] | −5.6 % | −8.3 % | +2.9 % |
+| first window ready, warm, ms | yes | 902 [901..903] | 819 [818..820] | 846 [845..847] | −6.2 % | −9.2 % | +3.3 % |
+| first window ready, three tabs, ms | yes | 1002 [1001..1003] | 919 [918..920] | 946 [945..947] | −5.6 % | −8.3 % | +2.9 % |
+| third tab attached, ms | yes | 900 [900..900] | 900 [900..900] | 900 [900..900] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, cold, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, cold, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, warm, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, warm, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, three tabs, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, three tabs, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, cold, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, warm, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, three tabs, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, cold, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, warm, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, three tabs, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+
+values a median: 9..9
+
+## Sitting 2
+
+| Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
+|---|---|---|---|---|---|---|---|
+| first window ready, cold, ms | yes | 1016 [1015..1017] | 919 [918..920] | 932 [931..933] | −8.3 % | −9.5 % | +1.4 % |
+| first window ready, warm, ms | yes | 916 [915..917] | 819 [818..820] | 832 [831..833] | −9.2 % | −10.6 % | +1.6 % |
+| first window ready, three tabs, ms | yes | 1016 [1015..1017] | 919 [918..920] | 932 [931..933] | −8.3 % | −9.5 % | +1.4 % |
+| third tab attached, ms | yes | 900 [900..900] | 900 [900..900] | 900 [900..900] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, cold, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, cold, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, warm, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, warm, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, three tabs, working set, MB | yes | 300 [300..300] | 300 [300..300] | 300 [300..300] | +0.0 % | +0.0 % | +0.0 % |
+| app memory, three tabs, private, MB | yes | 200 [200..200] | 200 [200..200] | 200 [200..200] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, cold, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, warm, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| connected to the daemon, three tabs, ms | no | 400 [400..400] | 400 [400..400] | 400 [400..400] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, cold, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, warm, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+| first line of JavaScript, three tabs, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
+
+values a median: 9..9
+
+## Verdict
+
+1.2.0 vs 1.1.1, first window ready, cold, ms: −8.9 % here, +8.8 % on the laptop, floor +5.8 %: MORE LENIENT
+1.2.0 vs 1.1.1, first window ready, warm, ms: −9.9 % here, +9.8 % on the laptop, floor +6.8 %: MORE LENIENT
+1.2.0 vs 1.1.1, first window ready, three tabs, ms: −8.9 % here, +8.7 % on the laptop, floor +5.7 %: MORE LENIENT
+1.2.0 itself is within +10 % on every gate row
+main vs 1.1.1 is within +10 % on every gate row
+the machine does NOT count: the result is a second opinion only
