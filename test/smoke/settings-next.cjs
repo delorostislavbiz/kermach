@@ -342,12 +342,12 @@ const STEPS = [
   ['"Agents" again', (s) => s.press(nav('look')).then(() => s.press(nav('agt')))],
   ['the hook: check again, asked', (s) => s.press('.cxh .re')],
   ['the hook: the answer is an error', (s) => s.js(`probe.finish({ error: 'no codex' })`)],
-  ['"Manage…" opens the agents', (s) => s.press('.arow .mng')],
+  // The mark and the scroll of the row come in a frame after the window is laid out: the legacy one later than the page settles.
+  ['"Manage…" opens the agents', async (s) => (await s.press('.arow .mng'), sleep(800))],
   ['the agents: copy a command', (s) => s.press('.how .copy')],
   ['the agents: the page of an agent', (s) => s.press('.how .link')],
   ['the agents: Esc', (s) => s.key('Escape')],
   ['the window "Settings" again, "Agents"', async (s) => (await s.open({}), s.press(nav('agt')))],
-  // The scroll to the row comes in a frame after the window is laid out: the legacy one later than the page settles.
   ['"Add an agent…"', async (s) => (await s.press('.agt .open'), sleep(800))],
   ['the agents: closed', (s) => s.key('Escape')],
   ['the window "Settings" once more', (s) => s.open({})],
