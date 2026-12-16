@@ -2,14 +2,15 @@
 // replace it in S5–S8. Its states are `Case`s in frame.cases.ts, shown by the workbench.
 import { Schema } from 'effect';
 import { Html } from 'effect/ui/html';
+import { TESTID, type TestId } from './shared/testids.ts';
 
 /** An empty root, named by its page. */
-export const frame = (name: string) =>
+export const frame = (name: string, testid: TestId) =>
   Html.component({ name, model: Schema.Struct({}), message: Schema.Never }).make({
     init: () => ({}),
     update: ($) => $.model,
-    view: (h) => h.div.attr('data-testid', `${name.toLowerCase()}.root`),
+    view: (h) => h.div.attr('data-testid', testid),
   });
 
-export const ProjectsFrame = frame('Projects');
-export const ProjectFrame = frame('Project');
+export const ProjectsFrame = frame('Projects', TESTID.projectsRoot);
+export const ProjectFrame = frame('Project', TESTID.projectRoot);
