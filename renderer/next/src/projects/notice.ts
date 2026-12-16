@@ -8,7 +8,7 @@ import { tinted, type Draw } from './parts.ts';
 
 export { errorText } from '../shared/error-text.ts';
 
-export const notice = <M>(h: Html.H<M>, d: Omit<Draw, 'list'>, text: string, close: View.Handler<M, any>) => {
+export const notice = <M>(h: Html.H<M>, d: Pick<Draw, 'tr' | 'look'>, text: string, close: View.Handler<M, any>) => {
   const label = d.tr.t('common.close', 'Close');
   return h.div
     .id('error')

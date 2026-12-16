@@ -58,6 +58,11 @@ export const TESTID = {
   projectsEmpty: 'projects.empty',
   projectsEmptyAdd: 'projects.empty-add',
   projectsEmptyOrca: 'projects.empty-orca',
+  /** The search field of the projects window, the hint of its key, and what stands for an empty search. */
+  projectsSearch: 'projects.search',
+  projectsSearchKbd: 'projects.search-kbd',
+  projectsNothing: 'projects.nothing',
+  projectsNothingClear: 'projects.nothing-clear',
 } as const;
 
 export type TestId = (typeof TESTID)[keyof typeof TESTID];

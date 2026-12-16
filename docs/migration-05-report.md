@@ -938,7 +938,53 @@ saved section is not applied until PR 9: the window shows all projects.
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
+**Main's ci run on the merge of #169:** 49882479527 on `745bb6b`, green in attempt 1.
+
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr6\`, with pictures of the old and the new window side by side.
+
+### Search, keys, opening and zoom of the projects window (PR 8)
+
+Inventory rows W4, W9, W19 and the keys of §7.1 (Ctrl K, Esc in the search, the arrows, Enter, Ctrl with plus, minus, 0). The default stays
+`legacy`. Nothing that main runs at its start changed, so there is no trace.
+
+- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before the empty `#barTools`.
+  The text is in the model; `Typed` clears the chosen project, Esc in the field clears both. The focus goes to the field from code, not by
+  `autofocus` (t897). The hint hides under 240 px of the field, measured on a resize, not in a frame.
+- **What it finds** (`feed.ts` `found`, `blocksOf` with a query): the name or the path, in any case, trimmed. `#total` says «N of M found»,
+  the agents and those who wait are not counted, the section name is empty, a collapsed group shows what was found, empty groups are gone. A
+  search with no result is the phrase and «Clear search» in the new looks, the phrase only in the others.
+- **The second click of a double click** (`open.ts`) opens nothing (t2168). The click of effect/ui carries no `detail`, so a listener of the
+  window, in the capture phase, keeps the place of the click in its series, and the row's handler reads it when the click comes. The red test is the first commit.
+- **Arrows, Enter, Ctrl K** (`keyboard.ts`): one listener of the document. The keys belong to a dialog or a menu while one is open
+  (`.dlg, .dlg-menu`); the arrows and Enter go to the list when the focus is on the page, in the field or in the list, not on a button of
+  the bar. In the table the next row is the next in the order of the page; in the tiles up and down ask the page where the tiles stand
+  (one command, `ReadBoxes`), and `nextOf` picks the nearest row and, in it, the tile nearest by its middle. Left and right are for the
+  tiles with a project chosen. The chosen project is an id, so a new list keeps it. `Reveal` scrolls it into view and gives the focus back to the field.
+- **Zoom** (W19): a listener of the document in the capture phase; `zoom` and `zoomPatch` of the shared layer; a change of the setting goes
+  at once, so a second press steps again before main answers. The old page took the key only after it had read its settings; the new one
+  mounts after the first read, so there is no such moment, and a failed read leaves the key taken and the zoom unchanged.
+- **D-040:** the placeholder follows the look from the first paint; the legacy page can keep the older text after a start in a new look.
+- **The tests of the list** now give the page the fake sources of document and window events and the host: the page listens through them.
+
+**Red first:** W9 (the second click opens nothing) in the first commit; the twin of T1 in the second, red on «окно проекта открылось»
+(`s5-proof/pr8/t1-red.txt`), because a click on a row did nothing on the new page yet.
+
+**The twins.** `rowOf(id)` (`test/golden/ported/_lib/projects-row.js`) finds a row by `data-testid` under `--pages=next` or `projects:next`, by the old class
+otherwise. `run-ui.js` hands `--pages` on to the check; `ported.cjs` has a row for the twin of T1 (`t1315-moved`) and of T2 (`t-warm-tab`),
+both on `projects:next,project:legacy`. The assertions of T1 and T2 are not changed. T2 is skipped on GitHub's runners (the screen is narrow)
+and was run here.
+
+**The new window against the old one:** `pages-list.cjs` has four more states per look and width, 8 in all: a query that finds projects in three
+blocks (one of them a collapsed group), a project chosen by the arrows in the table and in the tiles (the second arrow in the tiles needs the places), and nothing found.
+6 looks, 2 widths, 8 states, 96 in all, equal to the legacy page. `LATER` lost the line for the search (`#bar > *` is now `#bar > :not(#search)`);
+the compared set grew, none of it is compared less. The page's `input` has its `value` in the comparison. The look is changed once before the first comparison (D-040).
+
+**Not proven:** the focus of a hidden window (it follows no real key), the key of a real keyboard layout (the tests use `code`).
+A dialog or a menu keeps the arrows from the list through the class names only; the dialogs of the page come with PR 10.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr8\`, with pictures of the old and the new window side by side (the search open, a project chosen).
 
 ### The window «Settings», part 1: look, general, plugins (PR 11)
 
