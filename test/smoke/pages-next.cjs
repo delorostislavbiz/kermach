@@ -1,11 +1,13 @@
 // The new pages in the app (Migration 05 S4, docs/renderer-design.md §4, §8): started with `--pages=next`, both windows
 // load their page of renderer/dist/ from the scheme. Runs the tree's main (dist/main/main.js) inside Electron with its
 // own data dir and daemon pipe; no window is ever shown.
-// Usage: electron test/smoke/pages-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE)
+// Usage: electron test/smoke/pages-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE, SMOKE_SLOW)
 // SMOKE_PHASE (docs/answers-05-s4.md §2, D-036): `next` (the default, the checks above), `mixed` (a clean data folder
 // with --pages=projects:next,project:legacy: the four keys written on the legacy project page, the new projects page
 // opened, and nothing imported; then kermach.rightWidth changed on the legacy page), `after` (the same data folder
 // with --pages=next: the project page imports the changed value).
+// The carry-over of t1409 (main/legacy-storage.ts) gives up after 3 s, then leaves no mark kermach.legacy and tries again
+// at the next start. Without the mark no page imports. SMOKE_SLOW=1 makes that start here: its hidden page never loads.
 // Checked for each window: the address, the production CSP of its <meta>, no CSP violation in its console, the legacy
 // CSS (../theme.css) applied, the root mounted and `data-ready` set, and a call of the bridge answered (the sender check
 // of D-033). And for the run: main.log has no «схема: не отдан» and no refusal of a new page.
@@ -16,7 +18,23 @@ const fs = require('fs');
 const path = require('path');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
+const logText = () => {
+  try {
+    return fs.readFileSync(path.join(String(process.env.KERMACH_DATA), 'logs', 'main.log'), 'utf8');
+  } catch {
+    return '';
+  }
+};
+/** main.log as the starts before this one on the same data folder left it. */
+let logBefore = '';
+/** What this start wrote about the carry-over: a snapshot not taken explains a missing import. */
+const carryOver = () =>
+  logText()
+    .slice(logBefore.length)
+    .split(/\r?\n/)
+    .filter((l) => /перенос localStorage/.test(l));
 const done = (ok) => {
+  if (!ok) lines.push(...carryOver().map((l) => `info main.log: ${l}`));
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   try {
     fs.writeFileSync(OUT, lines.join('\n') + '\n');
@@ -31,6 +49,7 @@ process.on('uncaughtException', (e) => {
 const ROOT = path.join(__dirname, '..', '..');
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
+logBefore = logText();
 // The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
 const guard = require('../guard.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'pages-next');
@@ -44,6 +63,12 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
 const { CSP } = require('../../build/renderer-check.cjs');
 const { app, BrowserWindow } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
+if (process.env.SMOKE_SLOW === '1') {
+  const loadFile = BrowserWindow.prototype.loadFile;
+  BrowserWindow.prototype.loadFile = function (file, ...rest) {
+    return /legacy-storage\.html$/.test(String(file)) ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
+  };
+}
 const errors = [];
 electron.dialog.showErrorBox = (_t, m) => {
   errors.push(String(m));

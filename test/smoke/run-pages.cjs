@@ -34,12 +34,16 @@ const runs = ['next', 'mixed'].map((name) => {
   return { name, data, pipe, env };
 });
 
+// By hand only, to see what a slow machine gives (main/legacy-storage.ts gives up after 3 s):
+// SMOKE_SLOW_SNAPSHOT=always node test/smoke/run-pages.cjs
+const SLOW = process.env.SMOKE_SLOW_SNAPSHOT === 'always';
+
 let failed = false;
 const start = (run, phase, title) => {
   const out = path.join(base, `result-${phase}.txt`);
   const r = spawnSync(electron, [path.join(__dirname, 'pages-next.cjs')], {
     cwd: ROOT,
-    env: { ...run.env, SMOKE_OUT: out, SMOKE_PHASE: phase },
+    env: { ...run.env, SMOKE_OUT: out, SMOKE_PHASE: phase, SMOKE_SLOW: SLOW ? '1' : '' },
     stdio: 'ignore',
     timeout: 120000,
     windowsHide: true,
