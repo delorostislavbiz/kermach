@@ -9,7 +9,15 @@ import { stateColor, stateShapes, stateWord, type StateName } from '../shared/st
 import { bgOf, kindsOf, shownStates, statesOf, type List } from './feed.ts';
 
 /** What every part of the list is drawn from. */
-export type Draw = { readonly list: List; readonly tr: Translator; readonly look: LookValue };
+export type Draw = {
+  readonly list: List;
+  readonly tr: Translator;
+  readonly look: LookValue;
+  /** The search, as `queryOf` made it: '' is no search. */
+  readonly query: string;
+  /** The project the arrow keys stand on, or ''. */
+  readonly kb: string;
+};
 
 /** An icon in a colour of the theme. */
 export const tinted = <M>(

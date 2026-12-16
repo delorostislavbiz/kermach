@@ -104,17 +104,19 @@ const cells = <M>(h: Html.H<M>, d: Draw, p: Project) => {
   );
 };
 const tableRow = <M>(h: Html.H<M>, d: Draw, p: Project) =>
-  h.div.class('row', 'trow', needOf(d.list, p.id) > 0 && 'need', failedOf(d.list, p.id) && 'err').children(
-    picture(h, p, 16),
-    h.div.class('text').children(
-      h.div.class('nc').children(h.div.class('n').attr('title', p.name).children(p.name)),
-      h.div
-        .class('p')
-        .attr('title', p.path)
-        .children(...pathParts(h, p.path)),
-    ),
-    cells(h, d, p),
-  );
+  h.div
+    .class('row', 'trow', needOf(d.list, p.id) > 0 && 'need', failedOf(d.list, p.id) && 'err', p.id === d.kb && 'kb')
+    .children(
+      picture(h, p, 16),
+      h.div.class('text').children(
+        h.div.class('nc').children(h.div.class('n').attr('title', p.name).children(p.name)),
+        h.div
+          .class('p')
+          .attr('title', p.path)
+          .children(...pathParts(h, p.path)),
+      ),
+      cells(h, d, p),
+    );
 
 /** Two lines: the name and the path on the left, the states and who runs on the right. */
 const oldRow = <M>(h: Html.H<M>, d: Draw, p: Project) => {
@@ -122,7 +124,7 @@ const oldRow = <M>(h: Html.H<M>, d: Draw, p: Project) => {
   const bg = background(d, bgOf(d.list, p.id));
   const has = shownStates(d.list, p.id).length > 0;
   return h.div
-    .class('row', needOf(d.list, p.id) > 0 && 'need')
+    .class('row', needOf(d.list, p.id) > 0 && 'need', p.id === d.kb && 'kb')
     .children(
       picture(h, p, 18),
       h.div.class('text').children(h.div.class('n').children(p.name), h.div.class('p').children(p.path)),
@@ -144,7 +146,9 @@ const oldRow = <M>(h: Html.H<M>, d: Draw, p: Project) => {
     );
 };
 
-export const row = <M>(h: Html.H<M>, d: Draw, p: Project) =>
+/** `open`: what a click on the row says (W9). */
+export const row = <M>(h: Html.H<M>, d: Draw, p: Project, open: View.Handler<M, any>) =>
   (isNewLook(d.look) ? tableRow(h, d, p) : oldRow(h, d, p))
     .key(p.id)
+    .on('click', open)
     .attrs({ 'data-testid': TESTID.projectsRow, 'data-id': p.id, title: p.path });

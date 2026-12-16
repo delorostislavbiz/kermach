@@ -1,6 +1,7 @@
 // The list of the projects window (docs/renderer-inventory.md W2, W3, W5): the blocks of the feed with their headings, as a
 // table, as older rows or as tiles.
 // A heading does nothing yet: collapsing, the menu of a group and dragging are its handlers in S5 PR 9.
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { isNewLook, toneOf } from '../shared/look.ts';
 import { stateWord } from '../shared/states.ts';
@@ -57,10 +58,16 @@ const heading = <M>(h: Html.H<M>, d: Draw, b: Block) =>
 
 /**
  * The blocks of the feed. `appear`: the cards come in one after another (t664), only with the first list of a visible
- * window; a list is drawn with each answer of an agent, and it would flash.
+ * window; a list is drawn with each answer of an agent, and it would flash. `open` is what a click on a project says.
  */
-export const feed = <M>(h: Html.H<M>, d: Draw, seen: Seen, appear: boolean) => {
-  const blocks = blocksOf(d.list, seen);
+export const feed = <M>(
+  h: Html.H<M>,
+  d: Draw,
+  seen: Seen,
+  appear: boolean,
+  open: (id: string) => View.Handler<M, any>,
+) => {
+  const blocks = blocksOf(d.list, seen, d.query);
   const tiles = d.list.mode === 'tiles';
   // The head of the table stands above the cards, and only over rows that are in view.
   const head = !tiles && isNewLook(d.look) && blocks.some((b) => !b.shut && b.items.length > 0);
@@ -77,8 +84,8 @@ export const feed = <M>(h: Html.H<M>, d: Draw, seen: Seen, appear: boolean) => {
             (b.items.length === 0
               ? h.div.class('gempty').children(d.tr.t('projects.peretaschiteSyudaProekt', 'Drag a project here'))
               : tiles
-                ? h.div.class('tiles').children(b.items.map((p) => tile(h, d, p)))
-                : b.items.map((p) => row(h, d, p))),
+                ? h.div.class('tiles').children(b.items.map((p) => tile(h, d, p, open(p.id))))
+                : b.items.map((p) => row(h, d, p, open(p.id)))),
         ),
     ),
   ] as const;
@@ -86,4 +93,4 @@ export const feed = <M>(h: Html.H<M>, d: Draw, seen: Seen, appear: boolean) => {
 /** The class of #list that goes with it: `tbl` with the table's head, `tl` with the new tiles (t2163: no :has). */
 export const listClass = (d: Draw): string | false =>
   isNewLook(d.look) &&
-  (d.list.mode === 'tiles' ? 'tl' : blocksOf(d.list, {}).some((b) => !b.shut && b.items.length > 0) && 'tbl');
+  (d.list.mode === 'tiles' ? 'tl' : blocksOf(d.list, {}, d.query).some((b) => !b.shut && b.items.length > 0) && 'tbl');

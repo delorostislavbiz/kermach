@@ -3,7 +3,7 @@
 // the browser would. `window` and `document` are made-up targets: the page listens to the real ones with its own streams
 // (the count of a click, the time of the window), and a test fires on them.
 import { Effect, Layer } from 'effect';
-import { TestGlobalEvents } from 'effect/ui/html/testing';
+import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { vi } from 'vite-plus/test';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
@@ -139,7 +139,7 @@ export const openPage = <A,>(
       ids: () => rows().map((r) => r.attrs['data-id']),
     });
   });
-  const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer);
+  const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
   return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
 };
 

@@ -1,25 +1,33 @@
 // The root of the projects window (docs/renderer-inventory.md W1–W3, W5, W10, W14, W15, W20): the window's buttons, the line of
 // counts, the notice and the list. The ids and classes are those of the style sheets of 1.3.0, which the page loads as
 // they are (docs/renderer-design.md §8.2); the testids are beside them.
-// The places of the next parts of S5: the header in #bar (PR 7; the search and the keys of the list, PR 8), the sections
+// The search stands in #bar (PR 8) with the keys of the list (keyboard.ts) and the zoom. The places of the next parts of S5: the header in #bar (PR 7), the sections
 // in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and list.ts name the places inside them.
-import { Layer, Schema, Stream } from 'effect';
+import { Layer, Option, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Subscription, UiAtom, UiSchema } from 'effect/ui';
-import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import * as P from '../adapter/projects.ts';
 import { WindowClose, WindowMaximize, WindowMinimize } from '../adapter/windows.ts';
 import { Lang, translator, type Translator } from '../shared/i18n.ts';
+import { isMac, mod, zoom } from '../shared/keys.ts';
 import { isNewLook, Look, type LookValue } from '../shared/look.ts';
 import { mediaAtom } from '../shared/media.ts';
+import { Settings, SettingsChange, zoomPatch } from '../shared/settings.ts';
 import { TESTID, type TestId } from '../shared/testids.ts';
 import { counts } from './counts.ts';
 import { firstRun } from './empty.ts';
-import { seeNew } from './feed.ts';
+import { blocksOf, idsOf, queryOf, seeNew, type List, type Seen } from './feed.ts';
+import { Box, dialogOpen, focusOnList, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
+import { nothing, searchBar } from './search.ts';
+import { clickNumber, counting, opens } from './open.ts';
 import { resorts } from './order.ts';
 import { tinted } from './parts.ts';
+
+const SearchBox = Html.ref('ProjectsSearch', 'input');
+const SearchLabel = Html.ref('ProjectsSearchBar', 'label');
 
 /** Whether the column of the sections has its place; under 900 px it is behind a button (t2171). */
 export const Wide = UiAtom.share(mediaAtom('(min-width: 900px)'), { name: 'Wide', schema: Schema.Boolean });
@@ -29,6 +37,21 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   Listed: {},
   Resorted: {},
   Seen: { visible: Schema.Boolean },
+  /** The search field: its text, Esc in it, the button "Clear search". */
+  Typed: { value: Schema.String },
+  ClearedSearch: {},
+  ClickedClear: {},
+  /** A click on a project; `n` is its place in the series of clicks (open.ts). */
+  ClickedRow: { id: Schema.String, n: Schema.Finite },
+  /** An arrow key; `Moved` is the same with where the tiles stand. */
+  Arrow: { key: Schema.String },
+  Moved: { key: Schema.String, boxes: Schema.Array(Box) },
+  PressedEnter: {},
+  /** Ctrl K: the focus into the search field, then its text selected. */
+  FocusSearch: {},
+  Fit: {},
+  Fitted: { narrow: Schema.Boolean },
+  Zoomed: { dir: Schema.Literals([1, -1, 0]) },
   PickedMode: { mode: Schema.Literals(['list', 'tiles']) },
   SetMode: { mode: Schema.String },
   FoundOrca: { has: Schema.Boolean },
@@ -43,6 +66,27 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   Done: {},
 });
 const Msg = ProjectsMessage;
+
+/** The id of a project at a click: the place of the click in its series is read when the click comes (open.ts). */
+const openProject = (id: string) =>
+  P.ProjectOpen.make({ payload: id }).pipe(Command.match({ onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() }));
+/** Brings the project into view and the focus back to the search field. */
+const reveal = (id: string) => Reveal.make({ id }).pipe(Command.match(done));
+const focusSearch = () => HtmlCommand.focus(SearchBox, () => Msg.Done());
+/** The width of the search field, for the hint "Ctrl K": measured here, not in a frame, a hidden window has none (d1052). */
+const fit = () =>
+  HtmlCommand.measure(SearchLabel, (rect) =>
+    Option.isSome(rect) ? Msg.Fitted({ narrow: rect.value.width < 240 }) : Msg.Done(),
+  );
+
+/** The projects in view, in the order of the page: where the arrow keys can stand. */
+const shown = ($: {
+  readonly model: { readonly seen: Seen; readonly query: string };
+  readonly queries: { readonly list: AsyncResult.AsyncResult<List, unknown> };
+}): readonly string[] => {
+  const list = $.queries.list;
+  return AsyncResult.isSuccess(list) ? idsOf(blocksOf(list.value, $.model.seen, queryOf($.model.query))) : [];
+};
 
 const failed = (error: Parameters<typeof errorText>[0]) => Msg.Failed({ text: errorText(error) });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
@@ -97,11 +141,17 @@ const ProjectsNoDeps = Html.component({
     error: Schema.String,
     orca: Schema.Boolean,
     visible: Schema.Boolean,
+    /** The text of the search field, as typed. */
+    query: Schema.String,
+    /** The project the arrow keys stand on, '' none. It stays through a new list: it is the id. */
+    kb: Schema.String,
+    /** The hint "Ctrl K" is hidden: the search field is under 240 px wide. */
+    narrow: Schema.Boolean,
     /** The cards come in one after another: not yet, now, or they have. */
     cards: Schema.Literals(['new', 'appear', 'shown']),
   }),
   message: ProjectsMessage,
-  reads: { lang: Lang, look: Look, wide: Wide },
+  reads: { lang: Lang, look: Look, wide: Wide, settings: Settings },
   queries: {
     list: {
       query: P.ProjectsList,
@@ -111,7 +161,17 @@ const ProjectsNoDeps = Html.component({
   },
 }).make({
   init: ($) =>
-    $.set({ seen: {}, mode: null, error: '', orca: false, visible: false, cards: 'new' }).run(
+    $.set({
+      seen: {},
+      mode: null,
+      error: '',
+      orca: false,
+      visible: false,
+      query: '',
+      kb: '',
+      narrow: false,
+      cards: 'new',
+    }).run(
       P.OrcaHas.make().pipe(
         Command.match({
           onSuccess: (has) => Msg.FoundOrca({ has: has === true }),
@@ -138,7 +198,48 @@ const ProjectsNoDeps = Html.component({
       const { cards } = $.model;
       return $.evolve({ seen: seeNew({}, list.value.projects), cards: cards === 'new' ? 'new' : 'shown' });
     },
-    Seen: ($, { visible }) => $.evolve({ visible }),
+    // Focus goes to the search field from code, not by the attribute `autofocus` (the console would warn, t897).
+    Seen: ($, { visible }) => $.evolve({ visible }).run(focusSearch(), fit()),
+    Typed: ($, { value }) => $.evolve({ query: value, kb: '' }),
+    ClearedSearch: ($) => $.evolve({ query: '', kb: '' }),
+    ClickedClear: ($) => $.evolve({ query: '', kb: '' }).run(focusSearch()),
+    // The second click of a double click opens nothing (t2168); a failed opening says nothing, as before.
+    ClickedRow: ($, { id, n }) => (opens(n) ? $.run(openProject(id)) : $.model),
+    PressedEnter: ($) => {
+      const ids = shown($);
+      return $.model.kb && ids.includes($.model.kb) ? $.run(openProject($.model.kb)) : $.model;
+    },
+    Arrow: ($, { key }) => {
+      const ids = shown($);
+      const list = $.queries.list;
+      if (!isArrow(key) || !ids.length || !AsyncResult.isSuccess(list)) return $.model;
+      const tiles = ($.model.mode ?? list.value.mode) === 'tiles';
+      // Up and down in the tiles need to know where they stand; a list is one column, the order says it.
+      return tiles && (key === 'ArrowUp' || key === 'ArrowDown') && ids.includes($.model.kb)
+        ? $.run(
+            ReadBoxes.make().pipe(
+              Command.match({ onSuccess: (boxes) => Msg.Moved({ key, boxes }), onFailure: () => Msg.Done() }),
+            ),
+          )
+        : $.evolve({ kb: nextOf(ids, $.model.kb, key) ?? '' }).run(reveal(nextOf(ids, $.model.kb, key) ?? ''));
+    },
+    Moved: ($, { key, boxes }) =>
+      isArrow(key)
+        ? $.evolve({ kb: nextOf(shown($), $.model.kb, key, boxes) ?? '' }).run(
+            reveal(nextOf(shown($), $.model.kb, key, boxes) ?? ''),
+          )
+        : $.model,
+    FocusSearch: ($) =>
+      $.run(
+        HtmlCommand.focus(SearchBox, () => Msg.Done()),
+        HtmlCommand.select(SearchBox, () => Msg.Done()),
+      ),
+    Fit: ($) => $.run(fit()),
+    Fitted: ($, { narrow }) => ($.model.narrow === narrow ? $.model : $.evolve({ narrow })),
+    Zoomed: ($, { dir }) => {
+      const cur = $.reads.settings;
+      return cur ? $.run(SettingsChange.make({ patch: zoomPatch(cur, dir) }).pipe(Command.match(done))) : $.model;
+    },
     PickedMode: ($, { mode }) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list) || ($.model.mode ?? list.value.mode) === mode) return $.model;
@@ -182,19 +283,75 @@ const ProjectsNoDeps = Html.component({
     ClickedClose: ($) => $.run(WindowClose.make().pipe(Command.match(done))),
     Done: ($) => $.model,
   },
-  subscriptions: () => [
-    HtmlSubscription.onVisibility((visible) => Msg.Seen({ visible })),
-    Subscription.make('resort', resorts().pipe(Stream.map(() => Msg.Resorted()))),
-  ],
+  subscriptions: ($) => {
+    const mac = isMac();
+    const list = $.queries.list;
+    const tiles = AsyncResult.isSuccess(list) && ($.model.mode ?? list.value.mode) === 'tiles';
+    const kb = $.model.kb;
+    return [
+      HtmlSubscription.onVisibility((visible) => Msg.Seen({ visible })),
+      Subscription.make('resort', resorts().pipe(Stream.map(() => Msg.Resorted()))),
+      // The count of a click in its series, for the second click of a double click (open.ts).
+      Subscription.make('clicks', counting()),
+      HtmlSubscription.onWindow('resize', () => Msg.Fit()),
+      // The arrows, Enter and Ctrl K. While a menu or a dialog is open the keys are its own; the arrows and Enter are for the
+      // list when the focus is on the page, in the search field or in the list. The arrows in the search are not text's.
+      HtmlSubscription.onDocument(
+        'keydown',
+        (e) => {
+          if (e.code === 'KeyK' && !e.shift && mod(e, mac) && !dialogOpen()) return Msg.FocusSearch();
+          if (e.alt || e.ctrl || e.meta || dialogOpen() || !focusOnList()) return undefined;
+          if (e.key === 'Enter') return kb ? Msg.PressedEnter() : undefined;
+          if (!isArrow(e.key)) return undefined;
+          // Left and right are for the tiles, and only with a project chosen.
+          if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(tiles && kb)) return undefined;
+          return Msg.Arrow({ key: e.key });
+        },
+        { preventDefault: true },
+      ),
+      // Ctrl with plus, minus and 0 change the zoom of the window; the key is taken before the page and does not go further.
+      HtmlSubscription.onDocument(
+        'keydown',
+        (e) => {
+          const dir = zoom(e, mac);
+          return dir === null ? undefined : Msg.Zoomed({ dir });
+        },
+        { capture: true, preventDefault: true },
+      ),
+    ];
+  },
   view: (h, model) => {
     const { lang, look, wide } = h.reads;
     const tr = translator(lang);
     const answer = AsyncResult.getOrElse(h.queries.list, () => null);
-    const d = answer && { tr, look, list: model.mode === null ? answer : { ...answer, mode: model.mode } };
+    const query = queryOf(model.query);
+    const d = answer && {
+      tr,
+      look,
+      query,
+      kb: model.kb,
+      list: model.mode === null ? answer : { ...answer, mode: model.mode },
+    };
+    const open = (id: string) => () => Msg.ClickedRow({ id, n: clickNumber() });
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
       // Empty until PR 7, and already here: ui-kermach-projects.css knows this window by #barTools.
-      h.div.id('bar').children(h.span.id('barTools')),
+      h.div
+        .id('bar')
+        .class(model.narrow && 'nokbd')
+        .children(
+          searchBar(h, {
+            tr,
+            look,
+            mac: isMac(),
+            text: model.query,
+            box: SearchBox,
+            label: SearchLabel,
+            typed: (value) => Msg.Typed({ value }),
+            escaped: Msg.ClearedSearch(),
+          }),
+          h.span.id('barTools'),
+        ),
       isNewLook(look) && wide && h.nav.id('secs'),
       notice(h, { tr, look }, model.error, Msg.ClosedNotice()),
       d && counts(h, d, { list: Msg.PickedMode({ mode: 'list' }), tiles: Msg.PickedMode({ mode: 'tiles' }) }),
@@ -206,7 +363,9 @@ const ProjectsNoDeps = Html.component({
           ...(!d
             ? []
             : d.list.projects.length
-              ? feed(h, d, model.seen, model.cards === 'appear')
+              ? blocksOf(d.list, model.seen, query).length
+                ? feed(h, d, model.seen, model.cards === 'appear', open)
+                : [nothing(h, tr, look, Msg.ClickedClear())]
               : [firstRun(h, tr, { add: Msg.ClickedAdd(), orca: model.orca ? Msg.ClickedOrca() : null })]),
         ),
     );
@@ -223,6 +382,9 @@ export const ProjectsFrame = ProjectsNoDeps.pipe(
       P.OrcaImport.layer,
       P.ProjectPick.layer,
       P.ProjectAdd.layer,
+      P.ProjectOpen.layer,
+      ReadBoxes.layer,
+      Reveal.layer,
       WindowMinimize.layer,
       WindowMaximize.layer,
       WindowClose.layer,
