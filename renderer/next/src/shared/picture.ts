@@ -53,7 +53,7 @@ const svgUrl = (text: string): Effect.Effect<string, PictureError> =>
 const bytesUrl = (file: File): Effect.Effect<string, PictureError> =>
   Effect.callback((resume) => {
     const r = new FileReader();
-    r.onload = () => resume(Effect.succeed(String(r.result)));
+    r.onload = () => resume(Effect.succeed(r.result as string));
     r.onerror = () => resume(Effect.fail(bad('unreadable')));
     r.readAsDataURL(file);
     return Effect.sync(() => r.abort());

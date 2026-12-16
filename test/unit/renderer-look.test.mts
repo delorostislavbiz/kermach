@@ -37,7 +37,8 @@ describe('renderer/next: the look', () => {
       const look: any = { id: 'x', kind: 'dark', ui: 'deck', terminal: {}, vars: {}, window };
       old.set({ look });
       write(look);
-      // Without `warn` the new page has the base colour of "needs an answer"; theme.js leaves the one it had.
+      // divergence: D-038 — without `warn` the new page has the base colour of "needs an answer"; theme.js leaves the
+      // one it had.
       const want = plain(old.root.shown());
       expect(root.shown()).toEqual({ ...want, vars: { ...want.vars, '--need': NEED, '--need-rgb': '236,168,85' } });
     }

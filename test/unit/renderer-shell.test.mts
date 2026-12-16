@@ -151,17 +151,34 @@ describe('renderer/next: the shell of a page', () => {
 
   it('a failed first read gives the defaults; a failed repeat leaves the page as it is', async () => {
     let fail = true;
-    const first = () => (fail ? { error: 'refused' } : { look: null, dict: langOf('uk') });
+    const look = LOOKS.find(([, l]) => l?.kind === 'light')?.[1];
+    const first = () => (fail ? { error: 'refused' } : { look, dict: langOf('uk') });
     await open({ 'settings:first': first }, ({ fake, shown, wait }) =>
       Effect.gen(function* () {
         expect((shown() as unknown[]).slice(0, 2)).toEqual(['Kermach — Projects', 'termius']);
         expect([root.el.lang, root.el.dataset['mode']]).toEqual(['en', 'dark']);
+        // divergence: D-038 — the legacy page would drop both the look and the language.
         for (const f of [false, true]) {
           fail = f;
           fake.fire('settings:changed', SETTINGS);
           yield* wait;
-          expect(root.el.lang).toBe('uk');
+          expect([root.el.lang, root.el.dataset['theme'], root.el.dataset['mode']]).toEqual(['uk', look.id, 'light']);
+          expect((shown() as unknown[]).slice(0, 2)).toEqual([TITLE('uk'), look.ui]);
         }
+      }),
+    );
+  });
+
+  // divergence: D-038 — i18n.js takes the attribute off in both cases.
+  it('<html lang> is always there: en without a dictionary, ru under Russian', async () => {
+    let dict: unknown = langOf('ru');
+    await open({ 'settings:first': () => ({ look: null, dict }) }, ({ fake, wait }) =>
+      Effect.gen(function* () {
+        expect(root.el.lang).toBe('ru');
+        dict = null;
+        fake.fire('settings:changed', SETTINGS);
+        yield* wait;
+        expect(root.el.lang).toBe('en');
       }),
     );
   });
