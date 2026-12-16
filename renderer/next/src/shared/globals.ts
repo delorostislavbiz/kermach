@@ -1,7 +1,7 @@
 // The page surface the plugins and the built-in window parts read (docs/renderer-design.md §6.3): the names of the
 // legacy page over the shared layer, put on `window` by shell.ts before the root is mounted and before any plugin.
-// Here are I18n, Theme and Icons. Dialogs comes with the dialogs (S5 PR 4), RightResize and the rest with the project
-// window (S7). test/unit/renderer-globals.test.mts compares the answers with the legacy files.
+// Here are I18n, Theme and Icons. Dialogs, RightResize and the rest come with the project window (S7): the projects
+// window runs no plugin, so nothing there asks for them. test/unit/renderer-globals.test.mts compares the answers with the legacy files.
 import type { AtomRegistry } from 'effect/reactivity';
 import { fill, formOf, langAtom, translator, type LangValue, type Vars } from './i18n.ts';
 import {
