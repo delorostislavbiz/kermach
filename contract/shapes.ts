@@ -25,7 +25,14 @@ export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict:
 /** A map whose values the baselines do not show (always empty there): typed in S6 proper from its handler. */
 export const OpenMap = Schema.Record(Schema.String, Schema.Unknown);
 
-/** A project as main/projects.js keeps it. `openedAt` once the project was opened; `group` null outside a group. */
+/** How many of something, by a project's id or by a name. */
+export const Counts = Schema.Record(Schema.String, Num);
+
+/**
+ * A project as main/projects.ts keeps it. `openedAt` once the project was opened; `group` null outside a group. `image`
+ * (its own picture, a data URL), `pinned` and `bypass` (new Claude tabs without permission questions) only when set:
+ * setLook deletes the key, it never writes undefined or false.
+ */
 export const Project = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -34,6 +41,9 @@ export const Project = Schema.Struct({
   icon: Schema.String,
   group: Schema.NullOr(Schema.String),
   openedAt: Schema.optionalKey(Schema.String),
+  image: Schema.optionalKey(Schema.String),
+  pinned: Schema.optionalKey(Schema.Boolean),
+  bypass: Schema.optionalKey(Schema.Boolean),
 });
 
 export const Group = Schema.Struct({ id: Schema.String, name: Schema.String });
