@@ -73,7 +73,11 @@ export const settings = RpcGroup.make(
   // The key is in the payload: the report-mode line of S6 names the path, never the value (§1.3).
   invokeN('apikey:save', [Schema.Record(Schema.String, Schema.Unknown)], orError(ApiKeyState)),
   invoke0('apikey:check', orError(Schema.Struct({ ok: Schema.Boolean, error: Schema.optionalKey(Schema.String) }))),
-  invokeN('tabIcons:add', [Schema.String, opt(Schema.String)], orError(Schema.Struct({ list: IconList }))),
+  invokeN(
+    'tabIcons:add',
+    [Schema.String, opt(Schema.String)],
+    orError(Schema.Struct({ id: Schema.String, list: IconList })),
+  ),
   invokeN('tabIcons:remove', [Schema.String], orError(Schema.Struct({ list: IconList }))),
   // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page, and the four preferences. The legacy
   // pages never call them, and a call from one is refused (access `next`, D-036).

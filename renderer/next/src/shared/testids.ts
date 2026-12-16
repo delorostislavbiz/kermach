@@ -8,6 +8,15 @@ export const TESTID = {
   /** The roots of the two pages (frame.ts). */
   projectsRoot: 'projects.root',
   projectRoot: 'project.root',
+  /** An item of the menu, with its `data-id` (menu.ts). */
+  menuItem: 'menu.item',
+  /** A dialog with the dimmed page under it: none of it is there when no dialog is open (modal.ts). */
+  dialogRoot: 'dialog.root',
+  /** The field for the name, in "Rename" and "Color, icon and name". */
+  dialogField: 'dialog.field',
+  /** The button that agrees: "Done", or the words of the question (confirm.ts). */
+  dialogOk: 'dialog.ok',
+  dialogCancel: 'dialog.cancel',
 } as const;
 
 export type TestId = (typeof TESTID)[keyof typeof TESTID];

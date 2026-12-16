@@ -1,0 +1,279 @@
+// The menu and the dialogs of the new pages in a hidden window (docs/renderer-inventory.md S7–S11): what the unit tests
+// cannot see, for it needs a browser: the place of the menu, the layer over the page, the focus, real presses of Esc and
+// Enter, the reading of a picture. The page is renderer/next/dialogs-probe.html over the fake bridge, built by
+// run-pages.cjs into SMOKE_PROBE. The app itself is not started: no daemon, no settings, no data of it.
+// Usage: electron test/smoke/dialogs-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
+// SMOKE_SHOTS, by hand: a folder for pictures of the four)
+'use strict';
+const electron = require('electron');
+electron.dialog.showErrorBox = () => {};
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const OUT = process.env.SMOKE_OUT;
+const lines = [];
+let ok = true;
+const done = () => {
+  lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
+  try {
+    fs.writeFileSync(OUT, lines.join('\n') + '\n');
+  } catch {}
+  electron.app.exit(ok ? 0 : 1);
+};
+process.on('uncaughtException', (e) => {
+  lines.push(`uncaught: ${(e && e.stack) || e}`);
+  ok = false;
+  done();
+});
+const check = (name, cond, extra = '') => {
+  lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${cond || !extra ? '' : ` — ${extra}`}`);
+  if (!cond) ok = false;
+};
+const same = (name, got, want) =>
+  check(name, JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
+
+const ROOT = path.join(__dirname, '..', '..');
+const DATA = String(process.env.SMOKE_DATA);
+const PROBE = String(process.env.SMOKE_PROBE);
+const guard = require('../guard.cjs');
+guard.assertIsolated({ pipe: process.env.SMOKE_PIPE, data: DATA }, 'dialogs-next');
+guard.installNetGuard();
+const { app, BrowserWindow, net, protocol } = electron;
+app.setPath('userData', DATA);
+// One point is one pixel: with the scale of the machine (106 %, say) the places below come in fractions.
+app.commandLine.appendSwitch('force-device-scale-factor', '1');
+// The built page in a folder beside theme.css and ui.css, as the app's scheme serves it (docs/renderer-design.md §8.2).
+protocol.registerSchemesAsPrivileged([{ scheme: 'probe', privileges: { standard: true, secure: true } }]);
+const fileOf = (url) => {
+  const name = decodeURIComponent(new URL(url).pathname).slice(1);
+  return name.startsWith('dist/') ? path.join(PROBE, name.slice(5)) : path.join(ROOT, 'renderer', name);
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SIZE = { width: 900, height: 700 };
+
+const run = async () => {
+  protocol.handle('probe', (req) => net.fetch(pathToFileURL(fileOf(req.url)).href));
+  const w = new BrowserWindow({ show: false, useContentSize: true, ...SIZE, webPreferences: { sandbox: true } });
+  const wc = w.webContents;
+  const errors = [];
+  wc.on('console-message', (e) => {
+    if (e.level === 'error') errors.push(e.message);
+  });
+  try {
+    await wc.loadURL('probe://app/dist/dialogs-probe.html');
+    const js = (code) => wc.executeJavaScript(code);
+    const until = async (code, tries = 100) => {
+      for (let i = 0; i < tries; i++) {
+        const v = await js(code);
+        if (v) return v;
+        await sleep(50);
+      }
+      return null;
+    };
+    const has = (sel) => until(`!!document.querySelector(${JSON.stringify(sel)})`);
+    const gone = (sel) => until(`!document.querySelector(${JSON.stringify(sel)})`);
+    const last = () => js(`document.getElementById('area').dataset.last`);
+    const said = (want) => until(`document.getElementById('area').dataset.last === ${JSON.stringify(want)}`);
+    const mouse = (x, y, button = 'left') => {
+      for (const type of ['mouseDown', 'mouseUp'])
+        wc.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button, clickCount: 1 });
+    };
+    const key = (keyCode) => {
+      for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
+    };
+    const rect = (sel) =>
+      js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; })()`);
+    const press = async (sel) => {
+      const r = await rect(sel);
+      mouse(r.x + r.width / 2, r.y + r.height / 2);
+    };
+    const item = (id) => `[data-testid="menu.item"][data-id="${id}"]`;
+    const OK = '[data-testid="dialog.ok"]';
+    const CANCEL = '[data-testid="dialog.cancel"]';
+    const FIELD = '[data-testid="dialog.field"]';
+    const DIALOG = '[data-testid="dialog.root"]';
+    const open = async (id) => {
+      mouse(200, 200, 'right');
+      await has('.dlg-menu');
+      await press(item(id));
+      await has(DIALOG);
+      await gone('.dlg-menu');
+    };
+
+    check('the page is up', !!(await until("document.documentElement.hasAttribute('data-ready')")));
+    wc.focus();
+    // A small screen may give a smaller window than asked for.
+    const [vw, vh] = await js('[innerWidth, innerHeight]');
+    // The animations of the CSS move the menu while it grows: the places below are those of the end.
+    await wc.insertCSS('* { animation: none !important; transition: none !important }');
+    // The system's window for a file must never open here.
+    await js(`window.__picked = []; HTMLInputElement.prototype.showPicker = function () { window.__picked.push(this.accept); };
+      HTMLInputElement.prototype.click = function () { window.__picked.push('click ' + this.accept); }; 0`);
+
+    // The menu.
+    mouse(200, 220, 'right');
+    check('the menu: a right click opens it', !!(await has('.dlg-menu')));
+    const at = await rect('.dlg-menu');
+    same('the menu: it stands at the cursor, though its parent is cut and moved', [at.x, at.y], [200, 220]);
+    const back = await rect('.dlg-menu-back');
+    same('the menu: its layer covers the whole window', [back.x, back.y, back.width, back.height], [0, 0, vw, vh]);
+    const look = await js(`(() => { const b = getComputedStyle(document.querySelector('.dlg-menu-back'));
+      return [b.backgroundColor, b.paddingTop, b.borderTopWidth, b.color === getComputedStyle(document.body).color]; })()`);
+    same("the menu: nothing of the browser's popover is in its look", look, ['rgba(0, 0, 0, 0)', '0px', '0px', true]);
+    await press(item('off'));
+    await press('.dlg-menu .ghead');
+    await sleep(150);
+    same(
+      'the menu: a disabled item and a label of a group leave it open',
+      await js(`!!document.querySelector('.dlg-menu')`),
+      true,
+    );
+    key('Escape');
+    check('the menu: Esc closes it', !!(await gone('.dlg-menu')) && (await last()) === 'menu:null', await last());
+    same(
+      'the menu: its press of Esc did not reach the page',
+      await js(`document.getElementById('area').dataset.keys`),
+      '0',
+    );
+    mouse(vw - 70, vh - 70, 'right');
+    await has('.dlg-menu');
+    const corner = await rect('.dlg-menu');
+    same(
+      'the menu: in the corner it opens to the left and up',
+      [Math.round(corner.right), Math.round(corner.bottom)],
+      [vw - 70, vh - 70],
+    );
+    mouse(10, 10);
+    check('the menu: a press outside closes it', !!(await gone('.dlg-menu')));
+    same('the menu: no click of it reached the page', await js(`document.getElementById('area').dataset.reached`), '0');
+
+    // "Rename", opened by an item of the menu with one field of the model for both.
+    await open('rename');
+    same(
+      'rename: the dialog stays after its menu; the field has the focus, its text is selected',
+      await js(`(() => { const f = document.activeElement;
+        return [f.dataset.testid, f.value.slice(f.selectionStart, f.selectionEnd)]; })()`),
+      ['dialog.field', 'One'],
+    );
+    const dlg = await rect('.dlg');
+    same('rename: 400 points wide, in the middle', [dlg.width, Math.round(dlg.x + dlg.width / 2)], [400, vw / 2]);
+    await wc.insertText('Two');
+    await until(`document.querySelector('${FIELD}').value === 'Two'`);
+    key('Enter');
+    check('rename: what is typed and Enter', !!(await said('rename:Two')), await last());
+    await open('rename');
+    await wc.insertText('Two');
+    key('Escape');
+    check('rename: Esc', !!(await said('rename:null')), await last());
+    check('rename: nothing is left open', !!(await gone(DIALOG)));
+
+    // "Are you sure?".
+    await open('confirm');
+    same('confirm: "Cancel" has the focus', await js('document.activeElement.dataset.testid'), 'dialog.cancel');
+    key('Enter');
+    await gone(DIALOG);
+    const enter = await last();
+    check('confirm: Enter right away does not agree', enter !== 'confirm:true', enter);
+    if (await js(`!!document.querySelector('${DIALOG}')`)) await press(CANCEL);
+    await gone(DIALOG);
+    await open('confirm');
+    await press(OK);
+    check('confirm: the button agrees', !!(await said('confirm:true')), await last());
+
+    // "Color and icon" of a project: a picture and an icon of one's own.
+    await wc.debugger.attach('1.3');
+    const cdp = (m, p) => wc.debugger.sendCommand(m, p);
+    const give = async (sel, file) => {
+      const { root } = await cdp('DOM.getDocument', { depth: 0 });
+      const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
+      await cdp('DOM.setFileInputFiles', { nodeId, files: [file] });
+    };
+    const put = (name, body) => {
+      const f = path.join(DATA, name);
+      fs.writeFileSync(f, body);
+      return f;
+    };
+    const png = electron.nativeImage.createFromBitmap(Buffer.alloc(300 * 200 * 4, 200), { width: 300, height: 200 });
+    const IMAGE = '.ci-image input[type=file]';
+    const ERROR = `document.querySelector('.ci-image-err').textContent`;
+    const shown = (size) =>
+      until(`(() => { const i = document.querySelector('.prev .pic img');
+        return !!i && i.complete && i.naturalWidth + 'x' + i.naturalHeight === '${size}'; })()`);
+    await open('color');
+    same(
+      'color: 30 colours, the dialog 520 points wide',
+      [await js(`document.querySelectorAll('.sw').length`), (await rect('.dlg')).width],
+      [30, 520],
+    );
+    same(
+      'color: the hidden fields for a file are not seen',
+      await js(`[...document.querySelectorAll('input[type=file]')].map((i) => i.offsetWidth)`),
+      [0, 0],
+    );
+    await press('.ci-upload');
+    await press('.ci-own-add');
+    await until('window.__picked.length === 2');
+    same('color: both buttons ask for a file', await js('window.__picked.map((s) => s.replace("click ", ""))'), [
+      'image/*,.svg,image/svg+xml',
+      '.svg,image/svg+xml',
+    ]);
+    await give(IMAGE, put('photo.png', png.toPNG()));
+    check('color: a photo of 300x200 is made 128x85', !!(await shown('128x85')));
+    await give(IMAGE, put('plain.svg', 'hello'));
+    check(
+      'color: a file that is not svg says so (divergence: D-039)',
+      !!(await until(`${ERROR}.includes('no svg picture')`)),
+      await js(ERROR),
+    );
+    await give(IMAGE, put('broken.png', 'hello'));
+    check('color: a broken picture says so', !!(await until(`${ERROR}.includes('cannot be read')`)), await js(ERROR));
+    await give(
+      IMAGE,
+      put(
+        'drawing.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10"/></svg>',
+      ),
+    );
+    check(
+      'color: a drawing without a size is stretched to 128x64, the error is gone',
+      !!(await shown('128x64')) && (await js(ERROR)) === '',
+    );
+    await press('.grid .g[data-n="folder"]');
+    check('color: an icon of the grid takes the picture off', !!(await gone('.prev .pic img')));
+    await give('.ci-own input[type=file]', put('dot.svg', '<svg viewBox="0 0 9 9"><circle r="4"/></svg>'));
+    check('color: an own icon is added and chosen', !!(await has('.ci-own .g.on[data-n^="my-"]')));
+    await press('.ci-own .g');
+    await js(`document.querySelector('.ci-own .del').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+    check('color: and removed again', !!(await gone('.ci-own .g')));
+    await js(`document.querySelector('.dlg').focus()`);
+    key('Enter');
+    const want = `color:${JSON.stringify({ color: '#C87814', icon: 'cpu', image: '' })}`;
+    check('color: Enter gives the choice', !!(await said(want)), await last());
+    same(
+      'no press of a dialog reached a shortcut of the page',
+      await js(`document.getElementById('area').dataset.keys`),
+      '0',
+    );
+    key('a');
+    check('a press after them does', !!(await until(`document.getElementById('area').dataset.keys === '1'`)));
+    check('the CSP refused nothing, no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 500));
+    check('the window was never visible', !w.isVisible());
+    if (process.env.SMOKE_SHOTS) {
+      for (const id of ['rename', 'confirm', 'color', 'menu']) {
+        if (id === 'menu') mouse(200, 200, 'right');
+        else await open(id);
+        await sleep(200);
+        fs.writeFileSync(path.join(process.env.SMOKE_SHOTS, `${id}.png`), (await wc.capturePage()).toPNG());
+        key('Escape');
+        await gone(id === 'menu' ? '.dlg-menu' : DIALOG);
+      }
+    }
+  } catch (e) {
+    lines.push(`error: ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  done();
+};
+app.whenReady().then(run);

@@ -1,0 +1,17 @@
+/* A menu or a dialog is drawn where its parent component is, and shown in the top layer of the page (surface.ts), so no
+   z-index, transform or scrolled box around it matters. The legacy page put it into <body>; here the browser's own look
+   of a popover is taken off. What is passed down (the size and the spacing of letters) still comes from the parent, and
+   a theme sets it on <body>: a screen draws its menu and dialogs at its root, not in a header or a row. */
+.dlg-back[popover],
+.dlg-menu-back[popover] {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+}
+.dlg-menu-back[popover] {
+  background: none;
+}

@@ -1,0 +1,80 @@
+// What the menu and every dialog have in common (docs/renderer-inventory.md S7, S8; renderer/dialogs.js `closeOpen`,
+// `menu`, `modal`): the keys, the first focus, and one of them open at a time.
+// - The keys are heard by a listener of the document's own, in the capture phase: Esc and Enter stop there, so neither
+//   the field under the cursor nor a shortcut of the page gets them. While one is open, the page's shortcuts
+//   (HtmlSubscription) see `modal: true`.
+// - Esc closes; Enter agrees, where the dialog asks for it, but not on a button: that one is pressed by itself.
+// - The focus goes to the element with `data-focus` (the text of a field is selected), else to the dialog.
+// - A new menu or dialog closes the one before it, which answers as if cancelled.
+import { Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
+import { HtmlSubscription, type Html } from 'effect/ui/html';
+import './css/dialogs.css';
+import './top-layer.css';
+
+/** What a surface tells its component. */
+export type SurfaceSays = 'close' | 'enter';
+
+type Open = { readonly close: () => void };
+/** The surface that is open in a document. */
+const opened = new WeakMap<Document, Open>();
+
+const hold = (node: HTMLElement, enter: boolean, say: (what: SurfaceSays) => void): (() => void) => {
+  const doc = node.ownerDocument;
+  const me: Open = { close: () => say('close') };
+  opened.get(doc)?.close();
+  opened.set(doc, me);
+  const letGo = HtmlSubscription.holdModal(node);
+  const key = (ev: KeyboardEvent): void => {
+    const what =
+      ev.key === 'Escape'
+        ? 'close'
+        : ev.key === 'Enter' && enter && (ev.target as HTMLElement | null)?.tagName !== 'BUTTON'
+          ? 'enter'
+          : null;
+    if (!what) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    say(what);
+  };
+  doc.addEventListener('keydown', key, { capture: true });
+  const first = node.querySelector<HTMLElement>('[data-focus]') ?? node.querySelector<HTMLElement>('.dlg');
+  first?.focus();
+  if (first?.tagName === 'INPUT') (first as HTMLInputElement).select();
+  return () => {
+    doc.removeEventListener('keydown', key, { capture: true });
+    letGo();
+    // The next one may already be open: an item of a menu opens a dialog in the same update.
+    if (opened.get(doc) === me) opened.delete(doc);
+  };
+};
+
+/** The work of the root element of a menu or a dialog, for as long as it is there. */
+export const Surface = Mount.makeStream(
+  'Surface',
+  { args: { enter: Schema.Boolean } },
+  (node: HTMLElement, { enter }) =>
+    Stream.callback<SurfaceSays>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => hold(node, enter, (what) => void Queue.offerUnsafe(queue, what))),
+        (release) => Effect.sync(release),
+      ),
+    ),
+);
+
+/**
+ * The root element over the whole window, as a layer of its own. The component stands inside its parent, and an event goes
+ * to the nearest element that listens, so what happens here is kept from the elements around.
+ */
+export const backdrop = <M>(h: Html.H<M>, name: 'dlg-back' | 'dlg-menu-back') => {
+  const keep = (): undefined => undefined;
+  return h.div
+    .class(name)
+    .popover('manual', true)
+    .on('click', keep)
+    .on('dblclick', keep)
+    .on('pointerdown', keep)
+    .on('mousedown', keep)
+    .on('contextmenu', keep)
+    .on('keydown', keep);
+};

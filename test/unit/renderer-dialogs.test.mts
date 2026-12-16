@@ -2,7 +2,7 @@
 // modal.ts, rename.ts, confirm.ts, color-icon.ts) on Effect's TestHost, over the fake bridge. The host does not run the
 // work of an element (the keys, the focus, the place of the menu): `mounted` gives its result here, the bodies run
 // below on nodes of nothing, and the whole runs in a hidden window (test/smoke/dialogs-next.cjs).
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Exit, Layer, Schema, Scope } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Mount, UiSchema } from 'effect/ui';
@@ -11,12 +11,11 @@ import { HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
-import { ColorIcon } from '../../renderer/next/src/shared/color-icon.ts';
+import { ColorIcon, checkOn } from '../../renderer/next/src/shared/color-icon.ts';
 import { Confirm } from '../../renderer/next/src/shared/confirm.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
-import { checkOn } from '../../renderer/next/src/shared/color-icon.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
 import { Surface } from '../../renderer/next/src/shared/surface.ts';
@@ -28,15 +27,16 @@ const ok = Locator.testId(TESTID.dialogOk);
 const cancel = Locator.testId(TESTID.dialogCancel);
 const field = Locator.testId(TESTID.dialogField);
 
+type Services = Layer.Success<ReturnType<typeof pageLayer>> | TestHost.TestHost | Scope.Scope;
 /** Runs `use` with the services of a page, over the fake bridge. */
 const page = <A,>(
-  use: Effect.Effect<A, unknown, any>,
+  use: Effect.Effect<A, unknown, Services>,
   handlers: Record<string, FakeHandler> = {},
 ): { run: Promise<A>; calls: ReturnType<typeof makeFake>['calls'] } => {
   const fake = makeFake(handlers);
   const layer = pageLayer(fake.layer).pipe(Layer.provideMerge(TestHost.layer()));
   return {
-    run: Effect.runPromise(Effect.scoped(use).pipe(Effect.provide(layer)) as Effect.Effect<A>),
+    run: Effect.runPromise(Effect.scoped(use).pipe(Effect.orDie, Effect.provide(layer))),
     calls: fake.calls,
   };
 };
@@ -152,7 +152,9 @@ describe('renderer/next: "Rename" (S10)', () => {
           yield* p.expect(field).toHaveAttribute('maxlength', '30');
           yield* p.expect(Locator.className('t')).toHaveText('Size name');
           yield* p.expect(pic).toExist();
-          yield* p.expect(Locator.className('dlg')).toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc' });
+          yield* p
+            .expect(Locator.className('dlg'))
+            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc' });
         }),
       { title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' },
     );
@@ -232,7 +234,7 @@ describe('renderer/next: "Color, icon and name" (S8, S9)', () => {
     expect((await dialog({}, (p) => p.click(cancel))).looks).toEqual([null]);
     expect((await dialog({}, (p) => p.mounted(Surface, 'close'))).looks).toEqual([null]);
   });
-  it('a colour of one\'s own is marked as such; a wrong colour or icon starts as the default', async () => {
+  it("a colour of one's own is marked as such; a wrong colour or icon starts as the default", async () => {
     const own = Locator.className('own');
     const { looks } = await dialog({ color: 'red', icon: 'no-such' }, (p) =>
       Effect.gen(function* () {
@@ -327,7 +329,12 @@ describe('renderer/next: "Color, icon and name" (S8, S9)', () => {
   it('an own icon that is not taken says why; the next file clears it', async () => {
     const file = Locator.inside(Locator.className('ci-own'), Locator.tag('input'));
     const err = Locator.className('ci-own-err');
-    const answers: unknown[] = [{ error: 'many' }, { error: 'empty' }, { error: 'whatever' }, { id: ICON.id, list: [ICON] }];
+    const answers: unknown[] = [
+      { error: 'many' },
+      { error: 'empty' },
+      { error: 'whatever' },
+      { id: ICON.id, list: [ICON] },
+    ];
     const { calls } = await dialog(
       {},
       (p) =>
@@ -402,14 +409,16 @@ describe('renderer/next: the keys and the focus of a surface', () => {
     Effect.gen(function* () {
       const told: string[] = [];
       const scope = yield* Scope.make();
-      yield* Mount.run(Surface, nodeOf(doc, focus), { enter }, (v: string) => Effect.sync(() => void told.push(v))).pipe(
-        Effect.forkIn(scope),
-      );
+      yield* Mount.run(Surface, {
+        node: nodeOf(doc, focus),
+        args: { enter },
+        send: (v) => Effect.sync(() => void told.push(v)),
+      }).pipe(Scope.provide(scope), Effect.forkIn(scope));
       yield* Effect.sleep(5);
       return { told, close: Scope.close(scope, Exit.void) };
     });
 
-  it('Esc closes, Enter agrees but on a button; other keys stay the page\'s', async () => {
+  it("Esc closes, Enter agrees but on a button; other keys stay the page's", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const doc = new EventTarget();
@@ -463,9 +472,11 @@ describe('renderer/next: the keys and the focus of a surface', () => {
 });
 
 describe('renderer/next: an item of a menu that opens a dialog', () => {
-  afterEach(() => void vi.unstubAllGlobals());
   it('the dialog stays when the menu goes, with one field of the model for both', async () => {
-    const Msg = UiSchema.TaggedEnum({ Closed: { id: Schema.NullOr(Schema.String) }, Named: { name: Schema.NullOr(Schema.String) } });
+    const Msg = UiSchema.TaggedEnum({
+      Closed: { id: Schema.NullOr(Schema.String) },
+      Named: { name: Schema.NullOr(Schema.String) },
+    });
     const Open = Schema.NullOr(Schema.Literals(['menu', 'rename']));
     const Screen = Html.component({ name: 'Screen', model: Open, message: Msg }).make({
       init: () => 'menu' as const,
