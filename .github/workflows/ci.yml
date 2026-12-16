@@ -251,6 +251,7 @@ jobs:
           name: golden-reports-${{ matrix.side }}
           path: |
             test/golden/ported/*/result*.txt
+            test/golden/ported/*/race-*.txt
             test/golden/ported/*/*.log
             test/golden/ported/*/data/**/logs/*.log
           retention-days: 7

@@ -67,3 +67,7 @@ if ((process.env.T1028_PS_MS || process.env.T1028_KILL_MS) && process.argv.some(
     return { on() {}, kill() {}, pid: 0 };
   };
 }
+// T1013_PLANT=1 - the daemon starts a child of its own that outlives it (planted.js): the final sweep of race.js must find it (issue #157).
+if (process.env.T1013_PLANT && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
+  require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'planted.js')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
