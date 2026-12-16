@@ -477,3 +477,32 @@ describe('renderer/next: the cases of "Settings"', () => {
       }).pipe(Effect.scoped, Effect.orDie, Effect.provide(TestHost.layer()), Effect.runPromise);
   });
 });
+
+describe('renderer/next: "Settings", "Browser" (S19), the red test', () => {
+  // The views as main/plugins/browser has them. Main takes a size from 200 to 4000 and gives back the views it has: a size
+  // it does not take comes back as the old one.
+  const VIEWS = { mobile: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, custom: [] };
+  it('main refuses a number: the field has the old one again', async () => {
+    const field = Locator.inside(
+      Locator.and(Locator.className('bvw'), Locator.attr('data-k', 'mobile')),
+      Locator.and(Locator.tag('input'), Locator.attr('data-d', 'width')),
+    );
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(at(TESTID.settingsSection, 'data-id', 'brw'));
+          yield* settled;
+          yield* p.expect(field).toHaveValue('390');
+          yield* p.change(field, '5000');
+          yield* settled;
+          yield* p.expect(field).toHaveValue('390');
+        }),
+      {},
+      { 'plugin:call': () => VIEWS },
+    );
+    expect(sent('plugin:call').map(([, cmd, ...rest]) => [cmd, ...rest])).toEqual([
+      ['browser:views'],
+      ['browser:views-set', { mobile: { width: 5000 } }],
+    ]);
+  });
+});
