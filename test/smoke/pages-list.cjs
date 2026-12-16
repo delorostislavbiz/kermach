@@ -5,7 +5,8 @@
 // Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
 // What the next parts of S5 bring (the header, the sections, "New group", "Collapse unpinned") is taken out of the legacy
-// page first (LATER); each of those parts takes its own line out of LATER.
+// page first (LATER); each of those parts takes its own line out of LATER. The search is compared (S5 PR 8): its field in
+// the bar, and the states with a query, a project chosen by the arrows (in the table and in the tiles), and nothing found.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it.
 'use strict';
 const electron = require('electron');
@@ -124,6 +125,14 @@ const LOOKS = [
 ];
 /** `notice`: the table, with the answer of main to the button "Tiles" in the bar of errors (W15). It is the last one. */
 const LISTS = { table: FULL, tiles: { ...FULL, mode: 'tiles' }, empty: EMPTY, notice: FULL };
+/**
+ * The states painted, in order. Those of the search take a list of LISTS and do something to the page: a query that finds
+ * projects in three blocks (one is a collapsed group), the arrows down in the table and in the tiles (in the tiles the
+ * second one needs to know where they stand), a query that finds nothing.
+ */
+const STATES = ['table', 'tiles', 'search', 'chosen', 'chosenTiles', 'nothing', 'empty', 'notice'];
+const BASE = { search: 'table', chosen: 'table', chosenTiles: 'tiles', nothing: 'table' };
+const QUERY = { search: 'lo', nothing: 'zzzz' };
 const REFUSAL = 'The file <projects.json> is read-only';
 /**
  * Both sides of the 900 px where the sections get their column (t2171). The first fits the screen: the runners of GitHub have
@@ -133,7 +142,7 @@ let WIDTHS = [1180, 760];
 let HEIGHT = 800;
 
 /** The tooltip of a group's heading says what a click does; both come with the sections (PR 9). */
-const LATER = ['#bar > *', '#secs > *', '#secBtn', '#newGroup', '#fold'];
+const LATER = ['#bar > :not(#search)', '#secs > *', '#secBtn', '#newGroup', '#fold'];
 
 /**
  * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that
@@ -161,6 +170,7 @@ const PAINTED = `(() => {
     item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
     if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
     else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
+    if (el.localName === 'input') item.value = el.value;
     if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
     for (const s of STYLES) item[s] = cs.getPropertyValue(s);
     out.push(item);
@@ -241,7 +251,33 @@ const run = async () => {
       tiles: `document.querySelectorAll('#list .tile[data-id]').length === 6 && !document.querySelector('#list .row[data-id]')`,
       empty: `!!document.querySelector('#list .ask') && !document.querySelector('#list [data-id]')`,
     };
-    const give = async (name) => {
+    /** What a person does in the search: types a query or none. The page hears the same event in both versions. */
+    const type = (text) =>
+      js(
+        `(() => { const q = document.getElementById('q'); q.value = ${JSON.stringify(text)}; q.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`,
+      );
+    const key = (name) =>
+      js(
+        `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true })), 0`,
+      );
+    const give = async (state) => {
+      const name = BASE[state] || state;
+      // The page starts from no query and no chosen project: an input event clears both.
+      await type('');
+      const drawn = await giveList(name);
+      if (!drawn) return null;
+      if (QUERY[state]) {
+        await type(QUERY[state]);
+        return until(() => js(`document.getElementById('total').textContent.includes(' of ')`), 60);
+      }
+      if (state.startsWith('chosen')) {
+        await key('ArrowDown');
+        await key('ArrowDown');
+        return until(() => js(`document.querySelectorAll('#list .kb').length === 1`), 60);
+      }
+      return drawn;
+    };
+    const giveList = async (name) => {
       list = LISTS[name];
       w.webContents.send('projects:changed');
       if (name !== 'notice') return until(() => js(DRAWN[name]), 60);
@@ -292,7 +328,7 @@ const run = async () => {
       );
       check(`${look.ui} ${look.appearance}: the page has the look`, !!dressed);
       for (const width of WIDTHS)
-        for (const name of Object.keys(LISTS)) {
+        for (const name of STATES) {
           const state = `${look.ui} ${look.appearance}, ${name}, ${width} px`;
           const ready = (await size(width)) && (await give(name));
           // Transitions of the colours end, and the second list has ended the coming in of the cards.
@@ -324,7 +360,7 @@ const run = async () => {
     if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(painted));
     check(
       `${Object.keys(painted).length} states are painted`,
-      Object.keys(painted).length === LOOKS.length * WIDTHS.length * Object.keys(LISTS).length,
+      Object.keys(painted).length === LOOKS.length * WIDTHS.length * STATES.length,
     );
     check(
       'no window is visible',
