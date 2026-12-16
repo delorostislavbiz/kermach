@@ -193,7 +193,8 @@ const ProjectsNoDeps = Html.component({
     const d = answer && { tr, look, list: model.mode === null ? answer : { ...answer, mode: model.mode } };
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
-      h.div.id('bar'),
+      // Empty until PR 7, and already here: ui-kermach-projects.css knows this window by #barTools.
+      h.div.id('bar').children(h.span.id('barTools')),
       isNewLook(look) && wide && h.nav.id('secs'),
       notice(h, { tr, look }, model.error, Msg.ClosedNotice()),
       d && counts(h, d, { list: Msg.PickedMode({ mode: 'list' }), tiles: Msg.PickedMode({ mode: 'tiles' }) }),

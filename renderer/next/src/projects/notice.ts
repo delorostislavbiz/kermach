@@ -16,7 +16,7 @@ export const notice = <M>(h: Html.H<M>, d: Omit<Draw, 'list'>, text: string, clo
   const label = d.tr.t('common.close', 'Close');
   return h.div
     .id('error')
-    .attrs({ 'data-testid': TESTID.projectsError, role: 'alert' })
+    .attr('data-testid', TESTID.projectsError)
     .style({ display: !!text && (isNewLook(d.look) ? 'flex' : 'block') })
     .children(
       ...(text
