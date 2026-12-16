@@ -100,6 +100,36 @@ describe('main/window-prefs.ts: prefs:set', () => {
   });
 
   // divergence: D-036
+  it('a patch that changes nothing answers the current values and writes nothing (the owners, report item 2 (a))', () => {
+    const dir = folder();
+    const file = path.join(dir, 'window-prefs.json');
+    // Not an object, no known key, no valid value: nothing to change on a fresh folder, so no file appears.
+    for (const bad of [
+      7,
+      undefined,
+      null,
+      'x',
+      {},
+      { other: 1 },
+      { rightWidth: 'x' },
+      { rightWidth: 0 },
+      { rail: 'full' },
+    ])
+      expect(prefs.set(bad), JSON.stringify(bad)).toEqual(DEFAULTS);
+    expect(fs.existsSync(file)).toBe(false);
+    // The defaults given again: still nothing to write.
+    expect(prefs.set({ rightWidth: null, sideOff: { 'D:\\a': false }, grpOff: {} })).toEqual(DEFAULTS);
+    expect(fs.existsSync(file)).toBe(false);
+    // A real change writes; the same values again (the keys of grpOff in another order) do not.
+    prefs.set({ rightWidth: 420, sideOff: { 'D:\\a': true }, rail: RAIL, grpOff: { g: true, h: false } });
+    expect(onDisk(dir)).toMatchObject({ rightWidth: 420 });
+    fs.rmSync(file);
+    const same = prefs.set({ rightWidth: 420, sideOff: { 'D:\\a': true }, rail: RAIL, grpOff: { h: false, g: true } });
+    expect(same).toMatchObject({ rightWidth: 420, sideOff: { 'D:\\a': true }, rail: RAIL });
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  // divergence: D-036
   it('a rail is cleaned by the rules of the legacy page (renderer/project-page.js loadCfg)', () => {
     folder();
     expect(prefs.set({ rail: { show: 'open', height: 'px', px: 0, order: 'x', back: 'px' } }).rail).toEqual({

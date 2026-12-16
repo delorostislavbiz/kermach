@@ -947,8 +947,9 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // After a write only the windows on a new page (D-036) hear it (prefs:changed), the writing one too: the rail follows
   // in the others.
   serveSettings('prefs:set', (_e, patch) => {
-    const prefs = windowPrefs().set(patch);
-    tellPrefs(prefs);
+    // A patch that changes nothing: the current values, no write and no prefs:changed (report item 2, (a)).
+    const { prefs, changed } = windowPrefs().change(patch);
+    if (changed) tellPrefs(prefs);
     return prefs;
   });
   serveSettings('prefs:import', (_e, found) => {

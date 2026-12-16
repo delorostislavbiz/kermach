@@ -43,11 +43,14 @@ item is done yet: the pages of 05 are not built. What already exists is written 
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
-    - **Pending, due before S5:** the main-start measure against a fresh 1.1.1, the setting at `legacy`, with the D-031
-      method (two sittings, alternated blocks, a quiet wait, 18 a side, pooled). It covers #143 (the page choice and the
-      new handlers), the move of `link:has` into `main/ipc/links.ts` (#147, one more module at the start) and the first
-      read's handler (S4 part 4, #149) and the new-page check in the adapter (§3.1 of answers-05-s4, #151). It runs
-      once #151 is merged. The interim sittings on #143 and on `5e6d0fe` are in the S4 section.
+    - **S4: met on 16.12, with the warm row accepted** (docs/answers-05-gate.md §1,
+      docs/migration-05-measure-desktop.md). The owners ran it on their desktop. The laptop sittings of 16.12 on
+      `5e6d0fe` do not count.
+    - **From then on, answers-05-gate §2:** every gate row within +3 % of 1.2.0, measured by the owners on their
+      desktop (`scripts/perf-gate.cjs`). Every PR that touches main's start carries a trace in its description: the
+      modules loaded before the first window against 1.2.0's, with their own time (the method of the S4 trace).
+      No timing sittings run on the laptop.
+    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -520,8 +523,8 @@ The gap is negative: the page sets `data-ready` before the window's `ready-to-sh
 windows. The new pages are empty frames: they attach no tab, and their time and memory (−35 % working set) say nothing
 about the A/B of S5–S8 yet.
 
-*Main's start on `5e6d0fe` (main with #149), 16.12.2026 01:13–02:18: interim, not passed on three rows.* The owners
-named it interim: it ran before §3.1 of answers-05-s4, which touches registration. The same method, a fresh 1.1.1
+*Main's start on `5e6d0fe` (main with #149), 16.12.2026 01:13–02:18: does not count* (docs/answers-05-gate.md
+§1.5; it was not passed on three rows). The owners named it interim: it ran before §3.1 of answers-05-s4, which touches registration. The same method, a fresh 1.1.1
 against main, the setting at `legacy`. No row had an error, and the three tabs attached in all 36 starts of that row.
 The owner's Kermach ran all the time (12 processes). The load at the start of each sitting:
 
@@ -557,19 +560,21 @@ see which step added the time. Medians, with the difference from 1.1.1:
 | warm, connected to the daemon | 377 ms | 415 (+10.1 %) | 438 (+16.2 %) | 401 (+6.4 %) | 415 (+10.1 %) |
 | memory (four rows) | | −2.7 … +1.8 % | −4.4 … +0.8 % | −1.8 … +3.0 % | −1.0 … +1.7 % |
 
-The warm start and the window of three tabs are higher already on 1.2.0. #138 shows the largest step; S3 and main add
-nothing over it, and on some rows they are lower. It is one sitting of 9 starts a build, with the processor at 68 % at
-its start, so it cannot name one step as the cause. The raw rows are in `measure\final1-5e6d0fe\`,
+The warm start and the window of three tabs are higher already on 1.2.0. The column «#138» is the build at `3176c26`:
+it holds everything from 1.2.0 up to #138, about 20 merges (#119–#138), while #138 itself changes only types in main.
+Main at `5e6d0fe` holds all of that code and more, and in the same sitting it is faster on all six time rows (the
+window of three tabs 828 against 889 ms, the cold connect 761 against 862 ms). Code cannot make a build slower than a
+build that contains it, so a difference of up to about 100 ms a row within this sitting is noise. That is the
+measure of this sitting's noise, and it names no step as a cause. The raw rows are in `measure\final1-5e6d0fe\`,
 `measure\final2-5e6d0fe\` and `measure\diag-5e6d0fe\`.
 
-*The main-start gate after #151 (two sittings, the D-031 method, a fresh 1.1.1, the setting at `legacy`): pending. It
-covers #143, #147, #149 and §3.1 of answers-05-s4, and runs after #151 is merged.*
+*The main-start gate of S4: met on 16.12, with the warm row accepted, measured by the owners on their desktop*
+(docs/answers-05-gate.md, docs/migration-05-measure-desktop.md). No timing sittings run on this laptop from then on.
 
 **Put off or left out of what the owners asked, and why.**
-- **The workbench (plan §2.10) is not sent.** It is ready (`pr5\`); by the owners' word it comes after the main-start
-  measure.
-- **The main-start gate is still pending.** The sittings of 16.12 on `5e6d0fe` above are interim: they ran before
-  §3.1 of answers-05-s4, which touches registration. The gate runs after #151 is merged.
+- **The workbench (plan §2.10) comes after this section's PRs.** It is ready (`pr5\`); by the owners' word it waited
+  for the main-start gate, which is met.
+- **The main-start gate was not run on the laptop.** The owners ran it on their desktop (answers-05-gate).
 - **#139, #141 and #143 were merged by squash.** The owners' word on `--merge` (plan §1 (1)) came after them; from
   PR 4 on the merge is `--merge --delete-branch`, with the red-first commit kept apart from the fix.
 - **The page's start does steps 2, 6 and 8 of design note §2.3 only** (the first read, the import, the mount and
@@ -581,6 +586,10 @@ covers #143, #147, #149 and §3.1 of answers-05-s4, and runs after #151 is merge
 - **Query and Command services exist for the preferences only** (`prefs:get`, `prefs:set`); the screens add theirs.
 - **The channel counts of `docs/main-design.md` §1.1 and §1.3** (89 and 15) are the inventory of 04 and were not
   updated; the contract's comments and the tests have the counts of 05 (97 channels, 16 events).
+
+**Seen on the way (not fixed).** In `main/settings.ts` the handlers of `settings:get`, `settings:set`,
+`settings:pickDir` and `settings:dir` call `sender.allowed` themselves, on top of the adapter's check: a double check,
+harmless, left as it is.
 
 **What was not checked.**
 - The installed app with `--pages=next` was not started by me: a separate helper added that run to the install smoke
@@ -660,7 +669,14 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
      05, and every transcript and golden that reads it moves with the pages that are still legacy.
    - It takes the owners' word because it is a baseline change either way.
 
-2. **`prefs:set` with a patch that is not an object, or with no valid field, writes the file and sends `prefs:changed`.**
+2. **Answered (16.12): (a), done in #155.** A `prefs:set` patch that changes nothing answers the current values,
+   writes nothing and sends no `prefs:changed` (`main/window-prefs.ts` `change`, compared whatever the order of the map
+   keys). The tests were red first: `test/main-domain/window-prefs.test.mts` (no file appears) and
+   `test/smoke/pages-next.cjs` (no file and no event on the project page).
+
+   The question as it was asked:
+
+   **`prefs:set` with a patch that is not an object, or with no valid field, writes the file and sends `prefs:changed`.**
    The adapter of main is lenient on purpose (main-design §1.3): the call is logged «данные не по договору … обработан
    как пришёл» and goes on. `main/window-prefs.ts` `set` cleans the fields, so the values stay right; but such a call
    still creates or rewrites `window-prefs.json` with the same values and tells every new page. Since variant (b) only

@@ -91,6 +91,14 @@ function clean(raw: unknown): Prefs {
 }
 
 const copy = (p: Prefs): Prefs => JSON.parse(JSON.stringify(p));
+/** The same preferences, whatever the order of the keys (grpOff and sideOff are maps). */
+const canon = (v: unknown): string =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? `{${Object.keys(v)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+        .join(',')}}`
+    : JSON.stringify(v);
 
 /** The preferences in memory, read from the file at the first call. A missing file is the defaults, silently. */
 function now(): Prefs {
@@ -125,9 +133,10 @@ export function get(): Prefs {
 
 /**
  * A change (prefs:set): `rightWidth` a number, or null for the default; `sideOff` merged, `false` removes a path;
- * `rail` and `grpOff` whole. Anything else in the patch is not kept.
+ * `rail` and `grpOff` whole. Anything else in the patch is not kept. A patch that changes nothing answers the current
+ * values and writes nothing (the owners' answer to report item 2, (a)); `changed` says which it was, for the event.
  */
-export function set(patch: unknown): Prefs {
+export function change(patch: unknown): { prefs: Prefs; changed: boolean } {
   const pt = isObject(patch) ? patch : {};
   const next = copy(now());
   if (pt.rightWidth === null) delete next.rightWidth;
@@ -138,10 +147,14 @@ export function set(patch: unknown): Prefs {
   }
   if (isObject(pt.rail)) next.rail = cleanRail(pt.rail);
   if (pt.grpOff !== undefined) next.grpOff = flags(pt.grpOff);
+  if (canon(next) === canon(now())) return { prefs: get(), changed: false };
   cur = next;
   save(next);
-  return copy(next);
+  return { prefs: copy(next), changed: true };
 }
+
+/** prefs:set without the flag: the preferences after the patch. */
+export const set = (patch: unknown): Prefs => change(patch).prefs;
 
 /** The localStorage values a new page found, as main keeps them; `keys` counts the localStorage keys taken. */
 export function fromFound(found: unknown): { prefs: Partial<Prefs>; keys: number } {
