@@ -44,6 +44,7 @@ frames. What already exists is written under the item.
     The two new pages came in S4 (D-033, #143). The new projects page loads from the scheme; the legacy one stays on
     `file://` until it is removed.
 - [ ] **Text:** the source language is English, `ru.json` exists, and the i18n keys test covers `renderer/next/`.
+  - Done: `ru.json` (S3; the texts of the projects window in #161), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
   - Held so far: #129 did not re-record a baseline (no line of a transcript changed).
@@ -57,7 +58,8 @@ frames. What already exists is written under the item.
       desktop (`scripts/perf-gate.cjs`). Every PR that touches main's start carries a trace in its description: the
       modules loaded before the first window against 1.2.0's, with their own time (the method of the S4 trace).
       No timing sittings run on the laptop.
-    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call).
+    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #161
+      (`ru.json`, read under Russian for the first window's title, grew).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -707,6 +709,42 @@ start.
   `storage:legacy-done`.
 - **Put off:** the twins of `start`, `settings` and `projects-window` come with the screens they drive; the rows of T1 and
   T2 in `ported.cjs` too.
+
+### The Russian texts and the dictionary of the first read (#161)
+
+The new pages carry English texts, so under Russian they need `ru.json`. It had 6 of the 407 keys the collector sees on
+the legacy projects window.
+
+- **`plugins/translate/ru.json`:** 404 keys of `projects.html`, `projects-page.js`, `dialogs.js`, `states.js` and
+  `icons.js`, 773 → 1177 keys, additions only. A script copied the texts out of the parsed code; none was rewritten.
+  Three of the 404 the collector did not see: `dialogs.secTg`, `dialogs.codexHook`, `projects.menuProject`.
+- **`settings:first` gives `ru.json` under Russian** (`main/i18n.ts` `firstDict`, D-037). `settings:dict` stays `null`
+  until S10 (the owners' answer of 15.12), so no baseline moves.
+- **The keys test covers `renderer/next/`** (a key beside its English text, whatever the call is named) and leaves the
+  build in `renderer/dist/` out.
+- **Tests, red first:** `i18n-ru.test.mts` (each text of the five files equals `ru.json`; the pages are parsed by
+  `test/unit/page-texts.mts`, and a key without a readable text fails), `page-answers.test.mts` and `pages-next.cjs`
+  (the first read in Russian and in Ukrainian, in node and in the app), `i18n-keys.test.mts`.
+- **Five texts have no Cyrillic** and are listed by key: «Telegram», «Codex», «Termius Dark», «Wi-Fi», «Git».
+
+**The trace of one warm start** (staged builds, Russian, the setting at `legacy`; the method of S4 above). The column
+«main» is the staged build of #152's branch, with `ru.json` as on main:
+
+| | 1.2.0 | main | #161 |
+|---|---|---|---|
+| modules before the first window | 120 | 121 | 121 |
+| their own time, all together | 141.9 ms | 136.6 ms | 134.8 ms |
+| file resolution | 44.0 ms in 375 calls | 41.1 ms in 392 | 41.2 ms in 392 |
+| `ru.json`, read and parsed | not there | 0.89 + 0.68 ms (87,692 bytes) | 1.12 + 0.80 ms (116,028 bytes) |
+
+- Only in #161 against 1.2.0: `dist/main/ipc/links.js` (0.99 ms) and `dist/main/pages.js` (0.26 ms), both of S4. Only
+  in 1.2.0: `plugins/automations/lang.js` (0.20 ms). Against main: the same modules.
+- Main reads `ru.json` before the first window for its title, under Russian only. That file is what grew.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr2\`: the table «key, the text in the page, `ru.json`» (`table-ru.tsv`, 410
+rows, all equal), the red runs, `trace\`.
+
+**Deferred:** the texts of the project window (`project-page.js`, `index.html`, `terminal.js`) come with its own steps.
 
 **Main's ci run on the merge of #163:** 49851957652 on `6ebc109`, green in attempt 1.
 
