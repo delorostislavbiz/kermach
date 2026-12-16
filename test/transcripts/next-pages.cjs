@@ -71,7 +71,8 @@ function twinProblems(session, twin) {
   same('strictProcesses', !!session.strictProcesses, !!twin.strictProcesses);
   same('launches', session.launches.length, twin.launches.length);
   const ctx = { projects: ['<project1>', '<project2>', '<project3>', '<project4>'] };
-  const still = ({ run: _run, ...rest }) => Object.fromEntries(Object.entries(rest).sort());
+  const still = ({ run: _run, ...rest }) =>
+    Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
   for (const [i, a] of session.launches.entries()) {
     const b = twin.launches[i];
     if (!b) break;
