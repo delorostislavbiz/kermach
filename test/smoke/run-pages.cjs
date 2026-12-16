@@ -8,7 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
@@ -50,12 +50,49 @@ const NO_SNAPSHOT = 3;
 // By hand only, to see what a slow machine gives: SMOKE_SLOW_SNAPSHOT=first (the first start of each phase) or =always.
 const SLOW = process.env.SMOKE_SLOW_SNAPSHOT;
 
+/** The lock of a data folder's localStorage (Chromium's LevelDB): held by the storage process of a running program. */
+const lockOf = (run) => path.join(run.data, 'chromium', 'Local Storage', 'leveldb', 'LOCK');
+/** Whether the store is held: a read of the locked file is refused (EBUSY). No file yet: free. */
+const held = (run) => {
+  try {
+    fs.readFileSync(lockOf(run));
+    return false;
+  } catch (e) {
+    return e.code !== 'ENOENT';
+  }
+};
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/**
+ * Before a start on a data folder: the storage process of the start before it must have ended. It may outlive the
+ * program by a moment, and a window that opens meanwhile gets an empty localStorage. Still held after the wait: the
+ * start goes on and its checks say what they see.
+ */
+const waitStore = (run) => {
+  const from = Date.now();
+  while (held(run) && Date.now() - from < STORE_WAIT) pause(100);
+  if (Date.now() - from > 100) console.log(`waited ${Date.now() - from} ms for the store, held: ${held(run)}\n`);
+};
+const STORE_WAIT = 30000;
+// By hand only, to see what a storage process that ends late gives: SMOKE_HOLD_STORE=<seconds> holds the store of the
+// mixed case from before its second start (`after`). A window that opens meanwhile gets an empty localStorage.
+const holdStore = (run) => {
+  const s = Number(process.env.SMOKE_HOLD_STORE || 0);
+  if (!s) return;
+  const file = lockOf(run).replace(/'/g, "''");
+  const hold = `$f = [IO.File]::Open('${file}', 'Open', 'ReadWrite', 'None'); Start-Sleep ${s}; $f.Close()`;
+  spawn('powershell', ['-NoProfile', '-Command', hold], { stdio: 'ignore', windowsHide: true });
+  for (let i = 0; i < 100 && !held(run); i++) pause(100);
+  console.log(`the store of the run ${run.name} is held for ${s} s: ${held(run)}\n`);
+};
+
 let failed = false;
 const ONLY = process.env.SMOKE_ONLY || '';
 const SCRIPT = { look: 'pages-look.cjs', 'list-old': 'pages-list.cjs', 'list-new': 'pages-list.cjs' };
 const start = (run, phase, title, n = 1) => {
   if (!phase.startsWith(ONLY)) return;
   const out = path.join(base, `result-${phase}-${n}.txt`);
+  waitStore(run);
+  const busy = held(run);
   const r = spawnSync(electron, [path.join(__dirname, SCRIPT[phase] || 'pages-next.cjs')], {
     cwd: ROOT,
     env: {
@@ -79,10 +116,14 @@ const start = (run, phase, title, n = 1) => {
     );
     return start(run, phase, title, n + 1);
   }
-  if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
+  if (r.status !== 0 || !/RESULT: ok/.test(text)) {
+    failed = true;
+    console.log(`info the localStorage of this data folder was held by another process at the start: ${busy}\n`);
+  }
 };
 start(runs[0], 'next', 'the new pages');
 start(runs[1], 'mixed', 'the mixed case, --pages=projects:next,project:legacy');
+holdStore(runs[1]);
 start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
 // This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
 start(runs[2], 'look', 'the look and the language at the first frame');
