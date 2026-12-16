@@ -190,6 +190,17 @@ const run = async () => {
         bad.push(`was ${JSON.stringify(was.facts)}, is ${JSON.stringify(seen[name].facts)}`);
       check(`${name}: as on the legacy page (${painted.length} elements)`, !bad.filter(Boolean).length, bad.join(' '));
     };
+    /** What is painted with the mouse out of the page: a hidden window lights what a mouse stood on at a time of its own. */
+    const unlit = async (...parts) => {
+      const lit = `document.querySelectorAll('#bar :hover, #secs :hover, #count :hover, #list :hover').length`;
+      const dark = await until(async () => {
+        wc.sendInputEvent({ type: 'mouseLeave', x: 2, y: 2, modifiers: [] });
+        await sleep(100);
+        return (await js(lit)) === 0;
+      }, 30);
+      check('the mouse is out of the page', !!dark);
+      return js(paintedOf(...parts));
+    };
     const has = (sel) => until(() => js(`!!document.querySelector(${JSON.stringify(sel)})`), 60);
     const gone = (sel) => until(() => js(`!document.querySelector(${JSON.stringify(sel)})`), 60);
     const need = async (what, promise) => {
@@ -390,10 +401,8 @@ const run = async () => {
     await need('the project is in the list', has('#list .fresh'));
     await sleep(400);
     await learn();
-    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
-    await sleep(150);
     hold('new project, made', {
-      painted: await js(paintedOf('#list')),
+      painted: await unlit('#list'),
       ...(await fresh()),
       notice: await notice(),
       focus: await focus(),
@@ -420,10 +429,8 @@ const run = async () => {
       'the new name',
       until(() => js(`document.querySelector('#list .fresh .n')?.textContent === 'Late one'`), 60),
     );
-    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
-    await sleep(150);
     hold('add folder, named', {
-      painted: await js(paintedOf('#list')),
+      painted: await unlit('#list'),
       ...(await fresh()),
       focus: await focus(),
       asked: asked(),
@@ -463,7 +470,7 @@ const run = async () => {
     await until(() => js(`document.getElementById('list').scrollTop > 0`), 20);
     await sleep(400);
     hold('add folder, its block was collapsed', {
-      painted: await js(paintedOf('#secs', '#count', '#list')),
+      painted: await unlit('#secs', '#count', '#list'),
       ...(await fresh()),
       scrolled: await js(`document.getElementById('list').scrollTop > 0`),
       asked: asked(),
@@ -532,9 +539,7 @@ const run = async () => {
     await choose('Clients');
     await need('the group is open', has(`${clients}:not(.shut)`));
     await sleep(400);
-    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
-    await sleep(150);
-    hold('move to a collapsed group', { painted: await js(paintedOf('#secs', '#list')), asked: asked() });
+    hold('move to a collapsed group', { painted: await unlit('#secs', '#list'), asked: asked() });
 
     // "Turn on change history" and the pin.
     await ask('filler-10', 'Turn on change history');

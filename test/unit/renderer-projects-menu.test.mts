@@ -149,6 +149,32 @@ describe('the menu of a project (m05 S5, W11)', () => {
     expect(await menu({ ...old, ...GIT })).toBe('pin look bypass move newGroup copy history () removeCopy remove');
   });
 
+  it('a tile has the same menu, and an added project is marked as a tile too', async () => {
+    const list = [project('a')];
+    const handlers: Handlers = {
+      'projects:list': () => listOf([...list], { mode: 'tiles' }),
+      'projects:pick': () => 'D:\\work\\new',
+      'projects:add': () => {
+        list.push(project('n'));
+        return { project: project('n'), added: false };
+      },
+      'projects:update': () => ({ project: project('a') }),
+    };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* rightClick(page, 'a');
+        yield* choose(page, 'pin');
+        expect(asked(page).at(-1)).toEqual(['update', 'a', { pinned: true }]);
+        yield* page.click('projects.add');
+        page.fake.fire('projects:changed');
+        yield* page.wait(300);
+        const tiles = page.all(Locator.className('tile'));
+        const marked = page.all(Locator.className('fresh'));
+        expect([tiles, marked].map((all) => all.map((x) => x.attrs['data-id']))).toEqual([['a', 'n'], ['n']]);
+      }),
+    );
+  });
+
   it('"Pin" and the mode without questions: turning the mode on asks first, turning it off does not (t851)', async () => {
     const handlers: Handlers = {
       'projects:list': () => listOf([project('a'), project('b', { pinned: true, bypass: true })]),

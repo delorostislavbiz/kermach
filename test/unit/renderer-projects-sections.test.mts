@@ -193,6 +193,23 @@ describe('renderer/next: the sections and the groups of the projects window', ()
     );
   });
 
+  it('W6: the column is emptied when an older look takes it away (divergence: D-044)', async () => {
+    let look: typeof OLD | null = null;
+    await open(
+      (page) =>
+        Effect.gen(function* () {
+          expect(items(page).length).toBeGreaterThan(3);
+          look = OLD;
+          page.fake.fire('settings:changed', { uiZoom: 100, plugins: {}, agents: {} });
+          yield* page.wait(100);
+          expect(page.one('projects.new-group').parent?.attrs['id']).toBe('count');
+          expect(items(page)).toHaveLength(0);
+          expect(page.text(Locator.testId('projects.side')).join('')).toBe('');
+        }),
+      { 'settings:first': () => ({ look, dict: null, tabIcons: [] }) },
+    );
+  });
+
   it('W6: a search is over all the projects and keeps the section; a section chosen then ends the search', async () => {
     list = { ...FULL, section: 'g:g1' };
     await open((page) =>
