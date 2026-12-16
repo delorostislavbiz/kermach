@@ -37,6 +37,10 @@ const CHECKS = [
   // 'wide': on a GitHub runner the window is narrower, the top rule of the input field with the conversation name wraps
   // to a second row and the check cannot find the field (run 46745621187). Runs locally only.
   ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide'],
+  // The twins of the two window checks that click a row of the Projects window (S5 PR 8): the same scenes, the window on its new page,
+  // the project window on the old one. The row is found by its testid (_lib/projects-row.js), which only the new page has.
+  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:legacy'],
+  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:legacy'],
   ['t2099-utf8', 'electron', 'probe.js'],
   ['t2059-safe', 'node', 'settings-probe.js'],
   ['t2059-safe', 'node', 'counter-probe.js'],
@@ -72,10 +76,11 @@ const TAKES_DAEMON = [
 // t1216-launch is not here: it stays green on a daemon file that throws — it checks how the app quits, not the daemon.
 const VIA_APP = ['t1315-moved', 't-warm-tab', 't2099-utf8'];
 const only = process.argv.slice(2).filter((a, i) => !a.startsWith('--') && i + 2 !== di + 1);
+// A twin has its own name, `name/entry --pages=…` (the line of the log), so one twin can be run alone; `name` runs the check and its twins.
 const todo = CHECKS.filter(
-  ([n, , e]) =>
-    (!only.length || only.includes(n) || only.includes(`${n}/${e}`)) &&
-    (!OTHER || TAKES_DAEMON.includes(n) || VIA_APP.includes(n)),
+  (row) =>
+    (!only.length || only.includes(row[0]) || only.includes(`${row[0]}/${row[2]}`) || only.includes(idOf(row))) &&
+    (!OTHER || TAKES_DAEMON.includes(row[0]) || VIA_APP.includes(row[0])),
 );
 console.log(`daemon: ${DAEMON} (${todo.length} checks can run on it)`);
 const electron = String(require('electron'));
