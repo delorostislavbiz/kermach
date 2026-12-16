@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const { splitKids, about } = require('./kids.js');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const DAEMON = process.env.T1013_DAEMON || path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
@@ -42,18 +43,30 @@ const readLog = () => { try { return fs.readFileSync(LOG, 'utf8'); } catch { ret
 const pidOf = (role) => { try { return Number(fs.readFileSync(path.join(TDIR, `${role}.pid`), 'utf8')); } catch { return 0; } };
 const ROLES = ['root', 'attached', 'detached'];
 
-/** Pid to start time for the live processes matching a WMI filter. @param {string} filter @returns {Map<number, string>} */
-function snapBy(filter) {
+/** The live processes matching a WMI filter. @param {string} filter @returns {import('./kids.js').Row[]} */
+function rowsBy(filter) {
   const out = execFileSync('powershell.exe', ['-NoProfile', '-Command',
-    `Get-CimInstance Win32_Process -Filter "${filter}" | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToString('o')) $($_.Name)" }`],
+    `Get-CimInstance Win32_Process -Filter "${filter}" | ForEach-Object { $t = if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }; "$($_.ProcessId)|$t|$($_.Name)|$($_.CommandLine -replace '[\\r\\n]+', ' ')" }`],
   { encoding: 'utf8', windowsHide: true });
-  return new Map(out.split(/\r?\n/).filter(Boolean).map((l) => { const [p, t] = l.trim().split(' '); return [Number(p), t]; }));
+  return out.split(/\r?\n/).filter(Boolean).map((l) => { const [p, start, name, ...cmd] = l.split('|'); return { pid: Number(p), start, name, cmd: cmd.join('|').trim() }; });
 }
+/** Pid to start time. @param {string} filter @returns {Map<number, string>} */
+const snapBy = (filter) => new Map(rowsBy(filter).map((r) => [r.pid, r.start]));
 const snap = (pids) => (pids.length ? snapBy(pids.map((p) => `ProcessId=${p}`).join(' OR ')) : new Map());
 /** @type {Map<number, string>} our own processes (pid + start time), for cleanup */
 const ours = new Map();
 let daemon = null;
 let daemonExited = false;
+/** The daemon's own start time, taken while it is alive; '' if it was not caught (then every process of the sweep counts). */
+let daemonStart = '';
+
+/** The daemon's children that are alive: they go into `ours`, so only they are cleaned up (kids.js, issue #157). */
+function sweepKids() {
+  const { kids, older } = splitKids(rowsBy(`ParentProcessId=${daemon.pid}`), daemonStart);
+  for (const r of kids) ours.set(r.pid, r.start);
+  for (const r of older) lines.push(`  не в счёт, старше демона (он начат ${daemonStart}): ${about(r)}`);
+  return kids;
+}
 
 async function connectRetry(name) {
   for (let i = 0; i < 100; i++) {
@@ -77,6 +90,8 @@ async function main() {
     stdio: 'ignore', windowsHide: true,
   });
   daemon.on('exit', () => { daemonExited = true; });
+  // Before the connection and before t0: the snapshot takes about a second and must not move the race.
+  daemonStart = (rowsBy(`ProcessId=${daemon.pid}`)[0] || { start: '' }).start;
   const c = await connectRetry('t1013 create');
   if (!ok(!!c, 'проверка подключилась к своему демону')) return;
   const events = [];
@@ -111,7 +126,7 @@ async function main() {
     lines.push(`  родились: ${ROLES.map((r) => `${r} ${born[r] || '—'}`).join(', ')}`);
     const alive = snap(Object.values(born).filter(Boolean));
     for (const [p, t] of alive) ours.set(p, t);
-    for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
+    sweepKids();
   } else if (MODE === 'update') {
     // t1027: update on the first channel T1013_GAP_MS after shutdown on the second. Red: sessions.json was rewritten after flushSessions.
     const c2 = await connectRetry('t1013 shutdown');
@@ -137,7 +152,7 @@ async function main() {
     const born = Object.fromEntries(ROLES.map((r) => [r, pidOf(r)]));
     const alive = snap(Object.values(born).filter(Boolean));
     for (const [p, t] of alive) ours.set(p, t);
-    for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
+    sweepKids();
     ok(alive.size === 0, `после выхода демона живых из дерева вкладки нет${alive.size ? `; живы: ${[...alive.keys()].join(', ')}` : ''}`);
   } else if (MODE === 'late') {
     // t1027: create on the first channel T1013_GAP_MS (1-5 ms) after shutdown on the second. The create channel is still open for reading.
@@ -156,7 +171,7 @@ async function main() {
     lines.push(`  родились: ${ROLES.map((r) => `${r} ${born[r] || '—'}`).join(', ')}`);
     const alive = snap(Object.values(born).filter(Boolean));
     for (const [p, t] of alive) ours.set(p, t);
-    for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
+    sweepKids();
     ok(alive.size === 0, `[t1027] после выхода демона живых из дерева вкладки нет${alive.size ? `; живы: ${[...alive.keys()].map((p) => ROLES.find((r) => born[r] === p) + ' ' + p).join(', ')}` : ''}`);
     ok(!createOk, '[t1027] create после shutdown не получил успешный ответ');
   } else doCreate();
@@ -181,10 +196,10 @@ async function main() {
     lines.push(`  родились: ${ROLES.map((r) => `${r} ${born[r] || '—'}`).join(', ')}`);
     const alive = snap(Object.values(born).filter(Boolean));
     for (const [p, t] of alive) ours.set(p, t);
-    const kids = snapBy(`ParentProcessId=${daemon.pid}`);
-    for (const [p, t] of kids) ours.set(p, t);
+    const kids = sweepKids();
     ok(alive.size === 0, `[2] после выхода демона живых из дерева вкладки нет${alive.size ? `; живы: ${[...alive.keys()].map((p) => ROLES.find((r) => born[r] === p) + ' ' + p).join(', ')}` : ''}`);
-    ok(kids.size === 0, `после выхода демона его детей нет${kids.size ? `; живы: ${[...kids.keys()].join(', ')}` : ''}`);
+    ok(kids.length === 0, `после выхода демона его детей нет${kids.length ? `; живы: ${kids.map((r) => r.pid).join(', ')}` : ''}`);
+    for (const r of kids) lines.push(`НЕТ    ${about(r)}; демон ${daemon.pid} начат ${daemonStart || '?'}; ${r.cmd || 'командная строка неизвестна'}`);
     const log = readLog().split('\n');
     const stopAt = log.findIndex((l) => /остановка по просьбе/.test(l));
     const openAt = log.findIndex((l) => /открыл терминал/.test(l));
@@ -207,7 +222,7 @@ async function main() {
     lines.push(`  родились: ${ROLES.map((r) => `${r} ${born[r] || '—'}`).join(', ')} (без onExit корень родится по задержке — это поведение подменённого node-pty, не беты)`);
     const alive = snap(Object.values(born).filter(Boolean));
     for (const [p, t] of alive) ours.set(p, t);
-    for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
+    sweepKids();
     lines.push(`  события у создателя: ${events.join(' | ') || 'нет'}`);
   } else {
     for (let t = 0; t < 10000 && !events.some((e) => e.startsWith('exit')); t += 50) await sleep(50);
@@ -218,7 +233,7 @@ async function main() {
     ok(iReply >= 0 && (iExit < 0 || iReply < iExit), '[1] ответ create пришёл раньше exit');
     c.request('shutdown').catch(() => {});
     for (let t = 0; t < 20000 && !daemonExited; t += 50) await sleep(50);
-    for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
+    sweepKids();
   }
   const log = readLog();
   const errs = log.split('\n').filter((l) => !/по пробе/.test(l)).filter((l) => /ошибк|error|исключени|необработ|exception/i.test(l));
