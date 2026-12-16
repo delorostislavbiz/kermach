@@ -125,23 +125,31 @@ const LOOKS = [
 /** `notice`: the table, with the answer of main to the button "Tiles" in the bar of errors (W15). It is the last one. */
 const LISTS = { table: FULL, tiles: { ...FULL, mode: 'tiles' }, empty: EMPTY, notice: FULL };
 const REFUSAL = 'The file <projects.json> is read-only';
-/** Both sides of the 900 px where the sections get their column (t2171). */
-const WIDTHS = [1180, 760];
+/**
+ * Both sides of the 900 px where the sections get their column (t2171). The first fits the screen: the runners of GitHub have
+ * 1024 × 768, and Windows makes no window larger than the screen.
+ */
+let WIDTHS = [1180, 760];
+let HEIGHT = 800;
 
 /** The tooltip of a group's heading says what a click does; both come with the sections (PR 9). */
 const LATER = ['#bar > *', '#secs > *', '#secBtn', '#newGroup', '#fold'];
 
 /**
  * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that
- * a person sees. Of a drawing, also its attributes. Two classes are left out: `k-in`, the coming in of the cards, which ends with
+ * a person sees, and the attributes by which plugins and probes find it. Two classes are left out: `k-in`, the coming in of the cards, which ends with
  * the second list, and `nokbd`, the hint of the search (S5 PR 8). `xmlns` in the text of a legacy drawing says nothing in HTML.
  */
 const PAINTED = `(() => {
   const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
     'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
     'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
-    'overflow', 'cursor', 'visibility', 'fill', 'stroke', 'transform', '-webkit-app-region', '--c'];
+    'overflow', 'cursor', 'visibility', 'transition', 'fill', 'stroke', 'transform', '-webkit-app-region', '--c'];
+  // Compared on their own, or a name that only the new page has. data-i18n is how i18n.js finds the texts of 1.3.0.
+  const OWN = ['class', 'id', 'style', 'title', 'data-testid'];
   const SVG = 'http://www.w3.org/2000/svg';
+  // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
+  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
   const out = [];
   const walk = (el, at) => {
     const cs = getComputedStyle(el);
@@ -152,6 +160,7 @@ const PAINTED = `(() => {
     const item = { name, svg, title: (!el.matches('.group') && el.getAttribute('title')) || '', box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
     item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
     if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
+    else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
     if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
     for (const s of STYLES) item[s] = cs.getPropertyValue(s);
     out.push(item);
@@ -218,6 +227,10 @@ const run = async () => {
     ipcMain.handle('projects:orcaHas', () => false);
     ipcMain.removeHandler('projects:mode');
     ipcMain.handle('projects:mode', () => ({ error: REFUSAL }));
+    const area = electron.screen.getPrimaryDisplay().workAreaSize;
+    WIDTHS = [Math.min(1180, area.width - 10), 760];
+    HEIGHT = Math.min(800, area.height - 10);
+    check(`the screen has room for both widths (${area.width} × ${area.height})`, WIDTHS[0] > 900);
     const js = (code) => w.webContents.executeJavaScript(code);
     await until(() => js(`!!document.getElementById('list')`));
     await w.webContents.insertCSS(`${LATER.join(', ')} { display: none !important; }`);
@@ -237,7 +250,7 @@ const run = async () => {
       return until(() => js(`document.getElementById('error').textContent.includes(${JSON.stringify(REFUSAL)})`), 60);
     };
     const size = async (width) => {
-      w.setContentSize(width, 800);
+      w.setContentSize(width, HEIGHT);
       // A scaled screen rounds the size.
       return until(() => js(`Math.abs(innerWidth - ${width}) <= 2`), 60);
     };
@@ -250,7 +263,7 @@ const run = async () => {
         `window.__changes = 0; matchMedia('(min-width: 900px)').addEventListener('change', () => { window.__changes++; }); 0`,
       );
       const seen = [];
-      for (const width of [1180, 760, 1180, 760]) {
+      for (const width of [...WIDTHS, ...WIDTHS]) {
         const sized = await size(width);
         const want = width >= 900;
         const right = await until(() => js(`!!document.getElementById('secs') === ${want}`), 30);

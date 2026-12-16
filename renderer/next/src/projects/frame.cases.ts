@@ -67,23 +67,13 @@ const tiles: List = { ...FULL, mode: 'tiles' };
 
 const messages = [ProjectsMessage.Failed({ text: 'The folder does not exist.' })];
 
-/** What main answers in each of the states below. */
-export const STATES = {
-  table: [FULL],
-  tiles: [tiles],
-  oldRows: [FULL, OLD],
-  oldTiles: [tiles, OLD],
-  first: [EMPTY],
-  firstWithOrca: [EMPTY, null, { 'projects:orcaHas': () => true }],
-} satisfies Record<string, Parameters<typeof pageOf>>;
-
 export const ProjectsFrameCases = Case.make(ProjectsFrame, {
-  table: { props: {}, layer: pageOf(...STATES.table) },
-  tiles: { props: {}, layer: pageOf(...STATES.tiles) },
-  oldRows: { props: {}, layer: pageOf(...STATES.oldRows) },
-  oldTiles: { props: {}, layer: pageOf(...STATES.oldTiles) },
-  first: { props: {}, layer: pageOf(...STATES.first) },
-  firstWithOrca: { props: {}, layer: pageOf(...STATES.firstWithOrca) },
+  table: { props: {}, layer: pageOf(FULL) },
+  tiles: { props: {}, layer: pageOf(tiles) },
+  oldRows: { props: {}, layer: pageOf(FULL, OLD) },
+  oldTiles: { props: {}, layer: pageOf(tiles, OLD) },
+  first: { props: {}, layer: pageOf(EMPTY) },
+  firstWithOrca: { props: {}, layer: pageOf(EMPTY, null, { 'projects:orcaHas': () => true }) },
   notice: { props: {}, layer: pageOf(FULL), messages },
   oldNotice: { props: {}, layer: pageOf(FULL, OLD), messages },
 });

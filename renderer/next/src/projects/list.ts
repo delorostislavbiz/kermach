@@ -48,7 +48,7 @@ const heading = <M>(h: Html.H<M>, d: Draw, b: Block) =>
   h.div
     // A collapsed group with a project that waits is lit as its row would be.
     .class('group', b.shut && 'shut', b.shut && b.items.some((p) => needOf(d.list, p.id) > 0) && 'need')
-    .attrs({ 'data-testid': TESTID.projectsGroup, 'data-key': b.key || undefined, 'data-gid': b.key || undefined })
+    .attrs({ 'data-testid': TESTID.projectsGroup, 'data-key': b.key || undefined })
     .children(
       b.key ? chevron(h, d) : tinted(h, d, 'pin', 'muted', '#8D91A5', 12),
       h.span.class('gn').children(nameOf(d, b)),

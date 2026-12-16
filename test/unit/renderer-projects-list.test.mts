@@ -2,11 +2,12 @@
 // page's own root component over the fake bridge, from the first read to what is drawn and what is asked of main.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Fiber, Layer, Stream } from 'effect';
+import { HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectsFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
-import { EMPTY, FULL, OLD, pageOf, STATES } from '../../renderer/next/src/projects/frame.cases.ts';
+import { EMPTY, FULL, OLD, ProjectsFrameCases } from '../../renderer/next/src/projects/frame.cases.ts';
 import { QUIET_MS, resorts } from '../../renderer/next/src/projects/order.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { fakeRoot, langOf, LOOKS } from './legacy-page.mts';
@@ -415,18 +416,36 @@ describe('renderer/next: the list of the projects window', () => {
     );
   });
 
-  it('every state of the workbench mounts', async () => {
-    for (const [name, c] of Object.entries(STATES)) {
-      const text = await Effect.runPromise(
+  it('every Case of the workbench shows its state, the older themes their own rows and tiles', async () => {
+    // How many rows of the table, rows, new tiles, tiles, messages of the first run, buttons "from Orca", and the notice.
+    const SHOWN = ['.trow', '.row', '.ktile', '.tile', '.ask', 'projects.empty-orca'];
+    const want: Record<keyof typeof ProjectsFrameCases, readonly [...counts: number[], notice: string]> = {
+      table: [5, 5, 0, 0, 0, 0, ''],
+      tiles: [0, 0, 5, 5, 0, 0, ''],
+      oldRows: [0, 5, 0, 0, 0, 0, ''],
+      oldTiles: [0, 0, 0, 5, 0, 0, ''],
+      first: [0, 0, 0, 0, 1, 0, ''],
+      firstWithOrca: [0, 0, 0, 0, 1, 1, ''],
+      notice: [5, 5, 0, 0, 0, 0, 'The folder does not exist.'],
+      oldNotice: [0, 5, 0, 0, 0, 0, 'The folder does not exist.'],
+    };
+    const states = Object.keys(want) as (keyof typeof want)[];
+    expect(Object.keys(ProjectsFrameCases)).toEqual(states);
+    for (const state of states)
+      await Effect.runPromise(
         Effect.gen(function* () {
-          const page = yield* TestHost.mount(ProjectsFrame, {});
+          const page = yield* HtmlPlay.fromCase(ProjectsFrameCases[state]);
           yield* sleep(20);
           yield* TestHost.settle;
-          return Locator.textOf(page.get(Locator.testId('projects.root')));
-        }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(pageOf(...c), TestHost.layer()))),
+          const counts = want[state].slice(0, -1) as number[];
+          for (const [i, n] of counts.entries()) {
+            const name = SHOWN[i] as string;
+            const locator = name.startsWith('.') ? Locator.className(name.slice(1)) : Locator.testId(name);
+            yield* page.expect(locator).toHaveCount(n);
+          }
+          yield* page.expect(Locator.testId('projects.error')).toHaveText(want[state].at(-1) as string);
+        }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
       );
-      expect(text, name).toContain(name.startsWith('first') ? 'No projects yet' : 'Bakery site');
-    }
   });
 });
 

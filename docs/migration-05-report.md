@@ -841,7 +841,7 @@ there is no trace.
 them only marks the query as waiting and changes nothing on the page, so the test now names the changes of each redraw.
 
 **The new window against the old one:** `pages-list.cjs`, two new phases of `run-pages.cjs`. Both pages get the same made-up list in a
-hidden window: 6 looks, 2 widths, 4 states, 48 in all. Each element is compared: classes, text, tooltip, place, 32 computed styles.
+hidden window: 6 looks, 2 widths, 4 states, 48 in all. Each element is compared: classes, text, tooltip, place, attributes, 33 computed styles.
 It was red on a real fault: 8 px of padding in the list instead of 16, because a style sheet knows this window by `#barTools`.
 
 **`mediaAtom` in a real hidden window:** the width crossed 900 px three times and the page followed each time, before any picture was
