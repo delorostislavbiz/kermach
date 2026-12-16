@@ -78,6 +78,19 @@ describe('renderer build (Migration 05 S4)', () => {
     ]);
   });
 
+  it('a call of fetch is found under any object, the prefetch of a query is not one', () => {
+    const renderer = path.join(tmp, 'calls', 'renderer');
+    const script = path.join(renderer, 'dist', 'a.js');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    const found = (text: string) => {
+      fs.writeFileSync(script, text);
+      return rendererProblems(renderer).includes('a.js: fetch(');
+    };
+    for (const call of ['fetch(u)', 'window.fetch(u)', 'a=fetch(u)', 'await fetch (u)'])
+      expect(found(call), call).toBe(true);
+    for (const other of ['static prefetch(n){}', 'r.prefetch(e)']) expect(found(other), other).toBe(false);
+  });
+
   describe('the stale check', () => {
     /** A tree with renderer/next/ and, if asked, a build of both pages written at `builtAt`. */
     const tree = (name: string, builtAt?: number): string => {

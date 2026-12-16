@@ -13,8 +13,10 @@ const CSP = {
   'projects.html':
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'none'; connect-src 'none'",
 };
-/** Text that is never in a built page or chunk: the devtools (plan §2.10), the dev addresses, a network call. */
-const FORBIDDEN = ['ui-devtools', '@effect-ui', '4774', '5174', '/node_modules/', 'fetch('];
+/** Text that is never in a built page or chunk: the devtools (plan §2.10), the dev addresses. */
+const FORBIDDEN = ['ui-devtools', '@effect-ui', '4774', '5174', '/node_modules/'];
+/** A network call: `fetch(` by its whole name, also of window. `prefetch(` is a method of every effect/ui query. */
+const FETCH = /(?<![\w$])fetch\s*\(/;
 /** eval( and new Function: none is allowed. A file that needs one is named here with its reason. */
 const EVAL_ALLOWED = /** @type {string[]} */ ([]);
 
@@ -42,7 +44,7 @@ const cspOf = (html) =>
  * What is wrong with an app's renderer folder (`<app>/renderer`): one line per problem, [] when it is right.
  * - renderer/dist/ has exactly the pages of CSP, each with its CSP once, and no source map;
  * - renderer/next/ (the sources) is not there;
- * - no file of renderer/dist/ holds a FORBIDDEN text, eval( or new Function.
+ * - no file of renderer/dist/ holds a FORBIDDEN text, a fetch(, eval( or new Function.
  * @param {string} renderer
  * @returns {string[]}
  */
@@ -65,6 +67,7 @@ function rendererProblems(renderer) {
     if (f.endsWith('.map')) out.push(`${f}: a source map`);
     const text = fs.readFileSync(path.join(dist, f), 'utf8');
     for (const bad of FORBIDDEN) if (text.includes(bad)) out.push(`${f}: ${bad}`);
+    if (FETCH.test(text)) out.push(`${f}: fetch(`);
     if (!EVAL_ALLOWED.includes(f) && /\beval\(|new Function\b/.test(text)) out.push(`${f}: eval or new Function`);
   }
   return out;

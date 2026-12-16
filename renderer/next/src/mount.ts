@@ -14,8 +14,6 @@ import { ProjectFrame, ProjectsFrame } from './frame.ts';
 import { SettingsChange } from './shared/settings.ts';
 import { startShell } from './shared/shell.ts';
 
-const FRAME = { Project: ProjectFrame, Projects: ProjectsFrame } as const;
-
 /** The adapter's services over a bridge: the page's (window.kermach), or the fake one of the workbench. */
 export const adapterLayer = (bridge: Layer.Layer<Bridge>) =>
   Layer.mergeAll(ClientsLayer, EventHub.layer).pipe(Layer.provideMerge(Layer.mergeAll(bridge, Reactivity.layer)));
@@ -38,7 +36,8 @@ export const start = (name: Page, bridge: Layer.Layer<Bridge> = Bridge.layer): v
   const App = Layer.effectDiscard(
     Effect.gen(function* () {
       yield* startShell(name);
-      yield* BrowserHost.mountEffect(FRAME[name], {}, root);
+      if (name === 'Projects') yield* BrowserHost.mountEffect(ProjectsFrame, {}, root);
+      else yield* BrowserHost.mountEffect(ProjectFrame, {}, root);
       document.documentElement.setAttribute('data-ready', '');
     }),
   ).pipe(Layer.provide(pageLayer(bridge)));
