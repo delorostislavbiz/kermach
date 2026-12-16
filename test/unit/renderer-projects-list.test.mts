@@ -2,7 +2,7 @@
 // page's own root component over the fake bridge, from the first read to what is drawn and what is asked of main.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Fiber, Layer, Stream } from 'effect';
-import { HtmlPlay } from 'effect/ui/html/testing';
+import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectsFrame } from '../../renderer/next/src/frame.ts';
@@ -112,7 +112,8 @@ describe('renderer/next: the list of the projects window', () => {
         wait,
       });
     });
-    const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer());
+    // The page listens to keys and to the window through the host's sources, and its commands ask the host (focus, measure).
+    const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
 

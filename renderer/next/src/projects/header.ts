@@ -23,7 +23,7 @@ import { isNewLook, Look } from '../shared/look.ts';
 import { Menu, MenuEntry } from '../shared/menu.ts';
 import { TESTID } from '../shared/testids.ts';
 import { countersAgain } from './asks.ts';
-import { Fit, isSection, Section, SECTIONS, Step } from './fit.ts';
+import { Fit, Fitted, isSection, Section, SECTIONS, Step } from './fit.ts';
 import { errorText } from './notice.ts';
 import { tinted } from './parts.ts';
 
@@ -31,7 +31,7 @@ const More = Html.ref('ProjectsMore', 'button');
 
 export const HeaderMessage = UiSchema.TaggedEnum({
   AskAgain: { tasks: Schema.Boolean, automations: Schema.Boolean },
-  Fitted: { away: Schema.Array(Step) },
+  Measured: { fitted: Fitted },
   Clicked: { section: Section },
   ClickedMore: {},
   OpenedMenu: { x: Schema.Finite, y: Schema.Finite },
@@ -42,8 +42,15 @@ export const HeaderMessage = UiSchema.TaggedEnum({
   Done: {},
 });
 const Msg = HeaderMessage;
-/** For the bar of errors, which is the window's: a button was pressed, so the old error goes; or it failed. */
-export const HeaderEvents = UiSchema.TaggedEnum({ Pressed: {}, Failed: { text: Schema.String } });
+/**
+ * For the window: a button was pressed, so the old error goes from its bar of errors; or it failed. And whether the search has
+ * no room for the hint of its key, after each measuring.
+ */
+export const HeaderEvents = UiSchema.TaggedEnum({
+  Pressed: {},
+  Failed: { text: Schema.String },
+  Fitted: { narrow: Schema.Boolean },
+});
 
 /** The names of the sections. */
 const names = ({ t }: Translator): Readonly<Record<Section, string>> => ({
@@ -105,7 +112,10 @@ export const ProjectsHeader = Html.component({
       };
       return Msg.match(message, {
         AskAgain: (again) => $.run(SummariesAgain.make(again)),
-        Fitted: ({ away }) => (away.join() === $.model.away.join() ? $.model : $.evolve({ away })),
+        Measured: ({ fitted: { away, narrow } }) =>
+          (away.join() === $.model.away.join() ? $.evolve({}) : $.evolve({ away })).emit(
+            HeaderEvents.Fitted({ narrow }),
+          ),
         Clicked: ({ section }) => press(section),
         ClickedMore: () =>
           $.run(
@@ -168,7 +178,7 @@ export const ProjectsHeader = Html.component({
         .onMount(
           // The sections and their numbers are what the width of the header depends on.
           Fit({ fold: isNewLook(look), words: JSON.stringify([words, tasks, automations, lang?.lang]) }).pipe(
-            Mount.map((steps) => Msg.Fitted({ away: steps })),
+            Mount.map((fitted) => Msg.Measured({ fitted })),
           ),
         )
         .children(

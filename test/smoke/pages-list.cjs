@@ -5,8 +5,9 @@
 // own page against that file. No window is ever shown.
 // Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
-// What the next parts of S5 bring (the search, "+ Project", the sections, "New group", "Collapse unpinned") is taken out of the legacy
-// page first (LATER); each of those parts takes its own line out of LATER.
+// What the next parts of S5 bring ("+ Project", the sections, "New group", "Collapse unpinned") is taken out of the legacy
+// page first (LATER); each of those parts takes its own line out of LATER. The search is compared (S5 PR 8): its field in
+// the bar, and the states with a query, a project chosen by the arrows (in the table and in the tiles), and nothing found.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
 // counters of the plugins, and the windows of the header's buttons are not opened.
 'use strict';
@@ -126,6 +127,14 @@ const LOOKS = [
 ];
 /** `notice`: the table, with the answer of main to the button "Tiles" in the bar of errors (W15). It is the last one. */
 const LISTS = { table: FULL, tiles: { ...FULL, mode: 'tiles' }, empty: EMPTY, notice: FULL };
+/**
+ * The states painted, in order. Those of the search take a list of LISTS and do something to the page: a query that finds
+ * projects in three blocks (one is a collapsed group), the arrows down in the table and in the tiles (in the tiles the
+ * second one needs to know where they stand), a query that finds nothing.
+ */
+const STATES = ['table', 'tiles', 'search', 'chosen', 'chosenTiles', 'nothing', 'empty', 'notice'];
+const BASE = { search: 'table', chosen: 'table', chosenTiles: 'tiles', nothing: 'table' };
+const QUERY = { search: 'lo', nothing: 'zzzz' };
 const REFUSAL = 'The file <projects.json> is read-only';
 /**
  * Both sides of the 900 px where the sections get their column (t2171). The first fits the screen: the runners of GitHub have
@@ -145,9 +154,7 @@ const SUMMARIES = {
 const OPENS = ['dashboard:open', 'tasks:open', 'auto:open'];
 
 /** The tooltip of a group's heading says what a click does; both come with the sections (PR 9). */
-const LATER = ['#search', '#addMenu', '#add', '#newProj', '#secs > *', '#secBtn', '#newGroup', '#fold'];
-/** The room of the search and "+ Project" in the header, while both are in LATER: without it all sections fit. */
-const ROOM = '#barTools { margin-left: 250px; }';
+const LATER = ['#addMenu', '#add', '#newProj', '#secs > *', '#secBtn', '#newGroup', '#fold'];
 
 /**
  * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that
@@ -175,6 +182,7 @@ const PAINTED = `(() => {
     item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
     if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
     else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
+    if (el.localName === 'input') item.value = el.value;
     if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
     for (const s of STYLES) item[s] = cs.getPropertyValue(s);
     out.push(item);
@@ -272,7 +280,33 @@ const run = async () => {
       tiles: `document.querySelectorAll('#list .tile[data-id]').length === 6 && !document.querySelector('#list .row[data-id]')`,
       empty: `!!document.querySelector('#list .ask') && !document.querySelector('#list [data-id]')`,
     };
-    const give = async (name) => {
+    /** What a person does in the search: types a query or none. The page hears the same event in both versions. */
+    const type = (text) =>
+      js(
+        `(() => { const q = document.getElementById('q'); q.value = ${JSON.stringify(text)}; q.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`,
+      );
+    const key = (name) =>
+      js(
+        `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true })), 0`,
+      );
+    const give = async (state) => {
+      const name = BASE[state] || state;
+      // The page starts from no query and no chosen project: an input event clears both.
+      await type('');
+      const drawn = await giveList(name);
+      if (!drawn) return null;
+      if (QUERY[state]) {
+        await type(QUERY[state]);
+        return until(() => js(`document.getElementById('total').textContent.includes(' of ')`), 60);
+      }
+      if (state.startsWith('chosen')) {
+        await key('ArrowDown');
+        await key('ArrowDown');
+        return until(() => js(`document.querySelectorAll('#list .kb').length === 1`), 60);
+      }
+      return drawn;
+    };
+    const giveList = async (name) => {
       list = LISTS[name];
       w.webContents.send('projects:changed');
       if (name !== 'notice') return until(() => js(DRAWN[name]), 60);
@@ -349,6 +383,10 @@ const run = async () => {
 
     const painted = {};
     const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
+    // The legacy page puts the placeholder of the search by the look once at its start and again at each change of the look; a window
+    // that starts in a new look keeps the older text (D-040). A change of the look first, so both pages are compared as they stay.
+    await js(`window.kermach.settings.set({ ui: 'studio', appearance: 'dark' }).then(() => 0)`);
+    await until(() => js(`document.documentElement.dataset.ui === 'studio'`), 60);
     for (const look of LOOKS) {
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       const mode = look.ui === 'termius' ? 'dark' : look.appearance;
@@ -361,7 +399,7 @@ const run = async () => {
       );
       check(`${look.ui} ${look.appearance}: the page has the look`, !!dressed);
       for (const width of WIDTHS)
-        for (const name of Object.keys(LISTS)) {
+        for (const name of STATES) {
           const state = `${look.ui} ${look.appearance}, ${name}, ${width} px`;
           const ready = (await size(width)) && (await give(name));
           // The second list has ended the coming in of the cards.
@@ -378,7 +416,6 @@ const run = async () => {
       if (!HEADS.includes(`${look.ui} ${look.appearance}`)) continue;
       await give('table');
       const menus = [];
-      const room = await w.webContents.insertCSS(ROOM);
       for (const width of HEAD_WIDTHS) {
         const state = `${look.ui} ${look.appearance}, header, ${width} px`;
         const sized = await size(width);
@@ -402,7 +439,6 @@ const run = async () => {
         const shut = await until(() => js(`!document.querySelector('.dlg-menu')`), 30);
         if (!shut) check(`${state}: a press outside closes the menu`, false);
       }
-      await w.webContents.removeInsertedCSS(room);
       // Otherwise the widths above check nothing of what does not fit.
       const folds = look.ui !== 'studio';
       check(
@@ -439,7 +475,7 @@ const run = async () => {
     check('"Stop all" is on again when the person said no', !!free);
     if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(painted));
     const states = Object.keys(NEW ? before : painted);
-    const least = LOOKS.length * WIDTHS.length * Object.keys(LISTS).length + HEADS.length * HEAD_WIDTHS.length;
+    const least = LOOKS.length * WIDTHS.length * STATES.length + HEADS.length * HEAD_WIDTHS.length;
     check(
       `${Object.keys(painted).length} states are painted`,
       Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),

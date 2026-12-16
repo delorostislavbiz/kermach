@@ -17,6 +17,11 @@ export const foldOf = (steps: readonly Step[], fits: (away: readonly Step[]) => 
   for (let n = 0; n < steps.length; n++) if (fits(steps.slice(0, n))) return steps.slice(0, n);
   return steps;
 };
+/** The field of the search is this wide, or its hint "Ctrl K" is hidden: the text matters more (the style sheet gives it 160 at least). */
+const HINT_ROOM = 240;
+/** What the width left: what is away, and whether the search has no room for the hint of its key. */
+export const Fitted = Schema.Struct({ away: Schema.Array(Step), narrow: Schema.Boolean });
+export type Fitted = typeof Fitted.Type;
 export const isSection = (step: Step): step is Section => step !== 'brand' && step !== 'navProjects';
 
 /** Takes the steps on the elements themselves; the view writes the same classes when it hears of them. */
@@ -28,8 +33,9 @@ const apply = (tools: HTMLElement, away: readonly Step[]): void => {
   if (more) more.hidden = !away.some(isSection);
 };
 /** Words have different lengths, so the header is measured with each step taken, in one go: nothing is drawn between. */
-const measure = (tools: HTMLElement, fold: boolean): readonly Step[] => {
+const measure = (tools: HTMLElement, fold: boolean): Fitted => {
   const bar = tools.parentElement;
+  bar?.classList.remove('nokbd');
   const there = (step: Step) => !tools.querySelector<HTMLElement>(`#${step}`)?.hidden;
   const steps = fold && bar ? STEPS.filter(there) : [];
   const away = foldOf(steps, (some) => {
@@ -37,7 +43,10 @@ const measure = (tools: HTMLElement, fold: boolean): readonly Step[] => {
     return !bar || bar.scrollWidth <= bar.clientWidth;
   });
   apply(tools, away);
-  return away;
+  const search = bar?.querySelector('#search');
+  const narrow = fold && !!search && search.clientWidth < HINT_ROOM;
+  bar?.classList.toggle('nokbd', narrow);
+  return { away, narrow };
 };
 
 /**
@@ -49,7 +58,7 @@ export const Fit = Mount.makeStream(
   'Fit',
   { args: { fold: Schema.Boolean, words: Schema.String } },
   (tools: HTMLElement, first, changes) =>
-    Stream.callback<readonly Step[]>((queue: Queue.Queue<readonly Step[], Cause.Done>) =>
+    Stream.callback<Fitted>((queue: Queue.Queue<Fitted, Cause.Done>) =>
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
         let fold = first.fold;

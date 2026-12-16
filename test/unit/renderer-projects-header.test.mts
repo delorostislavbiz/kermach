@@ -194,12 +194,14 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
         const fit = page.mounts().find((m) => m.mount.name === 'Fit');
         const away = () => page.all(Locator.className('away')).map((b) => b.attrs['id']);
         const items = () => page.all(Locator.testId('menu.item'));
-        fit?.answer(['brand', 'navProjects']);
+        fit?.answer({ away: ['brand', 'navProjects'], narrow: false });
         yield* page.wait();
         expect([away(), shown(page, 'projects.more')]).toEqual([['navProjects'], false]);
-        fit?.answer(['brand', 'navProjects', 'autos', 'settings', 'navTasks', 'dash']);
+        fit?.answer({ away: ['brand', 'navProjects', 'autos', 'settings', 'navTasks', 'dash'], narrow: true });
         yield* page.wait();
         expect(away()).toEqual(['navProjects', 'dash', 'navTasks', 'autos', 'settings']);
+        // One measuring says both: the search has no room for "Ctrl K" any more.
+        expect(page.all(Locator.className('nokbd')).map((b) => b.attrs['id'])).toEqual(['bar']);
         expect([shown(page, 'projects.more'), page.one('projects.more').attrs['class']]).toEqual([true, 'bbtn new']);
         yield* page.click('projects.more');
         expect(items().map(Locator.textOf)).toEqual(['Dashboard', 'Tasks · 2', 'Automations · 4', 'Settings']);

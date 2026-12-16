@@ -25,3 +25,15 @@ describe('ported checks: the row', () => {
     expect(argsOf(row, { dir: 'dir', daemon: '' })).toEqual(['--lang=ru', entry, `--pages=${MIXED}`]);
   });
 });
+
+describe('ported checks: the row of a project in the Projects window', () => {
+  const { rowOf, projectsNext } = createRequire(import.meta.url)('../golden/ported/_lib/projects-row.js');
+  it('the legacy page has `.row[data-id]`, the new one is found by its testid', () => {
+    expect(rowOf('p1', ['electron', 'win.js'])).toBe('.row[data-id="p1"]');
+    expect(rowOf('p1', ['electron', 'win.js', '--pages=legacy'])).toBe('.row[data-id="p1"]');
+    expect(rowOf('p1', ['electron', 'win.js', '--pages=project:next'])).toBe('.row[data-id="p1"]');
+    for (const pages of ['next', MIXED, 'project:legacy,projects:next'])
+      expect(rowOf('p1', ['x', `--pages=${pages}`])).toBe('[data-testid="projects.row"][data-id="p1"]');
+    expect(projectsNext(['x', '--pages=projects:legacy'])).toBe(false);
+  });
+});

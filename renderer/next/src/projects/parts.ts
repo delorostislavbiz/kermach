@@ -16,6 +16,10 @@ export type Draw = {
   readonly look: LookValue;
   /** How many conversations wait for the person, by project (asks.ts). */
   readonly waits: Waiting;
+  /** The search, as `queryOf` made it: '' is no search. */
+  readonly query: string;
+  /** The project the arrow keys stand on, or ''. */
+  readonly kb: string;
 };
 
 /** An icon in a colour of the theme. */
