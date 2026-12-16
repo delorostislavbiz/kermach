@@ -63,6 +63,8 @@ export type Page = {
   /** The ids of the rows and tiles on the page, in the order of the page. */
   readonly ids: () => readonly (string | undefined)[];
   readonly win: EventTarget;
+  /** The work of the elements (`onMount`), which a test answers for: its body does not run here. */
+  readonly mounts: () => readonly TestHost.TestMount[];
 };
 
 /** Opens the projects page on the fake bridge; `use` works with it while it is open. */
@@ -81,6 +83,7 @@ export const openPage = <A,>(
   const program = Effect.gen(function* () {
     yield* startShell('Projects');
     const page = yield* TestHost.mount(ProjectsFrame, {});
+    const { host } = yield* TestHost.TestHost;
     const context = yield* Effect.context<TestHost.TestHost | TestGlobalEvents.TestGlobalEvents>();
     const wait = (ms = 20) =>
       Effect.gen(function* () {
@@ -96,6 +99,7 @@ export const openPage = <A,>(
       all,
       one,
       win,
+      mounts: host.mounts,
       text: (locator) => all(locator).map(Locator.textOf),
       click: (id) =>
         Effect.suspend(() => {

@@ -1,5 +1,6 @@
 // Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID.
-// Usage: node test/smoke/run.cjs
+// Usage: node test/smoke/run.cjs [--pages=projects:next,project:legacy]   (the same checks on the new pages: the twins of
+// docs/renderer-design.md §7.4; the new project page is an empty frame until S7, so the project window stays legacy)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -7,6 +8,13 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
+const { pagesOf } = require('../transcripts/next-pages.cjs');
+const given = process.argv.slice(2);
+const pages = (given.find((a) => a.startsWith('--pages=')) || '').slice('--pages='.length);
+// An argument that is not understood must not pass as a run on the legacy pages.
+if (given.length !== (pages ? 1 : 0)) throw new Error(`not understood: ${given.join(' ')}`);
+if (pages) pagesOf(pages);
+console.log(`pages: ${pages || 'the default of the channel'}`);
 const electron = String(require('electron'));
 // The app runs from its build (dist/main/): a missing or old build fails here with one line, before Electron starts.
 try {
@@ -26,6 +34,8 @@ const pipe = guard.mintPipe('smoke');
 guard.assertIsolated({ pipe, data }, 'smoke');
 const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
 delete env.ELECTRON_RUN_AS_NODE;
+if (pages) env.SMOKE_PAGES = pages;
+else delete env.SMOKE_PAGES;
 
 let failed = false;
 for (const phase of ['1', '2']) {
@@ -77,7 +87,7 @@ try {
 {
   const r = spawnSync(process.execPath, [path.join(__dirname, 'run-listeners.cjs')], {
     cwd: ROOT,
-    env: process.env,
+    env: { ...process.env, SMOKE_PAGES: pages },
     stdio: 'inherit',
     timeout: 600000,
     windowsHide: true,

@@ -776,6 +776,7 @@ the verdict; `--leave-out` stays in the script and S5 does not use it. `run` wri
   This was read, not run.
 - **Red first:** `test/unit/perf-gate.test.mts` on made-up rows (10 failed on the old code), then the change (30 of 30).
 - **Not run.** No `perf-gate run` and no `perf-baseline`; the owners run it at the end of S5.
+- **Main's ci run on the merge of #168:** 49884151651 on `2040831`, green in attempt 1.
 
 **#166, the check of the new pages, tests only.** Run 49854322447 on #165 failed in `static`: the mixed case of `pages-next.cjs`
 found no mark `kermach.legacy`.
@@ -869,10 +870,10 @@ nothing that main runs at its start changed, so there is no trace.
   or cover them, but the size and the spacing of letters still come from the parent, and the themes set those on `<body>`.
 - **`surface.ts`** holds what they share: Esc and Enter are heard before the page and do not reach it, one is open at a time, the
   first focus. The shortcuts of the page see `modal: true` meanwhile.
-- **The CSS** is three verbatim copies in `shared/css/` (§8.2, Q6): of `dialogs.js`, of the «New project» dialog and of
-  `projects.html`. `renderer-css.test.mts` compares each with its legacy text. The dialogs take only `dialogs.css`; they lean on a
+- **The CSS** is two verbatim copies in `shared/css/` (§8.2, Q6): of `dialogs.js` and of the «New project» dialog (a third one, of
+  `projects.html`, was taken out by PR 7). `renderer-css.test.mts` compares each with its legacy text. The dialogs take only `dialogs.css`; they lean on a
   few rules of the `<style>` of `projects.html` (`box-sizing`, `.bbtn`, `[hidden]`), which the page of a screen has to have.
-  The projects window takes them from its own `projects/page.css` (#169), so no page uses `shared/css/projects.css` yet.
+  The projects window takes them from its own `projects/page.css` (#169).
 - **An own icon** goes to main through two commands that `ColorIcon` brings itself (`own-icons.ts`). The answer of `tabIcons:add` has a
   field `id` that the contract does not name; the command reads it with a check, and the contract stays as it is.
 - **D-038** records the three differences of PR 3 named above. **D-039:** a picture file that is not taken says why.
@@ -894,6 +895,8 @@ own icon went through the fake bridge here; `pages-look.cjs` adds one through ma
 is not there: the design note has it in S7 (§9).
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Main's ci run on the merge of #170:** 49885596390 on `4b852f3`, green in attempt 1.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr4\`.
 
@@ -945,9 +948,9 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 Inventory rows W4, W9, W19 and the keys of §7.1 (Ctrl K, Esc in the search, the arrows, Enter, Ctrl with plus, minus, 0). The default stays
 `legacy`. Nothing that main runs at its start changed, so there is no trace.
 
-- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before the empty `#barTools`.
+- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before `#barTools`.
   The text is in the model; `Typed` clears the chosen project, Esc in the field clears both. The focus goes to the field from code, not by
-  `autofocus` (t897). The hint hides under 240 px of the field, measured on a resize, not in a frame.
+  `autofocus` (t897). The hint hides under 240 px of the field; since PR 7 the header measures it (`fit.ts`).
 - **What it finds** (`feed.ts` `found`, `blocksOf` with a query): the name or the path, in any case, trimmed. `#total` says «N of M found»,
   the agents and those who wait are not counted, the section name is empty, a collapsed group shows what was found, empty groups are gone. A
   search with no result is the phrase and «Clear search» in the new looks, the phrase only in the others.
@@ -983,6 +986,70 @@ A dialog or a menu keeps the arrows from the list through the class names only; 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr8\`, with pictures of the old and the new window side by side (the search open, a project chosen).
+
+### The header of the projects window and the first twin, `start` (PR 7)
+
+Inventory rows W16, W17, W18 and the checks T4 and T5. The default stays `legacy`. Nothing that main runs at its start changed, so
+there is no trace.
+
+- **`projects/header.ts`** is a component of its own in `#barTools`: the sections, the counters, the menu «...», «Stop all». It tells the
+  window two things about a press, `Pressed` and `Failed`; the bar of errors stays the window's.
+- **What does not fit** (`fit.ts`). `foldOf` is a pure function: the shortest beginning of the steps with which the header fits. The steps
+  are taken on the real elements in one go, as `fit()` of the legacy page does, on a timer, because a hidden window has no frames. The
+  same measuring says whether the hint «Ctrl K» has room; PR 8 measured it apart, and both widths depend on each other.
+- **When the plugins are asked** (`asks.ts`), by the rules of the legacy page. «Waiting for you»: at once, then one call per 1.5 s, and the
+  first event of a pause decides how: a change of the projects asks for a fresh look, any other event takes what the plugin has.
+  «Tasks»: on the plugin's event, on focus, and every 30 s in a window that is seen. «Automations»: on the plugin's event and on
+  `settings:changed`. A plugin that is off has no button.
+- **D-041:** an error of «Automations» and «Dashboard» is shown, not swallowed. «Stop all» is on again after a call that got no answer.
+- **One copy of the styles.** `projects/page.css` stays, with its test against `projects.html`; `shared/css/projects.css`, which no page
+  used, is gone.
+
+**The first twin.** `test/transcripts/next/start.cjs` runs the recorded session `start` with the projects window on the new page
+(`--pages=projects:next,project:legacy`). The baseline is not touched, and `folded.json` got nothing: its pairs were there. Seven
+entries of `divergences.json`, all with `"pages": "next"`:
+
+| Entry | What differs | Why |
+| --- | --- | --- |
+| D-034, 1 | the call `storage:legacy`, answered `{}` | the page of `kermach-app://` has a localStorage of its own, so the preload asks for the old one (t1409) |
+| D-034, 2 | the message `storage:legacy-done` | the same carry-over, done |
+| D-034, 3 | two lines «перенос localStorage» in main.log | the same |
+| D-034, 4 and 5 | the file `legacy-storage.done` in the data folder, steps `open` and `quit` | the mark of the carry-over. The entry holds the whole list of the folder; a test holds it to the baseline plus this one file |
+| D-036 | `settings:first` in the place of the single reads | the first read is one call |
+| D-037 | the Russian dictionary, `null` in the baseline | the new page has English texts in its code |
+
+The entry of D-037 holds the whole of `ru.json`, so a PR that adds or changes a Russian text writes it there too. A unit test names the
+key that is missing (`transcripts-second-driver.test.mts`); without it only the job `transcripts (1)` would say it.
+
+**Red first, as the owners asked.** The twin was committed red before the header. With the header and the entries of D-034 and D-036 it
+was red on `settings:dict` alone (`twin-red-2-D-037-dictionary.txt`); the entry of D-037 is the next commit. The unit tests of the header
+were red before its code.
+
+**T4 and T5** have a second run in `test:smoke`, with `--pages=projects:next,project:legacy`, and check which page the projects window
+loaded. §7.4 of the design says `--pages=next` for them; the new project page is empty until S7, so they get the pages that S5 ships.
+
+**The new window against the old one:** `pages-list.cjs` has the header in three looks and six widths (1000 to 480 px) and the open menu
+«...», 122 states in all, equal to the legacy page. The same sections go into the menu in the same order. With two steps swapped in
+`fit.ts` on purpose it is red. `LATER` now has only «+ Project», its menu and the sections.
+
+**Changes to shared checks.**
+- `pages-list.cjs`: a change of the width waits for the page's own `resize`; without pictures the legacy page could be read before it had
+  fitted its header. The plugins' answers come from the check, and the windows of the buttons are not opened.
+- `renderer-css.test.mts`: the comparison of `shared/css/projects.css` left with the file. It was letter by letter; the test of `page.css`
+  compares the rules without comments.
+- `renderer-projects.test.mts`: the tests of the query `HistoryWaits` are tests of the function `historyWaits` now. The window asks with a
+  pause and with `fresh`, which a query cannot carry. The case «a fresh answer goes into the cache» left with the cache.
+- `app-smoke.cjs`, `listeners.cjs`, `run.cjs`: the key `--pages`. Nothing they checked before is gone.
+
+**Not proven:** «Stop all» with the system's question and a real stop. In the check main's answer is replaced by «no». The native buttons of
+macOS beside the header.
+
+**Put off:** the button «Settings» does nothing yet, its dialog is PR 11. «+ Project» is PR 10.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr7\`: the red and the green output of the twin, and pictures of the old and the new window side by
+side, wide and narrow, with the menu.
 
 ## Install smoke with --pages=next (15.12.2026)
 

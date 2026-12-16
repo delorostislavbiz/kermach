@@ -15,6 +15,7 @@ const { SESSIONS, adjusted, firstDifference } = req('../transcripts/replay.cjs')
 const { meaning } = req('../transcripts/meaning.cjs');
 const { fold, pagesOf, twinNames, twinProblems } = req('../transcripts/next-pages.cjs');
 const { groupOf } = req('../transcripts/groups.cjs');
+const { WIN_PATH } = req('../transcripts/normalize.cjs');
 const { helpers } = req('../transcripts/drive.cjs');
 const TRANSCRIPTS = path.join(import.meta.dirname, '..', 'transcripts');
 
@@ -243,6 +244,36 @@ describe('second driver: the twins', () => {
       const a = req(`../transcripts/sessions/${name}.cjs`);
       expect(twinProblems(a, req(`../transcripts/next/${name}.cjs`)), name).toEqual([]);
     }
+  });
+});
+
+describe('second driver: the entries of the twin of start (divergences.json)', () => {
+  const entries = req('../transcripts/divergences.json').filter(
+    (d: any) => d.session === 'start' && d.pages === 'next',
+  );
+  const ROOT = path.join(TRANSCRIPTS, '..', '..');
+  it('the Russian dictionary of D-037 is ru.json: a text added or changed there is written into the entry too', () => {
+    // A path in an example is written as the normalizer writes it.
+    const dict = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8'),
+      (_key, value) => (typeof value === 'string' ? value.replace(WIN_PATH, '<path>') : value),
+    );
+    const entry = entries.find((d: any) => d.id === 'D-037');
+    expect(entry.answer).toEqual({ lang: 'ru', dict });
+    // The order of the keys is compared by the replay as well.
+    expect(Object.keys(entry.answer.dict)).toEqual(Object.keys(dict));
+  });
+  it('the files of D-034 are those of the baseline and the mark of the carry-over, nothing else', () => {
+    const files: Record<string, any> = {};
+    let at = '';
+    for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', 'start.jsonl'), 'utf8').split('\n')) {
+      const r = l ? JSON.parse(l) : {};
+      if (r.k === 'step') at = r.name;
+      if (r.k === 'files' && r.root === '<data>') files[at] = r.files;
+    }
+    const mine = entries.filter((d: any) => d.add?.k === 'files');
+    expect(mine.map((d: any) => d.step)).toEqual(['open', 'quit']);
+    for (const d of mine) expect(d.add.files).toEqual({ ...files[d.step], 'legacy-storage.done': ['<time>'] });
   });
 });
 
