@@ -57,7 +57,7 @@ const SNAP = `(() => {
   return {
     title: document.title, lang: el.lang, ui: el.dataset.ui, mode: el.dataset.mode, theme: el.dataset.theme,
     scheme: cs.colorScheme, inline, bg: cs.getPropertyValue('--bg').trim(), uiCss: cs.getPropertyValue('--fs-title').trim(),
-    hidden: el.classList.contains('k-hidden'),
+    hidden: el.classList.contains('k-hidden'), isHidden: document.hidden,
   };
 })()`;
 /** The world of the watcher: a preload script of the session runs in its own world, the DOM is the page's. */
@@ -101,7 +101,8 @@ const TITLE = 'projects.kermachProekty';
 const sameLook = (s, look) => {
   const bad = [];
   const want = (k, v) => {
-    if (String(s.inline[k] || '').toLowerCase() !== String(v).trim().toLowerCase()) bad.push(`${k} ${s.inline[k]}≠${v}`);
+    if (String(s.inline[k] || '').toLowerCase() !== String(v).trim().toLowerCase())
+      bad.push(`${k} ${s.inline[k]}≠${v}`);
   };
   if (look) {
     for (const [k, v] of [
@@ -113,7 +114,8 @@ const sameLook = (s, look) => {
       if (v) want(k, v);
     for (const [k, v] of Object.entries(look.vars || {})) want(k, v);
     if (s.theme !== look.id) bad.push(`data-theme ${s.theme}`);
-  } else if (s.inline['--bg'] || s.theme !== undefined) bad.push(`a colour of the old theme stays: ${s.inline['--bg']}`);
+  } else if (s.inline['--bg'] || s.theme !== undefined)
+    bad.push(`a colour of the old theme stays: ${s.inline['--bg']}`);
   const ui = (look && look.ui) || 'termius';
   const mode = look && look.ui && look.kind === 'light' ? 'light' : 'dark';
   if (s.ui !== ui) bad.push(`data-ui ${s.ui}≠${ui}`);
@@ -142,7 +144,24 @@ const run = async () => {
       const bad = sameLook(first, look);
       check(`${name}: at data-ready the colours are the Light theme's (t257)`, bad.length === 0, bad.join('; '));
       check(`${name}: at data-ready the language is Ukrainian (t258)`, first.lang === 'uk', `lang ${first.lang}`);
-      check(`${name}: animations pause in a hidden window (t654)`, first.hidden === true);
+      // A window that was never shown may still call itself visible, so the class is held against document.hidden, and the
+      // change is played: hidden, then visible.
+      const played = await js(`(() => {
+        const out = [];
+        for (const v of [true, false]) {
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+          document.dispatchEvent(new Event('visibilitychange'));
+          out.push(document.documentElement.classList.contains('k-hidden'));
+        }
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+        return out;
+      })()`);
+      check(
+        `${name}: animations pause in a hidden window (t654)`,
+        first.hidden === first.isHidden && played[0] === true && played[1] === false,
+        JSON.stringify({ first: first.hidden, isHidden: first.isHidden, played }),
+      );
     }
     const js = (code) => projects.webContents.executeJavaScript(code);
     const first = JSON.parse(await js('document.documentElement.dataset.smokeFirst'));
@@ -156,7 +175,11 @@ const run = async () => {
     );
     check(
       'projects.html: window.I18n, Theme and Icons answer',
-      !!facade && facade.lang === 'uk' && facade.t === uk[TITLE] && facade.mode === 'light' && /^<svg /.test(facade.svg),
+      !!facade &&
+        facade.lang === 'uk' &&
+        facade.t === uk[TITLE] &&
+        facade.mode === 'light' &&
+        facade.svg.startsWith('<svg '),
       JSON.stringify(facade),
     );
 
@@ -173,8 +196,16 @@ const run = async () => {
     }, 20);
     const now = changed || (await js(SNAP));
     const bad = sameLook(now, await js('window.kermach.settings.look()'));
-    check('projects.html: after a change of the theme its colours, the old ones gone', bad.length === 0, bad.join('; '));
-    check('projects.html: after a change to Russian its title', now.title === ru[TITLE] && now.lang === 'ru', now.title);
+    check(
+      'projects.html: after a change of the theme its colours, the old ones gone',
+      bad.length === 0,
+      bad.join('; '),
+    );
+    check(
+      'projects.html: after a change to Russian its title',
+      now.title === ru[TITLE] && now.lang === 'ru',
+      now.title,
+    );
     const after = await js(
       `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'из вызова'), seen: window.__seen } : null`,
     );
@@ -187,7 +218,11 @@ const run = async () => {
     await js('window.kermach.settings.set({ sound: false }).then(() => 0)');
     await sleep(500);
     const quiet = await js('window.__seen');
-    check('projects.html: a setting beside them tells nobody', quiet.i18n === 1 && quiet.theme === 1, JSON.stringify(quiet));
+    check(
+      'projects.html: a setting beside them tells nobody',
+      quiet.i18n === 1 && quiet.theme === 1,
+      JSON.stringify(quiet),
+    );
 
     // An own icon added in any window reaches the page, which says kermach-icons.
     await js("window.__icons = 0; window.addEventListener('kermach-icons', () => { window.__icons++; }); 0");

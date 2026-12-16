@@ -26,7 +26,10 @@ if (from < 0 || to < 0 || to > src.indexOf('(function () {')) {
   process.exit(1);
 }
 /** What runs on each key set: the block of the legacy page, and the function of the new pages. */
-const moved = fs.readFileSync(path.join(__dirname, '..', '..', 'renderer', 'next', 'src', 'shared', 'moved.ts'), 'utf8');
+const moved = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'renderer', 'next', 'src', 'shared', 'moved.ts'),
+  'utf8',
+);
 const COPIES = {
   'renderer/theme.js': src.slice(from, to + '} catch {}'.length),
   'renderer/next/src/shared/moved.ts': `(() => { ${stripTypeScriptTypes(moved).replace(/^export /gm, '')}

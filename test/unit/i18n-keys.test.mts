@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collect, missing } from './i18n-keys.collect.mts';
+import { collect, missing, nextProblems } from './i18n-keys.collect.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -38,18 +38,19 @@ describe('i18n keys of the code', () => {
         fs.writeFileSync(path.join(root, f), text);
       };
       for (const d of ['main', 'plugins', 'bin']) fs.mkdirSync(path.join(root, d));
-      // An English text beside its key, whatever the call is named; a channel, a path, a file name and a
-      // localStorage key are not.
+      // The three names of shared/i18n.ts with a literal key; a channel, a path, a file name, a localStorage key and an
+      // example in a comment are not uses, whatever text stands beside them.
       put(
         'renderer/next/src/a.ts',
         [
-          "import { x } from './x.ts';",
-          "const a = text('next.call', 'Projects');",
-          "const b = plural('next.forms', n, ['{n} tab', '{n} tabs', '{n} tabs']);",
-          "const row = { key: 'next.row', en: 'Open' };",
-          "const c = [...head('next.spread', `Group`)];",
+          "// t('next.comment', 'An example')",
+          "const a = t('next.call', 'Projects');",
+          "const b = tr.n('next.forms', n, ['{n} tab', '{n} tabs', '{n} tabs']);",
+          "const rows = { open: msg('next.row', 'Open') };",
+          "const c = [...t('next.spread', `Group`)];",
+          "const e = t(\n  'next.line',\n  'On its own line',\n);",
           "localStorage.setItem('kermach.moved', '1');",
-          "const d = [call(bridge, 'settings:first', 'a'), link('theme.css', 'rel')];",
+          "const d = [call(bridge, 'settings:first', 'a'), link('theme.css', 'rel'), at('next.channel', 'x')];",
         ].join('\n'),
       );
       put('renderer/next/src/shared/testids.ts', "export const TESTID = { a: 'projects.root', b: 'project.root' };");
@@ -60,7 +61,41 @@ describe('i18n keys of the code', () => {
         collect(root)
           .uses.map((u) => u.key)
           .sort(),
-      ).toEqual(['next.call', 'next.forms', 'next.row', 'next.spread', 'old.spread']);
+      ).toEqual(['next.call', 'next.forms', 'next.line', 'next.row', 'next.spread', 'old.spread']);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('nothing in renderer/next/ slips past the three names', () => {
+    expect(nextProblems(ROOT, read(path.join(ROOT, 'plugins', 'translate', 'en.json')))).toEqual([]);
+  });
+  it('finds each way past them (a probe line of each kind)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-i18n-next-'));
+    try {
+      for (const d of ['main', 'plugins', 'bin', 'renderer/next/src'])
+        fs.mkdirSync(path.join(root, d), { recursive: true });
+      const at = (line: string) => {
+        fs.writeFileSync(path.join(root, 'renderer/next/src/a.ts'), line);
+        return nextProblems(root, { 'a.key': 'A' }).length;
+      };
+      for (const line of [
+        "t(key, 'Open');",
+        "t(`a.${x}`, 'Open');",
+        "t(on ? 'a.key' : 'a.two', 'Open');",
+        'const { t: text } = translator(lang);',
+        'const say2 = tr.t;',
+        "import { msg as m } from './i18n.ts';",
+        "const row = { key: 'a.key', en: 'A' };",
+        "other('a.key', 'A');",
+      ])
+        expect(at(line), line).toBeGreaterThan(0);
+      for (const line of [
+        'const { t, n } = translator(lang);',
+        "const s = t('a.key', 'A') + n('a.key', 2, ['a', 'b', 'c']);",
+        "const row = { gear: msg('a.key', 'A') };",
+        "link('theme.css', 'rel');",
+      ])
+        expect(at(line), line).toBe(0);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
