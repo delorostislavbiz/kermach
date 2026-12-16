@@ -21,6 +21,8 @@ const PAINTED = `(() => {
   const turns = document.getAnimations().filter((a) => /^kTurn/.test(a.animationName || ''));
   if (${process.env.SMOKE_HOLD_TURN === '1' && String(process.env.SMOKE_PHASE).endsWith('-new')}) for (const a of turns) { a.pause(); a.currentTime = 0; }
   for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+  // So does the turn of an arrow: how far it has come says when the page was read, not how it looks (run 49930918660).
+  for (const a of turns) a.finish();
   const out = [];
   const walk = (el, at) => {
     const cs = getComputedStyle(el);
