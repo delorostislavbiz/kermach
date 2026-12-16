@@ -1,5 +1,6 @@
 // Runner for test/smoke/pages-next.cjs (Migration 05 S4): one start of the app with --pages=next on an isolated data
-// dir, then cleanup by PID, as test/smoke/run.cjs does.
+// dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
+// --pages=projects:next,project:legacy, then --pages=next. Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs
 'use strict';
 const fs = require('fs');
@@ -18,23 +19,27 @@ try {
   process.exit(1);
 }
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-pages-'));
-const data = path.join(base, 'data');
 const project = path.join(base, 'project');
-fs.mkdirSync(data);
 fs.mkdirSync(project);
 // The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
 const guard = require('../guard.cjs');
-const pipe = guard.mintPipe('smoke');
-guard.assertIsolated({ pipe, data }, 'smoke');
-const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
-delete env.ELECTRON_RUN_AS_NODE;
+/** An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036. */
+const runs = ['next', 'mixed'].map((name) => {
+  const data = path.join(base, `data-${name}`);
+  fs.mkdirSync(data);
+  const pipe = guard.mintPipe('smoke');
+  guard.assertIsolated({ pipe, data }, 'smoke');
+  const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return { name, data, pipe, env };
+});
 
 let failed = false;
-{
-  const out = path.join(base, 'result.txt');
+const start = (run, phase, title) => {
+  const out = path.join(base, `result-${phase}.txt`);
   const r = spawnSync(electron, [path.join(__dirname, 'pages-next.cjs')], {
     cwd: ROOT,
-    env: { ...env, SMOKE_OUT: out },
+    env: { ...run.env, SMOKE_OUT: out, SMOKE_PHASE: phase },
     stdio: 'ignore',
     timeout: 120000,
     windowsHide: true,
@@ -43,19 +48,22 @@ let failed = false;
   try {
     text = fs.readFileSync(out, 'utf8');
   } catch {}
-  console.log(`--- the new pages (exit ${r.status})\n${text || 'no result file'}`);
+  console.log(`--- ${title} (exit ${r.status})\n${text || 'no result file'}`);
   if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
-}
+};
+start(runs[0], 'next', 'the new pages');
+start(runs[1], 'mixed', 'the mixed case, --pages=projects:next,project:legacy');
+start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
 
-// Cleanup, step 1: ask the daemon of this run to stop on its own pipe (test/smoke/run.cjs says why).
-{
+// Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
+for (const run of runs) {
   const r = spawnSync(process.execPath, [path.join(__dirname, 'stop-daemon.cjs')], {
-    env: { ...env, KERMACH_DATA: data, KERMACH_PIPE: pipe, ELECTRON_RUN_AS_NODE: '1' },
+    env: { ...run.env, KERMACH_DATA: run.data, KERMACH_PIPE: run.pipe, ELECTRON_RUN_AS_NODE: '1' },
     encoding: 'utf8',
     timeout: 30000,
     windowsHide: true,
   });
-  console.log(`daemon of the run: ${String(r.stdout || '').trim() || `no answer (exit ${r.status})`}`);
+  console.log(`daemon of the run ${run.name}: ${String(r.stdout || '').trim() || `no answer (exit ${r.status})`}`);
 }
 // Step 2: what is found by the data dir on the command line, killed as a tree by PID. Never by name.
 if (process.platform === 'win32') {
