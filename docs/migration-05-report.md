@@ -464,6 +464,27 @@ line, so main's start has one more module. The main-start measure covers it.
 
   Looked at on 16.12: neither `%APPDATA%\Kermach` nor `%APPDATA%\Kermach-Next` has a `window-prefs.json`.
 
+**The trace of one warm start** (the owners' word of 16.12, item 1; the method of `docs/migration-04-measure.md`:
+`perf-fix-proof\trace3-main.cjs` times every module's compile and run and every file resolution up to the first
+`ready-to-show`; the driver, the notes and `moddiff.cjs` are in `s4-frame-proof\trace\`). One warm start of 1.2.0
+(`46f748a`) and one of main at `95cecaa` (#151), the staged builds, the setting at `legacy`:
+
+| | 1.2.0 | main `95cecaa` |
+|---|---|---|
+| modules before the first window | 120 | 122 |
+| their own time, all together | 135.4 ms | 133.5 ms |
+| file resolution | 39.9 ms in 375 calls | 39.5 ms in 394 calls |
+
+- **Only in main:** `dist/main/ipc/links.js` (1.02 ms, #147), `dist/main/window-prefs.js` (0.27 ms, #149) and
+  `dist/main/pages.js` (0.19 ms, #143). These are the three modules the owners named, and no other.
+- **Only in 1.2.0:** `plugins/automations/lang.js` (0.15 ms). S3 (#142) no longer loads it before the first window.
+- The 119 modules both builds load take 3.2 ms less of their own time on main. One start a side cannot tell a
+  difference of a few milliseconds from noise; the gate below measures the time.
+- **`window-prefs.ts` was on that path, so it now loads at the first call** (#@PR7@): `main/settings.ts` requires it at the
+  first `settings:first` with the part `prefs`, or the first `prefs:*`. `test/main-domain/window-prefs-lazy.test.mts`
+  was red first. A trace of the staged build of that branch has 121 modules before the first window, and only
+  `pages.js` and `ipc/links.js` are not in 1.2.0.
+
 **The measures** (the method of answers-05-s2 §3: two sittings, the blocks of the two sides alternated A B A B A B, a
 quiet wait of 20 s before each block, 3 blocks of 3 rounds a side a sitting, 18 a side pooled; `scripts/perf-baseline.cjs`
 on staged builds, offscreen windows; the driver and the raw rows in `D:\AI-PROJECTS\Kermach\s4-frame-proof\measure\`).
