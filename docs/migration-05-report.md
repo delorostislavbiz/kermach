@@ -669,7 +669,7 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
      05, and every transcript and golden that reads it moves with the pages that are still legacy.
    - It takes the owners' word because it is a baseline change either way.
 
-2. **Answered (16.12): (a), done in #@PR8@.** A `prefs:set` patch that changes nothing answers the current values,
+2. **Answered (16.12): (a), done in #155.** A `prefs:set` patch that changes nothing answers the current values,
    writes nothing and sends no `prefs:changed` (`main/window-prefs.ts` `change`, compared whatever the order of the map
    keys). The tests were red first: `test/main-domain/window-prefs.test.mts` (no file appears) and
    `test/smoke/pages-next.cjs` (no file and no event on the project page).
