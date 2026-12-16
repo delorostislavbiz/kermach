@@ -1,9 +1,10 @@
 // The root of the projects window (docs/renderer-inventory.md W1–W3, W5, W10, W14, W15, W20): the window's buttons, the line of
 // counts, the notice and the list. The ids and classes are those of the style sheets of 1.3.0, which the page loads as
 // they are (docs/renderer-design.md §8.2); the testids are beside them.
-// The search stands in #bar with the keys of the list (keyboard.ts) and the zoom, and the header after it (header.ts).
-// The places of the next parts of S5: the sections in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and
-// list.ts name the places inside them.
+// The search stands in #bar with the keys of the list (keyboard.ts) and the zoom, and the header after it (header.ts). The
+// sections are in #secs (sections.ts), the groups in groups.ts, the drag in drag.ts.
+// The place of the next part of S5 (PR 10): the menu of a project is a right click on its row (list.ts), drawn at the root as
+// the menu of a group is (`Popup` of groups.ts), where "New group…" of that menu goes too.
 import { Layer, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Subscription, UiAtom, UiSchema } from 'effect/ui';
@@ -18,16 +19,39 @@ import { Settings, SettingsChange, zoomPatch } from '../shared/settings.ts';
 import { TESTID, type TestId } from '../shared/testids.ts';
 import { waiting } from './asks.ts';
 import { counts } from './counts.ts';
+import { DragSays, drags, ghost, Over, projectHeld } from './drag.ts';
 import { firstRun } from './empty.ts';
-import { blocksOf, idsOf, queryOf, seeNew, type List, type Seen } from './feed.ts';
+import {
+  blocksOf,
+  groupOf,
+  idsOf,
+  NO_GROUP,
+  queryOf,
+  sectionNow,
+  seeNew,
+  type List,
+  type Seen,
+} from './feed.ts';
+import { allShut, menuOf, newGroup, Popup, popup } from './groups.ts';
 import { ProjectsHeader } from './header.ts';
 import { Box, dialogOpen, focusOnList, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
 import { nothing, searchBar } from './search.ts';
-import { clickNumber, counting, opens } from './open.ts';
+import { byMouse, clickNumber, counting, opens } from './open.ts';
 import { resorts } from './order.ts';
 import { tinted } from './parts.ts';
+import {
+  FocusSection,
+  ListToTop,
+  MenuSpot,
+  overList,
+  sectionAt,
+  sectionsOf,
+  side,
+  sideEmpty,
+  sideList,
+} from './sections.ts';
 
 const SearchBox = Html.ref('ProjectsSearch', 'input');
 
@@ -57,6 +81,28 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   Zoomed: { dir: Schema.Literals([1, -1, 0]) },
   PickedMode: { mode: Schema.Literals(['list', 'tiles']) },
   SetMode: { mode: Schema.String },
+  /** A section: a click of the mouse, a click that a script makes, a key, the button "All projects" of an empty one. */
+  Chose: { section: Schema.String, by: Schema.Literals(['mouse', 'script', 'key', 'button']) },
+  /** An arrow, Home or End in the column. */
+  Walked: { from: Schema.String, key: Schema.String },
+  /** The column over the list, in a narrow window. */
+  ClickedSections: {},
+  LeftSections: { escaped: Schema.Boolean },
+  Widened: {},
+  /** A click on the heading of a block, the button "Collapse unpinned", and what is collapsed after that. */
+  Collapse: { key: Schema.String, shut: Schema.Boolean },
+  ClickedFold: {},
+  SetCollapsed: { collapsed: Schema.Array(Schema.String), turned: Schema.String },
+  /** The menu of a group: where it opens, what was chosen in it, and the two dialogs. */
+  AskedMenu: { section: Schema.String, at: Schema.Literals(['more', 'row']) },
+  OpenedMenu: { group: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  ChoseInMenu: { id: Schema.NullOr(Schema.String) },
+  ClickedNewGroup: {},
+  Named: { name: Schema.NullOr(Schema.String) },
+  Agreed: { yes: Schema.Boolean },
+  /** The mouse carries something (drag.ts); `Regrouped`: the project is in the group `key` now. */
+  Dragged: { says: DragSays },
+  Regrouped: { key: Schema.String },
   FoundOrca: { has: Schema.Boolean },
   ClickedOrca: {},
   ClickedAdd: {},
@@ -76,17 +122,58 @@ const openProject = (id: string) =>
 /** Brings the project into view and the focus back to the search field. */
 const reveal = (id: string) => Reveal.make({ id }).pipe(Command.match(done));
 const focusSearch = () => HtmlCommand.focus(SearchBox, () => Msg.Done());
-/** The projects in view, in the order of the page: where the arrow keys can stand. */
-const shown = ($: {
-  readonly model: { readonly seen: Seen; readonly query: string };
+/** What the window shows of main's answer: three parts of it the person may have changed since, and main sends no event then. */
+type Shown = { readonly list: List; readonly seen: Seen; readonly section: string };
+const showing = (
+  m: {
+    readonly mode: string | null;
+    readonly collapsed: readonly string[] | null;
+    readonly section: string | null;
+    readonly seen: Seen;
+  },
+  answer: List,
+  look: LookValue,
+): Shown => ({
+  list: { ...answer, mode: m.mode ?? answer.mode, collapsed: m.collapsed ?? answer.collapsed },
+  seen: m.seen,
+  section: isNewLook(look) ? sectionNow(answer, m.section ?? answer.section) : 'all',
+});
+/** What is open over the page, and what is carried, is not a part of the list: the legacy page forgets the rest with each drawing. */
+const DRAWN = { turned: '', tab: '' } as const;
+/** The list as it is shown, for `update`; null before the first one. */
+const shownOf = ($: {
+  readonly model: Parameters<typeof showing>[0];
   readonly queries: { readonly list: AsyncResult.AsyncResult<List, unknown> };
-}): readonly string[] => {
-  const list = $.queries.list;
-  return AsyncResult.isSuccess(list) ? idsOf(blocksOf(list.value, $.model.seen, queryOf($.model.query))) : [];
-};
+  readonly reads: { readonly look: LookValue };
+}): Shown | null =>
+  AsyncResult.isSuccess($.queries.list) ? showing($.model, $.queries.list.value, $.reads.look) : null;
+/** The projects in view, in the order of the page: where the arrow keys can stand. */
+const inView = (now: Shown | null, query: string): readonly string[] =>
+  now ? idsOf(blocksOf(now.list, now.seen, queryOf(query), now.section)) : [];
 
 const failed = (error: Parameters<typeof errorText>[0]) => Msg.Failed({ text: errorText(error) });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
+/** A command about a group. After it main says `projects:changed`, and the list is asked again. */
+const orError = { onSuccess: () => Msg.Done(), onFailure: failed };
+/** Collapses or expands blocks. One of them alone turns its arrow. */
+const collapse = (keys: readonly string[], shut: boolean) =>
+  P.ProjectsCollapse.make({ payload: [keys, shut] }).pipe(
+    Command.match({
+      onSuccess: ({ collapsed }) => Msg.SetCollapsed({ collapsed, turned: keys.length === 1 ? (keys[0] ?? '') : '' }),
+      onFailure: failed,
+    }),
+  );
+
+/** What the mouse carries. `was`: the list when the drag began, which is shown until it ends. */
+const Carried = Schema.Struct({
+  kind: Schema.Literals(['project', 'group']),
+  id: Schema.String,
+  name: Schema.String,
+  x: Schema.Finite,
+  y: Schema.Finite,
+  over: Schema.NullOr(Over),
+  was: Schema.declare((u): u is Shown => typeof u === 'object' && u !== null),
+});
 
 /** The title of the window, by which it is dragged, and its own buttons. The style sheet hides the buttons on macOS. */
 const titleBar = (h: Html.H<typeof Msg.Type>, tr: Translator, look: LookValue) => {
@@ -135,6 +222,17 @@ const ProjectsNoDeps = Html.component({
     seen: Schema.Record(Schema.String, Schema.String),
     /** The answer of `projects:mode`, until the next list: main sends no event after it. */
     mode: Schema.NullOr(Schema.String),
+    /** The answer of the last `projects:collapse`: main keeps the same, and no one else changes it. */
+    collapsed: Schema.NullOr(Schema.Array(Schema.String)),
+    /** The section, saved by main: taken from the first list, then the window's own. */
+    section: Schema.NullOr(Schema.String),
+    /** The group whose arrow turns, and the row of the column that Tab goes to, '' for the chosen one: until the next drawing. */
+    turned: Schema.String,
+    tab: Schema.String,
+    /** The column is open over the list; null until the first time. */
+    column: Schema.NullOr(Schema.Boolean),
+    popup: Schema.NullOr(Popup),
+    drag: Schema.NullOr(Carried),
     error: Schema.String,
     orca: Schema.Boolean,
     /** How many conversations wait for the person, by project (asks.ts). */
@@ -150,7 +248,12 @@ const ProjectsNoDeps = Html.component({
     cards: Schema.Literals(['new', 'appear', 'shown']),
   }),
   message: ProjectsMessage,
-  reads: { lang: Lang, look: Look, wide: Wide, settings: Settings },
+  reads: {
+    lang: Lang,
+    look: Look,
+    wide: { provider: Wide, onChange: () => Msg.Widened() },
+    settings: Settings,
+  },
   queries: {
     list: {
       query: P.ProjectsList,
@@ -163,6 +266,13 @@ const ProjectsNoDeps = Html.component({
     $.set({
       seen: {},
       mode: null,
+      collapsed: null,
+      section: null,
+      turned: '',
+      tab: '',
+      column: null,
+      popup: null,
+      drag: null,
       error: '',
       orca: false,
       waits: {},
@@ -183,38 +293,42 @@ const ProjectsNoDeps = Html.component({
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
-      const { seen, cards, visible, mode } = $.model;
+      const { seen, cards, visible, mode, section, turned, tab } = $.model;
       const next = {
+        ...DRAWN,
         seen: seeNew(seen, list.value.projects),
         mode: null,
+        section: section ?? list.value.section,
         cards: cards === 'new' ? (visible ? 'appear' : 'new') : 'shown',
       } as const;
       // The list itself has drawn the page: the same Model again would draw it twice.
-      return next.seen === seen && mode === null && next.cards === cards ? $.model : $.evolve(next);
+      return next.seen === seen && mode === null && next.cards === cards && section !== null && !turned && !tab
+        ? $.model
+        : $.evolve(next);
     },
     Resorted: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
       const { cards } = $.model;
-      return $.evolve({ seen: seeNew({}, list.value.projects), cards: cards === 'new' ? 'new' : 'shown' });
+      return $.evolve({ ...DRAWN, seen: seeNew({}, list.value.projects), cards: cards === 'new' ? 'new' : 'shown' });
     },
     Waited: ($, { counts: waits }) => $.evolve({ waits }),
     // Focus goes to the search field from code, not by the attribute `autofocus` (the console would warn, t897).
     Seen: ($, { visible }) => $.evolve({ visible }).run(focusSearch()),
-    Typed: ($, { value }) => $.evolve({ query: value, kb: '' }),
-    ClearedSearch: ($) => $.evolve({ query: '', kb: '' }),
-    ClickedClear: ($) => $.evolve({ query: '', kb: '' }).run(focusSearch()),
+    Typed: ($, { value }) => $.evolve({ ...DRAWN, query: value, kb: '' }),
+    ClearedSearch: ($) => $.evolve({ ...DRAWN, query: '', kb: '' }),
+    ClickedClear: ($) => $.evolve({ ...DRAWN, query: '', kb: '' }).run(focusSearch()),
     // The second click of a double click opens nothing (t2168); a failed opening says nothing, as before.
     ClickedRow: ($, { id, n }) => (opens(n) ? $.run(openProject(id)) : $.model),
     PressedEnter: ($) => {
-      const ids = shown($);
+      const ids = inView(shownOf($), $.model.query);
       return $.model.kb && ids.includes($.model.kb) ? $.run(openProject($.model.kb)) : $.model;
     },
     Arrow: ($, { key }) => {
-      const ids = shown($);
-      const list = $.queries.list;
-      if (!isArrow(key) || !ids.length || !AsyncResult.isSuccess(list)) return $.model;
-      const tiles = ($.model.mode ?? list.value.mode) === 'tiles';
+      const now = shownOf($);
+      const ids = inView(now, $.model.query);
+      if (!isArrow(key) || !ids.length || !now) return $.model;
+      const tiles = now.list.mode === 'tiles';
       // Up and down in the tiles need to know where they stand; a list is one column, the order says it.
       return tiles && (key === 'ArrowUp' || key === 'ArrowDown') && ids.includes($.model.kb)
         ? $.run(
@@ -224,12 +338,11 @@ const ProjectsNoDeps = Html.component({
           )
         : $.evolve({ kb: nextOf(ids, $.model.kb, key) ?? '' }).run(reveal(nextOf(ids, $.model.kb, key) ?? ''));
     },
-    Moved: ($, { key, boxes }) =>
-      isArrow(key)
-        ? $.evolve({ kb: nextOf(shown($), $.model.kb, key, boxes) ?? '' }).run(
-            reveal(nextOf(shown($), $.model.kb, key, boxes) ?? ''),
-          )
-        : $.model,
+    Moved: ($, { key, boxes }) => {
+      if (!isArrow(key)) return $.model;
+      const kb = nextOf(inView(shownOf($), $.model.query), $.model.kb, key, boxes) ?? '';
+      return $.evolve({ kb }).run(reveal(kb));
+    },
     FocusSearch: ($) =>
       $.run(
         HtmlCommand.focus(SearchBox, () => Msg.Done()),
@@ -252,7 +365,138 @@ const ProjectsNoDeps = Html.component({
         ),
       );
     },
-    SetMode: ($, { mode }) => $.evolve({ mode }),
+    SetMode: ($, { mode }) => $.evolve({ ...DRAWN, mode }),
+    // A section chosen during a search ends the search: the person left what it found.
+    Chose: ($, { section, by }) => {
+      const open = $.model.column === true;
+      const focus = by === 'mouse' || (by === 'key' && open);
+      const shut = open && by !== 'button' ? { column: false } : {};
+      const same = section === ($.model.section ?? '') && !$.model.query;
+      const commands = focus ? [focusSearch()] : [];
+      return same
+        ? $.evolve(shut).run(...commands)
+        : $.evolve({ ...DRAWN, ...shut, query: '', kb: '', section }).run(
+            ListToTop.make().pipe(Command.match(done)),
+            P.ProjectsSection.make({ payload: [section] }).pipe(Command.match(orError)),
+            ...commands,
+          );
+    },
+    Walked: ($, { from, key }) => {
+      const now = shownOf($);
+      const to = now && sectionAt(sectionsOf(now.list, now.section), from, key);
+      return to ? $.evolve({ tab: to }).run(FocusSection.make({ section: to }).pipe(Command.match(done))) : $.model;
+    },
+    // Wide enough for the column, or in a look without it, there is nothing to open.
+    ClickedSections: ($) =>
+      $.model.column
+        ? $.evolve({ column: false })
+        : isNewLook($.reads.look) && !$.reads.wide
+          ? $.evolve({ column: true })
+          : $.model,
+    LeftSections: ($, { escaped }) =>
+      escaped ? $.evolve({ column: false }).run(focusSearch()) : $.evolve({ column: false }),
+    Widened: ($) => $.evolve({ ...DRAWN, ...($.model.column ? { column: false } : {}) }),
+    Collapse: ($, { key, shut }) => $.run(collapse([key], shut)),
+    // All the groups and "No group", an empty one too: only what is pinned stays in view.
+    ClickedFold: ($) => {
+      const now = shownOf($);
+      if (!now) return $.model;
+      const keys = [...now.list.groups.map((g) => g.id), NO_GROUP];
+      return $.run(collapse(keys, !allShut({ list: now.list, query: queryOf($.model.query) })));
+    },
+    SetCollapsed: ($, { collapsed, turned }) => $.evolve({ ...DRAWN, collapsed, turned }),
+    AskedMenu: ($, { section, at }) =>
+      $.run(
+        MenuSpot.make({ section, at }).pipe(
+          Command.match({
+            onSuccess: ({ x, y }) => Msg.OpenedMenu({ group: groupOf(section), x, y }),
+            onFailure: () => Msg.Done(),
+          }),
+        ),
+      ),
+    OpenedMenu: ($, { group, x, y }) => {
+      const now = shownOf($);
+      const menu = now && menuOf(now.list, group, x, y);
+      return menu ? $.evolve({ error: '', popup: menu }) : $.model;
+    },
+    ChoseInMenu: ($, { id: chosen }) => {
+      const at = $.model.popup;
+      if (at?._tag !== 'Menu') return $.model;
+      const { id, name } = at;
+      if (chosen === 'rename') return $.evolve({ popup: Popup.cases.Rename.make({ id, name }) });
+      if (chosen === 'remove') {
+        const projects = shownOf($)?.list.projects.filter((p) => p.group === id).length ?? 0;
+        return $.evolve({ popup: Popup.cases.Remove.make({ id, name, projects }) });
+      }
+      const closed = $.evolve({ popup: null });
+      return chosen === 'up' || chosen === 'down'
+        ? closed.run(P.GroupMove.make({ payload: [id, chosen === 'up' ? -1 : 1] }).pipe(Command.match(orError)))
+        : closed;
+    },
+    ClickedNewGroup: ($) => $.evolve({ error: '', popup: Popup.cases.New.make({}) }),
+    Named: ($, { name }) => {
+      const at = $.model.popup;
+      const closed = $.evolve({ popup: null });
+      if (!name) return closed;
+      if (at?._tag === 'New') return closed.run(P.GroupAdd.make({ payload: [name] }).pipe(Command.match(orError)));
+      return at?._tag === 'Rename'
+        ? closed.run(P.GroupRename.make({ payload: [at.id, name] }).pipe(Command.match(orError)))
+        : closed;
+    },
+    Agreed: ($, { yes }) => {
+      const at = $.model.popup;
+      const closed = $.evolve({ popup: null });
+      return yes && at?._tag === 'Remove'
+        ? closed.run(P.GroupRemove.make({ payload: [at.id] }).pipe(Command.match(orError)))
+        : closed;
+    },
+    Dragged: ($, { says }) => {
+      const now = shownOf($);
+      const drag = $.model.drag;
+      if (says._tag === 'Began') {
+        const { kind, id, x, y } = says;
+        const what = now && (kind === 'project' ? now.list.projects : now.list.groups).find((it) => it.id === id);
+        return now && what ? $.evolve({ drag: { kind, id, name: what.name, x, y, over: null, was: now } }) : $.model;
+      }
+      if (!drag) return $.model;
+      if (says._tag === 'Aimed') return $.evolve({ drag: { ...drag, over: says.over } });
+      // What came meanwhile is drawn now.
+      const { to } = says;
+      const ended = { drag: null };
+      if (!to || !now) return $.evolve(ended);
+      if (drag.kind === 'group') {
+        const index = now.list.groups.findIndex((g) => g.id === to.key);
+        return $.evolve({ ...ended, error: '' }).run(
+          P.GroupPlace.make({ payload: [drag.id, index] }).pipe(Command.match(orError)),
+        );
+      }
+      const project = now.list.projects.find((p) => p.id === drag.id);
+      if (!project) return $.evolve(ended);
+      const group = to.key === NO_GROUP ? null : to.key;
+      const next = $.evolve({ ...ended, error: '' });
+      return (project.group || null) === group
+        ? next
+        : next.run(
+            P.ProjectSetGroup.make({ payload: [project.id, group] }).pipe(
+              Command.match({
+                onSuccess: () => Msg.Regrouped({ key: project.pinned ? '' : to.key }),
+                onFailure: failed,
+              }),
+            ),
+          );
+    },
+    // The block the project came into is opened, or the project would be gone from view. A failure says nothing, as before.
+    Regrouped: ($, { key }) =>
+      key && shownOf($)?.list.collapsed.includes(key)
+        ? $.run(
+            P.ProjectsCollapse.make({ payload: [[key], false] }).pipe(
+              Command.match({
+                onSuccess: ({ collapsed }) => Msg.SetCollapsed({ collapsed, turned: '' }),
+                onFailure: () => Msg.Done(),
+              }),
+            ),
+          )
+        : $.model,
     FoundOrca: ($, { has }) => $.evolve({ orca: has }),
     ClickedOrca: ($) =>
       $.evolve({ error: '' }).run(
@@ -289,6 +533,9 @@ const ProjectsNoDeps = Html.component({
     const tiles = AsyncResult.isSuccess(list) && ($.model.mode ?? list.value.mode) === 'tiles';
     const kb = $.model.kb;
     return [
+      Subscription.make('drag', drags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
+      $.model.column === true &&
+        Subscription.make('column', overList.pipe(Stream.map((left) => Msg.LeftSections(left)))),
       HtmlSubscription.onVisibility((visible) => Msg.Seen({ visible })),
       Subscription.make('resort', resorts().pipe(Stream.map(() => Msg.Resorted()))),
       Subscription.make('waits', waiting().pipe(Stream.map((now) => Msg.Waited({ counts: now })))),
@@ -300,7 +547,7 @@ const ProjectsNoDeps = Html.component({
         'keydown',
         (e) => {
           if (e.code === 'KeyK' && !e.shift && mod(e, mac) && !dialogOpen()) return Msg.FocusSearch();
-          if (e.alt || e.ctrl || e.meta || dialogOpen() || !focusOnList()) return undefined;
+          if (e.alt || e.ctrl || e.meta || dialogOpen() || projectHeld() || !focusOnList()) return undefined;
           if (e.key === 'Enter') return kb ? Msg.PressedEnter() : undefined;
           if (!isArrow(e.key)) return undefined;
           // Left and right are for the tiles, and only with a project chosen.
@@ -325,15 +572,22 @@ const ProjectsNoDeps = Html.component({
     const tr = translator(lang);
     const answer = AsyncResult.getOrElse(h.queries.list, () => null);
     const query = queryOf(model.query);
-    const d = answer && {
-      tr,
-      look,
-      query,
-      kb: model.kb,
-      waits: model.waits,
-      list: model.mode === null ? answer : { ...answer, mode: model.mode },
+    const { drag } = model;
+    // While something is carried the list stays as it was: a row that moves away under the cursor is dropped elsewhere.
+    const now = drag?.was ?? (answer && showing(model, answer, look));
+    const d = now && { tr, look, query, kb: model.kb, waits: model.waits, list: now.list, section: now.section };
+    const beside = isNewLook(look) && wide;
+    const menu = (group: string, x: number, y: number) => Msg.OpenedMenu({ group, x, y });
+    const onKey = (section: string) => (e: Html.KeyPayload) => {
+      if (e.alt || e.ctrl || e.meta) return undefined;
+      if (e.key === 'Enter' || e.key === ' ') return Msg.Chose({ section, by: 'key' });
+      const group = groupOf(section);
+      if ((e.key === 'ContextMenu' || (e.shift && e.key === 'F10')) && group && group !== NO_GROUP)
+        return Msg.AskedMenu({ section, at: 'row' });
+      return ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)
+        ? Msg.Walked({ from: section, key: e.key })
+        : undefined;
     };
-    const open = (id: string) => () => Msg.ClickedRow({ id, n: clickNumber() });
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
       h.div
@@ -359,22 +613,77 @@ const ProjectsNoDeps = Html.component({
             },
           }),
         ),
-      isNewLook(look) && wide && h.nav.id('secs'),
+      side(
+        h,
+        tr,
+        d,
+        (drawn) =>
+          sideList(
+            h,
+            drawn,
+            { tab: model.tab, over: drag?.over ?? null, order: drag?.kind === 'group' },
+            {
+              choose: (section) => () => Msg.Chose({ section, by: byMouse() ? 'mouse' : 'script' }),
+              key: onKey,
+              menu,
+              more: (section) => Msg.AskedMenu({ section, at: 'more' }),
+            },
+          ),
+        d && beside && newGroup(h, d, Msg.ClickedNewGroup()),
+      ),
       notice(h, { tr, look }, model.error, Msg.ClosedNotice()),
-      d && counts(h, d, { list: Msg.PickedMode({ mode: 'list' }), tiles: Msg.PickedMode({ mode: 'tiles' }) }),
+      d &&
+        counts(
+          h,
+          d,
+          { side: beside, open: model.column },
+          {
+            list: Msg.PickedMode({ mode: 'list' }),
+            tiles: Msg.PickedMode({ mode: 'tiles' }),
+            sections: Msg.ClickedSections(),
+            group: Msg.ClickedNewGroup(),
+            fold: Msg.ClickedFold(),
+          },
+        ),
       h.div
         .id('list')
         .attr('data-testid', TESTID.projectsList)
         .class(!!d && listClass(d))
         .children(
-          ...(!d
+          ...(!d || !now
             ? []
             : d.list.projects.length
-              ? blocksOf(d.list, model.seen, query).length
-                ? feed(h, d, model.seen, model.cards === 'appear', open)
-                : [nothing(h, tr, look, Msg.ClickedClear())]
+              ? blocksOf(d.list, now.seen, query, d.section).length
+                ? feed(
+                    h,
+                    d,
+                    now.seen,
+                    model.cards === 'appear',
+                    {
+                      turned: model.turned,
+                      dragged: drag?.kind === 'project' ? drag.id : '',
+                      over: drag?.over ?? null,
+                    },
+                    {
+                      open: (id) => () => Msg.ClickedRow({ id, n: clickNumber() }),
+                      collapse: (key, shut) => Msg.Collapse({ key, shut }),
+                      menu,
+                    },
+                  )
+                : [
+                    query
+                      ? nothing(h, tr, look, Msg.ClickedClear())
+                      : sideEmpty(h, d, Msg.Chose({ section: 'all', by: 'button' })),
+                  ]
               : [firstRun(h, tr, { add: Msg.ClickedAdd(), orca: model.orca ? Msg.ClickedOrca() : null })]),
         ),
+      drag && ghost(h, drag),
+      model.popup &&
+        popup(h, { tr, look }, model.popup, {
+          chose: (id) => Msg.ChoseInMenu({ id }),
+          named: (name) => Msg.Named({ name }),
+          agreed: (yes) => Msg.Agreed({ yes }),
+        }),
     );
   },
 });
@@ -385,6 +694,14 @@ export const ProjectsFrame = ProjectsNoDeps.pipe(
     Layer.mergeAll(
       P.ProjectsList.layer,
       P.ProjectsMode.layer,
+      P.ProjectsCollapse.layer,
+      P.ProjectsSection.layer,
+      P.ProjectSetGroup.layer,
+      P.GroupAdd.layer,
+      P.GroupRename.layer,
+      P.GroupMove.layer,
+      P.GroupPlace.layer,
+      P.GroupRemove.layer,
       P.OrcaHas.layer,
       P.OrcaImport.layer,
       P.ProjectPick.layer,
@@ -392,6 +709,9 @@ export const ProjectsFrame = ProjectsNoDeps.pipe(
       P.ProjectOpen.layer,
       ReadBoxes.layer,
       Reveal.layer,
+      FocusSection.layer,
+      ListToTop.layer,
+      MenuSpot.layer,
       WindowMinimize.layer,
       WindowMaximize.layer,
       WindowClose.layer,

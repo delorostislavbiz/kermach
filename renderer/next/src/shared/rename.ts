@@ -24,15 +24,16 @@ export const Rename = Html.component({
     icon: Schema.optionalKey(Schema.String),
     color: Schema.optionalKey(Schema.String),
   }),
-  model: Schema.Struct({ value: Schema.String }),
+  /** `typed`: something was typed. The button is off for an empty name only after that, as it was: "New group" starts with none. */
+  model: Schema.Struct({ value: Schema.String, typed: Schema.Boolean }),
   message: RenameMessage,
   events: RenameEvents,
   reads: { lang: Lang, own: OwnIcons },
 }).make({
-  init: ({ props }) => ({ value: props.value }),
+  init: ({ props }) => ({ value: props.value, typed: false }),
   update: ($, message) =>
     RenameMessage.match(message, {
-      Typed: ({ value }) => ({ value }),
+      Typed: ({ value }) => ({ value, typed: true }),
       Left: () => $.emit(RenameEvents.Closed({ name: null })),
       Agreed: () => {
         const name = $.model.value.trim();
@@ -69,21 +70,19 @@ export const Rename = Html.component({
             .value(model.value)
             .on('input', ({ value }) => RenameMessage.Typed({ value })),
           h.div.class('rn-hint').children(t('dialogs.enterSohranitEsc', 'Enter — save, Esc — cancel')),
-          h.div
-            .class('btns')
-            .children(
-              h.button
-                .class('cancel')
-                .attr('data-testid', TESTID.dialogCancel)
-                .on('click', RenameMessage.Left())
-                .children(t('common.cancel', 'Cancel')),
-              h.button
-                .class('ok')
-                .attr('data-testid', TESTID.dialogOk)
-                .disabled(!model.value.trim())
-                .on('click', RenameMessage.Agreed())
-                .children(t('common.done', 'Done')),
-            ),
+          h.div.class('btns').children(
+            h.button
+              .class('cancel')
+              .attr('data-testid', TESTID.dialogCancel)
+              .on('click', RenameMessage.Left())
+              .children(t('common.cancel', 'Cancel')),
+            h.button
+              .class('ok')
+              .attr('data-testid', TESTID.dialogOk)
+              .disabled(model.typed && !model.value.trim())
+              .on('click', RenameMessage.Agreed())
+              .children(t('common.done', 'Done')),
+          ),
         ],
       },
     });

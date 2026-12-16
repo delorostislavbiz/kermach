@@ -138,6 +138,19 @@ describe('renderer/next: "Rename" (S10)', () => {
     );
     expect(names).toEqual([]);
   });
+  it('a dialog that starts with no name has its button on until something is typed, and a press takes nothing', async () => {
+    const names = await closed(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.expect(ok).toBeDisabled(false);
+          yield* p.click(ok);
+          yield* p.type(field, ' ');
+          yield* p.expect(ok).toBeDisabled();
+        }),
+      { value: '' },
+    );
+    expect(names).toEqual([]);
+  });
   it('the length, the title, the tile of the icon; nothing of it without an icon', async () => {
     const pic = Locator.className('pic');
     await closed((p) =>

@@ -29,6 +29,17 @@ export const TESTID = {
   projectsSettings: 'projects.settings',
   projectsMore: 'projects.more',
   projectsStopAll: 'projects.stop-all',
+  /** The column of the sections: a row with its data-sec, the button "⋯" of a group, the button that opens the column in a narrow
+   * window, the phrase of an empty section and its button "All projects". */
+  projectsSide: 'projects.side',
+  projectsSideItem: 'projects.side-item',
+  projectsSideMore: 'projects.side-more',
+  projectsSideOpen: 'projects.side-open',
+  projectsSideEmpty: 'projects.side-empty',
+  projectsSideAll: 'projects.side-all',
+  /** "New group" and "Collapse unpinned". */
+  projectsNewGroup: 'projects.new-group',
+  projectsFold: 'projects.fold',
   projectsTotal: 'projects.total',
   projectsAgents: 'projects.agents',
   projectsNeed: 'projects.need',
@@ -37,7 +48,7 @@ export const TESTID = {
   projectsError: 'projects.error',
   projectsErrorClose: 'projects.error-close',
   projectsList: 'projects.list',
-  /** The heading of a block, with data-gid. */
+  /** The heading of a block, with data-key: the group's id or _none. */
   projectsGroup: 'projects.group',
   /** A project, with data-id: a row of the table, an older row or a tile. */
   projectsRow: 'projects.row',

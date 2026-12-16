@@ -104,4 +104,131 @@ describe('renderer/next: dragging in the projects window', () => {
       }),
     );
   });
+
+  const item = (page: Page, gid: string) =>
+    page.all(Locator.testId('projects.side-item')).find((r) => r.attrs['data-gid'] === gid) as TestHost.TestElement;
+  const marked = (page: Page, name: string) =>
+    page
+      .all(Locator.testId('projects.side-item'))
+      .flatMap((r) => (classOf(r).includes(name) ? r.attrs['data-sec'] : []));
+
+  it('W8: a project dropped on a collapsed group goes into it, and the group opens though a late list says it is shut', async () => {
+    list = listOf(projects, { groups, collapsed: ['g2'] });
+    await open(
+      (page) =>
+        Effect.gen(function* () {
+          yield* carry(page, 'a', 'g2');
+          expect(classOf(row(page, 'a'))).toContain('dragging');
+          yield* page.mouse.up(at(head(page, 'g2'), 10, 50));
+          expect(args(page, 'projects:setGroup')).toEqual([['a', 'g2']]);
+          expect(args(page, 'projects:collapse')).toEqual([[['g2'], false]]);
+          // The list that was asked for before the group opened.
+          list = listOf([project('a', { group: 'g2' }), ...projects.slice(1)], { groups, collapsed: ['g2'] });
+          page.fake.fire('projects:changed');
+          yield* page.wait(300);
+          expect(page.ids()).toEqual(['b', 'a', 'c']);
+          expect(classOf(head(page, 'g2'))).not.toContain('turn');
+        }),
+      {},
+    );
+  });
+
+  it('W8: a row of the column takes a project too, "No group" takes it out of its group, its own group changes nothing', async () => {
+    list = listOf([project('b', { group: 'g1' }), project('n')], { groups });
+    await open((page) =>
+      Effect.gen(function* () {
+        const none = () =>
+          page
+            .all(Locator.testId('projects.side-item'))
+            .find((r) => r.attrs['data-sec'] === 'g:_none') as TestHost.TestElement;
+        yield* page.mouse.down(at(row(page, 'b'), 10, 10));
+        yield* page.mouse.move(at(item(page, 'g3'), 10, 90));
+        expect(marked(page, 'drop')).toEqual(['g:g3']);
+        // One place at a time.
+        yield* page.mouse.move(at(item(page, 'g1'), 10, 60));
+        expect(marked(page, 'drop')).toEqual(['g:g1']);
+        yield* page.mouse.up(at(item(page, 'g1'), 10, 60));
+        expect(args(page, 'projects:setGroup')).toEqual([]);
+        yield* page.mouse.down(at(row(page, 'b'), 10, 10));
+        yield* page.mouse.move(at(none(), 10, 120));
+        yield* page.mouse.up(at(none(), 10, 120));
+        expect(args(page, 'projects:setGroup')).toEqual([['b', null]]);
+      }),
+    );
+  });
+
+  it('W8: a small move is a click; a button released outside the window and a blur cancel', async () => {
+    await open((page) =>
+      Effect.gen(function* () {
+        yield* page.mouse.down(at(row(page, 'a'), 10, 10));
+        yield* page.mouse.move(at(row(page, 'a'), 12, 12));
+        expect(ghosts(page)).toEqual([]);
+        yield* page.mouse.up(at(row(page, 'a'), 12, 12));
+        expect(yield* page.mouse.click(row(page, 'a'))).toBe(true);
+        expect(args(page, 'projects:open')).toEqual([['a']]);
+        yield* carry(page, 'a', 'g2');
+        yield* page.mouse.move(at(head(page, 'g2'), 10, 51), 0);
+        expect(ghosts(page)).toEqual([]);
+        yield* carry(page, 'a', 'g2');
+        win.dispatchEvent(new Event('blur'));
+        yield* page.wait();
+        expect(ghosts(page)).toEqual([]);
+        yield* page.mouse.up(at(head(page, 'g2'), 10, 51));
+        // The right button drags nothing.
+        yield* page.mouse.down(at(row(page, 'a'), 10, 10), 2);
+        yield* page.mouse.move(at(head(page, 'g2'), 10, 50));
+        expect(ghosts(page)).toEqual([]);
+        expect(args(page, 'projects:setGroup')).toEqual([]);
+      }),
+    );
+  });
+
+  it('W8: the arrows and Enter wait while a project is held', async () => {
+    await open((page) =>
+      Effect.gen(function* () {
+        yield* page.mouse.down(at(row(page, 'a'), 10, 10));
+        expect(yield* page.press({ key: 'ArrowDown' })).toBe(false);
+        expect(page.all(Locator.className('kb'))).toHaveLength(0);
+        yield* page.mouse.up(at(row(page, 'a'), 10, 10));
+        expect(yield* page.press({ key: 'ArrowDown' })).toBe(true);
+        expect(page.all(Locator.className('kb'))).toHaveLength(1);
+      }),
+    );
+  });
+
+  it('W8: a group dropped on another one in the column takes its place; Esc leaves the order', async () => {
+    await open((page) =>
+      Effect.gen(function* () {
+        yield* page.mouse.down(at(item(page, 'g3'), 10, 100));
+        yield* page.mouse.move(at(item(page, 'g3'), 10, 90));
+        expect(ghosts(page)).toEqual(['Ideas']);
+        expect(marked(page, 'gdrop')).toEqual([]);
+        yield* page.mouse.move(at(item(page, 'g1'), 10, 60));
+        expect(marked(page, 'gdrop')).toEqual(['g:g1']);
+        yield* page.mouse.up(at(item(page, 'g1'), 10, 60));
+        expect(args(page, 'projects:groupPlace')).toEqual([['g3', 0]]);
+        // The click that ends it chooses no section.
+        expect(yield* page.mouse.click(item(page, 'g3'))).toBe(false);
+        expect(args(page, 'projects:section')).toEqual([]);
+        yield* page.mouse.down(at(item(page, 'g3'), 10, 100));
+        yield* page.mouse.move(at(item(page, 'g1'), 10, 60));
+        expect(yield* page.press({ key: 'Escape' })).toBe(true);
+        yield* page.mouse.up(at(item(page, 'g1'), 10, 60));
+        expect(args(page, 'projects:groupPlace')).toHaveLength(1);
+      }),
+    );
+  });
+
+  it('W8: what main refuses is said', async () => {
+    await open(
+      (page) =>
+        Effect.gen(function* () {
+          yield* carry(page, 'a', 'g2');
+          yield* page.mouse.up(at(head(page, 'g2'), 10, 50));
+          expect(page.one('projects.error').children.length).toBeGreaterThan(0);
+          expect(page.text(Locator.testId('projects.error')).join()).toContain('no such group');
+        }),
+      { 'projects:setGroup': () => ({ error: 'no such group' }) },
+    );
+  });
 });

@@ -1,13 +1,15 @@
-// The line above the list (docs/renderer-inventory.md W3, W5): how many projects, agents and tabs that need an answer, and
-// the buttons "List" and "Tiles".
+// The line above the list (docs/renderer-inventory.md W3, W5, W6, W7): the section, how many projects, agents and tabs that need
+// an answer it has, and the buttons: the sections of a narrow window, "New group", "Collapse unpinned", "List" and "Tiles".
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isNewLook, toneOf } from '../shared/look.ts';
 import { stateWord } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
-import { found, totalsOf } from './feed.ts';
+import { found, inSection, totalsOf } from './feed.ts';
+import { fold, newGroup } from './groups.ts';
 import { background, stateIcon, tinted, type Draw } from './parts.ts';
+import { sectionName, sideButton } from './sections.ts';
 
 export const projectsOf = ({ t, form }: Translator, n: number): string =>
   `${n} ${[t('projects.proekt', 'project'), t('projects.proekta', 'projects'), t('projects.proektov', 'projects')][form(n)]}`;
@@ -25,17 +27,21 @@ const bars = <M>(h: Html.H<M>, color: string) =>
         .attrs({ d: 'M2 3.5h10M2 7h10M2 10.5h10', stroke: color, 'stroke-width': '1.4', 'stroke-linecap': 'round' }),
     );
 
-/**
- * The places of the next parts of S5: the button of the sections goes before #secName, "New group" and "Collapse
- * unpinned" before #views (PR 9); the count of what a search found goes into #total (PR 8).
- */
+/** `side`: the column is beside the list, and "New group" is in it; `open`: it is open over the list (sections.ts). */
 export const counts = <M>(
   h: Html.H<M>,
   d: Draw,
-  pick: { readonly list: View.Handler<M, any>; readonly tiles: View.Handler<M, any> },
+  { side, open }: { readonly side: boolean; readonly open: boolean | null },
+  pick: {
+    readonly list: View.Handler<M, any>;
+    readonly tiles: View.Handler<M, any>;
+    readonly sections: View.Handler<M, any>;
+    readonly group: View.Handler<M, any>;
+    readonly fold: View.Handler<M, any>;
+  },
 ) => {
   const { t } = d.tr;
-  const n = totalsOf(d.list, d.list.projects);
+  const n = totalsOf(d.list, d.query ? d.list.projects : inSection(d.list, d.section));
   // A search counts what it found, out of all; the agents and those who wait are not counted then.
   const hits = d.query ? found(d.list, d.query).length : 0;
   const bg = d.query ? '' : background(d, n.background);
@@ -45,7 +51,8 @@ export const counts = <M>(
   // The chosen one is brighter in the older themes; the new looks have words.
   const tone = (on: boolean): string => (on ? toneOf(d.look, 'text', '#C9D0DC') : toneOf(d.look, 'muted', '#8D91A5'));
   return h.div.id('count').children(
-    h.span.id('secName').children(now && !d.query && t('projects.secAll', 'All projects')),
+    sideButton(h, d, open, pick.sections),
+    h.span.id('secName').children(now && !d.query && sectionName(d.tr, d.list, d.section)),
     h.span
       .id('total')
       .attr('data-testid', TESTID.projectsTotal)
@@ -66,6 +73,8 @@ export const counts = <M>(
           ? ['· ', stateIcon(h, d, 'waiting'), `${n.need} ${stateWord(d.tr, 'waiting', n.need)}`]
           : []),
       ),
+    !side && newGroup(h, d, pick.group),
+    fold(h, d, pick.fold),
     h.span.id('views').children(
       h.button
         .id('vList')
