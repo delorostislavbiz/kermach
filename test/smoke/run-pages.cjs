@@ -34,16 +34,27 @@ const runs = ['next', 'mixed'].map((name) => {
   return { name, data, pipe, env };
 });
 
-// By hand only, to see what a slow machine gives (main/legacy-storage.ts gives up after 3 s):
-// SMOKE_SLOW_SNAPSHOT=always node test/smoke/run-pages.cjs
-const SLOW = process.env.SMOKE_SLOW_SNAPSHOT === 'always';
+/**
+ * The starts a phase may take. Only exit 3 is started again (pages-next.cjs): the phase failed and main.log says the
+ * snapshot of t1409 was not taken in 3 s, so the program itself puts the carry-over off to the next start on the same
+ * data folder. Any other failure is final at once; a snapshot that is never taken stays a failure.
+ */
+const STARTS = 3;
+const NO_SNAPSHOT = 3;
+// By hand only, to see what a slow machine gives: SMOKE_SLOW_SNAPSHOT=first (the first start of each phase) or =always.
+const SLOW = process.env.SMOKE_SLOW_SNAPSHOT;
 
 let failed = false;
-const start = (run, phase, title) => {
-  const out = path.join(base, `result-${phase}.txt`);
+const start = (run, phase, title, n = 1) => {
+  const out = path.join(base, `result-${phase}-${n}.txt`);
   const r = spawnSync(electron, [path.join(__dirname, 'pages-next.cjs')], {
     cwd: ROOT,
-    env: { ...run.env, SMOKE_OUT: out, SMOKE_PHASE: phase, SMOKE_SLOW: SLOW ? '1' : '' },
+    env: {
+      ...run.env,
+      SMOKE_OUT: out,
+      SMOKE_PHASE: phase,
+      SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : '',
+    },
     stdio: 'ignore',
     timeout: 120000,
     windowsHide: true,
@@ -52,7 +63,13 @@ const start = (run, phase, title) => {
   try {
     text = fs.readFileSync(out, 'utf8');
   } catch {}
-  console.log(`--- ${title} (exit ${r.status})\n${text || 'no result file'}`);
+  console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (exit ${r.status})\n${text || 'no result file'}`);
+  if (r.status === NO_SNAPSHOT && n < STARTS) {
+    console.log(
+      `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
+    );
+    return start(run, phase, title, n + 1);
+  }
   if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
 };
 start(runs[0], 'next', 'the new pages');

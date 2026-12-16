@@ -8,6 +8,7 @@
 // with --pages=next: the project page imports the changed value).
 // The carry-over of t1409 (main/legacy-storage.ts) gives up after 3 s, then leaves no mark kermach.legacy and tries again
 // at the next start. Without the mark no page imports. SMOKE_SLOW=1 makes that start here: its hidden page never loads.
+// A phase that failed in such a start exits with 3, not 1: run-pages.cjs starts it once more, as a person would.
 // Checked for each window: the address, the production CSP of its <meta>, no CSP violation in its console, the legacy
 // CSS (../theme.css) applied, the root mounted and `data-ready` set, and a call of the bridge answered (the sender check
 // of D-033). And for the run: main.log has no «схема: не отдан» and no refusal of a new page.
@@ -39,7 +40,7 @@ const done = (ok) => {
   try {
     fs.writeFileSync(OUT, lines.join('\n') + '\n');
   } catch {}
-  electron.app.exit(ok ? 0 : 1);
+  electron.app.exit(ok ? 0 : carryOver().some((l) => /не снят/.test(l)) ? 3 : 1);
 };
 process.on('uncaughtException', (e) => {
   lines.push(`uncaught: ${(e && e.stack) || e}`);
@@ -66,7 +67,7 @@ for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) Browse
 if (process.env.SMOKE_SLOW === '1') {
   const loadFile = BrowserWindow.prototype.loadFile;
   BrowserWindow.prototype.loadFile = function (file, ...rest) {
-    return /legacy-storage\.html$/.test(String(file)) ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
+    return String(file).endsWith('legacy-storage.html') ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
   };
 }
 const errors = [];
