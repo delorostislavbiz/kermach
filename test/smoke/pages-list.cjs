@@ -316,6 +316,10 @@ const run = async () => {
 
     const painted = {};
     const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
+    // The legacy page puts the placeholder of the search by the look once at its start and again at each change of the look; a window
+    // that starts in a new look keeps the older text (D-040). A change of the look first, so both pages are compared as they stay.
+    await js(`window.kermach.settings.set({ ui: 'studio', appearance: 'dark' }).then(() => 0)`);
+    await until(() => js(`document.documentElement.dataset.ui === 'studio'`), 60);
     for (const look of LOOKS) {
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       const mode = look.ui === 'termius' ? 'dark' : look.appearance;

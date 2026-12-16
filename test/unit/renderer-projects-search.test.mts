@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect } from 'effect';
 import { Locator } from 'effect/ui/testing';
-import { EMPTY, FULL } from '../../renderer/next/src/projects/frame.cases.ts';
+import { EMPTY, FULL, OLD } from '../../renderer/next/src/projects/frame.cases.ts';
 import { nextOf, type Box } from '../../renderer/next/src/projects/keyboard.ts';
 import { listOf, openPage, project, stubPage, type Page } from './projects-page.mts';
 
@@ -235,6 +235,17 @@ describe('renderer/next: search, keys, opening and zoom of the projects window',
         expect(yield* page.press({ key: 'a', code: 'KeyA', ctrl: true }, 'document')).toBe(false);
         expect(zoomed(page)).toHaveLength(4);
       }),
+    );
+  });
+
+  it('the placeholder of the search follows the look from the first paint (divergence: D-040)', async () => {
+    const placeholder = (page: Page) => page.one('projects.search').attrs['placeholder'];
+    await open({ 'projects:list': () => FULL }, (page) =>
+      Effect.sync(() => expect(placeholder(page)).toBe('Find a project or path…')),
+    );
+    await open(
+      { 'projects:list': () => FULL, 'settings:first': () => ({ look: OLD, dict: null, tabIcons: [] }) },
+      (page) => Effect.sync(() => expect(placeholder(page)).toBe('Search by name or path')),
     );
   });
 });
