@@ -281,9 +281,15 @@ const run = async () => {
       return until(() => js(`document.getElementById('error').textContent.includes(${JSON.stringify(REFUSAL)})`), 60);
     };
     const size = async (width) => {
+      // The header is measured after the page's `resize`, which a hidden window may get later than its new innerWidth.
+      const was = await js(
+        `window.__resized = 0; addEventListener('resize', () => setTimeout(() => { window.__resized = 1; }, 50), { once: true }); innerWidth`,
+      );
       w.setContentSize(width, HEIGHT);
       // A scaled screen rounds the size.
-      return until(() => js(`Math.abs(innerWidth - ${width}) <= 2`), 60);
+      const right = await until(() => js(`Math.abs(innerWidth - ${width}) <= 2`), 60);
+      if ((await js('innerWidth')) === was) return right;
+      return right && until(() => js('window.__resized === 1'), 60);
     };
 
     // The width at which the sections get their place, before any picture is taken: a picture makes a frame, and with a
