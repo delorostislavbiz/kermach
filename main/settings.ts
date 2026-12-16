@@ -7,7 +7,7 @@ import path from 'path';
 import * as pagesSetting from './pages.ts';
 import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
-import * as windowPrefs from './window-prefs.ts';
+import type { Prefs as WindowPrefs } from './window-prefs.ts';
 
 /** A page of a program window as the settings use it (Electron's WebContents). */
 export interface Page {
@@ -919,9 +919,10 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   serveSettings('settings:dict', () => (require('./i18n') as typeof import('./i18n.ts')).dict());
   // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page and the four preferences. The legacy
   // pages never call them, and a call from one is refused by the adapter before its payload is read (access `next`,
-  // main/ipc/channels.ts, sender.allowedNext; D-036). window-prefs.json is read at the first of these calls, not here.
-  windowPrefs.init(c);
-  const tellPrefs = (prefs: windowPrefs.Prefs) => {
+  // main/ipc/channels.ts, sender.allowedNext; D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
+  prefsOf = c;
+  prefsModule?.init(c);
+  const tellPrefs = (prefs: WindowPrefs) => {
     // As apply() sends settings:changed (a Page is the window's webContents), but only to the windows on a new page
     // (D-036, as term:attached by answer Q2): a legacy page and a plugin's own window get no new event.
     for (const w of pages()) if (sender.nextPage(w.getURL())) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
@@ -938,20 +939,20 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       ...(want.has('tabIcons')
         ? { tabIcons: (require('./tab-look') as typeof import('./tab-look.ts')).readIcons() }
         : {}),
-      ...(want.has('prefs') ? { prefs: windowPrefs.get() } : {}),
+      ...(want.has('prefs') ? { prefs: windowPrefs().get() } : {}),
       ...(want.has('pages') ? { pages: pagesSetting.chosen() } : {}),
     };
   });
-  serveSettings('prefs:get', () => windowPrefs.get());
+  serveSettings('prefs:get', () => windowPrefs().get());
   // After a write only the windows on a new page (D-036) hear it (prefs:changed), the writing one too: the rail follows
   // in the others.
   serveSettings('prefs:set', (_e, patch) => {
-    const prefs = windowPrefs.set(patch);
+    const prefs = windowPrefs().set(patch);
     tellPrefs(prefs);
     return prefs;
   });
   serveSettings('prefs:import', (_e, found) => {
-    const r = windowPrefs.importFound(found);
+    const r = windowPrefs().importFound(found);
     if (r.imported) tellPrefs(r.prefs);
     return r;
   });
@@ -959,6 +960,20 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
 
 /** Every part of the first read (contract/ipc/settings.ts FirstPart). */
 const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs', 'pages'];
+
+/**
+ * main/window-prefs.ts at the first call of settings:first or prefs:* (the owners' word of 16.12): not on main's path
+ * to the first window. register() keeps its data folder and journal for the module's init.
+ */
+let prefsOf: { dataDir: string; log: (m: string) => void } | null = null;
+let prefsModule: typeof import('./window-prefs.ts') | null = null;
+const windowPrefs = (): typeof import('./window-prefs.ts') => {
+  if (!prefsModule) {
+    prefsModule = require('./window-prefs') as typeof import('./window-prefs.ts');
+    if (prefsOf) prefsModule.init(prefsOf);
+  }
+  return prefsModule;
+};
 
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */
 const langNow = () => cur.lang;
