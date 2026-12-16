@@ -20,13 +20,18 @@
 //
 // The second mode (Migration 05 S5, docs/migration-05-measure-desktop.md §8): the two sides are one build, started with
 // `perf-baseline.cjs --pages legacy` and `--pages next`.
-//   node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting <0|1|2> --app <app> [--baseline <file>] [--from <block>]
-//   node scripts/perf-gate.cjs sum --ab pages --dir <folder> [--leave-out three-tabs]
+//   node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting <0|1|2> --app <app> [--next-pages <v>] [--baseline <file>] [--from <block>]
+//   node scripts/perf-gate.cjs sum --ab pages --dir <folder> [--next-pages <v>] [--leave-out three-tabs]
 // Sitting 1 is legacy, next, three times (A B A B A B); sitting 2 is the reverse; 18 values a side pooled; the same quiet
-// rule. The verdict compares the legacy page's window_ms with the new page's data_ms, +10 % a row; the gap_ms of the new
-// page (ready-to-show → data-ready) is a line of its own, and over 100 ms it is a question for the owners.
+// rule. The legacy side is `--pages legacy`; the next side is `--pages <v>`, where --next-pages <v> is `next` (both windows
+// new, S8) or `projects:K,project:K` (K is legacy or next), default `projects:next,project:legacy` until S7. The key of a
+// first-window row is the page that window loads on that side (cold and warm open the projects window, tabs the project
+// window): a new page is data_ms, a legacy page window_ms. The verdict is +10 % a row; the gap_ms of the new page
+// (ready-to-show → data-ready) is a line of its own for the kinds whose first window is new, and over 100 ms it is a
+// question for the owners. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a run whose value is not
+// the one it is given.
 // --leave-out names rows that stay out of the verdict (three-tabs: the two rows of the three-tab start; or first-tabs,
-// third-tab); the output names every row it did not count. Without the key every row counts.
+// third-tab); the output names every row it did not count. Without the key every row counts; S5 does not use it.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,6 +55,10 @@ if (MAIN && (!['run', 'sum'].includes(MODE) || !DIR))
 const SIDES = ['v111', 'v120', 'main'];
 const NAMES = { v111: '1.1.1', v120: '1.2.0', main: 'main' };
 const PAGE_SIDES = ['legacy', 'next'];
+const PAGE_WINDOWS = ['projects', 'project'];
+const NEXT_PAGES_DEFAULT = 'projects:next,project:legacy';
+// The window each kind of start opens first: cold and warm the projects window, tabs the project window.
+const FIRST_WINDOW = { cold: 'projects', warm: 'projects', tabs: 'project' };
 const ROUNDS = 3;
 const BLOCKS = 3;
 const QUIET = { everyS: 5, samples: 12, loadBelow: 15, availAbove: 9000, limitS: 900 };
@@ -61,6 +70,20 @@ function order(sitting) {
   return Array.from({ length: BLOCKS }, () => turn).flat();
 }
 
+/** The value of --next-pages as the window → page map: `next`, or `projects:K,project:K`. Anything else throws. */
+function parseNextPages(value) {
+  const bad = () => new Error(`--next-pages: "${value}" is not next or projects:legacy|next,project:legacy|next`);
+  if (value === 'next') return { projects: 'next', project: 'next' };
+  const out = {};
+  for (const part of String(value).split(',')) {
+    const [win, kind, ...rest] = part.split(':');
+    if (rest.length || !PAGE_WINDOWS.includes(win) || !['legacy', 'next'].includes(kind) || win in out) throw bad();
+    out[win] = kind;
+  }
+  if (!PAGE_WINDOWS.every((w) => w in out) || (out.projects === 'legacy' && out.project === 'legacy')) throw bad();
+  return out;
+}
+
 /** The sides of a call: three builds (`--v111 --v120 --main`), or one build with two pages (`--app`, `--ab pages`). */
 function parseSides(args) {
   const get = (name) => {
@@ -70,7 +93,11 @@ function parseSides(args) {
   const builds = SIDES.some((s) => get(s) !== undefined);
   const pages = get('app') !== undefined || get('ab') === 'pages';
   if (builds && pages) throw new Error('either three builds (--v111 --v120 --main) or one build (--app), not both');
-  if (pages) return { mode: 'pages', sides: PAGE_SIDES, pages: { legacy: 'legacy', next: 'next' }, app: get('app') };
+  if (pages) {
+    const next = get('next-pages') === undefined ? NEXT_PAGES_DEFAULT : get('next-pages');
+    parseNextPages(next);
+    return { mode: 'pages', sides: PAGE_SIDES, pages: { legacy: 'legacy', next }, app: get('app') };
+  }
   if (!builds && args[0] === 'run') throw new Error('name the builds: --app <app>, or --v111 --v120 --main');
   return { mode: 'builds', sides: SIDES };
 }
@@ -155,12 +182,19 @@ function run() {
   const from = Number(opt('from', '1'));
   const out = path.join(DIR, `s${sitting}`);
   fs.mkdirSync(out, { recursive: true });
+  if (S.mode === 'pages') {
+    // The value of this run is kept beside its blocks; a sitting goes on only with the value it began with.
+    const record = path.join(out, 'pages.json');
+    if (fs.existsSync(record) && JSON.parse(fs.readFileSync(record, 'utf8')).next !== S.pages.next)
+      fail(`${record} holds another --next-pages: a sitting is not run with two values`);
+  }
   const blocks = S.mode === 'pages' ? pagesOrder(sitting) : order(sitting);
   // All names are looked at before the first wait: a sitting is not found half done in its middle.
   for (let i = from - 1; i < blocks.length; i++) {
     const file = path.join(out, `${blockName(i, blocks[i])}.jsonl`);
     if (fs.existsSync(file)) fail(`${file} exists: a block is never overwritten`);
   }
+  if (S.mode === 'pages') fs.writeFileSync(path.join(out, 'pages.json'), JSON.stringify({ next: S.pages.next }));
   console.log(`perf-gate: sitting ${sitting}, ${blocks.length} blocks, Node ${process.version}, ${baseline}`);
   console.log(`  ${ps('powercfg /getactivescheme')}`);
   for (let i = from - 1; i < blocks.length; i++) {
@@ -282,8 +316,9 @@ function sum() {
   } catch (e) {
     fail(e.message);
   }
-  if (S.mode === 'pages') return sumPages(leaveOut);
+  if (S.mode === 'pages') return sumPages(leaveOut, S.pages.next);
   if (leaveOut.length) fail('--leave-out is for --ab pages');
+  if (opt('next-pages', '')) fail('--next-pages is for --ab pages');
   const all = [];
   for (const sitting of [1, 2]) {
     const folder = path.join(DIR, `s${sitting}`);
@@ -336,8 +371,9 @@ function sum() {
 
 // ---- The pages mode: one build, `--pages legacy` against `--pages next`.
 
-// Every row of the pages report: [id, title, kind, key of legacy, key of next]. Legacy has no data_ms, so the first window is
-// its window_ms against the new page's data_ms (the page's own first data); the rest is the same key on both sides.
+// Every row of the pages report: [id, title, kind, key of legacy, key of next]. Legacy has no data_ms, so a first window is
+// its window_ms against the next side's key for the page that window loads there: data_ms (the new page's own first data)
+// when it is new, window_ms when it is still legacy (see nextKey); the rest is the same key on both sides.
 const PAGE_ROWS = [
   ...Object.keys(KIND).map((k) => [`first-${k}`, `first window ready, ${KIND[k]}, ms`, k, 'window_ms', 'data_ms']),
   ['third-tab', 'third tab attached, ms', 'tabs', 'three_tabs_ms', 'three_tabs_ms'],
@@ -346,6 +382,10 @@ const PAGE_ROWS = [
     [`private-${k}`, `app memory, ${KIND[k]}, private, MB`, k, 'app_private_mb', 'app_private_mb'],
   ]),
 ];
+/** Whether the first window of a kind loads the new page on the next side. */
+const firstIsNew = (kind, windows) => windows[FIRST_WINDOW[kind]] === 'next';
+/** The key of the next side for a row: a first window on a legacy page is window_ms, not data_ms. */
+const nextKey = (id, kind, key, windows) => (id.startsWith('first-') && !firstIsNew(kind, windows) ? 'window_ms' : key);
 const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
 const PER_SIDE = 18;
 const GAP_LIMIT_MS = 100;
@@ -365,13 +405,15 @@ function parseLeaveOut(text) {
 }
 
 /** The verdict of the pages mode on pooled rows ({side, kind, ...}). Pure: it prints nothing. */
-function pagesVerdict(rows, { leaveOut = [] } = {}) {
+function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
+  const windows = parseNextPages(next);
   const at = (side, kind, key) =>
     rows.filter((r) => r.side === side && r.kind === kind && Number.isFinite(r[key])).map((r) => r[key]);
   const med = (v) => (v.length ? median(v) : NaN);
   const result = PAGE_ROWS.map(([id, title, kind, lk, nk]) => {
+    const keyNext = nextKey(id, kind, nk, windows);
     const a = at('legacy', kind, lk);
-    const b = at('next', kind, nk);
+    const b = at('next', kind, keyNext);
     const change = (med(b) / med(a) - 1) * 100;
     const counted = !leaveOut.includes(id);
     const enough = a.length >= PER_SIDE && b.length >= PER_SIDE && Number.isFinite(change);
@@ -379,6 +421,8 @@ function pagesVerdict(rows, { leaveOut = [] } = {}) {
       id,
       title,
       kind,
+      keyLegacy: lk,
+      keyNext,
       counted,
       enough,
       nLegacy: a.length,
@@ -392,17 +436,29 @@ function pagesVerdict(rows, { leaveOut = [] } = {}) {
   // The gap is the new page's only, per kind; a kind whose first-window row is left out leaves its gap out too.
   const gaps = Object.keys(KIND).map((kind) => {
     const v = at('next', kind, 'gap_ms');
-    return { kind, counted: !leaveOut.includes(`first-${kind}`), n: v.length, m: med(v) };
+    return {
+      kind,
+      applies: firstIsNew(kind, windows),
+      counted: !leaveOut.includes(`first-${kind}`),
+      n: v.length,
+      m: med(v),
+    };
   });
   const lines = [];
-  lines.push('| Row | Counts | legacy (window_ms) | next (data_ms) | next vs legacy |');
+  lines.push(`next side: --pages ${next}`, '');
+  lines.push('| Row | Counts | legacy | next | next vs legacy |');
   lines.push('|---|---|---|---|---|');
   for (const r of result)
     lines.push(
-      `| ${r.title} | ${r.counted ? 'yes' : 'NOT COUNTED'} | ${num(r.mLegacy)} (${r.nLegacy}) | ${num(r.mNext)} (${r.nNext}) | ${pct(r.change)} |`,
+      `| ${r.title} | ${r.counted ? 'yes' : 'NOT COUNTED'} | ${num(r.mLegacy)} (${r.nLegacy}, ${r.keyLegacy}) | ${num(r.mNext)} (${r.nNext}, ${r.keyNext}) | ${pct(r.change)} |`,
     );
   lines.push('', '| Gap, ready-to-show to data-ready, next page | Counts | median ms | values |', '|---|---|---|---|');
-  for (const g of gaps) lines.push(`| ${KIND[g.kind]} | ${g.counted ? 'yes' : 'NOT COUNTED'} | ${num(g.m)} | ${g.n} |`);
+  for (const g of gaps)
+    lines.push(
+      g.applies
+        ? `| ${KIND[g.kind]} | ${g.counted ? 'yes' : 'NOT COUNTED'} | ${num(g.m)} | ${g.n} |`
+        : `| ${KIND[g.kind]} | not applicable: the first window is the legacy page | - | - |`,
+    );
   lines.push('', '## Verdict', '');
   const left = result.filter((r) => !r.counted);
   if (left.length)
@@ -419,7 +475,7 @@ function pagesVerdict(rows, { leaveOut = [] } = {}) {
       ? `next vs legacy is OVER +${LIMIT} %: ${over.map((r) => `${r.title} ${pct(r.change)}`).join('; ')}`
       : `next vs legacy is within +${LIMIT} % on every counted row`,
   );
-  const wide = gaps.filter((g) => g.counted && g.m > GAP_LIMIT_MS);
+  const wide = gaps.filter((g) => g.applies && g.counted && g.m > GAP_LIMIT_MS);
   const question = wide.length > 0;
   if (question)
     lines.push(
@@ -431,7 +487,14 @@ function pagesVerdict(rows, { leaveOut = [] } = {}) {
   return { text: lines.join('\n'), rows: result, gaps, passes, question };
 }
 
-function sumPages(leaveOut) {
+function sumPages(leaveOut, next) {
+  for (const sitting of [1, 2]) {
+    const record = path.join(DIR, `s${sitting}`, 'pages.json');
+    if (!fs.existsSync(record)) fail(`no ${record}: the pages of the run are not known, it is not summed`);
+    const had = JSON.parse(fs.readFileSync(record, 'utf8')).next;
+    if (had !== next)
+      fail(`sitting ${sitting} was run with --pages ${had}, the sum is asked for ${next} (--next-pages)`);
+  }
   const all = [];
   for (const sitting of [1, 2]) {
     const folder = path.join(DIR, `s${sitting}`);
@@ -447,11 +510,11 @@ function sumPages(leaveOut) {
     if (r.errors || (r.kind === 'tabs' && r.tabs_attached !== 3))
       console.log(`look at sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}: ${JSON.stringify(r)}`);
   console.log('## Pooled\n');
-  console.log(pagesVerdict(all, { leaveOut }).text);
+  console.log(pagesVerdict(all, { leaveOut, next }).text);
 }
 
 if (MAIN) {
   if (MODE === 'run') run();
   else sum();
 }
-module.exports = { order, parseSides, pagesOrder, pagesVerdict, parseLeaveOut };
+module.exports = { order, parseSides, parseNextPages, pagesOrder, pagesVerdict, parseLeaveOut };

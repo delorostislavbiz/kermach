@@ -69,7 +69,14 @@ describe('perf-gate: the sides', () => {
     const at = (v: string) => gate.parseSides(['run', '--ab', 'pages', '--app', 'a', '--next-pages', v]);
     expect(at('next').pages.next).toBe('next');
     expect(at('projects:next,project:next').pages.next).toBe('projects:next,project:next');
-    for (const bad of ['legacy', 'nope', 'projects:next', 'projects:next,project:old', 'projects:next,projects:next', ''])
+    for (const bad of [
+      'legacy',
+      'nope',
+      'projects:next',
+      'projects:next,project:old',
+      'projects:next,projects:next',
+      '',
+    ])
       expect(() => at(bad), bad).toThrow(/--next-pages/);
   });
   it('sum names the mode by --ab pages', () => {
@@ -222,7 +229,10 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
     expect(v.text).not.toMatch(/NOT COUNTED/);
   });
   it('the all-next side (S8) still compares data_ms on every first window', () => {
-    const v = verdict(pagesRows(legacy, (k) => ({ window_ms: 5000, data_ms: 1000, gap_ms: 40, three_tabs_ms: 900 })), 'next');
+    const v = verdict(
+      pagesRows(legacy, (k) => ({ window_ms: 5000, data_ms: 1000, gap_ms: 40, three_tabs_ms: 900 })),
+      'next',
+    );
     expect(v.passes).toBe(true);
     expect(at(v, 'first-tabs').keyNext).toBe('data_ms');
     expect(v.gaps.every((g: any) => g.applies)).toBe(true);

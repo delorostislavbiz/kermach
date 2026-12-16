@@ -750,17 +750,32 @@ rows, all equal), the red runs, `trace\`.
 
 **Main's ci run on the merge of #163:** 49851957652 on `6ebc109`, green in attempt 1.
 
-**PR 15, `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
+**PR 15 (#165), `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
 (`--ab pages`; `docs/migration-05-measure-desktop.md` §8). The order is A B A B A B, reversed in sitting 2, 18 values a side, the
 quiet rule of the three-build mode. The first window compares the legacy `window_ms` with the new `data_ms`; +10 % a row; the
 `gap_ms` of the new page is a table of its own, and a median over 100 ms prints `QUESTION FOR THE OWNERS`. The key
 `--leave-out three-tabs` keeps the two three-tab rows out of the verdict and the output names them; without it every row counts.
-Whether S5's A/B counts them is the owners' decision, not taken here.
+Whether S5's A/B counts them was left to the owners; they decided on 16.12.2026, see the next entry.
 - **Not run.** No measurement was started: neither `perf-gate run` nor `perf-baseline`. It is proven by
   `test/unit/perf-gate.test.mts` (red first: the sides, the order, the verdict on made-up rows; the old mode's `sum` output and
   block order frozen) and by `sum` on made-up files (`D:\AI-PROJECTS\Kermach\s5-proof\pr15\`). The three-build mode is unchanged.
 
 **Main's ci run on the merge of #165 (PR 15):** 49859658175 on `1ccb5ed`, green in attempt 1.
+
+**The mixed pages of S5 (the owners' decision of 16.12.2026, this PR, after #165).** The owners: «measure what S5 ships, not
+all-next». The S5 sides are `--pages legacy` against `--pages projects:next,project:legacy`. `perf-gate.cjs --ab pages` takes the
+next side's pages as `--next-pages` (default `projects:next,project:legacy` until S7; `next` stays for S8; anything else is
+refused). Each first-window row takes its key from the page that window loads on that side: cold and warm open the projects window
+(new: `data_ms` against the legacy `window_ms`), tabs opens the project window (legacy on both sides: `window_ms` against
+`window_ms`). The third tab and the memory rows are as they were. The `gap_ms` table applies to cold and warm only. Every row is in
+the verdict; `--leave-out` stays in the script and S5 does not use it. `run` writes the value to `s<sitting>/pages.json`, and
+`sum` refuses a run with another value or with no record.
+- **Read in `perf-baseline.cjs` and `perf-baseline-main.cjs`:** `--pages` goes to the app as `--pages=<value>`, which
+  `main/pages.ts` parses per window. The `data-ready` note is written only by a page that sets the attribute; a legacy page writes
+  none, and the loop of `start` waits for `ready-to-show` only, so a legacy project window gives no `data_ms` and no error.
+  This was read, not run.
+- **Red first:** `test/unit/perf-gate.test.mts` on made-up rows (10 failed on the old code), then the change (30 of 30).
+- **Not run.** No `perf-gate run` and no `perf-baseline`; the owners run it at the end of S5.
 
 **#166, the check of the new pages, tests only.** Run 49854322447 on #165 failed in `static`: the mixed case of `pages-next.cjs`
 found no mark `kermach.legacy`.
@@ -772,7 +787,12 @@ found no mark `kermach.legacy`.
 - **Proven:** a snapshot that never comes is red, also after three starts; one that fails at the first start is green at the
   second; the ordinary run is green without a repeat. A slow snapshot gave the same three lines as the CI run. That the CI
   machine was slow is concluded from this: the main.log of that run was not kept.
+- **The red run 49850215264 in #161** (`static`, App smoke test) gave the same lines as 49854322447 in #165: «FAIL mixed: the
+  project window loads the legacy page, with the carry-over mark» and «FAIL after: the store has the value changed on the legacy
+  page — null». The next phase in it is green. The program's journal of those runs was not kept, so the shared cause is a
+  conclusion from the matching lines and from the local reproduction in #166.
 - **Main's ci run on the merge of #166:** 49860717850 on `169d8d9`, green in attempt 1.
+- **Repeats of the check («start 2 of 3») on main:** 0 in runs 49860717850 and 49867582847.
 
 ### The shared layer: look, language, icons, states, keys (PR 3, #167)
 

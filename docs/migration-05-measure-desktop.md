@@ -207,26 +207,44 @@ No cause was looked for, nothing was tuned and no third sitting was run. What to
 
 ## 8. The A/B of the new pages (S5, one build)
 
-Added in Migration 05 S5 (PR 15). It was never run: it is checked by `test/unit/perf-gate.test.mts` and by `sum` on made-up files only. The
-owners run it at the end of S5, on this desktop, with the same quiet rule as §3.
+Added in Migration 05 S5 (PR 15, #165) and changed by the owners' decision of 16.12.2026 (below). **It was never run**: it is checked by
+`test/unit/perf-gate.test.mts` and by `sum` on made-up files only. The owners run it at the end of S5, on this desktop, with the same
+quiet rule as §3.
 
-The two sides are one staged build, started with `--pages legacy` and `--pages next`. A block is the same `perf-baseline.cjs --rounds 3`.
-Sitting 1 is legacy, next, three times (A B A B A B); sitting 2 is the reverse; 18 values a side pooled. Sitting 0 is one throwaway block a
-side. The driver passes `--pages` itself.
+**The decision of the owners, 16.12.2026:** measure what S5 ships, not all-next. The S5 sides are `--pages legacy` against
+`--pages projects:next,project:legacy`. The pages of the next side are a parameter, default `projects:next,project:legacy` until S7;
+`next` (both windows new) stays for S8. Each first-window row takes its key from the page that window actually loads on that side.
+
+The two sides are one staged build. A block is the same `perf-baseline.cjs --rounds 3`. Sitting 1 is legacy, next, three times
+(A B A B A B); sitting 2 is the reverse; 18 values a side pooled. Sitting 0 is one throwaway block a side. The driver passes `--pages`
+itself.
 
 ```
 node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 0 --app <out/stage/app>
 node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 1 --app <out/stage/app>
 node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 2 --app <out/stage/app>
-node scripts/perf-gate.cjs sum --ab pages --dir <folder> [--leave-out three-tabs]
+node scripts/perf-gate.cjs sum --ab pages --dir <folder>
 ```
 
-- **The comparison** is the `window_ms` of the legacy page against the `data_ms` of the new page, a row of the first window (cold, warm,
-  three tabs), the third tab, and the six memory rows. Every pooled median of the new page must be within +10 % of the legacy one.
-- **The gap** `gap_ms` (ready-to-show to data-ready, the new page only) is a table of its own. A median over 100 ms prints
-  `QUESTION FOR THE OWNERS`; it does not fail the +10 % rule. Fewer than 18 values on a side prints `NOT ENOUGH` and no pass.
-- **The open question.** The two rows with three tabs (the first window with three tabs, the third tab attached) open the project
-  window, whose new page is still empty in S5. `--leave-out three-tabs` keeps those two rows out of the verdict. The output then names
-  them (`NOT COUNTED`) and their gap line. Rows can be named one by one: `--leave-out first-tabs,third-tab`. Without the key every row
-  counts. Which way to run is the owners' choice.
+`--next-pages <v>` is the same on `run` and `sum`; without it, `projects:next,project:legacy`. Valid: `next`, or both windows named,
+`projects:K,project:K`, K being `legacy` or `next`, not both legacy. Any other value is refused. `run` writes the value to
+`<folder>/s<sitting>/pages.json`; `sum` refuses a run whose record is missing or differs from the value it is given, so a run is never
+counted by the rules of another.
+
+- **The key of a first-window row** is the page that window loads on that side. Cold and warm open the projects window, tabs opens the
+  project window. A new page has `data_ms`, a legacy page only `window_ms`. In S5:
+
+  | Row | legacy side | next side |
+  |---|---|---|
+  | first window, cold | `window_ms` | `data_ms` |
+  | first window, warm | `window_ms` | `data_ms` |
+  | first window, three tabs | `window_ms` | `window_ms` (the project window is legacy on both sides) |
+
+  The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. Every pooled
+  median of the next side must be within +10 % of the legacy one.
+- **The gap** `gap_ms` (ready-to-show to data-ready) exists only for a new page, so its table has cold and warm; the three-tab line says
+  «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`; it does not fail the +10 % rule. Fewer than 18 values on
+  a side prints `NOT ENOUGH` and no pass.
+- **`--leave-out`** (`three-tabs`, or rows one by one: `first-tabs,third-tab`) is still in the script. It is not used for S5: every row
+  counts.
 - `sum` without `--ab pages` is the old three-build summary, unchanged.
