@@ -147,6 +147,16 @@ describe('reads, writes and retries (§1.5)', () => {
       { ch: 'prefs:get', args: [] },
     ]);
   });
+
+  it('plugin:call reaches the member of the bridge, its arguments one by one', async () => {
+    const fake = makeFake({ 'plugin:call': () => ({ n: 3 }) });
+    expect(await run(call(fake.bridge, 'plugin:call', ['tasks', 'tasks:summary', []]))).toEqual(Exit.succeed({ n: 3 }));
+    await run(call(fake.bridge, 'plugin:call', ['history', 'history:waits', [true, 'x']]));
+    expect(fake.calls).toEqual([
+      { ch: 'plugin:call', args: ['tasks', 'tasks:summary'] },
+      { ch: 'plugin:call', args: ['history', 'history:waits', true, 'x'] },
+    ]);
+  });
 });
 
 describe('the EventHub (§1.3)', () => {
@@ -226,6 +236,26 @@ describe('the EventHub (§1.3)', () => {
     );
     expect(got).toEqual(Option.some({ sid: 's7' }));
     expect(fake.listeners('term:show')).toBe(0);
+  });
+
+  it('a plugin event reaches the stream of its plugin and its name, with its payload; its listener ends with it', async () => {
+    const fake = makeFake();
+    const got = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const hub = yield* EventHub;
+          const fiber = yield* Effect.forkScoped(Stream.runHead(hub.plugin('history', 'changed')));
+          yield* Effect.promise(() => sleep(20));
+          expect(fake.listeners('plugin:event')).toBe(1);
+          fake.fire('plugin:event', { id: 'automations', event: 'changed', payload: 1 });
+          fake.fire('plugin:event', { id: 'history', event: 'other', payload: 2 });
+          fake.fire('plugin:event', { id: 'history', event: 'changed', payload: 3 });
+          return yield* Fiber.join(fiber);
+        }).pipe(Effect.provide(EventHub.layer.pipe(Layer.provideMerge(Layer.mergeAll(fake.layer, Reactivity.layer))))),
+      ),
+    );
+    expect(got).toEqual(Option.some(3));
+    expect(fake.listeners('plugin:event')).toBe(0);
   });
 });
 
