@@ -639,7 +639,7 @@ harmless, left as it is.
 
 ## S5. The projects window (from 16.12.2026)
 
-**The second driver: the device, without sessions** (#163; design note §7). No row of the inventory. The proof is in
+**The second driver: the device, without sessions** (#163; design note §7). One row of the inventory, §7.5 (element ids). The proof is in
 `D:\AI-PROJECTS\Kermach\s5-proof\pr5\`.
 - `replay.cjs --pages=projects:next,project:legacy` runs the twins of `test/transcripts/next/` against the same baselines.
   Without `--pages` it runs the legacy sessions as before and gives each launch `--pages=legacy`. `--pages=next` is
@@ -659,8 +659,7 @@ harmless, left as it is.
 - `ported.cjs` has a column for `--pages`, for the twins of T1 and T2. No row uses it yet.
 - **Red first:** a new page was named `page:projects.html`, and an entry for the new pages was applied to a legacy run.
 - **The comparison of the legacy sessions did not change.** The meaning of all eight adjusted baselines is the same byte
-  for byte before and after. All eight are green with
-  `--pages=legacy` (a local run, and CI).
+  for byte before and after. All eight are green with `--pages=legacy` (a local run, and CI).
 - **The device was tried on the real new page** with a throwaway twin of `start`, not committed. The window was named
   `projects`, its first read was recorded, and the run was red at the first call that the empty frame does not make
   (`auto:summary`), as it should be.

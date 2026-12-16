@@ -86,7 +86,7 @@ const UK = { lang: 'uk', dict: { a: 'б' } };
 
 describe('second driver: the fold of the first read (folded.json)', () => {
   /** The comparison as replay.cjs main makes it: `adds` are the entries of divergences.json for `settings:first`. */
-  const diff = (base: unknown[], now: unknown[], adds: { step: string; add: unknown }[] = []) => {
+  const diff = (base: unknown[], now: unknown[], adds: { step: string; [entry: string]: unknown }[] = []) => {
     const divs = adds.map((a) => ({ id: 'D-036', session: 's', launch: 0, pages: 'next', ...a }));
     const sides = fold(adjusted('s', base, [], divs, 'next'), now, FOLDED, isProjects);
     return firstDifference('s', meaning(sides.base, isProjects), meaning(sides.now, isProjects));
@@ -121,6 +121,17 @@ describe('second driver: the fold of the first read (folded.json)', () => {
       baseline: { answer: UK },
       actual: { answer: null },
     });
+  });
+  it('an answer changed on purpose is an entry on the old channel: the Russian dictionary, null in the baseline', () => {
+    const RU = { lang: 'ru', dict: { a: 'б' } };
+    const russian = [launch(0), step('open'), read('settings:look', null), read('settings:dict', null)];
+    const now = [launch(0), step('open'), first({ look: null, dict: RU })];
+    const add = { step: 'open', add: first({ look: '<folded>', dict: '<folded>' }) };
+    expect(diff(russian, now, [add])).toMatchObject({ channel: 'settings:dict', baseline: { answer: null } });
+    const entry = { step: 'open', ch: 'settings:dict', win: 'projects' };
+    expect(diff(russian, now, [add, { ...entry, answer: RU }])).toBeNull();
+    // The entry is compared too: another dictionary in it is red.
+    expect(diff(russian, now, [add, { ...entry, answer: UK }])).toMatchObject({ channel: 'settings:dict' });
   });
   it('a read of the baseline that the new page did not ask for in that step is red', () => {
     const add = first({ look: '<folded>' });
