@@ -11,7 +11,7 @@ import { liftAnswer, type LiftedSuccess } from './lift.ts';
 
 type Member = { readonly path: readonly string[]; readonly kind: string; readonly fields?: readonly string[] };
 
-/** The first member of BRIDGE that calls each channel by invoke or send. */
+/** The first member of BRIDGE that calls each channel by invoke or send, and `plugin.call`. */
 const MEMBERS = new Map<string, Member>();
 {
   const walk = (o: Record<string, unknown>, path: string[]): void => {
@@ -19,7 +19,7 @@ const MEMBERS = new Map<string, Member>();
       if (!v || typeof v !== 'object') continue;
       const e = v as { kind?: unknown; ch?: unknown; fields?: readonly string[] };
       if (typeof e.kind === 'string' && typeof e.ch === 'string') {
-        if ((e.kind === 'invoke' || e.kind === 'send') && !MEMBERS.has(e.ch))
+        if ((e.kind === 'invoke' || e.kind === 'send' || e.kind === 'plugin.call') && !MEMBERS.has(e.ch))
           MEMBERS.set(e.ch, { path: [...path, k], kind: e.kind, ...(e.fields ? { fields: e.fields } : {}) });
       } else if (e.kind === undefined) walk(v as Record<string, unknown>, [...path, k]);
     }
@@ -96,6 +96,11 @@ const done = (bridge: KermachBridge, tag: string): void => {
 
 /** The arguments of the member for a payload: its fields, the positional tuple, the one argument, or none. */
 const argsOf = (tag: string, m: Member, payload: unknown): unknown[] => {
+  // The preload's member takes the plugin command's arguments one by one and makes the array of the payload itself.
+  if (m.kind === 'plugin.call') {
+    const [id, cmd, args] = payload as PayloadOf<'plugin:call'>;
+    return [id, cmd, ...args];
+  }
   if (m.fields) return m.fields.map((f) => (payload as Record<string, unknown> | undefined)?.[f]);
   const form = OPS.get(tag)?.args;
   if (form === 'none') return [];

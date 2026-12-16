@@ -3,7 +3,7 @@
 // gives its callback nothing. Before m05 they were `(...a: never[])`: under the table's `satisfies Entry` the helpers
 // inferred `fields` as `readonly string[]` from the expected type, so `satisfies KermachBridge` (main/preload.ts) let
 // any argument list through. Each @ts-expect-error below is a wrong member that this type has to refuse.
-import type { KermachBridge, PayloadOf } from './bridge.ts';
+import type { AnswerOf, KermachBridge, PayloadOf } from './bridge.ts';
 
 type Equal<A, B> = (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
 const equal = <A, B>(ok: Equal<A, B>) => ok;
@@ -35,4 +35,20 @@ export const exact = [
   equal<Parameters<KermachBridge['layout']['set']>, Args<PayloadOf<'layout:set'>>>(true),
   equal<Parameters<KermachBridge['term']['list']>, [PayloadOf<'term:list'>]>(true),
   equal<Parameters<Parameters<KermachBridge['term']['onChanged']>[0]>, []>(true),
+];
+
+// The answer of projects:list (m05 S5): the three fields main keeps in projects.json next to the rest, and the five
+// maps of counts() (main/projects-window.ts), which were open maps of unknown.
+type List = Exclude<AnswerOf<'projects:list'>, { readonly error: string }>;
+type Row = List['projects'][number];
+type PerProject = { readonly [id: string]: number };
+type PerProjectAndName = { readonly [id: string]: { readonly [name: string]: number } };
+type Extra = { readonly image?: string; readonly pinned?: boolean; readonly bypass?: boolean };
+export const projectsList = [
+  equal<Pick<Row, 'image' | 'pinned' | 'bypass'>, Extra>(true),
+  equal<List['counts'], PerProject>(true),
+  equal<List['agents'], PerProject>(true),
+  equal<List['bg'], PerProject>(true),
+  equal<List['kinds'], PerProjectAndName>(true),
+  equal<List['states'], PerProjectAndName>(true),
 ];

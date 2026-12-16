@@ -16,10 +16,18 @@ export type LiftedSuccess<A> = Exclude<A, ErrorMember>;
 /** The error members of an answer. */
 export type ErrorPart<A> = Extract<A, ErrorMember>;
 
+/** The schema of a lifted success; it needs the services of the contract's schema (none). */
+type LiftedSchema<S extends Schema.Top> = Schema.Codec<
+  LiftedSuccess<S['Type']>,
+  unknown,
+  S['DecodingServices'],
+  S['EncodingServices']
+>;
+
 /** The lifted Rpc of a contract Rpc. */
 export type LiftedRpc<R> =
   R extends Rpc.Rpc<infer Tag, infer P, infer S, infer _E, infer _M, infer _Q>
-    ? Rpc.Rpc<Tag, P, Schema.Schema<LiftedSuccess<S['Type']>>, typeof AdapterError>
+    ? Rpc.Rpc<Tag, P, LiftedSchema<S>, typeof AdapterError>
     : never;
 
 /** The refusal's text, from the contract (contract/errors.ts Refused): one source for main and the pages. */
