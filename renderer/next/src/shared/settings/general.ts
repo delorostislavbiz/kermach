@@ -141,7 +141,7 @@ const GeneralView = Html.component({
         .attrs({ 'data-testid': testid, type: 'checkbox' })
         .checked(on)
         .on('change', ({ checked }) => message(checked)),
-      h.span.class(`${name}t`).children(text),
+      h.span.class(name === 'slpo' ? 'slpt' : `${name}t`).children(text),
     ];
     const never = s.sleepMin === 0;
     /** The caption, the field with its button, the hint, the error. */

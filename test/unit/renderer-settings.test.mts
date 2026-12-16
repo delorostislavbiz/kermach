@@ -239,7 +239,7 @@ describe('renderer/next: "Settings", "Appearance" (S16)', () => {
     );
     expect(steps).toEqual([{ termFont: 28 }, { termFont: 28 }, { termFont: 27 }]);
   });
-  it('a change of another window is shown; a typed text is left alone', async () => {
+  it('a change of another window is shown; a typed text is left alone (divergence: D-042)', async () => {
     await settings((p, _fake, put) =>
       Effect.gen(function* () {
         put({ termFont: 20 });

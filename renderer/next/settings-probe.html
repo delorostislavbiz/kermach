@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- The head of projects.html: the same CSP, the same sheets in the same order. Built by test/smoke/run-pages.cjs. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'none'; connect-src 'none'"
+    />
+    <title>Kermach — Settings</title>
+    <link rel="stylesheet" href="../theme.css" vite-ignore />
+    <style>
+      @import './src/projects/page.css';
+    </style>
+    <link rel="stylesheet" href="../ui.css" vite-ignore />
+    <script src="../data.js" vite-ignore></script>
+  </head>
+  <body class="projwin">
+    <div id="app"></div>
+    <script type="module" src="./src/settings.probe.ts"></script>
+  </body>
+</html>

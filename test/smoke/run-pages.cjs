@@ -2,7 +2,8 @@
 // dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
 // --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
 // language at the first visible frame (S5). Then dialogs-next.cjs: the menu and the dialogs on a page of their own, built
-// here, without the app (S5). Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new
+// here, without the app (S5), and settings-next.cjs: the window "Settings" against the legacy one, on two such pages.
+// Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new
 // one against it (S5). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (by hand: SMOKE_ONLY=list, the phases whose name begins so; SMOKE_SHOTS)
 'use strict';
@@ -91,6 +92,7 @@ const ONLY = process.env.SMOKE_ONLY || '';
 const SCRIPT = {
   look: 'pages-look.cjs',
   dialogs: 'dialogs-next.cjs',
+  settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
   'list-new': 'pages-list.cjs',
 };
@@ -133,11 +135,11 @@ holdStore(runs[1]);
 start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
 // This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
 start(runs[2], 'look', 'the look and the language at the first frame');
-// The menu and the dialogs: the page is built into the folder of this run (renderer/next/vite.probe.config.ts). No app is
+// The menu and the dialogs, and "Settings": the pages are built into the folder of this run (renderer/next/vite.probe.config.ts). No app is
 // started on this data dir, so it has no daemon and is not in `runs`.
 const probe = path.join(base, 'probe');
-/** Whether SMOKE_ONLY asks for this phase: its page is not built for nothing. */
-const asked = 'dialogs'.startsWith(ONLY);
+/** Whether SMOKE_ONLY asks for these phases: their pages are not built for nothing. */
+const asked = ['dialogs', 'settings'].some((p) => p.startsWith(ONLY));
 const built =
   asked &&
   spawnSync(
@@ -152,12 +154,17 @@ const built =
     },
   );
 if (built && built.status === 0) {
-  const data = path.join(base, 'data-dialogs');
-  fs.mkdirSync(data);
-  const env = { ...runs[2].env, SMOKE_DATA: data, SMOKE_PIPE: guard.mintPipe('smoke'), SMOKE_PROBE: probe };
-  start({ env, data }, 'dialogs', 'the menu and the dialogs');
+  for (const [phase, title] of [
+    ['dialogs', 'the menu and the dialogs'],
+    ['settings', 'the window "Settings" against the one of 1.3.0'],
+  ]) {
+    const data = path.join(base, `data-${phase}`);
+    fs.mkdirSync(data);
+    const env = { ...runs[2].env, SMOKE_DATA: data, SMOKE_PIPE: guard.mintPipe('smoke'), SMOKE_PROBE: probe };
+    start({ env, data }, phase, title);
+  }
 } else if (built) {
-  console.log(`the page of the dialogs was not built (exit ${built.status})\n${built.stdout}${built.stderr}`);
+  console.log(`the pages of the dialogs were not built (exit ${built.status})\n${built.stdout}${built.stderr}`);
   failed = true;
 }
 start(runs[3], 'list-old', 'the projects window of 1.3.0');
