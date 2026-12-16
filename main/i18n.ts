@@ -7,7 +7,8 @@
 // Russian (an empty lang, or 'ru') is the program's own language and does not depend on a plugin: its dictionary is
 // ru.json of the translate plugin, read directly (Deps.ruFile) once. It is not in plugin.json "lang": the language list of
 // the settings and the plugins answer stay as they were. dict(), the answer of settings:dict, is still null for Russian:
-// the pages carry their own Russian texts until S10.
+// the legacy pages carry their own Russian texts until S10. The new pages carry English ones, so their first read takes
+// firstDict(), which is ru.json for Russian (Migration 05 S5, D-037).
 import fs from 'fs';
 import path from 'path';
 
@@ -196,7 +197,10 @@ export function make(deps: Deps) {
     ruMemo = file ? readDict(file, 'ru') : null;
     return ruMemo;
   }
-  /** The dictionary t and n read: Russian from ru.json, any other language as dict() gives it. */
+  /**
+   * The dictionary t and n read: Russian from ru.json, any other language as dict() gives it. It is also the part `dict`
+   * of settings:first (firstDict).
+   */
   function dictOf(): { lang: string; dict: Dict } | null {
     return isRu(deps.lang()) ? ruDict() : dict();
   }
@@ -221,7 +225,7 @@ export function make(deps: Deps) {
     return fill(forms[form(n, Array.isArray(v) && d ? d.lang : 'en')] as string, { n, ...vars });
   }
 
-  return { t, n, dict };
+  return { t, n, dict, firstDict: dictOf };
 }
 
 // At the end of src\main\i18n.js is the program's instance. The data folder and the journal are passed by settings.register(c) with the line init(c):
@@ -247,4 +251,4 @@ const prog = make({
   // The Russian texts (S3): the app's own file, found from the app root; paths is required here, as settings and plugins are.
   ruFile: () => require('./paths').appPath('plugins', 'translate', 'ru.json') as string,
 });
-export const { t, n, dict } = prog;
+export const { t, n, dict, firstDict } = prog;

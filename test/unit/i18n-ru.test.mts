@@ -3,12 +3,14 @@
 // reads moves. These tests keep the two halves together:
 //   - ru.json has no key that en.json lacks, with the same shape and the same {placeholders};
 //   - no process-side dictionary call has a Russian text in the code any more (the page-side files are the S10 step);
-//   - main/i18n.ts under Russian reads ru.json directly, with or without a translate plugin, and settings:dict stays null.
+//   - main/i18n.ts under Russian reads ru.json directly, with or without a translate plugin, and settings:dict stays null;
+//   - every text of the legacy projects window is in ru.json word for word (Migration 05 S5): its new page reads it there.
 import { describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { make } from '../../main/i18n.ts';
+import { pageTexts, PROJECTS_WINDOW } from './page-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -17,6 +19,8 @@ const DIR = path.join(ROOT, 'plugins', 'translate');
 const en: Record<string, string | string[]> = read(path.join(DIR, 'en.json'));
 const ru: Record<string, string | string[]> = read(path.join(DIR, 'ru.json'));
 const CYR = /[А-Яа-яЁёІіЇїЄєҐґ]/;
+/** Russian texts with no Cyrillic letter in them: names that Russian writes as they are. */
+const NO_CYRILLIC = ['dialogs.codexHook', 'dialogs.secTg', 'dialogs.uiTermius', 'icons.wifi', 'projects.menuGit'];
 const holes = (s: string | string[]) =>
   (Array.isArray(s) ? s : [s]).map((x) =>
     [...x.matchAll(/\{(\w+)\}/g)]
@@ -33,10 +37,33 @@ describe('ru.json', () => {
       if (e === undefined) bad.push(`${k}: not in en.json`);
       else if (Array.isArray(v) !== Array.isArray(e) || (Array.isArray(v) && v.length !== 3)) bad.push(`${k}: shape`);
       else if (JSON.stringify(holes(v)) !== JSON.stringify(holes(e))) bad.push(`${k}: placeholders`);
-      else if (!CYR.test(JSON.stringify(v))) bad.push(`${k}: not Russian`);
+      else if (!CYR.test(JSON.stringify(v)) && !NO_CYRILLIC.includes(k)) bad.push(`${k}: not Russian`);
     }
     expect(bad).toEqual([]);
     expect(Object.keys(ru).length).toBeGreaterThan(700);
+  });
+
+  it('each name listed as written without Cyrillic is there, and is such a name', () => {
+    expect(NO_CYRILLIC.filter((k) => ru[k] === undefined || CYR.test(JSON.stringify(ru[k])))).toEqual([]);
+  });
+});
+
+// The legacy page shows the text of its call under Russian (settings:dict is null until S10), the new page the entry of
+// ru.json. So a person sees the same words on both only while these are equal. The legacy pages go in S10, this test too.
+describe('the Russian texts of the projects window and the shared layer', () => {
+  const page = pageTexts(ROOT, PROJECTS_WINDOW, (k) => en[k] !== undefined);
+
+  it('every key of the pages is read with its text', () => {
+    expect(page.unread).toEqual([]);
+    expect(new Set(page.texts.map((t) => t.key)).size).toBeGreaterThan(400);
+    for (const f of PROJECTS_WINDOW) expect(page.texts.map((t) => t.file)).toContain(f);
+  });
+
+  it('ru.json has every key of the pages, with the text of the call', () => {
+    const bad = page.texts
+      .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
+      .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
+    expect(bad).toEqual([]);
   });
 });
 
@@ -114,6 +141,19 @@ describe('main/i18n.ts under Russian', () => {
   it('answers null from dict() for Russian, as settings:dict did, and still serves another language', () => {
     expect(make(deps('')).dict()).toBeNull();
     expect(make(deps('ru')).dict()).toBeNull();
+  });
+
+  // divergence: D-037
+  it('gives the new pages ru.json for Russian (firstDict, the part `dict` of settings:first)', () => {
+    for (const lang of ['', 'ru']) expect(make(deps(lang)).firstDict()).toEqual({ lang: 'ru', dict: ru });
+    // no file: null, and the page shows the English texts of its calls
+    expect(make(deps('', { ruFile: undefined })).firstDict()).toBeNull();
+    // another language: the same answer as settings:dict
+    const uk = make(
+      deps('uk', { plugins: () => [{ id: 'translate', dir: DIR, defaultOn: true }], pluginOn: () => true }),
+    );
+    expect(uk.firstDict()?.lang).toBe('uk');
+    expect(uk.firstDict()).toEqual(uk.dict());
   });
 
   it('does not read the Russian file again and again, and a missing file leaves the English texts', () => {

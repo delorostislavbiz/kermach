@@ -929,11 +929,12 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   };
   serveSettings('settings:first', (_e, ask) => {
     const want = new Set<string>(ask && Array.isArray(ask.parts) ? ask.parts : FIRST_PARTS);
-    // The same functions the sync reads call (settings:look, settings:dict, settings:schemes, settings:version,
-    // tabIcons:list), so both pages get the same values.
+    // The same functions the sync reads call (settings:look, settings:schemes, settings:version, tabIcons:list), so both
+    // pages get the same values. Only the dictionary differs, and only under Russian: ru.json here, null in settings:dict
+    // (D-037), since the new pages have English texts in their code and the legacy ones Russian.
     return {
       ...(want.has('look') ? { look: look() } : {}),
-      ...(want.has('dict') ? { dict: (require('./i18n') as typeof import('./i18n.ts')).dict() } : {}),
+      ...(want.has('dict') ? { dict: (require('./i18n') as typeof import('./i18n.ts')).firstDict() } : {}),
       ...(want.has('schemes') ? { schemes: schemes() } : {}),
       ...(want.has('version') ? { version: (require('../package.json') as { version: string }).version } : {}),
       ...(want.has('tabIcons')

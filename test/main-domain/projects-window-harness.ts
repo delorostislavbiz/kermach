@@ -53,8 +53,11 @@ type ProjectsData = NonNullable<Parameters<typeof projectsWindow.openFolder>[0][
 export type Handler = (e: unknown, ...args: unknown[]) => unknown;
 
 /** An event from the Projects window: its main frame, a page of the program (main/sender.ts allowed). */
-export const fromProjectsWindow = () => {
-  const frame = { url: pathToFileURL(path.join(paths.TARGETS.renderer, 'projects.html')).href };
+export const fromProjectsWindow = () => from(pathToFileURL(path.join(paths.TARGETS.renderer, 'projects.html')).href);
+/** The same from its new page (Migration 05): the channels of access `next` answer it and refuse the legacy page. */
+export const fromNewProjectsPage = () => from('kermach-app://app/renderer/dist/projects.html');
+const from = (url: string) => {
+  const frame = { url };
   return {
     senderFrame: frame,
     sender: { id: 1, mainFrame: frame, getType: () => 'window', isDestroyed: () => false, setZoomFactor: noop },
