@@ -365,12 +365,12 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
 
-## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #151)
+## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #151, #152, #155, #156)
 
 Plan S4 and `docs/renderer-design.md`. The parts so far, each green on its own. The proof is in
 `D:\AI-PROJECTS\Kermach\s4-frame-proof\`: `pr2\` (#141), `pr3\` (#143), `pr4\` and `pr4\fix\` (#149), the files
-`pr6-*` and the folder `pr6-crooked\` (#151), `measure\` (the sittings). The workbench of plan §2.10 is ready in
-`pr5\` but not sent: by the owners' word it comes after the main-start measure.
+`pr6-*` and the folder `pr6-crooked\` (#151), `pr8-*` (#155), `pr5\` (#156, the workbench), `trace\` (#152),
+`measure\` (the sittings).
 
 **#139, the dependencies.** `@effect/platform-node` 4.2.1 and `@effect/ui-devtools` 4.2.1 as dev dependencies, at
 `effect`'s version. `@effect/platform-node` declares `redis` as a peer; `pnpm-workspace.yaml` marks it optional, and
@@ -466,6 +466,22 @@ line, so main's start has one more module. The main-start measure covers it.
   - the workbench runs over the fake bridge.
 
   Looked at on 16.12: neither `%APPDATA%\Kermach` nor `%APPDATA%\Kermach-Next` has a `window-prefs.json`.
+
+**#156, the workbench** (plan §2.10). `pnpm run workbench` (`vp dev -c renderer/next/vite.dev.config.ts`) serves
+`renderer/next/` on `127.0.0.1:5174` with a strict port: DevToolsVite with the overlay, hot reload, the MCP server on
+`127.0.0.1:4774`, `dispatch: false` and the `Case`s of `src/**/*.cases.ts`. `workbench.html` has the project page's
+production CSP, with only the loopback sockets of the two servers in `connect-src`.
+- The frame of the two pages moved to `renderer/next/src/frame.ts`, with its `Case`s in `frame.cases.ts`. `start` in
+  `mount.ts` takes the bridge as an argument, the page's by default, so `workbench.ts` starts the projects page over
+  the fake bridge with fixture data. It never reads `window.kermach`, a data folder or a secret.
+- It is never built: the build has the same two pages and no devtools. The Build check and
+  `test/unit/workbench-config.test.mts` hold that, and that the pages import neither the workbench nor the fake.
+- Main's start is not touched (the change is in `renderer/next/` and `package.json` only), so the PR has no trace.
+- **The probe** (`pr5\workbench-probe.cjs`, the result in `pr5\workbench-2.json`): the dev server and the MCP server
+  listened on 127.0.0.1 only. Hidden windows opened `workbench.html` (`data-ready`, one root, the dev CSP, no
+  `window.kermach`) and the `Case` `/__workbench/Projects/empty` (one root). The MCP server listed the instance
+  `Projects` and refused `dispatch` («Dispatch is off»). After the probe both ports were free; it killed its own
+  processes by PID tree.
 
 **The trace of one warm start** (the owners' word of 16.12, item 1; the method of `docs/migration-04-measure.md`:
 `perf-fix-proof\trace3-main.cjs` times every module's compile and run and every file resolution up to the first
@@ -572,8 +588,6 @@ measure of this sitting's noise, and it names no step as a cause. The raw rows a
 (docs/answers-05-gate.md, docs/migration-05-measure-desktop.md). No timing sittings run on this laptop from then on.
 
 **Put off or left out of what the owners asked, and why.**
-- **The workbench (plan §2.10) comes after this section's PRs.** It is ready (`pr5\`); by the owners' word it waited
-  for the main-start gate, which is met.
 - **The main-start gate was not run on the laptop.** The owners ran it on their desktop (answers-05-gate).
 - **#139, #141 and #143 were merged by squash.** The owners' word on `--merge` (plan §1 (1)) came after them; from
   PR 4 on the merge is `--merge --delete-branch`, with the red-first commit kept apart from the fix.
@@ -592,6 +606,9 @@ measure of this sitting's noise, and it names no step as a cause. The raw rows a
 harmless, left as it is.
 
 **What was not checked.**
+- The `Case` page of the workbench (`/__workbench/<Component>/<key>`) is served by DevToolsVite itself and has no CSP;
+  Electron warns about it in the probe. It exists only under `vp dev`, never in the build. `workbench.html` has the
+  dev CSP.
 - The installed app with `--pages=next` was not started by me: a separate helper added that run to the install smoke
   (#146), and it ran on real installers (the section «Install smoke with --pages=next» below).
 - `main/app.ts` keeps `--pages` across a restart of the program by its argument filter. This was checked by reading it
