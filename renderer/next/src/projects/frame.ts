@@ -21,17 +21,7 @@ import { waiting } from './asks.ts';
 import { counts } from './counts.ts';
 import { DragSays, drags, ghost, Over, projectHeld } from './drag.ts';
 import { firstRun } from './empty.ts';
-import {
-  blocksOf,
-  groupOf,
-  idsOf,
-  NO_GROUP,
-  queryOf,
-  sectionNow,
-  seeNew,
-  type List,
-  type Seen,
-} from './feed.ts';
+import { blocksOf, groupOf, idsOf, NO_GROUP, queryOf, sectionNow, seeNew, type List, type Seen } from './feed.ts';
 import { allShut, menuOf, newGroup, Popup, popup } from './groups.ts';
 import { ProjectsHeader } from './header.ts';
 import { Box, dialogOpen, focusOnList, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
