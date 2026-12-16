@@ -7,11 +7,13 @@ import path from 'path';
 import * as pagesSetting from './pages.ts';
 import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
+import * as windowPrefs from './window-prefs.ts';
 
 /** A page of a program window as the settings use it (Electron's WebContents). */
 export interface Page {
   isDestroyed(): boolean;
   getType(): string;
+  getURL(): string;
   setZoomFactor(factor: number): void;
   on(event: 'dom-ready', fn: () => void): unknown;
 }
@@ -915,7 +917,53 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   serveSettings('settings:schemes', () => schemes());
   // The language dictionary for the window (t258): synchronous, and the window asks in <head> before drawing. If there is no language, null, and the disk is not touched.
   serveSettings('settings:dict', () => (require('./i18n') as typeof import('./i18n.ts')).dict());
+  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page and the four preferences. The legacy
+  // pages never call them, and a call from one is refused (sender.allowedNext, D-036). window-prefs.json is read at the
+  // first of these calls, not here.
+  windowPrefs.init(c);
+  const tellPrefs = (prefs: windowPrefs.Prefs) => {
+    // As apply() sends settings:changed (a Page is the window's webContents), but only to the windows on a new page
+    // (D-036, as term:attached by answer Q2): a legacy page and a plugin's own window get no new event.
+    for (const w of pages()) if (sender.nextPage(w.getURL())) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
+  };
+  serveSettings('settings:first', (e, ask) => {
+    if (!sender.allowedNext(e, 'settings:first')) return sender.refused();
+    const want = new Set<string>(ask && Array.isArray(ask.parts) ? ask.parts : FIRST_PARTS);
+    // The same functions the sync reads call (settings:look, settings:dict, settings:schemes, settings:version,
+    // tabIcons:list), so both pages get the same values.
+    return {
+      ...(want.has('look') ? { look: look() } : {}),
+      ...(want.has('dict') ? { dict: (require('./i18n') as typeof import('./i18n.ts')).dict() } : {}),
+      ...(want.has('schemes') ? { schemes: schemes() } : {}),
+      ...(want.has('version') ? { version: (require('../package.json') as { version: string }).version } : {}),
+      ...(want.has('tabIcons')
+        ? { tabIcons: (require('./tab-look') as typeof import('./tab-look.ts')).readIcons() }
+        : {}),
+      ...(want.has('prefs') ? { prefs: windowPrefs.get() } : {}),
+      ...(want.has('pages') ? { pages: pagesSetting.chosen() } : {}),
+    };
+  });
+  serveSettings('prefs:get', (e) => {
+    if (!sender.allowedNext(e, 'prefs:get')) return sender.refused();
+    return windowPrefs.get();
+  });
+  // After a write every program window hears it (prefs:changed), the writing one too: the rail follows in the others.
+  serveSettings('prefs:set', (e, patch) => {
+    if (!sender.allowedNext(e, 'prefs:set')) return sender.refused();
+    const prefs = windowPrefs.set(patch);
+    tellPrefs(prefs);
+    return prefs;
+  });
+  serveSettings('prefs:import', (e, found) => {
+    if (!sender.allowedNext(e, 'prefs:import')) return sender.refused();
+    const r = windowPrefs.importFound(found);
+    if (r.imported) tellPrefs(r.prefs);
+    return r;
+  });
 }
+
+/** Every part of the first read (contract/ipc/settings.ts FirstPart). */
+const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs', 'pages'];
 
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */
 const langNow = () => cur.lang;

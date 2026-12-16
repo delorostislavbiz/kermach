@@ -1,8 +1,8 @@
-// The 15 main-owned event channels (docs/main-design.md §1.4): `webContents.send` pushes, not an Rpc and not
+// The 16 main-owned event channels (docs/main-design.md §1.4): `webContents.send` pushes, not an Rpc and not
 // `stream: true`. Control events have a Schema; `term:data` is a plain type (contract/data-plane.ts).
 import { Schema } from 'effect';
 import type { TermData } from './data-plane.ts';
-import { Num, Settings } from './shapes.ts';
+import { Num, Prefs, Settings } from './shapes.ts';
 
 /** A coarse "ask again" signal: no payload. */
 const Void = Schema.Void;
@@ -29,6 +29,8 @@ export const events = {
   'term:hide': Schema.Struct({ sid: Schema.String }),
   'update:progress': Num,
   'tabIcons:changed': Schema.Array(Schema.Unknown),
+  // The four preferences after a write (Migration 05, main/window-prefs.ts): only to the windows on a new page (D-036).
+  'prefs:changed': Prefs,
   // A plugin's ctx.send(event, payload) (main/plugin-bridge.js:146): the payload is the plugin's.
   'plugin:event': Schema.Struct({ id: Schema.String, event: Schema.String, payload: Schema.Unknown }),
 } as const;

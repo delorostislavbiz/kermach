@@ -3112,5 +3112,989 @@
       "from": "[<pid>] [окно] <x × 100000>",
       "to": "[<pid>] [окно] <x × 2000>… (обрезано, в строке было 100000 знаков)"
     }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
+      ]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "ipc",
+      "win": "foreign",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "ipc",
+      "win": "foreign",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "ipc",
+      "win": "foreign",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "ipc",
+      "win": "foreign",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
+      ]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
+      ]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "prefs:set",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
+        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
+      ]
+    }
   }
 ]

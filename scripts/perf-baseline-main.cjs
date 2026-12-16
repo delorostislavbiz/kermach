@@ -6,6 +6,8 @@
 //   PB_APP    the staged app folder (its package.json `main` is run: main/main.js up to 1.1.1, dist/main/main.js from S4)
 //   PB_NOTES  the notes file
 //   PB_HOLD   ms after the first window is ready before the app quits by itself (the sample of memory falls in it)
+//   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts), and the moment
+//             each window's page sets `data-ready` on <html> (a new page, docs/renderer-design.md §2.6) is a note
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -65,6 +67,25 @@ app.on('browser-window-created', (_e, w) => {
     );
   });
 });
+// The new pages show their frame when `data-ready` is set (docs/renderer-design.md §2.6): the page reports the moment
+// itself, in epoch ms, so the note does not carry the IPC of the answer. A legacy page never sets it: no note.
+const DATA_READY = `new Promise((done) => {
+  const at = () => document.documentElement.hasAttribute('data-ready');
+  if (at()) return done(Date.now());
+  new MutationObserver((_m, o) => { if (at()) { o.disconnect(); done(Date.now()); } })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-ready'] });
+})`;
+if (process.env.PB_PAGES) {
+  process.argv.push(`--pages=${process.env.PB_PAGES}`);
+  app.on('browser-window-created', (_e, w) => {
+    w.webContents.once('dom-ready', () => {
+      w.webContents
+        .executeJavaScript(DATA_READY)
+        .then((ms) => note(`data-ready ${ms} ${w.getTitle()}`))
+        .catch(() => {});
+    });
+  });
+}
 app.on('quit', () => note('quit'));
 setTimeout(() => {
   note('not done in 60 s');

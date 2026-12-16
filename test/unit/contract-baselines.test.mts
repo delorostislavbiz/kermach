@@ -10,6 +10,7 @@ import path from 'node:path';
 import { Exit } from 'effect';
 import { channels, operations, payloadOf, type Operation } from '../../contract/index.ts';
 import { byTag, callsOf, checkCalls, decode } from '../transcripts/schemas.mts';
+import { ADDED_IN_05 } from './new-in-05.ts';
 
 const BASE = path.join(import.meta.dirname, '..', 'transcripts', 'main');
 /**
@@ -36,16 +37,17 @@ const records = fs
 describe('contract: the main-owned channels', () => {
   // S5 added four: pluginWin:look, pluginWin:dict (sync, windows), pluginWin:win (send, windows) and browser:picked
   // (send, plugins), docs/main-design.md §8.3.
-  it('six groups, 93 channels: 71 invoke, 14 send, 8 sync (§1.1, §8.3)', () => {
+  // Migration 05 added four invokes to settings: the first read and the preferences (test/unit/new-in-05.ts).
+  it('six groups, 97 channels: 75 invoke, 14 send, 8 sync (§1.1, §8.3, and four of 05)', () => {
     const c = channels();
-    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([71, 14, 8]);
+    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([75, 14, 8]);
     const counts = Object.fromEntries(
       ['projects', 'terminals', 'settings', 'plugins', 'windows', 'app'].map((g) => [
         g,
         operations().filter((o) => o.group === g).length,
       ]),
     );
-    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 14, plugins: 3, windows: 10, app: 14 });
+    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 18, plugins: 3, windows: 10, app: 14 });
   });
 
   const mine = records.filter((r) => byTag.has(r.ch));
@@ -54,8 +56,11 @@ describe('contract: the main-owned channels', () => {
   it('every recorded call of a main-owned channel fits the contract: its kind, its arguments, its answer', () => {
     console.log(`contract-baselines: ${JSON.stringify(tally)}`);
     expect(failures).toEqual([]);
-    // The baselines reach every channel of the contract.
-    expect([...byTag.keys()].filter((t) => !mine.some((r) => r.ch === t))).toEqual([]);
+    // The baselines reach every channel of the contract, but those of 05, which 1.1.1 does not have.
+    expect([...byTag.keys()].filter((t) => !ADDED_IN_05.includes(t) && !mine.some((r) => r.ch === t))).toEqual([]);
+    // The list only shrinks: a channel of 05 the baselines record now leaves new-in-05.ts, and one that is not a
+    // channel of the contract is not kept there.
+    expect(ADDED_IN_05.filter((t) => mine.some((r) => r.ch === t) || !byTag.has(t))).toEqual([]);
   });
 
   it('a wrong answer is still a failure (the decode is not vacuous)', () => {

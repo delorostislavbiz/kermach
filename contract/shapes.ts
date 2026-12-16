@@ -17,7 +17,10 @@ export const Look = Schema.Struct({
   vars: Colors,
   window: Colors,
 });
-/** The dictionary of the UI language and its code; null for Russian, the source language (settings:dict, pluginWin:dict). */
+/**
+ * The dictionary of the UI language and its code (settings:dict, pluginWin:dict). Null for Russian until S10
+ * (main/i18n.ts:9: the pages carry their own Russian texts); English is the source language since S3.
+ */
 export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) }));
 /** A map whose values the baselines do not show (always empty there): typed in S6 proper from its handler. */
 export const OpenMap = Schema.Record(Schema.String, Schema.Unknown);
@@ -83,6 +86,31 @@ export const Settings = Schema.Struct({
   uiZoom: Num,
   // Which page each window loads (Migration 05, main/pages.ts): only when settings.json has it.
   pages: Schema.optionalKey(PagesSetting),
+});
+
+/** What main chose for each window (main/pages.ts): both keys, always. */
+export const Pages = Schema.Struct({ projects: PageKind, project: PageKind });
+
+/** The section «Projects» of the project window's left panel (`kermach.rail`, renderer/project-page.js loadCfg). */
+export const Rail = Schema.Struct({
+  show: Schema.String,
+  height: Schema.String,
+  px: Num,
+  order: Schema.String,
+  back: Schema.String,
+});
+/**
+ * The four preferences of the shell's windows that main keeps (Migration 05, docs/renderer-design.md §3,
+ * main/window-prefs.ts): the right panel's width (absent: the theme's default), the left panel hidden per project
+ * path, the section «Projects», the collapsed groups of the tab list. `imported`: the one-time import from a new
+ * page's localStorage is done.
+ */
+export const Prefs = Schema.Struct({
+  imported: Schema.Boolean,
+  rightWidth: Schema.optionalKey(Num),
+  sideOff: Schema.Record(Schema.String, Schema.Boolean),
+  rail: Schema.optionalKey(Rail),
+  grpOff: Schema.Record(Schema.String, Schema.Boolean),
 });
 
 /** The API key state (main/api-key.js): never the key itself, only `masked`. */

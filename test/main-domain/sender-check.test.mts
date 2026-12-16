@@ -102,4 +102,47 @@ describe('main/sender.ts allowed(): the two new pages of Migration 05', () => {
     expect(ask(scheme('dist/project.html'), 'sub')).toBe(false);
     expect(lines.length - from).toBe(refused.length + 1);
   });
+
+  // divergence: D-036
+  it('nextPage(): only the two new pages from the scheme, the windows prefs:changed goes to', () => {
+    expect(sender.nextPage(scheme('dist/project.html'))).toBe(true);
+    expect(sender.nextPage(`${scheme('dist/projects.html')}?x=1#y`)).toBe(true);
+    for (const url of [
+      // the legacy pages, as the scheme and as file:
+      scheme('index.html'),
+      scheme('projects.html'),
+      file('index.html'),
+      file('projects.html'),
+      // the new pages from file://, another .html of dist/, a plugin's own window, a foreign page
+      file('dist/project.html'),
+      scheme('dist/workbench.html'),
+      'kermach-app://app/plugins/automations/window.html',
+      'kermach-app://other/renderer/dist/project.html',
+      'data:text/html,<p>x</p>',
+      '',
+    ])
+      expect(sender.nextPage(url), url).toBe(false);
+  });
+
+  // divergence: D-036
+  it('allowedNext(): the four channels of 05 answer only the new pages; a legacy page gets the refusal and a line', () => {
+    const from = lines.length;
+    const next = (url: string | null, kind: 'main' | 'sub' = 'main') =>
+      sender.allowedNext(event(url, kind), `t:${++n}`);
+    expect(next(scheme('dist/project.html'))).toBe(true);
+    expect(next(`${scheme('dist/projects.html')}?x=1#y`)).toBe(true);
+    expect(lines.length - from).toBe(0);
+    const refused = [scheme('index.html'), scheme('projects.html'), file('index.html'), file('projects.html')];
+    for (const url of refused) expect(next(url), url).toBe(false);
+    const said = lines.slice(from);
+    expect(said.length).toBe(refused.length);
+    for (const l of said) expect(l).toMatch(/^вызов t:\d+ отклонён \(не новая страница, window 5\): /);
+    // a foreign page and a subframe keep the reasons of allowed()
+    expect(next('https://example.com/renderer/dist/project.html')).toBe(false);
+    expect(next(scheme('dist/project.html'), 'sub')).toBe(false);
+    expect(lines.slice(-2).map((l) => /\((чужая страница|не главный кадр),/.exec(l)?.[1])).toEqual([
+      'чужая страница',
+      'не главный кадр',
+    ]);
+  });
 });

@@ -78,6 +78,25 @@ const PAGE_STATE = `(async () => {
   };
 })()`;
 
+/**
+ * The first read (settings:first, D-036) against the sync reads of the legacy page: each part the same value. The test
+ * calls the sync members itself, from the test; the new pages never do (docs/renderer-design.md §1.7).
+ */
+const FIRST_STATE = `(async () => {
+  const k = window.kermach;
+  const all = await k.settings.first();
+  const two = await k.settings.first({ parts: ['schemes', 'version'] });
+  const sync = {
+    look: k.settings.look(),
+    dict: k.settings.dict(),
+    schemes: k.settings.schemes(),
+    version: k.settings.version(),
+    tabIcons: k.tabIcons.list(),
+  };
+  const prefs = await k.prefs.get();
+  return { all, two, sync, prefs };
+})()`;
+
 app.whenReady().then(async () => {
   let ok = true;
   const check = (name, cond, extra = '') => {
@@ -126,9 +145,93 @@ app.whenReady().then(async () => {
       );
       check(`${name}: ../theme.css applied`, s.theme && s.bg !== '', `--bg ${s.bg}`);
       check(`${name}: the bridge answers (the sender check, D-033)`, s.answered, String(s.error || ''));
+      const f = await w.webContents.executeJavaScript(FIRST_STATE).catch((e) => ({ failed: String(e) }));
+      const keys = f.all ? Object.keys(f.all).sort().join(',') : '';
+      check(
+        `${name}: settings:first without parts answers all seven parts`,
+        keys === 'dict,look,pages,prefs,schemes,tabIcons,version',
+        f.failed || keys,
+      );
+      const same = f.sync
+        ? Object.keys(f.sync).filter((p) => JSON.stringify(f.all[p] ?? null) !== JSON.stringify(f.sync[p] ?? null))
+        : ['no answer'];
+      check(
+        `${name}: each part of settings:first equals its sync read`,
+        same.length === 0,
+        `differ: ${same.join(',')}`,
+      );
+      check(
+        `${name}: settings:first with parts answers only those`,
+        f.two && Object.keys(f.two).sort().join(',') === 'schemes,version',
+        JSON.stringify(f.two && Object.keys(f.two)),
+      );
+      check(
+        `${name}: settings:first gives the pages and the preferences main has`,
+        f.all &&
+          JSON.stringify(f.all.pages) === JSON.stringify({ projects: 'next', project: 'next' }) &&
+          JSON.stringify(f.all.prefs) === JSON.stringify(f.prefs),
+        JSON.stringify({ pages: f.all && f.all.pages, prefs: f.all && f.all.prefs }),
+      );
       const csp = (consoleOf.get(w.webContents.getURL()) || []).filter((l) => /Content Security Policy|CSP/i.test(l));
       check(`${name}: no CSP violation in its console`, csp.length === 0, csp.join(' | ').slice(0, 300));
     }
+    // A foreign page with the program's preload (a data: address): the four channels of 05 refuse it, write nothing,
+    // and tell no window (D-036). The project page counts the prefs:changed it hears.
+    await project.webContents.executeJavaScript(
+      'window.__prefsSeen = 0; window.kermach.prefs.onChanged(() => { window.__prefsSeen++; }); 0',
+    );
+    const before = fs.readFileSync(path.join(process.env.KERMACH_DATA, 'window-prefs.json'), 'utf8');
+    const foreign = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        preload: path.join(ROOT, 'dist', 'main', 'preload.cjs'),
+        contextIsolation: true,
+        sandbox: true,
+        partition: 'pages-next-foreign',
+      },
+    });
+    await foreign.loadURL('data:text/html,<p>foreign</p>');
+    const refused = await foreign.webContents
+      .executeJavaScript(
+        `Promise.all([
+          window.kermach.settings.first(),
+          window.kermach.prefs.get(),
+          window.kermach.prefs.set({ rightWidth: 999 }),
+          window.kermach.prefs.import({ rightWidth: '999' }),
+        ])`,
+      )
+      .catch((e) => [{ failed: String(e) }]);
+    // The foreign window stays open and listens: a window not on a new page gets no prefs:changed (D-036), not even
+    // after the project page's own write below.
+    await foreign.webContents.executeJavaScript(
+      'window.__prefsSeen = 0; window.kermach.prefs.onChanged(() => { window.__prefsSeen++; }); 0',
+    );
+    await sleep(300);
+    const after = fs.readFileSync(path.join(process.env.KERMACH_DATA, 'window-prefs.json'), 'utf8');
+    const seen = await project.webContents.executeJavaScript('window.__prefsSeen');
+    const REFUSAL = JSON.stringify({ error: 'вызов не из окна программы' });
+    check(
+      'a foreign page: settings:first and prefs:* answer the refusal, window-prefs.json unchanged, no prefs:changed',
+      refused.length === 4 && refused.every((r) => JSON.stringify(r) === REFUSAL) && before === after && seen === 0,
+      JSON.stringify({ refused, same: before === after, seen }).slice(0, 300),
+    );
+    // And the project page itself may write: the file changes and the event comes back to it too.
+    const wrote = await project.webContents.executeJavaScript('window.kermach.prefs.set({ rightWidth: 420 })');
+    await sleep(300);
+    const disk = JSON.parse(fs.readFileSync(path.join(process.env.KERMACH_DATA, 'window-prefs.json'), 'utf8'));
+    const seen2 = await project.webContents.executeJavaScript('window.__prefsSeen');
+    check(
+      'the project page: prefs:set writes window-prefs.json and prefs:changed comes back',
+      wrote.rightWidth === 420 && disk.rightWidth === 420 && disk.v === 1 && seen2 === 1,
+      JSON.stringify({ wrote, disk, seen2 }).slice(0, 300),
+    );
+    const seenForeign = await foreign.webContents.executeJavaScript('window.__prefsSeen');
+    foreign.destroy();
+    check(
+      'a window not on a new page: no prefs:changed after the project page wrote',
+      seenForeign === 0,
+      JSON.stringify({ seenForeign }),
+    );
     check(
       'no window is visible',
       wins().every((w) => !w.isVisible()),
@@ -138,6 +241,9 @@ app.whenReady().then(async () => {
     const log = fs.readFileSync(path.join(process.env.KERMACH_DATA, 'logs', 'main.log'), 'utf8');
     const bad = log.split(/\r?\n/).filter((l) => /схема: не отдан|отклонён.*renderer\/dist/.test(l));
     check('main.log: no «схема: не отдан», no refusal of a new page', bad.length === 0, bad.join(' | ').slice(0, 300));
+    // Two new pages on a clean data folder: one import, by the first of them (docs/renderer-design.md §3.3, D-036).
+    const imported = log.split(/\r?\n/).filter((l) => /настройки окна: перенесены из localStorage/.test(l));
+    check('main.log: the preferences imported once for both windows', imported.length === 1, imported.join(' | '));
   } catch (e) {
     lines.push(`error: ${(e && e.stack) || e}`);
     ok = false;
