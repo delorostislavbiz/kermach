@@ -46,8 +46,8 @@ item is done yet: the pages of 05 are not built. What already exists is written 
     - **Pending, due before S5:** the main-start measure against a fresh 1.1.1, the setting at `legacy`, with the D-031
       method (two sittings, alternated blocks, a quiet wait, 18 a side, pooled). It covers #143 (the page choice and the
       new handlers), the move of `link:has` into `main/ipc/links.ts` (#147, one more module at the start) and the first
-      read's handler (S4 part 4, #149) and the new-page check in the adapter (§3.1 of answers-05-s4, #@PR6@). It runs
-      once #@PR6@ is merged. The interim sittings on #143 and on `5e6d0fe` are in the S4 section.
+      read's handler (S4 part 4, #149) and the new-page check in the adapter (§3.1 of answers-05-s4, #151). It runs
+      once #151 is merged. The interim sittings on #143 and on `5e6d0fe` are in the S4 section.
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -362,11 +362,11 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
 
-## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #@PR6@)
+## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #151)
 
 Plan S4 and `docs/renderer-design.md`. The parts so far, each green on its own. The proof is in
 `D:\AI-PROJECTS\Kermach\s4-frame-proof\`: `pr2\` (#141), `pr3\` (#143), `pr4\` and `pr4\fix\` (#149), the files
-`pr6-*` and the folder `pr6-crooked\` (#@PR6@), `measure\` (the sittings). The workbench of plan §2.10 is ready in
+`pr6-*` and the folder `pr6-crooked\` (#151), `measure\` (the sittings). The workbench of plan §2.10 is ready in
 `pr5\` but not sent: by the owners' word it comes after the main-start measure.
 
 **#139, the dependencies.** `@effect/platform-node` 4.2.1 and `@effect/ui-devtools` 4.2.1 as dev dependencies, at
@@ -431,7 +431,7 @@ line, so main's start has one more module. The main-start measure covers it.
   value that is not an object imports nothing and leaves the mark off. The refusals are 58 added records of D-036 in
   `test/transcripts/divergences.json`; no baseline was recorded again. Each fix has its test red first.
 
-**#@PR6@, only the project page imports, and the new-page check before the payload check** (docs/answers-05-s4.md §2,
+**#151, only the project page imports, and the new-page check before the payload check** (docs/answers-05-s4.md §2,
 §3; D-036).
 - **Only the project page imports the four preferences.** The keys are the project window's alone, and the projects
   window flips first (plan S5). If the projects page imported, the mark would be set while the legacy project page goes
@@ -541,14 +541,14 @@ nothing over it, and on some rows they are lower. It is one sitting of 9 starts 
 its start, so it cannot name one step as the cause. The raw rows are in `measure\final1-5e6d0fe\`,
 `measure\final2-5e6d0fe\` and `measure\diag-5e6d0fe\`.
 
-*The main-start gate after #@PR6@ (two sittings, the D-031 method, a fresh 1.1.1, the setting at `legacy`): pending. It
-covers #143, #147, #149 and §3.1 of answers-05-s4, and runs after #@PR6@ is merged.*
+*The main-start gate after #151 (two sittings, the D-031 method, a fresh 1.1.1, the setting at `legacy`): pending. It
+covers #143, #147, #149 and §3.1 of answers-05-s4, and runs after #151 is merged.*
 
 **Put off or left out of what the owners asked, and why.**
 - **The workbench (plan §2.10) is not sent.** It is ready (`pr5\`); by the owners' word it comes after the main-start
   measure.
 - **The main-start gate is still pending.** The sittings of 16.12 on `5e6d0fe` above are interim: they ran before
-  §3.1 of answers-05-s4, which touches registration. The gate runs after #@PR6@ is merged.
+  §3.1 of answers-05-s4, which touches registration. The gate runs after #151 is merged.
 - **#139, #141 and #143 were merged by squash.** The owners' word on `--merge` (plan §1 (1)) came after them; from
   PR 4 on the merge is `--merge --delete-branch`, with the red-first commit kept apart from the fix.
 - **The page's start does steps 2, 6 and 8 of design note §2.3 only** (the first read, the import, the mount and
