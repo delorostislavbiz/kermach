@@ -28,6 +28,8 @@ export const fakeRoot = () => {
   };
   return {
     el,
+    /** Whether the element has a class. */
+    has: (c: string) => classes.has(c),
     /** What is on the element now. */
     shown: () => ({ vars: Object.fromEntries([...vars].sort()), data: { ...dataset }, scheme: style.colorScheme }),
   };

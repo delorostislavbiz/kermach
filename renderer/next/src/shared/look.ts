@@ -73,6 +73,19 @@ export const modeOf = (look: LookValue): 'light' | 'dark' =>
 /** A colour of the theme by its name (muted, accent…), '' without a theme. */
 export const colorOf = (look: LookValue, name: string): string => (look && look.window && look.window[name]) || '';
 
+/** The two looks with the sections, the table and the new tiles; the other themes keep the older list and header. */
+export const isNewLook = (look: LookValue): boolean => ['kermach', 'termius'].includes(uiOf(look));
+/**
+ * A colour for an icon, which is painted with a value and not with a variable: the theme's, else what the style sheets
+ * give the variable (Termius Dark has a green text, t753), else `base`.
+ */
+export const toneOf = (look: LookValue, name: string, base: string): string =>
+  colorOf(look, name) ||
+  (typeof getComputedStyle === 'function'
+    ? getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim()
+    : '') ||
+  base;
+
 /** Writes a look on the root element; keeps what it wrote, so the next look removes what it does not set. */
 export const lookWriter = (root: HTMLElement): ((look: LookValue) => void) => {
   /** The theme's own variables (fonts, surfaces, radii; t506) of the previous look. */

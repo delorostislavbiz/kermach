@@ -2,8 +2,9 @@
 // dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
 // --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
 // language at the first visible frame (S5). Then dialogs-next.cjs: the menu and the dialogs on a page of their own, built
-// here, without the app (S5). Then cleanup by PID, as test/smoke/run.cjs does.
-// Usage: node test/smoke/run-pages.cjs
+// here, without the app (S5). Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new
+// one against it (S5). Then cleanup by PID, as test/smoke/run.cjs does.
+// Usage: node test/smoke/run-pages.cjs     (by hand: SMOKE_ONLY=list, the phases whose name begins so; SMOKE_SHOTS)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -27,14 +28,15 @@ fs.mkdirSync(project);
 const guard = require('../guard.cjs');
 /**
  * An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036, `look` for
- * the Light theme and Ukrainian of pages-look.cjs.
+ * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs.
  */
-const runs = ['next', 'mixed', 'look'].map((name) => {
+const runs = ['next', 'mixed', 'look', 'list-old', 'list-new'].map((name) => {
   const data = path.join(base, `data-${name}`);
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, 'smoke');
   const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
+  env.SMOKE_LEGACY = path.join(base, 'legacy-list.json');
   delete env.ELECTRON_RUN_AS_NODE;
   return { name, data, pipe, env };
 });
@@ -84,13 +86,20 @@ const holdStore = (run) => {
   console.log(`the store of the run ${run.name} is held for ${s} s: ${held(run)}\n`);
 };
 
-const FILES = { look: 'pages-look.cjs', dialogs: 'dialogs-next.cjs' };
 let failed = false;
+const ONLY = process.env.SMOKE_ONLY || '';
+const SCRIPT = {
+  look: 'pages-look.cjs',
+  dialogs: 'dialogs-next.cjs',
+  'list-old': 'pages-list.cjs',
+  'list-new': 'pages-list.cjs',
+};
 const start = (run, phase, title, n = 1) => {
+  if (!phase.startsWith(ONLY)) return;
   const out = path.join(base, `result-${phase}-${n}.txt`);
   waitStore(run);
   const busy = held(run);
-  const r = spawnSync(electron, [path.join(__dirname, FILES[phase] || 'pages-next.cjs')], {
+  const r = spawnSync(electron, [path.join(__dirname, SCRIPT[phase] || 'pages-next.cjs')], {
     cwd: ROOT,
     env: {
       ...run.env,
@@ -127,26 +136,32 @@ start(runs[2], 'look', 'the look and the language at the first frame');
 // The menu and the dialogs: the page is built into the folder of this run (renderer/next/vite.probe.config.ts). No app is
 // started on this data dir, so it has no daemon and is not in `runs`.
 const probe = path.join(base, 'probe');
-const built = spawnSync(
-  process.execPath,
-  [path.join(ROOT, 'node_modules', 'vite-plus', 'bin', 'vp'), 'build', '-c', 'renderer/next/vite.probe.config.ts'],
-  {
-    cwd: ROOT,
-    env: { ...process.env, KERMACH_PROBE_OUT: probe },
-    encoding: 'utf8',
-    timeout: 120000,
-    windowsHide: true,
-  },
-);
-if (built.status === 0) {
+/** Whether SMOKE_ONLY asks for this phase: its page is not built for nothing. */
+const asked = 'dialogs'.startsWith(ONLY);
+const built =
+  asked &&
+  spawnSync(
+    process.execPath,
+    [path.join(ROOT, 'node_modules', 'vite-plus', 'bin', 'vp'), 'build', '-c', 'renderer/next/vite.probe.config.ts'],
+    {
+      cwd: ROOT,
+      env: { ...process.env, KERMACH_PROBE_OUT: probe },
+      encoding: 'utf8',
+      timeout: 120000,
+      windowsHide: true,
+    },
+  );
+if (built && built.status === 0) {
   const data = path.join(base, 'data-dialogs');
   fs.mkdirSync(data);
   const env = { ...runs[2].env, SMOKE_DATA: data, SMOKE_PIPE: guard.mintPipe('smoke'), SMOKE_PROBE: probe };
   start({ env, data }, 'dialogs', 'the menu and the dialogs');
-} else {
+} else if (built) {
   console.log(`the page of the dialogs was not built (exit ${built.status})\n${built.stdout}${built.stderr}`);
   failed = true;
 }
+start(runs[3], 'list-old', 'the projects window of 1.3.0');
+start(runs[4], 'list-new', 'the new projects window against it');
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
 for (const run of runs) {
