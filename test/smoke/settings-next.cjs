@@ -1,0 +1,463 @@
+// The new window "Settings" against the one of 1.3.0 (docs/renderer-inventory.md S15–S18), in one hidden window: first the
+// legacy code goes through the steps below, then the new one, with the same real presses and the same made-up main
+// (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be equal.
+// Then every look, and a window 700 points high. The pages are built by run-pages.cjs into SMOKE_PROBE. The app itself is
+// not started: no daemon, no settings, no data of it.
+// What the next parts of S5 bring is hidden in the legacy window (LATER, LATER_CALLS): hidden, not removed, the legacy code
+// reaches for it at every paint. Each of those parts takes its own lines out.
+// Usage: electron test/smoke/settings-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
+// SMOKE_SHOTS, by hand: a folder for the pairs of pictures)
+'use strict';
+const electron = require('electron');
+electron.dialog.showErrorBox = () => {};
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const OUT = process.env.SMOKE_OUT;
+const lines = [];
+let ok = true;
+const done = () => {
+  lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
+  try {
+    fs.writeFileSync(OUT, lines.join('\n') + '\n');
+  } catch {}
+  electron.app.exit(ok ? 0 : 1);
+};
+process.on('uncaughtException', (e) => {
+  lines.push(`uncaught: ${(e && e.stack) || e}`);
+  ok = false;
+  done();
+});
+const check = (name, cond, extra = '') => {
+  lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${cond || !extra ? '' : ` — ${extra}`}`);
+  if (!cond) ok = false;
+};
+
+const ROOT = path.join(__dirname, '..', '..');
+const DATA = String(process.env.SMOKE_DATA);
+const PROBE = String(process.env.SMOKE_PROBE);
+const SHOTS = process.env.SMOKE_SHOTS;
+const guard = require('../guard.cjs');
+guard.assertIsolated({ pipe: process.env.SMOKE_PIPE, data: DATA }, 'settings-next');
+guard.installNetGuard();
+const { app, BrowserWindow, nativeTheme, net, protocol } = electron;
+app.setPath('userData', DATA);
+// One point is one pixel, whatever the scale of the machine.
+app.commandLine.appendSwitch('force-device-scale-factor', '1');
+// "Match system" is light here, whatever the machine has.
+nativeTheme.themeSource = 'light';
+protocol.registerSchemesAsPrivileged([{ scheme: 'probe', privileges: { standard: true, secure: true } }]);
+
+/** PR 12: "Browser", "Agents". PR 13: "API credits", "Telegram", and the bottom of the window. */
+const LATER = [
+  ...['brw', 'agt', 'api', 'tg'].map((p) => `.dlg.set [data-p="${p}"]`),
+  ...['.upd', '.stopr', '.ver', '.upchk'].map((c) => `.dlg.set ${c}`),
+];
+/** What those parts ask of main. */
+const LATER_CALLS =
+  /^(agents:list|codexHook:|credits:|telegram:|update:|apikey:|settings:version|settings:set \[\{"telegramOp"|plugin:call (browser:views|credits:))/;
+/**
+ * A question, not a change: the legacy window asks it at every paint of its own, the new one when the settings change and
+ * after main has written them. So it is compared apart: after a change it must come last.
+ */
+const SLEEP = 'term:sleepState []';
+/** How a page gets the settings, the look and the language: the new one by settings:first (docs/renderer-design.md §2.4). */
+const READS = /^(settings:(get|look|dict|schemes|first)|tabIcons:list)/;
+
+/** The looks, the dictionaries, the plugins and the schemes as main has them. */
+const data = () => {
+  const main = require('../app-entry.cjs').appEntry(ROOT).mainDir;
+  const themes = require(path.join(main, 'ui-themes.js'));
+  const json = (...f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', ...f), 'utf8'));
+  const all = json('themes', 'themes.json').themes;
+  const looks = { termius: themes.termius(null) };
+  for (const ui of ['kermach', 'studio', 'deck', 'glass'])
+    for (const appearance of ['light', 'dark'])
+      looks[`${ui}:${appearance}`] = themes.look({ ui, appearance, systemDark: false });
+  for (const s of all) looks[`scheme:${s.id}`] = themes.termius(s);
+  return {
+    looks,
+    dicts: Object.fromEntries(['ru', 'uk', 'en', 'de'].map((l) => [l, json('translate', `${l}.json`)])),
+    plugins: require(path.join(main, 'plugins.js')).list([path.join(ROOT, 'plugins')], () => {}),
+    // As main/settings.ts schemes().
+    schemes: all.filter((s) => s.id !== 'termius-dark').map(({ id, name, kind }) => ({ id, name, kind })),
+  };
+};
+/** The files of renderer/, the built pages in dist/, and the two that are made here. */
+const serve = (made) => (req) => {
+  const name = decodeURIComponent(new URL(req.url).pathname).slice(1);
+  if (made[name]) return new Response(made[name].body, { headers: { 'content-type': made[name].type } });
+  const file = name.startsWith('dist/') ? path.join(PROBE, name.slice(5)) : path.join(ROOT, 'renderer', name);
+  return net.fetch(pathToFileURL(file).href);
+};
+
+/**
+ * The window as a person sees it: each element with its classes, tooltip, own text, place, the styles, and the state of a
+ * field. What is hidden is not there.
+ */
+const PAINTED = `(() => {
+  const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
+    'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
+    'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
+    'overflow', 'cursor', 'visibility', 'transform', 'appearance', '-webkit-app-region'];
+  // Compared on their own, or the hooks of one of the two sides (data-bad, data-ids: what the legacy code keeps there).
+  const OWN = ['class', 'style', 'title', 'hidden', 'value', 'data-testid', 'data-id', 'data-plugin', 'data-z', 'data-w', 'data-bad', 'data-ids'];
+  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+  // Russian: the legacy page has no lang, the new one says it.
+  const out = [{ name: 'html', lang: document.documentElement.lang || 'ru' }];
+  const walk = (el, at) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const name = at + '/' + el.localName + [...el.classList].sort().map((c) => '.' + c).join('');
+    const item = { name, title: el.getAttribute('title') || '', focus: document.activeElement === el,
+      box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
+    item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
+    item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
+    if (el.scrollHeight > el.clientHeight && cs.overflowY === 'auto') item.scroll = [el.scrollTop, el.scrollHeight, el.clientHeight].join(' ');
+    if ('value' in el && el.localName !== 'button') item.value = el.value;
+    if ('checked' in el) item.checked = el.checked;
+    if ('disabled' in el) item.disabled = el.disabled;
+    for (const s of STYLES) item[s] = cs.getPropertyValue(s);
+    out.push(item);
+    const list = el.localName === 'select' || el.localName === 'optgroup';
+    [...el.children].filter((c) => list || getComputedStyle(c).display !== 'none').forEach((c, i) => walk(c, name + '[' + i + ']'));
+  };
+  const back = document.querySelector('.dlg-back');
+  if (back) walk(back.querySelector('.dlg'), '');
+  return out;
+})()`;
+
+/** What changes with any change of the page and of its place, at a small price: it is asked many times. */
+const MARKUP = `(() => {
+  const at = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : []; };
+  const fields = [...document.querySelectorAll('input, select')].map((el) => el.value + el.checked);
+  return [document.documentElement.outerHTML, fields, probe.calls.length, innerWidth, innerHeight, at('.dlg'), at('.set-main .set-h')].join();
+})()`;
+
+/** How many presses the page has heard. */
+const HEARD = '(window.heard || 0)';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The first differences of two paintings, '' when they are the same. */
+const differences = (was, now) => {
+  const bad = [];
+  for (let i = 0; i < Math.max(was.length, now.length) && bad.length < 6; i++) {
+    const a = was[i];
+    const b = now[i];
+    if (!a || !b || a.name !== b.name) {
+      bad.push(`element ${i}: ${a ? a.name : 'none'} → ${b ? b.name : 'none'}`);
+      break;
+    }
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+    if (keys.length) bad.push(`${a.name}: ${keys.map((k) => `${k} «${a[k]}» → «${b[k]}»`).join(', ')}`);
+  }
+  return bad.join('\n       ');
+};
+
+const WIDTH = 980;
+const HEIGHT = 700;
+
+/** One side in the window: what a step may do with it. */
+const sideOf = (w, page) => {
+  const wc = w.webContents;
+  const js = (code) => wc.executeJavaScript(code);
+  const painted = () => js(PAINTED);
+  const calls = async () =>
+    (await js('probe.calls.map((c) => [c.ch, ...c.args])'))
+      .map(([ch, ...args]) => (ch === 'plugin:call' ? `${ch} ${args[1]}` : `${ch} ${JSON.stringify(args)}`))
+      .filter((c) => !LATER_CALLS.test(c) && !READS.test(c));
+  /**
+   * The mouse away from the window: an element under it is drawn as hovered or not by the moment. A hidden window takes a
+   * move of the mouse late, unless a key comes after it.
+   */
+  const away = (i) => {
+    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 + (i % 2) });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+  };
+  /** Until nothing more is painted or asked. */
+  const settle = async () => {
+    let was = '';
+    for (let i = 0, same = 0; same < 6; i++) {
+      if (i === 200) throw new Error('the page does not come to rest');
+      await sleep(10);
+      const hovered = await js(`!!document.querySelector('.dlg :hover')`);
+      if (hovered) away(i);
+      const now = await js(MARKUP);
+      same = now === was && !hovered ? same + 1 : 0;
+      was = now;
+    }
+  };
+  /** Until it is so; `act` is done before each look. */
+  const until = async (what, code, act = () => {}) => {
+    for (let i = 0; i < 100; i++) {
+      act();
+      await sleep(50);
+      if (await js(code)) return;
+    }
+    throw new Error(`not in five seconds: ${what}`);
+  };
+  const key = (keyCode) => {
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
+  };
+  const press = async (sel) => {
+    const at = await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)});
+      if (!el) return null; el.scrollIntoView({ block: 'nearest' });
+      const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    if (!at) throw new Error(`nothing to press: ${sel}`);
+    const was = await js(HEARD);
+    for (const type of ['mouseDown', 'mouseUp'])
+      wc.sendInputEvent({ type, x: Math.round(at[0]), y: Math.round(at[1]), button: 'left', clickCount: 1 });
+    await until(`the press comes to the page: ${sel}`, `${HEARD} > ${was}`);
+  };
+  const type = async (sel, text) => {
+    await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'nearest' });
+      el.focus(); el.select(); })()`);
+    if (text) await wc.insertText(text);
+    else key('Delete');
+  };
+  // The list of a <select> is a window of the system: its choice is made here as the browser reports it.
+  const choose = (sel, value) =>
+    js(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(value)};
+      s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const open = async (settings, height = HEIGHT) => {
+    w.setContentSize(WIDTH, height);
+    await wc.loadURL(`probe://app/dist/${page}?settings=${encodeURIComponent(JSON.stringify(settings))}`);
+    // The animations of the CSS move and fade the window while it opens.
+    await wc.insertCSS('* { animation: none !important; transition: none !important }');
+    await wc.insertCSS(`${LATER.join(', ')} { display: none !important }`);
+    const drawn = `!!document.querySelector('.dlg.set .sec.plg:not([hidden])')`;
+    await until('the window is drawn', `${drawn} && innerHeight === ${height}`);
+    wc.focus();
+    // Chromium drops the input of a page that is not painted yet: until a press beside the window is heard.
+    // The window's own first focus is kept.
+    await js(`window.first = document.activeElement;
+      document.addEventListener('mouseup', () => (window.heard = ${HEARD} + 1), true)`);
+    await until('the page hears a press', HEARD, () => {
+      for (const type of ['mouseDown', 'mouseUp'])
+        wc.sendInputEvent({ type, x: 2, y: 2, button: 'left', clickCount: 1 });
+    });
+    await sleep(50);
+    await js('window.first.focus()');
+    await settle();
+  };
+  const shot = async (file) => {
+    if (!SHOTS) return;
+    // The first picture of a hidden window is of the frame before.
+    await wc.capturePage();
+    await sleep(100);
+    fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
+  };
+  return { js, painted, calls, settle, key, press, type, choose, open, shot };
+};
+
+const nav = (p) => `.set-nav button[data-p="${p}"]`;
+const dir = (k) => `input.dir[data-k="${k}"]`;
+const plugin = (id) => `.plg input[data-id="${id}"]`;
+const LANG = '.sec.lng select';
+/** The steps of both sides: a name, and what is done. */
+const STEPS = [
+  ['opened', () => {}],
+  ['the zoom', (s) => s.press('.seg button:nth-child(3)')],
+  ['the font: the button +', (s) => s.press('.stepper .p')],
+  ['the font: the button −', (s) => s.press('.stepper .m')],
+  ['the font: typed, not taken yet', (s) => s.type('.num', '9')],
+  ['the font: Tab takes it', (s) => s.key('Tab')],
+  ['the font: typed 30.4', (s) => s.type('.num', '30.4')],
+  ['the font: Enter takes it, the window stays', (s) => s.key('Enter')],
+  ['the font: leaving the field after Enter', (s) => s.key('Tab')],
+  ['the font: emptied', (s) => s.type('.num', '')],
+  ['the font: an empty field is left', (s) => s.key('Tab')],
+  ['a change of another window', (s) => s.js(`probe.put({ uiZoom: 90, termFont: 15 })`)],
+  ['the frame of a project', (s) => s.press('.frm .seg button:last-child')],
+  ['the theme Dark', (s) => s.choose('.tms', 'kermach:dark')],
+  ['the theme Studio Light', (s) => s.choose('.tms', 'studio:light')],
+  [
+    'a scheme',
+    (s) => s.js(`document.querySelector('.tms optgroup:nth-child(2) option').value`).then((v) => s.choose('.tms', v)),
+  ],
+  ['the theme Match system', (s) => s.choose('.tms', 'kermach:system')],
+  ['"General"', (s) => s.press(nav('gen'))],
+  ['the sound', (s) => s.press('.snd')],
+  ['the notifications, by the label', (s) => s.press('.ntft')],
+  ['the copy of a selection', (s) => s.press('.cps')],
+  ['never sleeps', (s) => s.press('.slpo')],
+  ['sleeps again', (s) => s.press('.slpo')],
+  ['the sleep: typed 25, an old daemon', async (s) => (await s.type('.slpn', '25'), s.key('Tab'))],
+  ['the sleep: a wrong number', async (s) => (await s.type('.slpn', '0'), s.key('Tab'))],
+  ['a folder that is not there', async (s) => (await s.type(dir('projectsBase'), 'D:/no'), s.key('Tab'))],
+  ['the other section', (s) => s.press(nav('look'))],
+  ['and back: the text and the error are there', (s) => s.press(nav('gen'))],
+  ['a folder that is there', async (s) => (await s.type(dir('projectsBase'), 'D:/yes'), s.key('Tab'))],
+  ['a folder: Enter', async (s) => (await s.type(dir('inboxDir'), 'D:/in'), s.key('Enter'))],
+  ['a folder: leaving the field after Enter', (s) => s.key('Tab')],
+  ['a folder: "Choose…"', (s) => s.press('.pick[data-k="inboxDir"]')],
+  ['the language: Ukrainian', (s) => s.choose(LANG, 'uk')],
+  ['the language: Russian', (s) => s.choose(LANG, '')],
+  ['the language: German', (s) => s.choose(LANG, 'de')],
+  ['"Plugins"', (s) => s.press(nav('plg'))],
+  ['a plugin off', (s) => s.press(plugin('git'))],
+  ['the frame off', (s) => s.press(plugin('frame'))],
+  ['an own plugin on', (s) => s.press(plugin('build'))],
+  ['its main part', (s) => s.press('.pmain input')],
+  ['"Browser" off: main asks', (s) => s.press(plugin('browser'))],
+  ['"Browser" off: the person refuses', (s) => s.js('probe.answer(false)')],
+  ['"Browser" off again', (s) => s.press(plugin('browser'))],
+  ['"Browser" off: the person agrees', (s) => s.js('probe.answer(true)')],
+  ['"Browser" on', (s) => s.press(plugin('browser'))],
+  ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],
+  ['"Appearance" without the frame', (s) => s.press(nav('look'))],
+  ['"Reset"', (s) => s.press('.reset')],
+  ['Esc', (s) => s.key('Escape')],
+];
+const PANES = ['look', 'gen', 'plg'];
+
+const walk = async (s, side) => {
+  const out = [];
+  await s.open({});
+  for (const [name, act] of STEPS) {
+    await act(s);
+    await s.settle();
+    out.push({ name, painted: await s.painted(), calls: await s.calls() });
+    if (SHOTS) await s.shot(`step-${String(out.length).padStart(2, '0')}-${side}.png`);
+  }
+  return out;
+};
+/**
+ * D-042, the one place where the two differ for a person: the cursor is in the field of the font, nothing is typed, and
+ * another window makes the font 20; then Enter.
+ */
+const stale = async (s) => {
+  await s.open({});
+  await s.js(`document.querySelector('.num').focus()`);
+  await s.js('probe.put({ termFont: 20 })');
+  await s.settle();
+  const shown = await s.js(`document.querySelector('.num').value`);
+  await s.key('Enter');
+  await s.settle();
+  return `${shown}, ${(await s.calls()).filter((c) => c.startsWith('settings:set')).join()}`;
+};
+/** Every look, a low window, and two states of the settings the steps do not have. */
+const views = (looks) => [
+  ...Object.keys(looks)
+    .filter((k) => !k.startsWith('scheme:'))
+    .map((k) => {
+      const [ui, appearance = 'system'] = k.split(':');
+      return { name: k.replace(':', '-'), settings: { ui, appearance } };
+    }),
+  {
+    name: 'scheme',
+    settings: {
+      ui: 'termius',
+      theme: Object.keys(looks)
+        .filter((k) => k.startsWith('scheme:'))[1]
+        .slice(7),
+    },
+  },
+  { name: 'low', settings: {}, height: 480 },
+  { name: 'uk', settings: { lang: 'uk' } },
+  { name: 'ru', settings: { lang: '' } },
+  {
+    name: 'opened-never-sleeps',
+    settings: { sleepMin: 0, pluginSettings: { frame: { width: 3 } }, plugins: { browser: false } },
+  },
+];
+const look = async (s, side, list) => {
+  const out = {};
+  for (const { name, settings, height } of list) {
+    await s.open(settings, height);
+    for (const p of PANES) {
+      await s.press(nav(p));
+      // To the end: the last row must be reachable in a window that is lower than the section.
+      await s.settle();
+      out[`${name}, ${p}`] = await s.painted();
+      await s.shot(`${name}-${p}-${side}.png`);
+      await s.js(`(() => { const m = document.querySelector('.set-main'); m.scrollTop = m.scrollHeight; })()`);
+      out[`${name}, ${p}, scrolled to the end`] = await s.painted();
+    }
+  }
+  return out;
+};
+
+const run = async () => {
+  const errors = { old: [], new: [] };
+  let side = 'old';
+  try {
+    const real = data();
+    const style = /<style>([\s\S]*?)<\/style>/.exec(
+      fs.readFileSync(path.join(ROOT, 'renderer', 'projects.html'), 'utf8'),
+    );
+    const made = {
+      'data.js': { type: 'text/javascript', body: `window.probe = { data: ${JSON.stringify(real)} };` },
+      'projects-style.css': { type: 'text/css', body: style ? style[1] : '' },
+    };
+    protocol.handle('probe', serve(made));
+    const w = new BrowserWindow({
+      show: false,
+      useContentSize: true,
+      width: WIDTH,
+      height: HEIGHT,
+      webPreferences: { sandbox: true, backgroundThrottling: false },
+    });
+    w.webContents.on('console-message', (e) => {
+      if (e.level === 'error') errors[side].push(e.message);
+    });
+    const sides = { old: sideOf(w, 'settings-legacy-probe.html'), new: sideOf(w, 'settings-probe.html') };
+    const list = views(real.looks);
+    const got = {};
+    for (side of ['old', 'new'])
+      got[side] = {
+        steps: await walk(sides[side], side),
+        views: await look(sides[side], side, list),
+        stale: await stale(sides[side]),
+      };
+
+    check(
+      'the legacy window is there',
+      got.old.steps[0].painted.length > 60,
+      `${got.old.steps[0].painted.length} elements`,
+    );
+    let askedOld = 0;
+    let askedNew = 0;
+    got.old.steps.forEach((was, i) => {
+      const now = got.new.steps[i];
+      const diff = differences(was.painted, now.painted);
+      check(`${was.name}: looks the same`, !diff, diff);
+      const a = was.calls.slice(askedOld);
+      const b = now.calls.slice(askedNew);
+      askedOld = was.calls.length;
+      askedNew = now.calls.length;
+      const but = (calls) => calls.filter((c) => c !== SLEEP).join();
+      const both = `${a.join(' | ')} → ${b.join(' | ')}`;
+      check(`${was.name}: asks the same of main`, but(a) === but(b), both);
+      if (but(b).startsWith('settings:set')) check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
+    });
+    check('Esc closes both', got.old.steps.at(-1).painted.length === 1 && got.new.steps.at(-1).painted.length === 1);
+    for (const [name, was] of Object.entries(got.old.views)) {
+      const diff = differences(was, got.new.views[name]);
+      check(`${name}: looks the same`, !diff, diff);
+    }
+    check(
+      'a font of another window, the legacy field',
+      got.old.stale === '17, settings:set [{"termFont":17}]',
+      got.old.stale,
+    );
+    check(
+      'a font of another window is shown and stays (divergence: D-042)',
+      got.new.stale === '20, settings:set [{"termFont":20}]',
+      got.new.stale,
+    );
+    // At 700 points "Plugins" is higher than its place: the list scrolls, the buttons under it stay.
+    const at = (name, cls) => got.new.views[name].find((e) => e.name.endsWith(cls));
+    check(`${HEIGHT} points high: "Plugins" scrolls`, !!at('kermach-light, plg', '/div.set-main').scroll);
+    const close = at('kermach-light, plg', '/button.cancel.ok').box.split(' ').map(Number);
+    check('and "Close" stays in the window', close[1] + close[3] < HEIGHT, close.join(' '));
+    check('the new page: no errors in the console', errors.new.length === 0, errors.new.join(' | ').slice(0, 600));
+    if (errors.old.length) lines.push(`info the legacy page wrote errors: ${errors.old.join(' | ').slice(0, 600)}`);
+    check('the window was never visible', !w.isVisible());
+  } catch (e) {
+    lines.push(`error (${side}): ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  lines.push(`info ${Math.round(process.uptime())} s`);
+  done();
+};
+app.whenReady().then(run);
