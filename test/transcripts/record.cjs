@@ -13,6 +13,7 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
+const { pageName: nameOfPage } = require('./page-name.cjs');
 
 const CTX = JSON.parse(fs.readFileSync(String(process.env.TRANSCRIPT_CTX), 'utf8'));
 const OUT = CTX.out;
@@ -643,21 +644,14 @@ function winName(wc, url0) {
   }
 }
 function pageName(wc, url0) {
-  {
-    if (wc.getType() === 'webview') return 'guest';
-    const url = String(url0 || wc.getURL() || '');
-    if (url.startsWith('data:')) return 'foreign';
-    const page = url.split(/[?#]/)[0].replace(/\\/g, '/');
-    const bw = BrowserWindow.fromWebContents(wc);
-    const title = bw && !bw.isDestroyed() ? bw.getTitle() : '';
-    if (page.endsWith('/renderer/projects.html')) return 'projects';
-    if (page.endsWith('/renderer/index.html') || (!page && title.endsWith(' — Kermach')))
-      return projectOfTitle(title) ? `project:${projectOfTitle(title)}` : 'blank';
-    if (page.endsWith('legacy-storage.html')) return 'legacy-storage';
-    const pl = /\/plugins\/([^/]+)\//.exec(page);
-    if (pl) return `plugin:${pl[1]}`;
-    return page ? `page:${path.posix.basename(page)}` : 'blank';
-  }
+  const type = wc.getType();
+  const bw = type === 'webview' ? null : BrowserWindow.fromWebContents(wc);
+  return nameOfPage({
+    type,
+    url: String(url0 || wc.getURL() || ''),
+    title: bw && !bw.isDestroyed() ? bw.getTitle() : '',
+    projectOf: projectOfTitle,
+  });
 }
 
 // ---- calls from pages (§7.2 "Calls from pages") ----
