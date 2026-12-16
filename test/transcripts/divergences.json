@@ -3391,11 +3391,8 @@
       "file": "main.log",
       "lines": [
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
       ]
     }
@@ -3618,14 +3615,9 @@
       "file": "main.log",
       "lines": [
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
       ]
     }
   },
@@ -3639,25 +3631,17 @@
       "file": "main.log",
       "lines": [
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
       ]
     }
   },
@@ -3939,11 +3923,8 @@
       "file": "main.log",
       "lines": [
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
       ]
     }
@@ -4086,14 +4067,9 @@
       "file": "main.log",
       "lines": [
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
+        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
       ]
     }
   }
