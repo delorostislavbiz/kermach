@@ -46,7 +46,8 @@ item is done yet: the pages of 05 are not built. What already exists is written 
     - **Pending, due before S5:** the main-start measure against a fresh 1.1.1, the setting at `legacy`, with the D-031
       method (two sittings, alternated blocks, a quiet wait, 18 a side, pooled). It covers #143 (the page choice and the
       new handlers), the move of `link:has` into `main/ipc/links.ts` (#147, one more module at the start) and the first
-      read's handler (S4 part 4). It runs once S4 part 4 is merged. The interim sittings on #143 are in the S4 section.
+      read's handler (S4 part 4, #149) and the new-page check in the adapter (§3.1 of answers-05-s4, #@PR6@). It runs
+      once #@PR6@ is merged. The interim sittings on #143 and on `5e6d0fe` are in the S4 section.
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -361,6 +362,211 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
 
+## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #@PR6@)
+
+Plan S4 and `docs/renderer-design.md`. The parts so far, each green on its own. The proof is in
+`D:\AI-PROJECTS\Kermach\s4-frame-proof\`: `pr2\` (#141), `pr3\` (#143), `pr4\` and `pr4\fix\` (#149), the files
+`pr6-*` and the folder `pr6-crooked\` (#@PR6@), `measure\` (the sittings). The workbench of plan §2.10 is ready in
+`pr5\` but not sent: by the owners' word it comes after the main-start measure.
+
+**#139, the dependencies.** `@effect/platform-node` 4.2.1 and `@effect/ui-devtools` 4.2.1 as dev dependencies, at
+`effect`'s version. `@effect/platform-node` declares `redis` as a peer; `pnpm-workspace.yaml` marks it optional, and
+the lockfile has no `redis` package.
+
+**#141, the build.**
+- `renderer/next/` with its `tsconfig.json` (in `scripts/typecheck.cjs`, 0 errors; the unstable and experimental API
+  diagnostics are off there, every other is on) and the lint carve-out in `vite.config.ts`.
+- The Vite build of the two pages into `renderer/dist/` (`pnpm run build:renderer`). `build`, `build:daemon`,
+  `build:dev`, `pnpm start` and `build/stage.mts` call it.
+- `renderer/next` is in `SOURCE_DIRS`, so its sources are not shipped. `staleRenderer` (`build/stale-build.cjs`) fails
+  the staging and the test entry on an old `renderer/dist/`. Main's own start does not check it: a tree without the
+  pages' build still starts on the legacy pages (design note §8.4).
+- The Build check, `build/renderer-check.cjs`: one list for the unit test on the staged layout and for the install
+  smoke. Exactly the two pages, each with its production CSP once; no source map, no `renderer/next/`, no devtools
+  text, no dev address, no `fetch(`, no `eval(`. It went red on a changed CSP and on an import of `@effect/ui-devtools`.
+- `../theme.css` stays a link the build does not touch (`vite-ignore`). The scheme serves the legacy CSS from
+  `renderer/` (design note §8.2; §11.3 is answered by this).
+
+**#143, the pages, the setting and the sender list** (D-033, D-034).
+- Two pages, `renderer/dist/project.html` and `projects.html`, loaded from the scheme. The legacy projects page stays
+  on `file://`.
+- The setting `pages: { projects, project }` and the switch `--pages`, with the defaults in `main/pages.ts`: `legacy`
+  for both windows in both channels. The key is absent by default, cleaned when read, and dropped from a
+  `settings:set` patch.
+- The sender list answers the two new pages from the scheme only.
+- `test/smoke/pages-next.cjs`, in `pnpm test:smoke`: the app with `--pages=next`, both windows, hidden.
+
+**#147, the answers the new pages read** (the S2 answers, by another helper; recorded in «The owners' answers» above).
+For S4 it matters in one point: `link:has` moved from `start()` of `main/app.ts` into `main/ipc/links.ts`, line for
+line, so main's start has one more module. The main-start measure covers it.
+
+**#149, the adapter, the first read and the preferences** (D-036).
+- Main: `settings:first`, `prefs:get`, `prefs:set`, `prefs:import` and the event `prefs:changed`.
+  `main/window-prefs.ts` keeps `window-prefs.json`. The contract, the channel table, the bridge and the preload have
+  the new members.
+- **An exception in two contract tests, named here.** The four channels are new in 05, so the baselines of 1.1.1 do not
+  have them. `test/unit/new-in-05.ts` lists them for the two tests that hold the contract to the baselines. The list
+  only shrinks: a name that the baselines record, or that the contract does not have, fails the test. No baseline was
+  re-recorded.
+- `main/window-prefs.ts` reaches its file through a port. The file edge is a new file,
+  `main/adapters/node/prefs-file.ts`, so the layer test of main needs no new entry in its debt list.
+- The adapter, `renderer/next/src/adapter/`: the bridge; `call.ts` (the member of each tag from `BRIDGE`, the retry
+  of reads, the count of calls not answered yet); the lift with its type test over every tag; `Denied` and
+  `IpcError`; the six flat clients; the query `prefs:get` and the command `prefs:set`; the EventHub; the fake bridge;
+  the import from `localStorage`. The pages run the first read and the import, then mount.
+- The common chunk of the pages is 230 kB (79 kB gzip) now; the empty frame of #143 was 176 kB (61 kB).
+- `scripts/perf-baseline.cjs --pages v` starts the app with the switch and notes when the page sets `data-ready`.
+- **Under legacy the four channels answer the refusal** (the owner Rostyslav's decision of 16.12.2026, variant (b)).
+  `crooked-ipc` calls every bridge member and every channel from the legacy pages. CI on the branch was red twice, in
+  `transcripts (2)` and in `checks` (which fails when a part fails):
+  - at `1211f86` (run 49670176922): the first crooked `prefs.import(7)` from the projects window counted as the
+    import, `window-prefs.json` appeared, and `prefs:changed` reached the window `plugin:automations`;
+  - at `770750c` (run 49676447689), with the event sent only to the new pages: the first difference was
+    `prefs:get #1` of the projects window. The four channels answered the legacy pages at all, so every sweep added
+    records, the file and the import line.
+
+  Variant (b) was chosen so that under legacy there is no file, no import and no event, and the added records fit
+  the existing form of `divergences.json` without a change of `replay.cjs`. Now `main/sender.ts` `allowedNext` answers the four channels only on the two new pages; a legacy
+  page gets the same refusal as a foreign one. `prefs:changed` goes only to the windows on a new page. `importFound` of a
+  value that is not an object imports nothing and leaves the mark off. The refusals are 58 added records of D-036 in
+  `test/transcripts/divergences.json`; no baseline was recorded again. Each fix has its test red first.
+
+**#@PR6@, only the project page imports, and the new-page check before the payload check** (docs/answers-05-s4.md §2,
+§3; D-036).
+- **Only the project page imports the four preferences.** The keys are the project window's alone, and the projects
+  window flips first (plan S5). If the projects page imported, the mark would be set while the legacy project page goes
+  on writing `localStorage`, and the changes until the project window flips would be lost. Now the projects page asks
+  `settings:first` without the part `prefs` and never calls `prefs:import` (`renderer/next/src/first-read.ts`).
+- Its tests, red first:
+  - `test/unit/renderer-entries.test.mts` runs each entry's start on the fake bridge, with the carry-over mark and one
+    key in the storage. Red before the fix: the projects page called `prefs:import`.
+  - `test/smoke/pages-next.cjs` has a mixed case on a second data folder. With `--pages=projects:next,project:legacy`,
+    the four keys are written on the legacy project page after its carry-over mark, and the new projects page opens.
+    Then `kermach.rightWidth` is changed to 433 and the store is flushed. A second start on the same folder uses
+    `--pages=next`. Red before the fix: the first start imported (4 keys), and the second found the mark and kept 410.
+    Green after: no import in the first start; the project page imports 433 in the second.
+  - The check of the `next` launch is now «imported once, by the project page».
+- **The new-page check comes before the payload check.** The four channels have the access rule `next`
+  (`contract/annotations.ts`, `contract/ipc/settings.ts`, `main/ipc/channels.ts`). `main/ipc/adapter.ts` checks them
+  with `sender.allowedNext` before the payload; the handlers dropped their own checks. A crooked call from a legacy page
+  now writes one line, the refusal. Before, it first wrote «данные не по договору … обработан как пришёл», which was
+  false. The test in `test/unit/ipc-adapter.test.mts` was red first. The six D-036 journal records of `crooked-ipc` were
+  recorded again and lost only their data-check lines (24 lines). The 52 ipc records and the other 191 entries are byte
+  for byte the same; no baseline was recorded again.
+- The stale words «every program window hears `prefs:changed`» are fixed in `main/settings.ts` and renderer-design
+  §3.2.
+- **Real data folders.** No `--pages=next` run so far used a real data folder:
+  - `test/smoke/run-pages.cjs` makes its folders with `mkdtemp` in `%TEMP%`;
+  - `scripts/perf-baseline.cjs` (the sittings with `--pages`) makes them with `mkdtemp` too and checks them with
+    `guard.assertIsolated`;
+  - the install smoke (`test/smoke/installed-pages.cjs`) runs on `pages-data` in its own temporary folder;
+  - the workbench runs over the fake bridge.
+
+  Looked at on 16.12: neither `%APPDATA%\Kermach` nor `%APPDATA%\Kermach-Next` has a `window-prefs.json`.
+
+**The measures** (the method of answers-05-s2 §3: two sittings, the blocks of the two sides alternated A B A B A B, a
+quiet wait of 20 s before each block, 3 blocks of 3 rounds a side a sitting, 18 a side pooled; `scripts/perf-baseline.cjs`
+on staged builds, offscreen windows; the driver and the raw rows in `D:\AI-PROJECTS\Kermach\s4-frame-proof\measure\`).
+The fresh 1.1.1 is `v111-tree` (tag `v1.1.1`), staged on 14.12.
+
+*Main's start, an interim measure for #143: not passed on three rows; the machine was loaded (the processor at 69 %)* (the build of the PR 4 branch over `64593e0`, with S3 and #138, the
+setting at `legacy`; the owners named the gate measure for after PR 4, below). Pooled medians, 1.1.1 → S4:
+
+| Row | Sitting 1 (1.1.1 first) | Sitting 2 (S4 first) | Pooled | |
+|---|---|---|---|---|
+| cold, first window | 606 → 676 ms, +11.6 % | 608 → 654 ms, +7.6 % | 607 → 665 ms, **+9.6 %** | within |
+| warm, first window | 573 → 626 ms, +9.2 % | 572 → 614 ms, +7.3 % | 572.5 → 614.5 ms, **+7.3 %** | within |
+| three tabs, the window | 698 → 822 ms, +17.8 % | 770 → 790 ms, +2.6 % | 703.5 → 806 ms, **+14.6 %** | over |
+| three tabs, the third attached | 1200 → 1505 ms, +25.4 % | 1240 → 1605 ms, +29.4 % | 1217 → 1544 ms, **+26.9 %** | over |
+| warm, connected to the daemon | 343 → 389 ms, +13.4 % | 338 → 387 ms, +14.5 % | 340.5 → 388.5 ms, **+14.1 %** | over |
+| memory (working set, private; cold and tabs) | | | −1.2 % … +0.9 % | within |
+
+No row had an error; the three tabs attached in all 36 starts of that row. The load of the machine was not under my
+control (the owner's Kermach and other agents ran; the processor at 69 % before the first block). These numbers do not
+tell which step added the time: the build has S3 and #138 too, and S4's part of main's start is the choice of the page
+and four more handlers registered (the preferences' file is read at the first call).
+
+*Q4, the new pages: legacy `ready-to-show` against new `data-ready`* (the same build with `--pages legacy` and
+`--pages next`, the same method; not a gate). Pooled medians, n = 18 a side:
+
+| Window (row) | legacy, ready-to-show | next, ready-to-show | next, data-ready | next, ready-to-show → data-ready |
+|---|---|---|---|---|
+| Projects (cold) | 666 ms | 555.5 ms | 550 ms | −4.5 ms (sittings −5, −4) |
+| Projects (warm) | 626 ms | 544 ms | 501.5 ms | −37 ms (−44, −37) |
+| Project (three tabs) | 1032.5 ms | 542 ms | 501.5 ms | −36 ms (−35, −37) |
+
+The gap is negative: the page sets `data-ready` before the window's `ready-to-show`, so it is under 100 ms on both
+windows. The new pages are empty frames: they attach no tab, and their time and memory (−35 % working set) say nothing
+about the A/B of S5–S8 yet.
+
+*Main's start on `5e6d0fe` (main with #149), 16.12.2026 01:13–02:18: interim, not passed on three rows.* The owners
+named it interim: it ran before §3.1 of answers-05-s4, which touches registration. The same method, a fresh 1.1.1
+against main, the setting at `legacy`. No row had an error, and the three tabs attached in all 36 starts of that row.
+The owner's Kermach ran all the time (12 processes). The load at the start of each sitting:
+
+| Sitting | Free memory | Processor |
+|---|---|---|
+| final1 (1.1.1 first) | 7888 MB | 18 % |
+| final2 (S4 first) | 6822 MB | 38 % |
+| diag | 8425 MB | 68 % |
+
+Medians, 1.1.1 → main:
+
+| Row | Sitting 1 (1.1.1 first) | Sitting 2 (main first) | Pooled, n = 18 a side | |
+|---|---|---|---|---|
+| cold, first window | 650 → 710 ms, +9.2 % | 719 → 751 ms, +4.5 % | 682 → 730.5 ms, **+7.1 %** | within |
+| warm, first window | 577 → 705 ms, +22.2 % | 629 → 741 ms, +17.8 % | 620 → 707.5 ms, **+14.1 %** | over |
+| three tabs, the window | 752 → 875 ms, +16.4 % | 853 → 902 ms, +5.7 % | 770.5 → 885 ms, **+14.9 %** | over |
+| three tabs, the third attached | 1244 → 1406 ms, +13.0 % | 1328 → 1407 ms, +5.9 % | 1288 → 1406.5 ms, **+9.2 %** | within |
+| cold, connected to the daemon | 653 → 721 ms, +10.4 % | 783 → 844 ms, +7.8 % | 747.5 → 788.5 ms, **+5.5 %** | within |
+| warm, connected to the daemon | 340 → 443 ms, +30.3 % | 367 → 446 ms, +21.5 % | 366 → 444.5 ms, **+21.4 %** | over |
+| memory, working set, cold | +4.9 % | +6.5 % | **+7.0 %** | within |
+| memory, the other three rows | | | −0.6 % … +1.3 % | within |
+
+*A diagnostic sitting, not a gate* (the same night, one sitting, 9 starts a build, the builds in turn). Its aim was to
+see which step added the time. Medians, with the difference from 1.1.1:
+
+| Row | 1.1.1 | 1.2.0 (`46f748a`) | #138 (`3176c26`) | S3 (`1ccc9eb`) | main (`5e6d0fe`) |
+|---|---|---|---|---|---|
+| cold, first window | 676 ms | 683 (+1.0 %) | 731 (+8.1 %) | 748 (+10.7 %) | 702 (+3.8 %) |
+| warm, first window | 621 ms | 680 (+9.5 %) | 689 (+11.0 %) | 645 (+3.9 %) | 662 (+6.6 %) |
+| three tabs, the window | 740 ms | 822 (+11.1 %) | 889 (+20.1 %) | 816 (+10.3 %) | 828 (+11.9 %) |
+| three tabs, the third attached | 1272 ms | 1335 (+5.0 %) | 1417 (+11.4 %) | 1318 (+3.6 %) | 1321 (+3.9 %) |
+| cold, connected to the daemon | 693 ms | 689 (−0.6 %) | 862 (+24.4 %) | 878 (+26.7 %) | 761 (+9.8 %) |
+| warm, connected to the daemon | 377 ms | 415 (+10.1 %) | 438 (+16.2 %) | 401 (+6.4 %) | 415 (+10.1 %) |
+| memory (four rows) | | −2.7 … +1.8 % | −4.4 … +0.8 % | −1.8 … +3.0 % | −1.0 … +1.7 % |
+
+The warm start and the window of three tabs are higher already on 1.2.0. #138 shows the largest step; S3 and main add
+nothing over it, and on some rows they are lower. It is one sitting of 9 starts a build, with the processor at 68 % at
+its start, so it cannot name one step as the cause. The raw rows are in `measure\final1-5e6d0fe\`,
+`measure\final2-5e6d0fe\` and `measure\diag-5e6d0fe\`.
+
+*The main-start gate after #@PR6@ (two sittings, the D-031 method, a fresh 1.1.1, the setting at `legacy`): pending. It
+covers #143, #147, #149 and §3.1 of answers-05-s4, and runs after #@PR6@ is merged.*
+
+**Put off or left out of what the owners asked, and why.**
+- **The workbench (plan §2.10) is not sent.** It is ready (`pr5\`); by the owners' word it comes after the main-start
+  measure.
+- **The main-start gate is still pending.** The sittings of 16.12 on `5e6d0fe` above are interim: they ran before
+  §3.1 of answers-05-s4, which touches registration. The gate runs after #@PR6@ is merged.
+- **#139, #141 and #143 were merged by squash.** The owners' word on `--merge` (plan §1 (1)) came after them; from
+  PR 4 on the merge is `--merge --delete-branch`, with the red-first commit kept apart from the fix.
+- **The page's start does steps 2, 6 and 8 of design note §2.3 only** (the first read, the import, the mount and
+  `data-ready`). The look, the dictionary, the own icons, `shared/moved.ts` and the page surface (steps 3–5, 7) come
+  with the screens that need them, S5–S8. So the window check of t257 and t258 (§2.6) is not written yet: there is no
+  look or text on the frame to check.
+- **The EventHub has the coarse events and six streams.** `term:data` (the TermStream, S6), `term:lost` (a plain
+  listener) and `plugin:event` (the plugin host, S7–S8) are not in it. `raw.ts` (S7–S8) is not written.
+- **Query and Command services exist for the preferences only** (`prefs:get`, `prefs:set`); the screens add theirs.
+- **The channel counts of `docs/main-design.md` §1.1 and §1.3** (89 and 15) are the inventory of 04 and were not
+  updated; the contract's comments and the tests have the counts of 05 (97 channels, 16 events).
+
+**What was not checked.**
+- The installed app with `--pages=next` was not started by me: a separate helper added that run to the install smoke
+  (#146), and it ran on real installers (the section «Install smoke with --pages=next» below).
+- `main/app.ts` keeps `--pages` across a restart of the program by its argument filter. This was checked by reading it
+  and by a unit test of the same filter; `app.ts` is outside the fence and was not changed.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
@@ -432,3 +638,12 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
    - (b) Earlier, when the new pages start to load plugin windows (S7–S8). Then `settings:dict` changes in the middle of
      05, and every transcript and golden that reads it moves with the pages that are still legacy.
    - It takes the owners' word because it is a baseline change either way.
+
+2. **`prefs:set` with a patch that is not an object, or with no valid field, writes the file and sends `prefs:changed`.**
+   The adapter of main is lenient on purpose (main-design §1.3): the call is logged «данные не по договору … обработан
+   как пришёл» and goes on. `main/window-prefs.ts` `set` cleans the fields, so the values stay right; but such a call
+   still creates or rewrites `window-prefs.json` with the same values and tells every new page. Since variant (b) only
+   the two new pages reach it.
+   - (a) **Recommended:** a patch that changes nothing answers the current values, writes nothing and sends no event. A
+     test red first; the lenient adapter stays as it is.
+   - (b) Keep it: the write is harmless, the values do not change.
