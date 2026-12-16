@@ -4,7 +4,7 @@ import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
 import { ErrorAnswer, orError } from '../errors.ts';
 import { invoke0, invokeN, invoke1, opt, send1 } from '../op.ts';
-import { Group, Num, OpenMap, Project } from '../shapes.ts';
+import { Counts, Group, Num, Project } from '../shapes.ts';
 
 const Ok = Schema.Struct({ ok: Schema.Boolean });
 const Id = Schema.String;
@@ -33,12 +33,13 @@ export const projects = RpcGroup.make(
       Schema.Struct({
         groups: Schema.Array(Group),
         projects: Schema.Array(Project),
-        // Keyed by project id, from counts() (main/projects-window.js:186); empty in the baselines.
-        counts: OpenMap,
-        agents: OpenMap,
-        kinds: OpenMap,
-        states: OpenMap,
-        bg: OpenMap,
+        // Keyed by project id, from counts() (main/projects-window.ts): the tabs, the agents among them, the tabs by
+        // kind ("term" for a plain terminal), by state code, and the tabs hidden in the background.
+        counts: Counts,
+        agents: Counts,
+        kinds: Schema.Record(Schema.String, Counts),
+        states: Schema.Record(Schema.String, Counts),
+        bg: Counts,
         collapsed: Schema.Array(Schema.String),
         mode: Schema.String,
         section: Schema.String,

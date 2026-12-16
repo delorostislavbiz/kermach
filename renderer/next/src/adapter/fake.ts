@@ -16,7 +16,11 @@ export type FakeHandler = (...args: never[]) => unknown;
 export type Fake = {
   readonly bridge: KermachBridge;
   readonly calls: FakeCall[];
-  /** Calls the listeners of an event with the member's callback arguments (`fields` in order, or the payload). */
+  /**
+   * Calls the listeners of an event with the member's callback arguments (`fields` in order, or the payload). For
+   * `plugin:event` the argument is the message `{ id, event, payload }`: it reaches the listeners of that plugin and
+   * that event, with the payload, as the preload does it.
+   */
   readonly fire: (ev: EventName, ...args: unknown[]) => void;
   /** How many listeners an event has now. */
   readonly listeners: (ev: EventName) => number;
@@ -51,15 +55,20 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
         calls.push({ ch, args });
         return (handlers[ch] as ((...a: unknown[]) => unknown) | undefined)?.(...args);
       };
-    if (kind === 'on' || kind === 'plugin.on') {
+    const listen = (cb: (...a: unknown[]) => void): (() => void) => {
       const ev = e.ev as string;
-      return (cb: (...a: unknown[]) => void) => {
-        let s = subs.get(ev);
-        if (!s) subs.set(ev, (s = new Set()));
-        s.add(cb);
-        return () => void s.delete(cb);
-      };
-    }
+      let s = subs.get(ev);
+      if (!s) subs.set(ev, (s = new Set()));
+      s.add(cb);
+      return () => void s.delete(cb);
+    };
+    if (kind === 'on') return listen;
+    if (kind === 'plugin.on')
+      return (id: string, event: string, cb: (payload: unknown) => void) =>
+        listen((m) => {
+          const { id: from, event: name, payload } = m as { id: string; event: string; payload: unknown };
+          if (from === id && name === event) cb(payload);
+        });
     return () => undefined;
   };
   const build = (o: Record<string, unknown>): Record<string, unknown> =>
@@ -74,7 +83,8 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
     bridge,
     calls,
     fire: (ev, ...args) => {
-      for (const cb of subs.get(ev) ?? []) cb(...args);
+      // A copy: a listener may unsubscribe itself or subscribe another one.
+      for (const cb of Array.from(subs.get(ev) ?? [])) cb(...args);
     },
     listeners: (ev) => subs.get(ev)?.size ?? 0,
     layer: Layer.succeed(Bridge, bridge),
