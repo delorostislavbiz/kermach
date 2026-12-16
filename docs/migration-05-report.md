@@ -895,6 +895,8 @@ is not there: the design note has it in S7 (§9).
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
+**Main's ci run on the merge of #170:** 49885596390 on `4b852f3`, green in attempt 1, 0 repeats.
+
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr4\`.
 
 ### The frame of the window and the list of projects (PR 6, #169)
@@ -937,6 +939,57 @@ saved section is not applied until PR 9: the window shows all projects.
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr6\`, with pictures of the old and the new window side by side.
+
+### The window «Settings», part 1: look, general, plugins (PR 11)
+
+Inventory rows S15–S18: the frame of the window and the sections «Appearance», «General», «Plugins», in
+`renderer/next/src/shared/settings/`. No page opens it yet: the header of PR 7 does. The default stays `legacy`, and nothing that
+main runs at its start changed, so there is no trace.
+
+- **How a screen opens it:** `model.settings && SettingsWindow(h, { onEmit: { Closed: () => Msg.ClosedSettings() } })`, at the root of
+  the screen, like the dialogs of PR 4.
+- **The pattern of a section**, for PR 12 and 13 (the same is at the top of `dialog.ts`):
+  - *A section* is a file with one component of `SectionProps` whose root is `pane(h, id, shown, …cards)`, and one line in `SECTIONS`.
+  - *It reads* the settings by `reads: { settings: Settings }`. The props carry only what several sections need and the window asks once:
+    the plugins and the colour schemes. What one section needs it asks itself, in its `init`: all sections are made when the window
+    opens, so a typed text stays when the person goes to another one.
+  - *It writes* with `SettingsChange.make({ patch })`, the changed keys only. The page has the new value before main answers, so the model
+    holds no copy of the settings, only a text that is being typed (`null`: the field shows the settings).
+  - *Its questions to main* are commands in `adapter/settings.ts`.
+  - *Its texts* are `t('dialogs.…', 'English')` with the keys of the legacy window. *Its testids* are `settings.<thing>`; the element of a
+    list has its id in `data-id` or `data-plugin`.
+  - *Its `Case`s* are in `settings.cases.ts`: the layer is `settingsPage({ …changed settings })`. The unit test mounts each of them.
+- **Not there yet, and not shown as empty:** «Browser» and «Agents» (PR 12); «API credits», «Telegram» and the bottom of the window with the
+  version, the update and «Stop everything» (PR 13). `LATER` and `LATER_CALLS` in `settings-next.cjs` name them; each part takes its own
+  lines out.
+- **D-042, the one difference a person can see.** The cursor is in the field of a number, nothing is typed, and another window changes that
+  number: the new field shows the new number. The legacy one keeps the old number, and Enter writes it back over the change.
+- **Kept as it was: Enter in the field of a folder** does not write the folder. The frame of the window hears the key first and sends the
+  font size of the terminal; the folder is written when the field is left. The legacy code has a handler of its own for that Enter, and it
+  is never reached.
+- **The calls.** The same in the same order, but for the question `term:sleepState`, which changes nothing. The legacy window asks it at every
+  paint of its own, before the write and after it. The new one asks it when the settings change and once more after main has written them,
+  so it is twice for a change of another window (once before) and not at all after «Browser» was refused.
+
+**Red first:** S15, a change goes at once in one `settings:set` and there is no «Apply».
+
+**The new window against the old one:** `test/smoke/settings-next.cjs`, a new phase of `run-pages.cjs`. Two pages are built for the run and never
+staged: one loads the legacy `dialogs.js` with its neighbours, the other the new window. Both have the same made-up main, with the
+program's own looks, dictionaries, plugins and schemes. First 49 steps with real presses (every field, Enter, Tab, Esc, a wrong folder,
+a change of another window, «Browser» refused and agreed, four languages), then 14 looks of each section, at 980x700 and at 980x480, at
+the top and scrolled to the end. After each step the classes, texts, tooltips, places, fields, focus, scroll and 30 computed styles are
+equal, and the calls. It was red on a real fault: the class of the text «Never» was not the one of the style sheet. Pictures of the pairs,
+by hand, are equal point by point, but for up to 50 points of the hairlines in Glass.
+
+**Not proven:** the list of a `<select>` and the window for a folder belong to the system; the check answers for them. Whether the look
+of the page behind the window changes with the theme is the matter of `pages-look.cjs`, not of this check.
+
+**For the owners:** the contract of `plugins:list` does not name the fields `own` and `hasMain`, which main sends for a person's own plugin.
+The section reads them with a check, and the contract stays as it is.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr11\`, with pictures of the old and the new window side by side.
 
 ## Install smoke with --pages=next (15.12.2026)
 
