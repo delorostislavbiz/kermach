@@ -822,7 +822,7 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr3\`.
 
-### The menu and the dialogs (PR 4, #PRNUM)
+### The menu and the dialogs (PR 4, #170)
 
 The menu, the frame of a dialog, «Color and icon», «Rename» and the question «Are you sure?» (inventory S7–S11) as components
 in `renderer/next/src/shared/`. No page draws them yet: the screens of PR 7, 9 and 10 do. The default stays `legacy`, and
