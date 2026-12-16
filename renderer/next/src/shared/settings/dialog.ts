@@ -85,16 +85,19 @@ const SettingsView = Html.component({
           onFailure: () => Msg.CameSchemes({ schemes: [] }),
         }),
       ),
-      PluginsList.make().pipe(
-        Command.match({
-          onSuccess: (list) => Msg.CamePlugins({ plugins: pluginsOf(list) }),
-          onFailure: () => Msg.CamePlugins({ plugins: [] }),
-        }),
-      ),
     ),
   update: {
     Chose: ($, { id }) => $.evolve({ section: id }),
-    CameSchemes: ($, { schemes }) => $.evolve({ schemes }),
+    // The window is drawn now, and then the plugins are asked for, as in 1.3.0: the section "General" sees them come.
+    CameSchemes: ($, { schemes }) =>
+      $.evolve({ schemes }).run(
+        PluginsList.make().pipe(
+          Command.match({
+            onSuccess: (list) => Msg.CamePlugins({ plugins: pluginsOf(list) }),
+            onFailure: () => Msg.CamePlugins({ plugins: [] }),
+          }),
+        ),
+      ),
     CamePlugins: ($, { plugins }) => $.evolve({ plugins }),
     PressedEnter: ($) => $.evolve({ enters: $.model.enters + 1 }),
     ClickedReset: ($) =>

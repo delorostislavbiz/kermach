@@ -58,11 +58,13 @@ const GeneralView = Html.component({
   message: Msg,
   reads: { lang: Lang, settings: { provider: Settings, onChange: () => Msg.Came() } },
 }).make({
+  // 1.3.0 asks for the sleep when the window is drawn and again when the plugins come. They may come before this section
+  // is drawn: then both are asked here, so the calls do not depend on the moment (the session `settings` counts them).
   init: ($) =>
     $.set({ sleep: null, minutes: 60, refused: false, folders: { projectsBase: EMPTY, inboxDir: EMPTY } }).run(
       askSleep(),
+      ...($.props.plugins ? [askSleep()] : []),
     ),
-  // The legacy window draws itself anew when the plugins come, and asks then too.
   onPropsChange: (props, previous) => (props.plugins === previous.plugins ? undefined : Msg.Came()),
   update: ($, message) => {
     const now = $.reads.settings;
