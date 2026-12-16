@@ -701,6 +701,15 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
   of #97: the check finished in 56 s. #156 changed no daemon file and not this check. The failed jobs were re-run once:
   attempt 2 is green, 20 of 20. What the two processes were is unknown, because the check prints only their numbers.
   Not quarantined. Issue: https://github.com/delorostislavbiz/kermach/issues/157.
+- **16.12, #160, the fix of #157, tests only.** Main's ci run on the merge: 49845861909 on `95a817b`, green in attempt 1
+  (`ported (legacy)` 20 of 20, `ported (effect)` 10 of 10). #157 is closed.
+  - The final sweep of `t1013-race` no longer counts a process that started before the daemon: Windows keeps an orphan's
+    parent number and reuses process numbers. `test/unit/t1013-kids.test.mts` was red first.
+  - A failure names each surviving process with its start time and command line, next to the daemon's start time, and
+    `race-*.txt` is in the artifact.
+  - The new mode `gate-planted` leaves a real child of the daemon alive, and the check must find it.
+  - Not proven: that this was the cause in run 49831266399, which printed only the numbers. Not covered: the daemon's
+    number reused after its exit, because a child of the new process is younger than the daemon.
 - **A merge that changes documents only has no ci run on main:** `ci.yml` leaves out `docs/**` and the root `*.md` on a
   push. Such a merge is named here without a run id. #158 (the lines above; `fa73fa9`) is the first; the pull request
   with the ticks of S4 is the second.
