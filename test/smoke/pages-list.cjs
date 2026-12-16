@@ -708,8 +708,13 @@ const run = async () => {
     };
     const shot = async (state) => {
       if (!SHOTS) return;
+      // The first picture of a hidden window is of its last frame, often the state before; asking for it makes the new one.
+      for (let i = 0; i < 2; i++) {
+        await w.webContents.capturePage(undefined, { stayHidden: true });
+        await sleep(150);
+      }
       const image = await w.webContents.capturePage(undefined, { stayHidden: true });
-      const file = `${state.replace(/[ ,]+/g, '-')}-${NEW ? 'new' : 'old'}.png`;
+      const file = `${state.replace(/[^a-z0-9]+/gi, '-')}-${NEW ? 'new' : 'old'}.png`;
       fs.writeFileSync(path.join(SHOTS, file), image.toPNG());
     };
     /** Holds what is painted now against the same state of the legacy page. */
