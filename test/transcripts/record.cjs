@@ -786,7 +786,12 @@ function pageName(wc, url0) {
 
 // ---- events to pages (§7.2 "Events to pages") and the pages' own messages (diagnostics only) ----
 const pageErrors = [];
+// By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_TIMER=<ms> makes the 1.5 s timers of the pages that much
+// later (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js).
+const SLOW_TIMER = Number(process.env.TRANSCRIPT_SLOW_TIMER || 0);
+const SLOW_PAGE = `{ const set = window.setTimeout; window.setTimeout = (f, ms, ...a) => set(f, ms === 1500 ? ms + ${SLOW_TIMER} : ms, ...a); } 0`;
 app.on('web-contents-created', (_e, wc) => {
+  if (SLOW_TIMER) wc.on('dom-ready', () => void wc.executeJavaScript(SLOW_PAGE).catch(() => {}));
   const send0 = wc.send.bind(wc);
   wc.send = (ch, ...a) => {
     rec({ k: 'event', win: winName(wc), ch, payload: clone(a.length > 1 ? a : a[0]) });
@@ -1025,14 +1030,17 @@ const historySaid = () => {
   }
   return s.split('\n').filter((x) => x.includes('плагин history: слежение за ') && x.includes('codex')).length;
 };
+const QUIET = 2200;
 // Threads that ended before they said it (the plugin is switched off, the window is closed) are waited for once.
 let historyGivenUp = 0;
 /**
- * Waits until no record came for `quiet` ms (a step is over), at most `max` ms. A line of main.log is no record, so a
+ * Waits until no record came for `quiet` ms (a step is over), at most `max` ms. The pages ask main 1.5 s after a change
+ * (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js): QUIET is longer than that, so such a
+ * call falls in the step of its change. A line of main.log is no record, so a
  * step that started the thread of the History plugin also waits for the thread's last line; without it the step ends
  * with what it has, and the comparison says what is missing.
  */
-async function settle(quiet = 1200, max = 15000) {
+async function settle(quiet = QUIET, max = 15000) {
   const t0 = Date.now();
   let waited = 0;
   while (historyStarts - historyGivenUp > historySaid()) {
@@ -1094,7 +1102,7 @@ async function runLaunch() {
       await sleep(30000);
       throw new Error(`step ${step.name}: the app did not exit within 30 s`);
     }
-    await settle(step.quiet || 1200, step.max || 15000);
+    await settle(step.quiet || QUIET, step.max || 15000);
     await snapshot();
     stepOpen = false;
   }

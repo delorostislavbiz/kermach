@@ -8,6 +8,10 @@
 // with --pages=next: the project page imports the changed value).
 // The carry-over of t1409 (main/legacy-storage.ts) gives up after 3 s, then leaves no mark kermach.legacy and tries again
 // at the next start. Without the mark no page imports. SMOKE_SLOW=1 makes that start here: its hidden page never loads.
+// SMOKE_SLOW=page: only the first hidden page never loads. The project page then has no mark, and the projects page,
+// opened later in the same start, carries the store over and writes legacy-storage.done (run 49921212204).
+// SMOKE_CUT=1: the program is ended as by the task manager, so what is only in its memory is lost. Such an end has no
+// exit code of its own: the line `cut <code>` of the result has it.
 // A phase that failed in such a start exits with 3, not 1: run-pages.cjs starts it once more, as a person would.
 // Checked for each window: the address, the production CSP of its <meta>, no CSP violation in its console, the legacy
 // CSS (../theme.css) applied, the root mounted and `data-ready` set, and a call of the bridge answered (the sender check
@@ -34,13 +38,46 @@ const carryOver = () =>
     .slice(logBefore.length)
     .split(/\r?\n/)
     .filter((l) => /перенос localStorage/.test(l));
-const done = (ok) => {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The files of Chromium's localStorage (LevelDB) of this data folder hold these bytes. */
+const inStore = (bytes) => {
+  const dir = path.join(String(process.env.KERMACH_DATA), 'chromium', 'Local Storage', 'leveldb');
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((f) => /\.(log|ldb)$/.test(f))
+      .some((f) => fs.readFileSync(path.join(dir, f)).includes(bytes));
+  } catch {
+    return false;
+  }
+};
+const STORE_WAIT = 15000;
+/**
+ * What a page puts in localStorage is in memory first. Chromium writes it seconds later or when the program ends, and a
+ * slow machine may end the storage process before that: the next start then finds no mark kermach.legacy, while
+ * legacy-storage.done says that the carry-over is over (run 49921212204). So a start waits until it is in the files.
+ */
+const stored = async (bytes, what) => {
+  const from = Date.now();
+  while (!inStore(bytes) && Date.now() - from < STORE_WAIT) {
+    for (const w of wins()) w.webContents.session.flushStorageData();
+    await sleep(200);
+  }
+  lines.push(`info ${what} in the files of the store: ${inStore(bytes)}, after ${Date.now() - from} ms`);
+};
+const done = async (ok) => {
+  if (carryOver().some((l) => /метка записана/.test(l))) await stored('kermach.legacy', 'the mark of the carry-over');
   if (!ok) lines.push(...carryOver().map((l) => `info main.log: ${l}`));
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   try {
     fs.writeFileSync(OUT, lines.join('\n') + '\n');
   } catch {}
-  electron.app.exit(ok ? 0 : carryOver().some((l) => /не снят/.test(l)) ? 3 : 1);
+  const code = ok ? 0 : carryOver().some((l) => /не снят/.test(l)) ? 3 : 1;
+  if (process.env.SMOKE_CUT === '1') {
+    fs.appendFileSync(String(OUT), `cut ${code}\n`);
+    process.kill(process.pid, 'SIGKILL');
+  }
+  electron.app.exit(code);
 };
 process.on('uncaughtException', (e) => {
   lines.push(`uncaught: ${(e && e.stack) || e}`);
@@ -64,10 +101,13 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
 const { CSP } = require('../../build/renderer-check.cjs');
 const { app, BrowserWindow } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
-if (process.env.SMOKE_SLOW === '1') {
+const SLOW = process.env.SMOKE_SLOW;
+if (SLOW) {
   const loadFile = BrowserWindow.prototype.loadFile;
+  let asked = 0;
   BrowserWindow.prototype.loadFile = function (file, ...rest) {
-    return String(file).endsWith('legacy-storage.html') ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
+    const never = String(file).endsWith('legacy-storage.html') && (++asked === 1 || SLOW === '1');
+    return never ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
   };
 }
 const errors = [];
@@ -82,7 +122,6 @@ app.on('web-contents-created', (_e, wc) => {
     consoleOf.set(url, [...(consoleOf.get(url) || []), String(ev.message)]);
   });
 });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 const PAGE = {
   project: 'kermach-app://app/renderer/dist/project.html',
@@ -337,11 +376,6 @@ const waitPage = async (url, cond, tries = 60) => {
   }
   return null;
 };
-/** Chromium writes localStorage to disk later: the next launch reads what is flushed. */
-const flush = async (w) => {
-  await w.webContents.session.flushStorageData();
-  await sleep(1000);
-};
 
 /** The first launch of the mixed case: the projects window on its new page, the project window on its legacy page. */
 const mixedRun = async () => {
@@ -381,7 +415,8 @@ const mixedRun = async () => {
     );
     // A change on the legacy project page between the two flips: the project page must import this value later.
     await project.webContents.executeJavaScript("localStorage.setItem('kermach.rightWidth', '433'); 0");
-    await flush(project);
+    // As it stands in the files: a byte for the kind of the text, then the text.
+    await stored('\u0001433', 'the changed width');
     check(
       'no window is visible',
       wins().every((w) => !w.isVisible()),
