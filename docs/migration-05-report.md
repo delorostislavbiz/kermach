@@ -660,7 +660,14 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
      05, and every transcript and golden that reads it moves with the pages that are still legacy.
    - It takes the owners' word because it is a baseline change either way.
 
-2. **`prefs:set` with a patch that is not an object, or with no valid field, writes the file and sends `prefs:changed`.**
+2. **Answered (16.12): (a), done in #@PR8@.** A `prefs:set` patch that changes nothing answers the current values,
+   writes nothing and sends no `prefs:changed` (`main/window-prefs.ts` `change`, compared whatever the order of the map
+   keys). The tests were red first: `test/main-domain/window-prefs.test.mts` (no file appears) and
+   `test/smoke/pages-next.cjs` (no file and no event on the project page).
+
+   The question as it was asked:
+
+   **`prefs:set` with a patch that is not an object, or with no valid field, writes the file and sends `prefs:changed`.**
    The adapter of main is lenient on purpose (main-design §1.3): the call is logged «данные не по договору … обработан
    как пришёл» and goes on. `main/window-prefs.ts` `set` cleans the fields, so the values stay right; but such a call
    still creates or rewrites `window-prefs.json` with the same values and tells every new page. Since variant (b) only
