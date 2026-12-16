@@ -110,7 +110,8 @@ Entries are keyed by kind and name, because `term:hide` is both an invoke and an
   `IpcKind` (`"invoke" | "send" | "sync"`, default `"invoke"`). A send or sync channel has `success: Schema.Void` or its
   return value.
 - **The access rule is an annotation too:** `Access` = `"app"` (SA), `"project"` (SA + PO: the project of the sender's
-  window, or the refusal), and after S5 `"pluginWindow"`, `"editor"`, `"guest"` (section 8.3). The adapter checks only what the
+  window, or the refusal), and after S5 `"pluginWindow"`, `"editor"`, `"guest"` (section 8.3). Migration 05 adds `"next"`: the
+  two new pages only (`sender.allowedNext`, before the payload check; D-036). The adapter checks only what the
   event alone can tell. Two rules need the payload and stay in the handler, which gets the sender as `from`:
   - the window must be attached to the `sid` (`term:write`, `term:paste`, `term:resize`); today it runs after the
     early-input queue `queueOf` (`main/terminals.js:2521-2525, 2530-2532`), and that order stays;

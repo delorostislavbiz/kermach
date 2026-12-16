@@ -4,7 +4,7 @@
 //
 // One call, in this order:
 //   1. authorize: main/sender.js allowed(e, <channel>) as each handler did, before the payload is read (decision 7,
-//      D-016). Refused: the contract's refusal value (D-015 for the four boolean channels) and nothing else. The
+//      D-016); a channel of access `next` (Migration 05, D-036) by sender.allowedNext, the two new pages only. Refused: the contract's refusal value (D-015 for the four boolean channels) and nothing else. The
 //      channels whose check is their own (OWN_CHECK) skip this step: their handler checks, as before.
 //   2. the payload against the contract's schema, in report mode (decision 4, D-017): a call that does not fit writes
 //      one line «вызов <ch>: данные не по договору (<path>: <expected>) — обработан как пришёл», never a value, and the
@@ -68,6 +68,7 @@ export const OWN_CHECK: Readonly<Record<string, string>> = {
 
 let ipc: IpcMainLike | null = null;
 let allowed: (e: any, channel: string) => boolean = (e, ch) => sender.allowed(e, ch);
+let allowedNext: (e: any, channel: string) => boolean = (e, ch) => sender.allowedNext(e, ch);
 let log: (m: string) => void = () => {};
 /** What the adapter registered: channel -> kind. */
 const served = new Map<string, Kind>();
@@ -81,12 +82,14 @@ export function init(fn: (m: string) => void): void {
 export function _use(o: {
   ipcMain: IpcMainLike;
   allowed?: (e: any, ch: string) => boolean;
+  allowedNext?: (e: any, ch: string) => boolean;
   log?: (m: string) => void;
   /** The delay of the schemas' load (the unit tests: 0). */
   loadAfterMs?: number;
 }) {
   ipc = o.ipcMain;
   if (o.allowed) allowed = o.allowed;
+  if (o.allowedNext) allowedNext = o.allowedNext;
   if (o.log) log = o.log;
   loadAfterMs = o.loadAfterMs ?? LOAD_AFTER_MS;
   served.clear();
@@ -179,7 +182,8 @@ const claim = (tag: string, kind: Kind, group?: GroupName): ChannelName => {
 function register(tag: ChannelName, fn: Handler, raw: boolean): void {
   const c = CHANNELS[tag];
   const own = Object.hasOwn(OWN_CHECK, tag);
-  const pass = (e: any): boolean => own || allowed(e, tag);
+  // Access `next`: one of the two new pages (D-036); a legacy page gets the refusal and one line, before the payload.
+  const pass = (e: any): boolean => own || (c.access === 'next' ? allowedNext(e, tag) : allowed(e, tag));
   const check = raw ? () => {} : (args: ReadonlyArray<unknown>) => checkPayload(tag, args);
   if (c.kind === 'invoke') {
     ipcMain().handle(tag, (e, ...args) => {

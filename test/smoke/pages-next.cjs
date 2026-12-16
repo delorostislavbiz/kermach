@@ -1,7 +1,11 @@
 // The new pages in the app (Migration 05 S4, docs/renderer-design.md §4, §8): started with `--pages=next`, both windows
 // load their page of renderer/dist/ from the scheme. Runs the tree's main (dist/main/main.js) inside Electron with its
 // own data dir and daemon pipe; no window is ever shown.
-// Usage: electron test/smoke/pages-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT)
+// Usage: electron test/smoke/pages-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE)
+// SMOKE_PHASE (docs/answers-05-s4.md §2, D-036): `next` (the default, the checks above), `mixed` (a clean data folder
+// with --pages=projects:next,project:legacy: the four keys written on the legacy project page, the new projects page
+// opened, and nothing imported; then kermach.rightWidth changed on the legacy page), `after` (the same data folder
+// with --pages=next: the project page imports the changed value).
 // Checked for each window: the address, the production CSP of its <meta>, no CSP violation in its console, the legacy
 // CSS (../theme.css) applied, the root mounted and `data-ready` set, and a call of the bridge answered (the sender check
 // of D-033). And for the run: main.log has no «схема: не отдан» and no refusal of a new page.
@@ -97,7 +101,7 @@ const FIRST_STATE = `(async () => {
   return { all, two, sync, prefs };
 })()`;
 
-app.whenReady().then(async () => {
+const nextRun = async () => {
   let ok = true;
   const check = (name, cond, extra = '') => {
     lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
@@ -241,16 +245,142 @@ app.whenReady().then(async () => {
     const log = fs.readFileSync(path.join(process.env.KERMACH_DATA, 'logs', 'main.log'), 'utf8');
     const bad = log.split(/\r?\n/).filter((l) => /схема: не отдан|отклонён.*renderer\/dist/.test(l));
     check('main.log: no «схема: не отдан», no refusal of a new page', bad.length === 0, bad.join(' | ').slice(0, 300));
-    // Two new pages on a clean data folder: one import, by the first of them (docs/renderer-design.md §3.3, D-036).
+    // Two new pages on a clean data folder: one import, by the project page (docs/renderer-design.md §3.3, D-036). Here
+    // the project window opens first, so this count cannot tell the pages apart; the phase `mixed` below does (a new
+    // projects page with a legacy project page imports nothing), and test/unit/renderer-entries.test.mts.
     const imported = log.split(/\r?\n/).filter((l) => /настройки окна: перенесены из localStorage/.test(l));
-    check('main.log: the preferences imported once for both windows', imported.length === 1, imported.join(' | '));
+    check('main.log: the preferences imported once, by the project page', imported.length === 1, imported.join(' | '));
   } catch (e) {
     lines.push(`error: ${(e && e.stack) || e}`);
     ok = false;
   }
   done(ok);
-});
+};
 
-process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+const IMPORTED = /настройки окна: перенесены из localStorage/;
+const LEGACY_PROJECT = 'kermach-app://app/renderer/index.html';
+const prefsFile = () => path.join(process.env.KERMACH_DATA, 'window-prefs.json');
+const readPrefs = () => {
+  try {
+    return JSON.parse(fs.readFileSync(prefsFile(), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const mainLog = () => {
+  try {
+    return fs.readFileSync(path.join(process.env.KERMACH_DATA, 'logs', 'main.log'), 'utf8').split(/\r?\n/);
+  } catch {
+    return [];
+  }
+};
+/** Waits for the window at `url` and for `cond` (a script) to be true on its page. */
+const waitPage = async (url, cond, tries = 60) => {
+  for (let i = 0; i < tries; i++) {
+    const w = loadedAt(url);
+    if (w && (await w.webContents.executeJavaScript(cond).catch(() => false))) return w;
+    await sleep(500);
+  }
+  return null;
+};
+/** Chromium writes localStorage to disk later: the next launch reads what is flushed. */
+const flush = async (w) => {
+  await w.webContents.session.flushStorageData();
+  await sleep(1000);
+};
+
+/** The first launch of the mixed case: the projects window on its new page, the project window on its legacy page. */
+const mixedRun = async () => {
+  let ok = true;
+  const check = (name, cond, extra = '') => {
+    lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
+    if (!cond) ok = false;
+  };
+  try {
+    // The legacy project page: its preload sets the carry-over mark (kermach.legacy) before the page runs, so the
+    // import is due from here on (adapter/prefs-import.ts); without the mark no code would import and the check
+    // below would be green for nothing.
+    const project = await waitPage(
+      LEGACY_PROJECT,
+      "!!window.kermach && localStorage.getItem('kermach.legacy') !== null",
+    );
+    check('mixed: the project window loads the legacy page, with the carry-over mark', !!project);
+    if (!project) return done(false);
+    const SIDE = `kermach.sideOff:${String(process.env.SMOKE_PROJECT)}`;
+    await project.webContents.executeJavaScript(
+      `localStorage.setItem('kermach.rightWidth', '410');
+       localStorage.setItem(${JSON.stringify(SIDE)}, '1');
+       localStorage.setItem('kermach.rail', JSON.stringify({ show: 'pinned', height: 'half', px: 0, order: 'wait', back: 'half' }));
+       localStorage.setItem('kermach.grpOff', JSON.stringify({ g: true }));
+       0`,
+    );
+    await project.webContents.executeJavaScript('window.kermach.projects.window()').catch(() => {});
+    const projects = await waitPage(PAGE.projects, "document.documentElement.hasAttribute('data-ready')");
+    check('mixed: the projects window loads its new page and sets data-ready', !!projects);
+    await sleep(1500);
+    const imported = mainLog().filter((l) => IMPORTED.test(l));
+    const file = readPrefs();
+    check(
+      'mixed: the new projects page imports nothing (no import line, no mark in window-prefs.json)',
+      imported.length === 0 && !(file && file.imported),
+      JSON.stringify({ imported, file }).slice(0, 300),
+    );
+    // A change on the legacy project page between the two flips: the project page must import this value later.
+    await project.webContents.executeJavaScript("localStorage.setItem('kermach.rightWidth', '433'); 0");
+    await flush(project);
+    check(
+      'no window is visible',
+      wins().every((w) => !w.isVisible()),
+    );
+    check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
+  } catch (e) {
+    lines.push(`error: ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  done(ok);
+};
+
+/** The second launch of the mixed case, on the same data folder: both windows on their new pages. */
+const afterRun = async () => {
+  let ok = true;
+  const check = (name, cond, extra = '') => {
+    lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
+    if (!cond) ok = false;
+  };
+  try {
+    const project = await waitPage(PAGE.project, "document.documentElement.hasAttribute('data-ready')");
+    check('after: the project window loads its new page and sets data-ready', !!project);
+    if (!project) return done(false);
+    // What the first launch left in the scheme's store reached the disk (else the check below says nothing).
+    const width = await project.webContents.executeJavaScript("localStorage.getItem('kermach.rightWidth')");
+    check('after: the store has the value changed on the legacy page', width === '433', JSON.stringify(width));
+    await sleep(1000);
+    const imported = mainLog().filter((l) => IMPORTED.test(l));
+    const file = readPrefs();
+    check(
+      'after: the project page imports once, the changed width',
+      imported.length === 1 && !!file && file.imported === true && file.rightWidth === 433,
+      JSON.stringify({ imported, file }).slice(0, 300),
+    );
+    check(
+      'no window is visible',
+      wins().every((w) => !w.isVisible()),
+    );
+    check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
+  } catch (e) {
+    lines.push(`error: ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  done(ok);
+};
+
+const PHASE = process.env.SMOKE_PHASE || 'next';
+app.whenReady().then(PHASE === 'mixed' ? mixedRun : PHASE === 'after' ? afterRun : nextRun);
+
+process.argv.push(
+  PHASE === 'mixed' ? '--pages=projects:next,project:legacy' : '--pages=next',
+  '--project',
+  String(process.env.SMOKE_PROJECT),
+);
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

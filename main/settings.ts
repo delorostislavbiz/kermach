@@ -918,16 +918,15 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // The language dictionary for the window (t258): synchronous, and the window asks in <head> before drawing. If there is no language, null, and the disk is not touched.
   serveSettings('settings:dict', () => (require('./i18n') as typeof import('./i18n.ts')).dict());
   // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page and the four preferences. The legacy
-  // pages never call them, and a call from one is refused (sender.allowedNext, D-036). window-prefs.json is read at the
-  // first of these calls, not here.
+  // pages never call them, and a call from one is refused by the adapter before its payload is read (access `next`,
+  // main/ipc/channels.ts, sender.allowedNext; D-036). window-prefs.json is read at the first of these calls, not here.
   windowPrefs.init(c);
   const tellPrefs = (prefs: windowPrefs.Prefs) => {
     // As apply() sends settings:changed (a Page is the window's webContents), but only to the windows on a new page
     // (D-036, as term:attached by answer Q2): a legacy page and a plugin's own window get no new event.
     for (const w of pages()) if (sender.nextPage(w.getURL())) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
   };
-  serveSettings('settings:first', (e, ask) => {
-    if (!sender.allowedNext(e, 'settings:first')) return sender.refused();
+  serveSettings('settings:first', (_e, ask) => {
     const want = new Set<string>(ask && Array.isArray(ask.parts) ? ask.parts : FIRST_PARTS);
     // The same functions the sync reads call (settings:look, settings:dict, settings:schemes, settings:version,
     // tabIcons:list), so both pages get the same values.
@@ -943,19 +942,15 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       ...(want.has('pages') ? { pages: pagesSetting.chosen() } : {}),
     };
   });
-  serveSettings('prefs:get', (e) => {
-    if (!sender.allowedNext(e, 'prefs:get')) return sender.refused();
-    return windowPrefs.get();
-  });
-  // After a write every program window hears it (prefs:changed), the writing one too: the rail follows in the others.
-  serveSettings('prefs:set', (e, patch) => {
-    if (!sender.allowedNext(e, 'prefs:set')) return sender.refused();
+  serveSettings('prefs:get', () => windowPrefs.get());
+  // After a write only the windows on a new page (D-036) hear it (prefs:changed), the writing one too: the rail follows
+  // in the others.
+  serveSettings('prefs:set', (_e, patch) => {
     const prefs = windowPrefs.set(patch);
     tellPrefs(prefs);
     return prefs;
   });
-  serveSettings('prefs:import', (e, found) => {
-    if (!sender.allowedNext(e, 'prefs:import')) return sender.refused();
+  serveSettings('prefs:import', (_e, found) => {
     const r = windowPrefs.importFound(found);
     if (r.imported) tellPrefs(r.prefs);
     return r;
