@@ -18,8 +18,9 @@ export const Look = Schema.Struct({
   window: Colors,
 });
 /**
- * The dictionary of the UI language and its code (settings:dict, pluginWin:dict). Null for Russian until S10
- * (main/i18n.ts:9: the pages carry their own Russian texts); English is the source language since S3.
+ * The dictionary of the UI language and its code. settings:dict and pluginWin:dict give null for Russian until S10: the
+ * legacy pages carry their own Russian texts (main/i18n.ts). settings:first gives plugins/translate/ru.json there
+ * (Migration 05 S5, D-037). English is the source language since Migration 04 S3.
  */
 export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) }));
 /** A map whose values the baselines do not show (always empty there): typed in S6 proper from its handler. */
@@ -66,7 +67,6 @@ export const Session = Schema.Struct({
   codexSessionId: Schema.optionalKey(Schema.String),
 });
 
-/** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */
 /** A window's page (Migration 05, docs/renderer-design.md §4): the legacy page or the new one of renderer/dist/. */
 export const PageKind = Schema.Literals(['legacy', 'next']);
 /** The setting `pages` of settings.json: either key may be missing. */
@@ -75,6 +75,7 @@ export const PagesSetting = Schema.Struct({
   project: Schema.optionalKey(PageKind),
 });
 
+/** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */
 export const Settings = Schema.Struct({
   agents: OpenMap,
   appearance: Schema.String,

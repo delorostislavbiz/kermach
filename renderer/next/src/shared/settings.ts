@@ -1,0 +1,68 @@
+// The settings of the page (docs/renderer-inventory.md S13, t181; S14, the zoom of the window), from renderer/dialogs.js
+// `watch`, `onSettings`, `change`, `zoomKeys`.
+// The value is an atom, not a query (a departure from docs/renderer-design.md §1.2): `settings:changed` carries the whole
+// object, so the legacy page never asks again after it, and a query would add a `settings:get` to every session. shell.ts
+// reads the first value and puts in what the event brings.
+import { Effect, Schema } from 'effect';
+import { Atom, AtomRegistry } from 'effect/reactivity';
+import { Command, UiAtom } from 'effect/ui';
+import { Settings as SettingsSchema } from '../../../../contract/shapes.ts';
+import { SettingsClient } from '../adapter/clients.ts';
+import { AdapterError } from '../adapter/errors.ts';
+
+const SettingsOrNull = Schema.NullOr(SettingsSchema);
+export type SettingsValue = typeof SettingsSchema.Type;
+/** What to change: any keys of settings.json; `plugins` and `agents` are merged, not replaced. */
+export type SettingsPatch = Readonly<Record<string, unknown>>;
+
+/** null until the first `settings:get` answers. */
+export const settingsAtom = Atom.make<SettingsValue | null>(null).pipe(Atom.keepAlive);
+/** The key a component lists in `reads`; it draws again on every change. */
+export const Settings = UiAtom.share(settingsAtom, { name: 'Settings', schema: SettingsOrNull });
+
+const merged = (cur: SettingsValue, patch: SettingsPatch): SettingsValue => ({
+  ...cur,
+  ...patch,
+  plugins: { ...cur.plugins, ...(patch['plugins'] as object | undefined) },
+  agents: { ...cur.agents, ...(patch['agents'] as object | undefined) },
+});
+
+/**
+ * Changes the settings: the page shows the new value at once, main cleans it, writes it and tells every window, this one
+ * too. Nothing is sent before the settings are read (as 1.3.0).
+ */
+export const changeSettings = (patch: SettingsPatch) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const client = yield* SettingsClient;
+    const cur = registry.get(settingsAtom);
+    if (!cur) return null;
+    registry.set(settingsAtom, merged(cur, patch));
+    return yield* client('settings:set', [patch]);
+  });
+
+/** The same as a command of a component: `$.run(SettingsChange.make({ patch }).pipe(Command.match({ … })))`. */
+export class SettingsChange extends Command.Service<SettingsChange>()('kermach/SettingsChange', {
+  args: { patch: Schema.Record(Schema.String, Schema.Unknown) },
+  success: Schema.Unknown,
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const context = yield* Effect.context<AtomRegistry.AtomRegistry | SettingsClient>();
+      return ({ patch }) => changeSettings(patch).pipe(Effect.provideContext(context));
+    }),
+  );
+}
+
+/** The steps of the window's zoom, per cent. */
+export const ZOOMS: readonly number[] = [90, 100, 110, 125];
+/**
+ * What a zoom key (keys.ts `zoom`) changes outside a terminal: the next step of the window's zoom, 0 is back to 100 %.
+ * A value that is no step counts as the first one. The font of the terminal comes with the terminal (S6–S7).
+ */
+export const zoomPatch = (cur: SettingsValue, dir: 1 | -1 | 0): { readonly uiZoom: number } => {
+  if (dir === 0) return { uiZoom: 100 };
+  const i = Math.max(0, ZOOMS.indexOf(cur.uiZoom));
+  return { uiZoom: ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + dir))] ?? 100 };
+};

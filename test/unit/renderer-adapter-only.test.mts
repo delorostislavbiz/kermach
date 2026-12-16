@@ -22,7 +22,9 @@ const code = (p: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
-const GLOBAL = /\bwindow\.kermach\b|\bwindow\.terminalus\b|\bglobalThis\.kermach\b|\bipcRenderer\b|(?<![.\w])kermach\./;
+// The start of a text ('kermach.moved', a name of localStorage) is not the bridge; `${kermach.x}` in a template is.
+const GLOBAL =
+  /\bwindow\.kermach\b|\bwindow\.terminalus\b|\bglobalThis\.kermach\b|\bipcRenderer\b|(?<![.\w'"`])kermach\./;
 const STORAGE_OK = new Set(['adapter/prefs-import.ts', 'shared/moved.ts']);
 
 describe('renderer/next: only the adapter reads the bridge (§1.7)', () => {
@@ -50,9 +52,15 @@ describe('renderer/next: only the adapter reads the bridge (§1.7)', () => {
   });
 
   it('the rule finds what it looks for (a probe line in each form)', () => {
-    for (const line of ['window.kermach.term.list()', 'const k = globalThis.kermach;', 'kermach.settings.get()'])
+    for (const line of [
+      'window.kermach.term.list()',
+      'const k = globalThis.kermach;',
+      'kermach.settings.get()',
+      '`${kermach.version}`',
+      '(kermach.log)',
+    ])
       expect(GLOBAL.test(line), line).toBe(true);
-    for (const line of ['bridge.kermach', "'kermach/Bridge'", 'this.kermach.x'])
+    for (const line of ['bridge.kermach', "'kermach/Bridge'", 'this.kermach.x', "s.getItem('kermach.moved')"])
       expect(GLOBAL.test(line), line).toBe(false);
   });
 });

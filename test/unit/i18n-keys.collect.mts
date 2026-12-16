@@ -9,6 +9,9 @@
 //     the prefix plus the literal), `const tr = (k, ru, v) => … i18n').t(k, ru, v)`, `const t = i18n.t`; the position of
 //     the key is the wrapper's parameter that goes into the call (renderer/dialogs.js `tx(el, key, ru)`);
 //   - the run's sayer of the automations (plugins/automations/lang.js `sayer`, store.js `sayOf`): the same dictionaries;
+//   - in renderer/next/ the three names of shared/i18n.ts and nothing else: `t(`, `n(` and `msg(`, also as a member
+//     (`tr.t(`), with the key as a literal first argument. `nextProblems` below finds what would slip past it: a key
+//     built at run time, a renamed function, a dictionary key written outside such a call;
 //   - the html markup `data-i18n`, `data-i18n-title`, `-placeholder`, `-aria-label` (renderer/i18n.js), in .html files
 //     and in html built by code.
 // Not counted: the roadmap's own four-language tables (plugins/roadmap/board.js `say`, `S`), which are not keys of the
@@ -155,20 +158,66 @@ function wrappers(s: string): Wrapper[] {
   return out;
 }
 
+/**
+ * Comments are blanked (newlines kept, so the line numbers stay): an example in a comment is not a use. Only the comment
+ * itself: a line comment that starts its line, a block comment that starts its line, an inline `/** @type … *\/` cast;
+ * the code after a cast stays.
+ */
+function blanked(text: string): string {
+  const blank = (c: string) => c.replace(/[^\n]/g, ' ');
+  return text
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, blank)
+    .replace(/\/\*\*[^*\n]*?\*\//g, blank)
+    .replace(/^[ \t]*\/\/.*$/gm, blank);
+}
+
+/** The calls of `t(`, `n(`, `msg(` in a file of renderer/next/: the literal key, or the first argument as written. */
+function nextCalls(s: string): { key: string | null; arg: string; at: number }[] {
+  const out: { key: string | null; arg: string; at: number }[] = [];
+  for (const m of s.matchAll(/(?<![\w$])(?:t|n|msg)\(\s*(?:(['"])([^'"\n]*)\1(?=\s*[,)])|([^\s,)][^,)]*))/g))
+    out.push({ key: m[2] ?? null, arg: m[2] ?? m[3] ?? '', at: m.index });
+  return out;
+}
+
+/** The files of the new pages where the three names are defined, not used. */
+const NEXT_ENGINE = new Set(['renderer/next/src/shared/i18n.ts', 'renderer/next/src/shared/globals.ts']);
+/**
+ * What in renderer/next/ the rule of the three names would not see, so a text could go without a translation:
+ * - a first argument that is not a literal key;
+ * - one of the functions under another name (`const { t: text } = …`, `const say2 = tr.t`, `import { msg as m }`);
+ * - a key of the dictionary as a string outside such a call.
+ */
+export function nextProblems(root: string, dict: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const file of files(root)) {
+    if (!file.startsWith(NEXT) || NEXT_ENGINE.has(file)) continue;
+    const s = blanked(fs.readFileSync(path.join(root, file), 'utf8'));
+    const calls = nextCalls(s);
+    const say = (i: number, what: string) => out.push(`${file}:${lineAt(s, i)} ${what}`);
+    for (const c of calls)
+      if (!c.key || !new RegExp(`^${KEY}$`).test(c.key)) say(c.at, `the key is not a literal: ${c.arg.trim()}`);
+    for (const m of s.matchAll(
+      /[{,]\s*(?:t|n)\s*:\s*[\w$]+[^{}]*\}\s*=|(?<![\w$])msg\s+as\s|=\s*(?:[\w$()]+\.)?(?:t|n|msg)\s*[;,\n]|\.(?:t|n)\.bind\(/g,
+    ))
+      say(m.index, `another name for a translation function: ${m[0].trim()}`);
+    const seen = new Set(calls.map((c) => `${lineAt(s, c.at)}|${c.key}`));
+    for (const m of s.matchAll(new RegExp(String.raw`(['"\x60])(${KEY})\1`, 'g'))) {
+      if (!Object.hasOwn(dict, m[2])) continue;
+      // The key of a call may stand on the line after its bracket.
+      const before = s.slice(0, m.index).trimEnd();
+      if (seen.has(`${lineAt(s, m.index)}|${m[2]}`) || /(?<![\w$])(?:t|n|msg)\($/.test(before)) continue;
+      say(m.index, `a key outside a translation call: ${m[2]}`);
+    }
+  }
+  return out;
+}
+
 export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappers: string[] } {
   const uses: Use[] = [];
   const dynamic: Dynamic[] = [];
   const wrapperNames: string[] = [];
   for (const file of files(root)) {
-    // Comments are blanked (newlines kept, so the line numbers stay): an example in a comment is not a use. Only the
-    // comment itself: a line comment that starts its line, a block comment that starts its line, an inline
-    // `/** @type … */` cast; the code after a cast stays.
-    const blank = (c: string) => c.replace(/[^\n]/g, ' ');
-    const s = fs
-      .readFileSync(path.join(root, file), 'utf8')
-      .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, blank)
-      .replace(/\/\*\*[^*\n]*?\*\//g, blank)
-      .replace(/^[ \t]*\/\/.*$/gm, blank);
+    const s = blanked(fs.readFileSync(path.join(root, file), 'utf8'));
     const ws = wrappers(s);
     for (const w of ws) wrapperNames.push(`${file}:${w.line} ${w.name}${w.prefix ? ` (${w.prefix}…)` : ''}`);
     const add = (key: string, i: number) => uses.push({ key, file, line: lineAt(s, i) });
@@ -217,18 +266,14 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     // The tables whose keys a call takes through a variable (renderer/dialogs.js SECTIONS, main/notify.js): a key literal
     // in an array or object, followed by its Russian text. Only in a file without a prefixed wrapper: there a table key
     // may be a suffix. A last word that is a file extension is a file name ('automation.json', 'задание.md').
-    // In renderer/next/ the text is English, and the key counts in any call too, whatever its name: a key literal, maybe
-    // the number of a plural, then the text or its forms.
+    // Not in renderer/next/: a table there is made of msg(…).
     const next = file.startsWith(NEXT);
-    if (next || !ws.some((w) => w.prefix)) {
+    if (next) for (const c of nextCalls(s)) if (c.key) add(c.key, c.at);
+    if (!next && !ws.some((w) => w.prefix)) {
       const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
-      const row = next
-        ? String.raw`[([{,:]\s*(['"])(${KEY})\1\s*,\s*(?:[\w$.]+\s*,\s*)?(?:\w+:\s*)?\[?\s*['"\x60]`
-        : String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`;
+      const row = String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`;
       for (const m of s.matchAll(new RegExp(row, 'g'))) {
         if (/\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i.test(m[2])) continue;
-        // A localStorage key of the program (renderer/theme.js); no dictionary key starts so.
-        if (next && /^(?:kermach|terminalus)\./.test(m[2])) continue;
         const i = m.index + m[0].indexOf(m[2]);
         if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i);
       }

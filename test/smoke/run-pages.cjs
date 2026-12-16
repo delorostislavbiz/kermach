@@ -1,6 +1,7 @@
 // Runner for test/smoke/pages-next.cjs (Migration 05 S4): one start of the app with --pages=next on an isolated data
 // dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
-// --pages=projects:next,project:legacy, then --pages=next. Then cleanup by PID, as test/smoke/run.cjs does.
+// --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
+// language at the first visible frame (S5). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs
 'use strict';
 const fs = require('fs');
@@ -23,8 +24,11 @@ const project = path.join(base, 'project');
 fs.mkdirSync(project);
 // The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
 const guard = require('../guard.cjs');
-/** An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036. */
-const runs = ['next', 'mixed'].map((name) => {
+/**
+ * An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036, `look` for
+ * the Light theme and Ukrainian of pages-look.cjs.
+ */
+const runs = ['next', 'mixed', 'look'].map((name) => {
   const data = path.join(base, `data-${name}`);
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
@@ -47,7 +51,7 @@ const SLOW = process.env.SMOKE_SLOW_SNAPSHOT;
 let failed = false;
 const start = (run, phase, title, n = 1) => {
   const out = path.join(base, `result-${phase}-${n}.txt`);
-  const r = spawnSync(electron, [path.join(__dirname, 'pages-next.cjs')], {
+  const r = spawnSync(electron, [path.join(__dirname, phase === 'look' ? 'pages-look.cjs' : 'pages-next.cjs')], {
     cwd: ROOT,
     env: {
       ...run.env,
@@ -75,6 +79,8 @@ const start = (run, phase, title, n = 1) => {
 start(runs[0], 'next', 'the new pages');
 start(runs[1], 'mixed', 'the mixed case, --pages=projects:next,project:legacy');
 start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
+// This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
+start(runs[2], 'look', 'the look and the language at the first frame');
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
 for (const run of runs) {

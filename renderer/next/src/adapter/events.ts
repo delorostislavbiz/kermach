@@ -4,12 +4,14 @@
 //   first event after a quiet publishes at once, later ones in the pause of 250 ms publish once at its end, and no key
 //   is published while a call of the channel is out (call.ts counts them); the hub notes the event and publishes when
 //   the answer arrives.
-// - An event a component acts on is a stream of the hub (`stream(name)`).
+// - An event a component acts on is a stream of the hub (`stream(name)`); `events(name)` is the same, subscribed before
+//   it returns, for the page's start (shared/shell.ts). `settings:changed` and `tabIcons:changed` are both a key and a
+//   stream: the page takes their payload, as the legacy one. Such a channel still has one listener.
 // - `plugin:event` carries the events of every plugin, so it has a stream per plugin and event (`plugin(id, event)`).
 //   The bridge's `plugin.on` picks them out of its one listener; this one is added when the stream runs and removed when
 //   it ends. The hub publishes no key on them: how often a plugin may be asked again is the page's rule.
 // Not here: `term:data` (the TermStream of S6), `term:lost` (a plain listener, never retried: main owns the reconnect).
-import { Context, Effect, Layer, PubSub, Queue, Stream } from 'effect';
+import { Context, Effect, Layer, PubSub, Queue, type Scope, Stream } from 'effect';
 import { Reactivity } from 'effect/reactivity';
 import { BRIDGE, type KermachBridge } from '../../../../contract/bridge.ts';
 import type { EventArgs, EventName } from '../../../../contract/index.ts';
@@ -34,6 +36,8 @@ export const STREAMS = [
   'win:blur',
   'win:focus',
   'update:progress',
+  'settings:changed',
+  'tabIcons:changed',
 ] as const satisfies readonly EventName[];
 export type StreamName = (typeof STREAMS)[number];
 /** What a stream of the hub carries: the event's payload, `undefined` for a signal. */
@@ -138,6 +142,8 @@ export class EventHub extends Context.Service<
   EventHub,
   {
     readonly stream: <N extends StreamName>(name: N) => Stream.Stream<Payload<N>>;
+    /** The same, subscribed already: nothing that comes after it is lost. */
+    readonly events: <N extends StreamName>(name: N) => Effect.Effect<Stream.Stream<Payload<N>>, never, Scope.Scope>;
     /** The payloads of one event of one plugin (`ctx.send(event, payload)` of its main part). */
     readonly plugin: (id: string, event: string) => Stream.Stream<unknown>;
   }
@@ -155,20 +161,27 @@ export class EventHub extends Context.Service<
           for (const off of offs.splice(0)) off();
         }),
       );
-      for (const [name, k] of Object.entries(KEYS) as Array<[EventName, { key: string; held: string | null }]>) {
-        const pub = heldPublisher({ bridge, held: k.held, publish: () => reactivity.invalidateUnsafe([k.key]) });
+      const keys: Partial<Record<EventName, { key: string; held: string | null }>> = KEYS;
+      for (const name of new Set<EventName>([...(Object.keys(KEYS) as Array<keyof typeof KEYS>), ...STREAMS])) {
+        const k = keys[name];
+        const pub = k && heldPublisher({ bridge, held: k.held, publish: () => reactivity.invalidateUnsafe([k.key]) });
+        const hub = hubs.get(name as StreamName);
+        if (pub) offs.push(pub.close);
         offs.push(
-          pub.close,
-          subscribe(bridge, name, () => pub.event()),
+          subscribe(bridge, name, (p) => {
+            if (hub) PubSub.publishUnsafe(hub, p);
+            pub?.event();
+          }),
         );
-      }
-      for (const name of STREAMS) {
-        const hub = hubs.get(name) as PubSub.PubSub<unknown>;
-        offs.push(subscribe(bridge, name, (p) => void PubSub.publishUnsafe(hub, p)));
       }
       return {
         stream: <N extends StreamName>(name: N) =>
           Stream.fromPubSub(hubs.get(name) as PubSub.PubSub<unknown>) as Stream.Stream<Payload<N>>,
+        events: <N extends StreamName>(name: N) =>
+          Effect.map(
+            PubSub.subscribe(hubs.get(name) as PubSub.PubSub<unknown>),
+            (sub) => Stream.fromSubscription(sub) as Stream.Stream<Payload<N>>,
+          ),
         plugin: (id: string, event: string) =>
           Stream.callback<unknown>((queue) =>
             Effect.acquireRelease(

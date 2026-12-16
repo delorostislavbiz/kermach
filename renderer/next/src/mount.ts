@@ -1,16 +1,18 @@
 // The start of a new page (docs/renderer-design.md §2.3): the body stays hidden until the root is mounted, then
-// `data-ready` on <html> shows it. In S4: the first read (settings:first), the one-time import of the preferences, the
-// adapter's services (the bridge, the six flat clients, the EventHub), the frame (frame.ts), then `data-ready`. The look, the
-// dictionary, the own icons and the page surface come with the screens (S5–S8). A failed or refused first read mounts
-// with the defaults, as a refused sync read gives the legacy page; no journal line.
+// `data-ready` on <html> shows it. First the adapter's services (the bridge, the six flat clients, the EventHub) and the
+// page's one AtomRegistry, then the shared layer (shared/shell.ts: the first read, the look, the language, the icons, the
+// settings, the surface for the plugins), the root, `data-ready`. The screens replace the frame (frame.ts) in S5–S8. A
+// failed or refused first read mounts with the defaults, as a refused sync read gives the legacy page; no journal line.
 import { Effect, Layer } from 'effect';
-import { Reactivity } from 'effect/reactivity';
+import { AtomRegistry, Reactivity } from 'effect/reactivity';
 import { BrowserHost } from 'effect/ui/html';
 import { Bridge } from './adapter/bridge.ts';
 import { ClientsLayer } from './adapter/clients.ts';
 import { EventHub } from './adapter/events.ts';
-import { firstReadOf, type Page } from './first-read.ts';
+import type { Page } from './first-read.ts';
 import { ProjectFrame, ProjectsFrame } from './frame.ts';
+import { SettingsChange } from './shared/settings.ts';
+import { startShell } from './shared/shell.ts';
 
 const FRAME = { Project: ProjectFrame, Projects: ProjectsFrame } as const;
 
@@ -18,16 +20,27 @@ const FRAME = { Project: ProjectFrame, Projects: ProjectsFrame } as const;
 export const adapterLayer = (bridge: Layer.Layer<Bridge>) =>
   Layer.mergeAll(ClientsLayer, EventHub.layer).pipe(Layer.provideMerge(Layer.mergeAll(bridge, Reactivity.layer)));
 
+/** The services every component of the page may ask for: the adapter's, the values of the shared layer, the commands. */
+export const pageLayer = (bridge: Layer.Layer<Bridge>) =>
+  SettingsChange.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        adapterLayer(bridge),
+        Layer.sync(AtomRegistry.AtomRegistry, () => AtomRegistry.make()),
+      ),
+    ),
+  );
+
 /** Runs the start of the page for the life of the page, then marks the page ready. */
 export const start = (name: Page, bridge: Layer.Layer<Bridge> = Bridge.layer): void => {
   const root = document.getElementById('app');
   if (!root) return;
   const App = Layer.effectDiscard(
     Effect.gen(function* () {
-      yield* firstReadOf(name);
+      yield* startShell(name);
       yield* BrowserHost.mountEffect(FRAME[name], {}, root);
       document.documentElement.setAttribute('data-ready', '');
     }),
-  ).pipe(Layer.provide(adapterLayer(bridge)));
+  ).pipe(Layer.provide(pageLayer(bridge)));
   Effect.runFork(Layer.launch(App));
 };

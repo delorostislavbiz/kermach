@@ -746,6 +746,8 @@ rows, all equal), the red runs, `trace\`.
 
 **Deferred:** the texts of the project window (`project-page.js`, `index.html`, `terminal.js`) come with its own steps.
 
+**Main's ci run on the merge of #161:** 49854731477 on `0e3d6ec`, green in attempt 1.
+
 **Main's ci run on the merge of #163:** 49851957652 on `6ebc109`, green in attempt 1.
 
 **PR 15, `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
@@ -757,6 +759,66 @@ Whether S5's A/B counts them is the owners' decision, not taken here.
 - **Not run.** No measurement was started: neither `perf-gate run` nor `perf-baseline`. It is proven by
   `test/unit/perf-gate.test.mts` (red first: the sides, the order, the verdict on made-up rows; the old mode's `sum` output and
   block order frozen) and by `sum` on made-up files (`D:\AI-PROJECTS\Kermach\s5-proof\pr15\`). The three-build mode is unchanged.
+
+**Main's ci run on the merge of #165 (PR 15):** 49859658175 on `1ccb5ed`, green in attempt 1.
+
+**#166, the check of the new pages, tests only.** Run 49854322447 on #165 failed in `static`: the mixed case of `pages-next.cjs`
+found no mark `kermach.legacy`.
+- **The cause.** `main/legacy-storage.ts` (t1409) gives its hidden window 3 s to read the old localStorage. If that is not
+  enough, it sets no mark and tries again at the next start, and the new page puts the import of the preferences off too. The
+  program means it so; the check did not know.
+- **The change.** A phase that failed is started again on the same data folder only if main.log says «перенос localStorage:
+  не снят», three starts at most. Any other failure is final.
+- **Proven:** a snapshot that never comes is red, also after three starts; one that fails at the first start is green at the
+  second; the ordinary run is green without a repeat. A slow snapshot gave the same three lines as the CI run. That the CI
+  machine was slow is concluded from this: the main.log of that run was not kept.
+- **Main's ci run on the merge of #166:** 49860717850 on `169d8d9`, green in attempt 1.
+
+### The shared layer: look, language, icons, states, keys (PR 3, #167)
+
+What every new page has around its screen. The pages are still empty frames and the default stays `legacy`. Nothing that main
+runs at its start changed (`contract/shapes.ts`: two comments), so there is no trace.
+
+- **`shared/shell.ts`** runs before the mount: the copy of the old keys, the first read, the look, the language, the own icons,
+  the names for the plugins. After `settings:changed` it asks `settings:first` once with `parts: ['look', 'dict']`; the calls go
+  one after another, so the last answer stays. An answer equal to the one before changes nothing.
+- **S1 `look.ts`, S5 `states.ts`.** The same `<html>` as `theme.js` on every look of main and every change from one to another.
+- **S2 `moved.ts`.** T7 runs the old block and the new function on the same 300 key sets.
+- **S3 `i18n.ts`.** `t`, `n` and `msg`, the key always a literal. Under Russian the page uses `ru.json`; `window.I18n` still
+  answers the plugins as before (`lang()` is '', the text of the call). The title of the projects window is translated.
+- **S4 `icons.ts`, `icons-data.ts`, `svg.ts`.** Effect's `Html` takes no markup, so the drawings are read into elements. The data
+  was taken out of `icons.js` by a script. A broken picture of a project gives way to its icon in the component `ProjectArt`.
+- **S6 `keys.ts`:** `isMac`, `mod`, `zoom`. **S13, S14 `settings.ts`:** the settings of the page, `changeSettings`, the steps of
+  the window's zoom. `media.ts`: a width of the window, looked at on `resize` too (a hidden window gets the event of
+  `matchMedia` only with a frame, t2171).
+- **`globals.ts`** (§6.3): `window.I18n`, `Theme`, `Icons`. `projects.html` loads `ui.css` and has the class `projwin`.
+- **The keys test is narrower and not weaker.** In `renderer/next/` a key is the literal first argument of `t(`, `n(`, `msg(`; before,
+  any dotted string beside a text. A new test finds what would slip past: a key that is no literal, a renamed function, a key
+  outside such a call. A key without a translation, put in a call and in a table for a try, was red.
+- **`renderer-adapter-only.test.mts`:** the quoted name `'kermach.moved'` no longer counts as a read of the bridge;
+  `${kermach.x}` still does.
+
+**Red first:** `pages-look.cjs` on the empty pages (no colours, no language, no names for the plugins) and T7 without `moved.ts`.
+One expectation of the first commit was wrong and is corrected: a window that was never shown may call itself visible, so
+`k-hidden` is compared with `document.hidden`, and the change is played. The unit tests came with the code: they run the legacy
+file and the new module on the same input. `renderer-shell.test.mts` (the calls at the start and after each event, what a component
+then draws) was red on five faults put into `shell.ts` one at a time, and the `k-hidden` check on the page without its listener.
+
+**Departures from the design note.**
+- The settings are an atom, not a query (§1.2): the event brings the whole object, and a query would add a `settings:get`.
+- If the repeated `settings:first` fails, the page keeps its look and language; the legacy page would drop both.
+- `<html lang>` is always set (`en` without a dictionary, `ru` under Russian); `i18n.js` takes it off in both cases.
+- A theme without `warn` gives the base colour of «needs an answer»; `theme.js` left the colour of the theme before.
+
+**Not proven:** `tilePNG` (the picture for the taskbar) has no test; no page calls it yet. `mediaAtom` has only a unit test with a played `resize`. The twins
+of the transcripts with the new page start with PR 6.
+
+**Put off to S6–S7, waiting for the owners' decision:** the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and the part of S14
+about the terminal font. The projects window does not use them. The zoom keys of the window come with its keys (PR 8).
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr3\`.
 
 ## Install smoke with --pages=next (15.12.2026)
 
