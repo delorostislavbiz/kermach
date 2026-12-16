@@ -60,6 +60,17 @@ const held = (run) => {
   }
 };
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/**
+ * Before a start on a data folder: the storage process of the start before it must have ended. It may outlive the
+ * program by a moment, and a window that opens meanwhile gets an empty localStorage. Still held after the wait: the
+ * start goes on and its checks say what they see.
+ */
+const waitStore = (run) => {
+  const from = Date.now();
+  while (held(run) && Date.now() - from < STORE_WAIT) pause(100);
+  if (Date.now() - from > 100) console.log(`waited ${Date.now() - from} ms for the store, held: ${held(run)}\n`);
+};
+const STORE_WAIT = 30000;
 // By hand only, to see what a storage process that ends late gives: SMOKE_HOLD_STORE=<seconds> holds the store of the
 // mixed case from before its second start (`after`). A window that opens meanwhile gets an empty localStorage.
 const holdStore = (run) => {
@@ -75,6 +86,7 @@ const holdStore = (run) => {
 let failed = false;
 const start = (run, phase, title, n = 1) => {
   const out = path.join(base, `result-${phase}-${n}.txt`);
+  waitStore(run);
   const busy = held(run);
   const r = spawnSync(electron, [path.join(__dirname, phase === 'look' ? 'pages-look.cjs' : 'pages-next.cjs')], {
     cwd: ROOT,
