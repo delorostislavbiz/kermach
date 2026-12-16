@@ -5,7 +5,7 @@ import { ProjectArt, safeColor } from '../shared/icons.ts';
 import { isNewLook } from '../shared/look.ts';
 import { TESTID } from '../shared/testids.ts';
 import { failedOf, needOf, type Project } from './feed.ts';
-import { agents, pathParts, states, tileBackground, type Draw } from './parts.ts';
+import { agents, pathParts, states, tileBackground, waitBadge, type Draw } from './parts.ts';
 
 export const tile = <M>(h: Html.H<M>, d: Draw, p: Project) => {
   const now = isNewLook(d.look);
@@ -15,6 +15,7 @@ export const tile = <M>(h: Html.H<M>, d: Draw, p: Project) => {
     props: { icon: p.icon, image: p.image, color: p.color, size: now ? 16 : 20 },
   });
   const name = h.div.class('n').children(p.name);
+  const badge = waitBadge(h, d, p.id);
   const who = h.div.class('sub').children(agents(h, d, p.id));
   const what = h.div.class('bot').children(...states(h, d, p.id, true), tileBackground(h, d, p.id));
   return h.div
@@ -27,10 +28,14 @@ export const tile = <M>(h: Html.H<M>, d: Draw, p: Project) => {
         ? [
             h.div
               .class('top')
-              .children(h.div.class('tpic').children(h.div.class('strip').style({ background: color }), art), name),
+              .children(
+                h.div.class('tpic').children(h.div.class('strip').style({ background: color }), art),
+                name,
+                badge,
+              ),
             h.div.class('tpath').children(...pathParts(h, p.path)),
             h.div.class('tline').children(who, what),
           ]
-        : [h.div.class('top').children(art, name), who, what],
+        : [h.div.class('top').children(art, name, badge), who, what],
     );
 };

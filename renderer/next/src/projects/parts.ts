@@ -6,10 +6,17 @@ import type { Translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
 import { toneOf, type LookValue } from '../shared/look.ts';
 import { stateColor, stateShapes, stateWord, type StateName } from '../shared/states.ts';
+import type { Waiting } from './asks.ts';
 import { bgOf, kindsOf, shownStates, statesOf, type List } from './feed.ts';
 
 /** What every part of the list is drawn from. */
-export type Draw = { readonly list: List; readonly tr: Translator; readonly look: LookValue };
+export type Draw = {
+  readonly list: List;
+  readonly tr: Translator;
+  readonly look: LookValue;
+  /** How many conversations wait for the person, by project (asks.ts). */
+  readonly waits: Waiting;
+};
 
 /** An icon in a colour of the theme. */
 export const tinted = <M>(
@@ -25,6 +32,37 @@ export const stateIcon = <M>(h: Html.H<M>, d: Draw, name: StateName) =>
     .el('svg')
     .attrs({ width: '12', height: '12', viewBox: '0 0 12 12' })
     .children(...stateShapes(h, d.look, name));
+
+/** "Waiting for you" (t1127): the conversations of History, not the states of the tabs. Nothing for none. */
+export const waitBadge = <M>(h: Html.H<M>, d: Draw, id: string) => {
+  const n = d.waits[id] ?? 0;
+  if (!n) return null;
+  return h.span
+    .class('wn')
+    .attr(
+      'title',
+      d.tr.n('history.badgeTitle', n, [
+        '{n} conversation is waiting for your reply',
+        '{n} conversations are waiting for your reply',
+        '{n} conversations are waiting for your reply',
+      ]),
+    )
+    .style({
+      flexShrink: '0',
+      minWidth: '16px',
+      height: '16px',
+      padding: '0 5px',
+      boxSizing: 'border-box',
+      borderRadius: '8px',
+      background: '#F59E0B',
+      color: '#111',
+      fontSize: '10.5px',
+      fontWeight: '600',
+      lineHeight: '16px',
+      textAlign: 'center',
+    })
+    .children(n > 99 ? '99+' : `${n}`);
+};
 
 const terminals = (d: Draw, n: number): string =>
   [

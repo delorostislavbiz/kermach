@@ -4,8 +4,8 @@
 // plugins: plugins/history/app.js, plugins/tasks/app.js, plugins/automations/app.js, main/dashboard-window.ts.
 // - `{ error }` fails with `IpcError` (the refusal with `Denied`), under the command's name; `{ off: true }` is a value:
 //   the plugin is off in Settings, and the page hides its button.
-// - No query has a Reactivity key or an interval: when to ask again (a pause of 1.5 s for History, 30 s and the window's
-//   focus for Tasks) is the window's rule, and it invalidates the query itself.
+// - No query has a Reactivity key or an interval: when to ask again is the window's rule (projects/asks.ts), and the window
+//   runs the command that invalidates the query.
 import { Effect, Layer, Schema } from 'effect';
 import { Command, Query } from 'effect/ui';
 import { orError } from '../../../../contract/errors.ts';
@@ -43,30 +43,13 @@ export const AutomationsSummary = Schema.Union([
 ]);
 const Opened = Schema.Struct({ ok: Schema.Boolean });
 
-/** "Waiting for you" by project. */
-export class HistoryWaits extends Query.Service<HistoryWaits>()('kermach/HistoryWaits', {
-  success: Waits,
-  error: AdapterError,
-  staleTime: 'Infinity',
-}) {
-  static readonly layer = this.toLayer(
-    Effect.map(PluginsClient, (client) => () => ask(client, 'history', 'history:waits', [false], Waits)),
-  );
-}
 /**
- * The same, asked after the list of projects changed: the plugin forgets what it read (`fresh`) and looks again. Its
- * answer goes into the query's entry, and the entry is not asked again; after a failure it is, without `fresh`.
+ * "Waiting for you" by project. `fresh`: the plugin forgets what it read and looks again, after the list of projects
+ * changed. A call, not a query: the window asks it one at a time, with a pause between two (projects/asks.ts), and a query
+ * cannot carry `fresh`.
  */
-export class HistoryWaitsFresh extends Command.Service<HistoryWaitsFresh>()('kermach/HistoryWaitsFresh', {
-  success: Waits,
-  error: AdapterError,
-  invalidates: () => [HistoryWaits.entry({})],
-  writes: (waits) => [HistoryWaits.set({}, waits)],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.map(PluginsClient, (client) => () => ask(client, 'history', 'history:waits', [true], Waits)),
-  );
-}
+export const historyWaits = (fresh: boolean): Effect.Effect<typeof Waits.Type, AdapterError, PluginsClient> =>
+  Effect.flatMap(PluginsClient, (client) => ask(client, 'history', 'history:waits', [fresh], Waits));
 
 /** The counter of the "Tasks" button. */
 export class TasksCount extends Query.Service<TasksCount>()('kermach/TasksCount', {
@@ -86,6 +69,20 @@ export class AutomationsCount extends Query.Service<AutomationsCount>()('kermach
 }) {
   static readonly layer = this.toLayer(
     Effect.map(PluginsClient, (client) => () => ask(client, 'automations', 'auto:summary', [''], AutomationsSummary)),
+  );
+}
+
+/** Asks a counter again: the query's answer stays on the page until the new one is there. */
+export class SummariesAgain extends Command.Service<SummariesAgain>()('kermach/SummariesAgain', {
+  args: { tasks: Schema.Boolean, automations: Schema.Boolean },
+}) {
+  static readonly layer = this.toLayer(({ tasks, automations }) =>
+    Effect.all(
+      [tasks ? TasksCount.invalidate() : Effect.void, automations ? AutomationsCount.invalidate() : Effect.void],
+      {
+        discard: true,
+      },
+    ),
   );
 }
 
@@ -117,10 +114,9 @@ export class DashboardOpen extends Command.Service<DashboardOpen>()('kermach/Das
 
 /** The plugins' queries and commands of the projects window, over the page's clients. */
 export const SummariesLayer = Layer.mergeAll(
-  HistoryWaits.layer,
-  HistoryWaitsFresh.layer,
   TasksCount.layer,
   AutomationsCount.layer,
+  SummariesAgain.layer,
   TasksOpen.layer,
   AutomationsOpen.layer,
   DashboardOpen.layer,

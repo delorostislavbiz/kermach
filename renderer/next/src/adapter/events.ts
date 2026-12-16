@@ -6,7 +6,8 @@
 //   the answer arrives.
 // - An event a component acts on is a stream of the hub (`stream(name)`); `events(name)` is the same, subscribed before
 //   it returns, for the page's start (shared/shell.ts). `settings:changed` and `tabIcons:changed` are both a key and a
-//   stream: the page takes their payload, as the legacy one. Such a channel still has one listener.
+//   stream: the page takes their payload, as the legacy one. So is `projects:changed`: "waiting for you" is asked after
+//   it with a pause of its own (projects/asks.ts). Such a channel still has one listener.
 // - `plugin:event` carries the events of every plugin, so it has a stream per plugin and event (`plugin(id, event)`).
 //   The bridge's `plugin.on` picks them out of its one listener; this one is added when the stream runs and removed when
 //   it ends. The hub publishes no key on them: how often a plugin may be asked again is the page's rule.
@@ -36,6 +37,7 @@ export const STREAMS = [
   'win:blur',
   'win:focus',
   'update:progress',
+  'projects:changed',
   'settings:changed',
   'tabIcons:changed',
 ] as const satisfies readonly EventName[];

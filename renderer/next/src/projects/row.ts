@@ -8,7 +8,18 @@ import { TESTID } from '../shared/testids.ts';
 import type { StateName } from '../shared/states.ts';
 import { stateColor } from '../shared/states.ts';
 import { bgOf, failedOf, needOf, shownStates, type Project } from './feed.ts';
-import { agents, background, pathParts, running, state, stateIcon, states, tinted, type Draw } from './parts.ts';
+import {
+  agents,
+  background,
+  pathParts,
+  running,
+  state,
+  stateIcon,
+  states,
+  tinted,
+  waitBadge,
+  type Draw,
+} from './parts.ts';
 
 /** The project's colour and its icon or picture. */
 const picture = <M>(h: Html.H<M>, p: Project, size: number) =>
@@ -107,7 +118,7 @@ const tableRow = <M>(h: Html.H<M>, d: Draw, p: Project) =>
   h.div.class('row', 'trow', needOf(d.list, p.id) > 0 && 'need', failedOf(d.list, p.id) && 'err').children(
     picture(h, p, 16),
     h.div.class('text').children(
-      h.div.class('nc').children(h.div.class('n').attr('title', p.name).children(p.name)),
+      h.div.class('nc').children(h.div.class('n').attr('title', p.name).children(p.name), waitBadge(h, d, p.id)),
       h.div
         .class('p')
         .attr('title', p.path)
@@ -126,6 +137,7 @@ const oldRow = <M>(h: Html.H<M>, d: Draw, p: Project) => {
     .children(
       picture(h, p, 18),
       h.div.class('text').children(h.div.class('n').children(p.name), h.div.class('p').children(p.path)),
+      waitBadge(h, d, p.id),
       (n > 0 || has || !!bg) &&
         h.div
           .class('right')

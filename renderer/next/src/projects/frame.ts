@@ -1,7 +1,7 @@
 // The root of the projects window (docs/renderer-inventory.md W1–W3, W5, W10, W14, W15, W20): the window's buttons, the line of
 // counts, the notice and the list. The ids and classes are those of the style sheets of 1.3.0, which the page loads as
 // they are (docs/renderer-design.md §8.2); the testids are beside them.
-// The places of the next parts of S5: the header in #bar (PR 7; the search and the keys of the list, PR 8), the sections
+// The header stands in #bar (header.ts). The places of the next parts of S5: the search and the keys of the list (PR 8), the sections
 // in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and list.ts name the places inside them.
 import { Layer, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
@@ -13,9 +13,11 @@ import { Lang, translator, type Translator } from '../shared/i18n.ts';
 import { isNewLook, Look, type LookValue } from '../shared/look.ts';
 import { mediaAtom } from '../shared/media.ts';
 import { TESTID, type TestId } from '../shared/testids.ts';
+import { waiting } from './asks.ts';
 import { counts } from './counts.ts';
 import { firstRun } from './empty.ts';
 import { seeNew } from './feed.ts';
+import { ProjectsHeader } from './header.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
 import { resorts } from './order.ts';
@@ -28,6 +30,7 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   /** The list came, for the first time or again. */
   Listed: {},
   Resorted: {},
+  Waited: { counts: Schema.Record(Schema.String, Schema.Finite) },
   Seen: { visible: Schema.Boolean },
   PickedMode: { mode: Schema.Literals(['list', 'tiles']) },
   SetMode: { mode: Schema.String },
@@ -96,6 +99,8 @@ const ProjectsNoDeps = Html.component({
     mode: Schema.NullOr(Schema.String),
     error: Schema.String,
     orca: Schema.Boolean,
+    /** How many conversations wait for the person, by project (asks.ts). */
+    waits: Schema.Record(Schema.String, Schema.Finite),
     visible: Schema.Boolean,
     /** The cards come in one after another: not yet, now, or they have. */
     cards: Schema.Literals(['new', 'appear', 'shown']),
@@ -111,7 +116,7 @@ const ProjectsNoDeps = Html.component({
   },
 }).make({
   init: ($) =>
-    $.set({ seen: {}, mode: null, error: '', orca: false, visible: false, cards: 'new' }).run(
+    $.set({ seen: {}, mode: null, error: '', orca: false, waits: {}, visible: false, cards: 'new' }).run(
       P.OrcaHas.make().pipe(
         Command.match({
           onSuccess: (has) => Msg.FoundOrca({ has: has === true }),
@@ -138,6 +143,7 @@ const ProjectsNoDeps = Html.component({
       const { cards } = $.model;
       return $.evolve({ seen: seeNew({}, list.value.projects), cards: cards === 'new' ? 'new' : 'shown' });
     },
+    Waited: ($, { counts: waits }) => $.evolve({ waits }),
     Seen: ($, { visible }) => $.evolve({ visible }),
     PickedMode: ($, { mode }) => {
       const list = $.queries.list;
@@ -185,16 +191,27 @@ const ProjectsNoDeps = Html.component({
   subscriptions: () => [
     HtmlSubscription.onVisibility((visible) => Msg.Seen({ visible })),
     Subscription.make('resort', resorts().pipe(Stream.map(() => Msg.Resorted()))),
+    Subscription.make('waits', waiting().pipe(Stream.map((now) => Msg.Waited({ counts: now })))),
   ],
   view: (h, model) => {
     const { lang, look, wide } = h.reads;
     const tr = translator(lang);
     const answer = AsyncResult.getOrElse(h.queries.list, () => null);
-    const d = answer && { tr, look, list: model.mode === null ? answer : { ...answer, mode: model.mode } };
+    const d = answer && {
+      tr,
+      look,
+      waits: model.waits,
+      list: model.mode === null ? answer : { ...answer, mode: model.mode },
+    };
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
-      // Empty until PR 7, and already here: ui-kermach-projects.css knows this window by #barTools.
-      h.div.id('bar').children(h.span.id('barTools')),
+      h.div.id('bar').children(
+        ProjectsHeader(h, {
+          key: 'header',
+          props: {},
+          onEmit: { Pressed: () => Msg.ClosedNotice(), Failed: ({ text }) => Msg.Failed({ text }) },
+        }),
+      ),
       isNewLook(look) && wide && h.nav.id('secs'),
       notice(h, { tr, look }, model.error, Msg.ClosedNotice()),
       d && counts(h, d, { list: Msg.PickedMode({ mode: 'list' }), tiles: Msg.PickedMode({ mode: 'tiles' }) }),
