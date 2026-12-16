@@ -87,12 +87,14 @@ const killTree = (pid) =>
 
 /**
  * @param {string} name the session (test/transcripts/sessions/<name>.cjs)
- * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void }} o
+ * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, pages?: string, twin?: boolean }} o `pages`: the
+ *   value of the app's switch `--pages` in every launch, none when empty; `twin`: the steps of test/transcripts/next/
  */
 async function runSession(name, o) {
   const log = o.log || (() => {});
   if (STOP_FLAG && fs.existsSync(STOP_FLAG)) throw new Error(`the load flag is set (${STOP_FLAG}): no session now`);
-  const session = require(path.join(HERE, 'sessions', `${name}.cjs`));
+  const file = path.join(HERE, o.twin ? 'next' : 'sessions', `${name}.cjs`);
+  const session = require(file);
   const appRoot = path.resolve(o.appRoot);
   // The tree's own entry (its package.json `main`): main/main.js on v1.1.1, dist/main/main.js, the build, from S4 on.
   // A missing or old build of the tree under test fails here, before a daemon starts.
@@ -238,6 +240,7 @@ async function runSession(name, o) {
       const ctxFile = path.join(base, `launch-${i}.ctx.json`);
       const ctx = {
         session: name,
+        file,
         launch: i,
         appRoot,
         entry,
@@ -248,7 +251,7 @@ async function runSession(name, o) {
         tmp: dirs.tmp,
         home: dirs.home,
         projects: fix.projects,
-        args: session.launches[i].args({ projects: fix.projects }),
+        args: [...session.launches[i].args({ projects: fix.projects }), ...(o.pages ? [`--pages=${o.pages}`] : [])],
         // Part 4 of S3: every powershell with an encoded or stdin script doubled too (record.cjs installProcesses).
         strict: !!session.strictProcesses,
       };

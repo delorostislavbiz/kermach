@@ -190,13 +190,19 @@ const ASK_AGAIN = new Set([
   'plugin:call history.waitCount',
   'plugin:call roadmap.sync',
 ]);
-const askAgain = (r) => r.k === 'ipc' && ASK_AGAIN.has(channelOf(r));
+/**
+ * The same of a window on its new page only (docs/renderer-design.md §7.3): there `settings:get` and `prefs:get` are
+ * queries asked again by an event. On the legacy pages their count is compared, as before.
+ */
+const ASK_AGAIN_NEXT = new Set(['settings:get', 'prefs:get']);
 
 /**
  * @param {any[]} records the normalized records of one session
+ * @param {(win: string) => boolean} [isNext] is this window on its new page (the second driver, next-pages.cjs)
  * @returns {{ steps: any[], counts: Record<string, number> }}
  */
-function meaning(records) {
+function meaning(records, isNext = () => false) {
+  const askAgain = (r) => r.k === 'ipc' && (ASK_AGAIN.has(channelOf(r)) || (ASK_AGAIN_NEXT.has(r.ch) && isNext(r.win)));
   const steps = [];
   const counts = {};
   /** @type {any} */

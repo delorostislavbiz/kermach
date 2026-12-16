@@ -12,8 +12,9 @@ function pageName(w) {
   if (w.type === 'webview') return 'guest';
   if (w.url.startsWith('data:')) return 'foreign';
   const page = String(w.url.split(/[?#]/)[0]).replace(/\\/g, '/');
-  if (page.endsWith('/renderer/projects.html')) return 'projects';
-  if (page.endsWith('/renderer/index.html') || (!page && w.title.endsWith(' — Kermach'))) {
+  // The new page of a window (renderer/dist/, docs/renderer-design.md §7.2) has the name of the legacy page it replaces.
+  if (/\/renderer\/(dist\/)?projects\.html$/.test(page)) return 'projects';
+  if (/\/renderer\/(index|dist\/project)\.html$/.test(page) || (!page && w.title.endsWith(' — Kermach'))) {
     const id = w.projectOf(w.title);
     return id ? `project:${id}` : 'blank';
   }

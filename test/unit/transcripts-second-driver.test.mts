@@ -3,10 +3,20 @@
 // read, the twins, the switch, the testid helpers.
 import { describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { FirstRead } from '../../contract/ipc/settings.ts';
+import { parseSwitch } from '../../main/pages.ts';
 
 const req = createRequire(import.meta.url);
 const { pageName } = req('../transcripts/page-name.cjs');
-const { adjusted } = req('../transcripts/replay.cjs');
+const { SESSIONS, adjusted, firstDifference } = req('../transcripts/replay.cjs');
+const { meaning } = req('../transcripts/meaning.cjs');
+const { fold, pagesOf, twinNames, twinProblems } = req('../transcripts/next-pages.cjs');
+const { groupOf } = req('../transcripts/groups.cjs');
+const { helpers } = req('../transcripts/drive.cjs');
+const TRANSCRIPTS = path.join(import.meta.dirname, '..', 'transcripts');
 
 const launch = (index: number) => ({ k: 'launch', index, code: 0 });
 const step = (name: string) => ({ k: 'step', name });
@@ -65,5 +75,244 @@ describe('second driver: a divergence of one kind of page', () => {
   });
   it('another value of "pages" is refused, in any session', () => {
     expect(() => on({ session: 'other', add: added, pages: 'new' })).toThrow(/pages/);
+  });
+});
+
+const FOLDED = req('../transcripts/folded.json');
+const isProjects = (win: string) => win === 'projects';
+const read = (ch: string, answer: unknown, win = 'projects') => ipc(win, ch, [], answer, 'sync');
+const first = (answer: object, win = 'projects') => ipc(win, 'settings:first', [], answer);
+const UK = { lang: 'uk', dict: { a: 'б' } };
+
+describe('second driver: the fold of the first read (folded.json)', () => {
+  /** The comparison as replay.cjs main makes it: `adds` are the entries of divergences.json for `settings:first`. */
+  const diff = (base: unknown[], now: unknown[], adds: { step: string; add: unknown }[] = []) => {
+    const divs = adds.map((a) => ({ id: 'D-036', session: 's', launch: 0, pages: 'next', ...a }));
+    const sides = fold(adjusted('s', base, [], divs, 'next'), now, FOLDED, isProjects);
+    return firstDifference('s', meaning(sides.base, isProjects), meaning(sides.now, isProjects));
+  };
+  const base = [launch(0), step('open'), read('settings:look', null), read('settings:dict', UK)];
+
+  it('each sync read of the projects window in the baselines of S5 has its field in the first read', () => {
+    const map = new Map(FOLDED.map((m: any) => [m.ch, m.field]));
+    const seen = new Set<string>();
+    for (const s of ['start', 'settings', 'projects-window'])
+      for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', `${s}.jsonl`), 'utf8').split('\n')) {
+        const r = l ? JSON.parse(l) : {};
+        if (r.k === 'ipc' && r.kind === 'sync' && r.win === 'projects') seen.add(r.ch);
+      }
+    expect(new Set(map.keys())).toEqual(seen);
+    for (const field of map.values()) expect(Object.keys(FirstRead.fields)).toContain(field);
+  });
+  it('the same values are green; the call itself is one added record, its folded fields named', () => {
+    const now = [launch(0), step('open'), first({ look: null, dict: UK, version: '<version>' })];
+    const add = first({ look: '<folded>', dict: '<folded>', version: '<version>' });
+    expect(diff(base, now, [{ step: 'open', add }])).toBeNull();
+    // A field with no read of the baseline in the step is compared in the added record.
+    expect(diff(base, now, [{ step: 'open', add: first({ look: '<folded>', dict: '<folded>' }) }])).not.toBeNull();
+    // Without an entry the new call is red.
+    expect(diff(base, now)).toMatchObject({ channel: 'settings:first', baseline: '(none)' });
+  });
+  it('another value is red, and the difference names the old channel with both values', () => {
+    const now = [launch(0), step('open'), first({ look: null, dict: null })];
+    const add = first({ look: '<folded>', dict: '<folded>' });
+    expect(diff(base, now, [{ step: 'open', add }])).toMatchObject({
+      channel: 'settings:dict',
+      baseline: { answer: UK },
+      actual: { answer: null },
+    });
+  });
+  it('a read of the baseline that the new page did not ask for in that step is red', () => {
+    const add = first({ look: '<folded>' });
+    expect(diff(base, [launch(0), step('open'), first({ look: null })], [{ step: 'open', add }])).toMatchObject({
+      channel: 'settings:dict',
+      actual: '(none)',
+    });
+    // Asked in another step, or in another window, or refused: the same.
+    expect(diff(base, [launch(0), step('open'), step('next'), first({ look: null, dict: UK })])).not.toBeNull();
+    expect(diff(base, [launch(0), step('open'), first({ look: null, dict: UK }, 'project:<p1>')])).not.toBeNull();
+    expect(diff(base, [launch(0), step('open'), first({ error: 'no' })])).toMatchObject({ channel: 'settings:dict' });
+  });
+  it('repeats of one value count once on both sides; a change of the value in a step does not', () => {
+    const parts = { look: null, dict: UK };
+    const add = first({ look: '<folded>', dict: '<folded>' });
+    const twice = [...base, read('settings:look', null), read('settings:dict', UK)];
+    expect(diff(twice, [launch(0), step('open'), first(parts)], [{ step: 'open', add }])).toBeNull();
+    const adds = [0, 1].map(() => ({ step: 'open', add }));
+    expect(diff(base, [launch(0), step('open'), first(parts), first(parts)], adds)).toBeNull();
+    const changed = [...base, read('settings:dict', null)];
+    expect(diff(changed, [launch(0), step('open'), first(parts)], [{ step: 'open', add }])).toMatchObject({
+      channel: 'settings:dict',
+      baseline: { answer: null },
+      actual: '(none)',
+    });
+    expect(diff(changed, [launch(0), step('open'), first(parts), first({ look: null, dict: null })], adds)).toBeNull();
+  });
+  it('a window on its legacy page is not folded', () => {
+    const p = 'project:<p1>';
+    const sides = fold(
+      [launch(0), step('open'), read('settings:look', null, p), read('settings:look', null, p)],
+      [launch(0), step('open'), first({ look: null }, p)],
+      FOLDED,
+      isProjects,
+    );
+    expect(sides.base).toHaveLength(4);
+    expect(sides.now).toEqual([launch(0), step('open'), first({ look: null }, p)]);
+  });
+  it('settings:get asked twice counts once on a new page only', () => {
+    const get = ipc('projects', 'settings:get', [], { a: 1 });
+    const one = [launch(0), step('open'), get];
+    const two = [...one, get];
+    expect(firstDifference('s', meaning(one, isProjects), meaning(two, isProjects))).toBeNull();
+    expect(firstDifference('s', meaning(one), meaning(two))).not.toBeNull();
+  });
+});
+
+describe('second driver: the switch', () => {
+  it('names both windows, and the app reads the same pages from it', () => {
+    for (const value of ['legacy', 'projects:next,project:legacy']) {
+      const p = pagesOf(value);
+      const app = parseSwitch([`--pages=${value}`]).pages;
+      expect([p.isNext('projects'), p.isNext('project:<p1>')]).toEqual([
+        app?.projects === 'next',
+        app?.project === 'next',
+      ]);
+      expect(p.value).toBe(value);
+    }
+    expect(pagesOf('legacy').kind).toBe('legacy');
+    expect(pagesOf('projects:next,project:legacy').kind).toBe('next');
+    expect(pagesOf('projects:next,project:legacy').isNext('plugin:tasks')).toBe(false);
+  });
+  it('is refused when it leaves a window out, is not understood, or opens the empty project page', () => {
+    expect(() => pagesOf('projects:next')).toThrow(/"project" is not named/);
+    for (const bad of ['', 'new', 'projects:new,project:legacy', 'projects:next,projects:legacy'])
+      expect(() => pagesOf(bad), bad).toThrow(/not understood/);
+    for (const bad of ['next', 'projects:legacy,project:next'])
+      expect(() => pagesOf(bad), bad).toThrow(/nothing to drive yet/);
+  });
+});
+
+describe('second driver: the twins', () => {
+  const run = () => {};
+  const fixture = () => ({ projects: [] });
+  const session = (steps: object[], more: object = {}) => ({
+    name: 's',
+    fixture,
+    launches: [{ args: () => [], steps }],
+    ...more,
+  });
+  const s = session([
+    { name: 'open', quiet: 2200, run },
+    { name: 'quit', ends: true, run },
+  ]);
+  it('a twin differs from its session in the steps` `run` only', () => {
+    const other = () => 1;
+    const good = session([
+      { run: other, name: 'open', quiet: 2200 },
+      { name: 'quit', run: other, ends: true },
+    ]);
+    expect(twinProblems(s, good)).toEqual([]);
+  });
+  it('anything else is named', () => {
+    const { steps } = s.launches[0] as { steps: object[] };
+    const open = steps[0] as object;
+    const quit = steps[1] as object;
+    expect(twinProblems(s, session(steps, { name: 't' }))).toHaveLength(1);
+    expect(twinProblems(s, session(steps, { fixture: () => ({ projects: [] }) }))).toHaveLength(1);
+    expect(twinProblems(s, session(steps, { strictProcesses: true }))).toHaveLength(1);
+    expect(twinProblems(s, session(steps, { launches: [] }))).toHaveLength(1);
+    expect(twinProblems(s, session(steps, { launches: [{ args: () => ['x'], steps }] }))).toHaveLength(1);
+    expect(twinProblems(s, session([quit, open]))[0]).toMatch(/step names/);
+    expect(twinProblems(s, session([open]))[0]).toMatch(/step names/);
+    expect(twinProblems(s, session([{ ...open, quiet: 1 }, quit]))).toHaveLength(1);
+  });
+  it('every twin of test/transcripts/next/ is its session, step by step', () => {
+    for (const name of twinNames()) {
+      expect(SESSIONS).toContain(name);
+      const a = req(`../transcripts/sessions/${name}.cjs`);
+      expect(twinProblems(a, req(`../transcripts/next/${name}.cjs`)), name).toEqual([]);
+    }
+  });
+});
+
+describe('second driver: the groups of CI', () => {
+  it('a group runs its sessions, and the twins of them', () => {
+    expect(groupOf('a;b,c', 1, ['a', 'b', 'c'], ['a', 'c'])).toEqual({ mine: ['b', 'c'], twins: ['c'], problems: [] });
+    expect(groupOf('a;b,c', 0, ['a', 'b', 'c'], [])).toEqual({ mine: ['a'], twins: [], problems: [] });
+  });
+  it('a session or a twin outside the groups fails every group', () => {
+    const problems = (spec: string, i: number, sessions: string[], twins: string[]) =>
+      groupOf(spec, i, sessions, twins).problems;
+    for (const i of [0, 1]) {
+      expect(problems('a;b', i, ['a', 'b', 'c'], [])).toEqual(['not in a group: c']);
+      expect(problems('a;b', i, ['a', 'b'], ['d'])).toEqual(['a twin of no session of the groups: d']);
+      expect(problems('a;a,b', i, ['a', 'b'], [])).toEqual(['twice: a']);
+      expect(problems('a;b', i, ['a'], [])).toEqual(['not a session: b']);
+    }
+    expect(problems('a;b', 2, ['a', 'b'], [])).toEqual(['the group 2 is empty']);
+  });
+  it('the groups of ci.yml hold every session and every twin', () => {
+    const yml = fs.readFileSync(path.join(TRANSCRIPTS, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+    const spec = /TRANSCRIPT_GROUPS: (\S+)/.exec(yml)?.[1] ?? '';
+    const matrix = /group: \[([\d, ]+)\]/.exec(yml)?.[1]?.split(',').map(Number) ?? [];
+    expect(matrix).toHaveLength(spec.split(';').length);
+    const groups = matrix.map((i) => groupOf(spec, i, SESSIONS, twinNames()));
+    expect(groups.flatMap((g) => g.problems)).toEqual([]);
+    expect(new Set(groups.flatMap((g) => g.twins))).toEqual(new Set(twinNames()));
+  });
+});
+
+describe('second driver: the helpers by testid (drive.cjs)', () => {
+  /** A window whose page has the elements of `els` by selector; a click runs the element's `click`. */
+  const page = (els: Record<string, any>) => {
+    const document = { querySelector: (sel: string) => els[sel] ?? null };
+    class Ev {
+      type: string;
+      constructor(type: string) {
+        this.type = type;
+      }
+    }
+    return {
+      webContents: {
+        executeJavaScript: async (code: string) => vm.runInNewContext(code, { document, Event: Ev, MouseEvent: Ev }),
+      },
+    };
+  };
+  const h = helpers({ sleep: async () => {} });
+  const id = (s: string) => `[data-testid="${s}"]`;
+  const box = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+
+  it('menuOf: a right click on the element, then the item of the menu', async () => {
+    const did: string[] = [];
+    const els: Record<string, any> = {};
+    els[`${id('projects.row')}[data-id="p1"]`] = {
+      ...box,
+      dispatchEvent: (e: any) => {
+        did.push(e.type);
+        els[`${id('menu.item')}[data-id="copy"]`] = { click: () => did.push('copy') };
+      },
+    };
+    await h.next.menuOf(page(els), 'projects.row', '[data-id="p1"]', 'copy');
+    expect(did).toEqual(['contextmenu', 'copy']);
+    await expect(h.next.menuOf(page({}), 'projects.row', '', 'copy')).rejects.toThrow(/no element/);
+  });
+  it('fillDialog and dialogButton: the value, the button, and the dialog is gone', async () => {
+    const did: string[] = [];
+    const root = id('dialog.root');
+    const dialog = () => {
+      const els: Record<string, any> = { [root]: {} };
+      const close = (what: string) => () => {
+        did.push(what);
+        for (const k of Object.keys(els)) delete els[k];
+      };
+      const field = { value: '', dispatchEvent: (e: any) => did.push(`${e.type} ${field.value}`) };
+      els[`${root} ${id('dialog.field')}`] = field;
+      els[`${root} ${id('dialog.ok')}`] = { click: close('ok') };
+      els[`${root} ${id('dialog.cancel')}`] = { click: close('cancel') };
+      return page(els);
+    };
+    await h.next.fillDialog(dialog(), 'a "name"');
+    await h.next.dialogButton(dialog(), 'cancel');
+    expect(did).toEqual(['input a "name"', 'ok', 'cancel']);
   });
 });

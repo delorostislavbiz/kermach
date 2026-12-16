@@ -4,7 +4,7 @@
 // <app root>/main/main.js and drives one launch of a scripted session by clicking the page's own elements.
 //
 // Started only by test/transcripts/session.cjs with TRANSCRIPT_CTX = a JSON file of the run:
-//   { session, launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs] }
+//   { session, file (of its steps), launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs] }
 // Every record goes to `out` as one JSON line, raw (real paths, pids, sids); test/transcripts/normalize.cjs makes them
 // comparable. The recorder writes with the fs functions it took before main loaded: hang-watch wraps the sync ones
 // (main/main.js:15) and would count the recorder's own writes as stalls of main.
@@ -1028,7 +1028,7 @@ process.on('exit', () => {
   diag(`exit; page errors: ${pageErrors.length}`);
 });
 
-const SESSION = require(`./sessions/${CTX.session}.cjs`);
+const SESSION = require(CTX.file);
 const LAUNCH = SESSION.launches[CTX.launch];
 // The first step starts before main loads: main's start-up calls and its first daemon connection belong to it.
 rec({ k: 'step', name: LAUNCH.steps[0].name });
