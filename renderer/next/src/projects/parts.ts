@@ -1,13 +1,16 @@
 // What the rows and the tiles of the projects window share (docs/renderer-inventory.md W2, W3): who runs in a project, the
 // states of its terminals, its path.
-import type { Html } from 'effect/ui/html';
+import type { AtomRegistry } from 'effect/reactivity';
+import type { View } from 'effect/ui';
+import { Html } from 'effect/ui/html';
 import { agentId, logoOf, logoView } from '../shared/agents.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
 import { toneOf, type LookValue } from '../shared/look.ts';
 import { stateColor, stateShapes, stateWord, type StateName } from '../shared/states.ts';
+import { TESTID } from '../shared/testids.ts';
 import type { Waiting } from './asks.ts';
-import { bgOf, kindsOf, shownStates, statesOf, type List } from './feed.ts';
+import { bgOf, inOrder, kindsOf, shownStates, statesOf, type List, type Project } from './feed.ts';
 
 /** What every part of the list is drawn from. */
 export type Draw = {
@@ -20,6 +23,29 @@ export type Draw = {
   readonly query: string;
   /** The project the arrow keys stand on, or ''. */
   readonly kb: string;
+  /** The project added last, or ''. */
+  readonly fresh: string;
+};
+/** What a project of the list says: a click on it, a right click (the point is in the window). */
+export type ProjectActs<M> = {
+  readonly open: View.Handler<M, any>;
+  readonly menu: (x: number, y: number) => M;
+};
+/** The row or the tile of the project added last: the list is scrolled to it. */
+export const FreshProject = Html.ref('FreshProject', 'div');
+/** What a row and a tile have in common: the project, the clicks, the mark of a new one. */
+export const asProject = <M>(
+  el: Html.Element<M, AtomRegistry.AtomRegistry, Html.Events, HTMLDivElement, 'div'>,
+  d: Draw,
+  p: Project,
+  act: ProjectActs<M>,
+) => {
+  const base = el
+    .class(p.id === d.fresh && 'fresh')
+    .attrs({ 'data-testid': TESTID.projectsRow, 'data-id': p.id, title: p.path })
+    .on('click', act.open)
+    .on('contextmenu', ({ x, y }) => act.menu(x, y), { preventDefault: 'always' });
+  return p.id === d.fresh ? base.ref(FreshProject) : base;
 };
 
 /** An icon in a colour of the theme. */
@@ -68,12 +94,20 @@ export const waitBadge = <M>(h: Html.H<M>, d: Draw, id: string) => {
     .children(n > 99 ? '99+' : `${n}`);
 };
 
-const terminals = (d: Draw, n: number): string =>
-  [
-    d.tr.t('projects.terminal', 'terminal'),
-    d.tr.t('projects.terminala', 'terminals'),
-    d.tr.t('projects.terminalov', 'terminals'),
-  ][d.tr.form(n)] ?? '';
+/** The name of a kind of tab: the agent's own, its id without a mark, or the word "terminal". */
+const kindName = ({ t, form }: Translator, kind: string, n: number): string =>
+  kind === 'term'
+    ? ([
+        t('projects.terminal', 'terminal'),
+        t('projects.terminala', 'terminals'),
+        t('projects.terminalov', 'terminals'),
+      ][form(n)] ?? '')
+    : (logoOf(kind)?.title ?? agentId(kind));
+/** Who runs in a project, in words and in the order of the marks: "2 Claude · 1 terminal"; '' without a tab. */
+export const whoRuns = (tr: Translator, kinds: Readonly<Record<string, number>>): string =>
+  inOrder(kinds)
+    .map(([kind, n]) => `${n} ${kindName(tr, kind, n)}`)
+    .join(' · ');
 /** Who runs in a project, as marks with "×N" (t325); the names are in the tooltips. Nothing without a tab. */
 export const agents = <M>(h: Html.H<M>, d: Draw, id: string) => {
   const kinds = kindsOf(d.list, id);
@@ -81,11 +115,10 @@ export const agents = <M>(h: Html.H<M>, d: Draw, id: string) => {
   return h.div.class('agents').children(
     kinds.map(([kind, n]) => {
       const logo = logoOf(kind);
-      const name = kind === 'term' ? terminals(d, n) : (logo?.title ?? agentId(kind));
       return h.span
         .key(kind)
         .class('agi', kind === 'term' && 'term')
-        .attrs({ 'data-kind': kind, title: `${n} ${name}` })
+        .attrs({ 'data-kind': kind, title: `${n} ${kindName(d.tr, kind, n)}` })
         .children(
           h.span
             .class('ag')

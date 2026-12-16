@@ -36,7 +36,9 @@ const ChosenLook = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
 });
 export type ChosenLook = typeof ChosenLook.Type;
-export const ColorIconEvents = UiSchema.TaggedEnum({ Closed: { look: Schema.NullOr(ChosenLook) } });
+/** What the dialog answers; null is "Cancel". */
+export const LookChoice = Schema.NullOr(ChosenLook);
+export const ColorIconEvents = UiSchema.TaggedEnum({ Closed: { look: LookChoice } });
 
 const Files = Schema.Array(Schema.instanceOf(File));
 const ColorIconMessage = UiSchema.TaggedEnum({

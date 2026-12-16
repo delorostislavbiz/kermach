@@ -4,7 +4,7 @@
 // The search stands in #bar with the keys of the list (keyboard.ts) and the zoom, and the header after it (header.ts).
 // The places of the next parts of S5: the sections in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and
 // list.ts name the places inside them.
-import { Layer, Schema, Stream } from 'effect';
+import { Layer, Option, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Subscription, UiAtom, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
@@ -17,19 +17,29 @@ import { mediaAtom } from '../shared/media.ts';
 import { Settings, SettingsChange, zoomPatch } from '../shared/settings.ts';
 import { TESTID, type TestId } from '../shared/testids.ts';
 import { waiting } from './asks.ts';
+import { addButtons, AddProject, How } from './add-project.ts';
 import { counts } from './counts.ts';
 import { firstRun } from './empty.ts';
-import { blocksOf, idsOf, queryOf, seeNew, type List, type Seen } from './feed.ts';
+import { blocksOf, idsOf, ProjectValue, queryOf, seeNew, type List, type Project, type Seen } from './feed.ts';
 import { ProjectsHeader } from './header.ts';
-import { Box, dialogOpen, focusOnList, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
+import { Box, dialogOpen, focusOnList, inDialog, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
 import { nothing, searchBar } from './search.ts';
 import { clickNumber, counting, opens } from './open.ts';
 import { resorts } from './order.ts';
-import { tinted } from './parts.ts';
+import { FreshProject, tinted } from './parts.ts';
+import { ProjectMenu } from './project-menu.ts';
 
 const SearchBox = Html.ref('ProjectsSearch', 'input');
+const AddBox = Html.ref('ProjectsAddMenu', 'button');
+
+/** A menu or a dialog with its work, from the press to main's last answer (project-menu.ts, add-project.ts). */
+const Task = Schema.TaggedUnion({
+  Project: { key: Schema.Finite, project: ProjectValue, x: Schema.Finite, y: Schema.Finite },
+  Add: { key: Schema.Finite, how: How },
+});
+type Task = typeof Task.Type;
 
 /** Whether the column of the sections has its place; under 900 px it is behind a button (t2171). */
 export const Wide = UiAtom.share(mediaAtom('(min-width: 900px)'), { name: 'Wide', schema: Schema.Boolean });
@@ -59,8 +69,15 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   SetMode: { mode: Schema.String },
   FoundOrca: { has: Schema.Boolean },
   ClickedOrca: {},
-  ClickedAdd: {},
-  PickedFolder: { dir: Schema.String },
+  /** "+ Project", and where its menu opens. */
+  ClickedAddMenu: {},
+  Add: { how: How },
+  RightClicked: { project: ProjectValue, x: Schema.Finite, y: Schema.Finite },
+  /** A menu or a dialog began a new attempt; it is done with its work. */
+  Began: {},
+  Ended: { key: Schema.Finite },
+  /** A project was added or made: it is shown. */
+  Added: { project: ProjectValue },
   Failed: { text: Schema.String },
   ClosedNotice: {},
   ClickedMinimize: {},
@@ -84,6 +101,14 @@ const shown = ($: {
   const list = $.queries.list;
   return AsyncResult.isSuccess(list) ? idsOf(blocksOf(list.value, $.model.seen, queryOf($.model.query))) : [];
 };
+
+/** Opens one more task; its key is its own among those that are open. */
+const start = (tasks: readonly Task[], make: (key: number) => Task): readonly Task[] => [
+  ...tasks,
+  make(1 + Math.max(0, ...tasks.map((c) => c.key))),
+];
+/** Scrolls the list to the project that was added. */
+const showFresh = () => HtmlCommand.scrollIntoView(FreshProject, () => Msg.Done(), { block: 'nearest' });
 
 const failed = (error: Parameters<typeof errorText>[0]) => Msg.Failed({ text: errorText(error) });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
@@ -148,6 +173,9 @@ const ProjectsNoDeps = Html.component({
     narrow: Schema.Boolean,
     /** The cards come in one after another: not yet, now, or they have. */
     cards: Schema.Literals(['new', 'appear', 'shown']),
+    /** The project added last; it keeps its mark until the next one. `scroll`: the list that has it has not come yet. */
+    fresh: Schema.Struct({ id: Schema.String, scroll: Schema.Boolean }),
+    tasks: Schema.Array(Task),
   }),
   message: ProjectsMessage,
   reads: { lang: Lang, look: Look, wide: Wide, settings: Settings },
@@ -171,6 +199,8 @@ const ProjectsNoDeps = Html.component({
       kb: '',
       narrow: false,
       cards: 'new',
+      fresh: { id: '', scroll: false },
+      tasks: [],
     }).run(
       P.OrcaHas.make().pipe(
         Command.match({
@@ -183,12 +213,14 @@ const ProjectsNoDeps = Html.component({
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
-      const { seen, cards, visible, mode } = $.model;
+      const { seen, cards, visible, mode, fresh } = $.model;
       const next = {
         seen: seeNew(seen, list.value.projects),
         mode: null,
         cards: cards === 'new' ? (visible ? 'appear' : 'new') : 'shown',
       } as const;
+      if (fresh.scroll && list.value.projects.some((p) => p.id === fresh.id))
+        return $.evolve({ ...next, fresh: { ...fresh, scroll: false } }).run(showFresh());
       // The list itself has drawn the page: the same Model again would draw it twice.
       return next.seen === seen && mode === null && next.cards === cards ? $.model : $.evolve(next);
     },
@@ -258,24 +290,32 @@ const ProjectsNoDeps = Html.component({
       $.evolve({ error: '' }).run(
         P.OrcaImport.make().pipe(Command.match({ onSuccess: () => Msg.Done(), onFailure: failed })),
       ),
-    // The folder only: the colour dialog, the highlight and the scroll to the new project come with PR 10 (W12).
-    ClickedAdd: ($) =>
-      $.evolve({ error: '' }).run(
-        P.ProjectPick.make({ payload: [] }).pipe(
-          Command.match({
-            onSuccess: (dir) => Msg.PickedFolder({ dir }),
-            onFailure: failed,
-          }),
+    ClickedAddMenu: ($) =>
+      $.run(
+        HtmlCommand.measure(AddBox, (rect) =>
+          Option.isSome(rect)
+            ? Msg.Add({ how: How.cases.Menu.make({ x: rect.value.left, y: rect.value.bottom + 4 }) })
+            : Msg.Done(),
         ),
       ),
-    PickedFolder: ($, { dir }) =>
-      dir
-        ? $.run(
-            P.ProjectAdd.make({ payload: [dir] }).pipe(
-              Command.match({ onSuccess: () => Msg.Done(), onFailure: failed }),
-            ),
-          )
-        : $.model,
+    // The keyboard can reach the button under an open dialog: a second "New project" does not open over it.
+    Add: ($, { how }) => {
+      const next = how._tag === 'Menu' ? $.evolve({}) : $.evolve({ error: '' });
+      return how._tag === 'New' && inDialog()
+        ? next
+        : next.evolve({ tasks: start($.model.tasks, (key) => Task.cases.Add.make({ key, how })) });
+    },
+    RightClicked: ($, { project, x, y }) =>
+      $.evolve({ error: '', tasks: start($.model.tasks, (key) => Task.cases.Project.make({ key, project, x, y })) }),
+    Began: ($) => $.evolve({ error: '' }),
+    Ended: ($, { key }) => $.evolve({ tasks: $.model.tasks.filter((c) => c.key !== key) }),
+    Added: ($, { project: { id } }) => {
+      const list = $.queries.list;
+      // A folder that was in the list already: no new list comes.
+      const here = AsyncResult.isSuccess(list) && list.value.projects.some((p) => p.id === id);
+      const next = $.evolve({ query: '', fresh: { id, scroll: !here } });
+      return here ? next.run(showFresh()) : next;
+    },
     Failed: ($, { text }) => $.evolve({ error: text || $.model.error }),
     ClosedNotice: ($) => $.evolve({ error: '' }),
     ClickedMinimize: ($) => $.run(WindowMinimize.make().pipe(Command.match(done))),
@@ -331,9 +371,13 @@ const ProjectsNoDeps = Html.component({
       query,
       kb: model.kb,
       waits: model.waits,
+      fresh: model.fresh.id,
       list: model.mode === null ? answer : { ...answer, mode: model.mode },
     };
-    const open = (id: string) => () => Msg.ClickedRow({ id, n: clickNumber() });
+    const act = (p: Project) => ({
+      open: () => Msg.ClickedRow({ id: p.id, n: clickNumber() }),
+      menu: (x: number, y: number) => Msg.RightClicked({ project: p, x, y }),
+    });
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
       h.div
@@ -348,6 +392,11 @@ const ProjectsNoDeps = Html.component({
             box: SearchBox,
             typed: (value) => Msg.Typed({ value }),
             escaped: Msg.ClearedSearch(),
+          }),
+          ...addButtons(h, { tr, look }, AddBox, {
+            menu: Msg.ClickedAddMenu(),
+            create: Msg.Add({ how: How.cases.New.make({}) }),
+            folder: Msg.Add({ how: How.cases.Folder.make({}) }),
           }),
           ProjectsHeader(h, {
             key: 'header',
@@ -371,10 +420,40 @@ const ProjectsNoDeps = Html.component({
             ? []
             : d.list.projects.length
               ? blocksOf(d.list, model.seen, query).length
-                ? feed(h, d, model.seen, model.cards === 'appear', open)
+                ? feed(h, d, model.seen, model.cards === 'appear', act)
                 : [nothing(h, tr, look, Msg.ClickedClear())]
-              : [firstRun(h, tr, { add: Msg.ClickedAdd(), orca: model.orca ? Msg.ClickedOrca() : null })]),
+              : [
+                  firstRun(h, tr, {
+                    add: Msg.Add({ how: How.cases.Folder.make({}) }),
+                    orca: model.orca ? Msg.ClickedOrca() : null,
+                  }),
+                ]),
         ),
+      ...model.tasks.map((task) => {
+        const key = `task:${task.key}`;
+        const common = {
+          Began: () => Msg.Began(),
+          Failed: ({ text }: { readonly text: string }) => Msg.Failed({ text }),
+          Closed: () => Msg.Ended({ key: task.key }),
+        };
+        return task._tag === 'Add'
+          ? AddProject(h, {
+              key,
+              props: { how: task.how },
+              onEmit: { ...common, Added: ({ project }) => Msg.Added({ project }) },
+            })
+          : ProjectMenu(h, {
+              key,
+              props: {
+                project: task.project,
+                x: task.x,
+                y: task.y,
+                groups: answer?.groups ?? [],
+                kinds: answer?.kinds?.[task.project.id] ?? {},
+              },
+              onEmit: { ...common, Moved: () => Msg.Done() },
+            });
+      }),
     );
   },
 });
@@ -387,8 +466,6 @@ export const ProjectsFrame = ProjectsNoDeps.pipe(
       P.ProjectsMode.layer,
       P.OrcaHas.layer,
       P.OrcaImport.layer,
-      P.ProjectPick.layer,
-      P.ProjectAdd.layer,
       P.ProjectOpen.layer,
       ReadBoxes.layer,
       Reveal.layer,

@@ -55,6 +55,9 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     const { fake } = await open({}, (page) =>
       Effect.sync(() => {
         expect(page.all(Locator.className('bbtn')).map((b) => b.attrs['id'])).toEqual([
+          'addMenu',
+          'newProj',
+          'add',
           'navProjects',
           'dash',
           'navTasks',

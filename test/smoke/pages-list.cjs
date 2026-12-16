@@ -5,7 +5,7 @@
 // own page against that file. No window is ever shown.
 // Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
-// What the next parts of S5 bring ("+ Project", the sections, "New group", "Collapse unpinned") is taken out of the legacy
+// What the next parts of S5 bring (the sections, "New group", "Collapse unpinned") is taken out of the legacy
 // page first (LATER); each of those parts takes its own line out of LATER. The search is compared (S5 PR 8): its field in
 // the bar, and the states with a query, a project chosen by the arrows (in the table and in the tiles), and nothing found.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
@@ -154,7 +154,7 @@ const SUMMARIES = {
 const OPENS = ['dashboard:open', 'tasks:open', 'auto:open'];
 
 /** The tooltip of a group's heading says what a click does; both come with the sections (PR 9). */
-const LATER = ['#addMenu', '#add', '#newProj', '#secs > *', '#secBtn', '#newGroup', '#fold'];
+const LATER = ['#secs > *', '#secBtn', '#newGroup', '#fold'];
 
 /**
  * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that

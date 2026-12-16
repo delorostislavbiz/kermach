@@ -29,6 +29,16 @@ export const TESTID = {
   projectsSettings: 'projects.settings',
   projectsMore: 'projects.more',
   projectsStopAll: 'projects.stop-all',
+  /** "+ Project" of the looks Kermach and Termius Dark, and the two buttons of the other themes. */
+  projectsAddMenu: 'projects.add-menu',
+  projectsNewProject: 'projects.new-project',
+  projectsAdd: 'projects.add',
+  /** The dialog "New project": a variant, with data-i; the name, the folder and its button, the history. */
+  projectsNewPreset: 'projects.new-preset',
+  projectsNewName: 'projects.new-name',
+  projectsNewFolder: 'projects.new-folder',
+  projectsNewPick: 'projects.new-pick',
+  projectsNewGit: 'projects.new-git',
   projectsTotal: 'projects.total',
   projectsAgents: 'projects.agents',
   projectsNeed: 'projects.need',
