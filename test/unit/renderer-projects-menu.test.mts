@@ -3,10 +3,14 @@
 // dialog is open) is in test/smoke/pages-menu.cjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect } from 'effect';
-import { Locator, type TestHost } from 'effect/ui/testing';
+import { HtmlPlay } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import * as cases from '../../renderer/next/src/projects/menu.cases.ts';
 import { listOf, openPage, project, stubPage, type Page } from './projects-page.mts';
 
 type Handlers = Parameters<typeof openPage>[0];
+/** A look of the older list. */
+const LOOK = { id: 'glass', kind: 'light', ui: 'glass', window: {}, terminal: {}, vars: {} };
 /** What main answers to a menu that nothing is special about: no git, not a copy, history is on. */
 const PLAIN: Handlers = {
   'projects:canCopy': () => false,
@@ -96,9 +100,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
     );
   });
 
-  /** A look of the older list. */
-  const OLD = { id: 'glass', kind: 'light', ui: 'glass', window: {}, terminal: {}, vars: {} };
-  const old: Handlers = { 'settings:first': () => ({ look: OLD, dict: null, tabIcons: [] }) };
+  const old: Handlers = { 'settings:first': () => ({ look: LOOK, dict: null, tabIcons: [] }) };
   const GIT: Handlers = {
     'projects:canCopy': () => true,
     'projects:isCopy': () => true,
@@ -492,6 +494,53 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
         expect([fresh(page), notice(page)]).toEqual([['a'], ['no history']]);
       }),
     );
+  });
+
+  it('the plus of "New project" takes the colour of the new look at once (divergence: D-043)', async () => {
+    const look = (accent: string) => ({ ...LOOK, window: { accent } });
+    let now = look('#112233');
+    await world({ 'settings:first': () => ({ look: now, dict: null, tabIcons: [] }) })((page) =>
+      Effect.gen(function* () {
+        const plus = () =>
+          ['projects.new-project', 'projects.add'].map(
+            (id) =>
+              ((page.one(id).children[0] as TestHost.TestElement).children[0] as TestHost.TestElement).attrs['stroke'],
+          );
+        expect(plus()).toEqual(['#112233', '#112233']);
+        now = look('#445566');
+        page.fake.fire('settings:changed', { uiZoom: 100, plugins: {}, agents: {} });
+        yield* page.wait(100);
+        expect(plus()).toEqual(['#445566', '#445566']);
+      }),
+    );
+  });
+
+  it('every Case of the workbench shows its state', async () => {
+    const { ProjectMenuCases: menus, AddProjectCases: adds, NewProjectCases: news } = cases;
+    // How many items and captions the menu has, the title of the dialog, the error at the folder.
+    const want = [
+      [menus.plain, 6, 2, null, null],
+      [menus.gitCopy, 9, 3, null, null],
+      [menus.old, 9, 0, null, null],
+      [adds.menu, 2, 0, null, null],
+      [adds.create, 0, 0, 'New project', ''],
+      [news.empty, 0, 0, 'New project', ''],
+      [news.noTemplates, 0, 0, 'New project', ''],
+      [news.refused, 0, 0, 'New project', 'The folder exists and has files in it.'],
+    ] as const;
+    expect(want).toHaveLength([menus, adds, news].flatMap(Object.keys).length);
+    for (const [one, items, heads, title, error] of want)
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const page = yield* HtmlPlay.fromCase(one);
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, 40)));
+          yield* TestHost.settle;
+          yield* page.expect(Locator.testId('menu.item')).toHaveCount(items);
+          yield* page.expect(Locator.className('ghead')).toHaveCount(heads);
+          if (title !== null) yield* page.expect(Locator.className('t')).toHaveText(title);
+          if (error !== null) yield* page.expect(Locator.className('e-dir')).toHaveText(error);
+        }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+      );
   });
 
   it('without the file of templates it says so; a failure to ask for the variants is an error above the list', async () => {

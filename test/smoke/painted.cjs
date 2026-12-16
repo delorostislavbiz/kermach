@@ -1,0 +1,62 @@
+// What is painted on a page of the projects window, for the checks that hold the new page against the one of 1.3.0.
+'use strict';
+
+/**
+ * What is painted under the parts of the page (`PARTS`): each element with its classes, tooltip, own text, place, the styles that
+ * a person sees, and the attributes by which plugins and probes find it. Two classes are left out: `k-in`, the coming in
+ * of the cards, which ends with the second list, and `nokbd`, the hint of the search. Of a part that is not shown only the
+ * part itself is told. `xmlns` in the text of a legacy drawing says nothing in HTML.
+ */
+const PAINTED = `(() => {
+  const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
+    'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
+    'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
+    'overflow', 'cursor', 'visibility', 'transition', 'fill', 'stroke', 'transform', '-webkit-app-region', '--c'];
+  // Compared on their own (what a field holds is item.value below), or a name that only the new page has. data-i18n is how i18n.js finds the texts of 1.3.0.
+  const OWN = ['class', 'id', 'style', 'title', 'value', 'checked', 'type', 'data-testid', 'data-focus'];
+  const SVG = 'http://www.w3.org/2000/svg';
+  // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
+  for (const a of document.getAnimations()) a.finish();
+  const out = [];
+  const walk = (el, at) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const svg = el.namespaceURI === SVG;
+    const classes = [...el.classList].filter((c) => c !== 'k-in' && c !== 'nokbd').sort();
+    const name = at + '/' + el.localName + (el.id && !svg ? '#' + el.id : '') + classes.map((c) => '.' + c).join('');
+    const item = { name, svg, title: el.getAttribute('title') || '', box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
+    item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
+    if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
+    else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
+    if (el.localName === 'input') item.value = [el.type, el.value, el.checked].join(' ');
+    if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
+    for (const s of STYLES) item[s] = cs.getPropertyValue(s);
+    out.push(item);
+    if (!svg && cs.display === 'none') return;
+    const shown = [...el.children].filter((c) => svg || getComputedStyle(c).display !== 'none');
+    shown.forEach((c, i) => walk(c, name + '[' + i + ']'));
+  };
+  for (const at of PARTS) {
+    const el = document.querySelector(at);
+    if (el) walk(el, '');
+    else out.push({ name: 'no ' + at });
+  }
+  return out;
+})`;
+exports.paintedOf = (...parts) => `${PAINTED.replace('PARTS', JSON.stringify(parts))}()`;
+
+/** The first differences of two paintings, '' when they are the same. */
+exports.differences = (was, now) => {
+  const bad = [];
+  for (let i = 0; i < Math.max(was.length, now.length) && bad.length < 8; i++) {
+    const a = was[i];
+    const b = now[i];
+    if (!a || !b || a.name !== b.name) {
+      bad.push(`element ${i}: ${a ? a.name : 'none'} → ${b ? b.name : 'none'}`);
+      break;
+    }
+    const keys = Object.keys(a).filter((k) => a[k] !== b[k]);
+    if (keys.length) bad.push(`${a.name}: ${keys.map((k) => `${k} «${a[k]}» → «${b[k]}»`).join(', ')}`);
+  }
+  return bad.join('\n       ');
+};

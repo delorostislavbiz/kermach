@@ -8,7 +8,7 @@ import * as P from '../adapter/projects.ts';
 import '../shared/css/new-project.css';
 import { Lang, translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
-import { Look } from '../shared/look.ts';
+import { Look, toneOf } from '../shared/look.ts';
 import { Modal } from '../shared/modal.ts';
 import { TESTID } from '../shared/testids.ts';
 import { ProjectValue } from './feed.ts';
@@ -42,7 +42,7 @@ const NONE: typeof Trouble.Type = { place: 'all', text: '' };
 
 /** `warn`: the project is there, but something of it is not (its history). */
 const Made = { project: ProjectValue, warn: Schema.String };
-const NewProjectMessage = UiSchema.TaggedEnum({
+export const NewProjectMessage = UiSchema.TaggedEnum({
   Chose: { index: Schema.Finite },
   Named: { name: Schema.String },
   Typed: { dir: Schema.String },
@@ -132,7 +132,13 @@ const NewProjectView = Html.component({
     const enter = ({ key }: Html.KeyPayload) => (key === 'Enter' ? Msg.Agreed() : undefined);
     const dialog = Modal(h, {
       key: 'new-project',
-      props: { title: t('projects.newProject', 'New project'), width: 640, kind: 'np', scroll: true },
+      props: {
+        title: t('projects.newProject', 'New project'),
+        width: 640,
+        kind: 'np',
+        scroll: true,
+        cross: toneOf(look, 'text', '#C9D0DC'),
+      },
       onEmit: { Cancelled: () => Msg.Left(), Entered: () => Msg.Done() },
       slots: {
         body: [

@@ -398,6 +398,9 @@ const run = async () => {
         60,
       );
       check(`${look.ui} ${look.appearance}: the page has the look`, !!dressed);
+      // The plus of "New project" keeps the colour of the look the legacy window started with (D-043): the plus of "Add folder",
+      // the same drawing, which follows the look, stands for it. The rest of the button is compared as it is.
+      if (!NEW) await js(`document.getElementById('newIcon').innerHTML = document.getElementById('plusIcon').innerHTML; 0`);
       for (const width of WIDTHS)
         for (const name of STATES) {
           const state = `${look.ui} ${look.appearance}, ${name}, ${width} px`;
