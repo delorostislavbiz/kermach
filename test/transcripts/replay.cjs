@@ -27,7 +27,7 @@
 //       plugin:call (D-018: a former send now answers). Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
 //       app makes now and 1.1.1 did not (D-025: plugin:call answers in a launch with only the Projects window), put at
 //       the end of that step of that launch, exactly as the app writes it (an ipc record with win, ch, kind, args and
-//       answer, or a log record with its lines). A new record that no entry names stays red, and so does an entry whose
+//       answer, a log record with its lines, or the files record of a folder, whole: it takes the place of the baseline's). A new record that no entry names stays red, and so does an entry whose
 //       record the app does not make. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "drop": "<old ch>" }]: the
 //       baseline's calls of that old channel from that window in that step are gone (D-027: several channels of the
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
