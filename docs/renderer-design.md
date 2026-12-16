@@ -311,7 +311,8 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
 
 ### 3.2 The channels and the event
 
-All in the group `settings`, access `app`, the usual refusal.
+All in the group `settings`, access `next` (D-036, docs/answers-05-s4.md §3.1: the two new pages only; a legacy page
+gets the usual refusal, as a foreign one), the usual refusal.
 
 | Tag | Kind | Payload | Success |
 |---|---|---|---|
@@ -320,9 +321,9 @@ All in the group `settings`, access `app`, the usual refusal.
 | `prefs:import` | invoke, positional | `[the values read from localStorage]` | `orError({ imported: boolean, prefs: Prefs })` |
 | `prefs:changed` | event | `Prefs` | |
 
-- After a write, main sends `prefs:changed` to every program window (`getType() === 'window'`), as `settings:changed`
-  goes (`settings.ts:501-506`). That keeps the rail's live sync between windows (spike answers §3), which the `storage`
-  event gives today (P7).
+- After a write, main sends `prefs:changed` only to the windows on a new page (D-036; `main/sender.ts` `nextPage`), in
+  the loop `settings:changed` goes by (`settings.ts:501-506`). That keeps the rail's live sync between windows (spike
+  answers §3), which the `storage` event gives today (P7).
 - The query on `prefs:get` has `reactivityKeys` for `prefs`. The command `prefs:set` has no `invalidates`: the event
   comes back to the writing window too, and the tag's docs say to pick one of the two per query (`Query.ts`, the
   options list).
@@ -330,7 +331,12 @@ All in the group `settings`, access `app`, the usual refusal.
 
 ### 3.3 The import, and two windows on the first run
 
-- **When:** at step 6 of 2.3, on a new page, when the first read's `prefs.imported` is false.
+- **When:** at step 6 of 2.3, on the new project page only, when the first read's `prefs.imported` is false.
+- **Only the project page imports** (docs/answers-05-s4.md §2, D-036). The projects page asks its first read without
+  the part `prefs` and never calls `prefs:import` (`renderer/next/src/first-read.ts`). The four keys are the project
+  window's, and the projects window flips first (plan S5): an import by the projects page would set the mark while
+  the legacy project page goes on writing `localStorage`, and the changes until the project window flips would be
+  lost.
 - **Only after the t1409 carry-over.** The preload copies the `file://` storage into this origin on the first
   `kermach-app` page (`main/preload.ts:11-25`) and sets `kermach.legacy`. Without that mark the import is put off to the
   next start. Otherwise a person coming from 1.0.x would import empty values and the mark would stop a later import. A
@@ -341,9 +347,9 @@ All in the group `settings`, access `app`, the usual refusal.
 - **Where the values live.** `file://` and `kermach-app://app` have separate stores. Only the project page writes the
   four keys: `project-page.js:246` (`sideOff`), `:280` (`rail`), `:2183` (`grpOff`), and `right-resize.js`
   (`rightWidth`), which only that page loads. The project page is on the scheme since t1404. So the scheme's store holds
-  the current values, and both new pages read the same store. The legacy projects page on `file://` writes none of them.
+  the current values, and the new project page reads them there. The legacy projects page on `file://` writes none of them.
 - **Main decides.** The first `prefs:import` writes the values and the mark `imported: true`. Main's handlers run one at a
-  time, so a second window that sends its import a moment later finds the mark and gets `imported: false` with the
+  time, so a second project window that sends its import a moment later finds the mark and gets `imported: false` with the
   current values. The page then uses main's values.
 - **Nothing is deleted from `localStorage`:** the legacy page may still be used.
 - **One journal line** on the import: `настройки окна: перенесены из localStorage (N ключей)`. It is new, so it has a
