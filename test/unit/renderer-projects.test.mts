@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { Effect, Exit, Layer, Schema } from 'effect';
 import { AsyncResult, Reactivity } from 'effect/reactivity';
-import { Command, UiSchema } from 'effect/ui';
+import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { TestHost } from 'effect/ui/testing';
 import { BRIDGE } from '../../contract/bridge.ts';
@@ -129,47 +129,53 @@ describe('the plugins of the projects window (m05 S5)', () => {
     expect(failure(await work(plugin({ error: REFUSED }), S.TasksOpen))).toBeInstanceOf(Denied);
   });
 
+  const waits = (answer: unknown, fresh = true) => {
+    const fake = plugin(answer);
+    const asked = Effect.runPromiseExit(S.historyWaits(fresh).pipe(Effect.provide(clients(fake))));
+    return asked.then((exit) => ({ exit, calls: fake.calls }));
+  };
+  it('"waiting for you" is one call, which says whether the plugin has to look again', async () => {
+    for (const fresh of [false, true])
+      expect(await waits({ counts: { p1: 5 } }, fresh)).toEqual({
+        exit: Exit.succeed({ counts: { p1: 5 } }),
+        calls: [{ ch: 'plugin:call', args: ['history', 'history:waits', fresh] }],
+      });
+  });
+
   it('a plugin that is off is a value, also when main adds an error to it; another shape is a failure', async () => {
     const off = Exit.succeed({ off: true });
-    expect(await work(plugin({ off: true }), S.HistoryWaitsFresh)).toEqual(off);
-    expect(await work(plugin({ error: 'the plugin is off', off: true }), S.HistoryWaitsFresh)).toEqual(off);
+    expect((await waits({ off: true })).exit).toEqual(off);
+    expect((await waits({ error: 'the plugin is off', off: true })).exit).toEqual(off);
     for (const answer of [null, {}, { counts: { p1: '1' } }])
-      expect(failure(await work(plugin(answer), S.HistoryWaitsFresh))).toBeInstanceOf(IpcError);
+      expect(failure((await waits(answer)).exit)).toBeInstanceOf(IpcError);
   });
 });
 
-const Msg = UiSchema.TaggedEnum({ Fresh: {}, Done: {} });
-/** A page that shows the list and the three counters. */
+const Msg = UiSchema.TaggedEnum({ Again: {} });
+/** A page that shows the list and the two counters. */
 const Page = Html.component({
   name: 'Page',
   model: Schema.Null,
   message: Msg,
   queries: {
     list: { query: P.ProjectsList, args: () => ({}) },
-    waits: { query: S.HistoryWaits, args: () => ({}) },
     tasks: { query: S.TasksCount, args: () => ({}) },
     autos: { query: S.AutomationsCount, args: () => ({}) },
   },
 }).make({
   init: () => null,
   update: ($, message) =>
-    Msg.match(message, {
-      Fresh: () =>
-        $.run(
-          S.HistoryWaitsFresh.make().pipe(Command.match({ onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() })),
-        ),
-      Done: () => $.model,
-    }),
+    Msg.match(message, { Again: () => $.run(S.SummariesAgain.make({ tasks: true, automations: false })) }),
   view: (h) => {
     const of = (r: AsyncResult.AsyncResult<unknown, unknown>) => (AsyncResult.isSuccess(r) ? r.value : r._tag);
-    const { list: projects, waits, tasks, autos } = h.queries;
-    return h.p(JSON.stringify({ list: of(projects), waits: of(waits), tasks: of(tasks), autos: of(autos) }));
+    const { list: projects, tasks, autos } = h.queries;
+    return h.p(JSON.stringify({ list: of(projects), tasks: of(tasks), autos: of(autos) }));
   },
 });
 
 describe('the queries of the projects window (m05 S5)', () => {
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
-  type Shown = Record<'list' | 'waits' | 'tasks' | 'autos', any>;
+  type Shown = Record<'list' | 'tasks' | 'autos', any>;
   const layerOf = (fake: Fake) =>
     Layer.mergeAll(P.ProjectsList.layer, S.SummariesLayer).pipe(
       Layer.provide(ClientsLayer),
@@ -186,15 +192,14 @@ describe('the queries of the projects window (m05 S5)', () => {
   type Mounted = Effect.Success<typeof mounted>;
   const show = <A, E>(fake: Fake, use: (page: Mounted) => Effect.Effect<A, E, TestHost.TestHost>) =>
     Effect.runPromise(Effect.scoped(mounted.pipe(Effect.flatMap(use), Effect.provide(layerOf(fake)))));
-  const answers: Record<string, (fresh?: unknown) => unknown> = {
-    'history:waits': (fresh) => ({ counts: { p1: fresh ? 5 : 1 } }),
+  const answers: Record<string, () => unknown> = {
     'tasks:summary': () => ({ n: 2 }),
     'auto:summary': () => ({ n: 4, unseen: true, foreign: false }),
   };
   const bridge = (projects: () => unknown, plugins = answers) =>
     makeFake({
       'projects:list': projects,
-      'plugin:call': ((_id: string, cmd: string, arg: unknown) => plugins[cmd]?.(arg)) as FakeHandler,
+      'plugin:call': ((_id: string, cmd: string) => plugins[cmd]?.()) as FakeHandler,
     });
   const calls = (fake: Fake, ch: string) => fake.calls.filter((c) => c.ch === ch);
 
@@ -203,19 +208,17 @@ describe('the queries of the projects window (m05 S5)', () => {
     const shown = await show(fake, (page) => Effect.sync(page.shown));
     expect(shown).toEqual({
       list,
-      waits: { counts: { p1: 1 } },
       tasks: { n: 2 },
       autos: { n: 4, unseen: true, foreign: false },
     });
     expect(calls(fake, 'projects:list')).toHaveLength(1);
     expect(calls(fake, 'plugin:call').map((c) => c.args)).toEqual(
       expect.arrayContaining([
-        ['history', 'history:waits', false],
         ['tasks', 'tasks:summary'],
         ['automations', 'auto:summary', ''],
       ]),
     );
-    expect(calls(fake, 'plugin:call')).toHaveLength(3);
+    expect(calls(fake, 'plugin:call')).toHaveLength(2);
   });
 
   it('projects:changed reads the list again, and asks no plugin', async () => {
@@ -232,7 +235,7 @@ describe('the queries of the projects window (m05 S5)', () => {
     );
     expect(shown.list.projects[0].name).toBe('Two');
     expect(calls(fake, 'projects:list')).toHaveLength(2);
-    expect(calls(fake, 'plugin:call')).toHaveLength(3);
+    expect(calls(fake, 'plugin:call')).toHaveLength(2);
   });
 
   it('a project with fields the contract does not name, or with an empty picture, does not lose the list', async () => {
@@ -247,19 +250,24 @@ describe('the queries of the projects window (m05 S5)', () => {
     expect(shown.list.projects?.map((p: { id: string }) => p.id)).toEqual(['p1', 'p2']);
   });
 
-  it('a fresh "waiting for you" goes into the query, which is not asked again', async () => {
-    const fake = bridge(() => list);
+  it('a counter asked again keeps its answer until the new one is there; the other one is not asked', async () => {
+    let n = 2;
+    const fake = bridge(() => list, { ...answers, 'tasks:summary': () => ({ n }) });
     const shown = await show(fake, (page) =>
       Effect.gen(function* () {
-        page.root.send(Msg.Fresh());
+        n = 7;
+        page.root.send(Msg.Again());
         yield* TestHost.settle;
         yield* sleep(30);
         yield* TestHost.settle;
         return page.shown();
       }),
     );
-    expect(shown.waits).toEqual({ counts: { p1: 5 } });
-    const asked = calls(fake, 'plugin:call').filter((c) => c.args[0] === 'history');
-    expect(asked.map((c) => c.args[2])).toEqual([false, true]);
+    expect(shown.tasks).toEqual({ n: 7 });
+    expect(calls(fake, 'plugin:call').map((c) => c.args[1])).toEqual([
+      'tasks:summary',
+      'auto:summary',
+      'tasks:summary',
+    ]);
   });
 });
