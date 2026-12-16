@@ -663,6 +663,8 @@ answers do not change, and the default pages stay `legacy`. The proofs are in `D
 
 **Rows of the inventory:** none is closed whole; it is the base of W2, W11, W16 and W17.
 
+**Main's ci run on the merge of #162:** 49849717585 on `e3db4ee`, green in attempt 1.
+
 **Main's start.** `contract/` is loaded by main, so one warm start of the staged build was traced (the method of «The
 trace of one warm start» above): 121 modules before the first window, the same set as main had after #152, none new.
 Their own time is 174.9 ms against 135.4 ms of 1.2.0, and 795 ms against 584 ms to the first window. Other agents were
@@ -676,6 +678,16 @@ start.
 - `projects:collapse`, `projects:mode` and `projects:section` do not touch the cache. Main sends no event after them, and
   a command of Effect 4.2.1 can write a whole entry or make it read again, which would add a `projects:list` that 1.3.0
   does not send. The window applies the answer, as the legacy page does.
+
+**PR 15, `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
+(`--ab pages`; `docs/migration-05-measure-desktop.md` §8). The order is A B A B A B, reversed in sitting 2, 18 values a side, the
+quiet rule of the three-build mode. The first window compares the legacy `window_ms` with the new `data_ms`; +10 % a row; the
+`gap_ms` of the new page is a table of its own, and a median over 100 ms prints `QUESTION FOR THE OWNERS`. The key
+`--leave-out three-tabs` keeps the two three-tab rows out of the verdict and the output names them; without it every row counts.
+Whether S5's A/B counts them is the owners' decision, not taken here.
+- **Not run.** No measurement was started: neither `perf-gate run` nor `perf-baseline`. It is proven by
+  `test/unit/perf-gate.test.mts` (red first: the sides, the order, the verdict on made-up rows; the old mode's `sum` output and
+  block order frozen) and by `sum` on made-up files (`D:\AI-PROJECTS\Kermach\s5-proof\pr15\`). The three-build mode is unchanged.
 
 ## Install smoke with --pages=next (15.12.2026)
 

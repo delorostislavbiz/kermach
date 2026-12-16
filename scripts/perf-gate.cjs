@@ -17,6 +17,16 @@
 // Into <folder>/s<sitting>/: NN-<side>.jsonl (the rows), NN-<side>.log (the output of the block), quiet.jsonl (one line
 // a block), samples.jsonl (every sample of the waits). An existing block file is never overwritten.
 // Nothing is stopped here; perf-baseline.cjs stops only the process trees it started, by pid.
+//
+// The second mode (Migration 05 S5, docs/migration-05-measure-desktop.md §8): the two sides are one build, started with
+// `perf-baseline.cjs --pages legacy` and `--pages next`.
+//   node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting <0|1|2> --app <app> [--baseline <file>] [--from <block>]
+//   node scripts/perf-gate.cjs sum --ab pages --dir <folder> [--leave-out three-tabs]
+// Sitting 1 is legacy, next, three times (A B A B A B); sitting 2 is the reverse; 18 values a side pooled; the same quiet
+// rule. The verdict compares the legacy page's window_ms with the new page's data_ms, +10 % a row; the gap_ms of the new
+// page (ready-to-show → data-ready) is a line of its own, and over 100 ms it is a question for the owners.
+// --leave-out names rows that stay out of the verdict (three-tabs: the two rows of the three-tab start; or first-tabs,
+// third-tab); the output names every row it did not count. Without the key every row counts.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,10 +43,13 @@ const fail = (m, code = 2) => {
 };
 const MODE = argv[0];
 const DIR = opt('dir', '') && path.resolve(opt('dir', ''));
-if (!['run', 'sum'].includes(MODE) || !DIR) fail('usage: node scripts/perf-gate.cjs <run|sum> --dir <folder> ...');
+const MAIN = require.main === module;
+if (MAIN && (!['run', 'sum'].includes(MODE) || !DIR))
+  fail('usage: node scripts/perf-gate.cjs <run|sum> --dir <folder> ...');
 
 const SIDES = ['v111', 'v120', 'main'];
 const NAMES = { v111: '1.1.1', v120: '1.2.0', main: 'main' };
+const PAGE_SIDES = ['legacy', 'next'];
 const ROUNDS = 3;
 const BLOCKS = 3;
 const QUIET = { everyS: 5, samples: 12, loadBelow: 15, availAbove: 9000, limitS: 900 };
@@ -45,6 +58,26 @@ const QUIET = { everyS: 5, samples: 12, loadBelow: 15, availAbove: 9000, limitS:
 function order(sitting) {
   if (sitting === 0) return SIDES;
   const turn = sitting === 1 ? SIDES : [...SIDES].reverse();
+  return Array.from({ length: BLOCKS }, () => turn).flat();
+}
+
+/** The sides of a call: three builds (`--v111 --v120 --main`), or one build with two pages (`--app`, `--ab pages`). */
+function parseSides(args) {
+  const get = (name) => {
+    const i = args.indexOf(`--${name}`);
+    return i < 0 ? undefined : args[i + 1];
+  };
+  const builds = SIDES.some((s) => get(s) !== undefined);
+  const pages = get('app') !== undefined || get('ab') === 'pages';
+  if (builds && pages) throw new Error('either three builds (--v111 --v120 --main) or one build (--app), not both');
+  if (pages) return { mode: 'pages', sides: PAGE_SIDES, pages: { legacy: 'legacy', next: 'next' }, app: get('app') };
+  if (!builds && args[0] === 'run') throw new Error('name the builds: --app <app>, or --v111 --v120 --main');
+  return { mode: 'builds', sides: SIDES };
+}
+/** The blocks of a sitting in the pages mode: A B A B A B, the reverse in sitting 2; sitting 0 is one block a side. */
+function pagesOrder(sitting) {
+  if (sitting === 0) return PAGE_SIDES;
+  const turn = sitting === 1 ? PAGE_SIDES : [...PAGE_SIDES].reverse();
   return Array.from({ length: BLOCKS }, () => turn).flat();
 }
 const blockName = (i, side) => `${String(i + 1).padStart(2, '0')}-${side}`;
@@ -104,15 +137,25 @@ function run() {
   if (opt('sitting', '') === '' || ![0, 1, 2].includes(sitting)) fail('--sitting is 0 (throwaway), 1 or 2');
   const baseline = path.resolve(opt('baseline', path.join(__dirname, 'perf-baseline.cjs')));
   if (!fs.existsSync(baseline)) fail(`no ${baseline}`);
-  const apps = {};
-  for (const s of SIDES) {
-    apps[s] = path.resolve(opt(s, ''));
-    if (!opt(s, '') || !fs.existsSync(path.join(apps[s], 'package.json'))) fail(`--${s}: no staged app`);
+  let S;
+  try {
+    S = parseSides(argv);
+  } catch (e) {
+    fail(e.message);
   }
+  const apps = {};
+  if (S.mode === 'pages') {
+    if (!S.app || !fs.existsSync(path.join(path.resolve(S.app), 'package.json'))) fail('--app: no staged app');
+    for (const s of S.sides) apps[s] = path.resolve(S.app);
+  } else
+    for (const s of SIDES) {
+      apps[s] = path.resolve(opt(s, ''));
+      if (!opt(s, '') || !fs.existsSync(path.join(apps[s], 'package.json'))) fail(`--${s}: no staged app`);
+    }
   const from = Number(opt('from', '1'));
   const out = path.join(DIR, `s${sitting}`);
   fs.mkdirSync(out, { recursive: true });
-  const blocks = order(sitting);
+  const blocks = S.mode === 'pages' ? pagesOrder(sitting) : order(sitting);
   // All names are looked at before the first wait: a sitting is not found half done in its middle.
   for (let i = from - 1; i < blocks.length; i++) {
     const file = path.join(out, `${blockName(i, blocks[i])}.jsonl`);
@@ -146,11 +189,24 @@ function run() {
       kermach_processes: kermach,
     };
     const file = path.join(out, `${name}.jsonl`);
-    const r = spawnSync(process.execPath, [baseline, '--app', apps[side], '--rounds', String(ROUNDS), '--out', file], {
-      encoding: 'utf8',
-      windowsHide: true,
-      maxBuffer: 1 << 26,
-    });
+    const r = spawnSync(
+      process.execPath,
+      [
+        baseline,
+        '--app',
+        apps[side],
+        '--rounds',
+        String(ROUNDS),
+        '--out',
+        file,
+        ...(S.mode === 'pages' ? ['--pages', S.pages[side]] : []),
+      ],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 1 << 26,
+      },
+    );
     fs.writeFileSync(path.join(out, `${name}.log`), `${r.stdout}${r.stderr}`);
     const rows = fs.existsSync(file) ? readRows(file) : [];
     const line = { ...quiet, ended: new Date().toISOString(), exit: r.status, rows: rows.length };
@@ -218,6 +274,16 @@ function table(rows) {
 }
 
 function sum() {
+  let S;
+  let leaveOut;
+  try {
+    S = parseSides(argv);
+    leaveOut = parseLeaveOut(opt('leave-out', ''));
+  } catch (e) {
+    fail(e.message);
+  }
+  if (S.mode === 'pages') return sumPages(leaveOut);
+  if (leaveOut.length) fail('--leave-out is for --ab pages');
   const all = [];
   for (const sitting of [1, 2]) {
     const folder = path.join(DIR, `s${sitting}`);
@@ -268,5 +334,124 @@ function sum() {
   else console.log(`the machine counts: the gate ${overMain.length ? 'does NOT pass' : 'PASSES'}`);
 }
 
-if (MODE === 'run') run();
-else sum();
+// ---- The pages mode: one build, `--pages legacy` against `--pages next`.
+
+// Every row of the pages report: [id, title, kind, key of legacy, key of next]. Legacy has no data_ms, so the first window is
+// its window_ms against the new page's data_ms (the page's own first data); the rest is the same key on both sides.
+const PAGE_ROWS = [
+  ...Object.keys(KIND).map((k) => [`first-${k}`, `first window ready, ${KIND[k]}, ms`, k, 'window_ms', 'data_ms']),
+  ['third-tab', 'third tab attached, ms', 'tabs', 'three_tabs_ms', 'three_tabs_ms'],
+  ...Object.keys(KIND).flatMap((k) => [
+    [`ws-${k}`, `app memory, ${KIND[k]}, working set, MB`, k, 'app_ws_mb', 'app_ws_mb'],
+    [`private-${k}`, `app memory, ${KIND[k]}, private, MB`, k, 'app_private_mb', 'app_private_mb'],
+  ]),
+];
+const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
+const PER_SIDE = 18;
+const GAP_LIMIT_MS = 100;
+const EPS = 1e-9;
+
+/** The value of --leave-out: row ids, or the name of a group of them. */
+function parseLeaveOut(text) {
+  const out = [];
+  for (const name of String(text || '')
+    .split(',')
+    .filter(Boolean)) {
+    const ids = LEAVE_OUT[name] || (PAGE_ROWS.some((r) => r[0] === name) ? [name] : null);
+    if (!ids) throw new Error(`--leave-out: no row or group named "${name}"`);
+    for (const id of ids) if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** The verdict of the pages mode on pooled rows ({side, kind, ...}). Pure: it prints nothing. */
+function pagesVerdict(rows, { leaveOut = [] } = {}) {
+  const at = (side, kind, key) =>
+    rows.filter((r) => r.side === side && r.kind === kind && Number.isFinite(r[key])).map((r) => r[key]);
+  const med = (v) => (v.length ? median(v) : NaN);
+  const result = PAGE_ROWS.map(([id, title, kind, lk, nk]) => {
+    const a = at('legacy', kind, lk);
+    const b = at('next', kind, nk);
+    const change = (med(b) / med(a) - 1) * 100;
+    const counted = !leaveOut.includes(id);
+    const enough = a.length >= PER_SIDE && b.length >= PER_SIDE && Number.isFinite(change);
+    return {
+      id,
+      title,
+      kind,
+      counted,
+      enough,
+      nLegacy: a.length,
+      nNext: b.length,
+      mLegacy: med(a),
+      mNext: med(b),
+      change,
+      over: !(change <= LIMIT + EPS),
+    };
+  });
+  // The gap is the new page's only, per kind; a kind whose first-window row is left out leaves its gap out too.
+  const gaps = Object.keys(KIND).map((kind) => {
+    const v = at('next', kind, 'gap_ms');
+    return { kind, counted: !leaveOut.includes(`first-${kind}`), n: v.length, m: med(v) };
+  });
+  const lines = [];
+  lines.push('| Row | Counts | legacy (window_ms) | next (data_ms) | next vs legacy |');
+  lines.push('|---|---|---|---|---|');
+  for (const r of result)
+    lines.push(
+      `| ${r.title} | ${r.counted ? 'yes' : 'NOT COUNTED'} | ${num(r.mLegacy)} (${r.nLegacy}) | ${num(r.mNext)} (${r.nNext}) | ${pct(r.change)} |`,
+    );
+  lines.push('', '| Gap, ready-to-show to data-ready, next page | Counts | median ms | values |', '|---|---|---|---|');
+  for (const g of gaps) lines.push(`| ${KIND[g.kind]} | ${g.counted ? 'yes' : 'NOT COUNTED'} | ${num(g.m)} | ${g.n} |`);
+  lines.push('', '## Verdict', '');
+  const left = result.filter((r) => !r.counted);
+  if (left.length)
+    lines.push(`NOT COUNTED (left out by --leave-out, not in the verdict): ${left.map((r) => r.title).join('; ')}`);
+  const counted = result.filter((r) => r.counted);
+  const short = counted.filter((r) => !r.enough);
+  const over = counted.filter((r) => r.enough && r.over);
+  if (short.length)
+    lines.push(
+      `NOT ENOUGH values (need ${PER_SIDE} a side): ${short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`).join('; ')}`,
+    );
+  lines.push(
+    over.length
+      ? `next vs legacy is OVER +${LIMIT} %: ${over.map((r) => `${r.title} ${pct(r.change)}`).join('; ')}`
+      : `next vs legacy is within +${LIMIT} % on every counted row`,
+  );
+  const wide = gaps.filter((g) => g.counted && g.m > GAP_LIMIT_MS);
+  const question = wide.length > 0;
+  if (question)
+    lines.push(
+      `QUESTION FOR THE OWNERS: the gap is over ${GAP_LIMIT_MS} ms: ${wide.map((g) => `${KIND[g.kind]} ${num(g.m)} ms`).join('; ')}`,
+    );
+  else lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
+  const passes = !short.length && !over.length;
+  lines.push(passes ? 'the A/B PASSES (the gap is reported apart)' : 'the A/B does NOT pass');
+  return { text: lines.join('\n'), rows: result, gaps, passes, question };
+}
+
+function sumPages(leaveOut) {
+  const all = [];
+  for (const sitting of [1, 2]) {
+    const folder = path.join(DIR, `s${sitting}`);
+    pagesOrder(sitting).forEach((side, i) => {
+      const file = path.join(folder, `${blockName(i, side)}.jsonl`);
+      if (!fs.existsSync(file)) fail(`no ${file}: the verdict needs both whole sittings`);
+      const rows = readRows(file);
+      if (rows.length !== ROUNDS * 3) fail(`${file} has ${rows.length} rows, not ${ROUNDS * 3}`);
+      for (const r of rows) all.push({ ...r, side, sitting, block: blockName(i, side) });
+    });
+  }
+  for (const r of all)
+    if (r.errors || (r.kind === 'tabs' && r.tabs_attached !== 3))
+      console.log(`look at sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}: ${JSON.stringify(r)}`);
+  console.log('## Pooled\n');
+  console.log(pagesVerdict(all, { leaveOut }).text);
+}
+
+if (MAIN) {
+  if (MODE === 'run') run();
+  else sum();
+}
+module.exports = { order, parseSides, pagesOrder, pagesVerdict, parseLeaveOut };

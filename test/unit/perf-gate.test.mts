@@ -23,19 +23,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-gate-test-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 type Row = Record<string, unknown>;
-/** 18 values a side: two sittings of nine rows. `legacy` and `next` give the fields of a side; a row of next also has a wrong window_ms. */
-function pagesRows(
-  legacy: (kind: string) => Row,
-  next: (kind: string) => Row,
-  perSide = 2,
-): Row[] {
+/** 18 values a side: six blocks of three rounds. `legacy` and `next` give the fields of a side; a row of next also has a wrong window_ms. */
+function pagesRows(legacy: (kind: string) => Row, next: (kind: string) => Row, perSide = 6): Row[] {
   const rows: Row[] = [];
   for (let b = 0; b < perSide; b++)
     for (const [side, f] of [
       ['legacy', legacy],
       ['next', next],
     ] as const)
-      for (const r of block((kind: string) => f(kind))) rows.push({ ...r, side, sitting: 1 + (b % 2), block: `0${b}-${side}` });
+      for (const r of block((kind: string) => f(kind)))
+        rows.push({ ...r, side, sitting: 1 + (b % 2), block: `0${b}-${side}` });
   return rows;
 }
 const even = (kind: string): Row => ({ window_ms: 1000, three_tabs_ms: 900, data_ms: 1000, gap_ms: 40 });
@@ -151,7 +148,10 @@ describe('perf-gate: the verdict of the pages mode', () => {
     expect(v.text).toMatch(/NOT COUNTED.*third tab attached/s);
   });
   it('the key leaves out nothing else: a slow cold row still fails', () => {
-    const v = verdict(pagesRows(even, (k) => ({ ...even(k), data_ms: 1500 })), gate.parseLeaveOut('three-tabs'));
+    const v = verdict(
+      pagesRows(even, (k) => ({ ...even(k), data_ms: 1500 })),
+      gate.parseLeaveOut('three-tabs'),
+    );
     expect(v.passes).toBe(false);
     expect(at(v, 'first-cold').over).toBe(true);
   });
