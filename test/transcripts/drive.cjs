@@ -17,6 +17,16 @@ const SHARED_IDS = {
   ok: 'dialog.ok',
   cancel: 'dialog.cancel',
 };
+/** The testids of the new projects page that the helpers below use (the twins of settings and projects-window). */
+const PROJECTS_IDS = {
+  row: 'projects.row',
+  side: 'projects.side',
+  sideItem: 'projects.side-item',
+  sideOpen: 'projects.side-open',
+  newName: 'projects.new-name',
+  newFolder: 'projects.new-folder',
+  newGit: 'projects.new-git',
+};
 
 /** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void, nextRecord: (pred: (r: any) => boolean) => Promise<any>, inFlight: (win: string, ch: string) => number }} o */
 function helpers(o) {
@@ -180,9 +190,7 @@ function helpers(o) {
       /** A right click on an element, then the item `item` of the menu it opens. */
       menuOf: async (w, id, more, item) => {
         await rightClick(w, byId(id) + more);
-        const sel = `${byId(SHARED_IDS.item)}[data-id="${item}"]`;
-        await h.until(w, there(sel), 5000);
-        await h.click(w, sel);
+        await h.next.pick(w, item);
       },
       /** The open dialog's text field gets `value`, then its "Done". */
       fillDialog: async (w, value) => {
@@ -205,9 +213,62 @@ function helpers(o) {
         await h.click(w, sel);
         await h.until(w, gone(root), 10000);
       },
+      /** The next item of a menu that is open already or opens now: the groups of "Move to group". */
+      pick: async (w, item) => {
+        const sel = `${byId(SHARED_IDS.item)}[data-id="${item}"]`;
+        await h.until(w, there(sel), 5000);
+        await h.click(w, sel);
+      },
+      /** The id of the first project whose row or tile has `text` in it (the folder's name, a word of the project's); '' is none. */
+      projectId: (w, text) =>
+        js(
+          w,
+          `(() => { const e = [...document.querySelectorAll(${JSON.stringify(byId(PROJECTS_IDS.row))})].find((x) => x.textContent.includes(${JSON.stringify(text)})); return e ? e.dataset.id : ''; })()`,
+        ),
+      /** The groups of the left column, in its order: [gid, name]. */
+      groups: (w) =>
+        js(
+          w,
+          `[...document.querySelectorAll(${JSON.stringify(`${byId(PROJECTS_IDS.sideItem)}[data-gid]`)})].map((e) => [e.dataset.gid, e.querySelector('.nm').textContent])`,
+        ),
+      /** The left column is open: in a narrow window its button opens it. */
+      column: async (w) => {
+        const open = `document.querySelector(${JSON.stringify(byId(PROJECTS_IDS.side))}).getBoundingClientRect().width > 0`;
+        if (!(await js(w, open))) await h.click(w, byId(PROJECTS_IDS.sideOpen));
+        await h.until(w, open, 5000);
+      },
+      /** The open dialog "New project" gets the name, the folder and "no history", then its "Create"; it is gone after that. */
+      fillNewProject: async (w, { name, dir }) => {
+        const root = byId(SHARED_IDS.root);
+        const box = (id) => `${root} ${byId(id)}`;
+        await h.until(w, there(box(PROJECTS_IDS.newName)), 5000);
+        await js(
+          w,
+          `(() => { const put = (sel, v) => { const f = document.querySelector(sel); f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }; put(${JSON.stringify(box(PROJECTS_IDS.newName))}, ${JSON.stringify(name)}); put(${JSON.stringify(box(PROJECTS_IDS.newFolder))}, ${JSON.stringify(dir)}); const g = document.querySelector(${JSON.stringify(box(PROJECTS_IDS.newGit))}); if (g.checked) g.click(); })()`,
+        );
+        // Its own call, as in fillDialog: the page has taken the values into its model before the click.
+        await h.click(w, box(SHARED_IDS.ok));
+        await h.until(w, gone(root), 15000);
+      },
+      /** Drags the group `gid` onto the group `onto` in the left column, by the mouse events the page listens to. */
+      dragGroup: (w, gid, onto) =>
+        js(
+          w,
+          `(async () => {
+            const q = (g) => document.querySelector(${JSON.stringify(byId(PROJECTS_IDS.sideItem))} + '[data-gid="' + g + '"]');
+            const a = q(${JSON.stringify(gid)}).getBoundingClientRect();
+            const b = q(${JSON.stringify(onto)}).getBoundingClientRect();
+            const from = [a.left + 20, a.top + a.height / 2];
+            const to = [b.left + 20, b.top + b.height / 2];
+            const at = (el, type, [x, y], buttons) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons }));
+            at(q(${JSON.stringify(gid)}), 'mousedown', from, 1);
+            for (let i = 1; i <= 6; i++) { at(document, 'mousemove', [from[0] + ((to[0] - from[0]) * i) / 6, from[1] + ((to[1] - from[1]) * i) / 6], 1); await new Promise((r) => setTimeout(r, 30)); }
+            at(document, 'mouseup', to, 0);
+          })()`,
+        ),
     },
   };
   return h;
 }
 
-module.exports = { helpers, SHARED_IDS };
+module.exports = { helpers, SHARED_IDS, PROJECTS_IDS };
