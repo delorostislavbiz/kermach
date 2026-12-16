@@ -786,7 +786,12 @@ function pageName(wc, url0) {
 
 // ---- events to pages (§7.2 "Events to pages") and the pages' own messages (diagnostics only) ----
 const pageErrors = [];
+// By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_TIMER=<ms> makes the 1.5 s timers of the pages that much
+// later (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js).
+const SLOW_TIMER = Number(process.env.TRANSCRIPT_SLOW_TIMER || 0);
+const SLOW_PAGE = `{ const set = window.setTimeout; window.setTimeout = (f, ms, ...a) => set(f, ms === 1500 ? ms + ${SLOW_TIMER} : ms, ...a); } 0`;
 app.on('web-contents-created', (_e, wc) => {
+  if (SLOW_TIMER) wc.on('dom-ready', () => void wc.executeJavaScript(SLOW_PAGE).catch(() => {}));
   const send0 = wc.send.bind(wc);
   wc.send = (ch, ...a) => {
     rec({ k: 'event', win: winName(wc), ch, payload: clone(a.length > 1 ? a : a[0]) });
