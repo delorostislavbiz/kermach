@@ -52,6 +52,7 @@ describe('i18n keys of the code', () => {
           "const d = [call(bridge, 'settings:first', 'a'), link('theme.css', 'rel')];",
         ].join('\n'),
       );
+      put('renderer/next/src/shared/testids.ts', "export const TESTID = { a: 'projects.root', b: 'project.root' };");
       put('renderer/old.js', "const t = (k, ru) => I18n.t(k, ru);\nconst m = [...t('old.spread', 'Группа')];\n");
       put('renderer/dist/assets/a.js', "I18n.t('dist.call', 'Projects');");
       put('renderer/dist/projects.html', '<p data-i18n="dist.markup">Projects</p>');

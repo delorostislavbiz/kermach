@@ -35,6 +35,8 @@ const SKIP_FILES = new Set([
   'renderer/i18n.js',
   'plugins/automations/lang.js',
   'plugins/markdown/marked.umd.js',
+  // The testids of the new pages: dotted too, but names of elements, and no text is written there.
+  'renderer/next/src/shared/testids.ts',
 ]);
 /** Vendored code, and the build of renderer/next/: its keys are counted in the sources. */
 const SKIP_DIRS = ['plugins/roadmap/codemap/vendor/', 'renderer/dist/'];
