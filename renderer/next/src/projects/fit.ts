@@ -32,12 +32,12 @@ const apply = (tools: HTMLElement, away: readonly Step[]): void => {
   const more = tools.querySelector<HTMLElement>('#navMore');
   if (!more) return;
   more.hidden = !away.some(isSection);
-  // The dot of "Automations" goes to "…" with it and takes room, so it is measured too. 1.3.0 does the same from its second
-  // measuring on: it never takes the dot off before one.
+  // The dot of "Automations" goes to "…" with it and takes room, so it is measured too. 1.3.0 measures with the dot only when an
+  // earlier measuring has left it there (D-045).
   more.classList.toggle('new', has('autos') && !!tools.querySelector('#autosN')?.classList.contains('new'));
 };
 /** Words have different lengths, so the header is measured with each step taken, in one go: nothing is drawn between. */
-const measure = (tools: HTMLElement, fold: boolean): Fitted => {
+export const measure = (tools: HTMLElement, fold: boolean): Fitted => {
   const bar = tools.parentElement;
   bar?.classList.remove('nokbd');
   const there = (step: Step) => !tools.querySelector<HTMLElement>(`#${step}`)?.hidden;

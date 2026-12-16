@@ -1135,7 +1135,7 @@ its start changed, so there is no trace.
 - **The list does not anchor its scroll.** 1.3.0 draws the rows anew, so the list stays as far as it was scrolled when a block above opens. Here the rows
   live on and the browser would move the list. `overflow-anchor: none` keeps it as it was.
 
-**D-043, the one difference a person can see.** The plus on the button «New project» of the older looks takes the colour of a new look at once. In 1.3.0 it keeps
+**D-043, a difference a person can see.** The plus on the button «New project» of the older looks takes the colour of a new look at once. In 1.3.0 it keeps
 the old colour until the language changes or the window is opened again.
 
 **Red first:** deleting a copy with unsaved files asks a second question and names them (W11), in the first commit (`s5-proof/pr10/red-w11.txt`).
@@ -1157,8 +1157,8 @@ not to the list.
 
 **A fault of PR 7 and PR 8 found on the way.** With unseen runs the button «…» gets a dot when «Automations» goes into it, and the dot is 12 px wide. The page
 added it after the measuring, so in a window of 760 px the hint «Ctrl K» could stay where 1.3.0 hides it, until the next `resize`. `fit.ts` now measures with
-the dot. 1.3.0 does too, from its second measuring on: its very first one in a narrow window is without the dot, and one section more can stay until the next. `pages-list.cjs` was red on it at 760 px (`s5-proof/pr10/list-merged.txt`) and is green. Whether the check saw it depended on
-the timing of the `resize` events, so earlier runs could be green with the fault. No other test holds it.
+the dot. 1.3.0 does so only when an earlier measuring has left the dot there. So a window that opens narrow with unseen runs can differ by one section or by the hint until its size changes: D-045. `pages-list.cjs` was red on it at 760 px (`s5-proof/pr10/list-merged.txt`) and is green. Whether the check saw it depended on
+the timing of the `resize` events, so earlier runs could be green with the fault. The unit test of D-045 holds it without `resize`.
 
 **Not proven:** the system's own window that asks for a folder (the check answers for it); macOS.
 

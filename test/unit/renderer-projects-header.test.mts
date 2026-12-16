@@ -11,7 +11,7 @@ import { EventHub } from '../../renderer/next/src/adapter/events.ts';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { REFUSED } from '../../renderer/next/src/adapter/lift.ts';
 import { countersAgain, waiting, WAITS_MS, type Again, type Waiting } from '../../renderer/next/src/projects/asks.ts';
-import { foldOf, type Step } from '../../renderer/next/src/projects/fit.ts';
+import { foldOf, measure, type Step } from '../../renderer/next/src/projects/fit.ts';
 import { langOf, LOOKS } from './legacy-page.mts';
 import { listOf, openPage, project, stubPage, type Page } from './projects-page.mts';
 
@@ -280,6 +280,59 @@ describe('what fits into the header (fit.ts)', () => {
     expect(foldOf(steps, fits(9))).toEqual(steps);
     expect(foldOf([], fits(9))).toEqual([]);
     expect(asks).toEqual([0, 0, 1, 2, 3, 0, 1, 2, 3]);
+  });
+
+  /** A header of this width, never measured yet: what the sections, the button "…" and its dot take of it, the search has the rest. */
+  const header = (width: number, unseen: boolean) => {
+    const el = (wide: number) => {
+      const classes = new Set<string>();
+      return {
+        wide,
+        hidden: false,
+        classes,
+        classList: {
+          contains: (c: string) => classes.has(c),
+          remove: (c: string) => void classes.delete(c),
+          toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)),
+        },
+      };
+    };
+    const sections = { navProjects: 100, autos: 200, settings: 100, navTasks: 100, dash: 100 };
+    const els = new Map(Object.entries({ ...sections, navMore: 40, autosN: 0 }).map(([id, w]) => [`#${id}`, el(w)]));
+    const more = els.get('#navMore')!;
+    els.get('#autosN')!.classList.toggle('new', unseen);
+    const body = el(0);
+    const taken = () =>
+      [...els.values()].reduce((n, e) => n + (e.hidden || e.classes.has('away') ? 0 : e.wide), 0) +
+      (body.classes.has('nobrand') ? 0 : 100) +
+      (!more.hidden && more.classes.has('new') ? 12 : 0);
+    const search = {
+      get clientWidth() {
+        return Math.max(160, width - taken());
+      },
+    };
+    const parentElement = {
+      ...el(0),
+      clientWidth: width,
+      get scrollWidth() {
+        return taken() + 160;
+      },
+      querySelector: () => search,
+    };
+    const tools = { parentElement, ownerDocument: { body }, querySelector: (at: string) => els.get(at) ?? null };
+    return tools as unknown as HTMLElement;
+  };
+
+  it('the first measuring counts the dot that "Automations" takes to "…" (divergence: D-045)', () => {
+    const away = ['brand', 'navProjects', 'autos'];
+    // The sections fit in 505 px without the dot only, and at 590 px the dot takes the room of the hint of the search.
+    expect(measure(header(505, false), true)).toEqual({ away, narrow: true });
+    expect(measure(header(505, true), true).away).toEqual([...away, 'settings']);
+    expect(measure(header(590, false), true)).toEqual({ away, narrow: false });
+    expect(measure(header(590, true), true)).toEqual({ away, narrow: true });
+    // The next one says the same.
+    const same = header(505, true);
+    expect(measure(same, true)).toEqual(measure(same, true));
   });
 });
 
