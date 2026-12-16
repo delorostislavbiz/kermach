@@ -394,12 +394,13 @@ describe('renderer/next: the list of the projects window', () => {
   it('the place of the sections follows the width, on a resize too: no change event in a hidden window (t2171)', async () => {
     await open({ 'projects:list': () => FULL }, (page) =>
       Effect.gen(function* () {
-        const place = () => page.all(Locator.attr('id', 'secs')).length;
-        expect(place()).toBe(1);
+        // The column itself stays in the page, as it did: in a narrow window it opens over the list. "New group" moves.
+        const place = () => page.one('projects.new-group').parent?.attrs['id'];
+        expect(place()).toBe('secs');
         wide = false;
         win.dispatchEvent(new Event('resize'));
         yield* page.wait();
-        expect(place()).toBe(0);
+        expect(place()).toBe('count');
       }),
     );
   });
@@ -418,17 +419,31 @@ describe('renderer/next: the list of the projects window', () => {
   });
 
   it('every Case of the workbench shows its state, the older themes their own rows and tiles', async () => {
-    // How many rows of the table, rows, new tiles, tiles, messages of the first run, buttons "from Orca", and the notice.
-    const SHOWN = ['.trow', '.row', '.ktile', '.tile', '.ask', 'projects.empty-orca'];
+    // How many rows of the table, rows, new tiles, tiles, messages of the first run, buttons "from Orca", sections in the
+    // column, phrases of an empty section, dialogs, and the notice.
+    const SHOWN = [
+      '.trow',
+      '.row',
+      '.ktile',
+      '.tile',
+      '.ask',
+      'projects.empty-orca',
+      'projects.side-item',
+      'projects.side-empty',
+      '.dlg',
+    ];
     const want: Record<keyof typeof ProjectsFrameCases, readonly [...counts: number[], notice: string]> = {
-      table: [5, 5, 0, 0, 0, 0, ''],
-      tiles: [0, 0, 5, 5, 0, 0, ''],
-      oldRows: [0, 5, 0, 0, 0, 0, ''],
-      oldTiles: [0, 0, 0, 5, 0, 0, ''],
-      first: [0, 0, 0, 0, 1, 0, ''],
-      firstWithOrca: [0, 0, 0, 0, 1, 1, ''],
-      notice: [5, 5, 0, 0, 0, 0, 'The folder does not exist.'],
-      oldNotice: [0, 5, 0, 0, 0, 0, 'The folder does not exist.'],
+      table: [5, 5, 0, 0, 0, 0, 8, 0, 0, ''],
+      tiles: [0, 0, 5, 5, 0, 0, 8, 0, 0, ''],
+      oldRows: [0, 5, 0, 0, 0, 0, 0, 0, 0, ''],
+      oldTiles: [0, 0, 0, 5, 0, 0, 0, 0, 0, ''],
+      first: [0, 0, 0, 0, 1, 0, 3, 0, 0, ''],
+      firstWithOrca: [0, 0, 0, 0, 1, 1, 3, 0, 0, ''],
+      notice: [5, 5, 0, 0, 0, 0, 8, 0, 0, 'The folder does not exist.'],
+      oldNotice: [0, 5, 0, 0, 0, 0, 0, 0, 0, 'The folder does not exist.'],
+      section: [2, 2, 0, 0, 0, 0, 8, 0, 0, ''],
+      emptySection: [0, 0, 0, 0, 0, 0, 8, 1, 0, ''],
+      newGroup: [5, 5, 0, 0, 0, 0, 8, 0, 1, ''],
     };
     const states = Object.keys(want) as (keyof typeof want)[];
     expect(Object.keys(ProjectsFrameCases)).toEqual(states);

@@ -16,7 +16,7 @@ const PAINTED = `(() => {
   const OWN = ['class', 'id', 'style', 'title', 'value', 'checked', 'type', 'data-testid', 'data-focus'];
   const SVG = 'http://www.w3.org/2000/svg';
   // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
-  for (const a of document.getAnimations()) a.finish();
+  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
   const out = [];
   const walk = (el, at) => {
     const cs = getComputedStyle(el);

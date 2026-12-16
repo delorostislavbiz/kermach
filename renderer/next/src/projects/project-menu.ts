@@ -50,7 +50,7 @@ const ProjectMenuMessage = UiSchema.TaggedEnum({
   Named: { name: Schema.NullOr(Schema.String) },
   Looked: { look: LookChoice },
   Answered: { yes: Schema.Boolean },
-  Copied: { id: Schema.String },
+  Copied: { project: ProjectValue },
   Moved: { key: Schema.String },
   FoundDirty: { files: Schema.Array(Schema.String) },
   Failed: { text: Schema.String },
@@ -64,6 +64,8 @@ export const ProjectMenuEvents = UiSchema.TaggedEnum({
   Failed: { text: Schema.String },
   /** The project is in the group `key` now (NO_GROUP: in none); its block is to be open. */
   Moved: { key: Schema.String },
+  /** The copy as it was made, before it opens. */
+  Copied: { project: ProjectValue },
   Closed: {},
 });
 const Say = ProjectMenuEvents;
@@ -207,7 +209,7 @@ const ProjectMenuView = Html.component({
           case 'copy':
             return waiting.run(
               P.ProjectCopy.make({ payload: [p.id] }).pipe(
-                Command.match({ ...finished, onSuccess: ({ project }) => Msg.Copied({ id: project.id }) }),
+                Command.match({ ...finished, onSuccess: ({ project }) => Msg.Copied({ project }) }),
               ),
             );
           case 'history':
@@ -258,9 +260,9 @@ const ProjectMenuView = Html.component({
               () => $.model,
             ),
       // The copy opens at once. A failed opening says nothing, as a click on a row does.
-      Copied: ({ id }) =>
-        $.run(
-          P.ProjectOpen.make({ payload: id }).pipe(
+      Copied: ({ project }) =>
+        $.emit(Say.Copied({ project })).run(
+          P.ProjectOpen.make({ payload: project.id }).pipe(
             Command.match({ onSuccess: () => Msg.Finished(), onFailure: () => Msg.Finished() }),
           ),
         ),

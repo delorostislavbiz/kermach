@@ -3,7 +3,8 @@
 // --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
 // language at the first visible frame (S5). Then dialogs-next.cjs: the menu and the dialogs on a page of their own, built
 // here, without the app (S5). Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new
-// one against it (S5), and pages-menu.cjs twice in the same way: the menu of a project, "+ Project". Then cleanup by PID, as test/smoke/run.cjs does.
+// one against it (S5); twice more for its sections, groups and drags (S5 PR 9); and pages-menu.cjs twice in the same way: the
+// menu of a project and "+ Project" (S5 PR 10). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (by hand: SMOKE_ONLY=list, the phases whose name begins so; SMOKE_SHOTS)
 'use strict';
 const fs = require('fs');
@@ -28,10 +29,12 @@ fs.mkdirSync(project);
 const guard = require('../guard.cjs');
 /**
  * An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036, `look` for
- * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs, `menu-old` and
- * `menu-new` for those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide).
+ * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs, `side-old`
+ * and `side-new` for the same two pages and what a person does in the column and with the groups, `menu-old` and `menu-new` for
+ * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide).
  */
-const runs = ['next', 'mixed', 'look', 'list-old', 'list-new', 'menu-old', 'menu-new'].map((name) => {
+const PHASES = ['next', 'mixed', 'look', 'list-old', 'list-new', 'side-old', 'side-new', 'menu-old', 'menu-new'];
+const runs = PHASES.map((name) => {
   const data = path.join(base, `data-${name}`);
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
@@ -96,6 +99,8 @@ const SCRIPT = {
   dialogs: 'dialogs-next.cjs',
   'list-old': 'pages-list.cjs',
   'list-new': 'pages-list.cjs',
+  'side-old': 'pages-list.cjs',
+  'side-new': 'pages-list.cjs',
   'menu-old': 'pages-menu.cjs',
   'menu-new': 'pages-menu.cjs',
 };
@@ -113,7 +118,8 @@ const start = (run, phase, title, n = 1) => {
       SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : '',
     },
     stdio: 'ignore',
-    timeout: 120000,
+    // The steps of `side` are made one after another, and each waits for the answer of the page.
+    timeout: phase.startsWith('side') ? 300000 : 120000,
     windowsHide: true,
   });
   let text = '';
@@ -167,8 +173,10 @@ if (built && built.status === 0) {
 }
 start(runs[3], 'list-old', 'the projects window of 1.3.0');
 start(runs[4], 'list-new', 'the new projects window against it');
-start(runs[5], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
-start(runs[6], 'menu-new', 'the new ones against them');
+start(runs[5], 'side-old', 'the sections, the groups and the drags of 1.3.0');
+start(runs[6], 'side-new', 'the new ones against them');
+start(runs[7], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
+start(runs[8], 'menu-new', 'the new ones against them');
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
 for (const run of runs) {

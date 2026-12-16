@@ -68,12 +68,50 @@ export const seeNew = (seen: Seen, projects: readonly Project[]): Seen => {
   return fresh.length ? { ...seen, ...Object.fromEntries(fresh.map((p) => [p.id, p.openedAt ?? ''])) } : seen;
 };
 
+// The sections of the column (W6, t2155): 'wait', 'run', 'all', 'pin', 'g:<group>' and 'g:_none'. The same words are in the
+// view that main keeps (projects-view.json).
+/** The section of a group, or of NO_GROUP. */
+export const ofGroup = (key: string): string => `g:${key}`;
+/** The group of a section, NO_GROUP for "No group"; '' when the section is no group. */
+export const groupOf = (section: string): string => (section.startsWith('g:') ? section.slice(2) : '');
+/** An agent of the project works; an agent that has no state yet counts as working too. */
+export const worksOf = (list: List, id: string): boolean => {
+  const of = statesOf(list, id);
+  return (of['working'] ?? 0) > 0 || (!Object.keys(of).length && (list.agents[id] ?? 0) > 0);
+};
+/** The projects of a section. A pinned one is only in "Pinned", not in its group, as in the feed. */
+export const inSection = (list: List, section: string): readonly Project[] => {
+  const known = new Set(list.groups.map((g) => g.id));
+  const group = groupOf(section);
+  const has = (p: Project): boolean =>
+    section === 'wait'
+      ? needOf(list, p.id) > 0
+      : section === 'run'
+        ? worksOf(list, p.id)
+        : section === 'pin'
+          ? !!p.pinned
+          : group === NO_GROUP
+            ? !p.pinned && !(p.group && known.has(p.group))
+            : group
+              ? !p.pinned && p.group === group
+              : true;
+  return list.projects.filter(has);
+};
+/** The section that is shown for the saved one: "All projects" for a group that is gone and for a word nobody knows. */
+export const sectionNow = (list: List, saved: string): string => {
+  const group = groupOf(saved);
+  return ['wait', 'run', 'pin', ofGroup(NO_GROUP)].includes(saved) || list.groups.some((g) => g.id === group)
+    ? saved
+    : 'all';
+};
+
 /** One block of the feed. */
 export type Block = {
-  /** The group's id or NO_GROUP; '' for "Pinned". */
+  /** The group's id or NO_GROUP; '' for "Pinned" and for a section. */
   readonly key: string;
-  readonly kind: 'pinned' | 'group' | 'none';
-  /** The name of a group; the other two blocks are named by the view. */
+  /** `section`: the projects of one section, the only block then, without a heading. */
+  readonly kind: 'pinned' | 'group' | 'none' | 'section';
+  /** The name of a group; the other blocks are named by the view. */
   readonly name: string;
   readonly items: readonly Project[];
   readonly shut: boolean;
@@ -82,8 +120,9 @@ export type Block = {
  * "Pinned" first, a pinned project is only there (t164); then the groups in the order of the file, an empty one too, so
  * a project can be dragged into it; then "No group". Inside a block the recently opened come first, the never opened
  * after them in the order of the file.
+ * A section other than "All projects" is one block of its projects, none when it is empty; a search is over all the projects.
  */
-export const blocksOf = (list: List, seen: Seen, query = ''): readonly Block[] => {
+export const blocksOf = (list: List, seen: Seen, query = '', section = 'all'): readonly Block[] => {
   const all = seeNew(seen, list.projects);
   const at = (p: Project): string => all[p.id] ?? '';
   const recent = (items: readonly Project[]) => items.toSorted((a, b) => at(b).localeCompare(at(a)));
@@ -99,6 +138,10 @@ export const blocksOf = (list: List, seen: Seen, query = ''): readonly Block[] =
     // A search shows what it found in a collapsed group too (the collapsed state is remembered as it was).
     shut: !query && !!key && shut.has(key),
   });
+  if (!query && section !== 'all') {
+    const items = inSection(list, section);
+    return items.length ? [block('', 'section', '', items)] : [];
+  }
   return [
     block(
       '',

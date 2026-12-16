@@ -206,6 +206,31 @@ describe('the menu of a project (m05 S5, W11)', () => {
     );
   });
 
+  it('a new copy is the last of its block: its place is of the moment before it opens (t2168)', async () => {
+    let projects = [project('a', { openedAt: '2026-01-02' }), project('b', { openedAt: '2026-01-01' })];
+    const handlers: Handlers = {
+      'projects:list': () => listOf(projects),
+      ...GIT,
+      'projects:copy': () => {
+        projects = [...projects, project('copy')];
+        return { ok: true, project: project('copy'), copied: 0 };
+      },
+      'projects:open': () => {
+        projects = projects.map((p) => (p.id === 'copy' ? { ...p, openedAt: '2026-01-03' } : p));
+      },
+    };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* rightClick(page, 'a');
+        yield* choose(page, 'copy');
+        // The first list that has the copy has the time of its opening too.
+        page.fake.fire('projects:changed');
+        yield* page.wait();
+        expect(page.ids()).toEqual(['a', 'b', 'copy']);
+      }),
+    );
+  });
+
   it('a copy opens when main has made it, even if another menu was opened meanwhile (t916)', async () => {
     let done: (v: unknown) => void = () => undefined;
     const handlers: Handlers = {
@@ -324,6 +349,29 @@ describe('the menu of a project (m05 S5, W11)', () => {
       }),
     );
   });
+
+  it('the block the project was moved to is opened; not for a pinned project, which stays in its own (t774)', async () => {
+    const groups = [{ id: 'g1', name: 'Clients' }];
+    const handlers: Handlers = {
+      'projects:list': () => listOf([project('a'), project('b', { pinned: true })], { groups, collapsed: ['g1'] }),
+      'projects:setGroup': () => ({ project: project('a') }),
+      'projects:collapse': () => ({ ok: true, collapsed: [] }),
+    };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        for (const id of ['b', 'a']) {
+          yield* rightClick(page, id);
+          yield* choose(page, 'move');
+          yield* choose(page, 'g:g1');
+        }
+        expect(asked(page).filter(([ch]) => ch === 'setGroup' || ch === 'collapse')).toEqual([
+          ['setGroup', 'b', 'g1'],
+          ['setGroup', 'a', 'g1'],
+          ['collapse', ['g1'], false],
+        ]);
+      }),
+    );
+  });
 });
 
 describe('the two ways to add a project (m05 S5, W12, W13)', () => {
@@ -392,6 +440,48 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
         expect([dialogs(page), fresh(page)]).toEqual([[], ['n']]);
       }),
     );
+  });
+
+  it('what is added is seen: "All projects", and the block of a folder is opened; "New project" opens none (t2155)', async () => {
+    const groups = [{ id: 'g1', name: 'Clients' }];
+    const list = () =>
+      listOf([project('a', { group: 'g1' }), project('b')], { groups, collapsed: ['g1', '_none'], section: 'g:g1' });
+    const add = async (more: Handlers, act: (page: Page) => Effect.Effect<unknown>) => {
+      let calls: unknown[] = [];
+      let seen: unknown[] = [];
+      const collapse = (keys: string[]) => ({ ok: true, collapsed: ['g1', '_none'].filter((k) => !keys.includes(k)) });
+      await world({
+        'projects:list': list,
+        'projects:section': (section: string) => ({ ok: true, section }),
+        'projects:collapse': collapse,
+        ...more,
+      })((page) =>
+        Effect.gen(function* () {
+          yield* act(page);
+          calls = asked(page).filter(([ch]) => ch === 'section' || ch === 'collapse');
+          seen = [page.ids(), fresh(page)];
+        }),
+      );
+      return [calls, seen];
+    };
+    const folder = (p: ReturnType<typeof project>, answer: Handlers = {}) =>
+      add({ 'projects:add': () => ({ project: p, added: false }), ...answer }, (page) => page.click('projects.add'));
+    const all = ['section', 'all'];
+    expect(await folder(project('a', { group: 'g1' }))).toEqual([
+      [all, ['collapse', ['g1'], false]],
+      [['a'], ['a']],
+    ]);
+    // No group, or a group that is gone: the block "No group".
+    expect(await folder(project('b', { group: 'gone' }))).toEqual([
+      [all, ['collapse', ['_none'], false]],
+      [['b'], ['b']],
+    ]);
+    // "Pinned" is never collapsed. A block that did not open leaves the project out of view, and says nothing.
+    expect((await folder(project('a', { pinned: true })))[0]).toEqual([all]);
+    expect((await folder(project('b'), { 'projects:collapse': () => ({ error: 'no' }) }))[1]).toEqual([[], []]);
+    const made = { 'projects:create': () => ({ project: project('b'), warn: '' }) };
+    const create = (page: Page) => Effect.andThen(page.click('projects.new-project'), () => page.click('dialog.ok'));
+    expect(await add(made, create)).toEqual([[all], [[], []]]);
   });
 
   it('a folder in the list already is only marked; no folder, or an error, adds nothing', async () => {

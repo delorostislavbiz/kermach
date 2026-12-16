@@ -76,4 +76,7 @@ export const ProjectsFrameCases = Case.make(ProjectsFrame, {
   firstWithOrca: { props: {}, layer: pageOf(EMPTY, null, { 'projects:orcaHas': () => true }) },
   notice: { props: {}, layer: pageOf(FULL), messages },
   oldNotice: { props: {}, layer: pageOf(FULL, OLD), messages },
+  section: { props: {}, layer: pageOf({ ...FULL, section: 'g:g1' }) },
+  emptySection: { props: {}, layer: pageOf({ ...FULL, section: 'g:g3' }) },
+  newGroup: { props: {}, layer: pageOf(FULL), messages: [ProjectsMessage.ClickedNewGroup()] },
 });

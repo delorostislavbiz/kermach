@@ -3,11 +3,12 @@
 // "…" of what does not fit. Started twice by run-pages.cjs, on two data folders: with the
 // legacy page (SMOKE_PHASE=list-old) it writes what is painted to SMOKE_LEGACY, with the new one (list-new) it holds its
 // own page against that file. No window is ever shown.
+// Two more phases, side-old and side-new, are the sections, the groups and the drags (W6, W7, W8 and §7.2, S5 PR 9): each step is
+// made with the mouse or a key on both pages, and the new one must paint the same and ask main for the same.
 // Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
-// What the next parts of S5 bring (the sections, "New group", "Collapse unpinned") is taken out of the legacy
-// page first (LATER); each of those parts takes its own line out of LATER. The search is compared (S5 PR 8): its field in
-// the bar, and the states with a query, a project chosen by the arrows (in the table and in the tiles), and nothing found.
+// The search is compared too (S5 PR 8): its field in the bar, and the states with a query, a project chosen by the arrows
+// (in the table and in the tiles), and nothing found.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
 // counters of the plugins, and the windows of the header's buttons are not opened.
 'use strict';
@@ -15,6 +16,7 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
+const { paintedOf, differences } = require('./painted.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -46,7 +48,8 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-const NEW = process.env.SMOKE_PHASE === 'list-new';
+const NEW = String(process.env.SMOKE_PHASE).endsWith('-new');
+const SIDE = String(process.env.SMOKE_PHASE).startsWith('side');
 const SHOTS = process.env.SMOKE_SHOTS;
 fs.writeFileSync(
   path.join(String(process.env.KERMACH_DATA), 'settings.json'),
@@ -153,51 +156,8 @@ const SUMMARIES = {
 };
 const OPENS = ['dashboard:open', 'tasks:open', 'auto:open'];
 
-/** The tooltip of a group's heading says what a click does; both come with the sections (PR 9). */
-const LATER = ['#secs > *', '#secBtn', '#newGroup', '#fold'];
-
-/**
- * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that
- * a person sees, and the attributes by which plugins and probes find it. Two classes are left out: `k-in`, the coming in of the cards, which ends with
- * the second list, and `nokbd`, the hint of the search (S5 PR 8). `xmlns` in the text of a legacy drawing says nothing in HTML.
- */
-const PAINTED = `(() => {
-  const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
-    'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
-    'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
-    'overflow', 'cursor', 'visibility', 'transition', 'fill', 'stroke', 'transform', '-webkit-app-region', '--c'];
-  // Compared on their own, or a name that only the new page has. data-i18n is how i18n.js finds the texts of 1.3.0.
-  const OWN = ['class', 'id', 'style', 'title', 'data-testid'];
-  const SVG = 'http://www.w3.org/2000/svg';
-  // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
-  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
-  const out = [];
-  const walk = (el, at) => {
-    const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    const svg = el.namespaceURI === SVG;
-    const classes = [...el.classList].filter((c) => c !== 'k-in' && c !== 'nokbd').sort();
-    const name = at + '/' + el.localName + (el.id && !svg ? '#' + el.id : '') + classes.map((c) => '.' + c).join('');
-    const item = { name, svg, title: (!el.matches('.group') && el.getAttribute('title')) || '', box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
-    item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
-    if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
-    else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
-    if (el.localName === 'input') item.value = el.value;
-    if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
-    for (const s of STYLES) item[s] = cs.getPropertyValue(s);
-    out.push(item);
-    const shown = [...el.children].filter((c) => svg || getComputedStyle(c).display !== 'none');
-    shown.forEach((c, i) => walk(c, name + '[' + i + ']'));
-  };
-  for (const at of PARTS) {
-    const el = document.querySelector(at);
-    if (el) walk(el, '');
-    else out.push({ name: 'no ' + at });
-  }
-  return out;
-})`;
-const paintedOf = (...parts) => `${PAINTED.replace('PARTS', JSON.stringify(parts))}()`;
-const ALL = paintedOf('#title', '#bar', '#error', '#count', '#list');
+const PARTS = ['#title', '#bar', '#secs', '#error', '#count', '#list'];
+const ALL = paintedOf(...PARTS);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, tries = 100) => {
@@ -213,20 +173,397 @@ const until = async (fn, tries = 100) => {
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 const PAGE = NEW ? '/renderer/dist/projects.html' : '/renderer/projects.html';
 
-/** The first differences of two paintings, '' when they are the same. */
-const differences = (was, now) => {
-  const bad = [];
-  for (let i = 0; i < Math.max(was.length, now.length) && bad.length < 8; i++) {
-    const a = was[i];
-    const b = now[i];
-    if (!a || !b || a.name !== b.name) {
-      bad.push(`element ${i}: ${a ? a.name : 'none'} → ${b ? b.name : 'none'}`);
-      break;
-    }
-    const keys = Object.keys(a).filter((k) => a[k] !== b[k]);
-    if (keys.length) bad.push(`${a.name}: ${keys.map((k) => `${k} «${a[k]}» → «${b[k]}»`).join(', ')}`);
+/**
+ * What main does with the groups and the sections, over the list of this file: each call is written to `calls`, and after a
+ * change the page hears `projects:changed`, as from main/projects.ts.
+ */
+const standIn = (read, write, changed) => {
+  const calls = [];
+  const groups = (to) => {
+    write({ ...read(), groups: to });
+    changed();
+    return { ok: true };
+  };
+  const move = (id, to) => {
+    const rest = read().groups.filter((g) => g.id !== id);
+    rest.splice(
+      to,
+      0,
+      read().groups.find((g) => g.id === id),
+    );
+    return groups(rest);
+  };
+  const answers = {
+    'projects:section': (section) => ({ ok: true, section }),
+    'projects:collapse': (keys, shut) => {
+      const rest = read().collapsed.filter((k) => !keys.includes(k));
+      write({ ...read(), collapsed: shut ? [...rest, ...keys] : rest });
+      return { ok: true, collapsed: read().collapsed };
+    },
+    'projects:setGroup': (id, group) => {
+      write({ ...read(), projects: read().projects.map((p) => (p.id === id ? { ...p, group } : p)) });
+      changed();
+      return { ok: true };
+    },
+    'projects:groupPlace': move,
+    'projects:groupMove': (id, by) => move(id, read().groups.findIndex((g) => g.id === id) + by),
+    'projects:groupAdd': (name) => {
+      groups([...read().groups, { id: 'g9', name }]);
+      return { group: { id: 'g9', name } };
+    },
+    'projects:groupRename': (id, name) => {
+      groups(read().groups.map((g) => (g.id === id ? { id, name } : g)));
+      return { group: { id, name } };
+    },
+    'projects:groupRemove': (id) => {
+      groups(read().groups.filter((g) => g.id !== id));
+      return { moved: 0 };
+    },
+  };
+  for (const [ch, answer] of Object.entries(answers)) {
+    ipcMain.removeHandler(ch);
+    ipcMain.handle(ch, (_e, ...args) => {
+      calls.push([ch, ...args]);
+      return answer(...args);
+    });
   }
-  return bad.join('\n       ');
+  ipcMain.removeAllListeners('projects:open');
+  ipcMain.on('projects:open', (_e, ...args) => void calls.push(['projects:open', ...args]));
+  return calls;
+};
+
+/**
+ * The phases side-old and side-new: the sections in both widths, then the groups and the drags with the mouse. After each
+ * step: what is painted, the calls that main got, the focus, the search. Returns how many states there must be.
+ */
+const sides = async ({ w, js, size, dress, type, settle, hold, shot, read, write }) => {
+  const calls = standIn(read, write, () => w.webContents.send('projects:changed'));
+  let states = 0;
+  let from = 0;
+  /** The page outside its parts: the classes of the body and the focus. */
+  const FACTS = `JSON.stringify({
+    body: ['secsOpen', 'drag-on'].filter((c) => document.body.classList.contains(c)),
+    focus: document.activeElement.id || document.activeElement.dataset.sec || document.activeElement.localName,
+    tab: [...document.querySelectorAll('#secList .si')].filter((x) => x.tabIndex === 0).map((x) => x.dataset.sec),
+    search: document.getElementById('q').value,
+    top: document.getElementById('list').scrollTop,
+  })`;
+  const GHOST = `!!document.querySelector('.dghost')`;
+  /**
+   * The mouse leaves the page. It stands still after a press, and a hidden window lights what comes under it at a time of its
+   * own. The change of the light is not compared here; a button hidden while it is lit stays lit, so the mouse goes first.
+   */
+  const away = async (state) => {
+    const lit = `[...document.querySelectorAll('#bar :hover, #secs :hover, #count :hover, #list :hover')].map((x) => x.id || x.className).join()`;
+    const gone = await until(async () => {
+      w.webContents.sendInputEvent({ type: 'mouseLeave', x: 3, y: 3, modifiers: [] });
+      return (await js(lit)) === '';
+    }, 30);
+    if (!gone) check(`${state}: the mouse is out of the way`, false, await js(lit));
+  };
+  const now = async (state, ...more) => {
+    // After a change both pages ask for the list again, at most four times in a second: two looks at the page, that long apart.
+    if (!(await js(GHOST))) await away(state);
+    let seen;
+    let last = null;
+    for (let i = 0; i < 20; i++) {
+      seen = (await settle(paintedOf(...PARTS, ...more))).seen;
+      const all = JSON.stringify(seen) + calls.length;
+      if (all === last) break;
+      last = all;
+      await sleep(260);
+    }
+    const asked = calls.slice(from);
+    from = calls.length;
+    hold(state, [{ name: 'page', facts: await js(FACTS), calls: JSON.stringify(asked) }, ...seen]);
+    lines.push(`info ${state}: ${JSON.stringify(asked)}`);
+    states++;
+    await shot(state);
+  };
+  const have = (what, code) => until(() => js(code), 50).then((v) => v || check(what, false, code));
+  const click = (sel) => js(`document.querySelector(${JSON.stringify(sel)}).click()`);
+  const item = (sec) => `#secList .si[data-sec="${sec}"]`;
+  const head = (key) => `#list .group[data-key="${key}"]`;
+  const row = (id) => `#list .row[data-id="${id}"]`;
+  const at = (sel) =>
+    js(
+      `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.x + Math.min(30, r.width / 2)), Math.round(r.y + r.height / 2)]; })()`,
+    );
+  const mouse = (kind, [x, y], button = 'left') =>
+    w.webContents.sendInputEvent({
+      type: kind,
+      x,
+      y,
+      button,
+      clickCount: kind === 'mouseMove' ? 0 : 1,
+      modifiers: kind === 'mouseUp' ? [] : [`${button}ButtonDown`],
+    });
+  const press = async (sel, button) => {
+    const p = await at(sel);
+    mouse('mouseDown', p, button);
+    mouse('mouseUp', p, button);
+  };
+  const key = (sel, name, more = {}) =>
+    js(
+      `document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key: name, bubbles: true, cancelable: true, ...more })})), 0`,
+    );
+  const menuAt = async (sel) => {
+    const [x, y] = await at(sel);
+    await js(
+      `document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: ${x}, clientY: ${y} })), 0`,
+    );
+    await have(`${sel}: the menu`, `!!document.querySelector('.dlg-menu .item')`);
+  };
+  const pick = (text) =>
+    js(
+      `[...document.querySelectorAll('.dlg-menu .item')].find((x) => x.textContent.includes(${JSON.stringify(text)})).click()`,
+    );
+  /** The button goes up, and the page has heard it. */
+  const drop = async (p) => {
+    mouse('mouseUp', p);
+    if (!(await until(async () => !(await js(GHOST)), 50))) check('the ghost is gone after the drop', false);
+  };
+  /** Takes something from one place to another and holds it there. */
+  const carry = async (what, where) => {
+    const [x, y] = await at(what);
+    const to = await at(where);
+    mouse('mouseDown', [x, y]);
+    mouse('mouseMove', [x + 2, y]);
+    mouse('mouseMove', [x + 9, y + 3]);
+    mouse('mouseMove', to);
+    await have(`${what} is carried`, `!!document.querySelector('.dghost')`);
+    return to;
+  };
+  /** The list of this file again, "All projects", with the Archive collapsed: by clicks, as both pages know it only so. */
+  const start = async () => {
+    await type('');
+    await click(item('all'));
+    write({ ...FULL, collapsed: read().collapsed });
+    w.webContents.send('projects:changed');
+    await have(
+      'the list is as at the start',
+      `[...document.querySelectorAll('#list .group .gn')].map((x) => x.textContent).join() === 'Pinned,Clients,Archive,Ideas & <plans>,No group' && document.getElementById('total').textContent === '7 projects'`,
+    );
+    for (const k of ['g1', 'g2', 'g3', '_none'])
+      if ((await js(`document.querySelector('${head(k)}').classList.contains('shut')`)) !== (k === 'g2')) {
+        await click(head(k));
+        await have(
+          `${k} is as at the start`,
+          `document.querySelector('${head(k)}').classList.contains('shut') === ${k === 'g2'}`,
+        );
+      }
+    await sleep(300);
+    from = calls.length;
+  };
+
+  for (const look of [LOOKS[0], LOOKS[2]]) {
+    await dress(look);
+    for (const width of WIDTHS) {
+      const of = (what) => `${look.ui}, ${what}, ${width} px`;
+      const sized = await size(width);
+      if (!sized) check(of('sized'), false);
+      await start();
+      const other = look !== LOOKS[0];
+      for (const sec of other ? ['wait', 'g:g3'] : ['wait', 'run', 'pin', 'g:g1', 'g:g3', 'g:_none']) {
+        await click(item(sec));
+        await now(of(`section ${sec}`));
+      }
+      await click(item('g:g1'));
+      await type('lo');
+      await now(of('a search in a section'));
+      await click(item('g:g1'));
+      await now(of('a section chosen in a search'));
+      write({ ...read(), mode: 'tiles' });
+      w.webContents.send('projects:changed');
+      await have('tiles', `!!document.querySelector('#list .tile[data-id]')`);
+      await now(of('a section as tiles'));
+      write({ ...read(), mode: 'list' });
+      w.webContents.send('projects:changed');
+      await have('rows', `!!document.querySelector('#list .row[data-id]')`);
+      await click(item('g:g3'));
+      await have('an empty section', `!!document.querySelector('#list [data-go]')`);
+      await click('#list [data-go]');
+      await now(of('back to all the projects'));
+      if (width >= 900) continue;
+      if (other) {
+        await press('#secBtn');
+        await have('the column is open', `document.body.classList.contains('secsOpen')`);
+        await now(of('the column is open'));
+        await key('#q', 'Escape');
+        continue;
+      }
+
+      // The column over the list.
+      const openSide = async () => {
+        await press('#secBtn');
+        await have('the column is open', `document.body.classList.contains('secsOpen')`);
+      };
+      await openSide();
+      await now(of('the column is open'));
+      await key(item('all'), 'ArrowDown');
+      await now(of('an arrow in the open column'));
+      await type('a');
+      await key(item('all'), 'Escape');
+      await now(of('Esc closes the column, not the search'));
+      await openSide();
+      await press(item('wait'));
+      await now(of('a press on a section closes it'));
+      await openSide();
+      await key(item('all'), 'Enter');
+      await now(of('Enter on a section closes it'));
+      await openSide();
+      const right = await js('innerWidth - 20');
+      mouse('mouseDown', [right, 300]);
+      mouse('mouseUp', [right, 300]);
+      await now(of('a press outside closes it'));
+      await openSide();
+      await away(of('a wide window closes it'));
+      await size(WIDTHS[0]);
+      await now(of('a wide window closes it'));
+    }
+  }
+
+  await dress(LOOKS[0]);
+  await size(WIDTHS[0]);
+  await start();
+  // The keys of the column.
+  for (const [on, name, more] of [
+    ['all', 'ArrowDown'],
+    ['pin', 'End'],
+    ['g:_none', 'ArrowDown'],
+    ['g:_none', 'Home'],
+    ['wait', 'ArrowDown', { ctrlKey: true }],
+    ['wait', 'ArrowDown'],
+    ['run', 'Enter'],
+    ['all', ' '],
+  ]) {
+    await key(item(on), name, more);
+    await now(`key ${name === ' ' ? 'Space' : name} on ${on}${more ? ' with Ctrl' : ''}`);
+  }
+  await press(item('pin'));
+  await now('a press on a section');
+  await click(item('all'));
+  // Collapsing.
+  await start();
+  await click(head('g1'));
+  await now('a heading collapses');
+  await click(head('g1'));
+  await now('a heading expands');
+  await click('#fold');
+  await now('"Collapse unpinned"');
+  await click('#fold');
+  await now('"Expand all"');
+  await type('clinic');
+  await click(head('g1'));
+  await now('a heading in a search');
+
+  // The menu of a group.
+  await start();
+  await menuAt(head('g1'));
+  await now('the menu of the first group', '.dlg-menu');
+  await pick('Move down');
+  await now('a group moved down');
+  await start();
+  await menuAt(item('g:g2'));
+  await now('the menu in the column', '.dlg-menu');
+  await pick('Move up');
+  await now('a group moved up');
+  await start();
+  await click(`${item('g:g3')} .more`);
+  await have('the menu of "⋯"', `!!document.querySelector('.dlg-menu .item')`);
+  await now('the menu of "⋯"', '.dlg-menu');
+  await pick('Rename');
+  await have('the dialog of a name', `!!document.querySelector('.dlg input')`);
+  await now('the new name of a group', '.dlg');
+  const name = (text) =>
+    js(
+      `(() => { const f = document.querySelector('.dlg input'); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`,
+    );
+  const agree = () => js(`[...document.querySelectorAll('.dlg .btns button, .dlg .btns .bbtn')].at(-1).click()`);
+  await name('Plans');
+  await agree();
+  await now('a group renamed');
+  await key(item('g:g3'), 'F10', { shiftKey: true });
+  await have('the menu by the keys', `!!document.querySelector('.dlg-menu .item')`);
+  await now('the menu by the keys', '.dlg-menu');
+  await pick('Delete group');
+  await have('the question', `!!document.querySelector('.dlg')`);
+  await now('the question before a group goes', '.dlg');
+  await agree();
+  await now('a group deleted');
+  await js(
+    `document.querySelector(${JSON.stringify(head('_none'))}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 300 }))`,
+  ).then((let_) => check('a right click on "No group": the menu of the browser does not come', let_ === false));
+  await now('a right click on "No group"', '.dlg-menu');
+  await click('#newGroup');
+  await have('the dialog of a new group', `!!document.querySelector('.dlg input')`);
+  await now('the name of a new group', '.dlg');
+  await name('Drafts');
+  await agree();
+  await now('a new group');
+
+  // The drags. The list changes in the middle of the first one: what is painted stays till the end.
+  await start();
+  let to = await carry(row('p2'), head('g2'));
+  const total = `document.getElementById('total').textContent`;
+  const was = await js(total);
+  write({ ...read(), projects: [...read().projects, project('p8', 'Came in a drag')] });
+  w.webContents.send('projects:changed');
+  await sleep(600);
+  check('a drag: a new list is not drawn meanwhile', (await js(total)) === was, await js(total));
+  await now('a project over a collapsed group', '.dghost');
+  await drop(to);
+  await have('the new list is drawn after the drag', `${total} !== ${JSON.stringify(was)}`);
+  await now('a project dropped on a collapsed group', '.dghost');
+
+  await start();
+  to = await carry(row('p3'), item('g:g3'));
+  await now('a project over a group of the column', '.dghost');
+  await drop(to);
+  await now('a project dropped on a group of the column');
+
+  await start();
+  await type('a');
+  to = await carry(row('p6'), head('g1'));
+  await now('a project over a group in a search', '.dghost');
+  await key('#q', 'Escape');
+  await now('Esc in a drag', '.dghost');
+  await drop(to);
+  await now('the button released after Esc');
+
+  await start();
+  to = await carry(row('p6'), '#list .gcard .group:not([data-key])');
+  await now('a project over "Pinned"', '.dghost');
+  await drop(to);
+  await now('a project dropped on "Pinned"');
+  to = await carry(row('p6'), '#title');
+  await drop(to);
+  await now('a project dropped outside');
+  to = await carry(row('p6'), head('_none'));
+  await drop(to);
+  await now('a project dropped on its own block');
+  // The button was released outside the window: the mouse comes back without it.
+  to = await carry(row('p6'), head('g1'));
+  w.webContents.sendInputEvent({ type: 'mouseMove', x: to[0] + 1, y: to[1], modifiers: [] });
+  await have('the drag is over without the button', `!document.querySelector('.dghost')`);
+  await now('the button released outside the window', '.dghost');
+  await drop(to);
+  await sleep(150);
+
+  to = await carry(item('g:g3'), item('g:g1'));
+  await now('a group over another one', '.dghost');
+  await drop(to);
+  await now('a group in the place of another one');
+  to = await carry(item('g:g1'), item('g:g2'));
+  await key('#q', 'Escape');
+  await drop(to);
+  await now('Esc in the drag of a group', '.dghost');
+  await sleep(150);
+
+  // A press without a drag opens the project, also after all of this.
+  await press(row('p6'));
+  await now('a press on a project');
+  return states;
 };
 
 const run = async () => {
@@ -272,7 +609,6 @@ const run = async () => {
     check(`the screen has room for both widths (${area.width} × ${area.height})`, WIDTHS[0] > 900);
     const js = (code) => w.webContents.executeJavaScript(code);
     await until(() => js(`!!document.getElementById('list')`));
-    await w.webContents.insertCSS(`${LATER.join(', ')} { display: none !important; }`);
 
     /** The page has drawn this list: its first row, tile or the first run. */
     const DRAWN = {
@@ -326,7 +662,7 @@ const run = async () => {
       return right && until(() => js('window.__resized === 1'), 60);
     };
 
-    // The width at which the sections get their place, before any picture is taken: a picture makes a frame, and with a
+    // The width at which "New group" goes from the column into the line of counts (t2171), before any picture is taken: a picture makes a frame, and with a
     // frame the change event of matchMedia comes even in a hidden window (shared/media.ts, t2171).
     if (NEW) {
       await give('table');
@@ -337,11 +673,14 @@ const run = async () => {
       for (const width of [...WIDTHS, ...WIDTHS]) {
         const sized = await size(width);
         const want = width >= 900;
-        const right = await until(() => js(`!!document.getElementById('secs') === ${want}`), 30);
+        const right = await until(
+          () => js(`document.getElementById('newGroup').parentElement.id === '${want ? 'secs' : 'count'}'`),
+          30,
+        );
         seen.push(`${width}: ${sized ? '' : 'not sized, '}${right ? 'right' : 'wrong'}`);
       }
       check(
-        'the place of the sections follows the width of a hidden window',
+        'the place of "New group" follows the width of a hidden window',
         !/wrong|not/.test(seen.join()),
         seen.join('; '),
       );
@@ -383,11 +722,25 @@ const run = async () => {
 
     const painted = {};
     const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
+    /** The legacy page writes what it painted; the new one must have the same states, and not fewer than `least`. */
+    const finish = (least) => {
+      if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(painted));
+      const states = Object.keys(NEW ? before : painted);
+      check(
+        `${Object.keys(painted).length} states are painted`,
+        Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),
+        `not painted: ${states.filter((x) => !painted[x]).join('; ')}`,
+      );
+      check(
+        'no window is visible',
+        wins().every((x) => !x.isVisible()),
+      );
+    };
     // The legacy page puts the placeholder of the search by the look once at its start and again at each change of the look; a window
     // that starts in a new look keeps the older text (D-040). A change of the look first, so both pages are compared as they stay.
     await js(`window.kermach.settings.set({ ui: 'studio', appearance: 'dark' }).then(() => 0)`);
     await until(() => js(`document.documentElement.dataset.ui === 'studio'`), 60);
-    for (const look of LOOKS) {
+    const dress = async (look) => {
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       const mode = look.ui === 'termius' ? 'dark' : look.appearance;
       const dressed = await until(
@@ -400,7 +753,18 @@ const run = async () => {
       check(`${look.ui} ${look.appearance}: the page has the look`, !!dressed);
       // The plus of "New project" keeps the colour of the look the legacy window started with (D-043): the plus of "Add folder",
       // the same drawing, which follows the look, stands for it. The rest of the button is compared as it is.
-      if (!NEW) await js(`document.getElementById('newIcon').innerHTML = document.getElementById('plusIcon').innerHTML; 0`);
+      if (!NEW)
+        await js(`document.getElementById('newIcon').innerHTML = document.getElementById('plusIcon').innerHTML; 0`);
+    };
+    if (SIDE) {
+      const read = () => list;
+      const write = (next) => void (list = next);
+      const least = await sides({ w, js, size, dress, type, settle, hold, shot, read, write });
+      finish(least);
+      return done();
+    }
+    for (const look of LOOKS) {
+      await dress(look);
       for (const width of WIDTHS)
         for (const name of STATES) {
           const state = `${look.ui} ${look.appearance}, ${name}, ${width} px`;
@@ -476,18 +840,7 @@ const run = async () => {
     check('each button asked main once', pressed.join() === [...OPENS, 'app:stop-all'].join(), pressed.join());
     const free = await until(() => js(`!document.getElementById('stopAll').disabled`), 30);
     check('"Stop all" is on again when the person said no', !!free);
-    if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(painted));
-    const states = Object.keys(NEW ? before : painted);
-    const least = LOOKS.length * WIDTHS.length * STATES.length + HEADS.length * HEAD_WIDTHS.length;
-    check(
-      `${Object.keys(painted).length} states are painted`,
-      Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),
-      `not painted: ${states.filter((x) => !painted[x]).join('; ')}`,
-    );
-    check(
-      'no window is visible',
-      wins().every((x) => !x.isVisible()),
-    );
+    finish(LOOKS.length * WIDTHS.length * STATES.length + HEADS.length * HEAD_WIDTHS.length);
   } catch (e) {
     lines.push(`error: ${(e && e.stack) || e}`);
     ok = false;

@@ -25,6 +25,8 @@ export type Draw = {
   readonly kb: string;
   /** The project added last, or ''. */
   readonly fresh: string;
+  /** The section that is shown (feed.ts `sectionNow`): 'all' in the looks without the column. */
+  readonly section: string;
 };
 /** What a project of the list says: a click on it, a right click (the point is in the window). */
 export type ProjectActs<M> = {

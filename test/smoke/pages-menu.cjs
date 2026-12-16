@@ -141,7 +141,7 @@ const run = async () => {
       for (const p of projects) ids[path.basename(p.path)] = p.id;
       for (const g of groups) ids[`group ${g.name}`] = g.id;
     };
-    /** A value without what differs from run to run: the ids and the folder of the run. The keys go in one order. */
+    /** A value without what differs from run to run: the ids, the folder of the run and the time. The keys go in one order. */
     const plain = (v) => {
       const sorted = (_k, it) =>
         it && typeof it === 'object' && !Array.isArray(it)
@@ -150,12 +150,13 @@ const run = async () => {
       let s = JSON.stringify(v, sorted);
       for (const [name, id] of Object.entries(ids)) s = s.replaceAll(id, `<${name}>`);
       s = s.replaceAll(JSON.stringify(WORK).slice(1, -1), '<work>').replaceAll(path.basename(WORK), '<work>');
-      return JSON.parse(s);
+      // Main names the folder of a copy by the time it was made.
+      return JSON.parse(s.replace(/shop-[0-9]{4}-[0-9]{4}/g, 'shop-<time>'));
     };
     // Main answers as it does; what it was asked is written down.
     let calls = [];
     const CHANGES = ['pick', 'add', 'update', 'copy', 'removeCopy', 'remove', 'enableHistory', 'create', 'presets'];
-    for (const name of [...CHANGES, 'setGroup', 'groupAdd']) {
+    for (const name of [...CHANGES, 'setGroup', 'groupAdd', 'section', 'collapse']) {
       const ch = `projects:${name}`;
       const real = ipcMain._invokeHandlers.get(ch);
       ipcMain.removeHandler(ch);
@@ -389,7 +390,10 @@ const run = async () => {
     await need('the project is in the list', has('#list .fresh'));
     await sleep(400);
     await learn();
+    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
+    await sleep(150);
     hold('new project, made', {
+      painted: await js(paintedOf('#list')),
       ...(await fresh()),
       notice: await notice(),
       focus: await focus(),
@@ -416,7 +420,14 @@ const run = async () => {
       'the new name',
       until(() => js(`document.querySelector('#list .fresh .n')?.textContent === 'Late one'`), 60),
     );
-    hold('add folder, named', { ...(await fresh()), focus: await focus(), asked: asked() });
+    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
+    await sleep(150);
+    hold('add folder, named', {
+      painted: await js(paintedOf('#list')),
+      ...(await fresh()),
+      focus: await focus(),
+      asked: asked(),
+    });
     await js(`document.getElementById('list').scrollTop = 0`);
     picks.push(LATE);
     await press('#addMenu');
@@ -427,6 +438,34 @@ const run = async () => {
     hold('add folder, the same again', {
       ...(await fresh()),
       dialog: await js(`!!document.querySelector('.dlg')`),
+      asked: asked(),
+    });
+
+    // Its block is collapsed and another section is open: "All projects", the block is opened, then the list is scrolled.
+    const collapsed = `!document.querySelector('#list [data-id]')`;
+    await js(`document.getElementById('list').scrollTop = 0`);
+    await press('#list .group[data-key="_none"]');
+    await need(
+      'the block is collapsed',
+      until(() => js(collapsed), 60),
+    );
+    await press(`#secs .si[data-sec="g:${ids['group Clients']}"]`);
+    await need(
+      'the section of the group',
+      until(() => js(`!document.querySelector('#list .group[data-key]')`), 60),
+    );
+    asked();
+    picks.push(LATE);
+    await press('#addMenu');
+    await need('the menu "+ Project"', has('.dlg-menu .item'));
+    await choose('Add folder');
+    await need('the block is open', has('#list .fresh'));
+    await until(() => js(`document.getElementById('list').scrollTop > 0`), 20);
+    await sleep(400);
+    hold('add folder, its block was collapsed', {
+      painted: await js(paintedOf('#secs', '#count', '#list')),
+      ...(await fresh()),
+      scrolled: await js(`document.getElementById('list').scrollTop > 0`),
       asked: asked(),
     });
 
@@ -477,6 +516,25 @@ const run = async () => {
     await press('.dlg .btns button:last-child');
     await need('the project leaves the list', gone(row('notes')));
     hold('remove from list', { disk: disk(), asked: asked(), notice: await notice() });
+
+    // "Move to group ▸": into a collapsed group, which is opened.
+    await js(`document.getElementById('list').scrollTop = 0`);
+    const clients = `#list .group[data-key="${ids['group Clients']}"]`;
+    await press(clients);
+    await need('the group is collapsed', has(`${clients}.shut`));
+    asked();
+    await menuOf('filler-12');
+    await choose('Move to group ▸');
+    await need(
+      'the groups',
+      until(() => js(`document.querySelector('.dlg-menu').textContent.includes('Clients')`), 60),
+    );
+    await choose('Clients');
+    await need('the group is open', has(`${clients}:not(.shut)`));
+    await sleep(400);
+    wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
+    await sleep(150);
+    hold('move to a collapsed group', { painted: await js(paintedOf('#secs', '#list')), asked: asked() });
 
     // "Turn on change history" and the pin.
     await ask('filler-10', 'Turn on change history');
