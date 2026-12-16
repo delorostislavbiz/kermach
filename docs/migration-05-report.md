@@ -641,6 +641,44 @@ harmless, left as it is.
 
 ## S5. The projects window (from 16.12.2026)
 
+**#162, the contract and the adapter.** What the new window needs before its first view. No page uses it yet, main's
+answers do not change, and the default pages stay `legacy`. The proofs are in `D:\AI-PROJECTS\Kermach\s5-proof\pr1\`.
+
+- **The contract.** A `Project` names `image`, `pinned` and `bypass`. They are optional keys: `setLook` of
+  `main/projects.ts` deletes them and never writes undefined. The five maps of `projects:list` were open; now `counts`,
+  `agents` and `bg` are numbers by project, `kinds` and `states` numbers by project and name, as `counts()` of
+  `main/projects-window.ts` builds them. The baselines hold only empty maps, so no baseline moved.
+- **`plugin:call`** had no member in `call.ts`, so the adapter rejected every call of it. Now it reaches `plugin.call`.
+- **`plugin:event`** is a stream of the EventHub per plugin and event, `plugin(id, event)`. Its listener is removed when
+  the stream ends. The fake bridge took the first argument of `plugin.on` for the callback; now it picks the listeners
+  by plugin and event, as the preload does.
+- **The queries:** the list (`projects:list`, the key `projects`), "waiting for you", the counters of Tasks and
+  Automations. The answers of the plugins are not in the contract, so their shapes are in `adapter/summaries.ts`, taken
+  from the plugins' code. `{ error }` is a failure, `{ off: true }` is a value.
+- **The commands:** one for each channel of `BRIDGE.projects` but `projects:window`, which a project window calls; a
+  test holds the list complete. What a menu or a dialog asks when it opens is a command too: 1.3.0 asks it every time.
+- **Found by the tests:** the type of a lifted operation (`adapter/lift.ts`) asked for an `unknown` service. The layer of
+  a UiRpc query, the one of S4 among them, could not be provided to a page. `lift.typecheck.ts` now checks this for
+  every operation; it was red first.
+- **`image: null`.** `main/projects.ts` leaves a null picture of a file edited by hand as it is, and the contract does
+  not name it. The query still gives the whole list: the cache does not check an answer by its schema. A test holds it.
+
+**Rows of the inventory:** none is closed whole; it is the base of W2, W11, W16 and W17.
+
+**Main's start.** `contract/` is loaded by main, so one warm start of the staged build was traced (the method of «The
+trace of one warm start» above): 121 modules before the first window, the same set as main had after #152, none new.
+Their own time is 174.9 ms against 135.4 ms of 1.2.0, and 795 ms against 584 ms to the first window. Other agents were
+working on the machine, and the 119 modules both builds load were slower too (37.8 ms), so this is not a measure of the
+start.
+
+**Left for later.**
+- How often the plugins are asked (a pause of 1.5 s and the flag `fresh` for History, 30 s and the focus for Tasks) is
+  the window's rule, so it comes with the window. The queries have no interval, and the hub publishes no key for a
+  plugin's event.
+- `projects:collapse`, `projects:mode` and `projects:section` do not touch the cache. Main sends no event after them, and
+  a command of Effect 4.2.1 can write a whole entry or make it read again, which would add a `projects:list` that 1.3.0
+  does not send. The window applies the answer, as the legacy page does.
+
 ### The Russian texts and the dictionary of the first read (#161)
 
 The new pages carry English texts, so under Russian they need `ru.json`. It had 6 of the 407 keys the collector sees on
@@ -741,6 +779,15 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
   of #97: the check finished in 56 s. #156 changed no daemon file and not this check. The failed jobs were re-run once:
   attempt 2 is green, 20 of 20. What the two processes were is unknown, because the check prints only their numbers.
   Not quarantined. Issue: https://github.com/delorostislavbiz/kermach/issues/157.
+- **16.12, #160, the fix of #157, tests only.** Main's ci run on the merge: 49845861909 on `95a817b`, green in attempt 1
+  (`ported (legacy)` 20 of 20, `ported (effect)` 10 of 10). #157 is closed.
+  - The final sweep of `t1013-race` no longer counts a process that started before the daemon: Windows keeps an orphan's
+    parent number and reuses process numbers. `test/unit/t1013-kids.test.mts` was red first.
+  - A failure names each surviving process with its start time and command line, next to the daemon's start time, and
+    `race-*.txt` is in the artifact.
+  - The new mode `gate-planted` leaves a real child of the daemon alive, and the check must find it.
+  - Not proven: that this was the cause in run 49831266399, which printed only the numbers. Not covered: the daemon's
+    number reused after its exit, because a child of the new process is younger than the daemon.
 - **A merge that changes documents only has no ci run on main:** `ci.yml` leaves out `docs/**` and the root `*.md` on a
   push. Such a merge is named here without a run id. #158 (the lines above; `fa73fa9`) is the first; the pull request
   with the ticks of S4 is the second.

@@ -5,9 +5,11 @@
 //   is published while a call of the channel is out (call.ts counts them); the hub notes the event and publishes when
 //   the answer arrives.
 // - An event a component acts on is a stream of the hub (`stream(name)`).
-// Not here: `term:data` (the TermStream of S6), `term:lost` (a plain listener, never retried: main owns the reconnect),
-// `plugin:event` (the plugin host of S7–S8).
-import { Context, Effect, Layer, PubSub, Stream } from 'effect';
+// - `plugin:event` carries the events of every plugin, so it has a stream per plugin and event (`plugin(id, event)`).
+//   The bridge's `plugin.on` picks them out of its one listener; this one is added when the stream runs and removed when
+//   it ends. The hub publishes no key on them: how often a plugin may be asked again is the page's rule.
+// Not here: `term:data` (the TermStream of S6), `term:lost` (a plain listener, never retried: main owns the reconnect).
+import { Context, Effect, Layer, PubSub, Queue, Stream } from 'effect';
 import { Reactivity } from 'effect/reactivity';
 import { BRIDGE, type KermachBridge } from '../../../../contract/bridge.ts';
 import type { EventArgs, EventName } from '../../../../contract/index.ts';
@@ -134,7 +136,11 @@ export const heldPublisher = (o: {
 /** The hub of the page: its streams. Its subscriptions live as long as the scope of its layer. */
 export class EventHub extends Context.Service<
   EventHub,
-  { readonly stream: <N extends StreamName>(name: N) => Stream.Stream<Payload<N>> }
+  {
+    readonly stream: <N extends StreamName>(name: N) => Stream.Stream<Payload<N>>;
+    /** The payloads of one event of one plugin (`ctx.send(event, payload)` of its main part). */
+    readonly plugin: (id: string, event: string) => Stream.Stream<unknown>;
+  }
 >()('kermach/EventHub') {
   static readonly layer = Layer.effect(
     EventHub,
@@ -163,6 +169,15 @@ export class EventHub extends Context.Service<
       return {
         stream: <N extends StreamName>(name: N) =>
           Stream.fromPubSub(hubs.get(name) as PubSub.PubSub<unknown>) as Stream.Stream<Payload<N>>,
+        plugin: (id: string, event: string) =>
+          Stream.callback<unknown>((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() =>
+                bridge.plugin.on(id, event, (payload: unknown) => void Queue.offerUnsafe(queue, payload)),
+              ),
+              (off) => Effect.sync(off),
+            ),
+          ),
       };
     }),
   );

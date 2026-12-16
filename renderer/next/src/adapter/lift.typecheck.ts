@@ -29,6 +29,9 @@ type Wrong = { readonly [T in Tag]: Checks[T] extends [true, true] ? never : T }
 export const noWrong: Same<Wrong, never> = true;
 // Every tag of the contract is lifted, and nothing else.
 export const allLifted: Same<Lifted['_tag'], Tag> = true;
+// A lifted operation needs no service of its schemas: with one unknown, the layer of every UiRpc query and command needs
+// `unknown`, and no page that uses it can be run.
+export const noServices: Same<Rpc.ServicesClient<Lifted>, never> = true;
 
 // The first read's parts are the answers of the reads they stand for (#138, #147; docs/renderer-design.md §2.1): a
 // part that drifts from its sync read fails here.
