@@ -948,9 +948,9 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 Inventory rows W4, W9, W19 and the keys of §7.1 (Ctrl K, Esc in the search, the arrows, Enter, Ctrl with plus, minus, 0). The default stays
 `legacy`. Nothing that main runs at its start changed, so there is no trace.
 
-- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before the empty `#barTools`.
+- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before `#barTools`.
   The text is in the model; `Typed` clears the chosen project, Esc in the field clears both. The focus goes to the field from code, not by
-  `autofocus` (t897). The hint hides under 240 px of the field, measured on a resize, not in a frame.
+  `autofocus` (t897). The hint hides under 240 px of the field; since PR 7 the header measures it (`fit.ts`).
 - **What it finds** (`feed.ts` `found`, `blocksOf` with a query): the name or the path, in any case, trimmed. `#total` says «N of M found»,
   the agents and those who wait are not counted, the section name is empty, a collapsed group shows what was found, empty groups are gone. A
   search with no result is the phrase and «Clear search» in the new looks, the phrase only in the others.
