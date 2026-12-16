@@ -50,7 +50,8 @@ const runs = ['next', 'mixed', 'look', 'list-old', 'list-new', 'side-old', 'side
  */
 const STARTS = 3;
 const NO_SNAPSHOT = 3;
-// By hand only, to see what a slow machine gives: SMOKE_SLOW_SNAPSHOT=first (the first start of each phase) or =always.
+// By hand only, to see what a slow machine gives: SMOKE_SLOW_SNAPSHOT=first (the first start of each phase), =always, or
+// =page (in the first start only the first of its two windows gets no snapshot, SMOKE_SLOW in pages-next.cjs).
 const SLOW = process.env.SMOKE_SLOW_SNAPSHOT;
 
 /** The lock of a data folder's localStorage (Chromium's LevelDB): held by the storage process of a running program. */
@@ -64,6 +65,8 @@ const held = (run) => {
     return e.code !== 'ENOENT';
   }
 };
+/** The exit code of a start; of one that was cut off (SMOKE_CUT in pages-next.cjs) the code it would have had. */
+const codeOf = (status, text) => Number(/^cut (\d)$/m.exec(text)?.[1] ?? status);
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /**
  * Before a start on a data folder: the storage process of the start before it must have ended. It may outlive the
@@ -110,7 +113,7 @@ const start = (run, phase, title, n = 1) => {
       ...run.env,
       SMOKE_OUT: out,
       SMOKE_PHASE: phase,
-      SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : '',
+      SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : SLOW === 'page' && n === 1 ? 'page' : '',
     },
     stdio: 'ignore',
     // The steps of `side` are made one after another, and each waits for the answer of the page.
@@ -121,14 +124,15 @@ const start = (run, phase, title, n = 1) => {
   try {
     text = fs.readFileSync(out, 'utf8');
   } catch {}
-  console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (exit ${r.status})\n${text || 'no result file'}`);
-  if (r.status === NO_SNAPSHOT && n < STARTS) {
+  const status = codeOf(r.status, text);
+  console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (exit ${status})\n${text || 'no result file'}`);
+  if (status === NO_SNAPSHOT && n < STARTS) {
     console.log(
       `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
     );
     return start(run, phase, title, n + 1);
   }
-  if (r.status !== 0 || !/RESULT: ok/.test(text)) {
+  if (status !== 0 || !/RESULT: ok/.test(text)) {
     failed = true;
     console.log(`info the localStorage of this data folder was held by another process at the start: ${busy}\n`);
   }

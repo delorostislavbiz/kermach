@@ -8,6 +8,10 @@
 // with --pages=next: the project page imports the changed value).
 // The carry-over of t1409 (main/legacy-storage.ts) gives up after 3 s, then leaves no mark kermach.legacy and tries again
 // at the next start. Without the mark no page imports. SMOKE_SLOW=1 makes that start here: its hidden page never loads.
+// SMOKE_SLOW=page: only the first hidden page never loads. The project page then has no mark, and the projects page,
+// opened later in the same start, carries the store over and writes legacy-storage.done (run 49921212204).
+// SMOKE_CUT=1: the program is ended as by the task manager, so what is only in its memory is lost. Such an end has no
+// exit code of its own: the line `cut <code>` of the result has it.
 // A phase that failed in such a start exits with 3, not 1: run-pages.cjs starts it once more, as a person would.
 // Checked for each window: the address, the production CSP of its <meta>, no CSP violation in its console, the legacy
 // CSS (../theme.css) applied, the root mounted and `data-ready` set, and a call of the bridge answered (the sender check
@@ -40,7 +44,12 @@ const done = (ok) => {
   try {
     fs.writeFileSync(OUT, lines.join('\n') + '\n');
   } catch {}
-  electron.app.exit(ok ? 0 : carryOver().some((l) => /не снят/.test(l)) ? 3 : 1);
+  const code = ok ? 0 : carryOver().some((l) => /не снят/.test(l)) ? 3 : 1;
+  if (process.env.SMOKE_CUT === '1') {
+    fs.appendFileSync(String(OUT), `cut ${code}\n`);
+    process.kill(process.pid, 'SIGKILL');
+  }
+  electron.app.exit(code);
 };
 process.on('uncaughtException', (e) => {
   lines.push(`uncaught: ${(e && e.stack) || e}`);
@@ -64,10 +73,13 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
 const { CSP } = require('../../build/renderer-check.cjs');
 const { app, BrowserWindow } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
-if (process.env.SMOKE_SLOW === '1') {
+const SLOW = process.env.SMOKE_SLOW;
+if (SLOW) {
   const loadFile = BrowserWindow.prototype.loadFile;
+  let asked = 0;
   BrowserWindow.prototype.loadFile = function (file, ...rest) {
-    return String(file).endsWith('legacy-storage.html') ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
+    const never = String(file).endsWith('legacy-storage.html') && (++asked === 1 || SLOW === '1');
+    return never ? new Promise(() => {}) : loadFile.call(this, file, ...rest);
   };
 }
 const errors = [];
