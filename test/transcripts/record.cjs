@@ -332,6 +332,15 @@ const threadCode =
   clockCode +
   `{ const bc = new (require('worker_threads').BroadcastChannel)(${JSON.stringify(THREAD_CHANNEL)}); if (bc.unref) bc.unref();\n` +
   `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}, ${JSON.stringify(!!CTX.strict)}); }\n`;
+// The thread of the History plugin. It says in main.log that the watch of the Codex folder is not on: the home of a run
+// has no such folder, so each start of the thread writes that line once, after its first walk.
+const isHistory = (file) => /[\\/]history[\\/]scan\.js$/.test(file);
+// By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_HISTORY=<ms> holds the thread's lines about the watch back.
+const SLOW_HISTORY = Number(process.env.TRANSCRIPT_SLOW_HISTORY || 0);
+/** How many times this launch has started that thread. */
+let historyStarts = 0;
+const slowCode = `{ const port = require('worker_threads').parentPort; const post = port.postMessage.bind(port);
+port.postMessage = (m, t) => (m && /^слежение за/.test(m.log) ? void setTimeout(post, ${SLOW_HISTORY}, m) : post(m, t)); }\n`;
 {
   const wt = require('worker_threads');
   const W = wt.Worker;
@@ -352,7 +361,11 @@ const threadCode =
         super(m ? `${m[0]}\n${threadCode}${code.slice(m[0].length)}` : threadCode + code, opts);
       } else {
         const p = file instanceof URL ? require('url').fileURLToPath(file) : path.resolve(String(file));
-        super(`${threadCode}require(${JSON.stringify(p)});\n`, { ...opts, eval: true });
+        if (isHistory(p)) historyStarts++;
+        super(`${threadCode}${SLOW_HISTORY && isHistory(p) ? slowCode : ''}require(${JSON.stringify(p)});\n`, {
+          ...opts,
+          eval: true,
+        });
       }
     }
   };
@@ -992,11 +1005,48 @@ function snapshotSync() {
 
 // ---- the session ----
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** Waits until no record came for `quiet` ms (a step is over), at most `max` ms. */
+// main.log goes on from the launch before this one; the lines of this launch start here.
+const logFrom = (() => {
+  try {
+    return F.statSync(path.join(CTX.data, 'logs', 'main.log')).size;
+  } catch {
+    return 0;
+  }
+})();
+/** How many threads of the History plugin of this launch have said in main.log that their watch is not on. */
+const historySaid = () => {
+  let s = '';
+  try {
+    s = F.readFileSync(path.join(CTX.data, 'logs', 'main.log'))
+      .subarray(logFrom)
+      .toString('utf8');
+  } catch {
+    return 0;
+  }
+  return s.split('\n').filter((x) => x.includes('плагин history: слежение за ') && x.includes('codex')).length;
+};
+// Threads that ended before they said it (the plugin is switched off, the window is closed) are waited for once.
+let historyGivenUp = 0;
+/**
+ * Waits until no record came for `quiet` ms (a step is over), at most `max` ms. A line of main.log is no record, so a
+ * step that started the thread of the History plugin also waits for the thread's last line; without it the step ends
+ * with what it has, and the comparison says what is missing.
+ */
 async function settle(quiet = 1200, max = 15000) {
   const t0 = Date.now();
-  while (Date.now() - t0 < max) {
-    if (Date.now() - lastAt >= quiet) return true;
+  let waited = 0;
+  while (historyStarts - historyGivenUp > historySaid()) {
+    if (Date.now() - t0 >= max) {
+      diag(`the History thread did not say that its watch is not on within ${max} ms`);
+      historyGivenUp = historyStarts - historySaid();
+      break;
+    }
+    await sleep(100);
+    waited = Date.now();
+  }
+  const t1 = Date.now();
+  while (Date.now() - t1 < max) {
+    if (Date.now() - Math.max(lastAt, waited) >= quiet) return true;
     await sleep(100);
   }
   return false;
