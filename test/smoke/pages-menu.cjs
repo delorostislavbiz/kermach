@@ -239,6 +239,8 @@ const run = async () => {
       js(`(() => { const a = document.activeElement; return a.id || [a.localName, ...a.classList].join('.'); })()`);
     const shot = async (name) => {
       if (!SHOTS) return;
+      // The first picture of a hidden window is of the frame before.
+      await wc.capturePage(undefined, { stayHidden: true });
       const image = await wc.capturePage(undefined, { stayHidden: true });
       fs.writeFileSync(path.join(SHOTS, `${name.replace(/[ ,"+]+/g, '-')}-${NEW ? 'new' : 'old'}.png`), image.toPNG());
     };
