@@ -708,6 +708,8 @@ start.
 - **Put off:** the twins of `start`, `settings` and `projects-window` come with the screens they drive; the rows of T1 and
   T2 in `ported.cjs` too.
 
+**Main's ci run on the merge of #163:** 49851957652 on `6ebc109`, green in attempt 1.
+
 **PR 15, `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
 (`--ab pages`; `docs/migration-05-measure-desktop.md` §8). The order is A B A B A B, reversed in sitting 2, 18 values a side, the
 quiet rule of the three-build mode. The first window compares the legacy `window_ms` with the new `data_ms`; +10 % a row; the
