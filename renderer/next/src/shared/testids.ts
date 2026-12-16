@@ -17,6 +17,28 @@ export const TESTID = {
   /** The button that agrees: "Done", or the words of the question (confirm.ts). */
   dialogOk: 'dialog.ok',
   dialogCancel: 'dialog.cancel',
+  /** The window "Settings" (settings/): a section in the list on the left, with its data-id; "Reset". */
+  settingsSection: 'settings.section',
+  settingsReset: 'settings.reset',
+  /** "Appearance": the theme, a step of the zoom (data-id, per cent), the terminal's font, the frame (data-id, points). */
+  settingsTheme: 'settings.theme',
+  settingsZoom: 'settings.zoom',
+  settingsFont: 'settings.font',
+  settingsFontLess: 'settings.font-less',
+  settingsFontMore: 'settings.font-more',
+  settingsFrame: 'settings.frame',
+  /** "General". A folder and its button "Choose…" have the key of the settings in data-id. */
+  settingsSound: 'settings.sound',
+  settingsNotify: 'settings.notify',
+  settingsCopySelect: 'settings.copy-select',
+  settingsSleep: 'settings.sleep',
+  settingsSleepOff: 'settings.sleep-off',
+  settingsFolder: 'settings.folder',
+  settingsFolderPick: 'settings.folder-pick',
+  settingsLang: 'settings.lang',
+  /** "Plugins": the switch of a plugin, and that of the main part of a person's own one, with data-plugin. */
+  settingsPluginSwitch: 'settings.plugin-switch',
+  settingsPluginMain: 'settings.plugin-main',
   /** The projects window (projects/): its buttons, the line of counts, the notice, the list. */
   projectsMinimize: 'projects.minimize',
   projectsMaximize: 'projects.maximize',
