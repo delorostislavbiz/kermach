@@ -20,6 +20,8 @@ export type Draw = {
   readonly query: string;
   /** The project the arrow keys stand on, or ''. */
   readonly kb: string;
+  /** The section that is shown (feed.ts `sectionNow`): 'all' in the looks without the column. */
+  readonly section: string;
 };
 
 /** An icon in a colour of the theme. */

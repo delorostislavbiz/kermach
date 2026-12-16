@@ -6,7 +6,9 @@ import { Cause, Effect, Queue, Stream } from 'effect';
 
 let detail = 1;
 /** The place of the click in its series: 1 the first, 2 the second of a double click. */
-export const clickNumber = (): number => detail;
+export const clickNumber = (): number => Math.max(1, detail);
+/** Whether the click in flight was made with the mouse: one that a script makes has no place in a series. */
+export const byMouse = (): boolean => detail > 0;
 /** Whether the click is one that opens: the first of its series. */
 export const opens = (n: number): boolean => n <= 1;
 
@@ -18,7 +20,7 @@ export const counting = (page: () => EventTarget = () => window): Stream.Stream<
       page().addEventListener(
         'click',
         (e) => {
-          detail = Math.max(1, (e as MouseEvent).detail || 1);
+          detail = (e as MouseEvent).detail;
         },
         { capture: true, signal },
       );

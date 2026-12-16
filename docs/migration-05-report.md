@@ -809,6 +809,21 @@ taken, and main.log has no line about it in that start.
   before the change: red with the two lines; held 8 s, after: waited 8.1 s, green; held 60 s: red after the wait; ordinary run: green.
 - **Main's ci run after #171:** 49880024333 on `29c7487`, green in attempt 1; repeats («start 2 of 3»): 0.
 
+**#176, a step of the transcripts waits for the last line of the History thread, tests only.** Run 49903922595 on #175 (PR 11) failed in
+`transcripts (1)`: in the twin of `start`, step `open`, two lines of main.log of the baseline were missing, «плагин history: слежение за …
+не включилось: ENOENT» for the Claude folder and for the Codex folder. The window «Settings» of #175 is not the cause: no page opens it.
+- **The cause.** A step is over when no record came for 1.2 s, and a line of main.log is not a record. The thread of the History
+  plugin writes these two lines after its first walk; the step ended before them. The legacy page has the same race.
+- **Reproduced:** with the two lines held back for 6 s (`TRANSCRIPT_SLOW_HISTORY`, by hand only) `start` is red on the new page and on
+  the legacy one, with the difference of the CI run.
+- **The change.** A step that started this thread also waits for its last line, 15 s at most (`test/transcripts/record.cjs`). If the line
+  does not come, the comparison is red as before: held 6 s is green on both pages, held 40 s is red. No baseline, divergence or
+  comparison is changed, nothing is repeated.
+- **Another matter in the same PR.** Its first run, 49909116218, was red in `static`: the test «stages renderer/dist/ with both pages and
+  without renderer/next/» of `renderer-build.test.mts` copies the whole app code, and that took 10.7 s, over the default limit of 5 s.
+  The test has a limit of its own now, 60 s; its assertions are the same. That the disk of the CI machine was slow is a guess.
+- **Main's ci run on the merge of #176:** 49912916865 on `211aea8`, green in attempt 1; repeats («start 2 of 3»): 0.
+
 ### The shared layer: look, language, icons, states, keys (PR 3, #167)
 
 What every new page has around its screen. The pages are still empty frames and the default stays `legacy`. Nothing that main
@@ -848,7 +863,7 @@ then draws) was red on five faults put into `shell.ts` one at a time, and the `k
 **Not proven:** `tilePNG` (the picture for the taskbar) has no test; no page calls it yet. `mediaAtom` has only a unit test with a played `resize`. The twins
 of the transcripts with the new page start with PR 6.
 
-**Put off to S6–S7, waiting for the owners' decision:** the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and the part of S14
+**Put off to S6–S7 (decided on 16.12.2026, see PR 9):** the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and the part of S14
 about the terminal font. The projects window does not use them. The zoom keys of the window come with its keys (PR 8).
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
@@ -985,6 +1000,8 @@ A dialog or a menu keeps the arrows from the list through the class names only; 
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
+**Main's ci run on the merge of #173:** 49897688014 on `5a45b45`, green in attempt 1; repeats («start 2 of 3»): 0.
+
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr8\`, with pictures of the old and the new window side by side (the search open, a project chosen).
 
 ### The header of the projects window and the first twin, `start` (PR 7)
@@ -1047,6 +1064,8 @@ macOS beside the header.
 **Put off:** the button «Settings» does nothing yet, its dialog is PR 11. «+ Project» is PR 10.
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Main's ci run on the merge of #174:** 49900861154 on `1df23fc`, green in attempt 1; repeats («start 2 of 3»): 0.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr7\`: the red and the green output of the twin, and pictures of the old and the new window side by
 side, wide and narrow, with the menu.
@@ -1114,6 +1133,63 @@ The section reads them with a check, and the contract stays as it is.
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr11\`, with pictures of the old and the new window side by side.
+
+### The sections, the groups and the drag of the projects window (PR 9)
+
+Inventory rows W6, W7, W8, the group menu of §7.2 and the keys of the column (§7.1). The default stays `legacy`. Nothing that main runs at
+its start changed, so there is no trace.
+
+- **The column** (`projects/sections.ts`) is in `#secs`, for the new looks. Under 900 px it waits behind `#secBtn` and opens over the list; a
+  choice, Esc, a press outside and a wide window close it. The rows are told apart by `data-sec`, as before. The saved section opens with
+  the window; a saved group that is gone is «All projects».
+- **The groups** (`projects/groups.ts`): the menu of a group, «New group», «Collapse unpinned». What is open over the page is one value,
+  `Popup`: a menu, a name, a question. The menu and the dialogs of a project (PR 10) are its next cases.
+- **Collapsing.** Main sends no event after `projects:collapse`, so the window keeps its answer till it closes. Otherwise a list asked for
+  before the click would shut a group that was just opened.
+- **The drag** (`projects/drag.ts`) is one stream over the listeners of the window: effect/ui gives no `mousemove` of the document and no
+  `buttons`. The stream tells the window three things: what is held, what is under it when that changes, and the end. The ghost follows
+  the mouse by itself. While something is held, the view draws the list as it was at the start, and the drop looks in the newest one.
+- **The arrows and Enter** wait while a project is held, as in the legacy page.
+- **The name dialog** (`shared/rename.ts`, from PR 4): its button «Done» was off from the start when the name was empty. The legacy
+  dialog turns it off only after something is typed. «New group» starts with no name, so the comparison of the two windows found it; it
+  is now as it was.
+
+**Red first:** two tests of W8 in the first commit, red on their assertions: a new list was drawn during a drag, and nothing was dragged at
+all, so there was nothing for Esc to cancel (`s5-proof/pr9/red-W8.txt`).
+
+**The new window against the old one:** two new phases of `run-pages.cjs`, `side-old` and `side-new`. Both pages get the same clicks, keys
+and mouse events in a hidden window, 83 states: the sections in two looks and two widths, the open column, its keys, collapsing, the menu
+from its three places, the dialogs, a project dropped on a group, on a row of the column, outside and on its own block, the order of the
+groups, Esc, and a button released outside the window. After each step the check compares what is painted, the focus, and the calls that
+main got with their arguments. `LATER` now has only «+ Project» and its menu.
+
+**Changes to shared checks.**
+- `pages-list.cjs`, «the place of the sections follows the width» (and its unit test), looks at where `#newGroup` stands, not at whether
+  `nav#secs` exists. The new page always has an empty `nav`, or the column would have nowhere to open in a narrow window. The fault of
+  t2171, for which the check was written, was «New group» in the wrong place, so it still catches that.
+- `pages-list.cjs`: of a part that is hidden only the part itself is compared, without what is inside. The legacy page leaves old rows in a
+  hidden column. What a hidden column holds is no longer compared.
+- `pages-list.cjs`: `data-focus`, a name that only the new page has, and the attribute `value` are left out of the attributes. What a field
+  holds is compared on its own, as before.
+- In the phases `side-*` the mouse leaves the page before a comparison, except while something is dragged. A hidden window lights what
+  comes under a mouse that stands still at a time of its own. How a row looks under the mouse is compared only in a drag.
+
+**Moved from S5 to S6–S7, decided on 16.12.2026.** The old project window works with all of them as before.
+
+| Row | Goes to | Why |
+| --- | --- | --- |
+| S26, paste cleanup | S6 | `projects.html` does not load `paste-safe.js`. The terminal and the browser use it |
+| S12, «Context window» | S7 | it is in the menu of a Claude tab, and the projects window has no tabs |
+| the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and of S14 (the terminal font) | S6 and S7 | the projects window has no tabs and no terminal |
+
+**Not proven:** a drag by a person's hand in a visible window; the events came from the check. macOS: the code has no branch of its own for it.
+
+**Put off to PR 10:** the menu of a project with «New group…» in it, and the return to «All projects» after «Add folder».
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr9\`: the red output, and pictures of the old and the new window side by side: the column in a wide
+window, the open column in a narrow one, a project and a group being dragged.
 
 ## Install smoke with --pages=next (15.12.2026)
 
