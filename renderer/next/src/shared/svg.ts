@@ -2,6 +2,7 @@
 // cleanSvg), and effect/ui has no way to put markup into a view, so the markup is read into nodes once. Only what our
 // drawings are made of is read: shapes and groups with quoted attributes, no text and no entities.
 // test/unit/renderer-icons.test.mts checks that every drawing comes out the same, attribute by attribute.
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
 export type SvgNode = {
@@ -39,7 +40,7 @@ export const nodesOf = (markup: string): readonly SvgNode[] => {
 
 /** The shapes of a piece of markup, for the children of an `h.svg`. */
 export const drawing = <M>(h: Html.H<M>, markup: string) => {
-  const draw = (node: SvgNode): ReturnType<Html.H<M>['el']> =>
+  const draw = (node: SvgNode): View.ContainerBuilder<M> =>
     h
       .el(node.tag)
       .attrs(node.attrs)

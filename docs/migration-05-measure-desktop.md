@@ -204,3 +204,29 @@ No cause was looked for, nothing was tuned and no third sitting was run. What to
 4. **`origin/main` moved during the work**, to `80c7abd` (#152). "Main" in this document is `95cecaa`, as planned; #152 is not
    measured.
 5. **The "first line of JavaScript" rows were added** to the tables, because the script records them anyway. They do not gate.
+
+## 8. The A/B of the new pages (S5, one build)
+
+Added in Migration 05 S5 (PR 15). It was never run: it is checked by `test/unit/perf-gate.test.mts` and by `sum` on made-up files only. The
+owners run it at the end of S5, on this desktop, with the same quiet rule as §3.
+
+The two sides are one staged build, started with `--pages legacy` and `--pages next`. A block is the same `perf-baseline.cjs --rounds 3`.
+Sitting 1 is legacy, next, three times (A B A B A B); sitting 2 is the reverse; 18 values a side pooled. Sitting 0 is one throwaway block a
+side. The driver passes `--pages` itself.
+
+```
+node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 0 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 1 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 2 --app <out/stage/app>
+node scripts/perf-gate.cjs sum --ab pages --dir <folder> [--leave-out three-tabs]
+```
+
+- **The comparison** is the `window_ms` of the legacy page against the `data_ms` of the new page, a row of the first window (cold, warm,
+  three tabs), the third tab, and the six memory rows. Every pooled median of the new page must be within +10 % of the legacy one.
+- **The gap** `gap_ms` (ready-to-show to data-ready, the new page only) is a table of its own. A median over 100 ms prints
+  `QUESTION FOR THE OWNERS`; it does not fail the +10 % rule. Fewer than 18 values on a side prints `NOT ENOUGH` and no pass.
+- **The open question.** The two rows with three tabs (the first window with three tabs, the third tab attached) open the project
+  window, whose new page is still empty in S5. `--leave-out three-tabs` keeps those two rows out of the verdict. The output then names
+  them (`NOT COUNTED`) and their gap line. Rows can be named one by one: `--leave-out first-tabs,third-tab`. Without the key every row
+  counts. Which way to run is the owners' choice.
+- `sum` without `--ab pages` is the old three-build summary, unchanged.
