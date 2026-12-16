@@ -103,9 +103,9 @@ const itemsOf = (
   p: Project,
   { canCopy, isCopy, history }: typeof Stage.cases.Menu.Type,
 ): readonly MenuEntry[] => {
-  const head = (key: string, en: string) => (captions ? [{ head: t(key, en) }] : []);
+  const head = (text: string) => (captions ? [{ head: text }] : []);
   return [
-    ...head('projects.menuProject', 'Project'),
+    ...head(t('projects.menuProject', 'Project')),
     {
       id: 'pin',
       label: p.pinned ? t('projects.otkrepit', 'Unpin') : t('projects.zakrepit', 'Pin'),
@@ -118,10 +118,10 @@ const itemsOf = (
       label: t('projects.bypass', 'Claude without permission prompts'),
       icon: p.bypass ? 'check' : 'bolt',
     },
-    ...head('projects.menuGroup', 'Group'),
+    ...head(t('projects.menuGroup', 'Group')),
     { id: 'move', label: t('projects.vGruppu', 'Move to group ▸'), icon: 'layers' },
     { id: 'newGroup', label: t('projects.novayaGruppaMenu', 'New group…'), icon: 'plus' },
-    ...(canCopy || history ? head('projects.menuGit', 'Git') : []),
+    ...(canCopy || history ? head(t('projects.menuGit', 'Git')) : []),
     ...(canCopy
       ? [{ id: 'copy', label: t('projects.sozdatKopiyu', 'Create a copy (git worktree)'), icon: 'layers' }]
       : []),
