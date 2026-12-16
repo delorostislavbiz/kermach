@@ -480,7 +480,7 @@ line, so main's start has one more module. The main-start measure covers it.
 - **Only in 1.2.0:** `plugins/automations/lang.js` (0.15 ms). S3 (#142) no longer loads it before the first window.
 - The 119 modules both builds load take 3.2 ms less of their own time on main. One start a side cannot tell a
   difference of a few milliseconds from noise; the gate below measures the time.
-- **`window-prefs.ts` was on that path, so it now loads at the first call** (#@PR7@): `main/settings.ts` requires it at the
+- **`window-prefs.ts` was on that path, so it now loads at the first call** (#152): `main/settings.ts` requires it at the
   first `settings:first` with the part `prefs`, or the first `prefs:*`. `test/main-domain/window-prefs-lazy.test.mts`
   was red first. A trace of the staged build of that branch has 121 modules before the first window, and only
   `pages.js` and `ipc/links.js` are not in 1.2.0.
