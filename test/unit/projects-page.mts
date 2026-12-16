@@ -45,6 +45,8 @@ export type Press = {
   readonly alt?: boolean;
   readonly shift?: boolean;
 };
+/** Where a test holds the mouse: the element under it (null: no element of the page) and the point. */
+export type Spot = { readonly on: TestHost.TestElement | null; readonly x: number; readonly y: number };
 export type Page = {
   readonly fake: Fake;
   readonly all: (locator: Locator.Locator) => readonly TestHost.TestElement[];
@@ -53,6 +55,17 @@ export type Page = {
   readonly click: (id: string) => Effect.Effect<void>;
   /** A click on a project's row, as the browser makes it: the window sees the press first, with the number of the click. */
   readonly clickRow: (id: string, detail?: number) => Effect.Effect<void>;
+  /**
+   * The mouse, as the browser tells it: the window hears each event with the element under the pointer, and the document
+   * knows which one that is. `up` is the release alone; the click that the browser makes after it is `click`.
+   */
+  readonly mouse: {
+    readonly down: (spot: Spot, button?: number) => Effect.Effect<void>;
+    readonly move: (spot: Spot, buttons?: number) => Effect.Effect<void>;
+    readonly up: (spot: Spot) => Effect.Effect<void>;
+    /** A click on an element; says whether the page let it through to the element. */
+    readonly click: (on: TestHost.TestElement, detail?: number) => Effect.Effect<boolean>;
+  };
   /** Types into the search field. */
   readonly type: (value: string) => Effect.Effect<void>;
   /** Presses a key on the field (`on: 'field'`) or on the document; says whether the page cancelled what the browser does with it. */
@@ -67,6 +80,49 @@ export type Page = {
   readonly mounts: () => readonly TestHost.TestMount[];
 };
 
+/** Whether an element answers to a selector of ids, classes and attributes, with spaces and commas, as the page writes them. */
+const answers = (el: TestHost.TestElement, selector: string): boolean =>
+  selector.split(',').some((one) => {
+    const alone = (at: TestHost.TestElement, part: string): boolean =>
+      [...part.matchAll(/#([\w-]+)|\.([\w-]+)|\[([\w-]+)\]/g)].every(([, id, name, attr]) =>
+        id !== undefined
+          ? at.attrs['id'] === id
+          : name !== undefined
+            ? (at.attrs['class'] ?? '').split(' ').includes(name)
+            : at.attrs[attr as string] !== undefined,
+      );
+    const parts = one.trim().split(/\s+/);
+    if (!alone(el, parts.pop() as string)) return false;
+    for (let up = el.parent; up && parts.length; up = up.parent) if (alone(up, parts.at(-1) as string)) parts.pop();
+    return !parts.length;
+  });
+/** An element of the test's host as the page's own listeners see one: what they ask of it and no more. */
+const nodeOf = (el: TestHost.TestElement): any => ({
+  id: el.attrs['id'] ?? '',
+  dataset: Object.fromEntries(
+    Object.entries(el.attrs)
+      .filter(([k]) => k.startsWith('data-'))
+      .map(([k, v]) => [k.slice(5).replace(/-(\w)/g, (_, c: string) => c.toUpperCase()), v]),
+  ),
+  closest: (selector: string) => {
+    for (let at: TestHost.TestElement | undefined = el; at; at = at.parent)
+      if (answers(at, selector)) return nodeOf(at);
+    return null;
+  },
+  querySelector: (selector: string) => {
+    const walk = (at: TestHost.TestElement): TestHost.TestElement | null => {
+      for (const c of at.children) {
+        if (c._tag !== 'Element') continue;
+        const hit = answers(c, selector) ? c : walk(c);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const hit = walk(el);
+    return hit && nodeOf(hit);
+  },
+});
+
 /** Opens the projects page on the fake bridge; `use` works with it while it is open. */
 export const openPage = <A,>(
   handlers: Record<string, FakeHandler>,
@@ -79,7 +135,8 @@ export const openPage = <A,>(
     'projects:orcaHas': () => false,
     ...handlers,
   });
-  doc;
+  let under: TestHost.TestElement | null = null;
+  Object.assign(doc, { elementFromPoint: () => under && nodeOf(under) });
   const program = Effect.gen(function* () {
     yield* startShell('Projects');
     const page = yield* TestHost.mount(ProjectsFrame, {});
@@ -94,6 +151,26 @@ export const openPage = <A,>(
     const all = (locator: Locator.Locator) => page.all(locator) as readonly TestHost.TestElement[];
     const one = (id: string) => page.get(Locator.testId(id)) as TestHost.TestElement;
     const rows = () => all(Locator.testId('projects.row'));
+    /** An event the window hears first; says whether it goes on to the page. */
+    const hear = (name: string, fields: Record<string, unknown>, on?: TestHost.TestElement | null) => {
+      const event = Object.assign(new Event(name, { cancelable: true }), fields);
+      if (on !== undefined) Object.defineProperty(event, 'target', { value: on ? nodeOf(on) : null });
+      win.dispatchEvent(event);
+      return { on: !event.cancelBubble, cancelled: event.defaultPrevented };
+    };
+    const mouse = (name: string, { on, x, y }: Spot, button: number, buttons: number) =>
+      Effect.suspend(() => {
+        under = on;
+        hear(name, { button, buttons, clientX: x, clientY: y }, on);
+        return wait();
+      });
+    const click = (on: TestHost.TestElement, detail = 1) =>
+      Effect.gen(function* () {
+        const through = hear('click', { detail }, on).on;
+        if (through) Locator.fire(on, 'click', {});
+        yield* wait();
+        return through;
+      });
     return yield* use({
       fake,
       all,
@@ -109,10 +186,14 @@ export const openPage = <A,>(
       clickRow: (id, detail = 1) =>
         Effect.suspend(() => {
           const row = rows().find((r) => r.attrs['data-id'] === id) as TestHost.TestElement;
-          win.dispatchEvent(Object.assign(new Event('click'), { detail }));
-          Locator.fire(row, 'click', {});
-          return wait();
+          return Effect.asVoid(click(row, detail));
         }),
+      mouse: {
+        down: (spot, button = 0) => mouse('mousedown', spot, button, 1),
+        move: (spot, buttons = 1) => mouse('mousemove', spot, 0, buttons),
+        up: (spot) => mouse('mouseup', spot, 0, 0),
+        click,
+      },
       type: (value) =>
         Effect.suspend(() => {
           Locator.fire(one('projects.search'), 'input', { value, composing: false, inputType: 'insertText' });
@@ -129,6 +210,16 @@ export const openPage = <A,>(
             shift: key.shift ?? false,
             editable: on === 'field',
           };
+          // The window's own listeners are captured before the page's: an event stopped there reaches nobody else.
+          const first = hear('keydown', {
+            key: payload.key,
+            code: payload.code,
+            ctrlKey: payload.ctrl,
+            metaKey: payload.meta,
+            altKey: payload.alt,
+            shiftKey: payload.shift,
+          });
+          if (!first.on) return yield* Effect.as(wait(), first.cancelled);
           let cancelled = false;
           if (on === 'field') Locator.fire(one('projects.search'), 'keydown', payload);
           cancelled = yield* TestGlobalEvents.fire('document', 'keydown', payload).pipe(Effect.provideContext(context));
