@@ -176,7 +176,8 @@ const sideOf = (w, page) => {
   /** Until nothing more is painted or asked. */
   const settle = async () => {
     let was = '';
-    for (let i = 0, same = 0; i < 200 && same < 6; i++) {
+    for (let i = 0, same = 0; same < 6; i++) {
+      if (i === 200) throw new Error('the page does not come to rest');
       await sleep(10);
       const hovered = await js(`!!document.querySelector('.dlg :hover')`);
       if (hovered) away(i);
@@ -184,6 +185,15 @@ const sideOf = (w, page) => {
       same = now === was && !hovered ? same + 1 : 0;
       was = now;
     }
+  };
+  /** Until it is so; `act` is done before each look. */
+  const until = async (what, code, act = () => {}) => {
+    for (let i = 0; i < 100; i++) {
+      act();
+      await sleep(50);
+      if (await js(code)) return;
+    }
+    throw new Error(`not in five seconds: ${what}`);
   };
   const key = (keyCode) => {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
@@ -196,8 +206,7 @@ const sideOf = (w, page) => {
     const was = await js(HEARD);
     for (const type of ['mouseDown', 'mouseUp'])
       wc.sendInputEvent({ type, x: Math.round(at[0]), y: Math.round(at[1]), button: 'left', clickCount: 1 });
-    for (let i = 0; i < 100 && (await js(HEARD)) === was; i++) await sleep(20);
-    if ((await js(HEARD)) === was) throw new Error(`the press did not come to the page: ${sel}`);
+    await until(`the press comes to the page: ${sel}`, `${HEARD} > ${was}`);
   };
   const type = async (sel, text) => {
     await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'nearest' });
@@ -215,23 +224,17 @@ const sideOf = (w, page) => {
     // The animations of the CSS move and fade the window while it opens.
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
     await wc.insertCSS(`${LATER.join(', ')} { display: none !important }`);
-    for (
-      let i = 0;
-      i < 100 &&
-      !(await js(`!!document.querySelector('.dlg.set .sec.plg:not([hidden])') && innerHeight === ${height}`));
-      i++
-    )
-      await sleep(50);
+    const drawn = `!!document.querySelector('.dlg.set .sec.plg:not([hidden])')`;
+    await until('the window is drawn', `${drawn} && innerHeight === ${height}`);
     wc.focus();
     // Chromium drops the input of a page that is not painted yet: until a press beside the window is heard.
     // The window's own first focus is kept.
     await js(`window.first = document.activeElement;
       document.addEventListener('mouseup', () => (window.heard = ${HEARD} + 1), true)`);
-    for (let i = 0; i < 100 && !(await js(HEARD)); i++) {
+    await until('the page hears a press', HEARD, () => {
       for (const type of ['mouseDown', 'mouseUp'])
         wc.sendInputEvent({ type, x: 2, y: 2, button: 'left', clickCount: 1 });
-      await sleep(50);
-    }
+    });
     await sleep(50);
     await js('window.first.focus()');
     await settle();

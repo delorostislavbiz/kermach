@@ -1013,9 +1013,16 @@ main runs at its start changed, so there is no trace.
 - **Kept as it was: Enter in the field of a folder** does not write the folder. The frame of the window hears the key first and sends the
   font size of the terminal; the folder is written when the field is left. The legacy code has a handler of its own for that Enter, and it
   is never reached.
-- **The calls.** The same in the same order, but for the question `term:sleepState`, which changes nothing. The legacy window asks it at every
-  paint of its own, before the write and after it. The new one asks it when the settings change and once more after main has written them,
-  so it is twice for a change of another window (once before) and not at all after «Browser» was refused.
+- **The calls.** The same in the same order, but for the question `term:sleepState`, which changes nothing. PR 13 meets it in the twin of
+  the session `settings`:
+
+  | What happens | Legacy | New |
+  |---|---|---|
+  | The window opens | once before `plugins:list`, once after | twice after |
+  | A change made here | once before `settings:set`, once after | twice after |
+  | A write of the value that is already there (Tab after Enter in the font, Enter in a folder) | 2 | 1 |
+  | A change of another window | 1 | 2 |
+  | «Browser» refused | 1 | 0 |
 
 **Red first:** S15, a change goes at once in one `settings:set` and there is no «Apply».
 
@@ -1024,8 +1031,13 @@ staged: one loads the legacy `dialogs.js` with its neighbours, the other the new
 program's own looks, dictionaries, plugins and schemes. First 49 steps with real presses (every field, Enter, Tab, Esc, a wrong folder,
 a change of another window, «Browser» refused and agreed, four languages), then 14 looks of each section, at 980x700 and at 980x480, at
 the top and scrolled to the end. After each step the classes, texts, tooltips, places, fields, focus, scroll and 30 computed styles are
-equal, and the calls. It was red on a real fault: the class of the text «Never» was not the one of the style sheet. Pictures of the pairs,
-by hand, are equal point by point, but for up to 50 points of the hairlines in Glass.
+equal, and the calls. It was red on a real fault: the class of the text «Never» was not the one of the style sheet.
+Pictures of the pairs, by hand, are equal point by point, but for the blinking cursor of a field and the theme Glass: there up to 50
+points of a picture differ by up to 4 of 255, the same in each run. Why is not known.
+
+**What this check does not judge:** the attributes `data-z`, `data-w`, `data-bad` and `data-ids`, which the legacy code keeps for itself and
+the new window does not have; `lang` of `<html>` in Russian (the legacy page has none, the new one says `ru`); the number and the place of
+`term:sleepState` (only that it comes after a write); what `LATER` and `LATER_CALLS` name.
 
 **Not proven:** the list of a `<select>` and the window for a folder belong to the system; the check answers for them. Whether the look
 of the page behind the window changes with the theme is the matter of `pages-look.cjs`, not of this check.
