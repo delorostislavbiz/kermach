@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const GATE = path.join(ROOT, 'scripts', 'perf-gate.cjs');
 const gate = require('../../scripts/perf-gate.cjs');
-const { block, writeThree } = require('../fixtures/perf-gate-rows.cjs');
+const { block, writeBlock, writeThree } = require('../fixtures/perf-gate-rows.cjs');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-gate-test-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -63,7 +63,21 @@ describe('perf-gate: the sides', () => {
     const s = gate.parseSides(['run', '--dir', 'd', '--sitting', '1', '--app', 'a']);
     expect(s.mode).toBe('pages');
     expect(s.sides).toEqual(['legacy', 'next']);
-    expect(s.pages).toEqual({ legacy: 'legacy', next: 'next' });
+    expect(s.pages).toEqual({ legacy: 'legacy', next: 'projects:next,project:legacy' });
+  });
+  it('the pages of the next side are a parameter: next (S8) works, a wrong value is refused', () => {
+    const at = (v: string) => gate.parseSides(['run', '--ab', 'pages', '--app', 'a', '--next-pages', v]);
+    expect(at('next').pages.next).toBe('next');
+    expect(at('projects:next,project:next').pages.next).toBe('projects:next,project:next');
+    for (const bad of [
+      'legacy',
+      'nope',
+      'projects:next',
+      'projects:next,project:old',
+      'projects:next,projects:next',
+      '',
+    ])
+      expect(() => at(bad), bad).toThrow(/--next-pages/);
   });
   it('sum names the mode by --ab pages', () => {
     expect(gate.parseSides(['sum', '--dir', 'd', '--ab', 'pages']).mode).toBe('pages');
@@ -159,5 +173,120 @@ describe('perf-gate: the verdict of the pages mode', () => {
     expect(gate.parseLeaveOut('first-tabs,third-tab')).toEqual(['first-tabs', 'third-tab']);
     expect(gate.parseLeaveOut('')).toEqual([]);
     expect(() => gate.parseLeaveOut('nope')).toThrow(/nope/);
+  });
+});
+
+describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () => {
+  const MIXED = 'projects:next,project:legacy';
+  const verdict = (rows: Row[], next = MIXED) => gate.pagesVerdict(rows, { leaveOut: [], next });
+  const at = (v: any, id: string) => v.rows.find((r: any) => r.id === id);
+  // The next side in S5: the projects window is new (data_ms), the project window is legacy (no data_ms, no gap_ms).
+  const mixedNext = (k: string): Row =>
+    k === 'tabs' ? { window_ms: 1000, three_tabs_ms: 900 } : { window_ms: 5000, data_ms: 1000, gap_ms: 40 };
+  const legacy = (k: string): Row => ({ window_ms: 1000, three_tabs_ms: 900 });
+
+  it('cold and warm compare window_ms with data_ms, tabs compares window_ms with window_ms', () => {
+    const v = verdict(pagesRows(legacy, mixedNext));
+    expect(v.passes).toBe(true);
+    expect(at(v, 'first-cold').keyNext).toBe('data_ms');
+    expect(at(v, 'first-warm').keyNext).toBe('data_ms');
+    expect(at(v, 'first-tabs').keyNext).toBe('window_ms');
+    expect(at(v, 'first-tabs').nNext).toBe(18);
+    expect(at(v, 'first-tabs').change).toBeCloseTo(0, 5);
+    expect(v.text).not.toMatch(/NOT ENOUGH/);
+  });
+  it('the first window of tabs is in the verdict: 11 % slower on window_ms fails it', () => {
+    const v = verdict(pagesRows(legacy, (k) => (k === 'tabs' ? { ...mixedNext(k), window_ms: 1110 } : mixedNext(k))));
+    expect(v.passes).toBe(false);
+    expect(at(v, 'first-tabs').over).toBe(true);
+    expect(at(v, 'first-cold').over).toBe(false);
+  });
+  it('the third tab and the memory rows count as they are', () => {
+    const v = verdict(pagesRows(legacy, (k) => ({ ...mixedNext(k), three_tabs_ms: 1100, app_ws_mb: 400 })));
+    expect(v.passes).toBe(false);
+    const over = v.rows.filter((r: any) => r.over).map((r: any) => r.id);
+    expect(over).toContain('third-tab');
+    expect(over).toContain('ws-cold');
+    expect(over).not.toContain('first-tabs');
+  });
+  it('the gap is for the kinds whose first window is new: cold and warm, not tabs', () => {
+    const v = verdict(pagesRows(legacy, mixedNext));
+    const tabs = v.gaps.find((g: any) => g.kind === 'tabs');
+    expect(tabs.applies).toBe(false);
+    expect(v.gaps.find((g: any) => g.kind === 'cold').applies).toBe(true);
+    expect(v.question).toBe(false);
+    expect(v.text).toMatch(/not applicable/);
+    const wide = verdict(pagesRows(legacy, (k) => ({ ...mixedNext(k), gap_ms: k === 'tabs' ? 500 : 40 })));
+    expect(wide.question).toBe(false);
+    const wideCold = verdict(pagesRows(legacy, (k) => ({ ...mixedNext(k), gap_ms: 150 })));
+    expect(wideCold.question).toBe(true);
+    expect(wideCold.text).toMatch(/cold 150 ms/);
+    expect(wideCold.text).not.toMatch(/three tabs 150/);
+  });
+  it('every row counts and nothing is left out', () => {
+    const v = verdict(pagesRows(legacy, mixedNext));
+    expect(v.rows.every((r: any) => r.counted)).toBe(true);
+    expect(v.text).not.toMatch(/NOT COUNTED/);
+  });
+  it('the all-next side (S8) still compares data_ms on every first window', () => {
+    const v = verdict(
+      pagesRows(legacy, (k) => ({ window_ms: 5000, data_ms: 1000, gap_ms: 40, three_tabs_ms: 900 })),
+      'next',
+    );
+    expect(v.passes).toBe(true);
+    expect(at(v, 'first-tabs').keyNext).toBe('data_ms');
+    expect(v.gaps.every((g: any) => g.applies)).toBe(true);
+  });
+});
+
+describe('perf-gate: sum knows the pages of the run', () => {
+  const MIXED = 'projects:next,project:legacy';
+  const mk = (name: string, next: string | null) => {
+    const dir = path.join(tmp, name);
+    for (const sitting of [1, 2]) {
+      const turn = sitting === 1 ? ['legacy', 'next'] : ['next', 'legacy'];
+      [...turn, ...turn, ...turn].forEach((side, i) =>
+        writeBlock(
+          dir,
+          sitting,
+          `${String(i + 1).padStart(2, '0')}-${side}`,
+          block((kind: string) =>
+            side === 'next' && kind !== 'tabs'
+              ? { window_ms: 5000, data_ms: 1000, gap_ms: 40 }
+              : { window_ms: 1000, three_tabs_ms: 900 },
+          ),
+        ),
+      );
+      if (next !== null) fs.writeFileSync(path.join(dir, `s${sitting}`, 'pages.json'), JSON.stringify({ next }));
+    }
+    return dir;
+  };
+  const sum = (dir: string, ...more: string[]) =>
+    spawnSync(process.execPath, [GATE, 'sum', '--ab', 'pages', '--dir', dir, ...more], { encoding: 'utf8' });
+
+  it('a run with the default pages is summed with the default', () => {
+    const r = sum(mk('sum-ok', MIXED));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/the A.B PASSES/);
+  });
+  it('a run of another value is refused, not summed by the rules of the default', () => {
+    const r = sum(mk('sum-other', 'next'));
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/next/);
+    expect(r.stderr).toMatch(/projects:next,project:legacy/);
+  });
+  it('the same run is summed with its own value', () => {
+    const dir = mk('sum-own', 'next');
+    expect(sum(dir, '--next-pages', 'next').status).toBe(0);
+  });
+  it('a run with no record of its pages is refused', () => {
+    const r = sum(mk('sum-none', null));
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/pages.json/);
+  });
+  it('a record that differs between the sittings is refused', () => {
+    const dir = mk('sum-split', MIXED);
+    fs.writeFileSync(path.join(dir, 's2', 'pages.json'), JSON.stringify({ next: 'next' }));
+    expect(sum(dir).status).not.toBe(0);
   });
 });
