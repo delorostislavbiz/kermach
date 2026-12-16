@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
-import { fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
+import { fromNewProjectsPage, fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-page-answers-'));
 // A scheme of the built-in Themes plugin (plugins/themes/themes.json), other than termius-dark (main/settings.ts).
@@ -63,6 +63,21 @@ describe('the reads of settings:first', () => {
   });
   it('settings:dict fits the contract', async () => {
     expect(misfit('settings:dict', await stand.call('settings:dict', e()))).toBe('');
+  });
+  // divergence: D-037
+  it('under Russian settings:first gives the dictionary of ru.json, and settings:dict stays null', async () => {
+    const ru = JSON.parse(
+      fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'plugins', 'translate', 'ru.json'), 'utf8'),
+    );
+    for (const lang of ['', 'uk', '']) {
+      await stand.call('settings:set', e(), { lang });
+      const first = await stand.call('settings:first', fromNewProjectsPage(), { parts: ['dict'] });
+      const dict = await stand.call('settings:dict', e());
+      expect(misfit('settings:first', first)).toBe('');
+      if (lang) expect(dict).toMatchObject({ lang });
+      else expect(dict).toBeNull();
+      expect(first).toEqual({ dict: lang ? dict : { lang: 'ru', dict: ru } });
+    }
   });
   it('settings:schemes lists the schemes of the built-in Themes plugin', async () => {
     const a = (await stand.call('settings:schemes', e())) as Array<{ id: string }>;

@@ -5,6 +5,7 @@
 // key that is no longer missing (then it is taken off the list).
 import { describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, missing } from './i18n-keys.collect.mts';
@@ -28,6 +29,38 @@ describe('i18n keys of the code', () => {
       'renderer/index.html',
     ])
       expect(files).toContain(f);
+  });
+  it('sees the keys of renderer/next/ and not the build of it in renderer/dist/', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-i18n-keys-'));
+    try {
+      const put = (f: string, text: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+        fs.writeFileSync(path.join(root, f), text);
+      };
+      for (const d of ['main', 'plugins', 'bin']) fs.mkdirSync(path.join(root, d));
+      // An English text beside its key, whatever the call is named; a channel, a path and a file name are not keys.
+      put(
+        'renderer/next/src/a.ts',
+        [
+          "import { x } from './x.ts';",
+          "const a = text('next.call', 'Projects');",
+          "const b = plural('next.forms', n, ['{n} tab', '{n} tabs', '{n} tabs']);",
+          "const row = { key: 'next.row', en: 'Open' };",
+          "const c = [...head('next.spread', `Group`)];",
+          "const d = [call(bridge, 'settings:first', 'a'), link('theme.css', 'rel')];",
+        ].join('\n'),
+      );
+      put('renderer/old.js', "const t = (k, ru) => I18n.t(k, ru);\nconst m = [...t('old.spread', 'Группа')];\n");
+      put('renderer/dist/assets/a.js', "I18n.t('dist.call', 'Projects');");
+      put('renderer/dist/projects.html', '<p data-i18n="dist.markup">Projects</p>');
+      expect(
+        collect(root)
+          .uses.map((u) => u.key)
+          .sort(),
+      ).toEqual(['next.call', 'next.forms', 'next.row', 'next.spread', 'old.spread']);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
   for (const lang of LANGS) {
     const dict = read(path.join(ROOT, 'plugins', 'translate', `${lang}.json`));

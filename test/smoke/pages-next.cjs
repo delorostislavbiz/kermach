@@ -83,7 +83,8 @@ const PAGE_STATE = `(async () => {
 })()`;
 
 /**
- * The first read (settings:first, D-036) against the sync reads of the legacy page: each part the same value. The test
+ * The first read (settings:first, D-036) against the sync reads of the legacy page: each part the same value, but the
+ * dictionary under Russian: ru.json for the new page, null for the legacy one (D-037). The test
  * calls the sync members itself, from the test; the new pages never do (docs/renderer-design.md §1.7).
  */
 const FIRST_STATE = `(async () => {
@@ -100,6 +101,11 @@ const FIRST_STATE = `(async () => {
   const prefs = await k.prefs.get();
   return { all, two, sync, prefs };
 })()`;
+
+const RU = {
+  lang: 'ru',
+  dict: JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8')),
+};
 
 const nextRun = async () => {
   let ok = true;
@@ -149,20 +155,28 @@ const nextRun = async () => {
       );
       check(`${name}: ../theme.css applied`, s.theme && s.bg !== '', `--bg ${s.bg}`);
       check(`${name}: the bridge answers (the sender check, D-033)`, s.answered, String(s.error || ''));
-      const f = await w.webContents.executeJavaScript(FIRST_STATE).catch((e) => ({ failed: String(e) }));
+      let f = {};
+      for (const lang of ['uk', '']) {
+        f = await w.webContents
+          .executeJavaScript(`window.kermach.settings.set({ lang: '${lang}' }).then(() => ${FIRST_STATE})`)
+          .catch((e) => ({ failed: String(e) }));
+        const want = f.sync ? { ...f.sync, ...(lang ? {} : { dict: RU }) } : {};
+        const differ = f.all
+          ? Object.keys(want).filter((p) => JSON.stringify(f.all[p] ?? null) !== JSON.stringify(want[p] ?? null))
+          : ['no answer'];
+        check(
+          lang
+            ? `${name}: each part of settings:first equals its sync read, in Ukrainian`
+            : `${name}: in Russian too, but the dictionary is ru.json and settings:dict is null`,
+          differ.length === 0 && !!f.sync && (lang ? f.sync.dict?.lang === lang : f.sync.dict === null),
+          `differ: ${differ.join(',')}`,
+        );
+      }
       const keys = f.all ? Object.keys(f.all).sort().join(',') : '';
       check(
         `${name}: settings:first without parts answers all seven parts`,
         keys === 'dict,look,pages,prefs,schemes,tabIcons,version',
         f.failed || keys,
-      );
-      const same = f.sync
-        ? Object.keys(f.sync).filter((p) => JSON.stringify(f.all[p] ?? null) !== JSON.stringify(f.sync[p] ?? null))
-        : ['no answer'];
-      check(
-        `${name}: each part of settings:first equals its sync read`,
-        same.length === 0,
-        `differ: ${same.join(',')}`,
       );
       check(
         `${name}: settings:first with parts answers only those`,
