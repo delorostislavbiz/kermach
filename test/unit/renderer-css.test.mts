@@ -1,6 +1,7 @@
 // The CSS that the legacy pages kept inside their JavaScript and HTML (docs/renderer-design.md §8.2), copied into
 // renderer/next/src/shared/css/: each copy is the legacy text, character by character. A change of one file without the
-// other is red here. The copies go when the legacy pages go (S10).
+// other is red here. The rules of the <style> of projects.html are in renderer/next/src/projects/page.css, compared in
+// renderer-projects-css.test.mts. The copies go when the legacy pages go (S10).
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,8 +28,5 @@ describe('renderer/next: the CSS taken out of the legacy pages', () => {
   });
   it('new-project.css is the style of the "New project" dialog in projects-page.js', () => {
     expect(copy('new-project.css')).toBe(between('renderer/projects-page.js', 'npStyle.textContent = `', '`;'));
-  });
-  it('projects.css is the inline <style> of projects.html', () => {
-    expect(copy('projects.css')).toBe(between('renderer/projects.html', '<style>', '</style>'));
   });
 });

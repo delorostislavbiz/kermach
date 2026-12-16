@@ -11,7 +11,7 @@ import { Confirm } from './shared/confirm.ts';
 import { Menu } from './shared/menu.ts';
 import { Rename } from './shared/rename.ts';
 // The rules of projects.html that the dialogs lean on (box-sizing, .bbtn, [hidden]).
-import './shared/css/projects.css';
+import './projects/page.css';
 
 const Msg = UiSchema.TaggedEnum({
   Asked: { x: Schema.Finite, y: Schema.Finite },

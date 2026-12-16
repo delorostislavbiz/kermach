@@ -1,6 +1,7 @@
 // App smoke test (plan Phase 1 acceptance): the app starts from the source tree and works as before.
 // Runs the real main/main.js inside Electron with its own data dir and daemon pipe; no window is ever shown.
-// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2)
+// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2,
+// SMOKE_PAGES: the value of the app's switch --pages, for the new pages; without it the app gets no switch)
 // Phase 1: windows load, daemon starts, a shell tab is created and answers. Phase 2 (second start, same data dir):
 // the tab created in phase 1 is still alive in the daemon; then the daemon is shut down.
 'use strict';
@@ -24,6 +25,7 @@ process.on('uncaughtException', (e) => {
 
 const ROOT = path.join(__dirname, '..', '..');
 const PHASE = process.env.SMOKE_PHASE || '1';
+const PAGES = process.env.SMOKE_PAGES || '';
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
@@ -157,6 +159,16 @@ app.whenReady().then(async () => {
         !!missing && !missing.length && ipcAdapter.registered().size === channelCount,
         `registered ${ipcAdapter.registered().size} of ${channelCount}${missing && missing.length ? `, missing ${missing.join(' ')}` : ''}`,
       );
+      // Which page the Projects window is on: a run on the new pages that opened the legacy one would check nothing.
+      const url = wins()
+        .map((w) => w.webContents.getURL())
+        .find((u) => /projects\.html/.test(u));
+      const isNew = /\/dist\/projects\.html/.test(String(url));
+      check(
+        `the Projects window is on its ${PAGES ? 'new' : 'legacy'} page`,
+        !!url && isNew === /projects:next/.test(PAGES),
+        String(url).split('/').slice(-3).join('/'),
+      );
       fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);
     } else {
       const [sid, oldPid] = fs.readFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), 'utf8').split(' ');
@@ -195,5 +207,6 @@ app.whenReady().then(async () => {
 });
 
 process.argv.push('--project', process.env.SMOKE_PROJECT);
+if (PAGES) process.argv.push(`--pages=${PAGES}`);
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

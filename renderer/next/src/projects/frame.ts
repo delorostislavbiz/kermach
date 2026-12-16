@@ -1,9 +1,10 @@
 // The root of the projects window (docs/renderer-inventory.md W1–W3, W5, W10, W14, W15, W20): the window's buttons, the line of
 // counts, the notice and the list. The ids and classes are those of the style sheets of 1.3.0, which the page loads as
 // they are (docs/renderer-design.md §8.2); the testids are beside them.
-// The search stands in #bar (PR 8) with the keys of the list (keyboard.ts) and the zoom. The places of the next parts of S5: the header in #bar (PR 7), the sections
-// in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and list.ts name the places inside them.
-import { Layer, Option, Schema, Stream } from 'effect';
+// The search stands in #bar with the keys of the list (keyboard.ts) and the zoom, and the header after it (header.ts).
+// The places of the next parts of S5: the sections in #secs (PR 9), the menu of a project on its row (PR 10). counts.ts and
+// list.ts name the places inside them.
+import { Layer, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Subscription, UiAtom, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
@@ -15,9 +16,11 @@ import { isNewLook, Look, type LookValue } from '../shared/look.ts';
 import { mediaAtom } from '../shared/media.ts';
 import { Settings, SettingsChange, zoomPatch } from '../shared/settings.ts';
 import { TESTID, type TestId } from '../shared/testids.ts';
+import { waiting } from './asks.ts';
 import { counts } from './counts.ts';
 import { firstRun } from './empty.ts';
 import { blocksOf, idsOf, queryOf, seeNew, type List, type Seen } from './feed.ts';
+import { ProjectsHeader } from './header.ts';
 import { Box, dialogOpen, focusOnList, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
@@ -27,7 +30,6 @@ import { resorts } from './order.ts';
 import { tinted } from './parts.ts';
 
 const SearchBox = Html.ref('ProjectsSearch', 'input');
-const SearchLabel = Html.ref('ProjectsSearchBar', 'label');
 
 /** Whether the column of the sections has its place; under 900 px it is behind a button (t2171). */
 export const Wide = UiAtom.share(mediaAtom('(min-width: 900px)'), { name: 'Wide', schema: Schema.Boolean });
@@ -36,6 +38,7 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   /** The list came, for the first time or again. */
   Listed: {},
   Resorted: {},
+  Waited: { counts: Schema.Record(Schema.String, Schema.Finite) },
   Seen: { visible: Schema.Boolean },
   /** The search field: its text, Esc in it, the button "Clear search". */
   Typed: { value: Schema.String },
@@ -49,7 +52,7 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   PressedEnter: {},
   /** Ctrl K: the focus into the search field, then its text selected. */
   FocusSearch: {},
-  Fit: {},
+  /** The header has been fitted into its width (fit.ts). */
   Fitted: { narrow: Schema.Boolean },
   Zoomed: { dir: Schema.Literals([1, -1, 0]) },
   PickedMode: { mode: Schema.Literals(['list', 'tiles']) },
@@ -73,12 +76,6 @@ const openProject = (id: string) =>
 /** Brings the project into view and the focus back to the search field. */
 const reveal = (id: string) => Reveal.make({ id }).pipe(Command.match(done));
 const focusSearch = () => HtmlCommand.focus(SearchBox, () => Msg.Done());
-/** The width of the search field, for the hint "Ctrl K": measured here, not in a frame, a hidden window has none (d1052). */
-const fit = () =>
-  HtmlCommand.measure(SearchLabel, (rect) =>
-    Option.isSome(rect) ? Msg.Fitted({ narrow: rect.value.width < 240 }) : Msg.Done(),
-  );
-
 /** The projects in view, in the order of the page: where the arrow keys can stand. */
 const shown = ($: {
   readonly model: { readonly seen: Seen; readonly query: string };
@@ -140,6 +137,8 @@ const ProjectsNoDeps = Html.component({
     mode: Schema.NullOr(Schema.String),
     error: Schema.String,
     orca: Schema.Boolean,
+    /** How many conversations wait for the person, by project (asks.ts). */
+    waits: Schema.Record(Schema.String, Schema.Finite),
     visible: Schema.Boolean,
     /** The text of the search field, as typed. */
     query: Schema.String,
@@ -166,6 +165,7 @@ const ProjectsNoDeps = Html.component({
       mode: null,
       error: '',
       orca: false,
+      waits: {},
       visible: false,
       query: '',
       kb: '',
@@ -198,8 +198,9 @@ const ProjectsNoDeps = Html.component({
       const { cards } = $.model;
       return $.evolve({ seen: seeNew({}, list.value.projects), cards: cards === 'new' ? 'new' : 'shown' });
     },
+    Waited: ($, { counts: waits }) => $.evolve({ waits }),
     // Focus goes to the search field from code, not by the attribute `autofocus` (the console would warn, t897).
-    Seen: ($, { visible }) => $.evolve({ visible }).run(focusSearch(), fit()),
+    Seen: ($, { visible }) => $.evolve({ visible }).run(focusSearch()),
     Typed: ($, { value }) => $.evolve({ query: value, kb: '' }),
     ClearedSearch: ($) => $.evolve({ query: '', kb: '' }),
     ClickedClear: ($) => $.evolve({ query: '', kb: '' }).run(focusSearch()),
@@ -234,7 +235,6 @@ const ProjectsNoDeps = Html.component({
         HtmlCommand.focus(SearchBox, () => Msg.Done()),
         HtmlCommand.select(SearchBox, () => Msg.Done()),
       ),
-    Fit: ($) => $.run(fit()),
     Fitted: ($, { narrow }) => ($.model.narrow === narrow ? $.model : $.evolve({ narrow })),
     Zoomed: ($, { dir }) => {
       const cur = $.reads.settings;
@@ -291,9 +291,9 @@ const ProjectsNoDeps = Html.component({
     return [
       HtmlSubscription.onVisibility((visible) => Msg.Seen({ visible })),
       Subscription.make('resort', resorts().pipe(Stream.map(() => Msg.Resorted()))),
+      Subscription.make('waits', waiting().pipe(Stream.map((now) => Msg.Waited({ counts: now })))),
       // The count of a click in its series, for the second click of a double click (open.ts).
       Subscription.make('clicks', counting()),
-      HtmlSubscription.onWindow('resize', () => Msg.Fit()),
       // The arrows, Enter and Ctrl K. While a menu or a dialog is open the keys are its own; the arrows and Enter are for the
       // list when the focus is on the page, in the search field or in the list. The arrows in the search are not text's.
       HtmlSubscription.onDocument(
@@ -330,12 +330,12 @@ const ProjectsNoDeps = Html.component({
       look,
       query,
       kb: model.kb,
+      waits: model.waits,
       list: model.mode === null ? answer : { ...answer, mode: model.mode },
     };
     const open = (id: string) => () => Msg.ClickedRow({ id, n: clickNumber() });
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
-      // Empty until PR 7, and already here: ui-kermach-projects.css knows this window by #barTools.
       h.div
         .id('bar')
         .class(model.narrow && 'nokbd')
@@ -346,11 +346,18 @@ const ProjectsNoDeps = Html.component({
             mac: isMac(),
             text: model.query,
             box: SearchBox,
-            label: SearchLabel,
             typed: (value) => Msg.Typed({ value }),
             escaped: Msg.ClearedSearch(),
           }),
-          h.span.id('barTools'),
+          ProjectsHeader(h, {
+            key: 'header',
+            props: {},
+            onEmit: {
+              Pressed: () => Msg.ClosedNotice(),
+              Failed: ({ text }) => Msg.Failed({ text }),
+              Fitted: ({ narrow }) => Msg.Fitted({ narrow }),
+            },
+          }),
         ),
       isNewLook(look) && wide && h.nav.id('secs'),
       notice(h, { tr, look }, model.error, Msg.ClosedNotice()),

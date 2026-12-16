@@ -1,13 +1,15 @@
-// The projects window of the new pages against the one of 1.3.0 (docs/renderer-inventory.md W1, W2, W3, W5, W14): the same
-// list in every look, both views, two widths of the window. Started twice by run-pages.cjs, on two data folders: with the
+// The projects window of the new pages against the one of 1.3.0 (docs/renderer-inventory.md W1, W2, W3, W5, W14, W16,
+// W17): the same list in every look, both views, two widths of the window; the same header in more widths, and its menu
+// "…" of what does not fit. Started twice by run-pages.cjs, on two data folders: with the
 // legacy page (SMOKE_PHASE=list-old) it writes what is painted to SMOKE_LEGACY, with the new one (list-new) it holds its
 // own page against that file. No window is ever shown.
 // Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
-// What the next parts of S5 bring (the header, the sections, "New group", "Collapse unpinned") is taken out of the legacy
+// What the next parts of S5 bring ("+ Project", the sections, "New group", "Collapse unpinned") is taken out of the legacy
 // page first (LATER); each of those parts takes its own line out of LATER. The search is compared (S5 PR 8): its field in
 // the bar, and the states with a query, a project chosen by the arrows (in the table and in the tiles), and nothing found.
-// The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it.
+// The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
+// counters of the plugins, and the windows of the header's buttons are not opened.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -140,9 +142,19 @@ const REFUSAL = 'The file <projects.json> is read-only';
  */
 let WIDTHS = [1180, 760];
 let HEIGHT = 800;
+/** The header in these looks, and in widths down to the smallest the window has (main/projects-window.ts). */
+const HEADS = ['kermach light', 'termius dark', 'studio light'];
+const HEAD_WIDTHS = [1000, 700, 620, 560, 520, 480];
+/** What the plugins say (W16, W17): `plugin:call` of these is answered here, the others by main. */
+const SUMMARIES = {
+  'history:waits': { counts: { p1: 2, p3: 1, p5: 120 } },
+  'tasks:summary': { n: 4 },
+  'auto:summary': { n: 3, unseen: true, foreign: false },
+};
+const OPENS = ['dashboard:open', 'tasks:open', 'auto:open'];
 
 /** The tooltip of a group's heading says what a click does; both come with the sections (PR 9). */
-const LATER = ['#bar > :not(#search)', '#secs > *', '#secBtn', '#newGroup', '#fold'];
+const LATER = ['#addMenu', '#add', '#newProj', '#secs > *', '#secBtn', '#newGroup', '#fold'];
 
 /**
  * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that
@@ -177,13 +189,15 @@ const PAINTED = `(() => {
     const shown = [...el.children].filter((c) => svg || getComputedStyle(c).display !== 'none');
     shown.forEach((c, i) => walk(c, name + '[' + i + ']'));
   };
-  for (const id of ['title', 'bar', 'error', 'count', 'list']) {
-    const el = document.getElementById(id);
+  for (const at of PARTS) {
+    const el = document.querySelector(at);
     if (el) walk(el, '');
-    else out.push({ name: 'no #' + id });
+    else out.push({ name: 'no ' + at });
   }
   return out;
-})()`;
+})`;
+const paintedOf = (...parts) => `${PAINTED.replace('PARTS', JSON.stringify(parts))}()`;
+const ALL = paintedOf('#title', '#bar', '#error', '#count', '#list');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, tries = 100) => {
@@ -237,6 +251,21 @@ const run = async () => {
     ipcMain.handle('projects:orcaHas', () => false);
     ipcMain.removeHandler('projects:mode');
     ipcMain.handle('projects:mode', () => ({ error: REFUSAL }));
+    const call = ipcMain._invokeHandlers.get('plugin:call');
+    const pressed = [];
+    ipcMain.removeHandler('plugin:call');
+    ipcMain.handle('plugin:call', (e, id, cmd, ...args) => {
+      if (OPENS.includes(cmd)) {
+        pressed.push(cmd);
+        return { error: `${cmd}: refused` };
+      }
+      return SUMMARIES[cmd] || call(e, id, cmd, ...args);
+    });
+    ipcMain.removeHandler('app:stop-all');
+    ipcMain.handle('app:stop-all', () => {
+      pressed.push('app:stop-all');
+      return false;
+    });
     const area = electron.screen.getPrimaryDisplay().workAreaSize;
     WIDTHS = [Math.min(1180, area.width - 10), 760];
     HEIGHT = Math.min(800, area.height - 10);
@@ -286,9 +315,15 @@ const run = async () => {
       return until(() => js(`document.getElementById('error').textContent.includes(${JSON.stringify(REFUSAL)})`), 60);
     };
     const size = async (width) => {
+      // The header is measured after the page's `resize`, which a hidden window may get later than its new innerWidth.
+      const was = await js(
+        `window.__resized = 0; addEventListener('resize', () => setTimeout(() => { window.__resized = 1; }, 50), { once: true }); innerWidth`,
+      );
       w.setContentSize(width, HEIGHT);
       // A scaled screen rounds the size.
-      return until(() => js(`Math.abs(innerWidth - ${width}) <= 2`), 60);
+      const right = await until(() => js(`Math.abs(innerWidth - ${width}) <= 2`), 60);
+      if ((await js('innerWidth')) === was) return right;
+      return right && until(() => js('window.__resized === 1'), 60);
     };
 
     // The width at which the sections get their place, before any picture is taken: a picture makes a frame, and with a
@@ -314,6 +349,38 @@ const run = async () => {
       check('the window is hidden', !w.isVisible());
     }
 
+    // The page asked the plugins when it opened, before this file answered for them: the settings make it ask again.
+    await js(`window.kermach.settings.set(${JSON.stringify(LOOKS[1])}).then(() => 0)`);
+    await give('table');
+    const numbers = `['navTasksN', 'autosN'].map((id) => document.getElementById(id).textContent.trim()).join() + ' ' + document.querySelectorAll('#list .wn').length`;
+    const counted = await until(async () => (await js(numbers)) === '· 4,3 3', 60);
+    check('"Tasks", "Automations" and "waiting for you" have the numbers of the plugins', !!counted, await js(numbers));
+
+    /** What is painted, when two reads say the same: the transitions of the colours end. */
+    const settle = async (code) => {
+      let last = '';
+      const settled = await until(async () => {
+        const now = JSON.stringify(await js(code));
+        const same = now === last;
+        last = now;
+        return same;
+      }, 60);
+      return { settled, seen: JSON.parse(last) };
+    };
+    const shot = async (state) => {
+      if (!SHOTS) return;
+      const image = await w.webContents.capturePage(undefined, { stayHidden: true });
+      const file = `${state.replace(/[ ,]+/g, '-')}-${NEW ? 'new' : 'old'}.png`;
+      fs.writeFileSync(path.join(SHOTS, file), image.toPNG());
+    };
+    /** Holds what is painted now against the same state of the legacy page. */
+    const hold = (state, seen) => {
+      painted[state] = seen;
+      if (!NEW) return;
+      const bad = differences(before[state] || [], seen);
+      check(`${state}: as on the legacy page (${seen.length} elements)`, !bad, bad);
+    };
+
     const painted = {};
     const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
     // The legacy page puts the placeholder of the search by the look once at its start and again at each change of the look; a window
@@ -335,36 +402,84 @@ const run = async () => {
         for (const name of STATES) {
           const state = `${look.ui} ${look.appearance}, ${name}, ${width} px`;
           const ready = (await size(width)) && (await give(name));
-          // Transitions of the colours end, and the second list has ended the coming in of the cards.
-          let last = '';
-          const settled = await until(async () => {
-            const now = JSON.stringify(await js(PAINTED));
-            const same = now === last;
-            last = now;
-            return same;
-          }, 60);
-          painted[state] = JSON.parse(last);
+          // The second list has ended the coming in of the cards.
+          const { settled, seen } = await settle(ALL);
           if (!ready || !settled) check(`${state}: the list is drawn`, false, `ready ${!!ready}, settled ${!!settled}`);
-          if (NEW) {
-            const bad = differences(before[state] || [], painted[state]);
-            check(`${state}: as on the legacy page (${painted[state].length} elements)`, !bad, bad);
-          }
-          if (SHOTS) {
-            const image = await w.webContents.capturePage(undefined, { stayHidden: true });
-            const file = `${state.replace(/[ ,]+/g, '-')}-${NEW ? 'new' : 'old'}.png`;
-            fs.writeFileSync(path.join(SHOTS, file), image.toPNG());
-          }
+          hold(state, seen);
+          await shot(state);
           if (name === 'notice') {
             await js(`document.getElementById('errorX').click()`);
             const closed = await until(() => js(`document.getElementById('error').offsetHeight === 0`), 30);
             if (!closed) check(`${state}: the cross closes the bar`, false);
           }
         }
+      if (!HEADS.includes(`${look.ui} ${look.appearance}`)) continue;
+      await give('table');
+      const menus = [];
+      for (const width of HEAD_WIDTHS) {
+        const state = `${look.ui} ${look.appearance}, header, ${width} px`;
+        const sized = await size(width);
+        const { settled, seen } = await settle(paintedOf('#title', '#bar'));
+        if (!sized || !settled) check(`${state}: drawn`, false, `sized ${!!sized}, settled ${!!settled}`);
+        hold(state, seen);
+        await shot(state);
+        if (await js(`!document.getElementById('navMore').offsetHeight`)) continue;
+        await js(`document.getElementById('navMore').click()`);
+        const open = await until(() => js(`!!document.querySelector('.dlg-menu .item')`), 30);
+        const menu = await settle(paintedOf('.dlg-menu'));
+        if (!open || !menu.settled) check(`${state}: the menu opens`, false);
+        hold(`${state}, menu`, menu.seen);
+        await shot(`${state}, menu`);
+        menus.push(
+          `${width}: ${await js(`[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.textContent.trim()).join(', ')`)}`,
+        );
+        await js(
+          `document.querySelector('.dlg-menu-back').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`,
+        );
+        const shut = await until(() => js(`!document.querySelector('.dlg-menu')`), 30);
+        if (!shut) check(`${state}: a press outside closes the menu`, false);
+      }
+      // Otherwise the widths above check nothing of what does not fit.
+      const folds = look.ui !== 'studio';
+      check(
+        `${look.ui}: ${folds ? 'more and more sections go into the menu' : 'this look has no menu'}`,
+        folds ? new Set(menus.map((m) => m.replace(/^\d+: /, ''))).size > 1 : !menus.length,
+        menus.join('; '),
+      );
+      if (menus.length) lines.push(`info ${look.ui}, the menu: ${menus.join('; ')}`);
     }
+
+    // The buttons. On both pages main is asked; the legacy page hides the refusal of two of them (D-041), the new one says it.
+    await size(WIDTHS[0]);
+    const said = [];
+    for (const id of ['dash', 'navTasks', 'autos']) {
+      await js(`document.getElementById('${id}').click()`);
+      const cmd = { dash: 'dashboard:open', navTasks: 'tasks:open', autos: 'auto:open' }[id];
+      await until(() => pressed.includes(cmd), 30);
+      const error = await until(
+        () => js(`document.getElementById('error').textContent.includes(${JSON.stringify(cmd)})`),
+        NEW || id === 'navTasks' ? 30 : 5,
+      );
+      said.push(`${id} ${!!error}`);
+      await js(`document.getElementById('errorX')?.click()`);
+    }
+    check(
+      'a button of the header that fails says why',
+      said.join() === `dash ${NEW},navTasks true,autos ${NEW}`,
+      said.join(),
+    );
+    await js(`document.getElementById('stopAll').click()`);
+    await until(() => pressed.includes('app:stop-all'), 30);
+    check('each button asked main once', pressed.join() === [...OPENS, 'app:stop-all'].join(), pressed.join());
+    const free = await until(() => js(`!document.getElementById('stopAll').disabled`), 30);
+    check('"Stop all" is on again when the person said no', !!free);
     if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(painted));
+    const states = Object.keys(NEW ? before : painted);
+    const least = LOOKS.length * WIDTHS.length * STATES.length + HEADS.length * HEAD_WIDTHS.length;
     check(
       `${Object.keys(painted).length} states are painted`,
-      Object.keys(painted).length === LOOKS.length * WIDTHS.length * STATES.length,
+      Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),
+      `not painted: ${states.filter((x) => !painted[x]).join('; ')}`,
     );
     check(
       'no window is visible',
