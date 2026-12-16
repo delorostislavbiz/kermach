@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The dev CSP (plan §2.10): the production one, with connect-src only 'self' and the loopback sockets of the dev
+         server and of the devtools server. Development only: never built, never staged. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:5174 http://127.0.0.1:4774 ws://127.0.0.1:4774"
+    />
+    <title>Kermach workbench</title>
+    <style>
+      html:not([data-ready]) body {
+        visibility: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./src/workbench.ts"></script>
+  </body>
+</html>

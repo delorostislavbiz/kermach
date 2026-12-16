@@ -7,6 +7,7 @@
     "start": "node scripts/start.cjs",
     "build": "vp pack && vp build -c renderer/next/vite.config.ts",
     "build:renderer": "vp build -c renderer/next/vite.config.ts",
+    "workbench": "vp dev -c renderer/next/vite.dev.config.ts",
     "build:dev": "vp pack && vp pack -F main --sourcemap && vp build -c renderer/next/vite.config.ts --sourcemap",
     "typecheck": "node scripts/typecheck.cjs",
     "verify:layout": "node scripts/verify-layout.cjs",
