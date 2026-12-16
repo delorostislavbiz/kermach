@@ -16,6 +16,10 @@ const PAINTED = `(() => {
   const OWN = ['class', 'id', 'style', 'title', 'value', 'checked', 'type', 'data-testid', 'data-focus'];
   const SVG = 'http://www.w3.org/2000/svg';
   // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
+  // By hand only, to see what a slow runner gives: SMOKE_HOLD_TURN=1 holds the arrow of a group at the start of its turn
+  // (kTurnOpen and kTurnShut of renderer/ui-kermach-projects.css, 0.25 s) in the phases of the new page.
+  const turns = document.getAnimations().filter((a) => /^kTurn/.test(a.animationName || ''));
+  if (${process.env.SMOKE_HOLD_TURN === '1' && String(process.env.SMOKE_PHASE).endsWith('-new')}) for (const a of turns) { a.pause(); a.currentTime = 0; }
   for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
   const out = [];
   const walk = (el, at) => {
