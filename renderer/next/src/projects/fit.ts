@@ -30,10 +30,14 @@ const apply = (tools: HTMLElement, away: readonly Step[]): void => {
   tools.ownerDocument.body.classList.toggle('nobrand', has('brand'));
   for (const step of STEPS) if (step !== 'brand') tools.querySelector(`#${step}`)?.classList.toggle('away', has(step));
   const more = tools.querySelector<HTMLElement>('#navMore');
-  if (more) more.hidden = !away.some(isSection);
+  if (!more) return;
+  more.hidden = !away.some(isSection);
+  // The dot of "Automations" goes to "…" with it and takes room, so it is measured too. 1.3.0 measures with the dot only when an
+  // earlier measuring has left it there (D-045).
+  more.classList.toggle('new', has('autos') && !!tools.querySelector('#autosN')?.classList.contains('new'));
 };
 /** Words have different lengths, so the header is measured with each step taken, in one go: nothing is drawn between. */
-const measure = (tools: HTMLElement, fold: boolean): Fitted => {
+export const measure = (tools: HTMLElement, fold: boolean): Fitted => {
   const bar = tools.parentElement;
   bar?.classList.remove('nokbd');
   const there = (step: Step) => !tools.querySelector<HTMLElement>(`#${step}`)?.hidden;

@@ -8,6 +8,7 @@ import { Schema } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Lang, translator } from './i18n.ts';
+import { iconView } from './icons.ts';
 import { Surface, backdrop } from './surface.ts';
 import { TESTID } from './testids.ts';
 
@@ -29,6 +30,8 @@ export const Modal = Html.component({
     enter: Schema.optionalKey(Schema.Boolean),
     /** The body scrolls when the window is low. */
     scroll: Schema.optionalKey(Schema.Boolean),
+    /** The colour of the cross when it is the one of the icons, as in "New project"; without it the cross is the thin one. */
+    cross: Schema.optionalKey(Schema.String),
   }),
   model: Schema.Null,
   message: ModalMessage,
@@ -44,7 +47,7 @@ export const Modal = Html.component({
       Agreed: () => $.emit(ModalEvents.Entered()),
     }),
   view: (h) => {
-    const { title, width, kind, color, enter = false, scroll } = h.props;
+    const { title, width, kind, color, enter = false, scroll, cross } = h.props;
     const { t } = translator(h.reads.lang);
     return backdrop(h, 'dlg-back')
       .attr('data-testid', TESTID.dialogRoot)
@@ -65,16 +68,18 @@ export const Modal = Html.component({
                 .attr('title', t('common.close', 'Close'))
                 .on('click', ModalMessage.Left())
                 .children(
-                  h
-                    .el('svg')
-                    .attrs({ width: '10', height: '10', viewBox: '0 0 10 10' })
-                    .children(
-                      h.el('path').attrs({
-                        d: 'M0 0l10 10M10 0L0 10',
-                        stroke: 'currentColor',
-                        'stroke-width': '1',
-                      }),
-                    ),
+                  cross
+                    ? iconView(h, {}, 'close', { color: cross, size: 12 })
+                    : h
+                        .el('svg')
+                        .attrs({ width: '10', height: '10', viewBox: '0 0 10 10' })
+                        .children(
+                          h.el('path').attrs({
+                            d: 'M0 0l10 10M10 0L0 10',
+                            stroke: 'currentColor',
+                            'stroke-width': '1',
+                          }),
+                        ),
                 ),
             ),
             h.div.class('dlg-body', scroll && 'scroll').children(h.slots.body),

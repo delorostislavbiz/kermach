@@ -1,5 +1,6 @@
 // What the list of the projects window shows (docs/renderer-inventory.md W2, W5, W10): the numbers of a project and the
 // blocks of the feed, from the answer of `projects:list`. No drawing here.
+import { Schema } from 'effect';
 import type { AnswerOf } from '../../../../contract/bridge.ts';
 import type { LiftedSuccess } from '../adapter/lift.ts';
 import { byKind } from '../shared/agents.ts';
@@ -8,6 +9,10 @@ import { ORDER, type StateName } from '../shared/states.ts';
 /** The answer of `projects:list`. */
 export type List = LiftedSuccess<AnswerOf<'projects:list'>>;
 export type Project = List['projects'][number];
+/** A project of the list, or one main has just added: a value for a Model, never read from a file. */
+export const ProjectValue = Schema.declare(
+  (u): u is Project => typeof u === 'object' && u !== null && 'id' in u && 'path' in u,
+);
 /** The key of the block "No group" in `collapsed`; "Pinned" has none: it cannot be collapsed. */
 export const NO_GROUP = '_none';
 
@@ -27,10 +32,13 @@ export const failedOf = (list: List, id: string): boolean =>
 /** The hidden tabs of a project (t1238): they are not in the other numbers. */
 export const bgOf = (list: List, id: string): number => list.bg?.[id] ?? 0;
 /** Who runs in a project (t325), in the order shown. */
-export const kindsOf = (list: List, id: string): ReadonlyArray<readonly [kind: string, count: number]> =>
-  Object.entries(list.kinds?.[id] ?? {})
+export const inOrder = (
+  kinds: Readonly<Record<string, number>>,
+): ReadonlyArray<readonly [kind: string, count: number]> =>
+  Object.entries(kinds)
     .filter(([, n]) => n > 0)
     .sort(([a], [b]) => byKind(a, b));
+export const kindsOf = (list: List, id: string) => inOrder(list.kinds?.[id] ?? {});
 
 /** The numbers of some projects together: the whole list, a collapsed group (t27, t330). */
 export type Totals = {

@@ -1144,8 +1144,9 @@ its start changed, so there is no trace.
   the window; a saved group that is gone is «All projects».
 - **The groups** (`projects/groups.ts`): the menu of a group, «New group», «Collapse unpinned». What is open over the page is one value,
   `Popup`: a menu, a name, a question. The menu and the dialogs of a project (PR 10) are its next cases.
-- **Collapsing.** Main sends no event after `projects:collapse`, so the window keeps its answer till it closes. Otherwise a list asked for
-  before the click would shut a group that was just opened.
+- **Collapsing.** Main sends no event after `projects:collapse`, so the window keeps its answer till it closes. A list that came late could
+  otherwise shut a group that was just opened. Main of today sends no such list: it reads what is collapsed right before it answers. So nothing
+  differs from the legacy page here.
 - **The drag** (`projects/drag.ts`) is one stream over the listeners of the window: effect/ui gives no `mousemove` of the document and no
   `buttons`. The stream tells the window three things: what is held, what is under it when that changes, and the end. The ghost follows
   the mouse by itself. While something is held, the view draws the list as it was at the start, and the drop looks in the newest one.
@@ -1160,15 +1161,15 @@ all, so there was nothing for Esc to cancel (`s5-proof/pr9/red-W8.txt`).
 **The new window against the old one:** two new phases of `run-pages.cjs`, `side-old` and `side-new`. Both pages get the same clicks, keys
 and mouse events in a hidden window, 83 states: the sections in two looks and two widths, the open column, its keys, collapsing, the menu
 from its three places, the dialogs, a project dropped on a group, on a row of the column, outside and on its own block, the order of the
-groups, Esc, and a button released outside the window. After each step the check compares what is painted, the focus, and the calls that
-main got with their arguments. `LATER` now has only «+ Project» and its menu.
+groups, Esc, and a button released outside the window. After each step the check compares what is painted, the focus, and, with their
+arguments, the calls about the groups, the sections and the projects, and `projects:open`. `projects:list` is not compared. `LATER` now has only «+ Project» and its menu.
 
 **Changes to shared checks.**
 - `pages-list.cjs`, «the place of the sections follows the width» (and its unit test), looks at where `#newGroup` stands, not at whether
   `nav#secs` exists. The new page always has an empty `nav`, or the column would have nowhere to open in a narrow window. The fault of
   t2171, for which the check was written, was «New group» in the wrong place, so it still catches that.
 - `pages-list.cjs`: of a part that is hidden only the part itself is compared, without what is inside. The legacy page leaves old rows in a
-  hidden column. What a hidden column holds is no longer compared.
+  column that an older look has hidden (D-044). What a hidden column holds is no longer compared.
 - `pages-list.cjs`: `data-focus`, a name that only the new page has, and the attribute `value` are left out of the attributes. What a field
   holds is compared on its own, as before.
 - In the phases `side-*` the mouse leaves the page before a comparison, except while something is dragged. A hidden window lights what
@@ -1190,6 +1191,60 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr9\`: the red output, and pictures of the old and the new window side by side: the column in a wide
 window, the open column in a narrow one, a project and a group being dragged.
+
+**Main's ci run on the merge of #177:** 49914422238 on `9cc0c9d`, green in attempt 1; repeats («start 2 of 3»): 0.
+
+### The menu of a project, «Add folder» and «New project» (PR 10)
+
+Inventory rows W11, W12, W13, the menu of a project and the menu «+ Project» of §7.2. The default stays `legacy`. Nothing that main runs at
+its start changed, so there is no trace.
+
+- **The menu of a project** (`projects/project-menu.ts`) opens by a right click on a row or a tile. Main is asked three questions one after
+  another, as before: can it be copied, is it a copy, can its history be turned on. The menu opens with the last answer.
+- **One right click or one press of a button is one task** of the window. It lives until main's last answer. So a copy that takes a minute
+  still opens when another menu was opened meanwhile, and what went wrong is still told. PR 9 expected the menu to be one more case of its
+  `Popup`; that holds one thing at a time, and a new menu would have dropped the answer.
+- **«Delete copy»** asks again when main names unsaved files: 20 names and how many more. Only «Delete anyway» sends the second call, with `force`.
+- **«Add folder»** (`projects/add-project.ts`): the window goes to «All projects», the search is cleared, a collapsed block is opened, and then
+  the list scrolls to the project. For a new folder «Color, icon and name» opens. It replaces the simple one of PR 6.
+- **«New project»** (`projects/new-project.ts`): the folder follows the name until it is changed by hand, the variant sets the history. Enter
+  creates from a field and from the check box, and from nowhere else, as before.
+- **A new copy stays last in its block**, as before. 1.3.0 reads the list between the making and the opening. Here the next list can come after the
+  opening, with the new time, so the window takes the place from main's answer (a test was red first).
+- **The list does not anchor its scroll.** 1.3.0 draws the rows anew, so the list stays as far as it was scrolled when a block above opens. Here the rows
+  live on and the browser would move the list. `overflow-anchor: none` keeps it as it was.
+
+**D-043, a difference a person can see.** The plus on the button «New project» of the older looks takes the colour of a new look at once. In 1.3.0 it keeps
+the old colour until the language changes or the window is opened again.
+
+**Red first:** deleting a copy with unsaved files asks a second question and names them (W11), in the first commit (`s5-proof/pr10/red-w11.txt`).
+
+**The new window against the old one:** two new phases of `run-pages.cjs`, `menu-old` and `menu-new`, with `test/smoke/pages-menu.cjs`. Both pages get the same
+clicks and keys in a hidden window, 59 steps in three looks. Main is the real one: projects are added, made, copied and deleted, with git, in the folder of the
+run. The window of the system that asks for a folder is replaced. Each step compares what is painted, the calls that change something and those for the folder and the variants,
+with their arguments, the focus, the text of the error, and, where files change, the disk. `projects:list` and the three questions before the menu
+(`canCopy`, `isCopy`, `canHistory`) are not compared as calls; the items of the menu that follow from them are. This also proves what PR 8 left open: under an open menu or dialog the arrows, Enter and Esc go to it,
+not to the list.
+
+**Changes to shared checks.**
+- `pages-list.cjs`: `LATER` is gone. Nothing is taken out of the legacy page any more, so the comparison grew by «+ Project», «New project» and «Add folder».
+- `pages-list.cjs`: on the legacy page the drawing of the plus of «New project» is replaced by the one beside it, because of D-043. A wrong drawing or colour of
+  that one plus is no longer caught there. The unit test of D-043 holds its colour, and that it is the same as that of «Add folder».
+- `painted.cjs` is the comparison of PR 9, moved to a file for the two probes. The attributes `checked` and `type` are left out of the attributes; for an `input` both
+  are compared on their own. The `type` of a button is no longer compared, in the phases `list-*` and `side-*` too.
+- `renderer-projects-header.test.mts`: the expected order of the buttons has the three new ones.
+
+**A fault of PR 7 and PR 8 found on the way.** With unseen runs the button «…» gets a dot when «Automations» goes into it, and the dot is 12 px wide. The page
+added it after the measuring, so in a window of 760 px the hint «Ctrl K» could stay where 1.3.0 hides it, until the next `resize`. `fit.ts` now measures with
+the dot. 1.3.0 does so only when an earlier measuring has left the dot there. So a window that opens narrow with unseen runs can differ by one section or by the hint until its size changes: D-045. `pages-list.cjs` was red on it at 760 px (`s5-proof/pr10/list-merged.txt`) and is green. Whether the check saw it depended on
+the timing of the `resize` events, so earlier runs could be green with the fault. The unit test of D-045 holds it without `resize`.
+
+**Not proven:** the system's own window that asks for a folder (the check answers for it); macOS.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr10\`: the red output, the output of the probes, and in `pairs\` the old and the new window side by side: the menu of a
+project, the menu «+ Project», «New project», the second question of «Delete copy».
 
 ## Install smoke with --pages=next (15.12.2026)
 

@@ -7,8 +7,8 @@
 // made with the mouse or a key on both pages, and the new one must paint the same and ask main for the same.
 // Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
-// What the next part of S5 brings ("+ Project", PR 10) is taken out of the legacy page first (LATER). The search is compared (S5 PR 8): its field in
-// the bar, and the states with a query, a project chosen by the arrows (in the table and in the tiles), and nothing found.
+// The search is compared too (S5 PR 8): its field in the bar, and the states with a query, a project chosen by the arrows
+// (in the table and in the tiles), and nothing found.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
 // counters of the plugins, and the windows of the header's buttons are not opened.
 'use strict';
@@ -16,6 +16,7 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
+const { paintedOf, differences } = require('./painted.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -155,51 +156,6 @@ const SUMMARIES = {
 };
 const OPENS = ['dashboard:open', 'tasks:open', 'auto:open'];
 
-/** The buttons of PR 10. */
-const LATER = ['#addMenu', '#add', '#newProj'];
-
-/**
- * What is painted under the parts of the page: each element with its classes, tooltip, own text, place, and the styles that
- * a person sees, and the attributes by which plugins and probes find it. Two classes are left out: `k-in`, the coming in of the cards, which ends with
- * the second list, and `nokbd`, the hint of the search (S5 PR 8). Of a part that is not shown only the part itself is told. `xmlns` in the text of a legacy drawing says nothing in HTML.
- */
-const PAINTED = `(() => {
-  const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
-    'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
-    'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
-    'overflow', 'cursor', 'visibility', 'transition', 'fill', 'stroke', 'transform', '-webkit-app-region', '--c'];
-  // Compared on their own (what a field holds is item.value below), or a name that only the new page has. data-i18n is how i18n.js finds the texts of 1.3.0.
-  const OWN = ['class', 'id', 'style', 'title', 'value', 'data-testid', 'data-focus'];
-  const SVG = 'http://www.w3.org/2000/svg';
-  // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
-  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
-  const out = [];
-  const walk = (el, at) => {
-    const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    const svg = el.namespaceURI === SVG;
-    const classes = [...el.classList].filter((c) => c !== 'k-in' && c !== 'nokbd').sort();
-    const name = at + '/' + el.localName + (el.id && !svg ? '#' + el.id : '') + classes.map((c) => '.' + c).join('');
-    const item = { name, svg, title: el.getAttribute('title') || '', box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
-    item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
-    if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
-    else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
-    if (el.localName === 'input') item.value = el.value;
-    if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
-    for (const s of STYLES) item[s] = cs.getPropertyValue(s);
-    out.push(item);
-    if (!svg && cs.display === 'none') return;
-    const shown = [...el.children].filter((c) => svg || getComputedStyle(c).display !== 'none');
-    shown.forEach((c, i) => walk(c, name + '[' + i + ']'));
-  };
-  for (const at of PARTS) {
-    const el = document.querySelector(at);
-    if (el) walk(el, '');
-    else out.push({ name: 'no ' + at });
-  }
-  return out;
-})`;
-const paintedOf = (...parts) => `${PAINTED.replace('PARTS', JSON.stringify(parts))}()`;
 const PARTS = ['#title', '#bar', '#secs', '#error', '#count', '#list'];
 const ALL = paintedOf(...PARTS);
 
@@ -216,22 +172,6 @@ const until = async (fn, tries = 100) => {
 };
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 const PAGE = NEW ? '/renderer/dist/projects.html' : '/renderer/projects.html';
-
-/** The first differences of two paintings, '' when they are the same. */
-const differences = (was, now) => {
-  const bad = [];
-  for (let i = 0; i < Math.max(was.length, now.length) && bad.length < 8; i++) {
-    const a = was[i];
-    const b = now[i];
-    if (!a || !b || a.name !== b.name) {
-      bad.push(`element ${i}: ${a ? a.name : 'none'} → ${b ? b.name : 'none'}`);
-      break;
-    }
-    const keys = Object.keys(a).filter((k) => a[k] !== b[k]);
-    if (keys.length) bad.push(`${a.name}: ${keys.map((k) => `${k} «${a[k]}» → «${b[k]}»`).join(', ')}`);
-  }
-  return bad.join('\n       ');
-};
 
 /**
  * What main does with the groups and the sections, over the list of this file: each call is written to `calls`, and after a
@@ -669,7 +609,6 @@ const run = async () => {
     check(`the screen has room for both widths (${area.width} × ${area.height})`, WIDTHS[0] > 900);
     const js = (code) => w.webContents.executeJavaScript(code);
     await until(() => js(`!!document.getElementById('list')`));
-    await w.webContents.insertCSS(`${LATER.join(', ')} { display: none !important; }`);
 
     /** The page has drawn this list: its first row, tile or the first run. */
     const DRAWN = {
@@ -817,6 +756,10 @@ const run = async () => {
         60,
       );
       check(`${look.ui} ${look.appearance}: the page has the look`, !!dressed);
+      // The plus of "New project" keeps the colour of the look the legacy window started with (D-043): the plus of "Add folder",
+      // the same drawing, which follows the look, stands for it. The rest of the button is compared as it is.
+      if (!NEW)
+        await js(`document.getElementById('newIcon').innerHTML = document.getElementById('plusIcon').innerHTML; 0`);
     };
     if (SIDE) {
       const read = () => list;
