@@ -4,19 +4,24 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 15.12.2026, after S0 and the work before it (#119–#131). No
-item is done yet: the pages of 05 are not built. What already exists is written under the item.
+Ticked only when checked, with the step that did it. State on 16.12.2026, after S4. The parts
+ticked are held by a test on every push that changes code. No whole item is done yet: the two new pages are empty
+frames. What already exists is written under the item.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
 - [ ] **The adapter:**
-  - [ ] only `src/adapter/` reads `window.kermach` (a test);
-  - [ ] the lift is one helper with its type test;
-  - [ ] no write is retried;
-  - [ ] `renderer/next/` makes no `sendSync`, apart from those of §2.4, if the numbers kept them.
+  - [x] only `src/adapter/` reads `window.kermach` (S4, #149: `test/unit/renderer-adapter-only.test.mts`);
+  - [x] the lift is one helper with its type test (S4, #149: `adapter/lift.ts`, `lift.typecheck.ts`);
+  - [x] no write is retried (S4, #149: `test/unit/renderer-adapter.test.mts`);
+  - [x] `renderer/next/` makes no `sendSync`, apart from those of §2.4, if the numbers kept them (S4, #149: none at all;
+    the adapter-only test).
+  - Still to come in the adapter: `term:data` and `raw.ts` (S6–S8). The item is ticked with them.
   - Done before: the bridge's members without fields no longer take `never[]`; `contract/bridge.test-d.ts` pins it (#131).
 - [ ] **The preferences:** the four are in main, imported once, followed across windows. The plugins' `localStorage` is
       untouched.
+  - Done: the four are in main, and only the project page imports them, once (S4, #149, #151, #155). Open: no screen of
+    a new page shows them yet, so following them across windows is checked with S5–S8.
 - [ ] **Parity:**
   - [ ] every row of both windows' lists is done with a test named by its id, or dropped by Rostyslav in the
         Ukrainian report;
@@ -30,12 +35,14 @@ item is done yet: the pages of 05 are not built. What already exists is written 
 - [ ] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
       unchanged.
 - [ ] **Security:**
-  - [ ] the sender list accepts exactly the app's pages;
-  - [ ] every staged page carries its production CSP;
-  - [ ] no devtools code is in a build;
+  - [x] the sender list accepts exactly the app's pages (S4, #143: `test/main-domain/sender-check.test.mts`; the legacy
+    two leave it in S10);
+  - [x] every staged page carries its production CSP (S4, #141: `test/unit/renderer-build.test.mts`);
+  - [x] no devtools code is in a build (S4, #141 and #156: the same test);
   - [ ] the projects window is off `file://`.
-  - Done before: the sender check answers only the two legacy pages, `index.html` and `projects.html` (D-032, #129). The
-    two new pages are added in the step that brings them.
+  - Done before: the sender check answered only the two legacy pages, `index.html` and `projects.html` (D-032, #129).
+    The two new pages came in S4 (D-033, #143). The new projects page loads from the scheme; the legacy one stays on
+    `file://` until it is removed.
 - [ ] **Text:** the source language is English, `ru.json` exists, and the i18n keys test covers `renderer/next/`.
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
@@ -485,6 +492,20 @@ production CSP, with only the loopback sockets of the two servers in `connect-sr
 - **Main's ci run on the merge:** 49831266399 on `58d323e`, red in attempt 1 (`ported (legacy)`), green in attempt 2
   after the one re-run of the failed jobs. The check and its lines are in «CI on `main`»; the issue is #157.
 
+**The Build tests of plan §3: they are in, nothing was left to write.** They came with the build itself (#141) and the
+workbench (#156), so they get no pull request of their own:
+
+| Plan §3, «Build» | Where it is held |
+|---|---|
+| every staged page carries its production CSP | `rendererProblems` of `build/renderer-check.cjs`, each page's CSP once and word for word |
+| the staged app has `renderer/dist/` and not `renderer/next/` | the same, and «stages renderer/dist/ with both pages and without renderer/next/» |
+| no `ui-devtools`, `@effect-ui`, `4774` in `renderer/dist/` | the same (`FORBIDDEN`); `test/unit/workbench-config.test.mts` keeps the workbench out of the build |
+| every push that builds | `test/unit/renderer-build.test.mts` in `static`: 8 of 8 in run 49831266399 on `58d323e` |
+| the install smoke | `build/smoke-install.cjs` runs the same check on the installed app |
+
+The check was seen red on a changed CSP and on an import of `@effect/ui-devtools` (#141), and the test «the Build check
+names each problem» keeps that for the sources, the CSPs, the devtools, `fetch(`, `eval(` and a source map.
+
 **The trace of one warm start** (the owners' word of 16.12, item 1; the method of `docs/migration-04-measure.md`:
 `perf-fix-proof\trace3-main.cjs` times every module's compile and run and every file resolution up to the first
 `ready-to-show`; the driver, the notes and `moddiff.cjs` are in `s4-frame-proof\trace\`). One warm start of 1.2.0
@@ -680,6 +701,9 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
   of #97: the check finished in 56 s. #156 changed no daemon file and not this check. The failed jobs were re-run once:
   attempt 2 is green, 20 of 20. What the two processes were is unknown, because the check prints only their numbers.
   Not quarantined. Issue: https://github.com/delorostislavbiz/kermach/issues/157.
+- **A merge that changes documents only has no ci run on main:** `ci.yml` leaves out `docs/**` and the root `*.md` on a
+  push. Such a merge is named here without a run id. #158 (the lines above; `fa73fa9`) is the first; the pull request
+  with the ticks of S4 is the second.
 
 ## Smoke flakes (not quarantined)
 
