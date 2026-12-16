@@ -252,7 +252,7 @@ const sideOf = (w, page) => {
     await sleep(100);
     fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
   };
-  return { js, painted, calls, settle, key, press, type, choose, open, shot };
+  return { js, painted, calls, settle, key, press, type, choose, open, shot, until };
 };
 
 const nav = (p) => `.set-nav button[data-p="${p}"]`;
@@ -342,13 +342,25 @@ const STEPS = [
   ['"Agents" again', (s) => s.press(nav('look')).then(() => s.press(nav('agt')))],
   ['the hook: check again, asked', (s) => s.press('.cxh .re')],
   ['the hook: the answer is an error', (s) => s.js(`probe.finish({ error: 'no codex' })`)],
-  // The mark and the scroll of the row come in a frame after the window is laid out: the legacy one later than the page settles.
-  ['"Manage…" opens the agents', async (s) => (await s.press('.arow .mng'), sleep(800))],
+  // The mark and the scroll of the row come in a frame after the window is laid out, in either window, later than the page settles: they are waited for.
+  [
+    '"Manage…" opens the agents',
+    async (s) => (
+      await s.press('.arow .mng'),
+      s.until('the row is marked', `!!document.querySelector('.agt .chk.cur')`)
+    ),
+  ],
   ['the agents: copy a command', (s) => s.press('.how .copy')],
   ['the agents: the page of an agent', (s) => s.press('.how .link')],
   ['the agents: Esc', (s) => s.key('Escape')],
   ['the window "Settings" again, "Agents"', async (s) => (await s.open({}), s.press(nav('agt')))],
-  ['"Add an agent…"', async (s) => (await s.press('.agt .open'), sleep(800))],
+  [
+    '"Add an agent…"',
+    async (s) => (
+      await s.press('.agt .open'),
+      s.until('the dialog is scrolled to the row', `document.querySelector('.dlg-body').scrollTop > 0`)
+    ),
+  ],
   ['the agents: closed', (s) => s.key('Escape')],
   ['the window "Settings" once more', (s) => s.open({})],
   ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],

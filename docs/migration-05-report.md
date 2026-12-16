@@ -1171,8 +1171,8 @@ Calls: `browser:views-set` is compared with its arguments (the id of an own size
 - `settings-next.cjs`, the questions at the opening of the window are compared in any order. Before, the order was held. The sections ask for what they show
   by themselves (the new one: plugins, the views, the agents, the hook; the legacy one: plugins, the agents, the hook, the views). It no longer catches a change of
   that order at the opening; every other step is still compared in order.
-- `settings-next.cjs`, the `MARKUP` of the settling has the scroll of the body of the dialog; the steps «Manage…» and «Add an agent…» wait 800 ms: in the legacy window the mark and the scroll
-  to the row comes later than the page settles.
+- `settings-next.cjs`, the `MARKUP` of the settling has the scroll of the body of the dialog; the steps «Manage…» and «Add an agent…» wait until the mark and the scroll are there (up to 5 s): in either window they
+  come a frame after the window is laid out, later than the page settles (it failed on CI the other way round than on a laptop: the new window was the later one).
 - `LATER_CALLS` lost `agents:list`, `codexHook:` and `plugin:call browser:views`: these calls are compared now.
 - `renderer-settings.test.mts`: the count of the sections 3 became 5; the test «Browser» does not wait for exactly two `plugin:call` but for two of `browser:disable`
   (the section asks `browser:views` as well); the helper `settings` answers the three new reads by default. What these tests caught is kept.
