@@ -48,3 +48,35 @@ export const SCHEMES = [
   { id: 'night', name: 'Night' },
   { id: 'paper', name: 'Paper' },
 ];
+
+/** The views of the browser, as its main part answers `browser:views`: the two of the program and two own sizes. */
+export const VIEWS = {
+  mobile: { width: 390, height: 844 },
+  tablet: { width: 820, height: 1180 },
+  custom: [
+    { id: 'a1', name: 'Laptop', width: 1280, height: 720 },
+    { id: 'b2', name: 'Wide', width: 1920, height: 1080 },
+  ],
+};
+const agent = (id: string, title: string, found: boolean, more: Record<string, unknown> = {}) => ({
+  id,
+  title,
+  file: found ? `C:/tools/${id}.exe` : '',
+  builtin: false,
+  enabled: false,
+  found,
+  pics: false,
+  ...more,
+});
+/** The catalogue as `agents:list` answers it: Claude and Codex are built in; two others are found, three are not (one has no command). */
+export const AGENTS = [
+  agent('claude', 'Claude', true, { builtin: true, enabled: true }),
+  agent('codex', 'Codex', true, { builtin: true, enabled: true }),
+  agent('gemini', 'Gemini CLI', true),
+  agent('cursor', 'Cursor', true, { file: '' }),
+  agent('amp', 'Amp', false),
+  agent('antigravity', 'Antigravity', false),
+  agent('zcode', 'ZCode', false),
+] satisfies AnswerOf<'agents:list'>;
+/** What `codexHook:status` answers when the check was made. */
+export const HOOK = { args: ['-c', 'hooks=on'], state: 'ok' as const, version: '0.1.0', why: '', at: 1 };

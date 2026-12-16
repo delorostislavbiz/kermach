@@ -1,6 +1,7 @@
 // The window "Settings" of the new pages (docs/renderer-inventory.md S15–S18; renderer/next/src/shared/settings/) on
 // Effect's TestHost, over the fake bridge. The whole runs beside the legacy window, with real presses, in a hidden
 // window (test/smoke/settings-next.cjs).
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer, Scope } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
@@ -9,8 +10,16 @@ import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { settingsAtom, type SettingsValue } from '../../renderer/next/src/shared/settings.ts';
+import { AgentsDialog, INSTALL } from '../../renderer/next/src/shared/agents-dialog.ts';
 import { SettingsWindow } from '../../renderer/next/src/shared/settings/dialog.ts';
-import { PLUGINS, SCHEMES, SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
+import {
+  AGENTS,
+  HOOK,
+  PLUGINS,
+  SCHEMES,
+  SETTINGS,
+  VIEWS as OWN_VIEWS,
+} from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { isOn, pluginsOf } from '../../renderer/next/src/shared/settings/section.ts';
 import * as cases from '../../renderer/next/src/shared/settings/settings.cases.ts';
 import { themeItem, themePatch } from '../../renderer/next/src/shared/settings/theme.ts';
@@ -30,6 +39,15 @@ const merged = (was: SettingsValue, patch: Partial<SettingsValue>): SettingsValu
   pluginMain: { ...was.pluginMain, ...patch.pluginMain },
 });
 
+/** The views of the browser as its main part has them: what `browser:views` answers. */
+const VIEWS_NOW = { mobile: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, custom: [] };
+/** What main answers to the three reads of the sections "Browser" and "Agents" when a test says nothing of them. */
+const READS = {
+  'plugin:call': () => VIEWS_NOW,
+  'agents:list': () => [],
+  'codexHook:status': () => null,
+};
+
 /** Opens "Settings" over the fake bridge, with the settings read, and waits until it is drawn. */
 const settings = async (
   use: (play: Play, fake: Fake, put: (more: Partial<SettingsValue>) => void) => Effect.Effect<void, unknown, Services>,
@@ -42,6 +60,7 @@ const settings = async (
     'settings:set': (patch: Partial<SettingsValue>) => (now = merged(now, patch)),
     'plugins:list': () => PLUGINS,
     'term:sleepState': () => ({ refused: false }),
+    ...READS,
     ...handlers,
   });
   const layer = pageLayer(fake.layer).pipe(Layer.provideMerge(TestHost.layer()));
@@ -81,7 +100,9 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
         yield* p.click(at(TESTID.settingsZoom, 'data-id', '110'));
         yield* settled;
         yield* p.expect(at(TESTID.settingsZoom, 'data-id', '110')).toHaveAttribute('class', 'on');
-        const buttons = Locator.inside(Locator.className('btns'), Locator.tag('button'));
+        // The buttons of the window; the "Add" of the section "Browser" stands in a `btns` of its own.
+        const own = Locator.and(Locator.className('btns'), Locator.not(Locator.className('bvaddw')));
+        const buttons = Locator.inside(own, Locator.tag('button'));
         yield* p.expect(buttons).toHaveCount(2);
         yield* p.expect(Locator.testId(TESTID.settingsReset)).toHaveText('Reset');
         yield* p.expect(Locator.testId(TESTID.dialogCancel)).toHaveText('Close');
@@ -94,7 +115,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
     const section = (id: string) => at(TESTID.settingsSection, 'data-id', id);
     const { sent } = await settings((p) =>
       Effect.gen(function* () {
-        yield* p.expect(Locator.testId(TESTID.settingsSection)).toHaveCount(3);
+        yield* p.expect(Locator.testId(TESTID.settingsSection)).toHaveCount(5);
         yield* p.expect(section('look')).toHaveAttribute('class', 'on');
         yield* p.expect(Locator.className('set-h')).toHaveText('Appearance');
         yield* p.expect(Locator.className('dlg')).toHaveAttributes({ class: 'dlg set', style: '--w:780px' });
@@ -429,7 +450,11 @@ describe('renderer/next: "Settings", "Plugins" (S18)', () => {
   });
   it('"Browser": main turns it off itself and may refuse; turning it on is a change as any other', async () => {
     let answer: (v: unknown) => void = () => {};
-    const asks = { 'plugin:call': () => new Promise((r) => (answer = r)) };
+    // The rows of "Browser" ask for the views at the same time: only the turning off waits.
+    const asks = {
+      'plugin:call': (_id: string, cmd: string) =>
+        cmd === 'browser:disable' ? new Promise((r) => (answer = r)) : VIEWS_NOW,
+    };
     const { sent } = await settings(
       (p, _fake, put) =>
         Effect.gen(function* () {
@@ -453,8 +478,9 @@ describe('renderer/next: "Settings", "Plugins" (S18)', () => {
       {},
       asks,
     );
-    expect(sent('plugin:call')).toHaveLength(2);
-    expect(sent('plugin:call')[0]?.slice(0, 2)).toEqual(['browser', 'browser:disable']);
+    const disables = sent('plugin:call').filter(([, cmd]) => cmd === 'browser:disable');
+    expect(disables).toHaveLength(2);
+    expect(disables[0]?.slice(0, 2)).toEqual(['browser', 'browser:disable']);
     expect(sent('settings:set')).toEqual([[{ plugins: { browser: true } }]]);
   });
 });
@@ -474,6 +500,21 @@ describe('renderer/next: the cases of "Settings"', () => {
         const play = yield* mount;
         yield* settled;
         yield* play.expect(Locator.className('sec')).toExist();
+      }).pipe(Effect.scoped, Effect.orDie, Effect.provide(TestHost.layer()), Effect.runPromise);
+  });
+  it('the cases of "Browser", "Agents" and of the window of the agents (S19, S20, S21) mount', async () => {
+    const { AgentsCases, AgentsDialogCases, BrowserCases } = cases;
+    const panes = [...Object.values(BrowserCases), ...Object.values(AgentsCases)].map((c) => HtmlPlay.fromCase(c));
+    const dialogs = Object.values(AgentsDialogCases).map((c) => HtmlPlay.fromCase(c));
+    expect([panes.length, dialogs.length]).toEqual([12, 4]);
+    for (const [mount, root] of [
+      ...panes.map((m) => [m, 'set-pane'] as const),
+      ...dialogs.map((m) => [m, 'dlg'] as const),
+    ])
+      await Effect.gen(function* () {
+        const play = yield* mount;
+        yield* settled;
+        yield* play.expect(Locator.className(root)).toExist();
       }).pipe(Effect.scoped, Effect.orDie, Effect.provide(TestHost.layer()), Effect.runPromise);
   });
 });
@@ -504,5 +545,267 @@ describe('renderer/next: "Settings", "Browser" (S19), the red test', () => {
       ['browser:views'],
       ['browser:views-set', { mobile: { width: 5000 } }],
     ]);
+  });
+});
+
+const viewsCalls = (sent: (ch: string) => unknown[][]) => sent('plugin:call').map(([, cmd, ...rest]) => [cmd, ...rest]);
+const section = (id: string) => at(TESTID.settingsSection, 'data-id', id);
+const dim = (id: string, d: string) =>
+  Locator.and(at(TESTID.settingsViewDim, 'data-id', id), Locator.attr('data-d', d));
+const sizeName = (id: string) => Locator.and(Locator.testId(TESTID.settingsViewName), Locator.attr('data-id', id));
+const own = { 'plugin:call': () => OWN_VIEWS };
+
+describe('renderer/next: "Settings", "Browser" (S19)', () => {
+  it('S19: an own size: the whole list goes to main, with the name, the size, and without the one deleted', async () => {
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('brw'));
+          yield* settled;
+          yield* p.change(sizeName('a1'), ' Desk ');
+          yield* settled;
+          yield* p.change(dim('b2', 'height'), '900');
+          yield* settled;
+          yield* p.click(at(TESTID.settingsViewDelete, 'data-id', 'a1'));
+          yield* settled;
+        }),
+      {},
+      own,
+    );
+    const custom = (n: number) => (viewsCalls(sent)[n]?.[1] as { custom: unknown[] }).custom;
+    expect(viewsCalls(sent)[0]).toEqual(['browser:views']);
+    expect(custom(1)[0]).toEqual({ id: 'a1', name: 'Desk', width: 1280, height: 720 });
+    expect(custom(2)).toHaveLength(2);
+    expect(custom(3)).toEqual([{ id: 'b2', name: 'Wide', width: 1920, height: 1080 }]);
+    expect(viewsCalls(sent).every(([cmd]) => cmd === 'browser:views' || cmd === 'browser:views-set')).toBe(true);
+  });
+
+  it('S19: a wrong number or an empty name is not sent: the field has the old text again', async () => {
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('brw'));
+          yield* settled;
+          yield* p.change(dim('a1', 'width'), '199');
+          yield* p.expect(dim('a1', 'width')).toHaveValue('1280');
+          yield* p.change(sizeName('a1'), '  ');
+          yield* p.expect(sizeName('a1')).toHaveValue('Laptop');
+        }),
+      {},
+      own,
+    );
+    expect(viewsCalls(sent)).toEqual([['browser:views']]);
+  });
+
+  it('S19: with six own sizes the button "Add" is off, with five it adds the sixth one', async () => {
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, name: `Size ${i}`, width: 1000, height: 700 }));
+    const add = Locator.testId(TESTID.settingsViewAdd);
+    await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('brw'));
+          yield* settled;
+          yield* p.expect(add).toBeDisabled();
+        }),
+      {},
+      { 'plugin:call': () => ({ ...OWN_VIEWS, custom: six }) },
+    );
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('brw'));
+          yield* settled;
+          yield* p.click(add);
+        }),
+      {},
+      { 'plugin:call': () => ({ ...OWN_VIEWS, custom: six.slice(0, 5) }) },
+    );
+    expect((viewsCalls(sent)[1]?.[1] as { custom: unknown[] }).custom).toHaveLength(6);
+  });
+
+  it('S19: while the plugin Browser is off the section says so; main is asked as the legacy window does', async () => {
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('brw'));
+          yield* p.expect(Locator.className('set-off')).toExist();
+        }),
+      { plugins: { browser: false } },
+      own,
+    );
+    expect(viewsCalls(sent)).toEqual([['browser:views']]);
+  });
+
+  it('S19: main gives the old views back: the old number is in the field again', async () => {
+    const field = dim('a1', 'height');
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('brw'));
+          yield* settled;
+          yield* p.change(field, '300');
+          yield* settled;
+          yield* p.expect(field).toHaveValue('720');
+        }),
+      {},
+      own,
+    );
+    expect(viewsCalls(sent)[1]?.[0]).toBe('browser:views-set');
+  });
+});
+
+describe('renderer/next: "Settings", "Agents" (S20)', () => {
+  const list = { 'agents:list': () => AGENTS, 'codexHook:status': () => HOOK };
+  it('S20: the found agents are rows; the built-in ones are fixed, the others have a switch that writes settings.agents', async () => {
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('agt'));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsAgentSwitch)).toHaveCount(2);
+          yield* p.expect(Locator.className('fixed')).toHaveCount(2);
+          yield* p.click(at(TESTID.settingsAgentSwitch, 'data-id', 'gemini'));
+        }),
+      {},
+      list,
+    );
+    expect(sent('settings:set')).toEqual([[{ agents: { gemini: true } }]]);
+  });
+
+  it('S20: "Manage..." and "Connect an agent..." open the window of the agents with the row to show', async () => {
+    const manage = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('agt'));
+          yield* settled;
+          yield* p.click(at(TESTID.settingsAgentManage, 'data-id', 'cursor'));
+        }),
+      {},
+      list,
+    );
+    expect(manage.emitted.map((e) => JSON.stringify(e))).toEqual([expect.stringContaining('"cursor"')]);
+    const connect = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('agt'));
+          yield* settled;
+          yield* p.click(Locator.testId(TESTID.settingsAgentConnect));
+        }),
+      {},
+      list,
+    );
+    expect(connect.emitted.map((e) => JSON.stringify(e))).toEqual([expect.stringContaining('"new"')]);
+  });
+
+  it('S20: "Check again" asks main once, is off while it asks, and shows the new state', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('agt'));
+          yield* settled;
+          yield* p.click(Locator.testId(TESTID.settingsCodexRecheck));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsCodexRecheck)).toBeDisabled();
+          answer({ ...HOOK, state: 'off', why: 'old codex' });
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsCodexLine)).toHaveAttribute('title', 'old codex');
+          yield* p.expect(Locator.testId(TESTID.settingsCodexRecheck)).toBeDisabled(false);
+        }),
+      {},
+      { ...list, 'codexHook:recheck': () => new Promise((r) => (answer = r)) },
+    );
+    expect(sent('codexHook:recheck')).toHaveLength(1);
+  });
+
+  it('S20: a refused check of the hook turns "Check again" on again', async () => {
+    await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(section('agt'));
+          yield* settled;
+          yield* p.click(Locator.testId(TESTID.settingsCodexRecheck));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsCodexRecheck)).toBeDisabled(false);
+        }),
+      {},
+      { ...list, 'codexHook:recheck': () => Promise.reject(new Error('no codex')) },
+    );
+  });
+});
+
+describe('renderer/next: the window of the agents (S21)', () => {
+  const dialog = async (
+    use: (play: Play) => Effect.Effect<void, unknown, Services>,
+    handlers: Record<string, FakeHandler> = {},
+    focus = '',
+  ) => {
+    const fake = makeFake({
+      'agents:list': () => AGENTS,
+      'clip:write': () => undefined,
+      'link:open': () => ({}),
+      ...handlers,
+    });
+    const layer = pageLayer(fake.layer).pipe(Layer.provideMerge(TestHost.layer()));
+    const run = Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      registry.set(settingsAtom, { ...SETTINGS });
+      const play = yield* HtmlPlay.make(AgentsDialog, { props: { focus } });
+      yield* settled;
+      yield* use(play as never);
+      yield* settled;
+    }).pipe(Effect.scoped, Effect.orDie, Effect.provide(layer));
+    await Effect.runPromise(run);
+    return (ch: string) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
+  };
+
+  it('S21: the table of the commands and the pages is the one of the legacy window, line for line', () => {
+    const old = readFileSync(new URL('../../renderer/dialogs.js', import.meta.url), 'utf8');
+    // The table is a literal of the legacy file: it is read as JavaScript, as the legacy window has it.
+    const from = old.indexOf('const INSTALL = {');
+    const text = old.slice(old.indexOf('{', from), old.indexOf('};', from) + 1);
+    const rows = Object.entries(new Function(`return ${text}`)() as Record<string, unknown>);
+    expect(rows.length).toBeGreaterThan(15);
+    expect(INSTALL).toEqual(Object.fromEntries(rows));
+  });
+
+  it('S21: the whole catalogue, the installed first, and a page of the agent for each one not installed', async () => {
+    await dialog((p) =>
+      Effect.gen(function* () {
+        yield* p.expect(Locator.testId(TESTID.agentsRow)).toHaveCount(AGENTS.length);
+        yield* p.expect(Locator.testId(TESTID.agentsPage)).toExist();
+      }),
+    );
+  });
+
+  it('S21: "Copy" puts the command into the clipboard, the page opens only from the table', async () => {
+    const sent = await dialog((p) =>
+      Effect.gen(function* () {
+        yield* p.click(at(TESTID.agentsCopy, 'data-id', 'antigravity'));
+        yield* p.click(at(TESTID.agentsPage, 'data-id', 'antigravity'));
+      }),
+    );
+    const mac = /Mac/.test(globalThis.navigator?.platform ?? '');
+    expect(sent('clip:write')).toEqual([[mac ? INSTALL['antigravity']!.m : INSTALL['antigravity']!.w]]);
+    expect(sent('link:open')).toEqual([[INSTALL['antigravity']!.url, 'agents']]);
+  });
+
+  it('S21: a refused link does not break the window (the copy is a send: nothing comes back)', async () => {
+    await dialog(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(at(TESTID.agentsCopy, 'data-id', 'antigravity'));
+          yield* p.click(at(TESTID.agentsPage, 'data-id', 'antigravity'));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.agentsRow)).toHaveCount(AGENTS.length);
+        }),
+      { 'link:open': () => Promise.reject(new Error('no')) },
+    );
+  });
+
+  it('S21: a list that cannot be read is an empty catalogue, not an error', async () => {
+    await dialog((p) => p.expect(Locator.testId(TESTID.agentsRow)).toHaveCount(0), {
+      'agents:list': () => Promise.reject(new Error('no')),
+    });
   });
 });

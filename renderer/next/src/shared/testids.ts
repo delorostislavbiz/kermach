@@ -39,6 +39,22 @@ export const TESTID = {
   /** "Plugins": the switch of a plugin, and that of the main part of a person's own one, with data-plugin. */
   settingsPluginSwitch: 'settings.plugin-switch',
   settingsPluginMain: 'settings.plugin-main',
+  /** "Browser": a number of a view (data-id: mobile, tablet or the id of an own size; data-d: width or height), the name of an own
+   * size, its "×", "Add". */
+  settingsViewDim: 'settings.view-dim',
+  settingsViewName: 'settings.view-name',
+  settingsViewDelete: 'settings.view-delete',
+  settingsViewAdd: 'settings.view-add',
+  /** "Agents": the switch of a row and its "Manage…" (data-id: the agent), "Add an agent…", the line of the Codex hook and its button. */
+  settingsAgentSwitch: 'settings.agent-switch',
+  settingsAgentManage: 'settings.agent-manage',
+  settingsAgentConnect: 'settings.agent-connect',
+  settingsCodexLine: 'settings.codex-line',
+  settingsCodexRecheck: 'settings.codex-recheck',
+  /** The window of the agents: a row of the catalogue (data-id), its "Copy" and its "Agent's page". */
+  agentsRow: 'agents.row',
+  agentsCopy: 'agents.copy',
+  agentsPage: 'agents.page',
   /** The projects window (projects/): its buttons, the line of counts, the notice, the list. */
   projectsMinimize: 'projects.minimize',
   projectsMaximize: 'projects.maximize',

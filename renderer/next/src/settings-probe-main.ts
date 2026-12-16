@@ -4,7 +4,7 @@
 // reads them with main's own modules and serves them as /data.js. The settings are made up and live in the page.
 import { makeFake } from './adapter/fake.ts';
 import type { SettingsValue } from './shared/settings.ts';
-import { PLUGINS, SETTINGS } from './shared/settings/fixtures.ts';
+import { AGENTS, HOOK, PLUGINS, SETTINGS } from './shared/settings/fixtures.ts';
 
 type Data = {
   /** By `ui:mode`, and a scheme by `scheme:<id>`. */
@@ -22,8 +22,20 @@ type Hooks = {
   put: (patch: Patch) => void;
   /** Main's answer to "turn Browser off". */
   answer: (ok: boolean) => void;
+  /** What main does with the sizes of the views: it takes the numbers it likes, or the call is rejected. */
+  views: (mode: 'take' | 'reject') => void;
+  /** What main answers of the Codex hook: `status` at once; `recheck` when `finish` is called with its answer. */
+  hook: (status: unknown) => void;
+  finish: (answer: unknown) => void;
+  /** What the legacy window and the new one wrote to the clipboard and what they opened. */
+  clips: string[];
 };
 const hooks = (window as unknown as { probe: Hooks }).probe;
+let viewsMode: 'take' | 'reject' = 'take';
+let hookStatus: unknown = HOOK;
+hooks.views = (mode) => void (viewsMode = mode);
+hooks.hook = (status) => void (hookStatus = status);
+hooks.clips = [];
 const { looks, dicts, schemes } = hooks.data;
 /** The plugins of the program, then the two own ones of the fixtures. */
 const plugins = [...hooks.data.plugins, ...PLUGINS.filter((p) => p.own)];
@@ -58,6 +70,43 @@ const write = (patch: Patch): SettingsValue => {
   return now;
 };
 
+type Size = { width: number; height: number };
+type Custom = Size & { id: string; name: string };
+type Views = { mobile: Size; tablet: Size; custom: Custom[] };
+let views: Views = { mobile: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, custom: [] };
+/** As plugins/browser/main.js `cleanSize`, `cleanCustom`, `setViews`: a number from 200 to 4000, a wrong one keeps the old. */
+const one = (v: unknown, d: number): number => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 200 && n <= 4000 ? n : d;
+};
+const size = (raw: Partial<Size> | undefined, base: Size): Size => ({
+  width: one(raw?.width, base.width),
+  height: one(raw?.height, base.height),
+});
+const setViews = (patch: { mobile?: Partial<Size>; tablet?: Partial<Size>; custom?: unknown } | undefined): Views => {
+  const had = views;
+  if (Array.isArray(patch?.custom) && patch.custom.length > 6) return had;
+  const custom = Array.isArray(patch?.custom) ? (patch.custom as Partial<Custom>[]) : had.custom;
+  const next: Custom[] = [];
+  for (const r of custom) {
+    if (
+      next.length >= 6 ||
+      typeof r.id !== 'string' ||
+      !/^[0-9a-z]{1,16}$/i.test(r.id) ||
+      next.some((c) => c.id === r.id)
+    )
+      continue;
+    const was = had.custom.find((c) => c.id === r.id);
+    const name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : '';
+    const z = size(r, was ?? { width: 0, height: 0 });
+    if (z.width && z.height && (name || was)) next.push({ id: r.id, name: name || was!.name, ...z });
+  }
+  return (views = { mobile: size(patch?.mobile, had.mobile), tablet: size(patch?.tablet, had.tablet), custom: next });
+};
+/** The Codex hook: the answer of "check again" comes when the check says so. */
+let recheck: (answer: unknown) => void = () => {};
+hooks.finish = (answer) => recheck(answer);
+
 export const fake = makeFake({
   'settings:get': () => now,
   'settings:look': look,
@@ -76,17 +125,23 @@ export const fake = makeFake({
   'plugins:list': () => plugins.map((p) => ({ enabled: true, ...p })),
   'term:sleepState': () => ({ refused: now.sleepMin === 25 }),
   'tabIcons:list': () => [],
-  // The section "Agents" is not in the new window yet: without an answer the legacy one does not paint itself once more.
-  'agents:list': () => new Promise(() => {}),
-  'plugin:call': (_id: string, name: string) =>
-    name === 'browser:disable'
-      ? new Promise((resolve) => {
-          hooks.answer = (ok) => {
-            if (ok) write({ plugins: { browser: false } });
-            resolve(ok ? { ok: true } : { ok: false });
-          };
-        })
-      : null,
+  'agents:list': () => AGENTS,
+  'codexHook:status': () => hookStatus,
+  'codexHook:recheck': () => new Promise((resolve) => (recheck = resolve)),
+  'clip:write': (text: string) => void hooks.clips.push(text),
+  'link:open': () => ({}),
+  'plugin:call': (_id: string, name: string, patch?: Parameters<typeof setViews>[0]) => {
+    if (name === 'browser:views') return views;
+    if (name === 'browser:views-set')
+      return viewsMode === 'reject' ? Promise.reject(new Error('refused')) : setViews(patch);
+    if (name !== 'browser:disable') return null;
+    return new Promise((resolve) => {
+      hooks.answer = (ok) => {
+        if (ok) write({ plugins: { browser: false } });
+        resolve(ok ? { ok: true } : { ok: false });
+      };
+    });
+  },
 });
 hooks.calls = fake.calls;
 hooks.put = (patch) => void write(patch);

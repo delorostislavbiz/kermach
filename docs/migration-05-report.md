@@ -1134,6 +1134,61 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr11\`, with pictures of the old and the new window side by side.
 
+**Main's ci run on the merge of #175 (PR 11):** 49920644163 on `7cd5e16`, green in attempt 1, repeats 0.
+
+### The window «Settings», part 2: «Browser», «Agents», and the window of the agents (PR 12)
+
+Inventory rows S19, S20, S21. Files: `shared/settings/browser.ts`, `shared/settings/agents.ts`, `shared/agents-dialog.ts`; the commands in
+`adapter/settings.ts` (`BrowserViews`, `BrowserViewsSet`, `AgentsList`, `CodexHookStatus`, `CodexHookRecheck`, `ClipWrite`, `LinkOpen`). The default stays
+`legacy` and nothing that main runs at its start changed, so there is no trace.
+
+- **«Browser» (S19).** The sizes of «Mobile» and «Tablet», the own sizes (name, width by height, delete, «Add»; no more than 8 with the two,
+  the button is off at eight), a number from 200 to 4000. A wrong number or an empty name is not sent: the field goes red for 3 s and has the old
+  text. The write is `plugin.call('browser', 'browser:views-set', …)`: a part of the views for «Mobile» and «Tablet», the whole list for
+  the own sizes (counted from the list that was sent, not from the last answer, t1226). The fields take what main answers. While the plugin is off, the
+  section says so. **«Reset» is not part of this section:** in the legacy code (`dialogs.js:688-806`) the section has no «Reset»; the
+  «Reset» of the window does not touch the sizes (they are not in `DEFAULTS`). Nothing was added for it.
+- **«Agents» (S20).** The found agents are rows: the built-in ones are fixed, the others have a switch that writes `settings.agents`.
+  «Manage…» and «Connect an agent…» do not open anything themselves: the window tells its host with the event `OpenAgents { focus }`
+  (`focus` is the id of the row, or `new`), as `openAgents` of the legacy window, which closes «Settings» and opens the agents. The
+  button «Settings» of the header is connected to the window by PR 13; until then only `settings.probe.ts` hosts it. The hook line of Codex
+  shows `codexHook.status`; «Check again» is off while it asks and shows the answer or the text of a refusal.
+- **The window of the agents (S21).** The whole catalogue, the installed first. For one that is not installed: the line for PowerShell, or for macOS
+  and Linux, the page of the agent. The table `INSTALL` is copied from `dialogs.js` and a test holds the two equal. «Copy» sends the command to
+  `clipWrite` (the button says «Copied» for 1.5 s); a page is opened with `openLink` only when its address is in the table. The row the window was
+  opened for is marked and shown after the first frame, as in the legacy window.
+
+**Red first:** S19, after a refusal of main the field has the old number again (`s5-proof/pr12/red-run.txt`). The first commit is only this test.
+
+**The new window against the old one:** `settings-next.cjs` has 27 new steps (now 77): the sizes (typed, wrong, refused by main, taken again), an own size
+added, named, sized, five more, deleted; «Agents»: a switch, the hook not made yet, «Check again» and its answer, «Manage…», copy, the page of an agent, «Add an
+agent…». «Browser» and «Agents» are no longer in `LATER`, and `LATER_CALLS` has only the credits, Telegram, the update, the key and the version.
+The made-up main (`settings-probe-main.ts`) answers as `plugins/browser/main.js` does (200–4000, six own sizes at most, the old views back for a
+refused size) and can refuse a size or hold the answer of the hook. Pairs of pictures: `s5-proof/pr12/shots/` (`step-52`, `step-64`, others), the same point by point by eye.
+Calls: `browser:views-set` is compared with its arguments (the id of an own size, made of the time, is cut out); the others by name.
+
+**Changes to shared checks** (what they caught and no longer catch):
+- `settings-next.cjs`, the questions at the opening of the window are compared in any order. Before, the order was held. The sections ask for what they show
+  by themselves (the new one: plugins, the views, the agents, the hook; the legacy one: plugins, the agents, the hook, the views). It no longer catches a change of
+  that order at the opening; every other step is still compared in order.
+- `settings-next.cjs`, the `MARKUP` of the settling has the scroll of the body of the dialog; the step «Add an agent…» waits 800 ms: in the legacy window the scroll
+  to the row comes later than the page settles.
+- `LATER_CALLS` lost `agents:list`, `codexHook:` and `plugin:call browser:views`: these calls are compared now.
+- `renderer-settings.test.mts`: the count of the sections 3 became 5; the test «Browser» does not wait for exactly two `plugin:call` but for two of `browser:disable`
+  (the section asks `browser:views` as well); the helper `settings` answers the three new reads by default. What these tests caught is kept.
+
+**What a person sees, against the legacy window:** nothing differs in the steps above; no new entry in `divergence-register.md`. Differences that are not seen:
+(1) the order of the questions at the opening (above); (2) a rejected `agents:list` or `codexHook:status` is asked up to three times (the adapter repeats a read), the
+legacy window once; (3) the list of the own sizes is drawn anew at each answer of main, as in the legacy window, so a focus in a row is lost there too.
+The inventory says «Reset» for S19; there is none in the code, see above.
+
+**Not proven:** the real clipboard and the real opening of a page (the made-up `clipWrite` and `openLink`); real agents (the list is made up); the
+window opened by the button «Settings» (PR 13); the real `plugins/browser/main.js` behind `browser:views-set` (the made-up main copies its rules).
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr12\`.
+
 ### The sections, the groups and the drag of the projects window (PR 9)
 
 Inventory rows W6, W7, W8, the group menu of §7.2 and the keys of the column (§7.1). The default stays `legacy`. Nothing that main runs at
