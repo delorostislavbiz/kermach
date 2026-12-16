@@ -15,6 +15,7 @@ import { ColorIcon, checkOn } from '../../renderer/next/src/shared/color-icon.ts
 import { Confirm } from '../../renderer/next/src/shared/confirm.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
+import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
 import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
@@ -468,6 +469,22 @@ describe('renderer/next: the keys and the focus of a surface', () => {
         yield* s.close;
       }),
     );
+  });
+});
+
+describe('renderer/next: the cases of the workbench', () => {
+  it('each of them mounts', async () => {
+    const { ColorIconCases, ConfirmCases, MenuCases, RenameCases } = cases;
+    const cover = Locator.and(Locator.attr('popover', 'manual'), Locator.tag('div'));
+    const mounts = [
+      ...Object.values(MenuCases).map((c) => HtmlPlay.fromCase(c)),
+      ...Object.values(RenameCases).map((c) => HtmlPlay.fromCase(c)),
+      ...Object.values(ConfirmCases).map((c) => HtmlPlay.fromCase(c)),
+      ...Object.values(ColorIconCases).map((c) => HtmlPlay.fromCase(c)),
+    ];
+    expect(mounts).toHaveLength(8);
+    for (const mount of mounts)
+      await page(Effect.scoped(Effect.flatMap(mount, (play) => play.expect(cover).toExist()))).run;
   });
 });
 

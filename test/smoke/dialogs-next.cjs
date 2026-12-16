@@ -261,6 +261,8 @@ const run = async () => {
     check('the CSP refused nothing, no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 500));
     check('the window was never visible', !w.isVisible());
     if (process.env.SMOKE_SHOTS) {
+      // The first picture of a hidden window is of the frame before.
+      await wc.capturePage();
       for (const id of ['rename', 'confirm', 'color', 'menu']) {
         if (id === 'menu') mouse(200, 200, 'right');
         else await open(id);

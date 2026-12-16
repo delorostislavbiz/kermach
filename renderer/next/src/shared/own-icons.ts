@@ -45,9 +45,11 @@ export class OwnIconAdd extends Command.Service<OwnIconAdd>()('kermach/OwnIconAd
           const r = yield* client('tabIcons:add', [text, file.name]).pipe(
             Effect.mapError((e) => new OwnIconError({ reason: e._tag === 'IpcError' ? reasonOf(e.message) : 'bad' })),
           );
-          if (!r.id) return yield* new OwnIconError({ reason: 'bad' });
+          // Main sends the id beside the list; the contract names only the list.
+          const id = 'id' in r ? r.id : undefined;
+          if (typeof id !== 'string' || !id) return yield* new OwnIconError({ reason: 'bad' });
           registry.set(ownAtom, acceptOwn(r.list));
-          return r.id;
+          return id;
         });
     }),
   );

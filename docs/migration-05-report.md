@@ -837,10 +837,14 @@ nothing that main runs at its start changed, so there is no trace.
   first focus. The shortcuts of the page see `modal: true` meanwhile.
 - **The CSS** is three verbatim copies in `shared/css/` (§8.2, Q6): of `dialogs.js`, of the «New project» dialog and of
   `projects.html`. `renderer-css.test.mts` compares each with its legacy text. The dialogs take only `dialogs.css`; they lean on a
-  few rules of `projects.css` (`box-sizing`, `.bbtn`, `[hidden]`), which comes with the page of the projects window.
-- **An own icon** goes to main through two commands that `ColorIcon` brings itself (`own-icons.ts`). The answer of `tabIcons:add` had a
-  field `id` that the contract did not name; it names it now, and the answer is the same.
+  few rules of the `<style>` of `projects.html` (`box-sizing`, `.bbtn`, `[hidden]`), which the page of a screen has to have.
+- **An own icon** goes to main through two commands that `ColorIcon` brings itself (`own-icons.ts`). The answer of `tabIcons:add` has a
+  field `id` that the contract does not name; the command reads it with a check, and the contract stays as it is.
 - **D-038** records the three differences of PR 3 named above. **D-039:** a picture file that is not taken says why.
+- **A new key of a dictionary turns the transcripts red.** The baseline of the session `settings` holds the whole Ukrainian
+  dictionary, so the three new keys made `transcripts (2)` red in the first ci run of #170 (49876735632). No baseline was recorded
+  again. `divergences.json` has a new form of entry, `insert`: it names each new key with its text and its place, and any other
+  difference stays red. A later PR that adds keys needs an entry of its own.
 - **The testids** `menu.item`, `dialog.root`, `dialog.field`, `dialog.ok`, `dialog.cancel`: the list of those not drawn yet is empty.
 
 **Red first:** the unit tests, the CSS test and the testids test, in the first commit.
