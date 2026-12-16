@@ -774,7 +774,7 @@ found no mark `kermach.legacy`.
   machine was slow is concluded from this: the main.log of that run was not kept.
 - **Main's ci run on the merge of #166:** 49860717850 on `169d8d9`, green in attempt 1.
 
-### The shared layer: look, language, icons, states, keys (PR 3)
+### The shared layer: look, language, icons, states, keys (PR 3, #167)
 
 What every new page has around its screen. The pages are still empty frames and the default stays `legacy`. Nothing that main
 runs at its start changed (`contract/shapes.ts`: two comments), so there is no trace.
