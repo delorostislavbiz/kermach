@@ -4,12 +4,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer, Stream } from 'effect';
 import { Reactivity } from 'effect/reactivity';
+import { TestClock } from 'effect/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { ClientsLayer } from '../../renderer/next/src/adapter/clients.ts';
 import { EventHub } from '../../renderer/next/src/adapter/events.ts';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { REFUSED } from '../../renderer/next/src/adapter/lift.ts';
-import { countersAgain, waiting, type Again, type Waiting } from '../../renderer/next/src/projects/asks.ts';
+import { countersAgain, waiting, WAITS_MS, type Again, type Waiting } from '../../renderer/next/src/projects/asks.ts';
 import { foldOf, type Step } from '../../renderer/next/src/projects/fit.ts';
 import { langOf, LOOKS } from './legacy-page.mts';
 import { listOf, openPage, project, stubPage, type Page } from './projects-page.mts';
@@ -272,6 +273,7 @@ describe('when the plugins are asked (asks.ts)', () => {
     stream: Stream.Stream<A, never, Layer.Success<ReturnType<typeof layer>>>,
     fake: Fake,
     use: Effect.Effect<void>,
+    clock: Layer.Layer<never> = Layer.empty,
   ) =>
     Effect.runPromise(
       Effect.scoped(
@@ -284,7 +286,7 @@ describe('when the plugins are asked (asks.ts)', () => {
           yield* sleep(20);
           yield* use;
           return out;
-        }).pipe(Effect.provide(layer(fake))),
+        }).pipe(Effect.provide(Layer.merge(layer(fake), clock))),
       ),
     );
 
@@ -296,33 +298,39 @@ describe('when the plugins are asked (asks.ts)', () => {
       { error: 'no' },
       { off: true },
     ];
-    const at: number[] = [];
-    const fake = makeFake({ 'plugin:call': () => (at.push(Date.now()), answers.shift()) });
+    const fake = makeFake({ 'plugin:call': () => answers.shift() });
     const fresh = () => fake.calls.map((c) => c.args[2]);
     const history = () => fake.fire('plugin:event', { id: 'history', event: 'changed' });
+    /** The pause is of the test's clock, so a busy computer changes nothing here. */
+    const pass = (ms: number) => Effect.andThen(TestClock.adjust(ms), sleep(5));
     const out = await collect<Waiting>(
-      waiting(60),
+      waiting(),
       fake,
       Effect.gen(function* () {
         expect(fresh()).toEqual([false]);
         // A burst: the pause does not begin anew, and the first event of it says how to ask.
         fake.fire('projects:changed');
         for (let i = 0; i < 3; i++) {
-          yield* sleep(10);
+          yield* pass(WAITS_MS / 4);
           history();
         }
+        yield* pass(WAITS_MS / 4 - 1);
         expect(fresh()).toEqual([false]);
-        yield* sleep(80);
+        yield* pass(1);
+        expect(fresh()).toEqual([false, true]);
+        // The events of the pause asked for that one call only.
+        yield* pass(WAITS_MS * 2);
         expect(fresh()).toEqual([false, true]);
         for (const event of [history, () => fake.fire('settings:changed', {}), history]) {
           event();
-          yield* sleep(100);
+          yield* sleep(5);
+          yield* pass(WAITS_MS);
         }
         expect(fresh()).toEqual([false, true, false, false, false]);
       }),
+      TestClock.layer(),
     );
     expect(out).toEqual([{ a: 1 }, {}]);
-    expect(at.slice(1).every((t, i) => t - (at[i] ?? 0) >= 55)).toBe(true);
   });
 
   it('"Tasks" is asked by the clock only in a window that is seen', async () => {
