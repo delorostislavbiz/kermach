@@ -15,11 +15,11 @@ describe('renderer/next: the page surface of the plugins', () => {
     const registry = AtomRegistry.make();
     const now = legacyI18n(registry);
     const told = { old: 0, now: 0 };
-    old.I18n.onChange(() => void told.old++);
+    old.I18n.onChange(() => (told.old += 1));
     now.onChange(() => {
       throw new Error('a plugin of its own');
     });
-    const off = now.onChange(() => void told.now++);
+    const off = now.onChange(() => (told.now += 1));
     // main gives the legacy page null for Russian, the new one ru.json (D-037).
     for (const lang of ['', 'ru', 'uk', 'en', 'ru', 'de', '', 'uk']) {
       old.set({ dict: lang === '' || lang === 'ru' ? null : langOf(lang) });
@@ -48,7 +48,7 @@ describe('renderer/next: the page surface of the plugins', () => {
     const registry = AtomRegistry.make();
     const now = legacyTheme(registry);
     let told = 0;
-    now.onChange(() => void told++);
+    now.onChange(() => (told += 1));
     for (const [name, look] of LOOKS) {
       old.set({ look });
       registry.set(lookAtom, look);

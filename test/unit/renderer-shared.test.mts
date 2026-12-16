@@ -93,7 +93,7 @@ describe('renderer/next: the events with a payload', () => {
       const hub = yield* EventHub;
       const reactivity = yield* Reactivity.Reactivity;
       let keys = 0;
-      reactivity.registerUnsafe(['settings'], () => void keys++);
+      reactivity.registerUnsafe(['settings'], () => (keys += 1));
       const stream = yield* hub.events('settings:changed');
       expect(fake.listeners('settings:changed')).toBe(1);
       expect(fake.listeners('tabIcons:changed')).toBe(1);

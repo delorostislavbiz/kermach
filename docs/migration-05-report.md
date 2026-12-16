@@ -801,17 +801,22 @@ runs at its start changed (`contract/shapes.ts`: two comments), so there is no t
 **Red first:** `pages-look.cjs` on the empty pages (no colours, no language, no names for the plugins) and T7 without `moved.ts`.
 One expectation of the first commit was wrong and is corrected: a window that was never shown may call itself visible, so
 `k-hidden` is compared with `document.hidden`, and the change is played. The unit tests came with the code: they run the legacy
-file and the new module on the same input.
+file and the new module on the same input. `renderer-shell.test.mts` (the calls at the start and after each event, what a component
+then draws) was red on five faults put into `shell.ts` one at a time, and the `k-hidden` check on the page without its listener.
 
 **Departures from the design note.**
 - The settings are an atom, not a query (§1.2): the event brings the whole object, and a query would add a `settings:get`.
 - If the repeated `settings:first` fails, the page keeps its look and language; the legacy page would drop both.
+- `<html lang>` is always set (`en` without a dictionary, `ru` under Russian); `i18n.js` takes it off in both cases.
 - A theme without `warn` gives the base colour of «needs an answer»; `theme.js` left the colour of the theme before.
 
-**Not proven:** `tilePNG` (the picture for the taskbar) has no test; no page calls it yet.
+**Not proven:** `tilePNG` (the picture for the taskbar) has no test; no page calls it yet. `mediaAtom` has only a unit test with a played `resize`. The twins
+of the transcripts with the new page start with PR 6.
 
 **Put off to S6–S7, waiting for the owners' decision:** the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and the part of S14
 about the terminal font. The projects window does not use them. The zoom keys of the window come with its keys (PR 8).
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr3\`.
 

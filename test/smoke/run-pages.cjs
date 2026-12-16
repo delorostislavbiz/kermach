@@ -79,6 +79,7 @@ const start = (run, phase, title, n = 1) => {
 start(runs[0], 'next', 'the new pages');
 start(runs[1], 'mixed', 'the mixed case, --pages=projects:next,project:legacy');
 start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
+// This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
 start(runs[2], 'look', 'the look and the language at the first frame');
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
