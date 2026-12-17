@@ -639,13 +639,14 @@ const run = async () => {
   if (!w) return;
   const savedWc = w.webContents;
   const savedState = async () => (await savedWc.executeJavaScript(STATE)) || [];
-  const lines2 = (p) => (p ? p.text : []).filter((l) => l.trim());
+  /** What main said in a tab, each in its brackets. A narrow window breaks a long one into rows. */
+  const saidIn = (p) => (p ? p.text : []).join('').match(/\[[^\]]+\]/g) ?? [];
   await until(async () => {
     const all = await savedState();
     return (
       all.length === 2 &&
       all.some((p) => p.sid !== sidOf('two') && p.sid !== sidOf('one')) &&
-      lines2(all.find((p) => p.sid === sidOf('two'))).length > 1
+      saidIn(all.find((p) => p.sid === sidOf('two'))).length > 1
     );
   }, 80);
   const started = (await c.request('list')).sessions.filter((x) => !tabs.some((t) => t.sid === x.sid));
@@ -669,9 +670,9 @@ const run = async () => {
         .filter((x) => x.ch === 'term:attach' && x.wc === savedWc.id)
         .map((x) => x.args[0].sid)
         .join() === started[0].sid &&
-      lines2(why).length === 2 &&
-      lines2(why).every((l) => /^\[.+\]/.test(l.trim())),
-    JSON.stringify({ started: started.map((x) => x.title), panes: saved.map((p) => p.sid), two: lines2(why) }),
+      saidIn(why).length === 2 &&
+      saidIn(why)[1].includes('nothing'),
+    JSON.stringify({ started: started.map((x) => x.title), panes: saved.map((p) => p.sid), two: saidIn(why) }),
   );
 
   check('no CSP violation in the consoles', violations.length === 0, violations.join(' | ').slice(0, 300));
