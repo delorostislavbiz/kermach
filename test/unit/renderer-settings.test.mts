@@ -19,6 +19,8 @@ import {
   SCHEMES,
   SETTINGS,
   VIEWS as OWN_VIEWS,
+  mainOf,
+  type Serves,
 } from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { isOn, pluginsOf } from '../../renderer/next/src/shared/settings/section.ts';
 import * as cases from '../../renderer/next/src/shared/settings/settings.cases.ts';
@@ -53,15 +55,25 @@ const settings = async (
   use: (play: Play, fake: Fake, put: (more: Partial<SettingsValue>) => void) => Effect.Effect<void, unknown, Services>,
   more: Partial<SettingsValue> = {},
   handlers: Record<string, FakeHandler> = {},
+  serves: Partial<Serves> = {},
 ) => {
   let now: SettingsValue = { ...SETTINGS, ...more };
+  const own = mainOf(
+    serves,
+    () => VIEWS_NOW,
+    (patch: Partial<SettingsValue>) => (now = merged(now, patch)),
+  );
+  const asked = { ...READS, ...handlers };
   const fake = makeFake({
-    'settings:first': () => ({ schemes: SCHEMES }),
-    'settings:set': (patch: Partial<SettingsValue>) => (now = merged(now, patch)),
     'plugins:list': () => PLUGINS,
     'term:sleepState': () => ({ refused: false }),
-    ...READS,
-    ...handlers,
+    ...own,
+    ...asked,
+    // The plugin credits answers its own; the views of the browser are what the test says.
+    'plugin:call': (id: string, ...rest: never[]) =>
+      id === 'credits'
+        ? ((handlers['plugin:credits'] ?? own['plugin:call']) as (...a: unknown[]) => unknown)(id, ...rest)
+        : (asked['plugin:call'] as (...a: unknown[]) => unknown)(id, ...rest),
   });
   const layer = pageLayer(fake.layer).pipe(Layer.provideMerge(TestHost.layer()));
   const emitted = await Effect.gen(function* () {
@@ -75,7 +87,20 @@ const settings = async (
     yield* settled;
     return play.root.emitted;
   }).pipe(Effect.scoped, Effect.orDie, Effect.provide(layer), Effect.runPromise);
-  return { emitted, sent: (ch: string) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args) };
+  /** The calls of a channel; the plugin credits and the Telegram operations are the calls of their sections, asked for by `credits` and `telegram`. */
+  const only = (ch: string, keep: (args: readonly unknown[]) => boolean) =>
+    fake.calls.filter((c) => c.ch === ch && keep(c.args)).map((c) => c.args);
+  const isTelegram = (args: readonly unknown[]) => !!(args[0] as { telegramOp?: unknown } | undefined)?.telegramOp;
+  return {
+    emitted,
+    fake,
+    sent: (ch: string) =>
+      only(ch, (args) =>
+        ch === 'settings:set' ? !isTelegram(args) : ch === 'plugin:call' ? args[0] !== 'credits' : true,
+      ),
+    credits: () => only('plugin:call', (args) => args[0] === 'credits'),
+    telegram: () => only('settings:set', isTelegram).map(([patch]) => (patch as { telegramOp: unknown }).telegramOp),
+  };
 };
 /** What a run of presses sends in settings:set. */
 const patches = async (
@@ -100,10 +125,15 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
         yield* p.click(at(TESTID.settingsZoom, 'data-id', '110'));
         yield* settled;
         yield* p.expect(at(TESTID.settingsZoom, 'data-id', '110')).toHaveAttribute('class', 'on');
-        // The buttons of the window; the "Add" of the section "Browser" stands in a `btns` of its own.
-        const own = Locator.and(Locator.className('btns'), Locator.not(Locator.className('bvaddw')));
+        // The buttons of the window: "Check for updates", "Reset", "Close". The "Add" of the section "Browser" and the five of the
+        // line of the update (all hidden until a check) stand in a `btns` of their own.
+        const own = Locator.and(
+          Locator.className('btns'),
+          Locator.not(Locator.className('bvaddw')),
+          Locator.not(Locator.className('upb')),
+        );
         const buttons = Locator.inside(own, Locator.tag('button'));
-        yield* p.expect(buttons).toHaveCount(2);
+        yield* p.expect(buttons).toHaveCount(3);
         yield* p.expect(Locator.testId(TESTID.settingsReset)).toHaveText('Reset');
         yield* p.expect(Locator.testId(TESTID.dialogCancel)).toHaveText('Close');
       }),
@@ -115,7 +145,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
     const section = (id: string) => at(TESTID.settingsSection, 'data-id', id);
     const { sent } = await settings((p) =>
       Effect.gen(function* () {
-        yield* p.expect(Locator.testId(TESTID.settingsSection)).toHaveCount(5);
+        yield* p.expect(Locator.testId(TESTID.settingsSection)).toHaveCount(7);
         yield* p.expect(section('look')).toHaveAttribute('class', 'on');
         yield* p.expect(Locator.className('set-h')).toHaveText('Appearance');
         yield* p.expect(Locator.className('dlg')).toHaveAttributes({ class: 'dlg set', style: '--w:780px' });
@@ -135,7 +165,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       }),
     );
     // Once each: what the legacy window asks when it opens.
-    expect(sent('settings:first')).toEqual([[{ parts: ['schemes'] }]]);
+    expect(sent('settings:first')).toEqual([[{ parts: ['schemes', 'version'] }]]);
     expect(sent('plugins:list')).toEqual([[]]);
     expect(sent('settings:set')).toEqual([]);
   });
@@ -807,5 +837,466 @@ describe('renderer/next: the window of the agents (S21)', () => {
     await dialog((p) => p.expect(Locator.testId(TESTID.agentsRow)).toHaveCount(0), {
       'agents:list': () => Promise.reject(new Error('no')),
     });
+  });
+});
+
+describe('renderer/next: "Settings", the bottom of the window (S24), the red test', () => {
+  // dialogs.js:1569-1573: whichever way the window goes, the program asks main to cancel a download of an update that this
+  // window started. Main knows whether another window asks about the install or the install runs (t1648), so the page
+  // asks every time, once, and never while the window is open.
+  it('S24: closing "Settings" cancels the download of the update, once, however it is closed', async () => {
+    const cancel = (ch: string) => ch === 'update:cancel';
+    for (const how of [
+      (p: Play) => p.click(Locator.testId(TESTID.dialogCancel)),
+      (p: Play) => p.mounted(Surface, 'close'),
+    ]) {
+      let open = -1;
+      const { sent } = await settings(
+        (p, fake) =>
+          Effect.gen(function* () {
+            yield* how(p);
+            yield* settled;
+            open = fake.calls.filter((c) => cancel(c.ch)).length;
+          }),
+        {},
+        { 'update:cancel': () => ({}) },
+      );
+      expect(open).toBe(0);
+      expect(sent('update:cancel')).toEqual([[]]);
+    }
+  });
+});
+
+/** Everything the page shows of an element tree: tags, attributes, properties, texts (the markup of the test host). */
+const markup = (node: unknown): string => {
+  const n = node as { _tag: string; tag?: string; attrs?: object; props?: object; children?: unknown[]; text?: string };
+  return n._tag === 'Text'
+    ? (n.text ?? '')
+    : `<${n.tag} ${JSON.stringify(n.attrs)} ${JSON.stringify(n.props)}>${(n.children ?? []).map(markup).join('')}</${n.tag}>`;
+};
+const SECRET_KEY = 'sk-test-0000-secret-wxyz';
+const SECRET_TOKEN = '111111:fake-telegram-token-9876';
+const key = Locator.testId(TESTID.settingsApiKey);
+const token = Locator.testId(TESTID.settingsTgToken);
+const goTo = (id: string) => (p: Play) => p.click(at(TESTID.settingsSection, 'data-id', id));
+
+describe('renderer/next: "Settings", "API credits" (S22) and "Telegram" (S23)', () => {
+  it('S22: the key goes to main once; afterwards it is only masked, in no markup, no model, no event, no other call', async () => {
+    let page = '';
+    let state = '';
+    const { sent, fake, credits } = await settings(
+      (p, fake) =>
+        Effect.gen(function* () {
+          yield* goTo('api')(p);
+          yield* p.expect(Locator.testId(TESTID.settingsApiDelete)).toHaveAttribute('hidden', '');
+          yield* p
+            .expect(Locator.testId(TESTID.settingsApiStatus))
+            .toHaveText('No key. The key is stored encrypted: only your Windows user can decrypt it.');
+          yield* p.type(key, SECRET_KEY);
+          yield* p.click(Locator.testId(TESTID.settingsApiSave));
+          yield* settled;
+          yield* p.expect(key).toHaveValue('');
+          yield* p.expect(Locator.testId(TESTID.settingsApiStatus)).toHaveText('Key saved encrypted: ••••wxyz');
+          yield* p.expect(Locator.testId(TESTID.settingsApiDelete)).toHaveAttribute('hidden', false);
+          page = markup(p.root.container);
+          // The Model of the window and what it emitted. (The page keeps no log of its messages; the test host's is not the program's.)
+          state = JSON.stringify([p.root.model(), p.root.emitted]);
+          fake;
+        }),
+      {},
+      {},
+    );
+    expect(sent('settings:set')).toEqual([]);
+    expect(page).not.toContain(SECRET_KEY);
+    expect(page).not.toContain('secret');
+    expect(state).not.toContain(SECRET_KEY);
+    const calls = fake.calls.filter((c) => c.ch !== 'apikey:save');
+    expect(JSON.stringify(calls)).not.toContain(SECRET_KEY);
+    expect(fake.calls.filter((c) => c.ch === 'apikey:save').map((c) => c.args)).toEqual([[{ key: SECRET_KEY }]]);
+    expect(credits().length).toBeGreaterThan(0);
+  });
+  it('S22: a refused key leaves the text and says why; Enter in the fields saves nothing (the frame of the window takes it)', async () => {
+    const { fake, sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* goTo('api')(p);
+          yield* p.type(key, 'bad');
+          yield* p.click(Locator.testId(TESTID.settingsApiSave));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsApiError)).toHaveText('the key is too short');
+          yield* p.expect(Locator.testId(TESTID.settingsApiError)).toHaveAttribute('hidden', false);
+          yield* p.expect(key).toHaveValue('bad');
+          // The field has no handler of Enter: the press goes to the frame of the window, which does not save a key.
+          for (const field of [key, Locator.testId(TESTID.settingsApiCmd)]) {
+            yield* p.keydown(field, 'Enter');
+            yield* p.expectIgnored();
+          }
+          yield* settled;
+        }),
+      {},
+      { 'apikey:save': () => ({ error: 'the key is too short' }) },
+    );
+    expect(fake.calls.filter((c) => c.ch === 'apikey:save').map((c) => c.args)).toEqual([[{ key: 'bad' }]]);
+    expect(sent('settings:set')).toEqual([]);
+  });
+  it('S22: the command, the limit and the model go in one apikey:save each; "Check" says and keeps the mark of the last answer', async () => {
+    const { fake } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* goTo('api')(p);
+          const result = Locator.testId(TESTID.settingsApiResult);
+          yield* p.type(Locator.testId(TESTID.settingsApiCmd), 'pass show key');
+          yield* p.click(Locator.testId(TESTID.settingsApiCmdSave));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsApiStatus)).toHaveText('The key comes from the command below');
+          yield* p.expect(Locator.testId(TESTID.settingsApiCmd)).toHaveValue('pass show key');
+          const budget = Locator.testId(TESTID.settingsApiBudget);
+          yield* p.type(budget, '7');
+          yield* p.change(budget, '7');
+          yield* p.change(Locator.testId(TESTID.settingsApiModel), 'opus');
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsApiModel)).toHaveValue('opus');
+          yield* p.click(Locator.testId(TESTID.settingsApiCheck));
+          yield* settled;
+          yield* p.expect(result).toHaveText('The key does not work: 401');
+          yield* p.expect(result).toHaveAttribute('data-ok', '0');
+        }),
+      {},
+      { 'apikey:check': () => ({ ok: false, error: '401' }) },
+    );
+    expect(fake.calls.filter((c) => c.ch === 'apikey:save').map((c) => c.args)).toEqual([
+      [{ cmd: 'pass show key' }],
+      [{ budget: 7 }],
+      [{ model: 'opus' }],
+    ]);
+  });
+  it('S22: the credit grants are asked of the plugin credits; "Add" and "Delete" go as the legacy window sent them', async () => {
+    const { credits } = await settings((p) =>
+      Effect.gen(function* () {
+        yield* goTo('api')(p);
+        yield* p.expect(Locator.testId(TESTID.settingsGrantRow)).toHaveCount(2);
+        yield* p.expect(Locator.testId(TESTID.settingsGrantAmount)).toHaveValue('20');
+        yield* p.expect(Locator.testId(TESTID.settingsGrantFrom)).toHaveValue('2027-01-01');
+        yield* p.expect(Locator.testId(TESTID.settingsGrantExpires)).toHaveValue('2027-02-01');
+        yield* p
+          .expect(at(TESTID.settingsGrantRow, 'data-id', '2027-01-01'))
+          .toHaveText('$20 · 2026-12-01 → 2027-01-01 · $12.35 leftDelete');
+        yield* p.click(Locator.testId(TESTID.settingsGrantAdd));
+        yield* p.click(at(TESTID.settingsGrantDelete, 'data-id', '2027-01-01'));
+        yield* settled;
+      }),
+    );
+    expect(credits()).toEqual([
+      ['credits', 'credits:grants', 'list', undefined],
+      ['credits', 'credits:grants', 'add', { amount: '20', from: '2027-01-01', expires: '2027-02-01' }],
+      ['credits', 'credits:grants', 'remove', '2027-01-01'],
+    ]);
+  });
+  it('S22: without the plugin credits the list stays empty and says nothing', async () => {
+    await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* goTo('api')(p);
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsGrantRow)).toHaveCount(0);
+          yield* p.expect(Locator.testId(TESTID.settingsGrantError)).toHaveAttribute('hidden', '');
+          yield* p.expect(Locator.className('glist')).toHaveText('');
+        }),
+      {},
+      { 'plugin:credits': () => Promise.reject(new Error('no plugin')) },
+    );
+  });
+  it('S23: the token goes to main once and is only masked afterwards; the code, the group, the minutes, "Check"', async () => {
+    let page = '';
+    let state = '';
+    const { fake, telegram } = await settings((p) =>
+      Effect.gen(function* () {
+        yield* goTo('tg')(p);
+        yield* p.expect(Locator.testId(TESTID.settingsTgDelete)).toHaveAttribute('hidden', '');
+        yield* p.expect(Locator.testId(TESTID.settingsTgChat)).toHaveText('not found');
+        yield* p.type(token, SECRET_TOKEN);
+        yield* p.click(Locator.testId(TESTID.settingsTgSave));
+        yield* settled;
+        yield* p.expect(token).toHaveValue('');
+        yield* p.expect(Locator.testId(TESTID.settingsTgStatus)).toHaveText('Token saved encrypted: ••••9876');
+        page = markup(p.root.container);
+        state = JSON.stringify([p.root.model(), p.root.emitted]);
+        yield* p.click(Locator.testId(TESTID.settingsTgNewCode));
+        yield* settled;
+        yield* p.expect(Locator.testId(TESTID.settingsTgCode)).toHaveText('Code for the group: 8765');
+        yield* p.expect(Locator.testId(TESTID.settingsTgCodeChanged)).toHaveAttribute('hidden', false);
+        const minutes = Locator.testId(TESTID.settingsTgMinutes);
+        yield* p.type(minutes, '30');
+        yield* p.change(minutes, '30');
+        yield* p.click(Locator.testId(TESTID.settingsTgCheck));
+        yield* settled;
+        yield* p.expect(Locator.testId(TESTID.settingsTgResult)).toHaveText('Test message sent to the group');
+        yield* p.expect(Locator.testId(TESTID.settingsTgResult)).toHaveAttribute('data-ok', '1');
+        yield* p.click(Locator.testId(TESTID.settingsTgDelete));
+        yield* settled;
+        yield* p
+          .expect(Locator.testId(TESTID.settingsTgStatus))
+          .toHaveText('No token. It is stored encrypted: only your Windows user can decrypt it.');
+      }),
+    );
+    expect(page).not.toContain(SECRET_TOKEN);
+    expect(state).not.toContain(SECRET_TOKEN);
+    expect(JSON.stringify(fake.calls.filter((c) => !JSON.stringify(c.args).includes('"save"')))).not.toContain(
+      SECRET_TOKEN,
+    );
+    expect(telegram()).toEqual([
+      { op: 'get' },
+      { op: 'save', token: SECRET_TOKEN },
+      { op: 'code' },
+      { op: 'save', dupMin: 30 },
+      { op: 'check' },
+      { op: 'clear' },
+    ]);
+  });
+  it('S23: a group is shown with its owner; a failed check says why, and "Check" is on again', async () => {
+    await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* goTo('tg')(p);
+          yield* p.expect(Locator.testId(TESTID.settingsTgChat)).toHaveText('«Team», owner owner1');
+          yield* p.expect(Locator.testId(TESTID.settingsTgCode)).toHaveText('');
+          yield* p.click(Locator.testId(TESTID.settingsTgCheck));
+          yield* settled;
+          yield* p.expect(Locator.testId(TESTID.settingsTgResult)).toHaveText('Failed: no group');
+          yield* p.expect(Locator.testId(TESTID.settingsTgResult)).toHaveAttribute('data-ok', '0');
+          yield* p.expect(Locator.testId(TESTID.settingsTgCheck)).toHaveAttribute('disabled', false);
+        }),
+      {},
+      {},
+      {
+        tg: { has: true, masked: '••••9876', chat: 'Team', owner: 'owner1', code: '', codeChanged: false, dupMin: 20 },
+        tgCheck: { error: 'no group' },
+      },
+    );
+  });
+});
+
+const upd = (id: string) => Locator.testId(id);
+const visible = (id: string) => Locator.and(Locator.testId(id), Locator.not(Locator.attr('hidden', '')));
+const note = Locator.className('updm');
+
+describe('renderer/next: "Settings", the bottom of the window (S24, S25)', () => {
+  it('S24: the version comes with the first read; the line of the update is hidden and nothing is checked until a click', async () => {
+    let asked: string[] = [];
+    await settings((p, fake) =>
+      Effect.gen(function* () {
+        yield* p.expect(upd(TESTID.settingsVersion)).toHaveText('Kermach 9.9.9');
+        yield* p.expect(upd(TESTID.settingsUpdateNote)).toHaveAttribute('hidden', '');
+        yield* p.expect(upd(TESTID.settingsUpdateCheck)).toHaveText('Check for updates');
+        asked = fake.calls.filter((c) => c.ch.startsWith('update:')).map((c) => c.ch);
+      }),
+    );
+    expect(asked).toEqual([]);
+  });
+  it('S24: each answer of the check has its words and its buttons', async () => {
+    const answers: [unknown, string, string[]][] = [
+      [{ state: 'latest' }, 'You have the latest version', []],
+      [{ state: 'none' }, 'There is no release for this system on GitHub', []],
+      [{ state: 'new', version: '10.0.0', canInstall: true }, 'A new version is available: 10.0.0', ['link', 'get']],
+      [{ state: 'new', version: '10.0.0', canInstall: false }, 'A new version is available: 10.0.0', ['link']],
+      [
+        { state: 'error', kind: 'limit' },
+        'GitHub has limited the requests for now. Try later, an hour is usually enough.',
+        [],
+      ],
+      [{ state: 'error', kind: 'http', code: 502 }, 'GitHub answered with the error 502. Try later.', []],
+      [{ state: 'error', kind: 'bad' }, 'GitHub sent an answer that cannot be read. Try later.', []],
+      [{ state: 'error', kind: 'net' }, 'No connection to GitHub. Check the internet and try again.', []],
+    ];
+    const ids = { link: TESTID.settingsUpdatePage, get: TESTID.settingsUpdateGet };
+    for (const [answer, text, shown] of answers) {
+      await settings(
+        (p) =>
+          Effect.gen(function* () {
+            yield* p.click(upd(TESTID.settingsUpdateCheck));
+            yield* settled;
+            yield* p.expect(note).toHaveText(text);
+            yield* p.expect(upd(TESTID.settingsUpdateNote)).toHaveAttribute('hidden', false);
+            yield* p.expect(upd(TESTID.settingsUpdateCheck)).toHaveAttribute('disabled', false);
+            for (const [name, id] of Object.entries(ids))
+              yield* p
+                .expect(visible(id))
+                [shown.includes(name) ? 'toHaveCount' : 'toHaveCount'](shown.includes(name) ? 1 : 0);
+          }),
+        {},
+        { 'update:check': () => answer },
+      );
+    }
+  });
+  it('S24: a refused check says there is no connection', async () => {
+    await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(upd(TESTID.settingsUpdateCheck));
+          yield* settled;
+          yield* p.expect(note).toHaveText('No connection to GitHub. Check the internet and try again.');
+        }),
+      {},
+      { 'update:check': () => Promise.reject(new Error('no')) },
+    );
+  });
+  it('S24: the download has a bar and "Cancel"; the question of the install is in the window; "Cancel" there brings the offer back', async () => {
+    let finish: (v: unknown) => void = () => {};
+    const { sent } = await settings(
+      (p, fake) =>
+        Effect.gen(function* () {
+          yield* p.click(upd(TESTID.settingsUpdateCheck));
+          yield* settled;
+          yield* p.expect(upd(TESTID.settingsUpdateGet)).toHaveText('Download and install');
+          yield* p.click(upd(TESTID.settingsUpdateGet));
+          yield* settled;
+          yield* p.expect(note).toHaveText('Downloading: 0 %');
+          yield* p.expect(visible(TESTID.settingsUpdateBar)).toHaveCount(1);
+          yield* p.expect(visible(TESTID.settingsUpdateStop)).toHaveCount(1);
+          yield* p.expect(upd(TESTID.settingsUpdateCheck)).toHaveAttribute('disabled', '');
+          fake.fire('update:progress', 40);
+          yield* settled;
+          yield* p.expect(note).toHaveText('Downloading: 40 %');
+          yield* p.expect(upd(TESTID.settingsUpdateBar)).toHaveAttribute('value', '40');
+          finish({ ok: true });
+          yield* settled;
+          yield* p
+            .expect(note)
+            .toHaveText(
+              'Version 10.0.0 is downloaded. To install it the program closes and the agents stop. When the new version starts, the tabs come back. Claude and Codex continue the conversation if it is found on the disk. The other agents start anew, usually with a new conversation. Install now?',
+            );
+          yield* p.expect(visible(TESTID.settingsUpdateNo)).toHaveCount(1);
+          yield* p.expect(visible(TESTID.settingsUpdateYes)).toHaveCount(1);
+          yield* p.expect(visible(TESTID.settingsUpdateBar)).toHaveCount(0);
+          yield* p.click(upd(TESTID.settingsUpdateNo));
+          yield* p.expect(note).toHaveText('A new version is available: 10.0.0');
+          yield* p.expect(upd(TESTID.settingsUpdateGet)).toHaveText('Install');
+          // "Install" goes straight to the question: the file is there.
+          yield* p.click(upd(TESTID.settingsUpdateGet));
+          yield* p.click(upd(TESTID.settingsUpdateYes));
+          yield* settled;
+          yield* p.expect(note).toHaveText('Starting the install. The program closes soon.');
+        }),
+      {},
+      {
+        'update:check': () => ({ state: 'new', version: '10.0.0', canInstall: true, fetched: false }),
+        'update:download': () => new Promise((r) => (finish = r)),
+        'update:install': () => ({ ok: true }),
+      },
+    );
+    expect(sent('update:download')).toEqual([[]]);
+    expect(sent('update:install')).toEqual([[]]);
+  });
+  it('S24: the ways a download ends; "Cancel" asks main to cancel', async () => {
+    const ends: [unknown, string, string[]][] = [
+      [{ error: 'cancel' }, 'The download is cancelled, the file is deleted', ['link', 'get']],
+      [
+        { error: 'busy' },
+        'The file is already being downloaded in another window. When it is done, press the button again.',
+        ['link', 'get'],
+      ],
+      [
+        { error: 'digest' },
+        'The checksum of the file did not match, the file is deleted and not run. Download the version from the release page.',
+        ['link'],
+      ],
+      [
+        { error: 'url' },
+        'The file is offered from a foreign address, the download is stopped. Download the version from the release page.',
+        ['link'],
+      ],
+      [
+        { error: 'net' },
+        'The file was not downloaded. Try again or download the version from the release page.',
+        ['link'],
+      ],
+    ];
+    for (const [answer, text, shown] of ends) {
+      await settings(
+        (p) =>
+          Effect.gen(function* () {
+            yield* p.click(upd(TESTID.settingsUpdateCheck));
+            yield* settled;
+            yield* p.click(upd(TESTID.settingsUpdateGet));
+            yield* settled;
+            yield* p.expect(note).toHaveText(text);
+            yield* p.expect(upd(TESTID.settingsUpdateCheck)).toHaveAttribute('disabled', false);
+            yield* p.expect(visible(TESTID.settingsUpdateGet)).toHaveCount(shown.includes('get') ? 1 : 0);
+            yield* p.expect(visible(TESTID.settingsUpdatePage)).toHaveCount(1);
+          }),
+        {},
+        {
+          'update:check': () => ({ state: 'new', version: '10.0.0', canInstall: true }),
+          'update:download': () => answer,
+        },
+      );
+    }
+    const { sent } = await settings(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.click(upd(TESTID.settingsUpdateCheck));
+          yield* settled;
+          yield* p.click(upd(TESTID.settingsUpdateGet));
+          yield* settled;
+          yield* p.click(upd(TESTID.settingsUpdateStop));
+          yield* settled;
+        }),
+      {},
+      {
+        'update:check': () => ({ state: 'new', version: '10.0.0', canInstall: true }),
+        'update:download': () => new Promise(() => {}),
+      },
+    );
+    // "Cancel" of the line, and the one of closing the window, which the end of the test is.
+    expect(sent('update:cancel')).toEqual([[], []]);
+  });
+  it('S24: a refused install says so; a stale version says so and the file is not offered again', async () => {
+    for (const [answer, text] of [
+      [
+        { error: 'stale' },
+        'Version 10.0.0 is not the latest any more, its file is deleted and not run. Press «Check for updates».',
+      ],
+      [{ error: 'x' }, 'The install did not start. Download the version from the release page.'],
+    ] as const) {
+      await settings(
+        (p) =>
+          Effect.gen(function* () {
+            yield* p.click(upd(TESTID.settingsUpdateCheck));
+            yield* settled;
+            yield* p.click(upd(TESTID.settingsUpdateGet));
+            yield* p.click(upd(TESTID.settingsUpdateYes));
+            yield* settled;
+            yield* p.expect(note).toHaveText(text);
+            yield* p.expect(visible(TESTID.settingsUpdatePage)).toHaveCount(1);
+            yield* p.expect(visible(TESTID.settingsUpdateYes)).toHaveCount(0);
+            yield* p.click(upd(TESTID.settingsUpdatePage));
+          }),
+        {},
+        {
+          'update:check': () => ({ state: 'new', version: '10.0.0', canInstall: true, fetched: true }),
+          'update:install': () => answer,
+        },
+      );
+    }
+  });
+  it('S25: "Stop all" goes to main; true leaves it off, false and an answer of error turn it on, and the error stays on the line', async () => {
+    for (const [answer, off, line] of [
+      [true, true, 'Closes the program and all tabs. Agents stop; if one is working, you will be asked first.'],
+      [false, false, 'Closes the program and all tabs. Agents stop; if one is working, you will be asked first.'],
+      [{ error: 'the daemon does not answer' }, false, 'the daemon does not answer'],
+    ] as const) {
+      const { sent } = await settings(
+        (p) =>
+          Effect.gen(function* () {
+            yield* p.click(upd(TESTID.settingsStopAll));
+            yield* settled;
+            yield* p.expect(upd(TESTID.settingsStopAll)).toHaveAttribute('disabled', off ? '' : false);
+            yield* p.expect(upd(TESTID.settingsStopNote)).toHaveText(line);
+          }),
+        {},
+        { 'app:stop-all': () => answer },
+      );
+      expect(sent('app:stop-all')).toEqual([[]]);
+    }
   });
 });

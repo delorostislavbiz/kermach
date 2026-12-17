@@ -48,6 +48,8 @@ const Msg = HeaderMessage;
  */
 export const HeaderEvents = UiSchema.TaggedEnum({
   Pressed: {},
+  /** "Settings" was pressed (S25): the window opens it. */
+  OpenedSettings: {},
   Failed: { text: Schema.String },
   Fitted: { narrow: Schema.Boolean },
 });
@@ -102,13 +104,14 @@ export const ProjectsHeader = Html.component({
           onFailure: (error: Parameters<typeof errorText>[0]) => Msg.Failed({ text: errorText(error) }),
         };
         const open = $.evolve({ menu: null }).emit(HeaderEvents.Pressed());
+        // "Settings" opens a window of the page itself, not a command of main (frame.ts).
         return section === 'dash'
           ? open.run(DashboardOpen.make().pipe(Command.match(opened)))
           : section === 'navTasks'
             ? open.run(TasksOpen.make().pipe(Command.match(opened)))
             : section === 'autos'
               ? open.run(AutomationsOpen.make().pipe(Command.match(opened)))
-              : $.evolve({ menu: null });
+              : $.evolve({ menu: null }).emit(HeaderEvents.OpenedSettings());
       };
       return Msg.match(message, {
         AskAgain: (again) => $.run(SummariesAgain.make(again)),

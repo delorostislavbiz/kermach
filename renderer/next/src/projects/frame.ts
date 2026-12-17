@@ -36,6 +36,8 @@ import {
 } from './feed.ts';
 import { allShut, menuOf, newGroup, Popup, popup } from './groups.ts';
 import { ProjectsHeader } from './header.ts';
+import { AgentsDialog } from '../shared/agents-dialog.ts';
+import { SettingsWindow } from '../shared/settings/dialog.ts';
 import { Box, dialogOpen, focusOnList, inDialog, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
@@ -63,6 +65,9 @@ const AddBox = Html.ref('ProjectsAddMenu', 'button');
 const Task = Schema.TaggedUnion({
   Project: { key: Schema.Finite, project: ProjectValue, x: Schema.Finite, y: Schema.Finite },
   Add: { key: Schema.Finite, how: How },
+  /** "Settings" of the header, and the window of the agents that "Settings" leads to (shared/settings/dialog.ts). */
+  Settings: { key: Schema.Finite },
+  Agents: { key: Schema.Finite, focus: Schema.String },
 });
 type Task = typeof Task.Type;
 
@@ -123,6 +128,9 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   /** A menu or a dialog began a new attempt; it is done with its work. */
   Began: {},
   Ended: { key: Schema.Finite },
+  /** "Settings" of the header; "Settings" asked for the window of the agents in its own place. */
+  OpenedSettings: {},
+  OpenedAgents: { key: Schema.Finite, focus: Schema.String },
   /** A project was added or made: it is shown. `expand`: in an open block; `Expanded` is main's answer to that, null when it failed. */
   Added: { project: ProjectValue, expand: Schema.Boolean },
   /** A copy was made and opens now. */
@@ -559,6 +567,12 @@ const ProjectsNoDeps = Html.component({
       $.evolve({ error: '', tasks: start($.model.tasks, (key) => Task.cases.Project.make({ key, project, x, y })) }),
     Began: ($) => $.evolve({ error: '' }),
     Ended: ($, { key }) => $.evolve({ tasks: $.model.tasks.filter((c) => c.key !== key) }),
+    OpenedSettings: ($) => $.evolve({ tasks: start($.model.tasks, (key) => Task.cases.Settings.make({ key })) }),
+    // The window of the agents takes the place of "Settings", which does not come back (as in the legacy window).
+    OpenedAgents: ($, { key, focus }) => {
+      const rest = $.model.tasks.filter((c) => c.key !== key);
+      return $.evolve({ tasks: start(rest, (next) => Task.cases.Agents.make({ key: next, focus })) });
+    },
     // Only "All projects" is sure to have it (t2155), and the search ends. A collapsed block is opened for a folder, or it would
     // not be seen; "New project" leaves it collapsed, as it was.
     Added: ($, { project: p, expand }) => {
@@ -703,6 +717,7 @@ const ProjectsNoDeps = Html.component({
               Pressed: () => Msg.ClosedNotice(),
               Failed: ({ text }) => Msg.Failed({ text }),
               Fitted: ({ narrow }) => Msg.Fitted({ narrow }),
+              OpenedSettings: () => Msg.OpenedSettings(),
             },
           }),
         ),
@@ -792,6 +807,20 @@ const ProjectsNoDeps = Html.component({
           Failed: ({ text }: { readonly text: string }) => Msg.Failed({ text }),
           Closed: () => Msg.Ended({ key: task.key }),
         };
+        if (task._tag === 'Settings')
+          return SettingsWindow(h, {
+            key,
+            onEmit: {
+              Closed: () => Msg.Ended({ key: task.key }),
+              OpenAgents: ({ focus }) => Msg.OpenedAgents({ key: task.key, focus }),
+            },
+          });
+        if (task._tag === 'Agents')
+          return AgentsDialog(h, {
+            key,
+            props: { focus: task.focus },
+            onEmit: { Closed: () => Msg.Ended({ key: task.key }) },
+          });
         return task._tag === 'Add'
           ? AddProject(h, {
               key,

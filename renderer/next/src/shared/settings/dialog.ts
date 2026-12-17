@@ -22,8 +22,6 @@
 // `OpenedAgents({ focus })` (`focus`: the id of the agent, or 'new'). The host takes "Settings" away and puts
 // `AgentsDialog(h, { props: { focus } })` of shared/agents-dialog.ts in its place, as the legacy window does; the settings
 // do not come back. test/smoke/settings-next.cjs holds both (settings.probe.ts is the host there).
-// Not here yet: "API credits", "Telegram", and the bottom of the window with the version, the update and "Stop everything"
-// (PR 13). test/smoke/settings-next.cjs names them (LATER).
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -34,14 +32,17 @@ import { Settings, SettingsChange } from '../settings.ts';
 import { TESTID } from '../testids.ts';
 import { AgentsSection } from './agents.ts';
 import { BrowserSection } from './browser.ts';
+import { CreditsSection } from './credits.ts';
+import { Footer } from './footer.ts';
 import { GeneralSection } from './general.ts';
 import { FONT, LookSection } from './look.ts';
 import { PluginsSection } from './plugins.ts';
+import { TelegramSection } from './telegram.ts';
 import { Plugin, Scheme, pluginsOf, type SectionProps } from './section.ts';
 
 const Msg = UiSchema.TaggedEnum({
   Chose: { id: Schema.String },
-  CameSchemes: { schemes: Schema.Array(Scheme) },
+  CameSchemes: { schemes: Schema.Array(Scheme), version: Schema.String },
   CamePlugins: { plugins: Schema.Array(Plugin) },
   PressedEnter: {},
   ClickedReset: {},
@@ -63,10 +64,12 @@ const SECTIONS = [
   section('agt', msg('dialogs.agenty', 'Agents'), (h, props) =>
     AgentsSection(h, { props, onEmit: { Opened: ({ focus }) => Msg.OpenedAgents({ focus }) } }),
   ),
+  section('api', msg('dialogs.secApi', 'API credits'), (h, props) => CreditsSection(h, { props })),
+  section('tg', msg('dialogs.secTg', 'Telegram'), (h, props) => TelegramSection(h, { props })),
 ];
 
 /** What the window takes of the first read. */
-const PARTS = { parts: ['schemes'] } as const;
+const PARTS = { parts: ['schemes', 'version'] } as const;
 /** "Reset": these keys and no others (t245, t1097). */
 const DEFAULTS = { uiZoom: 100, termFont: FONT.normal, mdShift: 0, sound: true, notify: true, copySelect: true };
 
@@ -81,6 +84,8 @@ const SettingsView = Html.component({
     section: Schema.String,
     /** null until main answers. */
     schemes: Schema.NullOr(Schema.Array(Scheme)),
+    /** The version of the program, '' while main has not said. */
+    version: Schema.String,
     plugins: Schema.NullOr(Schema.Array(Plugin)),
     enters: Schema.Finite,
   }),
@@ -89,19 +94,19 @@ const SettingsView = Html.component({
   reads: { lang: Lang, settings: Settings },
 }).make({
   init: ($) =>
-    $.set({ section: FIRST.id, schemes: null, plugins: null, enters: 0 }).run(
+    $.set({ section: FIRST.id, schemes: null, version: '', plugins: null, enters: 0 }).run(
       SettingsParts.make({ payload: [PARTS] }).pipe(
         Command.match({
-          onSuccess: ({ schemes }) => Msg.CameSchemes({ schemes: schemes ?? [] }),
-          onFailure: () => Msg.CameSchemes({ schemes: [] }),
+          onSuccess: ({ schemes, version }) => Msg.CameSchemes({ schemes: schemes ?? [], version: version ?? '' }),
+          onFailure: () => Msg.CameSchemes({ schemes: [], version: '' }),
         }),
       ),
     ),
   update: {
     Chose: ($, { id }) => $.evolve({ section: id }),
     // The window is drawn now, and then the plugins are asked for, as in 1.3.0: the section "General" sees them come.
-    CameSchemes: ($, { schemes }) =>
-      $.evolve({ schemes }).run(
+    CameSchemes: ($, { schemes, version }) =>
+      $.evolve({ schemes, version }).run(
         PluginsList.make().pipe(
           Command.match({
             onSuccess: (list) => Msg.CamePlugins({ plugins: pluginsOf(list) }),
@@ -121,7 +126,7 @@ const SettingsView = Html.component({
     Left: ($) => $.emit(SettingsEvents.Closed()),
     Done: ($) => $.model,
   },
-  view: (h, { section: chosen, schemes, plugins, enters }) => {
+  view: (h, { section: chosen, schemes, version, plugins, enters }) => {
     if (!h.reads.settings || !schemes) return h.div.attr('hidden', '');
     const { t, say } = translator(h.reads.lang);
     const now = SECTIONS.find((s) => s.id === chosen) ?? FIRST;
@@ -148,20 +153,10 @@ const SettingsView = Html.component({
                 ...SECTIONS.map((s) => s.draw(h, { shown: s === now, plugins, schemes, enters })),
               ),
           ),
-          h.div
-            .class('btns')
-            .children(
-              h.button
-                .class('reset')
-                .attr('data-testid', TESTID.settingsReset)
-                .on('click', Msg.ClickedReset())
-                .children(t('dialogs.sbrosit', 'Reset')),
-              h.button
-                .class('cancel', 'ok')
-                .attr('data-testid', TESTID.dialogCancel)
-                .on('click', Msg.Left())
-                .children(t('common.close', 'Close')),
-            ),
+          Footer(h, {
+            props: { version },
+            onEmit: { Reset: () => Msg.ClickedReset(), Close: () => Msg.Left() },
+          }),
         ],
       },
     });

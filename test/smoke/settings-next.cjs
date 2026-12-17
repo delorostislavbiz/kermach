@@ -3,8 +3,8 @@
 // (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be equal.
 // Then every look, and a window 700 points high. The pages are built by run-pages.cjs into SMOKE_PROBE. The app itself is
 // not started: no daemon, no settings, no data of it.
-// What the next parts of S5 bring is hidden in the legacy window (LATER, LATER_CALLS): hidden, not removed, the legacy code
-// reaches for it at every paint. Each of those parts takes its own lines out.
+// Nothing of the legacy window is hidden any more (PR 13 took the last lines out of LATER and LATER_CALLS): every section and
+// the bottom of the window are compared.
 // Usage: electron test/smoke/settings-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
 // SMOKE_SHOTS, by hand: a folder for the pairs of pictures)
 'use strict';
@@ -48,21 +48,19 @@ app.commandLine.appendSwitch('force-device-scale-factor', '1');
 nativeTheme.themeSource = 'light';
 protocol.registerSchemesAsPrivileged([{ scheme: 'probe', privileges: { standard: true, secure: true } }]);
 
-/** PR 13: "API credits", "Telegram", and the bottom of the window. */
-const LATER = [
-  ...['api', 'tg'].map((p) => `.dlg.set [data-p="${p}"]`),
-  ...['.upd', '.stopr', '.ver', '.upchk'].map((c) => `.dlg.set ${c}`),
-];
-/** What those parts ask of main. */
-const LATER_CALLS =
-  /^(credits:|telegram:|update:|apikey:|settings:version|settings:set \[\{"telegramOp"|plugin:call credits:)/;
+/** What the legacy window shows and the new one has not yet: nothing. */
+const LATER = [];
+/** What those parts ask of main: nothing. */
+const LATER_CALLS = /^$/;
 /**
  * A question, not a change: the legacy window asks it at every paint of its own, the new one when the settings change and
  * after main has written them. So it is compared apart: after a change it must come last.
  */
 const SLEEP = 'term:sleepState []';
+/** A call of "Telegram": it changes no setting, so the daemon is not asked for the sleep after it. */
+const TELEGRAM = 'settings:set [{"telegramOp"';
 /** How a page gets the settings, the look and the language: the new one by settings:first (docs/renderer-design.md §2.4). */
-const READS = /^(settings:(get|look|dict|schemes|first)|tabIcons:list)/;
+const READS = /^(settings:(get|look|dict|schemes|first|version)|tabIcons:list)/;
 
 /** The looks, the dictionaries, the plugins and the schemes as main has them. */
 const data = () => {
@@ -120,7 +118,13 @@ const PAINTED = `(() => {
     for (const s of STYLES) item[s] = cs.getPropertyValue(s);
     out.push(item);
     const list = el.localName === 'select' || el.localName === 'optgroup';
-    [...el.children].filter((c) => list || getComputedStyle(c).display !== 'none').forEach((c, i) => walk(c, name + '[' + i + ']'));
+    // An element with display:contents has no box: it is not a place of its own, its children are the ones of its parent
+    // (the bottom of the new window is one such: the legacy one has its three parts side by side in the body).
+    const shown = (e) => [...e.children].flatMap((c) => {
+      const d = getComputedStyle(c).display;
+      return d === 'contents' ? shown(c) : list || d !== 'none' ? [c] : [];
+    });
+    shown(el).forEach((c, i) => walk(c, name + '[' + i + ']'));
   };
   const back = document.querySelector('.dlg-back');
   if (back) walk(back.querySelector('.dlg'), '');
@@ -153,6 +157,18 @@ const differences = (was, now) => {
   return bad.join('\n       ');
 };
 
+// What main says in the states of the views (the same made-up values as the unit tests, renderer/next/src/shared/settings/fixtures.ts).
+const KEY_SET = { has: true, mode: 'key', masked: '••••wxyz', cmd: '', budget: 7.5, model: 'sonnet' };
+const TG_SET = { has: true, masked: '••••9876', chat: '', owner: '', code: '4321', codeChanged: false, dupMin: 20 };
+const TG_GROUP = {
+  has: true,
+  masked: '••••9876',
+  chat: 'Team',
+  owner: 'owner1',
+  code: '',
+  codeChanged: false,
+  dupMin: 20,
+};
 const WIDTH = 980;
 const HEIGHT = 700;
 
@@ -224,12 +240,14 @@ const sideOf = (w, page) => {
   const choose = (sel, value) =>
     js(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(value)};
       s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  const open = async (settings, height = HEIGHT) => {
+  const open = async (settings, height = HEIGHT, serve = {}) => {
     w.setContentSize(WIDTH, height);
-    await wc.loadURL(`probe://app/dist/${page}?settings=${encodeURIComponent(JSON.stringify(settings))}`);
+    await wc.loadURL(
+      `probe://app/dist/${page}?settings=${encodeURIComponent(JSON.stringify(settings))}&serve=${encodeURIComponent(JSON.stringify(serve))}`,
+    );
     // The animations of the CSS move and fade the window while it opens.
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
-    await wc.insertCSS(`${LATER.join(', ')} { display: none !important }`);
+    if (LATER.length) await wc.insertCSS(`${LATER.join(', ')} { display: none !important }`);
     const drawn = `!!document.querySelector('.dlg.set .sec.plg:not([hidden])')`;
     await until('the window is drawn', `${drawn} && innerHeight === ${height}`);
     wc.focus();
@@ -365,10 +383,106 @@ const STEPS = [
   ['the window "Settings" once more', (s) => s.open({})],
   ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],
   ['"Appearance" without the frame', (s) => s.press(nav('look'))],
+  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the legacy window shows what it does (D-047).
+  ['"API credits"', (s) => s.press(nav('api'))],
+  ['the key: typed', (s) => s.type('.akey', 'sk-test-0000-abcd')],
+  ['the key: Enter', (s) => s.key('Enter')],
+  ['the key: "Save"', (s) => s.press('.asv')],
+  ['the command: typed', (s) => s.type('.acmd', 'pass show key')],
+  ['the command: Enter', (s) => s.key('Enter')],
+  ['the command: "Save"', (s) => s.press('.acs')],
+  ['the key: typed again', (s) => s.type('.akey', 'sk-test-1111-wxyz')],
+  ['the key: "Save" once more', (s) => s.press('.asv')],
+  ['the key: "Check", it works', (s) => s.press('.achk')],
+  [
+    'the key: "Check", it does not',
+    async (s) => (await s.js(`probe.serve({ keyCheck: { ok: false, error: '401' } })`), s.press('.achk')),
+  ],
+  ['the limit: typed 8', async (s) => (await s.type('.abud', '8'), s.key('Tab'))],
+  ['the model: Opus', (s) => s.choose('.amod', 'opus')],
+  [
+    'the key: a refusal of main',
+    async (s) => (
+      await s.js(`probe.serve({ keySaveError: 'the key is too short' })`),
+      await s.type('.akey', 'bad'),
+      s.press('.asv')
+    ),
+  ],
+  ['the key: main takes it again', async (s) => (await s.js(`probe.serve({ keySaveError: '' })`), s.press('.adel'))],
+  ['a grant: "Add" with the suggestion', (s) => s.press('.gadd')],
+  ['a grant: the amount typed 5', (s) => s.type('.gam', '5')],
+  ['a grant: "Add"', (s) => s.press('.gadd')],
+  ['a grant: deleted', (s) => s.press('.glist .row .pick')],
+  // "Telegram" (S23): a made-up token.
+  ['"Telegram"', (s) => s.press(nav('tg'))],
+  ['the token: typed', (s) => s.type('.tkey', '111111:fake-token-9876')],
+  ['the token: Enter', (s) => s.key('Enter')],
+  ['the token: "Save"', (s) => s.press('.tsv')],
+  ['the minutes: typed 30', async (s) => (await s.type('.tdup', '30'), s.key('Tab'))],
+  ['"New code"', (s) => s.press('.tgnew')],
+  ['"Check"', (s) => s.press('.tchk')],
+  ['"Check": it fails', async (s) => (await s.js(`probe.serve({ tgCheck: { error: 'no group' } })`), s.press('.tchk'))],
+  ['the token: deleted', (s) => s.press('.tdel')],
+  // The bottom (S24, S25).
+  ['"Check for updates": the latest', (s) => s.press('.upchk')],
+  [
+    '"Check for updates": a new version',
+    async (s) => (
+      await s.js(
+        `probe.serve({ update: { check: { state: 'new', version: '10.0.0', canInstall: true, fetched: false }, download: new Promise(() => {}), install: { error: 'stale' }, cancel: {}, stopAll: true } })`,
+      ),
+      s.press('.upchk')
+    ),
+  ],
+  ['the release page', (s) => s.press('.updl')],
+  ['the download starts', async (s) => (await s.js(`probe.holdDownload()`), s.press('.updg'))],
+  ['the download: 40 per cent', (s) => s.js(`probe.fire('update:progress', 40)`)],
+  ['the download: "Cancel"', (s) => s.press('.upds')],
+  ['the download: cancelled', (s) => s.js(`probe.endDownload({ error: 'cancel' })`)],
+  ['the download starts again', async (s) => (await s.js(`probe.holdDownload()`), s.press('.updg'))],
+  [
+    'the download is done: the question',
+    async (s) => (
+      await s.js(`probe.endDownload({ ok: true })`),
+      s.until('the question', `!document.querySelector('.updn').hidden`)
+    ),
+  ],
+  ['the question: "Cancel"', (s) => s.press('.updn')],
+  ['the question again, the file is there', (s) => s.press('.updg')],
+  ['the question: yes, the version is stale', (s) => s.press('.updy')],
+  [
+    '"Check for updates": no connection',
+    async (s) => (
+      await s.js(
+        `probe.serve({ update: { check: { state: 'error', kind: 'net' }, download: { ok: true }, install: { ok: true }, cancel: {}, stopAll: false } })`,
+      ),
+      s.press('.upchk')
+    ),
+  ],
+  ['"Stop all": the person says no', (s) => s.press('.stopall')],
+  [
+    '"Stop all": main refuses',
+    async (s) => (
+      await s.js(
+        `probe.serve({ update: { check: { state: 'latest' }, download: { ok: true }, install: { ok: true }, cancel: {}, stopAll: { error: 'the daemon does not answer' } } })`,
+      ),
+      s.press('.stopall')
+    ),
+  ],
+  [
+    '"Stop all": it is stopping',
+    async (s) => (
+      await s.js(
+        `probe.serve({ update: { check: { state: 'latest' }, download: { ok: true }, install: { ok: true }, cancel: {}, stopAll: true } })`,
+      ),
+      await s.press(nav('look')),
+      s.press('.stopall')
+    ),
+  ],
   ['"Reset"', (s) => s.press('.reset')],
   ['Esc', (s) => s.key('Escape')],
 ];
-const PANES = ['look', 'gen', 'plg'];
+const PANES = ['look', 'gen', 'plg', 'api', 'tg'];
 
 const walk = async (s, side) => {
   const out = [];
@@ -393,7 +507,7 @@ const stale = async (s) => {
   const shown = await s.js(`document.querySelector('.num').value`);
   await s.key('Enter');
   await s.settle();
-  return `${shown}, ${(await s.calls()).filter((c) => c.startsWith('settings:set')).join()}`;
+  return `${shown}, ${(await s.calls()).filter((c) => c.startsWith('settings:set') && !c.startsWith(TELEGRAM)).join()}`;
 };
 /** Every look, a low window, and two states of the settings the steps do not have. */
 const views = (looks) => [
@@ -413,6 +527,10 @@ const views = (looks) => [
     },
   },
   { name: 'low', settings: {}, height: 480 },
+  // What main says of the key, the grants and Telegram: a key and a token are set; no plugin credits; an error of the key.
+  { name: 'set', settings: {}, serve: { key: KEY_SET, tg: TG_SET } },
+  { name: 'group', settings: {}, serve: { tg: TG_GROUP, grants: { grants: [], suggest: null } } },
+  { name: 'no-credits', settings: {}, serve: { credits: false } },
   { name: 'uk', settings: { lang: 'uk' } },
   { name: 'ru', settings: { lang: '' } },
   {
@@ -422,8 +540,8 @@ const views = (looks) => [
 ];
 const look = async (s, side, list) => {
   const out = {};
-  for (const { name, settings, height } of list) {
-    await s.open(settings, height);
+  for (const { name, settings, height, serve } of list) {
+    await s.open(settings, height, serve);
     for (const p of PANES) {
       await s.press(nav(p));
       // To the end: the last row must be reachable in a window that is lower than the section.
@@ -493,8 +611,39 @@ const run = async () => {
       };
       const both = `${a.join(' | ')} → ${b.join(' | ')}`;
       check(`${was.name}: asks the same of main`, but(a) === but(b), both);
-      if (but(b).startsWith('settings:set')) check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
+      if (but(b).startsWith('settings:set') && !but(b).startsWith(TELEGRAM))
+        check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
     });
+    // The steps are not empty: the new window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
+    const said = (name, cls, text) =>
+      got.new.steps.find((x) => x.name === name)?.painted.some((e) => e.name.includes(cls) && e.text.includes(text));
+    check('"API credits" shows the masked key after "Save"', said('the key: "Save" once more', '.ast', '••••wxyz'));
+    check('"Telegram" shows the code after "New code"', said('"New code"', '.tgcode', '8765'));
+    check('the line of the update shows the progress', said('the download: 40 per cent', '.updm', '40 %'));
+    check(
+      '"Stop all" shows the error of main',
+      said('"Stop all": main refuses', '.stoph', 'the daemon does not answer'),
+    );
+    check('the bottom shows the version', said('opened', '.ver', 'Kermach 1.3.0'));
+    // The question of the lead of S5 PR 13: does Enter in the key, the command and the token save them, as their handlers say? The
+    // frame of the window takes Enter first, in both windows (dialogs.js modal(), shared/surface.ts), so it does not.
+    for (const name of ['the key: Enter', 'the command: Enter', 'the token: Enter']) {
+      const at = got.old.steps.findIndex((x) => x.name === name);
+      const sent = (side) => got[side].steps[at].calls.slice(at ? got[side].steps[at - 1].calls.length : 0);
+      lines.push(`info ${name}: the legacy window sent [${sent('old')}], the new one [${sent('new')}]`);
+      check(
+        `${name}: neither window saves anything`,
+        ![...sent('old'), ...sent('new')].some((c) => /^apikey:save|telegramOp/.test(c)),
+        `${sent('old')} | ${sent('new')}`,
+      );
+    }
+    // Closing "Settings" cancels a download, in both windows (dialogs.js:1569; D-047: once, whatever the way).
+    const last = (side) => got[side].steps.at(-1).calls.slice(got[side].steps.at(-2).calls.length);
+    check(
+      'Esc: both ask main to cancel the update once',
+      [...last('old'), ...last('new')].join() === 'update:cancel [],update:cancel []',
+      `${last('old')} | ${last('new')}`,
+    );
     check('Esc closes both', got.old.steps.at(-1).painted.length === 1 && got.new.steps.at(-1).painted.length === 1);
     for (const [name, was] of Object.entries(got.old.views)) {
       const diff = differences(was, got.new.views[name]);
