@@ -1,0 +1,83 @@
+/* The rules of the <style> of the legacy project page (renderer/index.html) that the terminals of the new page need, in the
+   same order (docs/renderer-design.md §8.2); the rest comes with the screens of S7. test/unit/renderer-project-css.test.mts
+   compares them. One thing is different: the address of the font. This sheet is a part of renderer/dist/project.html, a folder
+   deeper than renderer/index.html. */
+@font-face {
+  font-family: 'Kermach Mono';
+  src: url('../../fonts/JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf');
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+body {
+  display: flex;
+  flex-direction: column;
+}
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+[hidden] {
+  display: none !important;
+}
+#main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+#center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* The terminals of all tabs lie on each other, all of one size. The hidden ones by `visibility`, not `display: none`: that would
+   measure zero, and a hidden tab would get another size. */
+#panes {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.pane {
+  position: absolute;
+  inset: 16px;
+  visibility: hidden;
+}
+.pane.on {
+  visibility: visible;
+}
+.pane.page {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+#panes.split .pane.focus::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--accent, #2091f6);
+  pointer-events: none;
+  z-index: 10;
+}
+#panes.split .pane:not(.page).focus::after {
+  left: -16px;
+  right: -16px;
+  top: -16px;
+}

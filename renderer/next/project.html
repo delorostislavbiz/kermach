@@ -7,8 +7,17 @@
       content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'none'"
     />
     <title>Kermach</title>
-    <!-- The legacy CSS, served by the scheme from renderer/ (docs/renderer-design.md §8.2): not bundled, not copied. -->
+    <!-- The order of the sheets is that of renderer/index.html: xterm's, theme.css, the page's own rules, ui.css. The sheets of
+         renderer/ are served by the scheme (docs/renderer-design.md §8.2): not bundled, not copied. xterm's and the page's
+         come from the build, as imports of a <style>: a <link> to a file of the build would land after ui.css. -->
+    <style>
+      @import '@xterm/xterm/css/xterm.css';
+    </style>
     <link rel="stylesheet" href="../theme.css" vite-ignore />
+    <style>
+      @import './src/project/page.css';
+    </style>
+    <link rel="stylesheet" href="../ui.css" vite-ignore />
     <style>
       html:not([data-ready]) body {
         visibility: hidden;
