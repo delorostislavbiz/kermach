@@ -1630,6 +1630,19 @@ Both reds were in attempt 1, and neither run was started again.
 - **#192**, merged as `ce8a813`. Main's run 49986779543 was red in `transcripts (1)`, the twin `projects-window`, by the opposite case of the same rule, older than #192: the daemon was process 8,
   and only numbers from 100 up became `<pid>`. Now a smaller pid does too, where the text names a process («pid 8»). The record of the red run is green with that one change; repeats 0.
 
+## S6. The terminal island (from 17.12.2026)
+
+The breakdown of S6 into requests is the lead's (`S6-РАЗБОР.md`, outside the repository). Three decisions of the lead wait for the owners' word: the screen
+is cleared by writing `ESC c` through the terminal's queue, not by `term.reset()` on the new page; of the CLI functions S6 makes only `KermachTermBuffer`,
+`KermachTermTabs` and `KermachTermClose` are S7; the verdict of the S6 measure is +10 % on the minimal page, and S8 repeats it on the full window.
+
+### Request 3: the rows of the terminal in the inventory test
+
+`test/unit/renderer-inventory.test.mts` had `X` only as a count («12 rows»), so the rule «the request that builds a row takes it out of the list» had nothing to hold it by. Now it has
+`S6_NOT_DONE`: X1–X12 and the three parts moved from S5 (S26, S6, S14), each with the request that takes it. An X row that is not in the list needs a unit test with its number in the name; an X row that is in the list
+must not have one; an S row is in the list exactly while `MOVED` or `LEFT` leaves it to S6. Red first: the list without X1 and the test names X1 as a row with no test (record: `s6-proof/p3/red.txt`, outside the repository).
+Test only, nothing else changed. W18 is not touched (another helper).
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
