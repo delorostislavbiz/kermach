@@ -3,6 +3,7 @@
 // - The order: the terminal, its first size, then the claim of the tab's output (adapter/term-stream.ts), then `opened`.
 //   The page asks main for the attach on `opened`, so the tab is claimed before the snapshot comes, and main knows its size.
 // - A new font or theme changes the open terminal; nothing is made again, and the text stays.
+// - A tab that is shown gets its size and the focus; nothing is attached again.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
 // An island holds one tab for its life: the pane is keyed by the sid.
 import { Cause, Effect, Queue, Schema, Stream } from 'effect';
@@ -15,7 +16,13 @@ import { fit, sizeOf, type Size } from './fit.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
 import { contrastOf, termOptions, type TermTheme } from './options.ts';
 
-type Given = { readonly font: number; readonly theme: TermTheme };
+/** `on`: the tab is on the screen. `notice`: main's word on the tab, written in the terminal when it changes. */
+type Given = {
+  readonly font: number;
+  readonly theme: TermTheme;
+  readonly on?: boolean;
+  readonly notice?: string;
+};
 type Deps = {
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
@@ -46,7 +53,13 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
   const sizes = new ResizeObserver(refit);
   sizes.observe(pane);
   const release = stream.claim(sid, term);
+  const say = (text: string | undefined): void => {
+    if (text) term.write(`\r\n\x1b[38;2;141;145;165m[${text}]\x1b[0m\r\n`);
+  };
+  say(given.notice);
+  if (given.on) term.focus();
   return {
+    unicode: term.unicode.activeVersion,
     size: (): Size => ({ cols: term.cols, rows: term.rows }),
     change: (next: Given): void => {
       if (JSON.stringify(next.theme) !== JSON.stringify(now.theme)) {
@@ -56,6 +69,12 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
       if (next.font !== now.font) {
         term.options.fontSize = next.font;
         refit();
+      }
+      if (next.notice !== now.notice) say(next.notice);
+      // Its pane has the class `on` by now: a hidden element takes no focus.
+      if (next.on && !now.on) {
+        refit();
+        term.focus();
       }
       now = next;
     },
@@ -67,24 +86,41 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
   };
 };
 
-/** What an island tells its page. `opened`: the tab is claimed; the size is the one for the attach. */
-export const Told = Schema.Struct({ what: Schema.Literal('opened'), cols: Schema.Finite, rows: Schema.Finite });
+/**
+ * What an island tells its page. `opened`: the tab is claimed; the size is the one for the attach. The rest is for the
+ * journal: what draws the terminal (WebGL comes with X3) and the version of the widths.
+ */
+export const Told = Schema.Struct({
+  what: Schema.Literal('opened'),
+  cols: Schema.Finite,
+  rows: Schema.Finite,
+  renderer: Schema.String,
+  unicode: Schema.String,
+});
 export type Told = typeof Told.Type;
 
 /** The work of a tab's pane. `font` is in px of the page (`fontPx`), `theme` is `themeOf` of the look. */
 export const Xterm = Mount.makeStream(
   'Xterm',
-  { args: { sid: Schema.String, font: Schema.Finite, theme: Schema.Record(Schema.String, Schema.String) } },
-  (pane: HTMLElement, { sid, font, theme }, changes) =>
+  {
+    args: {
+      sid: Schema.String,
+      font: Schema.Finite,
+      theme: Schema.Record(Schema.String, Schema.String),
+      on: Schema.Boolean,
+      notice: Schema.String,
+    },
+  },
+  (pane: HTMLElement, { sid, ...given }, changes) =>
     Stream.callback<Told, never, Bridge | TermStream>((queue: Queue.Queue<Told, Cause.Done>) =>
       Effect.gen(function* () {
         const bridge = yield* Bridge;
         const stream = yield* TermStream;
         const island = yield* Effect.acquireRelease(
-          Effect.sync(() => openIsland(pane, sid, { font, theme }, { stream, log: bridge.log })),
+          Effect.sync(() => openIsland(pane, sid, given, { stream, log: bridge.log })),
           (opened) => Effect.sync(opened.close),
         );
-        Queue.offerUnsafe(queue, { what: 'opened', ...island.size() });
+        Queue.offerUnsafe(queue, { what: 'opened', ...island.size(), renderer: 'dom', unicode: island.unicode });
         yield* changes.pipe(
           Stream.runForEach((next) => Effect.sync(() => island.change(next))),
           Effect.forkScoped,
