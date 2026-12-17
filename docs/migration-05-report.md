@@ -1666,6 +1666,8 @@ The first part of S6. No page changes: the legacy pages stay the default, and no
 - One start a side: a difference of a few milliseconds in the sums is noise.
 - The preload runs in the page, so the trace does not see it: 7,686 → 7,755 bytes, and it requires nothing but `electron`.
 
+**Merged:** #199, `506a1ae`. Main's run 50036599645 is green; no page phase and no session of the transcripts was started again.
+
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/mark/`: the red run, `trace/`.
 
 ### The terminal stream and the attach order
