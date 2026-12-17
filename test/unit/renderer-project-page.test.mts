@@ -260,6 +260,63 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('X12: a redraw whose call fails says why; the tab lives on, so the next redraw asks again (project-page.js:447)', async () => {
+    let answer = (): unknown => ({ ok: true });
+    const handlers = { [LIST]: () => ({ sessions: [tab('a')] }), 'term:attach': () => answer() };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        for (const attaches of [2, 3]) {
+          let fail: (e: Error) => void = () => {};
+          answer = () => new Promise((_, reject) => (fail = reject));
+          yield* page.redraw('a');
+          expect(page.args('term:attach')).toHaveLength(attaches);
+          // The words of the time before are forgotten, so the same ones are written again.
+          expect(page.given('a')).toMatchObject({ notice: '' });
+          fail(new Error('no handler'));
+          yield* page.wait();
+          expect(page.given('a')).toMatchObject({ notice: 'no handler' });
+        }
+        answer = () => ({ ok: true });
+        yield* page.redraw('a');
+        expect(page.args('term:attach')).toHaveLength(4);
+        expect(page.given('a')).toMatchObject({ notice: '' });
+        // It is alive for a lost link too.
+        page.fake.fire('term:lost');
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.given('a')).toMatchObject({ link: 1 });
+      }),
+    );
+  });
+
+  it('divergence: D-052 an attach whose call fails, the first or after a lost link: the tab says why and lives on, the others are attached', async () => {
+    const answer = (sid: string) => (sid === 'a' ? Promise.reject(new Error('no handler')) : { ok: true });
+    const handlers = { [LIST]: () => ({ sessions: [tab('a'), tab('b')] }), 'term:attach': answer };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        for (const link of [0, 1]) {
+          const was = page.args('term:attach').length;
+          yield* page.opened('a');
+          yield* page.opened('b');
+          expect(page.args('term:attach').slice(was)).toEqual([
+            ['a', SIZE.cols, SIZE.rows],
+            ['b', SIZE.cols, SIZE.rows],
+          ]);
+          expect(page.given('a')).toMatchObject({ link, notice: 'no handler' });
+          expect(page.given('b')).toMatchObject({ link, notice: '' });
+          yield* page.redraw('a');
+          expect(page.args('term:attach')).toHaveLength(was + 3);
+          page.fake.fire('term:lost');
+          page.fake.fire('term:changed');
+          yield* page.wait(300);
+        }
+      }),
+    );
+  });
+
   it('X3: a tab that main asks to show knows when it was asked; the one that came by itself does not', async () => {
     let sessions = [tab('a'), tab('b', { connecting: true })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
