@@ -18,8 +18,12 @@
 //   `settings.<thing>` of testids.ts, the id of an element of a list in `data-id` or `data-plugin`.
 // - Its classes are those of the legacy window: shared/css/dialogs.css is its style sheet.
 // - Its `Case`s are in settings.cases.ts: the `layer` is `settingsPage({ …changed settings })`.
-// Not here yet: "Browser", "Agents" (PR 12), "API credits", "Telegram", and the bottom of the window with the version, the
-// update and "Stop everything" (PR 13). test/smoke/settings-next.cjs names them (LATER).
+// "Agents" does not open the window of the agents itself: its "Manage…" and "Add an agent…" make this window say
+// `OpenedAgents({ focus })` (`focus`: the id of the agent, or 'new'). The host takes "Settings" away and puts
+// `AgentsDialog(h, { props: { focus } })` of shared/agents-dialog.ts in its place, as the legacy window does; the settings
+// do not come back. test/smoke/settings-next.cjs holds both (settings.probe.ts is the host there).
+// Not here yet: "API credits", "Telegram", and the bottom of the window with the version, the update and "Stop everything"
+// (PR 13). test/smoke/settings-next.cjs names them (LATER).
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -28,6 +32,8 @@ import { Lang, msg, translator, type Text } from '../i18n.ts';
 import { Modal } from '../modal.ts';
 import { Settings, SettingsChange } from '../settings.ts';
 import { TESTID } from '../testids.ts';
+import { AgentsSection } from './agents.ts';
+import { BrowserSection } from './browser.ts';
 import { GeneralSection } from './general.ts';
 import { FONT, LookSection } from './look.ts';
 import { PluginsSection } from './plugins.ts';
@@ -39,10 +45,11 @@ const Msg = UiSchema.TaggedEnum({
   CamePlugins: { plugins: Schema.Array(Plugin) },
   PressedEnter: {},
   ClickedReset: {},
+  OpenedAgents: { focus: Schema.String },
   Left: {},
   Done: {},
 });
-export const SettingsEvents = UiSchema.TaggedEnum({ Closed: {} });
+export const SettingsEvents = UiSchema.TaggedEnum({ Closed: {}, OpenAgents: { focus: Schema.String } });
 
 type H = Html.H<typeof Msg.Type>;
 /** A section of the window: its name, in the list and over its cards, and its component. */
@@ -52,6 +59,10 @@ const SECTIONS = [
   FIRST,
   section('gen', msg('dialogs.secGeneral', 'General'), (h, props) => GeneralSection(h, { props })),
   section('plg', msg('dialogs.plaginy', 'Plugins'), (h, props) => PluginsSection(h, { props })),
+  section('brw', msg('dialogs.brauzer', 'Browser'), (h, props) => BrowserSection(h, { props })),
+  section('agt', msg('dialogs.agenty', 'Agents'), (h, props) =>
+    AgentsSection(h, { props, onEmit: { Opened: ({ focus }) => Msg.OpenedAgents({ focus }) } }),
+  ),
 ];
 
 /** What the window takes of the first read. */
@@ -106,6 +117,7 @@ const SettingsView = Html.component({
           Command.match({ onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() }),
         ),
       ),
+    OpenedAgents: ($, { focus }) => $.emit(SettingsEvents.OpenAgents({ focus })),
     Left: ($) => $.emit(SettingsEvents.Closed()),
     Done: ($) => $.model,
   },

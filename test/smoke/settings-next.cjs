@@ -1,4 +1,4 @@
-// The new window "Settings" against the one of 1.3.0 (docs/renderer-inventory.md S15–S18), in one hidden window: first the
+// The new window "Settings" against the one of 1.3.0 (docs/renderer-inventory.md S15–S21), in one hidden window: first the
 // legacy code goes through the steps below, then the new one, with the same real presses and the same made-up main
 // (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be equal.
 // Then every look, and a window 700 points high. The pages are built by run-pages.cjs into SMOKE_PROBE. The app itself is
@@ -48,14 +48,14 @@ app.commandLine.appendSwitch('force-device-scale-factor', '1');
 nativeTheme.themeSource = 'light';
 protocol.registerSchemesAsPrivileged([{ scheme: 'probe', privileges: { standard: true, secure: true } }]);
 
-/** PR 12: "Browser", "Agents". PR 13: "API credits", "Telegram", and the bottom of the window. */
+/** PR 13: "API credits", "Telegram", and the bottom of the window. */
 const LATER = [
-  ...['brw', 'agt', 'api', 'tg'].map((p) => `.dlg.set [data-p="${p}"]`),
+  ...['api', 'tg'].map((p) => `.dlg.set [data-p="${p}"]`),
   ...['.upd', '.stopr', '.ver', '.upchk'].map((c) => `.dlg.set ${c}`),
 ];
 /** What those parts ask of main. */
 const LATER_CALLS =
-  /^(agents:list|codexHook:|credits:|telegram:|update:|apikey:|settings:version|settings:set \[\{"telegramOp"|plugin:call (browser:views|credits:))/;
+  /^(credits:|telegram:|update:|apikey:|settings:version|settings:set \[\{"telegramOp"|plugin:call credits:)/;
 /**
  * A question, not a change: the legacy window asks it at every paint of its own, the new one when the settings change and
  * after main has written them. So it is compared apart: after a change it must come last.
@@ -131,7 +131,7 @@ const PAINTED = `(() => {
 const MARKUP = `(() => {
   const at = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : []; };
   const fields = [...document.querySelectorAll('input, select')].map((el) => el.value + el.checked);
-  return [document.documentElement.outerHTML, fields, probe.calls.length, innerWidth, innerHeight, at('.dlg'), at('.set-main .set-h')].join();
+  return [document.documentElement.outerHTML, fields, probe.calls.length, innerWidth, innerHeight, at('.dlg'), at('.set-main .set-h'), document.querySelector('.dlg-body')?.scrollTop].join();
 })()`;
 
 /** How many presses the page has heard. */
@@ -163,7 +163,13 @@ const sideOf = (w, page) => {
   const painted = () => js(PAINTED);
   const calls = async () =>
     (await js('probe.calls.map((c) => [c.ch, ...c.args])'))
-      .map(([ch, ...args]) => (ch === 'plugin:call' ? `${ch} ${args[1]}` : `${ch} ${JSON.stringify(args)}`))
+      .map(([ch, ...args]) => {
+        if (ch !== 'plugin:call') return `${ch} ${JSON.stringify(args)}`;
+        // What is written to the browser's sizes is compared too; the id of an own size is made of the time, so it is not.
+        return args[1] === 'browser:views-set'
+          ? `${ch} ${args[1]} ${JSON.stringify(args.slice(2)).replace(/"id":"[0-9a-z]+"/g, '"id":"#"')}`
+          : `${ch} ${args[1]}`;
+      })
       .filter((c) => !LATER_CALLS.test(c) && !READS.test(c));
   /**
    * The mouse away from the window: an element under it is drawn as hovered or not by the moment. A hidden window takes a
@@ -246,13 +252,14 @@ const sideOf = (w, page) => {
     await sleep(100);
     fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
   };
-  return { js, painted, calls, settle, key, press, type, choose, open, shot };
+  return { js, painted, calls, settle, key, press, type, choose, open, shot, until };
 };
 
 const nav = (p) => `.set-nav button[data-p="${p}"]`;
 const dir = (k) => `input.dir[data-k="${k}"]`;
 const plugin = (id) => `.plg input[data-id="${id}"]`;
 const LANG = '.sec.lng select';
+const view = (k) => `.bvw[data-k="${k}"]`;
 /** The steps of both sides: a name, and what is done. */
 const STEPS = [
   ['opened', () => {}],
@@ -303,6 +310,59 @@ const STEPS = [
   ['"Browser" off again', (s) => s.press(plugin('browser'))],
   ['"Browser" off: the person agrees', (s) => s.js('probe.answer(true)')],
   ['"Browser" on', (s) => s.press(plugin('browser'))],
+  ['"Browser"', (s) => s.press(nav('brw'))],
+  ['Mobile: width typed 500', async (s) => (await s.type(`${view('mobile')} [data-d="width"]`, '500'), s.key('Tab'))],
+  ['Mobile: a wrong width', async (s) => (await s.type(`${view('mobile')} [data-d="width"]`, '5000'), s.key('Tab'))],
+  [
+    'Tablet: height typed 1000',
+    async (s) => (await s.type(`${view('tablet')} [data-d="height"]`, '1000'), s.key('Tab')),
+  ],
+  [
+    'main refuses a size',
+    async (s) => (
+      await s.js(`probe.views('reject')`),
+      await s.type(`${view('mobile')} [data-d="width"]`, '600'),
+      s.key('Tab')
+    ),
+  ],
+  ['main takes sizes again', (s) => s.js(`probe.views('take')`)],
+  ['an own size added', (s) => s.press('.bvadd')],
+  ['its name typed', async (s) => (await s.type('.bvwc .bvn', 'Wide'), s.key('Tab'))],
+  ['its width typed', async (s) => (await s.type('.bvwc [data-d="width"]', '1500'), s.key('Tab'))],
+  [
+    'five more added: the add is off at eight',
+    async (s) => {
+      for (let i = 0; i < 5; i++) await s.press('.bvadd');
+    },
+  ],
+  ['an own size deleted', (s) => s.press('.bvwc .bvdel')],
+  ['"Agents"', (s) => s.press(nav('agt'))],
+  ['an agent on', (s) => s.press('.arow input.k-switch')],
+  ['the hook: not made yet', (s) => s.js(`probe.hook(null)`)],
+  ['"Agents" again', (s) => s.press(nav('look')).then(() => s.press(nav('agt')))],
+  ['the hook: check again, asked', (s) => s.press('.cxh .re')],
+  ['the hook: the answer is an error', (s) => s.js(`probe.finish({ error: 'no codex' })`)],
+  // The mark and the scroll of the row come in a frame after the window is laid out, in either window, later than the page settles: they are waited for.
+  [
+    '"Manage…" opens the agents',
+    async (s) => (
+      await s.press('.arow .mng'),
+      s.until('the row is marked', `!!document.querySelector('.agt .chk.cur')`)
+    ),
+  ],
+  ['the agents: copy a command', (s) => s.press('.how .copy')],
+  ['the agents: the page of an agent', (s) => s.press('.how .link')],
+  ['the agents: Esc', (s) => s.key('Escape')],
+  ['the window "Settings" again, "Agents"', async (s) => (await s.open({}), s.press(nav('agt')))],
+  [
+    '"Add an agent…"',
+    async (s) => (
+      await s.press('.agt .open'),
+      s.until('the dialog is scrolled to the row', `document.querySelector('.dlg-body').scrollTop > 0`)
+    ),
+  ],
+  ['the agents: closed', (s) => s.key('Escape')],
+  ['the window "Settings" once more', (s) => s.open({})],
   ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],
   ['"Appearance" without the frame', (s) => s.press(nav('look'))],
   ['"Reset"', (s) => s.press('.reset')],
@@ -425,7 +485,12 @@ const run = async () => {
       const b = now.calls.slice(askedNew);
       askedOld = was.calls.length;
       askedNew = now.calls.length;
-      const but = (calls) => calls.filter((c) => c !== SLEEP).join();
+      // On opening the sections ask for what they show each by itself, the legacy window one after another: the same
+      // questions are compared in any order; every later step in the order.
+      const but = (calls) => {
+        const some = calls.filter((c) => c !== SLEEP);
+        return (i === 0 ? some.sort() : some).join();
+      };
       const both = `${a.join(' | ')} → ${b.join(' | ')}`;
       check(`${was.name}: asks the same of main`, but(a) === but(b), both);
       if (but(b).startsWith('settings:set')) check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
