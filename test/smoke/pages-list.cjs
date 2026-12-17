@@ -17,6 +17,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { paintedOf, differences } = require('./painted.cjs');
+const { sizeTo } = require('./window-size.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -361,7 +362,7 @@ const sides = async ({ w, js, size, dress, type, settle, hold, shot, read, write
     for (const width of WIDTHS) {
       const of = (what) => `${look.ui}, ${what}, ${width} px`;
       const sized = await size(width);
-      if (!sized) check(of('sized'), false);
+      if (!sized.ok) check(of('sized'), false, sized.extra);
       await start();
       const other = look !== LOOKS[0];
       for (const sec of other ? ['wait', 'g:g3'] : ['wait', 'run', 'pin', 'g:g1', 'g:g3', 'g:_none']) {
@@ -650,17 +651,8 @@ const run = async () => {
       await js(`document.getElementById('vTiles').click()`);
       return until(() => js(`document.getElementById('error').textContent.includes(${JSON.stringify(REFUSAL)})`), 60);
     };
-    const size = async (width) => {
-      // The header is measured after the page's `resize`, which a hidden window may get later than its new innerWidth.
-      const was = await js(
-        `window.__resized = 0; addEventListener('resize', () => setTimeout(() => { window.__resized = 1; }, 50), { once: true }); innerWidth`,
-      );
-      w.setContentSize(width, HEIGHT);
-      // A scaled screen rounds the size.
-      const right = await until(() => js(`Math.abs(innerWidth - ${width}) <= 2`), 60);
-      if ((await js('innerWidth')) === was) return right;
-      return right && until(() => js('window.__resized === 1'), 60);
-    };
+    // The wait and what it says when it fails: test/smoke/window-size.cjs (#230).
+    const size = (width) => sizeTo(width, HEIGHT, { js, win: w, until });
 
     // The width at which "New group" goes from the column into the line of counts (t2171), before any picture is taken: a picture makes a frame, and with a
     // frame the change event of matchMedia comes even in a hidden window (shared/media.ts, t2171).
@@ -677,7 +669,7 @@ const run = async () => {
           () => js(`document.getElementById('newGroup').parentElement.id === '${want ? 'secs' : 'count'}'`),
           30,
         );
-        seen.push(`${width}: ${sized ? '' : 'not sized, '}${right ? 'right' : 'wrong'}`);
+        seen.push(`${width}: ${sized.ok ? '' : `not sized (${sized.extra}), `}${right ? 'right' : 'wrong'}`);
       }
       check(
         'the place of "New group" follows the width of a hidden window',
@@ -792,7 +784,12 @@ const run = async () => {
         const state = `${look.ui} ${look.appearance}, header, ${width} px`;
         const sized = await size(width);
         const { settled, seen } = await settle(paintedOf('#title', '#bar'));
-        if (!sized || !settled) check(`${state}: drawn`, false, `sized ${!!sized}, settled ${!!settled}`);
+        if (!sized.ok || !settled)
+          check(
+            `${state}: drawn`,
+            false,
+            `sized ${sized.ok}${sized.ok ? '' : ` (${sized.extra})`}, settled ${!!settled}`,
+          );
         hold(state, seen);
         await shot(state);
         if (await js(`!document.getElementById('navMore').offsetHeight`)) continue;
