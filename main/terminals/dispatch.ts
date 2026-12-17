@@ -1,6 +1,7 @@
 import * as ipc from '../ipc/adapter.ts';
 import type { DaemonClient } from '../daemon-wire.ts';
 import * as agents from '../agents.ts';
+import * as sender from '../sender.ts';
 import { reviveBegun, ENV, subs, fresh, early, stateSubs, state, firstListTimers, type Wc } from './state.ts';
 
 /** Mark a window in reviveBegun; when the window is closed, the number is removed. */
@@ -59,6 +60,9 @@ export async function attachTo(c: DaemonClient, wc: Wc, sid: string, cols: numbe
   }
   const wait = () => {};
   m.set(sid, wait);
+  // The attach mark (Migration 05, D-047): what came of this terminal before it is old, the snapshot after it holds it all.
+  // Only to a window on a new page (as prefs:changed, D-036); a legacy page gets the same events as before.
+  if (!wc.isDestroyed() && sender.nextPage(wc.getURL())) ipc.emit(wc, 'term:attached', { sid });
   // The line "a new conversation started" (t165) comes before the screen snapshot, so it is above Claude's output. Its colour is like the window's messages (terminal.js, notice).
   const line = fresh.get(sid);
   if (line) ipc.emit(wc, 'term:data', { sid, data: `\x1b[38;2;141;145;165m[${line}]\x1b[0m\r\n` });
