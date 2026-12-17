@@ -21,7 +21,7 @@ const MOVED: Record<string, string> = { S12: 'S7', S26: 'S6' };
 const LEFT: Record<string, { words: string; step: string }> = {
   S4: { words: '`tilePNG`: none', step: 'S7' },
   S6: { words: 'the rest: none', step: 'S6 and S7' },
-  S14: { words: 'the terminal font: none', step: 'S6 and S7' },
+  S14: { words: 'the keys of the terminal font: none', step: 'S6 and S7' },
   W18: { words: 'The real question and the real stop: none', step: "main's side, unchanged (owners, 17.12.2026)" },
 };
 /**
@@ -31,7 +31,6 @@ const LEFT: Record<string, { words: string; step: string }> = {
  * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
  */
 const S6_NOT_DONE: Record<string, string> = {
-  X1: 'request 8',
   X3: 'requests 11a, 11b',
   X4: 'request 12',
   X5: 'request 12',
@@ -44,7 +43,7 @@ const S6_NOT_DONE: Record<string, string> = {
   X12: 'requests 1, 2, 11b',
   S26: 'request 4',
   S6: 'request 5',
-  S14: 'requests 8, 12',
+  S14: 'request 12',
 };
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
@@ -204,8 +203,8 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S6: the rule names a row with no test and not in the list, and a listed row that has a test', () => {
-    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X1'));
-    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X1: a row without a test/)]);
+    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X3'));
+    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X3: a row without a test/)]);
     expect(s6Wrong(read, { ...S6_NOT_DONE, X99: 'request 99' })).toEqual(['X99: not a row of S6']);
     const withS14 = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'S14'));
     expect(s6Wrong(read, withS14)).toEqual([expect.stringMatching(/^S14: /)]);

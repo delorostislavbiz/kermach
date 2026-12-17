@@ -1749,6 +1749,8 @@ No page uses it yet, so nobody sees a change. The island and the minimal project
 - **On the real `@xterm/headless` 6.0.0:** a direct `reset()` draws A and B twice; the written one draws them once, also
   when the old output was cut inside a control sequence.
 - **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
+- **Merged:** #201, `a4ec089`. Main's run 50043882015 is green; phases of the pages started again: 0, sessions of the
+  transcripts: 0.
 
 ## Install smoke with --pages=next (15.12.2026)
 
@@ -1866,3 +1868,28 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
    - (a) **Recommended:** a patch that changes nothing answers the current values, writes nothing and sends no event. A
      test red first; the lenient adapter stays as it is.
    - (b) Keep it: the write is harmless, the values do not change.
+
+### Request 8: the island
+
+An xterm of the bundle in the pane of a tab (`renderer/next/src/terminal/`). The project page is still an empty frame: the
+minimal page puts the panes in. Nobody sees a change.
+
+- **`options.ts`** (X1, a part of S14): the options, the theme, the contrast, the font divided by the zoom of the window.
+- **`fit.ts`** (X1): the columns and rows that fit a pane, and the measuring of the place before the first tab. Both take the
+  cell of the DOM renderer. The legacy page takes the WebGL cell; here it comes with X3.
+- **`island.ts`**, `Xterm`, a mount per pane: the terminal, its first size, the claim of the output, then `opened`. The page asks
+  for the attach on `opened`, so the claim is there before the snapshot. A new font or theme changes the open terminal.
+- **`project.html`** has the four sheets in the order of the legacy page. `src/project/page.css` has the legacy rules that the
+  terminals need; only the address of the font is another. The build says that this address "didn't resolve at build time":
+  expected, the scheme serves the font.
+- **`window.Terminal`** is there at `dom-ready`, for the measure of the terminal. `start` takes the root of its page from the
+  entry, so xterm is not in the code of the projects page.
+- **Size:** `project-*.js` 0.1 → 331 kB (82 kB gzip), `project.html` 0.8 → 6.0 kB.
+- **Tests, red first:** `renderer-terminal-options.test.mts` (X1, S14), `renderer-project-css.test.mts`, a case of
+  `renderer-build.test.mts`.
+- **By hand in a hidden window** (outside the repository): the font is loaded, the size is the one of addon-fit, the private
+  fields of xterm that the port reads are all in the bundle, old output that is not parsed yet is not drawn twice after the
+  mark, a new font and theme keep the terminal and its text.
+- **Not checked yet:** the island with a real daemon (the minimal project page).
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/stream/`, `D:/AI-PROJECTS/Kermach/s6-proof/island/`.
