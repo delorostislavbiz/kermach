@@ -4,9 +4,10 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vite-plus/test';
 import { answerOf, readScreen, type Known } from '../../renderer/next/src/terminal/buffer.ts';
-import { ROOT } from './legacy-page.mts';
+import { plain, ROOT } from './legacy-page.mts';
 
 const require = createRequire(import.meta.url);
 const { Terminal } = require('@xterm/headless');
@@ -31,8 +32,8 @@ const legacy = (term: Term): ((sid: unknown) => Promise<any>) => {
   if (from < 0 || to < 0) throw new Error('KermachTermBuffer is not where it was in renderer/project-page.js');
   const w: Record<string, any> = {};
   const tabs = new Map([[TAB.sid, { ...TAB, x: { term } }]]);
-  new Function('w', 'tabs', 'bg', src.slice(from, to + 6))(w, tabs, [{ sid: 's2' }]);
-  return w['KermachTermBuffer'];
+  vm.runInContext(src.slice(from, to + 6), vm.createContext({ w, tabs, bg: [{ sid: 's2' }] }));
+  return async (sid) => plain(await w['KermachTermBuffer'](sid));
 };
 const next = (term: Term, sid: unknown) => answerOf(KNOWN, new Map([[TAB.sid, () => readScreen(term)]]), sid);
 const ROWS = Array.from({ length: 30 }, (_, i) => `row ${i}`).join('\r\n');

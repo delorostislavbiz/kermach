@@ -15,6 +15,7 @@ import { Terminal } from '@xterm/xterm';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Bridge } from '../adapter/bridge.ts';
 import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
+import { offerScreen, readScreen } from './buffer.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
 import { contrastOf, termOptions, type TermTheme } from './options.ts';
@@ -72,6 +73,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
     renderer,
     unicode: term.unicode.activeVersion,
     size: (): Size => ({ cols: term.cols, rows: term.rows }),
+    read: () => readScreen(term),
     change: (next: Given): void => {
       if (JSON.stringify(next.theme) !== JSON.stringify(now.theme)) {
         term.options.theme = next.theme;
@@ -138,6 +140,10 @@ export const Xterm = Mount.makeStream(
         const island = yield* Effect.acquireRelease(
           Effect.sync(() => openIsland(pane, sid, given, { stream, log: bridge.log, webgl })),
           (opened) => Effect.sync(opened.close),
+        );
+        yield* Effect.acquireRelease(
+          Effect.sync(() => offerScreen(sid, island.read)),
+          (off) => Effect.sync(off),
         );
         const tell = () =>
           Queue.offerUnsafe(queue, {

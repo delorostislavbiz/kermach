@@ -7,7 +7,9 @@ import type { Tab } from '../adapter/terminals.ts';
 
 export const Pane = Schema.Struct({
   sid: Schema.String,
+  kind: Schema.String,
   title: Schema.String,
+  state: Schema.String,
   alive: Schema.Boolean,
   connecting: Schema.Boolean,
   /** Written in the terminal when it changes; '' is nothing. */
@@ -31,9 +33,11 @@ export const Tabs = Schema.Struct({
   wanted: Schema.String,
   /** Tabs gone to the background that a list on its way may still have as shown. */
   leaving: Schema.Array(Schema.String),
+  /** The live tabs in the background. */
+  background: Schema.Array(Schema.String),
 });
 export type Tabs = typeof Tabs.Type;
-export const NO_TABS: Tabs = { panes: [], order: [], active: '', recent: [], wanted: '', leaving: [] };
+export const NO_TABS: Tabs = { panes: [], order: [], active: '', recent: [], wanted: '', leaving: [], background: [] };
 
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
@@ -52,16 +56,19 @@ const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => 
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
-  const { title, connecting } = tab;
+  const { title, state, connecting } = tab;
   // The words on the lost link are forgotten, so that a second loss writes them again.
-  if (p.lost && tab.alive) return { ...p, title, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
+  if (p.lost && tab.alive)
+    return { ...p, title, state, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
   // The end of a program is told by its own event; the list tells only why a tab did not start.
   const notice = !tab.alive && tab.failed ? tab.notice : p.notice;
-  return { ...p, title, connecting, alive: p.alive && tab.alive, lost: false, notice };
+  return { ...p, title, state, connecting, alive: p.alive && tab.alive, lost: false, notice };
 };
-const paneOf = ({ sid, title, alive, connecting, notice }: Tab): Pane => ({
+const paneOf = ({ sid, kind, title, state, alive, connecting, notice }: Tab): Pane => ({
   sid,
+  kind,
   title,
+  state,
   alive,
   connecting,
   notice: alive ? '' : notice,
@@ -84,7 +91,8 @@ export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
     .map(({ p }) => p);
   const panes = [...kept, ...here.filter((t) => !has(now.panes, t.sid)).map(paneOf)];
   const order = here.map((t) => t.sid);
-  const next: Tabs = { ...now, panes, order, leaving, recent: now.recent.filter((sid) => has(panes, sid)) };
+  const background = list.filter((t) => t.hidden && t.alive && !has(now.panes, t.sid)).map((t) => t.sid);
+  const next: Tabs = { ...now, panes, order, leaving, background, recent: now.recent.filter((sid) => has(panes, sid)) };
   if (has(panes, now.wanted)) return onScreen({ ...next, wanted: '' }, now.wanted);
   if (has(panes, now.active)) return next;
   // The one that took the place of the shown one; else the first.
@@ -116,8 +124,9 @@ export const hidden = (now: Tabs, sid: string): Tabs => {
 export const refused = (now: Tabs, sid: string, notice: string): Tabs =>
   changePane(now, sid, (p) => ({ ...p, alive: false, notice }));
 
-/** The program of a tab ended. */
-export const exited = refused;
+/** The program of a tab ended. `state` says whether with an error. */
+export const exited = (now: Tabs, sid: string, notice: string, state: string): Tabs =>
+  changePane(now, sid, (p) => ({ ...p, alive: false, notice, state }));
 
 /** The link to the daemon is lost; the terminals may live on, so the next list decides. */
 export const lost = (now: Tabs, notice: string): Tabs => ({

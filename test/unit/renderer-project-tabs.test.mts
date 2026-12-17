@@ -61,7 +61,9 @@ describe('the tabs of the project page', () => {
     const waits = tab('a', { alive: false, connecting: true, notice: 'waits' });
     expect(after([waits]).panes[0]).toEqual({
       sid: 'a',
+      kind: 'shell',
       title: 'a',
+      state: '',
       alive: false,
       connecting: true,
       notice: 'waits',
@@ -107,12 +109,12 @@ describe('the tabs of the project page', () => {
   });
 
   it('P38: the end of a program: its tab stays, with the last words', () => {
-    const tabs = exited(after([tab('a'), tab('b')]), 'b', 'ended, code 0');
+    const tabs = exited(after([tab('a'), tab('b')]), 'b', 'ended, code 0', 'exited');
     expect(tabs.panes.map((p) => [p.alive, p.notice])).toEqual([
       [true, ''],
       [false, 'ended, code 0'],
     ]);
-    expect(listed(tabs, [tab('a'), tab('b', { alive: false, notice: 'not running' })])).toEqual(tabs);
+    expect(listed(tabs, [tab('a'), tab('b', { alive: false, state: 'exited', notice: 'not running' })])).toEqual(tabs);
   });
 
   it('P23: the tab that goes to the background gives its place to the one open before it, else to its neighbour (t76)', () => {

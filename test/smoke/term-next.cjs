@@ -530,7 +530,9 @@ const run = async () => {
     let told = null;
     try {
       told = JSON.parse(r.stdout);
-    } catch {}
+    } catch {
+      // Not JSON: the check below says what came instead.
+    }
     check(
       `kermach tab buffer: the screen of «${name}» in the window is the one the daemon has, wide characters too`,
       r.code === 0 &&
