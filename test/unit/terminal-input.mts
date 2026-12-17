@@ -4,11 +4,16 @@
 // whole. Both write what they do into one journal, in order, so the same events can be compared word for word. What an
 // event would have done further on is in the journal too: whether it was stopped on the pane, and whether the browser's
 // own action was cancelled. The clipboard is made up; the real one is never read or written.
+// With `screen` in the scene there is a screen of @xterm/headless under the mouse, for the links (X9, X10): a cell is 10 x 20
+// px, and in mouse mode a press and a release that reach xterm come back as its reports. The functions of the plugins, the
+// answers of main and the choice in a menu are made up too.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { vi } from 'vite-plus/test';
+import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import { openInput } from '../../renderer/next/src/terminal/input.ts';
+import { linkHint, linkMenu, openLinks } from '../../renderer/next/src/terminal/open-link.ts';
 import { legacyPage, ROOT } from './legacy-page.mts';
 
 type Clip = { text?: string; imagePath?: string; error?: string };
@@ -26,6 +31,21 @@ export type Scene = {
   readonly yes?: boolean;
   /** The setting `copySelect`. */
   readonly copySelect?: boolean;
+  /** The terminal of @xterm/headless whose text is under the mouse. */
+  readonly screen?: any;
+  /** The plugins that are on; `docsOff`: "Markdown" is off and offers its choice. */
+  readonly plugins?: ReadonlyArray<'browser' | 'docs' | 'docsOff'>;
+  /** What the browser answers to an address, and the documents to a file. */
+  readonly tab?: object;
+  readonly doc?: 'ok' | 'refused' | 'failed';
+  /** What main says of a path, or the failure of the call. */
+  readonly has?: object | Error;
+  /** What main answers when it opens something. */
+  readonly opened?: object | Error;
+  /** The item the person takes in the menu; none is Esc. */
+  readonly choice?: string;
+  /** The browser is turned off while the menu is open. */
+  readonly turnsOff?: boolean;
 };
 
 /** A key, as the browser gives it. Without `type` it is pressed. */
@@ -42,6 +62,14 @@ export type Side = {
   /** An event on the pane, or only on the window: the button is released outside. */
   readonly fire: (type: string, props?: object, on?: 'pane' | 'window') => void;
   readonly drop: (type: 'dragover' | 'drop', what: Dropped) => void;
+  /** The pointer comes on a cell (1-based): xterm asks for the links of its row and tells the one under it. */
+  readonly hover: (x: number, y: number) => Promise<void>;
+  /** The pointer leaves that link. */
+  readonly leave: () => void;
+  /** xterm's word on an address the program has marked up itself (OSC 8); without an address, its end. */
+  readonly osc: (uri?: string) => void;
+  /** What the terminal has for the program: a typed letter, a report of the mouse. */
+  readonly data: (text: string) => void;
 };
 
 /** An event that writes down who stopped it. */
@@ -56,6 +84,11 @@ class Seen extends Event {
     super.stopPropagation();
   }
 }
+/** The texts of the pages in Russian, as the legacy code has them. */
+const RU = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8'));
+const { t } = translator({ lang: 'ru', dict: RU });
+const answerOf = (given: object | undefined): Promise<any> =>
+  given instanceof Error ? Promise.reject(given) : Promise.resolve(given ?? {});
 const MODS = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 const eventOf = (type: string, props: object): any => {
   const ev = new Seen(type, { cancelable: true, bubbles: true });
@@ -81,10 +114,19 @@ const stage = (scene: Scene) => {
     focus: () => say('focus'),
     attachCustomKeyEventHandler: (fn: (ev: any) => boolean) => void (onKey = fn),
   };
+  const { screen, plugins = [] } = scene;
+  if (screen) Object.assign(term, { cols: screen.cols, rows: screen.rows, buffer: screen.buffer, _core: screen._core });
+  const screenEl = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: screen.cols * 10, height: screen.rows * 20 }),
+    set title(text: string) {
+      say(`hint ${text}`);
+    },
+    removeAttribute: () => say('hint off'),
+  };
   const pane = Object.assign(new EventTarget(), {
     isConnected: true,
     classList: { contains: () => true },
-    querySelector: () => null,
+    querySelector: (q: string) => (screen && q === '.xterm-screen' ? screenEl : null),
   });
   const window = new EventTarget();
   const io = {
@@ -98,7 +140,63 @@ const stage = (scene: Scene) => {
     say(`ask ${lines}`);
     return Promise.resolve(scene.yes ?? true);
   };
+  /** The parts of xterm the links use: the providers, the handler of OSC 8, the data for the program. */
+  const links = {
+    options: {} as any,
+    providers: [] as any[],
+    onData: (_data: string): void => {},
+  };
+  const openers: Record<string, ((what: string) => any) | undefined> = {
+    KermachBrowserOpen: plugins.includes('browser')
+      ? (url) => {
+          say(`browser ${url}`);
+          return scene.tab ?? {};
+        }
+      : undefined,
+    KermachMarkdownHas: plugins.includes('docs') ? (name) => Promise.resolve(name === 'REPORT.md') : undefined,
+  };
+  const docs = (name: string) => (file: string) => {
+    say(`${name} ${file}`);
+    return scene.doc === 'failed' ? Promise.reject(new Error('no')) : Promise.resolve({ ok: scene.doc !== 'refused' });
+  };
+  if (plugins.includes('docs')) openers.KermachMarkdownOpen = docs('document');
+  if (plugins.includes('docsOff')) openers.KermachMarkdownOff = docs('document choice');
+  const call = (name: string, answer: object | undefined) => (target: string) => {
+    say(`${name} ${target}`);
+    return answerOf(answer);
+  };
+  const main = {
+    openLink: call('open', scene.opened),
+    linkHas: call('has', scene.has),
+    linkProject: call('project', scene.opened),
+    linkTerminal: call('terminal', scene.opened),
+  };
+  const menu = (x: number, y: number, items: any): Promise<string | null> => {
+    say(`menu ${x},${y} ${items.map((i: any) => `${i.id}/${i.icon}/${i.label}`).join('; ')}`);
+    if (scene.turnsOff) openers.KermachBrowserOpen = undefined;
+    return Promise.resolve(scene.choice ?? null);
+  };
+  let under: any = null;
   const side: Side = {
+    hover: async (x, y) => {
+      for (const provider of links.providers) {
+        const found = await new Promise<any[] | undefined>((done) => provider.provideLinks(y, done));
+        under ??= found?.find(
+          ({ range: { start, end } }) => y === start.y && y === end.y && x >= start.x && x <= end.x,
+        );
+      }
+      under?.hover();
+    },
+    leave: () => {
+      under?.leave();
+      under = null;
+    },
+    osc: (uri) => {
+      const { hover, leave } = links.options.linkHandler;
+      if (uri) hover(null, uri);
+      else leave();
+    },
+    data: (text) => links.onData(text),
     told: async () => {
       // The promises of the clipboard and of the question, then the timer of the copy.
       await new Promise((r) => setTimeout(r, 5));
@@ -115,6 +213,9 @@ const stage = (scene: Scene) => {
       // The window hears an event on its way down, before the pane does.
       window.dispatchEvent(ev);
       if (on === 'pane') pane.dispatchEvent(ev);
+      const report = { mousedown: 'M', mouseup: 'm' }[type];
+      if (screen && report && term.modes.mouseTrackingMode !== 'none' && !ev.calls.includes('stopped'))
+        links.onData(`\x1b[<${ev.button};1;1${report}`);
       say([type, ...ev.calls].join(' '));
     },
     drop: (type, { files = [], rows = '', types }) => {
@@ -129,7 +230,7 @@ const stage = (scene: Scene) => {
       say([type, ...ev.calls, dataTransfer.dropEffect].join(' '));
     },
   };
-  return { say, term, pane, window, io, ask, side };
+  return { say, term, pane, window, io, ask, side, links, openers, main, menu };
 };
 
 /** What the bridge says of a file: its path. */
@@ -137,17 +238,50 @@ const filePath = (file: any): string => file.name;
 
 /** The terminal of the new page, as the island sets it up. `close` is its end. */
 export const newSide = (scene: Scene = {}): Side & { readonly close: () => void } => {
-  const { say, term, pane, window, io, ask, side } = stage(scene);
+  const { say, term, pane, window, io, ask, side, links, openers, main, menu } = stage(scene);
   vi.stubGlobal('window', window);
+  const mac = scene.platform === 'MacIntel';
+  const note = (text: string) => say(`note ${text}`);
   const close = openInput(pane as any, term as any, {
     ...io,
-    mac: scene.platform === 'MacIntel',
+    mac,
     filePath,
     ask,
-    say: (text) => say(`note ${text}`),
+    say: note,
     redraw: () => say('redraw'),
   });
-  return { ...side, close };
+  if (!scene.screen) return { ...side, close };
+  const opened = openLinks(
+    pane as any,
+    Object.assign(term, {
+      options: links.options,
+      registerLinkProvider: (provider: any) => {
+        links.providers.push(provider);
+        return { dispose: () => void links.providers.splice(links.providers.indexOf(provider), 1) };
+      },
+    }) as any,
+    {
+      ...io,
+      ...main,
+      mac,
+      say: note,
+      openers: () => ({
+        tab: openers.KermachBrowserOpen,
+        doc: openers.KermachMarkdownOpen ?? openers.KermachMarkdownOff,
+        hasDoc: openers.KermachMarkdownHas,
+      }),
+      menu: (what, x, y) => menu(x, y, linkMenu(t)[what]),
+      hint: (what) => linkHint(t, mac)[what],
+    },
+  );
+  links.onData = opened.data;
+  return {
+    ...side,
+    close: () => {
+      opened.close();
+      close();
+    },
+  };
 };
 
 /** A note in the terminal, as both pages write it on the screen. */
@@ -155,19 +289,20 @@ const NOTE = /^\r\n\x1b\[38;2;141;145;165m\[([^]*)\]\x1b\[0m\r\n$/;
 
 /** The legacy terminal: createTerminal of renderer/terminal.js with paste-safe.js and keys.js, on the same pane. */
 export const oldSide = (scene: Scene = {}): Side => {
-  const { say, term, pane, window, io, ask, side } = stage(scene);
-  const platform = scene.platform ?? 'Win32';
+  const { say, term, pane, window, io, ask, side, links, openers, main, menu } = stage(scene);
+  const { platform = 'Win32', screen } = scene;
   const none = () => {};
-  /** What createTerminal asks of xterm besides: the size, WebGL, the links. None of it is X4–X7. */
-  const rest = ['loadAddon', 'onData', 'onResize', 'onRender', 'onScroll', 'open', 'registerLinkProvider', 'refresh'];
+  /** What createTerminal asks of xterm besides: the size, WebGL, the links. None of it is X4–X7, X9 or X10. */
+  const rest = ['loadAddon', 'onResize', 'onRender', 'onScroll', 'open', 'refresh'];
   class Terminal {
     constructor(options: object) {
       Object.assign(this, Object.fromEntries(rest.map((name) => [name, none])), term, {
-        cols: 80,
-        rows: 24,
-        options,
+        cols: screen?.cols ?? 80,
+        rows: screen?.rows ?? 24,
+        options: Object.assign(links.options, options),
         unicode: {},
-        _core: {},
+        onData: (heard: (data: string) => void) => void (links.onData = heard),
+        registerLinkProvider: (provider: any) => void links.providers.push(provider),
         // The empty write keeps the cursor at a resize (X2).
         write: (text: string) => {
           if (text) say(`note ${NOTE.exec(text)?.[1] ?? `?? ${text}`}`);
@@ -193,12 +328,14 @@ export const oldSide = (scene: Scene = {}): Side => {
     matchMedia: () => on,
     addEventListener: window.addEventListener.bind(window),
     // The question says the number of the lines.
-    I18n: { t: (_key: string, _text: string, vars?: { n: number }) => vars?.n },
-    Dialogs: { confirm: ({ text }: { text: number }) => ask(text) },
+    I18n: { t: (key: string, text: string, vars?: any) => (vars?.n === undefined ? t(key, text, vars) : vars.n) },
+    Dialogs: { confirm: ({ text }: { text: number }) => ask(text), menu },
     Keys: legacyPage(platform).Keys,
-    kermach: { filePath },
+    kermach: { filePath, ...main },
   });
   context.window = context;
+  for (const name of ['BrowserOpen', 'MarkdownOpen', 'MarkdownOff', 'MarkdownHas'])
+    Object.defineProperty(context, `Kermach${name}`, { get: () => openers[`Kermach${name}`] });
   for (const f of ['paste-safe.js', 'terminal.js'])
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'renderer', f), 'utf8'), context, { filename: f });
   vm.runInContext('createTerminal', context)(pane, { ...io, log: none, reattach: () => say('redraw') });
