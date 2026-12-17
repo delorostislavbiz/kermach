@@ -1668,6 +1668,23 @@ The first part of S6. No page changes: the legacy pages stay the default, and no
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/mark/`: the red run, `trace/`.
 
+### The terminal stream and the attach order
+
+No page uses it yet, so nobody sees a change. The island and the minimal project page come next.
+
+- **`adapter/term-stream.ts`, `TermStream`** (design note §5.2): one listener on `term:data`; an inbox for a tab that no island
+  holds; a claim, after which each chunk is written inside the listener; the mark `term:attached`; plain calls for the keys and
+  the sizes; a plain listener for `term:lost`, which never asks main for anything.
+- **The screen is reset by writing `ESC c`, not by `term.reset()`.** `reset()` works at once and leaves xterm's queue alone, so
+  output that is written and not parsed yet is drawn after it, and the snapshot repeats it. The design note §5 is amended:
+  the queue, the reset, the case of a page loaded again. A decision of the lead; the owners have not answered it yet.
+- **The test of the order** (`test/unit/renderer-term-stream.test.mts`, D-047): eight cases, with a terminal that parses later.
+  Six wrong ways stand beside the stream, and each must leave its own wrong screen: an inbox that begins at the claim; a
+  snapshot held for the reply; a direct reset; no mark; an inbox that the mark does not clear; the order of the legacy page.
+- **On the real `@xterm/headless` 6.0.0:** a direct `reset()` draws A and B twice; the written one draws them once, also
+  when the old output was cut inside a control sequence.
+- **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
