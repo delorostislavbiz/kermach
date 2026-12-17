@@ -1885,7 +1885,7 @@ creating and closing come in S7. The legacy page stays the default, so a person 
 
 ### Request 16a is merged
 
-#207 «m05: S6 the terminal measure as an A/B»: merge `55f015b`, main's ci run on it: 50074132644, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+#207 «m05: S6 the A/B of the terminal measure (scripts and a test)»: merge `55f015b`, main's ci run on it: 50074132644, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
 ### Request 11a: WebGL only on the screen
 
@@ -2061,10 +2061,6 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links/`.
 
-### Request 16a is merged
-
-#207 «m05: S6 the A/B of the terminal measure (scripts and a test)»: merge `55f015b`, main's ci run on it: 50074132644, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
-
 ### Request 16b: the new page in the terminal measure
 
 `scripts/perf-term-side.cjs` and the changes of `perf-term.cjs` and `perf-term-main.cjs`; `docs/migration-05-measure-desktop.md` §10.
@@ -2075,9 +2071,8 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 - **Run (not a measure):** one start of the old and one of the new side (echo of 4 keys and a pour of 1 MB, hidden offscreen windows, an own data folder and pipe): both open, both at 120x30, both drawn by WebGL, both give rows, no error row. The numbers are not written here.
 - **Not measured:** the timings of the sides; the owners run the A/B on their desktop.
 
-### Requests 13 and 16b are merged; the menu smoke (#216)
+### Request 16b is merged; the menu smoke (#216)
 
-#213 «m05: S6 opening a link (modules)»: merge `19e7fe6`, main's ci run on it: 50106299623, green.
 #214 «m05: S6 the new page in the terminal measure»: merge `4a37f80`, main's ci run on it: 50114292968, **red in attempt 1**, not by its change: `static`, the phase `menu-old` of the pages smoke, «waited in vain: the menu of notes», the first menu of the run (issue #216). The next phase failed only for want of the file of the first.
 
 - **The cause is not proven.** The log did not say what was under the mouse. Each guess was forced in a local run:
