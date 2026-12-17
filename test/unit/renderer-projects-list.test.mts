@@ -270,6 +270,37 @@ describe('renderer/next: the list of the projects window', () => {
     );
   });
 
+  it('W3: while the list is asked again the page keeps the view the person chose, as 1.3.0 does (projects-page.js:505)', async () => {
+    let main = 'list';
+    let hold = false;
+    let answer = (): void => {};
+    const handlers = {
+      'projects:list': () => {
+        const list = listOf([project('a')], { mode: main });
+        return hold ? new Promise((r) => (answer = () => r(list))) : list;
+      },
+      'projects:mode': () => ({ ok: true, mode: (main = 'tiles') }),
+    };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        const view = () => page.one('projects.list').attrs['class'];
+        yield* page.click('projects.view-tiles');
+        expect(view()).toBe('tl');
+        hold = true;
+        page.redraws();
+        page.fake.fire('projects:changed');
+        yield* page.wait(300);
+        expect(args(page, 'projects:list')).toHaveLength(2);
+        expect(view()).toBe('tl');
+        answer();
+        yield* page.wait(50);
+        expect(view()).toBe('tl');
+        // The same list again: nothing was drawn, so nothing blinked in between.
+        expect(page.redraws()).toEqual([]);
+      }),
+    );
+  });
+
   it('W2: an older main sends no states, kinds and hidden tabs: rows without them (t13)', async () => {
     const { states: _s, kinds: _k, bg: _b, ...old } = FULL;
     await open({ 'projects:list': () => old }, (page) =>
