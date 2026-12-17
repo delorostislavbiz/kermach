@@ -797,6 +797,27 @@ const run = async () => {
       JSON.stringify({ plain, withCtrl, beside, quiet }),
     );
 
+    // The plugins come in S8: what they put on the window is put here by the test.
+    await js(`(() => { window.__opened = [];
+      window.KermachBrowserOpen = (url) => { window.__opened.push('browser ' + url); return {}; };
+      window.KermachMarkdownOff = (file) => { window.__opened.push('document ' + file); return Promise.resolve({ ok: true }); }; })()`);
+    await onRow(URL, CLICK);
+    await menuOpen();
+    const where = await js(ITEMS);
+    await js("document.querySelector('.dlg-menu .item[data-id=tab]')?.click()");
+    await menuGone();
+    await put('notes/a.md\r\n');
+    await onRow('notes/a.md', CLICK);
+    await until(async () => (await js('window.__opened.length')) >= 2, 20, 100);
+    const byPlugins = await js('window.__opened.join()');
+    await js('delete window.KermachBrowserOpen; delete window.KermachMarkdownOff');
+    const past = await opened(0);
+    check(
+      'with the plugins an address asks where to open it, and a document goes to its plugin; main opens neither (X9)',
+      where === 'tab,sys' && byPlugins === `browser ${URL},document notes/a.md` && past === '[]',
+      JSON.stringify({ where, byPlugins, past }),
+    );
+
     const TITLE = "document.querySelector('#panes > .pane.on .xterm-screen').title";
     await onRow(URL, ['mousemove']);
     await until(() => js(TITLE), 20, 100);
@@ -812,8 +833,6 @@ const run = async () => {
     await onRow(project, CLICK);
     await menuOpen();
     const folder = { items: await js(ITEMS), where: await js(MENU_WHERE) };
-    await js(enter);
-    const enterInMenu = await got();
     const asked = await opened(1);
     await js("document.querySelector('.dlg-menu .item[data-id=terminal]')?.click()");
     const picked = await opened(1);
@@ -827,14 +846,14 @@ const run = async () => {
     check(
       'a folder has its menu; «Open in terminal» asks main for that folder, Esc asks nothing more; then the focus is in the terminal (X9)',
       folder.items === 'project,terminal,folder,copy' &&
-        folder.where === 'menu, not the terminal' &&
-        enterInMenu === '[]' &&
+        // As on the legacy page: a menu hears only Esc and leaves the focus where it is.
+        folder.where === 'menu, terminal' &&
         asked === JSON.stringify([['link:has', project]]) &&
         picked === JSON.stringify([['link:terminal', project]]) &&
         leftMenu === asked &&
         afterPick === 'terminal' &&
         (await js(MENU_WHERE)) === 'terminal',
-      JSON.stringify({ folder, enterInMenu, asked, picked, afterPick, leftMenu, after: await js(MENU_WHERE) }),
+      JSON.stringify({ folder, asked, picked, afterPick, leftMenu, after: await js(MENU_WHERE) }),
     );
 
     await put('\x1b[?1000h\x1b[?1006h');
@@ -853,6 +872,26 @@ const run = async () => {
       'a program in mouse mode hears nothing of the click on a link, also when the menu comes under the pointer, and all of a click beside it (t892)',
       heldBack === '[]' && JSON.parse(handed).length === 2 && /\[<0;/.test(handed),
       JSON.stringify({ heldBack, handed }),
+    );
+
+    // The question takes the place of the menu. Its Enter is for «Cancel».
+    await onRow(project, CLICK);
+    await menuOpen();
+    clip.next = ['three\nfour'];
+    await js(ctrlV);
+    await until(open, 40, 50);
+    await sleep(300);
+    const over = { menu: await js(ITEMS), where: await js(WHERE) };
+    await js(enter);
+    const noEnterInQuestion = await got();
+    await js(pressed('Escape', 27));
+    await until(async () => !(await open()), 40, 50);
+    const afterQuestion = await js(WHERE);
+    links.asked.length = 0;
+    check(
+      'a question that takes the place of a menu keeps the focus, and no program gets its Enter; then the focus is in the terminal (D-051)',
+      over.menu === '' && over.where === 'question 1' && noEnterInQuestion === '[]' && afterQuestion === 'terminal 0',
+      JSON.stringify({ over, noEnterInQuestion, afterQuestion }),
     );
 
     // Main answers on the folder late: its menu takes the place of a question about a paste.
@@ -884,7 +923,7 @@ const run = async () => {
 
     check(
       'the clipboard of the person was not touched',
-      realClip.length === 0 && clip.reads === 8,
+      realClip.length === 0 && clip.reads === 9,
       JSON.stringify({ realClip, reads: clip.reads }),
     );
     // The path is still on the line of the program, and the next word would be glued to it.

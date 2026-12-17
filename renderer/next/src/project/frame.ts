@@ -21,15 +21,20 @@ import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { Look } from '../shared/look.ts';
+import { Menu } from '../shared/menu.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
 import { TESTID } from '../shared/testids.ts';
 import { zoomKeys } from '../shared/zoom-keys.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
 import { Claimed, type Told, Xterm } from '../terminal/island.ts';
 import { TabKey } from '../terminal/keys.ts';
+import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
 import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
+
+/** The menu of a link in the terminal `sid`, at a point of the window. */
+const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
 
 const Msg = UiSchema.TaggedEnum({
   Measured: { measured: Measured },
@@ -45,6 +50,9 @@ const Msg = UiSchema.TaggedEnum({
   /** A terminal asks whether to paste this many lines, and the person's answer. */
   Asked: { sid: Schema.String, id: Schema.Finite, lines: Schema.Finite },
   Answered: { yes: Schema.Boolean },
+  /** A link was clicked whose menu the page shows, and the person's choice: null when the menu was left. */
+  AskedMenu: MenuOf,
+  Chose: { id: Schema.Finite, pick: Schema.NullOr(Schema.String) },
   Zoomed: { dir: Schema.Literals([1, -1, 0]), terminal: Schema.Boolean },
   /** Main answered the attach with an error: the tab has no terminal. */
   Refused: { sid: Schema.String, text: Schema.String },
@@ -92,7 +100,9 @@ const heard = (sid: string, told: Told) =>
     ? Msg.PressedTab({ sid, key: told.key, shift: told.shift })
     : told.what === 'ask'
       ? Msg.Asked({ sid, id: told.id, lines: told.lines })
-      : Msg.Opened({ sid, told });
+      : told.what === 'menu'
+        ? Msg.AskedMenu({ sid, id: told.id, menu: told.menu, x: told.x, y: told.y })
+        : Msg.Opened({ sid, told });
 
 const ProjectNoDeps = Html.component({
   name: 'Project',
@@ -112,6 +122,9 @@ const ProjectNoDeps = Html.component({
     asking: Schema.NullOr(Schema.Struct({ sid: Schema.String, id: Schema.Finite, lines: Schema.Finite })),
     /** The last answer to each terminal. */
     answers: Schema.Record(Schema.String, Answer),
+    /** The menu of a link that is on the page, and the last choice for each terminal. */
+    menu: Schema.NullOr(Schema.Struct(MenuOf)),
+    chosen: Schema.Record(Schema.String, Chosen),
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead },
@@ -142,6 +155,8 @@ const ProjectNoDeps = Html.component({
     said: false,
     asking: null,
     answers: {},
+    menu: null,
+    chosen: {},
   }),
   update: {
     Measured: ($, { measured }) =>
@@ -212,6 +227,19 @@ const ProjectNoDeps = Html.component({
         ? $.evolve({ asking: null, answers: { ...answers, [asking.sid]: { id: asking.id, yes } } })
         : $.model;
     },
+    AskedMenu: ($, { sid, id, menu, x, y }) => {
+      const { menu: before, chosen } = $.model;
+      // As a question: the one before is answered, so that its terminal does not wait for good.
+      return $.evolve({
+        menu: { sid, id, menu, x, y },
+        chosen: before ? { ...chosen, [before.sid]: { id: before.id, pick: null } } : chosen,
+      });
+    },
+    Chose: ($, { id, pick }) => {
+      const { menu, chosen } = $.model;
+      // The one that another menu has put away says so late.
+      return menu?.id === id ? $.evolve({ menu: null, chosen: { ...chosen, [menu.sid]: { id, pick } } }) : $.model;
+    },
     Zoomed: ($, { dir, terminal }) => {
       const cur = $.reads.settings;
       if (!cur) return $.model;
@@ -280,9 +308,10 @@ const ProjectNoDeps = Html.component({
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
     const { panes, active } = model.tabs;
-    const { asking, answers } = model;
+    const { asking, answers, menu, chosen } = model;
     const copySelect = h.reads.settings?.copySelect !== false;
     const { t } = translator(h.reads.lang);
+    const hints = linkHint(t, isMac());
     return h.div.attr('data-testid', TESTID.projectRoot).children(
       h.div.id('main').children(
         h.div.id('center').children(
@@ -309,6 +338,8 @@ const ProjectNoDeps = Html.component({
                       notice,
                       copySelect,
                       answer: answers[sid] ?? null,
+                      chosen: chosen[sid] ?? null,
+                      hints,
                       link,
                     }).pipe(Mount.map((told) => heard(sid, told))),
                   ),
@@ -328,6 +359,12 @@ const ProjectNoDeps = Html.component({
             ok: t('paste.multiOk', 'Paste'),
           },
           onEmit: { Closed: ({ yes }) => Msg.Answered({ yes }) },
+        }),
+      menu &&
+        Menu(h, {
+          key: `menu ${menu.id}`,
+          props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
+          onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
         }),
     );
   },

@@ -528,12 +528,13 @@ describe('renderer/next: the minimal project page', () => {
   });
 
   it('X10: the hints of a link are in the language of the page', async () => {
-    const first = { look: { lang: 'uk' }, dict: null, tabIcons: [], prefs: { imported: true } };
+    const words = { 'term.linkHintUrl': '{key}+клік — відкрити адресу', 'term.linkHint': '{key}+клік — відкрити' };
+    const first = { look: null, dict: { lang: 'uk', dict: words }, tabIcons: [], prefs: { imported: true } };
     await open({ 'settings:first': () => first, [LIST]: () => ({ sessions: [tab('a')] }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        expect(page.given('a').hints.address).toMatch(/відкрити.*браузері/);
-        expect(page.given('a').hints.path).toContain('відкрити');
+        expect(page.given('a').hints.address).toMatch(/клік — відкрити адресу$/);
+        expect(page.given('a').hints.path).toMatch(/клік — відкрити$/);
       }),
     );
   });

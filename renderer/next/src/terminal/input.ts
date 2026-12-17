@@ -13,7 +13,7 @@ export type InputTerm = Pick<
 >;
 export type InputDeps = Pick<SystemShape, 'clipRead' | 'clipWrite' | 'filePath'> &
   Pick<KeyDeps, 'mac' | 'write' | 'tabKey' | 'redraw'> &
-  Pick<PasteDeps, 'ask' | 'say'> &
+  Pick<PasteDeps, 'ask' | 'say' | 'focus'> &
   Pick<MouseDeps, 'copySelect'>;
 
 /** Sets it all on the pane; returns its end. */

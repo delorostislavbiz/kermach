@@ -2099,6 +2099,25 @@ terminal of that tab took the focus, and the Enter meant for the question ran th
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/question-focus/`.
 
+### Request 13: opening a link (the island)
+
+The modules of request 13 are connected: a click on a link in a terminal of the new page opens it (X9), and it has its hint (X10).
+
+- **The island** gives `open-link.ts` all that xterm has for the program, so the reports of the mouse are held there (t892). The page shows the menu
+  (`shared/menu.ts`); the choice comes back with the arguments of the island, with its number, as the answer about a paste does (`question.ts`).
+- **D-051**, a difference: the menu of a link that gives way to a question does not take the focus from it. On the legacy page the Enter meant for the question ran the typed line.
+  The same rule now holds for a question about a paste that gives way to the menu of a link or to another dialog, so that point of the list for S7 above is done.
+  Left to S7 there: the question that has given way is answered «no» without a word to the person.
+- **The plugins.** `openers.ts` reads `KermachBrowserOpen` and `KermachMarkdown*` from the window, as the legacy terminal. The new pages have no plugins until S8,
+  so an address goes to the system browser and a document to its program, as on the legacy page with the plugins off. The hidden window puts stand-ins there.
+- **Tests, red first:** 12 unit cases and 5 checks of the hidden window; then one more for D-051 and one for the plugins. 14 mutations, all caught. The calls `link:*` of main are replaced
+  and written down: no browser, no file manager and no terminal is opened.
+- X9 and X10 have left the list «not done» of the inventory; X11 stays (request 14).
+- **As on the legacy page, not changed:** a menu does not take the focus, so a key pressed while it is open, but Esc, goes to the program of the terminal.
+- **Not checked:** real presses of the mouse; the real browser, file manager and «Open in terminal» behind the calls of main; macOS.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links-island/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
