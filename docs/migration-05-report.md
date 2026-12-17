@@ -28,7 +28,8 @@ not the default, and the new project window is an empty frame. What already exis
   - [ ] the inventory's `Test` column is filled in.
   - Done before: the inventory of the two windows is `docs/renderer-inventory.md` (#120).
   - S5: the rows W1–W20 and S1–S26 have tests with their numbers (`test/unit/renderer-inventory.test.mts`), but for S12, S26 and
-    parts of S4, S6, S14 and W18, which the test lists by name. The rows of the project window are for S6–S8.
+    parts of S4, S6 and S14, which the test lists by name with their steps. The rest of W18 is main's handler, which 05 does not change
+    (the owners, 17.12.2026). The rows of the project window are for S6–S8.
 - [ ] **The island:**
   - [ ] the attach test (red first) is green;
   - [ ] hidden tabs stream;
@@ -679,7 +680,8 @@ The code of S5 is closed. The measures of the owners are not made yet, so nothin
 | #183 | PR 14 | the twin `projects-window` | `75c607c` | 49962952203, green |
 | #189 | PR 13b | the twin `settings` | `3056b14` | 49969581238, green, repeats 0 |
 | #191 | PR 16 | the report, the inventory and its test | `2eee0b1` | 49980771239, **red**: a number of the dictionary taken for a pid. Mended by #192 |
-| #192 | — | a number in the dictionary is not a pid | `ce8a813` | 49986779543, **red**: a pid under 100 not taken for one. Mended by the next pull request |
+| #192 | — | a number in the dictionary is not a pid | `ce8a813` | 49986779543, **red**: a pid under 100 not taken for one. Mended by #193 |
+| #193 | — | a pid under 100 is named in the transcripts | `44cfb68` | 49992320233, green, repeats 0 |
 
 **What touched main's start.** #162 and #161 carry the trace of the modules in their descriptions. #170 added three texts to each of the four
 dictionaries of `plugins/translate/`; main reads the one of its language before the first window (`ru.json`: 116,028 → 116,339 bytes; the others grew by 240 to 330). Its description says that the start did not change, and it has no trace. No other
@@ -719,19 +721,23 @@ the folders of the two runs have different names, the cursor of a field blinks, 
 - The speed of the new page and the start of main: no measure was run in S5.
 - macOS, and the theme Glass, which main offers there only.
 - `tilePNG`, the picture for the taskbar (part of S4). Only the project window calls it, so S7 has to bring its test.
-- «Stop all» with the real question of the system and a real stop, pressed on the new page (part of W18).
+- «Stop all» with the real question of the system and a real stop, pressed on the new page (part of W18). The owners accept it as it is: both are main's handler, the same for both pages,
+  and 05 does not change it.
 - The system's own windows for a file, a folder and a colour; the real services behind the key, Telegram and the update.
 - The window in front of a person: every check uses a hidden window.
 
-**Open issues.** #144 (the listeners of the Tasks window), #172 («shell tab answers»), #179 (the carry-over of the old localStorage is lost if the program ends right after
-it), #188 (`t1316-legacy` compares the start times of two daemons), #190 (`prefs:import` puts old values over newer preferences; to be decided before S7). #97 is open since before S5.
+**Open issues.** #144 (the listeners of the Tasks window), #172 («shell tab answers»; since #197 a failure says what it read), #179 (the carry-over of the old localStorage is lost if the program ends right after
+it; no fix in 05, the label `after-05`, `answers-05-s5.md` §2), #188 (`t1316-legacy` compares the start times of two daemons), #190 (`prefs:import` puts old values over newer preferences; decided, `answers-05-s5.md` §3: the import leaves alone what `prefs:set` wrote, in S7, before a new page calls `prefs:set`). #97 is open since before S5.
 
-**Decided in S5 by the lead, not by the owners. These wait for your word.**
+**Decided in S5 by the lead, all five accepted by the owners on 17.12.2026** (`answers-05-s5.md` §1).
 1. The functions of the project window go from S5 to S6–S7: S26, S12, a part of S6 and of S14.
 2. Two new forms of an entry in `divergences.json`: `unlog` (takes away one named line of the journal) and `steps` (one entry for several steps).
 3. A session of the transcripts is started again, three starts at most, for one named reason only: main did not get the snapshot of the old localStorage in time (#184).
 4. CI keeps the archive of Electron in a cache and tries its download three times (#187).
 5. The order of the questions that «Settings» asks at its opening is not held by any check across channels.
+
+With them the owners accepted the form `insert` (D-039) and the rule for a plugin's own window that asks again (#186), and left the limit of three starts as it is:
+if main's runs show a repeat twice within one step, we look for what stops main.
 
 **The steps of the owners, after the merge, on their desktop.** Node 24. The rule of a quiet machine is in the script: the processor under 15 % for a minute and more
 than 9000 MB free.
@@ -1046,8 +1052,7 @@ entries of `divergences.json`, all with `"pages": "next"`:
 | D-036 | `settings:first` in the place of the single reads | the first read is one call |
 | D-037 | the Russian dictionary, `null` in the baseline | the new page has English texts in its code |
 
-The entry of D-037 holds the whole of `ru.json`, so a PR that adds or changes a Russian text writes it there too. A unit test names the
-key that is missing (`transcripts-second-driver.test.mts`); without it only the job `transcripts (1)` would say it.
+The entry of D-037 held the whole of `ru.json` until #195. Now it names the file, so a PR that adds or changes a Russian text writes nothing there.
 
 **Red first, as the owners asked.** The twin was committed red before the header. With the header and the entries of D-034 and D-036 it
 was red on `settings:dict` alone (`twin-red-2-D-037-dictionary.txt`); the entry of D-037 is the next commit. The unit tests of the header
@@ -1485,7 +1490,7 @@ steps open are the legacy page. The baseline is not touched, and `folded.json` g
 | D-034 | `create` | the project window does not call `storage:legacy` and `storage:legacy-done` | the carry-over is made once, and the projects window has made it |
 | D-034 | `create` | two lines «перенос localStorage» are gone from main.log | the same. The form `unlog` of `divergences.json` is new: it takes away one named line of one step and is refused if it takes away nothing |
 | D-036 | `open` | `settings:first` in the place of the single reads | as in `start` |
-| D-037 | `open` | the Russian dictionary | as in `start`. Who changes `ru.json` writes it into both entries; a test names the key |
+| D-037 | `open` | the Russian dictionary | as in `start`. Since #195 each entry names the file `ru.json` |
 
 **Not in the comparison, but seen:** the new page reads `projects:list` 15 times in the session, the legacy page 28 times. 1.3.0 reads it after each command of its own
 and again on `projects:changed`; the new page reads it on the event. The comparison does not show it: by the rule `ASK_AGAIN` of `meaning.cjs` repeated reads with the same
@@ -1616,7 +1621,7 @@ Both reds were in attempt 1, and neither run was started again.
 - **Not proved:** why the page and main stood still on the runners. A write of one record longer than 300 ms is now told in the output, so the next such run shows whether the recorder itself stops main.
 - **Merged as `ba6311f`;** main's ci run on it: 49957742772, green in attempt 1, no session was started again. Its output names two slow writes of records in the session `start`, 313 and 936 ms: on a runner the recorder does stop main for up to about a second. That it caused the two reds is not shown.
 
-### Main's ci after #185, #186, #187, #191 and #192
+### Main's ci after #185, #186, #187, #191, #192 and #193
 
 - **#185** (the window «Settings», part 3), merged as `531468b`. Main's run 49954022155 was red for two reasons, neither in its code. `transcripts (2)`, session `crooked-ipc`:
   the window of the plugin Automations asked `pluginWin:look` a second time, where the baseline asks once. `ported (effect)`: GitHub answered 504 to the download of Electron.
@@ -1631,6 +1636,27 @@ Both reds were in attempt 1, and neither run was started again.
   (`test/unit/transcripts-normalize.test.mts`, red first). In other texts of the records such a coincidence is still possible.
 - **#192**, merged as `ce8a813`. Main's run 49986779543 was red in `transcripts (1)`, the twin `projects-window`, by the opposite case of the same rule, older than #192: the daemon was process 8,
   and only numbers from 100 up became `<pid>`. Now a smaller pid does too, where the text names a process («pid 8»). The record of the red run is green with that one change; repeats 0.
+
+- **#193**, merged as `44cfb68`, is that change. Main's run 49992320233 is green in attempt 1; repeats of the pages 0, of the sessions 0.
+
+### After the close of S5: the small items of the owners (#195, #196, #197)
+
+The owners' answers of 17.12.2026 are `answers-05-s5.md`. Each item is a pull request of its own, with its red test in the first commit. None touches what the program loads.
+
+| PR | What | Merge | Main’s ci run | Repeats: pages, sessions |
+| --- | --- | --- | --- | --- |
+| #195 | an answer of `divergences.json` may name a file of the repository (§5) | `89326a6` | 50026927499, green in attempt 1 | 0, 0 |
+| #196 | `perf-gate.cjs sum` gives its verdict against 1.2.0 first (§4) | `d7aa439` | 50030279661, green in attempt 1 | 0, 0 |
+| #197 | «shell tab answers» says what it read (§6.1) | `d4f8205` | 50033432023, green in attempt 1 | 0, 0 |
+
+- **#195.** `{ "$file": "plugins/translate/ru.json" }` in the place of a value is the content of that file, with a time and a Windows path written as the normalizer writes them. The answer is
+  compared exactly with all of it, the order of the keys too. A name that is no file, a path out of the repository, a file that is not JSON and a key beside `$file` are refused in every run.
+  The three entries of D-037 name `ru.json`; a script compared them with the old ones: the expanded answers are equal as text, and so is the adjusted baseline of every session on both kinds of pages.
+  `divergences.json` went from 594 KB to 220 KB. A forgotten copy of a new text is no longer red, because there is no copy.
+- **#196.** The verdict comes first: main against 1.2.0, +3 % on every gate row, pooled. Exit code 0 or 1; before it was 0 whatever the verdict. The lines of 1.1.1 are a report.
+  Checked on made-up rows, among them a case that only the old rule passes and one that only the new rule passes. Nothing was measured.
+- **#197** (issue #172). A failure prints the time waited, how many times the marker was there, and the screen. The condition and the wait are the same. The cause of #172 is not known; the issue stays open.
+- **W18** in `test/unit/renderer-inventory.test.mts` and in the inventory is now "main's side, unchanged (owners, 17.12.2026)", and S10 of the plan has the lint list of §6.3.
 
 ## Install smoke with --pages=next (15.12.2026)
 
