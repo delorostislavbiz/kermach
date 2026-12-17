@@ -307,9 +307,14 @@ The flake policy, the leftover guard and the quarantine are those of ADR 0006.
 
 ## 4. Perf (answers §4.1)
 
-- **Main's start:** a pull request that touches main's start, with the setting at `legacy`, is measured against a fresh
-  1.1.1, within +10 %, as since 14.12 (`scripts/perf-baseline.cjs`, the quiet method of `docs/migration-04-measure.md`).
-  This is S4's window loading, and any change to the first read's handler that runs before the first window.
+- **Main's start:** main against 1.2.0, the release users run, with the setting at `legacy`: within +3 % on every gate row
+  of `docs/main-design.md` §10, the two sittings pooled (answers-05-gate §2; confirmed in answers-05-s5 §4).
+  - **The check of a pull request** that touches main's start is a trace in its description: the modules loaded before
+    the first window, with their own time, against 1.2.0's.
+  - **The timing** is run by the owners on their desktop, at the end of each step that merged such a pull request and on
+    each flip build before its tag: `scripts/perf-gate.cjs`, whose `sum` prints this verdict first and ends with 1 when
+    it does not pass. A row over +3 % stops the next step until the owners decide.
+  - **1.1.1 is reported, not gated.** Until 16.12.2026 the rule was +10 % against a fresh 1.1.1.
 - **The new pages: an A/B of the setting.** It runs on the same build, in the same sitting, alternating, with the quiet
   wait.
   - **The rows:**
