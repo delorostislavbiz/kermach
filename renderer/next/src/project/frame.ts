@@ -23,7 +23,7 @@ import { TESTID } from '../shared/testids.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
 import { Told, Xterm } from '../terminal/island.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
-import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs } from './tabs.ts';
+import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
 
 const Msg = UiSchema.TaggedEnum({
   Measured: { measured: Measured },
@@ -34,7 +34,10 @@ const Msg = UiSchema.TaggedEnum({
   Listed: {},
   ListFailed: { text: Schema.String },
   Opened: { sid: Schema.String, told: Told },
+  /** Main answered the attach with an error: the tab has no terminal. */
   Refused: { sid: Schema.String, text: Schema.String },
+  /** The call of the attach failed, main said nothing: the tab lives on and can be asked for again (D-052). */
+  Unheard: { sid: Schema.String, text: Schema.String },
   /** `at`: when main asked (`performance.now()`). */
   Show: { sid: Schema.String, at: Schema.Finite },
   Hide: { sid: Schema.String },
@@ -47,6 +50,13 @@ const Msg = UiSchema.TaggedEnum({
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 /** The text of main's answer; for a call that never reached main, what failed. */
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || String(error);
+/** An attach that did not come about: main answered with a text, or the call itself failed. */
+const attachFailed = (sid: string, error: Parameters<typeof errorText>[0]) => {
+  const text = errorText(error);
+  return text
+    ? Msg.Refused({ sid, text })
+    : Msg.Unheard({ sid, text: error.message.replace(/^Error: /, '') || String(error) });
+};
 /** `term:lost`, from the stream of the terminals: a plain listener, never retried. */
 const losses = Stream.callback<void, never, TermStream>((queue: Queue.Queue<void, Cause.Done>) =>
   Effect.gen(function* () {
@@ -131,7 +141,10 @@ const ProjectNoDeps = Html.component({
       const { cols, rows } = told;
       const font = measured?.font ? 'да' : 'НЕТ';
       const pane = tabs.panes.find((p) => p.sid === sid);
-      return $.evolve({ said: true }).run(
+      return $.evolve({
+        said: true,
+        ...(told.what === 'redraw' && pane?.alive && { tabs: worded(tabs, sid, '') }),
+      }).run(
         ...(said
           ? []
           : [
@@ -145,7 +158,7 @@ const ProjectNoDeps = Html.component({
               TermAttach.make({ sid, cols, rows }).pipe(
                 Command.match({
                   onSuccess: () => Msg.Done(),
-                  onFailure: (error) => Msg.Refused({ sid, text: textOf(error) }),
+                  onFailure: (error) => attachFailed(sid, error),
                 }),
               ),
             ]
@@ -153,6 +166,7 @@ const ProjectNoDeps = Html.component({
       );
     },
     Refused: ($, { sid, text }) => $.evolve({ tabs: refused($.model.tabs, sid, text) }),
+    Unheard: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     Show: ($, { sid, at }) => {
       const tabs = shown($.model.tabs, sid);
       if (!tabs.wanted) return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : at });

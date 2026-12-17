@@ -116,6 +116,9 @@ export const hidden = (now: Tabs, sid: string): Tabs => {
 export const refused = (now: Tabs, sid: string, notice: string): Tabs =>
   changePane(now, sid, (p) => ({ ...p, alive: false, notice }));
 
+/** Words for a tab that lives on; '' forgets the last ones, so that the same ones are written again. */
+export const worded = (now: Tabs, sid: string, notice: string): Tabs => changePane(now, sid, (p) => ({ ...p, notice }));
+
 /** The program of a tab ended. */
 export const exited = refused;
 
