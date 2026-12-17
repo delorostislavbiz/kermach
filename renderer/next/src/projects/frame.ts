@@ -304,7 +304,8 @@ const ProjectsNoDeps = Html.component({
     list: {
       query: P.ProjectsList,
       args: () => ({}),
-      onChange: (result) => (AsyncResult.isSuccess(result) ? Msg.Listed() : undefined),
+      // While the list is asked again the result is still the one before: what the person has chosen since stays.
+      onChange: (result) => (AsyncResult.isSuccess(result) && !result.waiting ? Msg.Listed() : undefined),
     },
   },
 }).make({

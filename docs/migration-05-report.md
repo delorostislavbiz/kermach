@@ -2026,6 +2026,22 @@ Main asks the window for them by `window.KermachTermBuffer(sid)`; the new page d
 
 #210 «m05: S6 the keys, the paste and the mouse of the terminal (modules)»: merge `6772eac`, main's ci run on it: 50094632008, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
+### Request 15 and the menu smoke are merged
+
+#217 «m05: the menu smoke waits for a settled list»: merge `3744bc9`, main's ci run on it: 50127186654, **red in attempt 1**, not by its change: `ported (legacy)`, the check `t141-own` passed all its points, then its process did not end in 300 s (issue #219). The cause of #216 is not proven, the issue is open again.
+#218 «m05: S6 the read of a tab's buffer»: merge `0157385`, main's ci run on it: 50144441958, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### The projects window does not take the list before for a new one
+
+Found next to request 10. While `projects:list` is asked again, the atom shows the answer before with `waiting`. The projects page took it for a new list.
+Someone who had just switched the view to tiles saw the old view again until main answered: `projects:mode` sends no event, the choice lives on the page until the next list.
+
+- **The fix:** one condition in `renderer/next/src/projects/frame.ts`: only an answer that is not `waiting` is a new list.
+- **The legacy page** does not do this: it changes its state when the answer has come (`renderer/projects-page.js`, `refresh`).
+- **Test, red first:** `test/unit/renderer-projects-list.test.mts` holds the second answer back and looks at the view meanwhile. Without the fix: `tbl` instead of `tl`.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/projects-waiting/`.
+
 ### Request 13: opening a link (modules)
 
 A click on a link of the terminal and its hint, as a module with unit tests. **The island does not call it yet**, so nobody sees
