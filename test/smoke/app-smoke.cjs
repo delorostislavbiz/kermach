@@ -31,6 +31,7 @@ process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
 // and stops only that one. Before anything of daemon/ is required.
 const guard = require('../guard.cjs');
+const { shellAnswer } = require('./shell-answer.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'app-smoke');
 guard.installNetGuard();
 guard.adopt(String(process.env.KERMACH_PIPE));
@@ -130,13 +131,8 @@ app.whenReady().then(async () => {
       const sid = made.session && made.session.sid;
       check('shell tab created', !!sid, `pid ${made.session && made.session.pid}`);
       await c.request('write', { sid, data: 'echo smoke-marker\r' });
-      let text = '';
-      // The marker appears twice when the command has run: once typed, once printed.
-      for (let i = 0; i < 20 && (text.match(/smoke-marker/g) || []).length < 2; i++) {
-        await sleep(500);
-        text = String((await c.request('read', { sid })).text || '');
-      }
-      check('shell tab answers', (text.match(/smoke-marker/g) || []).length >= 2);
+      const answer = await shellAnswer(async () => String((await c.request('read', { sid })).text || ''), sleep);
+      check('shell tab answers', answer.ok, answer.extra);
       // The run-time half of the channel-set test (docs/main-design.md §1.8, Migration 04 S6): main registers its
       // channels lazily per kind of window, so the Projects window is opened too (from the project page, as its header
       // button does); then every channel of the contract is registered through the adapter, with the contract's kind.

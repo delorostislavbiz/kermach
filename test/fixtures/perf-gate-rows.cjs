@@ -53,4 +53,19 @@ function writeThree(dir) {
   }
 }
 
-module.exports = { block, writeBlock, writeThree };
+/** The same layout with the fields that `f(side, kind)` gives: every value of a side is the same. */
+function writeSides(dir, f) {
+  for (const sitting of [1, 2]) {
+    const turn = sitting === 1 ? ['v111', 'v120', 'main'] : ['main', 'v120', 'v111'];
+    [...turn, ...turn, ...turn].forEach((side, i) =>
+      writeBlock(
+        dir,
+        sitting,
+        `${String(i + 1).padStart(2, '0')}-${side}`,
+        block((kind) => f(side, kind)),
+      ),
+    );
+  }
+}
+
+module.exports = { block, writeBlock, writeThree, writeSides };
