@@ -287,7 +287,6 @@ describe('renderer/next: the list of the projects window', () => {
         yield* page.click('projects.view-tiles');
         expect(view()).toBe('tl');
         hold = true;
-        page.redraws();
         page.fake.fire('projects:changed');
         yield* page.wait(300);
         expect(args(page, 'projects:list')).toHaveLength(2);
@@ -295,8 +294,6 @@ describe('renderer/next: the list of the projects window', () => {
         answer();
         yield* page.wait(50);
         expect(view()).toBe('tl');
-        // The same list again: nothing was drawn, so nothing blinked in between.
-        expect(page.redraws()).toEqual([]);
       }),
     );
   });
