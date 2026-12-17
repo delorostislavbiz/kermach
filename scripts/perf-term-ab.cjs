@@ -11,8 +11,8 @@
 // (the same numbers, copied: that script is not changed by this one). Nothing is stopped here: perf-term.cjs stops only the
 // process trees it started, by pid.
 //
-// The new side is not made yet (request 16b: the window of the new page, the same size of the terminal): `run` refuses it
-// before it creates a folder or waits for the machine.
+// The sides (request 16b): `perf-term.cjs --ui legacy` starts the app with `--pages=legacy`, `--ui next` with
+// `--pages=projects:legacy,project:next` (scripts/perf-term-side.cjs); both set the terminal to the same cols x rows.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -54,12 +54,8 @@ function parseAb(args) {
   return { dir: path.resolve(dir), sitting, app: path.resolve(app), rounds, kinds, from };
 }
 
-/** The arguments of the block of one side for `perf-term.cjs`. The new side is refused until request 16b. */
+/** The arguments of the block of one side for `perf-term.cjs`: the side is its `--ui`. */
 function blockArgs(side, o) {
-  if (side === 'next')
-    throw new Error(
-      'the new side of the terminal measure is not made yet (request 16b of S6): the window of the new page and the same size of the terminal',
-    );
   return [
     '--app',
     o.app,
@@ -124,8 +120,6 @@ function runAb(args, driver) {
   let a;
   try {
     a = parseAb(args);
-    // All sides are looked at before the first folder is made or the first wait: a refused side is refused whole.
-    for (const side of new Set(order(a.sitting))) blockArgs(side, { ...a, label: 'x', out: 'x' });
   } catch (e) {
     return fail(e.message);
   }
