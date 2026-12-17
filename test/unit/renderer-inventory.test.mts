@@ -31,8 +31,6 @@ const LEFT: Record<string, { words: string; step: string }> = {
  * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
  */
 const S6_NOT_DONE: Record<string, string> = {
-  X9: 'request 13',
-  X10: 'request 13',
   X11: 'request 14',
 };
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */

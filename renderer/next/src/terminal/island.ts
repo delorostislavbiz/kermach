@@ -8,8 +8,9 @@
 // - After a lost link the tab keeps its terminal and its claim; the page attaches again, and the mark of the stream
 //   clears the old text before the snapshot.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
-// - The keys, the mouse, the paste and the drop (X4-X7) are input.ts. What only the page can do, the page is told: a key of
-//   the tabs, and the question about a paste of several lines; its answer comes back with the arguments.
+// - The keys, the mouse, the paste and the drop (X4-X7) are input.ts, the links (X8-X10) open-link.ts. What only the page
+//   can do, the page is told: a key of the tabs, the question about a paste of several lines, the menu of a link; the answer
+//   comes back with the arguments. The focus comes back only to a tab on the screen, and not under another menu (D-051).
 // - WebGL draws only a tab on the screen (X3, terminal/webgl.ts); the size is by its cell on the screen and off it.
 // An island holds one tab for its life: the pane is keyed by the sid.
 import { Cause, Effect, Queue, Schema, Stream } from 'effect';
@@ -26,8 +27,11 @@ import { fit, sizeOf, type Size } from './fit.ts';
 import { openInput } from './input.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
 import { TabKey } from './keys.ts';
+import { Chosen, Hints, LinkMenu, openLinks, type Openers } from './open-link.ts';
+import { pluginOpeners } from './openers.ts';
 import { contrastOf, termOptions, type TermTheme } from './options.ts';
 import { Answer, oneQuestion, type Question } from './paste.ts';
+import { oneAtATime } from './question.ts';
 import { redraw } from './redraw.ts';
 import { makeSwitchTime, type SwitchTime } from './switch-time.ts';
 import { makeTexture, type Texture } from './texture.ts';
@@ -37,7 +41,8 @@ import { shareWidths } from './widths.ts';
 /**
  * `on`: the tab is on the screen; `asked`: when the page was asked to show it (`performance.now()`), 0 for nobody asked.
  * `notice`: main's word on the tab, written in the terminal when it changes. `copySelect`: the setting, on when there is none.
- * `answer`: the one to the last question of this terminal about a paste.
+ * `answer`: the one to the last question of this terminal about a paste; `chosen`: the one to its last menu of a link.
+ * `hints`: the ones of a link under the mouse, in the language of the page.
  */
 type Given = {
   readonly font: number;
@@ -47,7 +52,11 @@ type Given = {
   readonly notice?: string;
   readonly copySelect?: boolean;
   readonly answer?: Answer | null;
+  readonly chosen?: Chosen | null;
+  readonly hints?: Hints;
 };
+/** The menu of a link, at a point of the window. */
+type MenuAt = { readonly id: number; readonly menu: LinkMenu; readonly x: number; readonly y: number };
 type Deps = {
   /** WebGL of the window, shared by its islands. */
   readonly webgl: Gl;
@@ -58,7 +67,9 @@ type Deps = {
   /** A key of the tabs, which the program does not get. */
   readonly onTabKey: (key: TabKey, shift: boolean) => void;
   readonly onAsk: (question: Question) => void;
-  readonly system: Pick<SystemShape, 'clipRead' | 'clipWrite' | 'filePath'>;
+  readonly onMenu: (menu: MenuAt) => void;
+  readonly openers: () => Openers;
+  readonly system: Omit<SystemShape, 'log' | 'image'>;
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
   readonly log: (line: string) => void;
@@ -74,7 +85,6 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = '11';
   const input = stream.input(sid);
-  term.onData(input.write);
   // Before the first size: main makes a terminal of 80x24 and must hear the real one.
   term.onResize(({ cols, rows }) => input.resize(cols, rows));
   term.open(pane);
@@ -97,27 +107,52 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
     if (text) term.write(`\r\n\x1b[38;2;141;145;165m[${text}]\x1b[0m\r\n`);
   };
   const { ask, answer } = oneQuestion(deps.onAsk);
-  const { clipRead, clipWrite, filePath } = deps.system;
+  const menus = oneAtATime<Omit<MenuAt, 'id'>, string>(deps.onMenu);
+  let noFocus = (): void => {};
+  const focusBy = (work: () => void): void => {
+    noFocus();
+    noFocus = whenFree(pane.ownerDocument, work);
+  };
+  /** After a question or a menu of this terminal. The tab may have left the screen since it was asked. */
+  const refocus = (): void => {
+    if (now.on) focusBy(() => term.focus());
+  };
+  const mac = isMac();
+  const { clipRead, clipWrite, filePath, openLink, linkHas, linkProject, linkTerminal } = deps.system;
   const closeInput = openInput(pane, term, {
     clipRead,
     clipWrite,
     filePath,
-    mac: isMac(),
+    mac,
     write: input.write,
     copySelect: () => now.copySelect !== false,
     tabKey: deps.onTabKey,
     redraw: () => redraw(gl, texture, deps.onRedraw),
     ask,
     say,
+    focus: refocus,
   });
+  // After the input, whose listeners of the mouse come first. All that xterm has for the program goes through it.
+  const links = openLinks(pane, term, {
+    openLink,
+    linkHas,
+    linkProject,
+    linkTerminal,
+    clipWrite,
+    mac,
+    write: input.write,
+    say,
+    openers: deps.openers,
+    menu: (menu, x, y) => menus.ask({ menu, x, y }),
+    hint: (of) => now.hints?.[of] ?? '',
+    focus: refocus,
+  });
+  term.onData(links.data);
   const sizes = new ResizeObserver(refit);
   sizes.observe(pane);
   const release = stream.claim(sid, term);
   say(given.notice);
-  let noFocus = (): void => {};
-  const focus = (): void => {
-    noFocus = whenFree(pane.ownerDocument, () => time.step('фокус', () => term.focus()));
-  };
+  const focus = (): void => focusBy(() => time.step('фокус', () => term.focus()));
   if (given.on) {
     time.begin(log, given.asked);
     focus();
@@ -148,11 +183,13 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
       } else if (!next.on) noFocus();
       now = next;
       if (next.answer) answer(next.answer);
+      if (next.chosen) menus.answer(next.chosen.id, next.chosen.pick);
     },
     close: (): void => {
       noFocus();
       release();
       closeInput();
+      links.close();
       sizes.disconnect();
       term.dispose();
       gl.closed();
@@ -174,11 +211,21 @@ export const Claimed = Schema.Struct({
   unicode: Schema.String,
 });
 export type Claimed = typeof Claimed.Type;
-/** `tab`: a key of the tabs; `ask`: whether to paste this many lines, the answer goes into the arguments. */
+/**
+ * `tab`: a key of the tabs; `ask`: whether to paste this many lines; `menu`: what to do with a link. The answers go into the
+ * arguments.
+ */
 export const Told = Schema.Union([
   Claimed,
   Schema.Struct({ what: Schema.Literal('tab'), key: TabKey, shift: Schema.Boolean }),
   Schema.Struct({ what: Schema.Literal('ask'), id: Schema.Finite, lines: Schema.Finite }),
+  Schema.Struct({
+    what: Schema.Literal('menu'),
+    id: Schema.Finite,
+    menu: LinkMenu,
+    x: Schema.Finite,
+    y: Schema.Finite,
+  }),
 ]);
 export type Told = typeof Told.Type;
 
@@ -200,6 +247,8 @@ export const Xterm = Mount.makeStream(
       notice: Schema.String,
       copySelect: Schema.Boolean,
       answer: Schema.NullOr(Answer),
+      chosen: Schema.NullOr(Chosen),
+      hints: Hints,
       /** Another number: the link was lost and is back, and the page needs the size for a new attach. */
       link: Schema.Finite,
     },
@@ -226,6 +275,8 @@ export const Xterm = Mount.makeStream(
               onRedraw: () => tell('redraw'),
               onTabKey: (key, shift) => void Queue.offerUnsafe(queue, { what: 'tab', key, shift }),
               onAsk: ({ id, lines }) => void Queue.offerUnsafe(queue, { what: 'ask', id, lines }),
+              onMenu: (menu) => void Queue.offerUnsafe(queue, { what: 'menu', ...menu }),
+              openers: pluginOpeners,
               system,
             }),
           ),

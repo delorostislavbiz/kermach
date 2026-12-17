@@ -93,19 +93,30 @@ const clipRead = async () => {
   await sleep(clip.ms.shift() ?? 0);
   return { text };
 };
+/** The links: what the pages asked, and how long the next answers on a path take. No browser, no file manager, no tab is opened. */
+const links = { asked: [], ms: [] };
+const link = (ch, answer) => async (e, target) => {
+  links.asked.push([ch, target]);
+  await sleep(links.ms.shift() ?? 0);
+  return answer(e, target);
+};
 ipcMain.handle = (ch, fn) =>
   handle(
     ch,
     ch === 'clip:read'
       ? clipRead
-      : ch === 'term:list' || ch === 'term:attach'
-        ? async (e, ...args) => {
-            const call = { ch, wc: e.sender.id, args };
-            calls.push(call);
-            call.answer = await fn(e, ...args);
-            return call.answer;
-          }
-        : fn,
+      : ch === 'link:has'
+        ? link(ch, fn)
+        : ch.startsWith('link:')
+          ? link(ch, () => ({}))
+          : ch === 'term:list' || ch === 'term:attach'
+            ? async (e, ...args) => {
+                const call = { ch, wc: e.sender.id, args };
+                calls.push(call);
+                call.answer = await fn(e, ...args);
+                return call.answer;
+              }
+            : fn,
   );
 
 const PAGE = {
@@ -739,9 +750,181 @@ const run = async () => {
       JSON.stringify(fonts) === '[17,18,17,16,17]' && noZoom === '[]',
       JSON.stringify({ fonts, noZoom }),
     );
+    // X9, X10: the links. They are written past the program, so the daemon does not have them.
+    const URL = 'https://example.com/a';
+    const TERM = "window.__terms.find((x) => x.el.classList.contains('on')).term";
+    const put = (text) => js(`new Promise((done) => ${TERM}.write(${JSON.stringify(text)}, done))`);
+    await put(`\r\n${URL}\r\n${project}\r\nplain words\r\n`);
+    /** Mouse events on the second cell of the last row that begins with `text`. */
+    const onRow = (text, types, more = {}) =>
+      js(`(() => {
+      const el = document.querySelector('#panes > .pane.on .xterm-screen');
+      const buffer = ${TERM}.buffer.active;
+      let row = buffer.length - 1;
+      while (row >= 0 && !buffer.getLine(row).translateToString(true).startsWith(${JSON.stringify(text)})) row--;
+      const at = el.getBoundingClientRect();
+      const clientX = at.x + (at.width / ${size.cols}) * 1.5;
+      const clientY = at.y + (at.height / ${size.rows}) * (row - buffer.viewportY + 0.5);
+      for (const type of ${JSON.stringify(types)})
+        el.dispatchEvent(new MouseEvent(type, { button: 0, buttons: type === 'mousedown' ? 1 : 0, detail: 1, view: window,
+          clientX, clientY, bubbles: true, cancelable: true, ...${JSON.stringify(more)} }));
+      return row - buffer.viewportY;
+    })()`);
+    const CLICK = ['mousedown', 'mouseup'];
+    const opened = async (n) => {
+      await until(() => links.asked.length >= n, 20, 100);
+      await sleep(200);
+      return JSON.stringify(links.asked.splice(0));
+    };
+    const ITEMS = "[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.dataset.id).join()";
+    const MENU_WHERE = `(() => {
+    const at = document.activeElement;
+    return (document.querySelector('.dlg-menu-back') ? 'menu, ' : '') + (at.closest('.pane.on') ? 'terminal' : 'not the terminal');
+  })()`;
+    const menuOpen = () => until(() => js(ITEMS), 40, 50);
+    const menuGone = () => until(async () => !(await js(ITEMS)), 40, 50);
+    links.asked.length = 0;
+
+    await onRow(URL, CLICK);
+    const plain = await opened(1);
+    await onRow(URL, CLICK, main);
+    const withCtrl = await opened(1);
+    await onRow('plain words', CLICK);
+    const beside = await opened(1);
+    const quiet = await got();
+    check(
+      'a click on an address and one with Ctrl ask main to open it, once each; a click beside asks nothing; the program gets nothing (X9)',
+      plain === JSON.stringify([['link:open', URL]]) && withCtrl === plain && beside === '[]' && quiet === '[]',
+      JSON.stringify({ plain, withCtrl, beside, quiet }),
+    );
+
+    // The plugins come in S8: what they put on the window is put here by the test.
+    await js(`(() => { window.__opened = [];
+      window.KermachBrowserOpen = (url) => { window.__opened.push('browser ' + url); return {}; };
+      window.KermachMarkdownOff = (file) => { window.__opened.push('document ' + file); return Promise.resolve({ ok: true }); }; })()`);
+    await onRow(URL, CLICK);
+    await menuOpen();
+    const where = await js(ITEMS);
+    await js("document.querySelector('.dlg-menu .item[data-id=tab]')?.click()");
+    await menuGone();
+    await put('notes/a.md\r\n');
+    await onRow('notes/a.md', CLICK);
+    await until(async () => (await js('window.__opened.length')) >= 2, 20, 100);
+    const byPlugins = await js('window.__opened.join()');
+    await js('delete window.KermachBrowserOpen; delete window.KermachMarkdownOff');
+    const past = await opened(0);
+    check(
+      'with the plugins an address asks where to open it, and a document goes to its plugin; main opens neither (X9)',
+      where === 'tab,sys' && byPlugins === `browser ${URL},document notes/a.md` && past === '[]',
+      JSON.stringify({ where, byPlugins, past }),
+    );
+
+    const TITLE = "document.querySelector('#panes > .pane.on .xterm-screen').title";
+    await onRow(URL, ['mousemove']);
+    await until(() => js(TITLE), 20, 100);
+    const hint = await js(TITLE);
+    await onRow('plain words', ['mousemove']);
+    await until(async () => !(await js(TITLE)), 20, 100);
+    check(
+      'the hint of an address is there under the mouse, and goes with it (X10)',
+      hint.length > 10 && (await js(TITLE)) === '',
+      JSON.stringify({ hint }),
+    );
+
+    await onRow(project, CLICK);
+    await menuOpen();
+    const folder = { items: await js(ITEMS), where: await js(MENU_WHERE) };
+    const asked = await opened(1);
+    await js("document.querySelector('.dlg-menu .item[data-id=terminal]')?.click()");
+    const picked = await opened(1);
+    await menuGone();
+    const afterPick = await js(MENU_WHERE);
+    await onRow(project, CLICK, main);
+    await menuOpen();
+    await js(pressed('Escape', 27));
+    await menuGone();
+    const leftMenu = await opened(1);
+    check(
+      'a folder has its menu; «Open in terminal» asks main for that folder, Esc asks nothing more; then the focus is in the terminal (X9)',
+      folder.items === 'project,terminal,folder,copy' &&
+        // As on the legacy page: a menu hears only Esc and leaves the focus where it is.
+        folder.where === 'menu, terminal' &&
+        asked === JSON.stringify([['link:has', project]]) &&
+        picked === JSON.stringify([['link:terminal', project]]) &&
+        leftMenu === asked &&
+        afterPick === 'terminal' &&
+        (await js(MENU_WHERE)) === 'terminal',
+      JSON.stringify({ folder, asked, picked, afterPick, leftMenu, after: await js(MENU_WHERE) }),
+    );
+
+    await put('\x1b[?1000h\x1b[?1006h');
+    await onRow(project, CLICK);
+    await menuOpen();
+    // The menu has come under the pointer: the browser says that the mouse left the terminal.
+    await js("document.querySelector('#panes > .pane.on').dispatchEvent(new MouseEvent('mouseleave'))");
+    const heldBack = await got();
+    await js(pressed('Escape', 27));
+    await menuGone();
+    await onRow('plain words', CLICK);
+    const handed = await got();
+    await put('\x1b[?1000l\x1b[?1006l');
+    links.asked.length = 0;
+    check(
+      'a program in mouse mode hears nothing of the click on a link, also when the menu comes under the pointer, and all of a click beside it (t892)',
+      heldBack === '[]' && JSON.parse(handed).length === 2 && /\[<0;/.test(handed),
+      JSON.stringify({ heldBack, handed }),
+    );
+
+    // The question takes the place of the menu. Its Enter is for «Cancel».
+    await onRow(project, CLICK);
+    await menuOpen();
+    clip.next = ['three\nfour'];
+    await js(ctrlV);
+    await until(open, 40, 50);
+    await sleep(300);
+    const over = { menu: await js(ITEMS), where: await js(WHERE) };
+    await js(enter);
+    const noEnterInQuestion = await got();
+    await js(pressed('Escape', 27));
+    await until(async () => !(await open()), 40, 50);
+    const afterQuestion = await js(WHERE);
+    links.asked.length = 0;
+    check(
+      'a question that takes the place of a menu keeps the focus, and no program gets its Enter; then the focus is in the terminal (D-051)',
+      over.menu === '' && over.where === 'question 1' && noEnterInQuestion === '[]' && afterQuestion === 'terminal 0',
+      JSON.stringify({ over, noEnterInQuestion, afterQuestion }),
+    );
+
+    // Main answers on the folder late: its menu takes the place of a question about a paste.
+    links.ms = [1500];
+    await onRow(project, CLICK);
+    clip.next = ['five\nsix'];
+    await js(ctrlV);
+    await until(open, 40, 50);
+    const question = await js(WHERE);
+    await menuOpen();
+    await sleep(300);
+    const instead = { dialogs: await js("document.querySelectorAll('.dlg').length"), where: await js(MENU_WHERE) };
+    await js(enter);
+    const noEnterInMenu = await got();
+    await js(pressed('Escape', 27));
+    await menuGone();
+    await sleep(200);
+    const atLast = await js(MENU_WHERE);
+    links.asked.length = 0;
+    check(
+      'a menu that comes late takes the place of the question: the paste is not done, the focus does not go under the menu, no program gets the Enter (D-051)',
+      question === 'question 1' &&
+        instead.dialogs === 0 &&
+        instead.where === 'menu, not the terminal' &&
+        noEnterInMenu === '[]' &&
+        atLast === 'terminal',
+      JSON.stringify({ question, instead, noEnterInMenu, atLast }),
+    );
+
     check(
       'the clipboard of the person was not touched',
-      realClip.length === 0 && clip.reads === 7,
+      realClip.length === 0 && clip.reads === 9,
       JSON.stringify({ realClip, reads: clip.reads }),
     );
     // The path is still on the line of the program, and the next word would be glued to it.

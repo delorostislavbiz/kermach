@@ -41,6 +41,8 @@ type Page = {
   /** The questions on the page, by their words. */
   readonly questions: () => readonly string[];
   readonly click: (id: string) => Effect.Effect<void>;
+  /** The items of the menu on the page. */
+  readonly items: () => readonly (string | undefined)[];
   /** What the island of a tab is given now. */
   readonly given: (sid: string) => any;
   /** What the function for `kermach tab buffer` knows. */
@@ -98,6 +100,7 @@ describe('renderer/next: the minimal project page', () => {
         redraw: (sid) => told(sid, 'redraw'),
         tells,
         questions: () => all('dialog.root').map(textOf),
+        items: () => all('menu.item').map((i) => i.attrs['data-id']),
         click: (id) =>
           Effect.suspend(() => {
             for (const el of all(id).slice(0, 1)) fire(el, 'click', {});
@@ -528,6 +531,37 @@ describe('renderer/next: the minimal project page', () => {
         yield* page.click('dialog.ok');
         expect(page.given('b').answer).toEqual({ id: 2, yes: true });
         expect(page.given('a').answer).toEqual({ id: 1, yes: null });
+      }),
+    );
+  });
+
+  it('X9: the menu of a link; the choice goes to the island that asked', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.tells('b', { what: 'menu', id: 7, menu: 'folder', x: 5, y: 6 });
+        expect(page.items()).toEqual(['project', 'terminal', 'folder', 'copy']);
+        expect(page.given('b').chosen).toBeNull();
+        yield* page.click('menu.item');
+        expect(page.items()).toEqual([]);
+        expect([page.given('a').chosen, page.given('b').chosen]).toEqual([null, { id: 7, pick: 'project' }]);
+        yield* page.tells('b', { what: 'menu', id: 8, menu: 'address', x: 5, y: 6 });
+        expect(page.items()).toEqual(['tab', 'sys']);
+        yield* page.tells('a', { what: 'menu', id: 9, menu: 'folder', x: 5, y: 6 });
+        expect(page.items()).toHaveLength(4);
+        expect([page.given('a').chosen, page.given('b').chosen]).toEqual([null, { id: 8, pick: null }]);
+      }),
+    );
+  });
+
+  it('X10: the hints of a link are in the language of the page', async () => {
+    const words = { 'term.linkHintUrl': '{key}+клік — відкрити адресу', 'term.linkHint': '{key}+клік — відкрити' };
+    const first = { look: null, dict: { lang: 'uk', dict: words }, tabIcons: [], prefs: { imported: true } };
+    await open({ 'settings:first': () => first, [LIST]: () => ({ sessions: [tab('a')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.given('a').hints.address).toMatch(/клік — відкрити адресу$/);
+        expect(page.given('a').hints.path).toMatch(/клік — відкрити$/);
       }),
     );
   });

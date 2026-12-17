@@ -1,5 +1,6 @@
 // Opening a link of the terminal (docs/renderer-inventory.md X9) and its hint (X10), ported from renderer/terminal.js. Which
 // text is a link: links.ts. main opens all of it (`link:open`): a window never navigates anywhere itself (t61).
+import { Schema } from 'effect';
 import type { ILinkProvider, Terminal } from '@xterm/xterm';
 import type { SystemShape } from '../adapter/system.ts';
 import type { Translator } from '../shared/i18n.ts';
@@ -7,7 +8,11 @@ import type { MenuEntry } from '../shared/menu.ts';
 import { docExists, linkFinder, oscAt, pathExists, type Cell, type Link } from './links.ts';
 
 /** A question of the menu at the pointer: where to open an address, what to do with a folder (t2167). */
-export type LinkMenu = 'address' | 'folder';
+export const LinkMenu = Schema.Literals(['address', 'folder']);
+export type LinkMenu = typeof LinkMenu.Type;
+/** The answer to the question `id`: the id of the item, or null when the menu was left. */
+export const Chosen = Schema.Struct({ id: Schema.Finite, pick: Schema.NullOr(Schema.String) });
+export type Chosen = typeof Chosen.Type;
 /** The items of the menus, in the language of the page. */
 export const linkMenu = (t: Translator['t']): Readonly<Record<LinkMenu, readonly MenuEntry[]>> => ({
   address: [
@@ -23,9 +28,11 @@ export const linkMenu = (t: Translator['t']): Readonly<Record<LinkMenu, readonly
   ],
 });
 
-export type HintOf = 'address' | 'path';
+export const Hints = Schema.Struct({ address: Schema.String, path: Schema.String });
+export type Hints = typeof Hints.Type;
+export type HintOf = keyof Hints;
 /** The hints under the mouse: an address may also go to the system browser, with Shift. */
-export const linkHint = (t: Translator['t'], mac: boolean): Readonly<Record<HintOf, string>> => {
+export const linkHint = (t: Translator['t'], mac: boolean): Hints => {
   const key = mac ? '⌘' : 'Ctrl';
   return {
     address: t('term.linkHintUrl', '{key}+click — open, Shift+{key} — in the regular browser', { key }),
@@ -54,10 +61,12 @@ export type LinkDeps = Pick<SystemShape, 'openLink' | 'linkHas' | 'linkProject' 
   /** Shows a menu at a point of the window; the answer is the id of the item, or null. */
   readonly menu: (what: LinkMenu, x: number, y: number) => Promise<string | null>;
   readonly hint: (of: HintOf) => string;
+  /** Gives the focus back to the terminal after a menu. */
+  readonly focus: () => void;
 };
 export type LinkTerm = Pick<
   Terminal,
-  'cols' | 'rows' | 'buffer' | 'modes' | 'options' | 'focus' | 'hasSelection' | 'registerLinkProvider'
+  'cols' | 'rows' | 'buffer' | 'modes' | 'options' | 'hasSelection' | 'registerLinkProvider'
 >;
 
 const isAddress = (text: string): boolean => /^https?:\/\//i.test(text);
@@ -70,8 +79,8 @@ const field = (answer: unknown, name: string): unknown =>
 const MOUSE_REPORT = /^\x1b\[M[\s\S]{3}$|^\x1b\[<\d+;\d+;\d+[Mm]$/;
 
 /** Opens a link clicked at the point (x, y) of the window. */
-const makeOpen = (term: LinkTerm, deps: LinkDeps) => {
-  const { openLink, linkHas, linkProject, linkTerminal, clipWrite, openers, menu, say } = deps;
+const makeOpen = (deps: LinkDeps) => {
+  const { openLink, linkHas, linkProject, linkTerminal, clipWrite, openers, menu, say, focus } = deps;
   const told = (answer: unknown): void => {
     const error = field(answer, 'error');
     if (typeof error === 'string' && error) say(error);
@@ -85,7 +94,7 @@ const makeOpen = (term: LinkTerm, deps: LinkDeps) => {
     if (isAddress(target)) {
       if (!tab) return plain(target);
       const where = await menu('address', x, y);
-      term.focus();
+      focus();
       // The plugin may have been turned off while the menu was open.
       const still = openers().tab;
       if (where === 'tab' && still) told(still(target));
@@ -101,7 +110,7 @@ const makeOpen = (term: LinkTerm, deps: LinkDeps) => {
     const there = await linkHas(target).catch(() => null);
     if (!field(there, 'has') || !field(there, 'dir')) return plain(target);
     const what = await menu('folder', x, y);
-    term.focus();
+    focus();
     if (what === 'project') await linkProject(target).then(told, failed);
     else if (what === 'terminal') await linkTerminal(target).then(told, failed);
     else if (what === 'folder') await plain(target);
@@ -119,7 +128,7 @@ export const openLinks = (
   deps: LinkDeps,
 ): { readonly data: (text: string) => void; readonly close: () => void } => {
   const { mac, write, openers, hint } = deps;
-  const open = makeOpen(term, deps);
+  const open = makeOpen(deps);
   const listeners = new AbortController();
   const { signal } = listeners;
   const early = { capture: true, signal };

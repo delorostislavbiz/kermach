@@ -11,6 +11,7 @@
 import { Schema } from 'effect';
 import type { Terminal } from '@xterm/xterm';
 import type { SystemShape } from '../adapter/system.ts';
+import { oneAtATime } from './question.ts';
 
 /**
  * Text without control characters except tab and LF; ESC as a visible ␛. A value that is no string is made one first, as the old function did.
@@ -29,13 +30,12 @@ export type PasteDeps = Pick<SystemShape, 'clipRead'> & {
   readonly ask: (lines: number) => Promise<boolean | null>;
   /** A line of the page in the terminal. */
   readonly say: (text: string) => void;
+  /** Gives the focus back to the terminal after the question. */
+  readonly focus: () => void;
 };
 
 /** The paste by the person. xterm puts the paste brackets around the text itself if the program has turned them on. */
-export const makePaste = (
-  term: Pick<Terminal, 'paste' | 'focus' | 'modes'>,
-  { clipRead, write, ask, say }: PasteDeps,
-) => {
+export const makePaste = (term: Pick<Terminal, 'paste' | 'modes'>, { clipRead, write, ask, say, focus }: PasteDeps) => {
   /**
    * Without the brackets every line would run at once, so several lines ask first, as in Windows Terminal (t104); Claude
    * and Codex turn the brackets on. The line break at the end of one line (a line copied whole from a site) goes, and the
@@ -49,7 +49,7 @@ export const makePaste = (
       const yes = await ask(body.split(/\r\n|\r|\n/).length);
       // The focus is in the question that is open now: an Enter in the terminal under it would run what is typed there (D-050).
       if (yes === null) return;
-      term.focus();
+      focus();
       if (!yes) return;
     }
     term.paste(cleanPasteText(bare && !several ? body : given));
@@ -85,28 +85,11 @@ export type Question = { readonly id: number; readonly lines: number };
 /** `yes` is null when another question took the place of this one. */
 export const Answer = Schema.Struct({ id: Schema.Finite, yes: Schema.NullOr(Schema.Boolean) });
 export type Answer = typeof Answer.Type;
-/** The number of the last question of the page: one row for all terminals, so an old answer fits no new question. */
-let last = 0;
-/**
- * The question of one terminal: the page shows it and brings the answer later. A new question takes the place of the one
- * before, which is answered with null. An answer has the number of its question, so one that comes late is not taken for
- * the next.
- */
+/** The question of one terminal about a paste (question.ts). */
 export const oneQuestion = (show: (question: Question) => void) => {
-  let id = 0;
-  let waits: ((yes: boolean | null) => void) | null = null;
+  const { ask, answer } = oneAtATime<Omit<Question, 'id'>, boolean>(show);
   return {
-    ask: (lines: number): Promise<boolean | null> =>
-      new Promise((resolve) => {
-        waits?.(null);
-        waits = resolve;
-        id = ++last;
-        show({ id, lines });
-      }),
-    answer: (to: Answer): void => {
-      if (to.id !== id) return;
-      waits?.(to.yes);
-      waits = null;
-    },
+    ask: (lines: number): Promise<boolean | null> => ask({ lines }),
+    answer: (to: Answer): void => answer(to.id, to.yes),
   };
 };

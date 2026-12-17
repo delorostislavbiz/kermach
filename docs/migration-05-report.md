@@ -1666,7 +1666,7 @@ The owners' answers of 17.12.2026 are `answers-05-s5.md`. Each item is a pull re
 
 ## S6. The terminal island (from 17.12.2026)
 
-The breakdown of S6 into requests is the lead's (`S6-РАЗБОР.md`, outside the repository). Three decisions of the lead wait for the owners' word: the screen
+The breakdown of S6 into requests is the lead's (`S6-РАЗБОР.md`, outside the repository). The owners accepted three decisions of the lead as written (17.12): the screen
 is cleared by writing `ESC c` through the terminal's queue, not by `term.reset()` on the new page; of the CLI functions S6 makes only `KermachTermBuffer`,
 `KermachTermTabs` and `KermachTermClose` are S7; the verdict of the S6 measure is +10 % on the minimal page, and S8 repeats it on the full window.
 
@@ -2149,6 +2149,38 @@ terminal of that tab took the focus, and the Enter meant for the question ran th
   the keys of S14 over a page of a plugin in a tab; the tab in the background, above.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/question-focus/`.
+
+### Request 13: opening a link (the island)
+
+The modules of request 13 are connected: a click on a link in a terminal of the new page opens it (X9), and it has its hint (X10).
+
+- **The island** gives `open-link.ts` all that xterm has for the program, so the reports of the mouse are held there (t892). The page shows the menu
+  (`shared/menu.ts`); the choice comes back with the arguments of the island, with its number, as the answer about a paste does (`question.ts`).
+- **D-051**, a difference: the menu of a link that gives way to a question does not take the focus from it. On the legacy page the Enter meant for the question ran the typed line.
+  The same rule now holds for a question about a paste that gives way to the menu of a link or to another dialog, so that point of the list for S7 above is done.
+  Left to S7 there: the question that has given way is answered «no» without a word to the person.
+- **The plugins.** `openers.ts` reads `KermachBrowserOpen` and `KermachMarkdown*` from the window, as the legacy terminal. The new pages have no plugins until S8,
+  so an address goes to the system browser and a document to its program, as on the legacy page with the plugins off. The hidden window puts stand-ins there.
+- **Tests, red first:** 12 unit cases and 5 checks of the hidden window; then one more for D-051 and one for the plugins. 14 mutations, all caught. The calls `link:*` of main are replaced
+  and written down: no browser, no file manager and no terminal is opened.
+- X9 and X10 have left the list «not done» of the inventory; X11 stays (request 14).
+- **For S7, as on the legacy page, not changed now:**
+  - a menu does not take the focus, so a key pressed while it is open, but Esc, goes to the program of the terminal: an Enter runs the line typed there;
+  - main shows another tab while the question is open, and the person presses «Paste»: the text goes to the tab where Ctrl+V was pressed, which is not on the
+    screen. To be decided together with the tab in the background, above.
+- **Not checked:** real presses of the mouse; the real browser, file manager and «Open in terminal» behind the calls of main; macOS.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links-island/`.
+
+### The requests merged after 12b
+
+- #220 «m05: S6 the card of a picture (module)»: merge `0848cea`, main's ci run on it: 50140351326, red in attempt 1, not because of it. In the transcript `project-three-tabs` the start of
+  PowerShell from `main/agents.ts:616` comes by a timer, and it fell into the step `tab-3` instead of `echo-1`: issue #223. Repeats of the pages and of the sessions in the checks of the request itself: 0.
+- #224 «m05: the projects page does not take the list before for a new one»: merge `4418d56`, main's ci run on it: 50157006708, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+- #225 «m05: the transcripts name a path before a duration»: merge `5a4b9c4`, main's ci run on it: 50153364799, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+  The first run of #221 (50144899384) was red in `transcripts (2)`, session `schedule`: the random name of the temporary folder ended like a duration, so `<home>` became `<path><ms>\home`.
+  The folders of the run are now named before the durations (`test/transcripts/normalize.cjs`, docs/main-design.md §7.5); no baseline is changed.
+- #221 «m05: S6 a question keeps the focus when another tab is shown»: merge `e0d17f9`, main's ci run on it: 50160615551, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
 ## Install smoke with --pages=next (15.12.2026)
 

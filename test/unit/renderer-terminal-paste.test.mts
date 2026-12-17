@@ -219,10 +219,15 @@ describe('the paste by the person (X5)', () => {
     const term: any = {
       modes: { bracketedPasteMode: false },
       paste: (text: string) => told.push(`paste ${text}`),
-      focus: () => told.push('focus'),
     };
     const clipRead = () => Promise.resolve({ text: '' }) as any;
-    const { text } = makePaste(term, { clipRead, write: () => {}, say: () => {}, ask });
+    const { text } = makePaste(term, {
+      clipRead,
+      write: () => {},
+      say: () => {},
+      ask,
+      focus: () => told.push('focus'),
+    });
     const first = text('a\nb');
     const second = text('c\nd\ne');
     await first;
