@@ -57,7 +57,15 @@ describe('the tabs of the project page', () => {
 
   it('P25: a new tab without a terminal has the notice of main, a known one only when it did not start (t778)', () => {
     const waits = tab('a', { alive: false, connecting: true, notice: 'waits' });
-    expect(after([waits]).panes[0]).toMatchObject({ sid: 'a', alive: false, connecting: true, notice: 'waits' });
+    expect(after([waits]).panes[0]).toEqual({
+      sid: 'a',
+      title: 'a',
+      alive: false,
+      connecting: true,
+      notice: 'waits',
+      lost: false,
+      link: 0,
+    });
     const failed = tab('a', { alive: false, failed: true, notice: 'no such file' });
     expect(after([waits], [failed]).panes[0]).toMatchObject({ connecting: false, notice: 'no such file' });
     const ended = tab('a', { alive: false, notice: 'ended' });

@@ -492,13 +492,21 @@ const run = async () => {
   const back = { pid: link.client && link.client.daemonPid, one: await printed('one') };
   await until(async () => (await count('one')) > back.one + 20, 40);
   await eachOnce('after a lost link');
+  const still = (await c.request('list')).sessions;
   check(
-    'a lost link: each tab is attached once more, with its size; the same daemon, and the tabs printed meanwhile',
+    'a lost link: each tab is attached once more, with its size; the same daemon and programs, which printed meanwhile',
     attachedFrom(cut.attaches) === bothAttached &&
       link.client !== cut.client &&
       back.pid === cut.pid &&
+      tabs.every((t) => still.some((x) => x.sid === t.sid && x.pid === t.pid)) &&
       back.one > cut.one,
-    JSON.stringify({ attached: attachedFrom(cut.attaches), cut: cut.one, back: back.one, daemon: [cut.pid, back.pid] }),
+    JSON.stringify({
+      attached: attachedFrom(cut.attaches),
+      cut: cut.one,
+      back: back.one,
+      daemon: [cut.pid, back.pid],
+      pids: still.map((x) => x.pid),
+    }),
   );
 
   // 8. A tab goes to the background and comes back.
