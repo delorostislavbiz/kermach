@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
 
 const req = createRequire(import.meta.url);
-const { SHARED_IDS } = req('../transcripts/drive.cjs');
+const { SHARED_IDS, PROJECTS_IDS } = req('../transcripts/drive.cjs');
 const { twinNames, TWINS } = req('../transcripts/next-pages.cjs');
 
 const SRC = path.join(import.meta.dirname, '..', '..', 'renderer', 'next', 'src');
@@ -19,9 +19,11 @@ const sources = fs
   .filter((f) => f.endsWith('.ts'));
 const textOf = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
 const IDS: readonly string[] = Object.values(TESTID);
+/** What the driver's helpers find by testid. */
+const DRIVEN: readonly string[] = [...Object.values<string>(SHARED_IDS), ...Object.values<string>(PROJECTS_IDS)];
 
 /**
- * The testids that the driver's helpers use and no component renders yet (drive.cjs SHARED_IDS). They enter the table with
+ * The testids that the driver's helpers use and no component renders yet (drive.cjs SHARED_IDS, PROJECTS_IDS). They enter the table with
  * the menu and the dialogs of the shared layer (S5), and leave this list then: the test demands it.
  */
 const NOT_RENDERED_YET: readonly string[] = [];
@@ -38,8 +40,7 @@ const namedIn = (text: string) =>
 
 describe('renderer/next: the testids (§7.1)', () => {
   it('the form is <area>.<thing>, and no testid is there twice', () => {
-    for (const id of [...IDS, ...Object.values<string>(SHARED_IDS)])
-      expect(id).toMatch(/^[a-z]+(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)+$/);
+    for (const id of [...IDS, ...DRIVEN]) expect(id).toMatch(/^[a-z]+(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)+$/);
     expect(new Set(IDS).size).toBe(IDS.length);
   });
   it('a testid is written only in the table', () => {
@@ -55,7 +56,7 @@ describe('renderer/next: the testids (§7.1)', () => {
     expect(unused).toEqual([]);
   });
   it('every testid of the twins and of the driver is in the table, but for the named ones', () => {
-    const missing = Object.values<string>(SHARED_IDS).filter((id) => !IDS.includes(id));
+    const missing = DRIVEN.filter((id) => !IDS.includes(id));
     expect(missing.sort()).toEqual(NOT_RENDERED_YET);
     for (const t of twinNames() as string[])
       for (const id of namedIn(fs.readFileSync(path.join(TWINS, `${t}.cjs`), 'utf8')))

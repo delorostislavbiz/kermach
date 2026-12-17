@@ -1349,6 +1349,82 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr10\`: the red output, the output of the probes, and in `pairs\` the old and the new window side by side: the menu of a
 project, the menu «+ Project», «New project», the second question of «Delete copy».
 
+**CI.** Run 49921212204 of #178 was red in attempts 1 and 2 (`static` and `transcripts (1)`) and green in attempt 3; frappe64 started it again. Both reds were
+races of the checks, and #180 fixes them. Main's ci run on the merge of #178: 49932506036 on `e8127da`, green in attempt 1.
+
+### Three races of the checks (#180, #182), tests only
+
+- **#180, the store of the new pages** (`pages-next.cjs`, `run-pages.cjs`): a start ends only when what it wrote is in the files of the store, for at most 15 s.
+- **#180, the end of a step** (`record.cjs`): a step of a session is over after 2.2 s without a record, not 1.2 s. The page asks «waiting for you» 1.5 s after a change.
+- **Main's ci run on the merge of #180:** 49930918660 on `8956fa6`, RED in attempt 1, for two other reasons. `ported (legacy)`: GitHub answered 504 to the
+  download of Electron, so the tests did not begin. `static`: the comparison of the pages read the arrow of a group in the middle of its turn.
+- **#182** (`painted.cjs`): the turn of the arrow is ended before the page is read. Whether it is still turning at that moment is not seen any more. Merged as `44001d6`;
+  main's ci run on it: 49937257284, green in attempt 1, repeats («start N of 3») 0. It closes the red main after #180.
+- **#179 is open and waits for the owners.** The carry-over of the old localStorage is lost if the program is cut off within seconds after it: `legacy-storage.done` is
+  written before Chromium has written the store. The fix touches main's start.
+
+### Two races of the transcripts (#184), tests only
+
+Both reds were in attempt 1, and neither run was started again.
+
+- **Run 49942358728 of #183, red: `transcripts (0)`, session `plugins`.** `history.waitCount` of the step `open` came in the next step. The page stood still, and a step ended by
+  silence alone. Now every open window is asked each 100 ms, and a step ends only when all answered and the quiet time is over (`quiet.cjs`). After a stop longer than 300 ms the
+  quiet is counted again. A window that does not answer within the longest time of the step is named in the output; it is not red by itself.
+- **Run 49950671797 of #184, red: `transcripts (2)`, session `agents`.** `storage:legacy` answered `null` in the place of a snapshot. Main had not answered for 2 s, and its limit of 3 s for the
+  snapshot of the old localStorage was over. Now the session begins again in a new data folder, at most three starts, only for that line of main.log with that reason
+  (`starts.cjs`, the order of `run-pages.cjs`). The output says `start 2 of 3`. The limit in main is not changed.
+- **What the checks stop catching:** a page that stands still for less than the longest time of a step, and a single snapshot later than 3 s. The second is now a line of the output.
+- **Proved:** a page, and main, made to stand still by hand give the same first lines as the two runs; with the fixes the same sessions are green. Three late snapshots one after another stay red.
+- **Not proved:** why the page and main stood still on the runners. A write of one record longer than 300 ms is now told in the output, so the next such run shows whether the recorder itself stops main.
+- **Merged as `ba6311f`;** main's ci run on it: 49957742772, green in attempt 1, no session was started again. Its output names two slow writes of records in the session `start`, 313 and 936 ms: on a runner the recorder does stop main for up to about a second. That it caused the two reds is not shown.
+
+### The twin of the session `projects-window` (PR 14)
+
+Inventory rows W1, W2, W3, W6, W7, W8, W11, W12, W13. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
+
+`test/transcripts/next/projects-window.cjs` makes all 17 steps of the recorded session on the new page of the projects window. The project windows that two
+steps open are the legacy page. The baseline is not touched, and `folded.json` got nothing.
+
+**Two faults of the new page, found by the twin and mended:**
+- **A copy opened before the list was read.** 1.3.0 reads the list and then opens the copy. The new page opened it at once, so it was a matter of chance whether the
+  list already had the time of the opening. Now a copy opens after the first list that has it. With `projects:open` made late by 150 ms the difference was gone, which
+  shows the cause. This takes the place of «the window takes the place from main's answer» of PR 10.
+- **The keys of `projects:create`** go in the order of 1.3.0. Main does not care; the comparison does.
+
+**What differs on purpose**, all with `"pages": "next"`:
+
+| Entry | Step | What differs | Why |
+| --- | --- | --- | --- |
+| D-034 | `open` | `storage:legacy` answered `{}`, `storage:legacy-done`, two lines in main.log | the carry-over of localStorage, as in `start` |
+| D-034 | `open`, `add-folder-1`, `add-folder-2` | the file `legacy-storage.done` | the mark is there from the first step. A test holds each list to the baseline plus this one file |
+| D-034 | `create` | the project window does not call `storage:legacy` and `storage:legacy-done` | the carry-over is made once, and the projects window has made it |
+| D-034 | `create` | two lines «перенос localStorage» are gone from main.log | the same. The form `unlog` of `divergences.json` is new: it takes away one named line of one step and is refused if it takes away nothing |
+| D-036 | `open` | `settings:first` in the place of the single reads | as in `start` |
+| D-037 | `open` | the Russian dictionary | as in `start`. Who changes `ru.json` writes it into both entries; a test names the key |
+
+**Not in the comparison, but seen:** the new page reads `projects:list` 15 times in the session, the legacy page 28 times. 1.3.0 reads it after each command of its own
+and again on `projects:changed`; the new page reads it on the event. The comparison does not show it: by the rule `ASK_AGAIN` of `meaning.cjs` repeated reads with the same
+arguments and the same answer count once in a step and window, because their number follows the timing of the events. `history.waits` is asked 13 times by both.
+
+**D-046, differences a person can see:**
+- If the list could not be read after a copy was made, 1.3.0 does not open the copy. The new page tries the reading twice more, 100 ms apart, and opens the copy;
+  if all three fail, it opens it with the next list that has it (a unit test).
+- If the list was read less than 250 ms before, the copy opens up to 250 ms later (concluded from the code).
+
+**Red first:** the twin, and two unit tests of the faults, each in a commit before the fix.
+
+**Changes to shared checks.**
+- `renderer-projects-menu.test.mts`: two older tests of a copy now put the copy into the list and send `projects:changed`, as main does. They no longer hold that a copy opens without
+  a list; that was the fault. The place of a new copy is still held.
+- `transcripts-second-driver.test.mts`: the tests of D-034 and D-037 cover both twins, and fail for a twin that is not in them.
+- `renderer-testids.test.mts` also holds the testids of the new helpers of `drive.cjs`.
+
+CI needed no change: the job `transcripts` runs the twin in the group of its session.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr14\`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips

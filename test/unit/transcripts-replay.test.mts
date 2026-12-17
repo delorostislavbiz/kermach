@@ -175,6 +175,29 @@ describe('replay: a journal line in another form (D-022)', () => {
   });
 });
 
+describe('replay: a journal line that is gone (D-034)', () => {
+  const logOf = (lines: string[]) => ({ k: 'log', file: 'main.log', lines });
+  const base = [launch(0), step('a'), logOf(['ушла', 'другая']), step('b'), logOf(['ушла'])];
+  const now = (lines: string[]) => [launch(0), step('a'), logOf(lines), step('b'), logOf(['ушла'])];
+  const div = { id: 'D-034', session: 's', launch: 0, step: 'a', unlog: 'ушла' };
+  it('is red without the entry, green with it, and only in its step', () => {
+    expect(diff(base, now(['другая']))).not.toBeNull();
+    expect(diff(base, now(['другая']), MOVED, [div])).toBeNull();
+    expect(diff(base, [...now(['другая']).slice(0, 4), logOf([])], MOVED, [div])).not.toBeNull();
+  });
+  it('a line that is still written, and another line that is gone, stay red', () => {
+    expect(diff(base, now(['ушла', 'другая']), MOVED, [div])).not.toBeNull();
+    expect(diff(base, now([]), MOVED, [div])).not.toBeNull();
+  });
+  it('an entry that takes away nothing, or is not whole, is refused', () => {
+    const on = (d: object) => () => adjusted('s', base, MOVED, [{ ...div, ...d }]);
+    expect(on({ launch: 1 })).toThrow(/takes away nothing/);
+    expect(on({ unlog: 'уш' })).toThrow(/takes away nothing/);
+    expect(on({ unlog: '' })).toThrow(/an unlog without/);
+    expect(on({ launch: undefined })).toThrow(/an unlog without/);
+  });
+});
+
 describe('replay: new keys of a dictionary (D-039)', () => {
   const dict = (words: Record<string, string> | null) =>
     ipc('projects', 'settings:dict', [], words && { lang: 'uk', dict: words }, 'sync');
