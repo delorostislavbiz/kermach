@@ -290,15 +290,15 @@ const NOTE = /^\r\n\x1b\[38;2;141;145;165m\[([^]*)\]\x1b\[0m\r\n$/;
 /** The legacy terminal: createTerminal of renderer/terminal.js with paste-safe.js and keys.js, on the same pane. */
 export const oldSide = (scene: Scene = {}): Side => {
   const { say, term, pane, window, io, ask, side, links, openers, main, menu } = stage(scene);
-  const platform = scene.platform ?? 'Win32';
+  const { platform = 'Win32', screen } = scene;
   const none = () => {};
   /** What createTerminal asks of xterm besides: the size, WebGL, the links. None of it is X4–X7, X9 or X10. */
   const rest = ['loadAddon', 'onResize', 'onRender', 'onScroll', 'open', 'refresh'];
   class Terminal {
     constructor(options: object) {
       Object.assign(this, Object.fromEntries(rest.map((name) => [name, none])), term, {
-        cols: 80,
-        rows: 24,
+        cols: screen?.cols ?? 80,
+        rows: screen?.rows ?? 24,
         options: Object.assign(links.options, options),
         unicode: {},
         onData: (heard: (data: string) => void) => void (links.onData = heard),

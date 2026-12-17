@@ -37,7 +37,7 @@ describe('the system calls of a terminal', () => {
       ['link:project', 'C:/a'],
       ['link:terminal', 'C:/b'],
       ['clip:write', 'copied'],
-      ['log', 'a line'],
+      ['term:log', 'a line'],
     ]);
   });
 

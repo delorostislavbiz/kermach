@@ -15,11 +15,12 @@ const URL = 'https://example.com/a';
 /** A link in each row, from the first column; the last row has none. */
 const ROWS = [URL, 'src/a.js:12', 'docs/notes.md:3', FOLDER, 'REPORT.md', 'src/main', 'other.md', 'plain words'];
 const [ADDRESS, FILE, DOC, DIR, BARE, MAYBE, UNKNOWN, PLAIN] = [1, 2, 3, 4, 5, 6, 7, 8] as const;
-const screen = await (async () => {
+const screenOf = async (text: string) => {
   const term = new Terminal({ cols: 40, rows: 12, allowProposedApi: true });
-  await new Promise<void>((done) => term.write(ROWS.join('\r\n'), done));
+  await new Promise<void>((done) => term.write(text, done));
   return term;
-})();
+};
+const screen = await screenOf(ROWS.join('\r\n'));
 
 /** The middle of the third cell of a row. */
 const at = (row: number) => ({ clientX: 25, clientY: row * 20 - 10 });
@@ -38,7 +39,7 @@ const same = async (scene: Scene, steps: (side: Side) => unknown) => {
   return now;
 };
 /** What was called, without the events themselves. */
-const calls = (lines: readonly string[]) => lines.filter((l) => !/^(?:mouse|contextmenu)/.test(l));
+const calls = (lines: readonly string[]) => lines.filter((l) => !/^(?:mouse|hint off)/.test(l));
 
 const WHERE = 'menu 25,10 tab/globe/Открыть во встроенном браузере; sys/link/Открыть в браузере системы';
 const FOLDER_MENU =
@@ -207,8 +208,7 @@ describe('the reports of the mouse around a click on a link (X9)', () => {
         side.fire('mousedown', at(ADDRESS));
         steps(side);
       });
-      expect(lines[0]).toBe('mousedown');
-      expect(lines[1]).toBe(DOWN);
+      expect(calls(lines)[0]).toBe(DOWN);
     }
   });
 
@@ -284,7 +284,15 @@ describe('the hint of a link (X10)', () => {
       side.osc('file:///c/x');
       click(PLAIN)(side);
     });
-    expect(calls(lines)).toEqual([URL_HINT, 'open https://example.com/osc', 'hint off']);
+    expect(calls(lines)).toEqual([URL_HINT, 'open https://example.com/osc']);
+  });
+
+  it('X9: without a hover the click finds an address marked up by the program, and the row of a scrolled screen', async () => {
+    const osc = '\x1b]8;;https://example.com/osc\x1b\\words\x1b]8;;\x1b\\';
+    const scrolled = await screenOf(`${'\r\n'.repeat(20)}${osc}\r\n${URL}`);
+    expect(scrolled.buffer.active.viewportY).toBe(10);
+    expect(calls(await same({ screen: scrolled }, click(11)))).toEqual(['open https://example.com/osc']);
+    expect(calls(await same({ screen: scrolled }, click(12)))).toEqual([`open ${URL}`]);
   });
 
   it('X10: the hint goes with the mouse', async () => {

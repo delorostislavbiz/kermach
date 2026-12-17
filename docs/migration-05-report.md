@@ -1935,6 +1935,29 @@ sees a change, and X4–X7 and S14 stay in the list "not done" until request 12b
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input/`.
 
+### Request 12a is merged
+
+#210 «m05: S6 the keys, the paste and the mouse of the terminal (modules)»: merge `6772eac`, main's ci run on it: 50094632008, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 13: opening a link (modules)
+
+A click on a link of the terminal and its hint, as a module with unit tests. **The island does not call it yet**, so nobody sees
+a change, and X9 and X10 stay in the list "not done" until it is connected, after request 12b.
+
+- **`terminal/open-link.ts`**, `openLinks(pane, term, deps)`: the click, Ctrl+click (Cmd on macOS), what opens the link, the hint,
+  the reports of the mouse held during a click. `data` takes all that xterm has for the program.
+- **The menus** are the one of the program (`shared/menu.ts`); `linkMenu` gives their items, `linkHint` the hints. The page shows
+  the menu and brings the answer.
+- **The plugins** are asked for at each use: the browser may be turned off while the menu is open.
+- **`adapter/system.ts`** has the four calls of the links, and now a test of its own on the fake bridge (`renderer-system.test.mts`).
+- **Tests, red first:** `renderer-terminal-open.test.mts`. The whole `renderer/terminal.js` and the new code get the same events on
+  the same screen of `@xterm/headless`; 30 cases of "target, keys, what is on: which call", the labels of the menus in Russian, the
+  hints, t892. 26 mutations of the module: two passed at first, two cases were added, and now all are caught.
+- **No difference** that a person sees. The answers of main about a path are kept for 3 s in each terminal, not once in the window.
+- **Not checked yet:** a real window with a real xterm.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
