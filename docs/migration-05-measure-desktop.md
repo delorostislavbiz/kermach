@@ -245,8 +245,11 @@ counted by the rules of another.
   The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. Every pooled
   median of the next side must be within +10 % of the legacy one.
 - **The gap** `gap_ms` (ready-to-show to data-ready) exists only for a new page, so its table has cold and warm; the three-tab line says
-  «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`; it does not fail the +10 % rule. Fewer than 18 values on
-  a side prints `NOT ENOUGH` and no pass.
+  «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`, and the A/B does not pass (`docs/answers-05-s5.md` §7); the
+  line of the +10 % rule is apart and says only what the rows are. Exactly 100 ms is within.
+- **Fewer than 18 values** of a row on a side, or of a gap, prints `NOT ENOUGH values` and is not a pass.
+- **The exit code** is 0 when the last line is `the A/B PASSES` and 1 when it is `the A/B does NOT pass`; 2 is a refusal, with no
+  verdict. Until 17.12.2026 `sum --ab pages` ended with 0 whatever the verdict was, and a wide gap or a missing gap still passed.
 - **`--leave-out`** (`three-tabs`, or rows one by one: `first-tabs,third-tab`) is still in the script. It is not used for S5: every row
   counts.
 - `sum` without `--ab pages` is the summary of three builds (§9).

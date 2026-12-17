@@ -754,6 +754,7 @@ node build/stage.mts --channel next --stage-only
 
 2. Compare the pages. The old side is `legacy`, the new one `projects:next,project:legacy`; the script takes it by itself. Every row counts, so `--leave-out` is not
    used. The limit is +10 % a row. If it prints `QUESTION FOR THE OWNERS`, the new page is shown more than 100 ms before its data.
+   The last line of `sum` is the verdict: `the A/B PASSES` (exit code 0) or `the A/B does NOT pass` (exit code 1). It does not pass also when the gap is over 100 ms or when values are missing.
 
 ```
 node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 0 --app <out/stage/app>
@@ -1658,6 +1659,10 @@ The owners' answers of 17.12.2026 are `answers-05-s5.md`. Each item is a pull re
   Checked on made-up rows, among them a case that only the old rule passes and one that only the new rule passes. Nothing was measured.
 - **#197** (issue #172). A failure prints the time waited, how many times the marker was there, and the screen. The condition and the wait are the same. The cause of #172 is not known; the issue stays open.
 - **W18** in `test/unit/renderer-inventory.test.mts` and in the inventory is now "main's side, unchanged (owners, 17.12.2026)", and S10 of the plan has the lint list of §6.3.
+- **#200**, the owners' answers in the plan, the inventory and these reports, merged as `c3903e1`. Main's run 50046950125 is green in attempt 1; repeats of the pages 0, of the sessions 0.
+- **`perf-gate.cjs sum --ab pages` fails with a code** (the next pull request). The exit code was 0 also under «does NOT pass»; now it is 1. A gap of the new page over 100 ms is not a pass (answers §7), nor is a gap with
+  fewer than 18 values, which said nothing before. Red first on made-up rows, by the code of the process. Two old cases changed: one asked for a pass with a gap of 250 ms, the other for code 0 on rows with no `data_ms` for the three tabs. Nothing was measured.
+  With it, §4 of the plan has the rule of main's start in force: +3 % against 1.2.0.
 
 ## S6. The terminal island (from 17.12.2026)
 
@@ -1751,6 +1756,58 @@ No page uses it yet, so nobody sees a change. The island and the minimal project
 - **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
 - **Merged:** #201, `a4ec089`. Main's run 50043882015 is green; phases of the pages started again: 0, sessions of the
   transcripts: 0.
+
+### Request 7 is merged
+
+#202 «m05: S6 the cursor and size rules of the terminal»: merge `a00d837`, main's ci run on it: 50055144642, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0. D-048 is in the register.
+
+### Requests 4, 5 and 6 in one pull request: the paste, the keys and the links
+
+The three share no file; one pull request, because every run of main takes more than half an hour. The red commits stay apart.
+Each new function is run against the old one on the same inputs; the old files are not changed.
+
+- **Request 4, the cleanup of a paste and the text of the paths (S26, X7):** `renderer/next/src/terminal/paste.ts` (`cleanPasteText`) and `drop.ts`
+  (`dropText`). Verbatim from `renderer/paste-safe.js` and `terminal.js`. Test `test/unit/renderer-terminal-paste.test.mts`: every character of C0, DEL and C1,
+  line breaks, values that are no strings, and lists of paths (plain, with a space, with shell characters, images, names with `\x00`, `\x1f`, `\x7f`); the old
+  `cleanPasteText` is required from its file, the old `dropText` is cut out of `terminal.js` as text. Mutations are caught. X7 stays open for the event of the drop (request 12).
+- **Request 5, the keys of the tabs and of the clipboard (S6):** `tab`, `clip`, `tabCmd` in `renderer/next/src/shared/keys.ts`, with the type `KeyLetter`.
+  Test in `test/unit/renderer-shared.test.mts`: every modifier, both systems, a Russian layout, against `keys.js`, and the table of the keys (X4).
+  `project` (the project by number) stays with S7.
+- **Request 6, finding links in a screen row (X8):** `renderer/next/src/terminal/links.ts` (`linkFinder(mac)`, `findImages`, `rowsOf`, `oscAt`, `docExists`, `pathExists`).
+  Test `test/unit/renderer-terminal-links.test.mts` (49 tests): 18 screens × 2 systems × 4 settings of the Markdown plugin and the folder question × 40 rows, old against new;
+  «and/or» and «10/21» (candidates, left out only by `pathExists`), an address of 20 rows, OSC 8 in every cell, t1232 (reading an empty shared cell must not spoil the
+  cells that were empty: the test sees the old defect), the cache of 3 s and the limit of 200 names (a boundary script; mutations are caught). X11 stays (request 14).
+  **Differences from the old code:** the system and the questions to main are parameters (the old ones read `navigator.platform`, `window.kermach.linkHas` and
+  `KermachMarkdownHas`); the cache is made for each question, not one for the module. In `links.ts` two reads of a cell by index are guarded for the strict type check; a cell is never missing in a real join.
+- **Tests, red first:** `s6-proof/p4/red.txt`, `p5/red.txt`, `p6/red.txt`. The inventory test: S26, S6 (`project: none`, step S7) and X8 left the lists of S6.
+- **Checked:** the full unit set (`test/unit`, 119 files, 1825 tests, `s6-proof/p6/unit-full.txt`): two tests failed once under load (`cli.test.mts` through `bin/kermach.cmd`, and
+  `electron-ports.test.mts` the language of the label) and passed at once when run alone (22 of 22); `vpr typecheck`, `vp check`.
+- **Not checked:** the functions in a real window; they are used by request 12.
+
+### Request 8: the island
+
+An xterm of the bundle in the pane of a tab (`renderer/next/src/terminal/`). The project page is still an empty frame: the
+minimal page puts the panes in. Nobody sees a change.
+
+- **`options.ts`** (X1, a part of S14): the options, the theme, the contrast, the font divided by the zoom of the window.
+- **`fit.ts`** (X1): the columns and rows that fit a pane, and the measuring of the place before the first tab. Both take the
+  cell of the DOM renderer. The legacy page takes the WebGL cell; here it comes with X3.
+- **`island.ts`**, `Xterm`, a mount per pane: the terminal, its first size, the claim of the output, then `opened`. The page asks
+  for the attach on `opened`, so the claim is there before the snapshot. A new font or theme changes the open terminal.
+- **`project.html`** has the four sheets in the order of the legacy page. `src/project/page.css` has the legacy rules that the
+  terminals need; only the address of the font is another. The build says that this address "didn't resolve at build time":
+  expected, the scheme serves the font.
+- **`window.Terminal`** is there at `dom-ready`, for the measure of the terminal. `start` takes the root of its page from the
+  entry, so xterm is not in the code of the projects page.
+- **Size:** `project-*.js` 0.1 → 331 kB (82 kB gzip), `project.html` 0.8 → 6.0 kB.
+- **Tests, red first:** `renderer-terminal-options.test.mts` (X1, S14), `renderer-project-css.test.mts`, a case of
+  `renderer-build.test.mts`.
+- **By hand in a hidden window** (outside the repository): the font is loaded, the size is the one of addon-fit, the private
+  fields of xterm that the port reads are all in the bundle, old output that is not parsed yet is not drawn twice after the
+  mark, a new font and theme keep the terminal and its text.
+- **Not checked yet:** the island with a real daemon (the minimal project page).
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/stream/`, `D:/AI-PROJECTS/Kermach/s6-proof/island/`.
 
 ## Install smoke with --pages=next (15.12.2026)
 
@@ -1868,28 +1925,3 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
    - (a) **Recommended:** a patch that changes nothing answers the current values, writes nothing and sends no event. A
      test red first; the lenient adapter stays as it is.
    - (b) Keep it: the write is harmless, the values do not change.
-
-### Request 8: the island
-
-An xterm of the bundle in the pane of a tab (`renderer/next/src/terminal/`). The project page is still an empty frame: the
-minimal page puts the panes in. Nobody sees a change.
-
-- **`options.ts`** (X1, a part of S14): the options, the theme, the contrast, the font divided by the zoom of the window.
-- **`fit.ts`** (X1): the columns and rows that fit a pane, and the measuring of the place before the first tab. Both take the
-  cell of the DOM renderer. The legacy page takes the WebGL cell; here it comes with X3.
-- **`island.ts`**, `Xterm`, a mount per pane: the terminal, its first size, the claim of the output, then `opened`. The page asks
-  for the attach on `opened`, so the claim is there before the snapshot. A new font or theme changes the open terminal.
-- **`project.html`** has the four sheets in the order of the legacy page. `src/project/page.css` has the legacy rules that the
-  terminals need; only the address of the font is another. The build says that this address "didn't resolve at build time":
-  expected, the scheme serves the font.
-- **`window.Terminal`** is there at `dom-ready`, for the measure of the terminal. `start` takes the root of its page from the
-  entry, so xterm is not in the code of the projects page.
-- **Size:** `project-*.js` 0.1 → 331 kB (82 kB gzip), `project.html` 0.8 → 6.0 kB.
-- **Tests, red first:** `renderer-terminal-options.test.mts` (X1, S14), `renderer-project-css.test.mts`, a case of
-  `renderer-build.test.mts`.
-- **By hand in a hidden window** (outside the repository): the font is loaded, the size is the one of addon-fit, the private
-  fields of xterm that the port reads are all in the bundle, old output that is not parsed yet is not drawn twice after the
-  mark, a new font and theme keep the terminal and its text.
-- **Not checked yet:** the island with a real daemon (the minimal project page).
-
-**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/stream/`, `D:/AI-PROJECTS/Kermach/s6-proof/island/`.
