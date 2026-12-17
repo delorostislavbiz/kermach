@@ -87,6 +87,7 @@ describe('the text of dropped files (X7, the text of the paths)', () => {
       '/img/icon.ico',
     ],
     ['C:\\img\\a$b.png'],
+    ['/img/a\x00b.png', '/img/a\x1fb.png', '/img/a\x7fb.png', '/img/a\x20b.png'],
     ['C:\\img\\a"b.png'],
     ['C:\\img\\a.png', 'C:\\img\\b.png'],
     ['C:\\img\\a.png', 'C:\\docs\\b.txt'],
