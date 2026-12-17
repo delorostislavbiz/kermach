@@ -25,14 +25,14 @@ const OWN_LIST = [
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
 describe('renderer/next: the icons', () => {
-  it('the data is the one of icons.js', () => {
+  it('S4: the data is the one of icons.js', () => {
     const old = legacyPage().Icons;
     for (const k of ['ICONS', 'SVC', 'PALETTE', 'BUILTIN', 'DEFAULT_COLOR', 'MAX_OWN', 'MAX_OWN_FILE'] as const) {
       expect(I[k], k).toEqual(plain(old[k]));
       expect(Object.keys(Object(I[k])), k).toEqual(Object.keys(Object(old[k])));
     }
   });
-  it('the captions are the same in every language, and the English of the code is en.json', () => {
+  it('S4: the captions are the same in every language, and the English of the code is en.json', () => {
     const old = legacyPage();
     for (const lang of ['en', 'uk', 'de', 'ru']) {
       const value = langOf(lang);
@@ -43,7 +43,7 @@ describe('renderer/next: the icons', () => {
     }
     for (const t of Object.values(I.TITLES)) expect(t.en, t.key).toBe(langOf('en').dict[t.key]);
   });
-  it('the own icons: the same ids are accepted, the same names and markup; the grid ends with them', () => {
+  it('S4: the own icons: the same ids are accepted, the same names and markup; the grid ends with them', () => {
     const old = legacyPage().Icons;
     const ids = plain(old.setOwn(OWN_LIST));
     const own = I.acceptOwn(OWN_LIST);
@@ -54,7 +54,7 @@ describe('renderer/next: the icons', () => {
     expect(I.titleOf(translator(null), own, ids[0])).toBe('dot');
     for (const bad of [null, undefined, 'x', {}, [1, 'a']]) expect(I.acceptOwn(bad)).toEqual({});
   });
-  it('the text of an icon is the same', () => {
+  it('S4: the text of an icon is the same', () => {
     const old = legacyPage().Icons;
     old.setOwn(OWN_LIST);
     const own = I.acceptOwn(OWN_LIST);
@@ -66,7 +66,7 @@ describe('renderer/next: the icons', () => {
       ] as const)
         expect(I.iconText(own, name, { color, size, width }), name).toBe(old.svg(name, color, size, width));
   });
-  it('cleanSvg gives the same answer, the hostile files too', () => {
+  it('S4: cleanSvg gives the same answer, the hostile files too', () => {
     const old = legacyPage().Icons;
     const svg = (body: string, root = 'viewBox="0 0 24 24"') => `<svg ${root}>${body}</svg>`;
     const files: unknown[] = [
@@ -93,7 +93,7 @@ describe('renderer/next: the icons', () => {
     ];
     for (const f of files) expect(I.cleanSvg(f), String(f).slice(0, 80)).toEqual(plain(old.cleanSvg(f)));
   });
-  it('a picture: only a raster data: URL of a sensible size', () => {
+  it('S4: a picture: only a raster data: URL of a sensible size', () => {
     const old = legacyPage().Icons;
     const all = [PNG, 'data:image/svg+xml;base64,AAAA', 'http://x/a.png', `${PNG}"`, 1, null, undefined];
     for (const s of [...all, PNG + 'A'.repeat(3e5)]) expect(I.isImage(s)).toBe(old.isImage(s));
@@ -142,7 +142,7 @@ describe('renderer/next: the icons as elements of a view', () => {
   );
   const art = (...a: Parameters<typeof steps>) =>
     Effect.runPromise(Effect.scoped(steps(...a)).pipe(Effect.provide(services)));
-  it('ProjectArt draws the icon, the own one too, as the text has it', async () => {
+  it('S4: ProjectArt draws the icon, the own one too, as the text has it', async () => {
     const own = I.acceptOwn(OWN_LIST);
     for (const icon of ['cpu', 'my-0bac85e62bae']) {
       const { drawn } = await art({ icon, color: '#FF8C00', size: 24 }, own);
@@ -151,7 +151,7 @@ describe('renderer/next: the icons as elements of a view', () => {
       expect(drawn).toEqual(shape({ ...want, attrs }));
     }
   });
-  it('ProjectArt shows the picture, and the icon when it cannot be read (t1659)', async () => {
+  it('S4: ProjectArt shows the picture, and the icon when it cannot be read (t1659)', async () => {
     expect(await art({ icon: 'cpu', image: PNG })).toMatchObject({ before: [1, 0], after: [0, 1] });
     expect(await art({ icon: 'cpu', image: 'http://x/a.png' })).toMatchObject({ before: [0, 1] });
   });

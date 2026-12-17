@@ -1258,7 +1258,7 @@ describe('renderer/next: "Settings", the bottom of the window (S24, S25)', () =>
       ],
       [{ error: 'x' }, 'The install did not start. Download the version from the release page.'],
     ] as const) {
-      await settings(
+      const { sent } = await settings(
         (p) =>
           Effect.gen(function* () {
             yield* p.click(upd(TESTID.settingsUpdateCheck));
@@ -1277,6 +1277,8 @@ describe('renderer/next: "Settings", the bottom of the window (S24, S25)', () =>
           'update:install': () => answer,
         },
       );
+      // "Release page": main opens its own address, the page sends none.
+      expect(sent('update:open')).toEqual([[]]);
     }
   });
   it('S25: "Stop all" goes to main; true leaves it off, false and an answer of error turn it on, and the error stays on the line', async () => {

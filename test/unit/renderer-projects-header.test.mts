@@ -51,7 +51,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
   const shown = (page: Page, id: string) => page.one(id).attrs['hidden'] === undefined;
   const text = (page: Page, id: string) => Locator.textOf(page.one(id));
 
-  it('the sections stand in their order; the counters are drawn when the plugins answer', async () => {
+  it('W17: the sections stand in their order; the counters are drawn when the plugins answer', async () => {
     const { fake } = await open({}, (page) =>
       Effect.sync(() => {
         expect(page.all(Locator.className('bbtn')).map((b) => b.attrs['id'])).toEqual([
@@ -78,7 +78,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     expect(asked(fake, 'auto:summary').map((c) => c.args)).toEqual([['automations', 'auto:summary', '']]);
   });
 
-  it('a plugin that is off has no button; one that fails hides "Automations" and keeps "Tasks"', async () => {
+  it('W17: a plugin that is off has no button; one that fails hides "Automations" and keeps "Tasks"', async () => {
     const seen = (answers: Record<string, unknown>) =>
       open(answers, (page) =>
         Effect.sync(() => [
@@ -94,7 +94,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     ]);
   });
 
-  it('the counters are asked again by their own events, and an answer that fails leaves the number of "Tasks"', async () => {
+  it('W17: the counters are asked again by their own events, and an answer that fails leaves the number of "Tasks"', async () => {
     let n = 2;
     await open({ 'tasks:summary': () => (n < 4 ? { n } : { error: 'no' }) }, (page) =>
       Effect.gen(function* () {
@@ -119,7 +119,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     );
   });
 
-  it('"Tasks", "Automations" and "Dashboard" open their windows with the arguments of 1.3.0', async () => {
+  it('W17: "Tasks", "Automations" and "Dashboard" open their windows with the arguments of 1.3.0', async () => {
     const { fake } = await open(
       { 'tasks:open': { ok: true }, 'auto:open': { ok: true }, 'dashboard:open': { ok: true } },
       (page) =>
@@ -135,7 +135,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     ]);
   });
 
-  it('an error of each of the three buttons is in the bar of errors, and the next press takes it away (divergence: D-041)', async () => {
+  it('W17: an error of each of the three buttons is in the bar of errors, and the next press takes it away (divergence: D-041)', async () => {
     const bad = {
       'tasks:open': { error: 'tasks' },
       'auto:open': { error: 'automations' },
@@ -167,7 +167,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     );
   });
 
-  it('"Stop all": off while main stops the program, on again when the person said no or it failed', async () => {
+  it('W18: "Stop all": off while main stops the program, on again when the person said no or it failed', async () => {
     let answer = (_: unknown): void => undefined;
     const off = (page: Page) => page.one('projects.stop-all').attrs['disabled'] !== undefined;
     await open(
@@ -191,7 +191,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     );
   });
 
-  it('"Stop all" is on again when the call itself is rejected (divergence: D-041)', async () => {
+  it('W18: "Stop all" is on again when the call itself is rejected (divergence: D-041)', async () => {
     await open(
       {},
       (page) =>
@@ -204,7 +204,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
     );
   });
 
-  it('what does not fit is away and in the menu "…", with its number; an item is a press of its button', async () => {
+  it('W17: what does not fit is away and in the menu "…", with its number; an item is a press of its button', async () => {
     await open({ 'dashboard:open': { error: 'no' } }, (page) =>
       Effect.gen(function* () {
         const fit = page.mounts().find((m) => m.mount.name === 'Fit');
