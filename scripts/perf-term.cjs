@@ -14,6 +14,8 @@
 //   node scripts/perf-term.cjs --app <out/stage/app> [--ui legacy] [--rounds 5] [--keys 40] [--pours 3] [--mb 4]
 //                              [--kinds echo,pour1,pour3] [--label b1] [--out rows.jsonl]
 //   node scripts/perf-term-sum.cjs rows.jsonl [more.jsonl ...]      the summary, pooled over files
+//   node scripts/perf-term.cjs --ab pages --dir <folder> --sitting <0|1|2> --app <app>     the A/B of the pages, scripts/perf-term-ab.cjs
+//   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+10 %), docs/migration-05-measure-desktop.md §10
 //
 // --ui: the setting of plan §2.6 (`ui: "legacy" | "next"`), taken at the start so that S6 and S9 run this as an A/B
 // (each side its own --label, the same build, alternating). The setting and its command-line switch do not exist
@@ -34,6 +36,7 @@ const opt = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
   return i < 0 ? fallback : argv[i + 1];
 };
+if (argv.includes('--ab')) require('./perf-term-ab.cjs').runAb(argv, __filename);
 const APP = path.resolve(opt('app', ''));
 const rounds = Number(opt('rounds', '5'));
 const KEYS = Number(opt('keys', '40'));
@@ -45,7 +48,7 @@ const LABEL = opt('label', new Date().toISOString());
 const UI = opt('ui', 'legacy');
 if (UI !== 'legacy') {
   console.error(
-    `perf-term: --ui ${UI}: the setting and its switch are not in the app yet (plan §2.6, S4); only legacy`,
+    `perf-term: --ui ${UI}: the new side is not made yet (request 16b of S6: the window of the new page, the same terminal size); only legacy`,
   );
   process.exit(2);
 }
