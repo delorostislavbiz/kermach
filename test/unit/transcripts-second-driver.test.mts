@@ -62,6 +62,7 @@ describe('second driver: a divergence of one kind of page', () => {
     // Nor is it refused there as an entry that does nothing.
     expect(on({ win: 'projects', drop: 'no:such', pages: 'next' })).toEqual(base);
     expect(on({ relog: { from: 'x', to: 'y' }, pages: 'next' })).toEqual(base);
+    expect(on({ unlog: 'x', pages: 'next' })).toEqual(base);
     expect(on({ ch: 'settings:get', answer: { a: 2 }, pages: 'next' })).toEqual(base);
   });
   it('it is applied to a run on the new pages, and "pages": "legacy" is not', () => {
@@ -69,6 +70,7 @@ describe('second driver: a divergence of one kind of page', () => {
     expect(on({ add: added, pages: 'legacy' }, 'next')).toEqual(base);
     expect(on({ add: added, pages: 'legacy' })).toEqual([...base, added]);
     expect(() => on({ win: 'projects', drop: 'no:such', pages: 'next' }, 'next')).toThrow(/takes away nothing/);
+    expect(() => on({ unlog: 'x', pages: 'next' }, 'next')).toThrow(/takes away nothing/);
   });
   it('an entry without "pages" is applied to both', () => {
     expect(on({ add: added })).toEqual([...base, added]);

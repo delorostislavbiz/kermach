@@ -1280,11 +1280,9 @@ steps open are the legacy page. The baseline is not touched, and `folded.json` g
 | D-034 | `open` | `storage:legacy` answered `{}`, `storage:legacy-done`, two lines in main.log | the carry-over of localStorage, as in `start` |
 | D-034 | `open`, `add-folder-1`, `add-folder-2` | the file `legacy-storage.done` | the mark is there from the first step. A test holds each list to the baseline plus this one file |
 | D-034 | `create` | the project window does not call `storage:legacy` and `storage:legacy-done` | the carry-over is made once, and the projects window has made it |
+| D-034 | `create` | two lines «перенос localStorage» are gone from main.log | the same. The form `unlog` of `divergences.json` is new: it takes away one named line of one step and is refused if it takes away nothing |
 | D-036 | `open` | `settings:first` in the place of the single reads | as in `start` |
 | D-037 | `open` | the Russian dictionary | as in `start`. Who changes `ru.json` writes it into both entries; a test names the key |
-
-**Still red, waits for a decision.** In the step `create` two lines of main.log are gone: «перенос localStorage: снято ключей 1» and «… применён, метка записана». It is the same
-carry-over. No form of `divergences.json` can say that a line of the journal is gone.
 
 **Not in the comparison, but seen:** the new page reads `projects:list` 15 times in the session, the legacy page 28 times. 1.3.0 reads it after each command of its own
 and again on `projects:changed`; the new page reads it on the event. The comparison counts equal repeats once. `history.waits` is asked 13 times by both.

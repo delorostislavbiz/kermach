@@ -6087,6 +6087,22 @@
     "drop": "storage:legacy-done"
   },
   {
+    "id": "D-034",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "unlog": "[<pid>] перенос localStorage: снято ключей 1"
+  },
+  {
+    "id": "D-034",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "unlog": "[<pid>] перенос localStorage: применён, метка записана"
+  },
+  {
     "id": "D-036",
     "session": "projects-window",
     "launch": 0,

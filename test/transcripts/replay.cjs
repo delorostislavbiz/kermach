@@ -35,7 +35,9 @@
 //       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
 //       and leave "answer" out for a send. Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
-//       nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
+//       nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "unlog": "<line>" }]: one journal line of
+//       that step, named whole, is gone (D-034: the carry-over of localStorage is made in an earlier step). One that
+//       takes away nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
 //       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
 //       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. Any entry may say "pages": "next" or "legacy": it is applied only to a run on those pages
 //       (the second driver, or the sessions on the legacy pages); without it, to both. A divergence is visible here, never
@@ -172,6 +174,14 @@ function adjusted(
     if (typeof d.launch !== 'number' || typeof d.relog.from !== 'string' || typeof d.relog.to !== 'string')
       throw new Error(`divergences.json: a relog without the launch, from or to: ${JSON.stringify(d).slice(0, 200)}`);
   const relogged = new Map(relogs.map((d) => [d, 0]));
+  // A journal line the app does not write in that step any more (D-034), equal as a whole; the journal of a step is
+  // compared as a set of lines (meaning.cjs), so a repeat of it goes too.
+  const unlogs = divs.filter((d) => d.session === session && 'unlog' in d);
+  for (const d of unlogs)
+    if (typeof d.launch !== 'number' || typeof d.unlog !== 'string' || !d.unlog)
+      throw new Error(`divergences.json: an unlog without the launch or the line: ${JSON.stringify(d).slice(0, 200)}`);
+  /** The entries that have taken their line away. */
+  const unlogged = new Set();
   // Keys an object of an answer has now and had not (D-039: new texts of a dictionary): each is named with its value.
   const inserts = divs.filter((d) => d.session === session && d.insert);
   for (const d of inserts)
@@ -216,6 +226,11 @@ function adjusted(
         relogged.set(d, (relogged.get(d) || 0) + 1);
         r = { ...r, lines: r.lines.map((l) => (l === d.relog.from ? d.relog.to : l)) };
       }
+      for (const d of unlogs) {
+        if (d.launch !== launch || d.step !== step || !r.lines.includes(d.unlog)) continue;
+        unlogged.add(d);
+        r = { ...r, lines: r.lines.filter((l) => l !== d.unlog) };
+      }
     }
     for (const m of moved) {
       if (
@@ -231,7 +246,7 @@ function adjusted(
       }
     }
     for (const d of divs) {
-      if (d.add || d.drop || d.relog || d.insert) continue;
+      if (d.add || d.drop || d.relog || d.unlog || d.insert) continue;
       if (
         d.session === session &&
         d.step === step &&
@@ -271,6 +286,9 @@ function adjusted(
     if (!n) throw new Error(`divergences.json: a drop that takes away nothing: ${JSON.stringify(d)}`);
   for (const [d, n] of relogged)
     if (!n) throw new Error(`divergences.json: a relog that replaces nothing: ${JSON.stringify(d).slice(0, 200)}`);
+  for (const d of unlogs)
+    if (!unlogged.has(d))
+      throw new Error(`divergences.json: an unlog that takes away nothing: ${JSON.stringify(d).slice(0, 200)}`);
   return out;
 }
 
