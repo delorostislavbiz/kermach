@@ -334,7 +334,11 @@ export const newSide = (scene: Scene = {}): Side & { readonly close: () => void 
       return { dispose: () => void links.providers.splice(links.providers.indexOf(provider), 1) };
     },
   });
-  const card = openImageCard(pane as any, term as any, { t, image: main.image, sid: () => 's1' });
+  const card = openImageCard(pane as any, term as any, {
+    text: (of) => t(of === 'imageLoading' ? 'term.imageLoading' : 'term.imageMissing', ''),
+    image: main.image,
+    sid: () => 's1',
+  });
   const opened = openLinks(pane as any, term as any, {
     ...io,
     ...main,
@@ -347,17 +351,9 @@ export const newSide = (scene: Scene = {}): Side & { readonly close: () => void 
     }),
     menu: (what, x, y) => menu(x, y, linkMenu(t)[what]),
     hint: (what) => linkHint(t, mac)[what],
+    images: card,
   });
   links.onData = opened.data;
-  // The click on a number is the island's work (part 2 of X11, with the presses of open-link.ts): a press on it and a release in
-  // place, with nothing selected, show its card.
-  let pressed: ReturnType<typeof card.at> = null;
-  pane.addEventListener('mousedown', (ev: any) => void (pressed = ev.button === 0 ? card.at(ev) : null));
-  pane.addEventListener('mouseup', (ev: any) => {
-    const img = pressed;
-    pressed = null;
-    if (img && ev.button === 0) card.show(img, 'click');
-  });
   return {
     ...side,
     close: () => {
