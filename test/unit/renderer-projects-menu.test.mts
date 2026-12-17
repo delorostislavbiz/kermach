@@ -304,6 +304,55 @@ describe('the menu of a project (m05 S5, W11)', () => {
     await go(true);
   });
 
+  it('a copy opens once, with the first list that has it, when the reading after it failed (divergence: D-046)', async () => {
+    const made = project('a2');
+    /** The reading after the copy is rejected `times` times; `after` is what opened then. A read is tried three times (call.ts). */
+    const go = (times: number, after: unknown[]) => {
+      let copied = false;
+      let left = times;
+      let reads = 0;
+      const handlers: Handlers = {
+        ...GIT,
+        'projects:list': () => {
+          reads += 1;
+          if (!copied) return listOf([project('a')]);
+          if (left > 0) {
+            left -= 1;
+            return Promise.reject(new Error('no list'));
+          }
+          return listOf([project('a'), made]);
+        },
+        'projects:copy': () => {
+          copied = true;
+          return { ok: true, project: made, copied: 0 };
+        },
+        'projects:open': () => ({ ok: true }),
+      };
+      return open(handlers, (page) =>
+        Effect.gen(function* () {
+          const opened = () => asked(page).filter(([what]) => what === 'open');
+          yield* rightClick(page, 'a');
+          yield* choose(page, 'copy');
+          const before = reads;
+          page.fake.fire('projects:changed');
+          // The reading begins when the host settles; then its tries, 100 ms apart.
+          yield* page.wait(300);
+          yield* page.wait(400);
+          expect(reads - before, `${times} failed: the readings`).toBe(Math.min(times + 1, 3));
+          expect(opened(), `${times} failed`).toEqual(after);
+          // Two more lists: the first one opens the copy if nothing has yet, and none opens it again.
+          for (const _ of [1, 2]) {
+            page.fake.fire('projects:changed');
+            yield* page.wait(300);
+            expect(opened(), `${times} failed, then a list`).toEqual([['open', 'a2']]);
+          }
+        }),
+      );
+    };
+    await go(1, [['open', 'a2']]);
+    await go(3, []);
+  });
+
   it('a copy opens when main has made it, even if another menu was opened meanwhile (t916)', async () => {
     let done: (v: unknown) => void = () => undefined;
     const list = [project('a'), project('b')];

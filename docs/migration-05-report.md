@@ -1285,11 +1285,13 @@ steps open are the legacy page. The baseline is not touched, and `folded.json` g
 | D-037 | `open` | the Russian dictionary | as in `start`. Who changes `ru.json` writes it into both entries; a test names the key |
 
 **Not in the comparison, but seen:** the new page reads `projects:list` 15 times in the session, the legacy page 28 times. 1.3.0 reads it after each command of its own
-and again on `projects:changed`; the new page reads it on the event. The comparison counts equal repeats once. `history.waits` is asked 13 times by both.
+and again on `projects:changed`; the new page reads it on the event. The comparison does not show it: by the rule `ASK_AGAIN` of `meaning.cjs` repeated reads with the same
+arguments and the same answer count once in a step and window, because their number follows the timing of the events. `history.waits` is asked 13 times by both.
 
-**Differences from 1.3.0 after a failure or a delay, concluded from the code, not run:**
-- If the list could not be read after a copy was made, 1.3.0 does not open the copy. The new page opens it with the next list that has it.
-- If the list was read less than 250 ms before, the copy opens up to 250 ms later.
+**D-046, differences a person can see:**
+- If the list could not be read after a copy was made, 1.3.0 does not open the copy. The new page tries the reading twice more, 100 ms apart, and opens the copy;
+  if all three fail, it opens it with the next list that has it (a unit test).
+- If the list was read less than 250 ms before, the copy opens up to 250 ms later (concluded from the code).
 
 **Red first:** the twin, and two unit tests of the faults, each in a commit before the fix.
 
