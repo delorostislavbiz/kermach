@@ -227,6 +227,85 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('P22: a lost link is written in each live tab; after it each is attached again, with the size it has then (t150)', async () => {
+    const lost = 'connection to the terminal daemon lost — waiting for it to come back';
+    let sessions = [tab('a'), tab('b'), tab('c')];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        for (const sid of ['a', 'b', 'c']) yield* page.opened(sid);
+        for (const round of [1, 2]) {
+          const was = page.args('term:attach').length;
+          page.fake.fire('term:lost');
+          yield* page.wait();
+          expect(page.given('a')).toMatchObject({ notice: lost });
+          expect(page.args('term:attach')).toHaveLength(was);
+          // The link is back, the list is the same but for a tab that the daemon does not have any more.
+          sessions = [tab('a'), tab('b')];
+          page.fake.fire('term:changed');
+          yield* page.wait(300);
+          // The island is asked for its size again, and the words are forgotten: a second loss writes them again.
+          expect(page.given('a')).toMatchObject({ link: round, notice: '' });
+          expect(page.given('b')).toMatchObject({ link: round });
+          expect(page.given('c')).toMatchObject({ link: 0 });
+          yield* page.opened('a');
+          expect(page.args('term:attach').slice(was)).toEqual([['a', SIZE.cols, SIZE.rows]]);
+        }
+        expect(page.args('term:log')).toHaveLength(1);
+      }),
+    );
+  });
+
+  it('P23: a tab that goes to the background leaves the page, and a list on its way does not bring it back (d307)', async () => {
+    let sessions = [tab('a'), tab('b'), tab('c')];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        page.fake.fire('term:show', 'c');
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        page.fake.fire('term:hide', 'b');
+        yield* page.wait(300);
+        // The one that was open before it is shown (t76).
+        expect(page.panes()).toEqual([
+          ['a', false],
+          ['c', true],
+        ]);
+        sessions = [tab('a'), tab('b', { hidden: true }), tab('c')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.panes()).toHaveLength(2);
+        sessions = [tab('a'), tab('b'), tab('c')];
+        page.fake.fire('term:show', 'b');
+        yield* page.wait(300);
+        expect(page.panes()).toEqual([
+          ['a', false],
+          ['c', false],
+          ['b', true],
+        ]);
+        yield* page.opened('b');
+        expect(page.args('term:attach')).toEqual([['b', SIZE.cols, SIZE.rows]]);
+      }),
+    );
+  });
+
+  it('P38: the end of a program is written in its tab, in the language of the window (t281)', async () => {
+    const dict = { lang: 'uk', dict: { 'page.zavershilsyaKod': '{title} завершився, код {code}' } };
+    const first = () => ({ look: null, dict, tabIcons: [], prefs: { imported: true } });
+    await open({ 'settings:first': first, [LIST]: () => ({ sessions: [tab('a', { title: 'Claude 2' })] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        page.fake.fire('term:exit', 'a', 3, 'error');
+        yield* page.wait();
+        expect(page.given('a')).toMatchObject({ notice: 'Claude 2 завершився, код 3' });
+        // Its terminal is gone, so a lost link is not its trouble.
+        page.fake.fire('term:lost');
+        yield* page.wait();
+        expect(page.given('a')).toMatchObject({ notice: 'Claude 2 завершився, код 3' });
+      }),
+    );
+  });
+
   it('P38: a refused attach is written in the terminal, with the text of main', async () => {
     const handlers = { [LIST]: () => ({ sessions: [tab('a')] }), 'term:attach': () => ({ error: 'no link' }) };
     await open(handlers, (page) =>

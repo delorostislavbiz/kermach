@@ -2,10 +2,20 @@
 // renderer/project-page.js `sync` and `show`.
 import { describe, expect, it } from 'vite-plus/test';
 import type { Tab } from '../../renderer/next/src/adapter/terminals.ts';
-import { listed, NO_TABS, refused, shown, type Tabs } from '../../renderer/next/src/project/tabs.ts';
+import {
+  exited,
+  hidden,
+  listed,
+  lost,
+  NO_TABS,
+  refused,
+  shown,
+  type Tabs,
+} from '../../renderer/next/src/project/tabs.ts';
 
 const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
   sid,
+  title: sid,
   alive: true,
   hidden: false,
   connecting: false,
@@ -47,7 +57,7 @@ describe('the tabs of the project page', () => {
 
   it('P25: a new tab without a terminal has the notice of main, a known one only when it did not start (t778)', () => {
     const waits = tab('a', { alive: false, connecting: true, notice: 'waits' });
-    expect(after([waits]).panes[0]).toEqual({ sid: 'a', alive: false, connecting: true, notice: 'waits' });
+    expect(after([waits]).panes[0]).toMatchObject({ sid: 'a', alive: false, connecting: true, notice: 'waits' });
     const failed = tab('a', { alive: false, failed: true, notice: 'no such file' });
     expect(after([waits], [failed]).panes[0]).toMatchObject({ connecting: false, notice: 'no such file' });
     const ended = tab('a', { alive: false, notice: 'ended' });
@@ -61,6 +71,58 @@ describe('the tabs of the project page', () => {
     expect(listed(waiting, [tab('a'), tab('b')])).toMatchObject({ active: 'a', wanted: 'c' });
     expect(listed(waiting, [tab('a'), tab('b'), tab('c')])).toMatchObject({ active: 'c', wanted: '' });
     expect(shown(waiting, 'b')).toMatchObject({ active: 'b', wanted: '' });
+  });
+
+  it('P22: after a lost link a tab of the new list is attached again, one that is not there has ended (t150)', () => {
+    const dead = tab('d', { alive: false, notice: 'ended' });
+    const away = lost(after([tab('a'), tab('b'), dead]), 'no link');
+    expect(away.panes.map((p) => [p.alive, p.lost, p.notice])).toEqual([
+      [true, true, 'no link'],
+      [true, true, 'no link'],
+      [false, false, 'ended'],
+    ]);
+    const back = listed(away, [tab('a'), dead]);
+    expect(back.panes.map((p) => [p.sid, p.alive, p.lost, p.link, p.notice])).toEqual([
+      ['a', true, false, 1, ''],
+      ['b', false, false, 0, 'no link'],
+      ['d', false, false, 0, 'ended'],
+    ]);
+    // Any other list attaches nothing.
+    expect(listed(back, [tab('a'), dead]).panes[0]).toMatchObject({ link: 1 });
+  });
+
+  it('P22: a tab whose attach was refused because the link broke is attached after it too', () => {
+    const tabs = refused(lost(after([tab('a')]), 'no link'), 'a', 'the pipe is closed');
+    expect(listed(tabs, [tab('a')]).panes[0]).toMatchObject({ alive: true, link: 1, notice: '' });
+  });
+
+  it('P38: the end of a program: its tab stays, with the last words', () => {
+    const tabs = exited(after([tab('a'), tab('b')]), 'b', 'ended, code 0');
+    expect(tabs.panes.map((p) => [p.alive, p.notice])).toEqual([
+      [true, ''],
+      [false, 'ended, code 0'],
+    ]);
+    expect(listed(tabs, [tab('a'), tab('b', { alive: false, notice: 'not running' })])).toEqual(tabs);
+  });
+
+  it('P23: the tab that goes to the background gives its place to the one open before it, else to its neighbour (t76)', () => {
+    const three = after([tab('a'), tab('b'), tab('c')]);
+    expect(hidden(three, 'a')).toMatchObject({ active: 'b' });
+    expect(hidden(hidden(shown(three, 'c'), 'a'), 'c')).toMatchObject({ active: 'b' });
+    expect(hidden(shown(shown(three, 'c'), 'b'), 'b')).toMatchObject({ active: 'c' });
+    expect(hidden(three, 'c')).toMatchObject({ active: 'a' });
+    expect(hidden(after([tab('a')]), 'a')).toMatchObject({ active: '', panes: [] });
+    expect(hidden(three, 'x')).toBe(three);
+  });
+
+  it('P23: a hidden tab stays away until main says it is hidden, or asks to show it (d307)', () => {
+    const all = [tab('a'), tab('b')];
+    const away = hidden(after(all), 'b');
+    expect(sids(listed(away, all))).toEqual(['a']);
+    expect(sids(listed(listed(away, [tab('a'), tab('b', { hidden: true })]), all))).toEqual(['a', 'b']);
+    const asked = listed(shown(away, 'b'), all);
+    expect(sids(asked)).toEqual(['a', 'b']);
+    expect(asked.active).toBe('b');
   });
 
   it('P38: a refused attach: the tab has no terminal any more, and says why', () => {
