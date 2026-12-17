@@ -2001,6 +2001,27 @@ fails, the legacy page shows a tab «Error» with the reason. The new page has n
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/lost/`.
 
+### Request 10 is merged
+
+#212 «m05: S6 background, a lost link and a reload»: merge `199ff31`, main's ci run on it: 50120944885, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 15: the read of a tab's buffer
+
+`kermach tab buffer` (t1231) works with the new project page: it compares the rows on the screen of a tab with the text of the daemon.
+Main asks the window for them by `window.KermachTermBuffer(sid)`; the new page did not have it, and the command said that the window was not ready.
+
+- **`terminal/buffer.ts`:** the rows on the screen as text and as cells (the column, the characters, the code, the width), after all that waits in the
+  queue of the terminal is parsed. The answer and the refusals (code 4: in the background, no such tab) are those of the legacy page, word for word.
+- **The page** gives it the kind, the title and the state of each tab, and the tabs in the background.
+- **Tests, red first:** `test/unit/renderer-terminal-buffer.test.mts` runs the legacy function, cut out of `project-page.js`, and the new one on the same real
+  terminal without a screen: wide characters, an emoji, a wrapped row, a screen scrolled up, a full-screen program, the refusals. Three mutations turn it red.
+- **In a hidden window** (the phase `term`): the command itself, `bin/kermach.cmd tab buffer`, over the channel of the run. All rows are those of the daemon, wide
+  characters too; a tab in the background and one that is not there are refused with code 4.
+- **Not closed:** no row of the inventory. `KermachTermTabs` and `KermachTermClose` (`kermach tab list` and `tab close`) are S7.
+- **Not checked:** the command on a tab whose program prints all the time: the two reads are a moment apart, as with the legacy page.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/buffer/`.
+
 ### Request 12a is merged
 
 #210 «m05: S6 the keys, the paste and the mouse of the terminal (modules)»: merge `6772eac`, main's ci run on it: 50094632008, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
