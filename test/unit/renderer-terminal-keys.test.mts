@@ -3,6 +3,7 @@
 // page was told and what the browser was kept from must be the same, in the same order.
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Fiber, Stream } from 'effect';
 import { zoomKeys, type ZoomKey } from '../../renderer/next/src/shared/zoom-keys.ts';
@@ -140,12 +141,13 @@ const oldZoom = (window: EventTarget, platform: string, cur: SettingsValue | nul
   const body = src.slice(start, src.indexOf('\n  }\n', start) + 4);
   if (start < 0 || names.length !== 4) throw new Error('zoomKeys is not where it was in renderer/dialogs.js');
   const patches: unknown[] = [];
-  new Function('window', 'cur', 'change', 'inTerm', `${names.join('\n')}\n${body}\nzoomKeys(null, inTerm);`)(
-    Object.assign(window, { Keys: legacyPage(platform).Keys }),
+  const page = vm.createContext({
+    window: Object.assign(window, { Keys: legacyPage(platform).Keys }),
     cur,
-    (_t: unknown, patch: unknown) => patches.push(patch),
+    change: (_t: unknown, patch: unknown) => patches.push(patch),
     inTerm,
-  );
+  });
+  vm.runInContext(`${names.join('\n')}\n${body}\nzoomKeys(null, inTerm);`, page);
   return patches;
 };
 

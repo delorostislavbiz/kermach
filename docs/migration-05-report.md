@@ -1884,6 +1884,29 @@ creating and closing come in S7. The legacy page stays the default, so a person 
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/min-page/`.
 
+### Request 12a: the keys, the paste and the mouse (modules)
+
+What a person does in a terminal besides typing, as modules with unit tests. **The island does not call them yet**, so nobody
+sees a change, and X4–X7 and S14 stay in the list "not done" until request 12b.
+
+- **`terminal/input.ts`**, `openInput(pane, term, deps)`: puts the parts below on one pane and returns their end.
+- **`terminal/keys.ts`** (X4): the keys the program does not get. **`terminal/mouse.ts`** (X5, X6): the right button, and the copy
+  of a selection made by the mouse. **`terminal/paste.ts`** (X5): the clipboard, the question before several lines, the paste
+  event of the page. **`terminal/drop.ts`** (X7): the event of the drop.
+- **`shared/zoom-keys.ts`** and `termFontPatch` in `shared/settings.ts` (S14): the zoom keys. A listener of its own on `window`:
+  `HtmlSubscription` cannot stop the event, and the legacy code stops it. `FONT` moved there from `shared/settings/look.ts`.
+- **`adapter/system.ts`**: the clipboard, the path of a file, the journal. Checked by the types only.
+- **The question before a paste has a number**, so a late answer to the first does not paste the text of the second. A new
+  question answers the one before with no.
+- **Tests, red first:** `renderer-terminal-keys.test.mts`, `renderer-terminal-selection.test.mts` and new groups in
+  `renderer-terminal-paste.test.mts`. The whole `renderer/terminal.js` runs in `node:vm` beside the new code, both get the same
+  events, and their journals are equal line by line (`terminal-input.mts`). 16 mutations of the modules, all caught.
+- **No difference** from the legacy page.
+- **Not checked yet:** a real window with a real xterm, that is the capture before xterm, the focus, the paste brackets and the
+  dialog of the question: request 12b.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
