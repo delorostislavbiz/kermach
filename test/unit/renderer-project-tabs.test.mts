@@ -15,7 +15,9 @@ import {
 
 const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
   sid,
+  kind: 'shell',
   title: sid,
+  state: '',
   alive: true,
   hidden: false,
   connecting: false,

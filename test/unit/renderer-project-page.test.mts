@@ -36,6 +36,8 @@ type Page = {
   readonly opened: (sid: string) => Effect.Effect<void>;
   /** What the island of a tab is given now. */
   readonly given: (sid: string) => any;
+  /** What the function for `kermach tab buffer` knows. */
+  readonly offered: () => unknown;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 
@@ -85,6 +87,7 @@ describe('renderer/next: the minimal project page', () => {
             return wait();
           }),
         given: (sid) => mount('Xterm', sid)?.mount.args,
+        offered: () => mount('TermBuffer')?.mount.args,
         wait,
       });
     });
@@ -302,6 +305,30 @@ describe('renderer/next: the minimal project page', () => {
         page.fake.fire('term:lost');
         yield* page.wait();
         expect(page.given('a')).toMatchObject({ notice: 'Claude 2 завершився, код 3' });
+      }),
+    );
+  });
+
+  it('t1231: the read of a buffer knows the open tabs, as the last list and their end have them, and the ones in the background', async () => {
+    const sessions = [
+      tab('a', { kind: 'claude', title: 'Claude 2', state: 'waiting' }),
+      tab('b'),
+      tab('c', { hidden: true }),
+      tab('d', { hidden: true, alive: false }),
+    ];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.offered()).toEqual({
+          tabs: [
+            { sid: 'a', kind: 'claude', title: 'Claude 2', state: 'waiting' },
+            { sid: 'b', kind: 'shell', title: 'b', state: '' },
+          ],
+          hidden: ['c'],
+        });
+        page.fake.fire('term:exit', 'b', 1, 'error');
+        yield* page.wait();
+        expect(page.offered()).toMatchObject({ tabs: [{ state: 'waiting' }, { state: 'error' }] });
       }),
     );
   });
