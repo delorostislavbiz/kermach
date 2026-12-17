@@ -123,6 +123,23 @@ describe('transcript meaning: the S4 flakes', () => {
     expect(diff(early, [step('a'), step('b'), list({ jobs: ['x'] })])).toBeTruthy();
   });
 
+  it('the process table of plain terminals is compared per launch, the other starts of PowerShell in their step (#223)', () => {
+    // main/agents.ts psRows: the live PowerShell its 10 s timer asks which agent runs in a plain terminal.
+    const spawn = (args: string[], file = '<path>') => ({ k: 'edge', what: 'spawn', file, args, double: false });
+    const table = spawn(['-NoProfile', '-NonInteractive', '-Command', '-']);
+    const launch = (index: number) => ({ k: 'launch', index, code: 0 });
+    const early = [launch(0), step('tab-3'), table, step('echo-1')];
+    const late = [launch(0), step('tab-3'), step('echo-1'), table];
+    expect(diff(late, early)).toBeFalsy();
+    // A launch without it, or with it in the other launch, or with another command line, stays a difference.
+    expect(diff(late, [launch(0), step('tab-3'), step('echo-1')])).toBeTruthy();
+    expect(diff(late, [launch(0), step('tab-3'), step('echo-1'), launch(1), table])).toBeTruthy();
+    const other = spawn(['-NoProfile', '-NonInteractive', '-Command', 'Get-Date']);
+    expect(diff(late, [launch(0), step('tab-3'), other, step('echo-1')])).toBeTruthy();
+    // Another start of PowerShell stays in its step.
+    expect(diff([launch(0), step('a'), other, step('b')], [launch(0), step('a'), step('b'), other])).toBeTruthy();
+  });
+
   it("hang-watch's pause line is left out after normalization, other lines stay", () => {
     const base = [step('s'), log('[<pid>] плагин frame: выключен')];
     const loaded = [step('s'), log('[<pid>] плагин frame: выключен', '[<pid>] пауза <ms>, синхронного вызова не было')];
