@@ -24,6 +24,29 @@ const LEFT: Record<string, { words: string; step: string }> = {
   S14: { words: 'the terminal font: none', step: 'S6 and S7' },
   W18: { words: 'The real question and the real stop: none', step: 'a gap of S5' },
 };
+/**
+ * The rows asked of S6 (the terminal island, plan §5 S6) that are not done yet: the row -> the requests of S6 that take it
+ * (docs/renderer-inventory.md: X1–X12 are asked of S6 whole; S26, S6 and S14 are the parts moved from S5). The request that
+ * builds a row takes it out of this list in its own pull request, and the row is then required to have a test with its
+ * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
+ */
+const S6_NOT_DONE: Record<string, string> = {
+  X1: 'request 8',
+  X2: 'request 7',
+  X3: 'requests 11a, 11b',
+  X4: 'request 12',
+  X5: 'request 12',
+  X6: 'request 12',
+  X7: 'requests 4, 12',
+  X8: 'request 6',
+  X9: 'request 13',
+  X10: 'request 13',
+  X11: 'request 14',
+  X12: 'requests 1, 2, 11b',
+  S26: 'request 4',
+  S6: 'request 5',
+  S14: 'requests 8, 12',
+};
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
   P: [40, 'S7, the project window'],
@@ -116,6 +139,36 @@ function unproved(of: (file: string) => string): string[] {
 }
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
+/** The rows asked of S6. */
+const S6_ROWS = [...range('X', 12), 'S26', 'S6', 'S14'];
+/** The step a row of S5 is left to (`MOVED` or `LEFT`); '' when it is in neither. */
+const stepOf = (id: string) => MOVED[id] ?? LEFT[id]?.step ?? '';
+/** Whether a row has a test with its number in the name, in the unit files its cell names. */
+const proved = (id: string, of: (file: string) => string) =>
+  filesOf(rows.get(id) ?? '')
+    .files.filter((f) => f.endsWith('.test.mts'))
+    .some((f) => titlesOf(of(f)).some((t) => carries(t, id)));
+/**
+ * What is wrong with the list of what S6 has not done. A row of S6 is open when it stands in the list. An X row that is not
+ * open needs a test of its number; an X row that is open must not have one. An S row is open exactly while `MOVED` or `LEFT`
+ * leaves it to S6.
+ */
+function s6Wrong(of: (file: string) => string, notDone: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const id of S6_ROWS) {
+    const open = id in notDone;
+    if (id.startsWith('X')) {
+      if (!open && !proved(id, of))
+        out.push(`${id}: a row without a test of its number, and not in the list of what is not done`);
+      if (open && proved(id, of)) out.push(`${id}: has a test of its number, take it out of the list`);
+    } else if (open !== /\bS6\b/.test(stepOf(id))) {
+      out.push(`${id}: the list and the step of its cell in MOVED or LEFT do not say the same`);
+    }
+  }
+  for (const id of Object.keys(notDone)) if (!S6_ROWS.includes(id)) out.push(`${id}: not a row of S6`);
+  return out;
+}
+
 describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   it('has the rows it had, each once; a row of no named step is red', () => {
     expect(twice).toEqual([]);
@@ -145,6 +198,18 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
       expect(cell, id).toContain(words);
       expect(cell.slice(cell.indexOf(words) + words.length), id).toContain(step);
     }
+  });
+
+  it('S6: every row of the terminal island has a test of its number, or stands in the list of what is not done', () => {
+    expect(s6Wrong(read, S6_NOT_DONE)).toEqual([]);
+  });
+
+  it('S6: the rule names a row with no test and not in the list, and a listed row that has a test', () => {
+    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X1'));
+    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X1: a row without a test/)]);
+    expect(s6Wrong(read, { ...S6_NOT_DONE, X99: 'request 99' })).toEqual(['X99: not a row of S6']);
+    const withS14 = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'S14'));
+    expect(s6Wrong(read, withS14)).toEqual([expect.stringMatching(/^S14: /)]);
   });
 
   it('the rule finds what it looks for: a lost number, a lost file, a number inside another one', () => {
