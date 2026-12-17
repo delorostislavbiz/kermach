@@ -637,6 +637,30 @@ const run = async () => {
       JSON.stringify({ agreed, back, left, after: await js(WHERE) }),
     );
 
+    // Main shows another tab while the question is open: a click on a notification, the Dashboard, a program that opens a tab.
+    clip.next = ['three\nfour'];
+    await js(ctrlV);
+    await until(open, 40, 50);
+    const onNow = () => js("document.querySelector('#panes > .pane.on').dataset.sid");
+    wc.send('term:show', { sid: sidOf('two') });
+    await until(async () => (await onNow()) === sidOf('two'), 40, 50);
+    await sleep(300);
+    const under = { shown: (await onNow()) === sidOf('two'), where: await js(WHERE) };
+    await js(enter);
+    const noEnter = await got();
+    await js("document.querySelector('.dlg .cancel')?.click()");
+    await until(async () => !(await open()), 20, 50);
+    await sleep(300);
+    const then = await js(WHERE);
+    const late = await got();
+    check(
+      'main shows another tab while the question is open: the focus stays in the question and no program gets the Enter; then the shown tab has the focus (D-053)',
+      under.shown && under.where === 'question 1' && noEnter === '[]' && then === 'terminal 0' && late === '[]',
+      JSON.stringify({ under, noEnter, then, late }),
+    );
+    wc.send('term:show', { sid: sidOf('one') });
+    await until(async () => (await onNow()) === sidOf('one') && (await js(WHERE)) === 'terminal 0', 40, 50);
+
     /** A mouse event on the screen of the terminal, `x` cells to the right of its first cell. */
     const mouse = (type, button, buttons, x, more = {}) => `(() => {
     const el = document.querySelector('#panes > .pane.on .xterm-screen');
@@ -716,7 +740,7 @@ const run = async () => {
     );
     check(
       'the clipboard of the person was not touched',
-      realClip.length === 0 && clip.reads === 6,
+      realClip.length === 0 && clip.reads === 7,
       JSON.stringify({ realClip, reads: clip.reads }),
     );
     // The path is still on the line of the program, and the next word would be glued to it.

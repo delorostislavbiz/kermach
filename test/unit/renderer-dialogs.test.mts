@@ -19,7 +19,7 @@ import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
 import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
-import { Surface } from '../../renderer/next/src/shared/surface.ts';
+import { Surface, whenFree } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
 import { langOf } from './legacy-page.mts';
 
@@ -470,6 +470,29 @@ describe('renderer/next: the keys and the focus of a surface', () => {
         yield* Effect.sleep(5);
         expect(c.told).toEqual([]);
         yield* d.close;
+      }),
+    );
+  });
+  it('work that waits for a free page runs when the last surface has gone, not when one takes the place of another', async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const doc = new EventTarget() as unknown as Document;
+        const told: string[] = [];
+        whenFree(doc, () => told.push('at once'));
+        expect(told).toEqual(['at once']);
+        const a = yield* open(doc, false);
+        whenFree(doc, () => told.push('waited'));
+        const callOff = whenFree(doc, () => told.push('called off'));
+        whenFree(new EventTarget() as unknown as Document, () => told.push('another page'));
+        const b = yield* open(doc, false);
+        yield* a.close;
+        callOff();
+        expect(told).toEqual(['at once', 'another page']);
+        yield* b.close;
+        expect(told).toEqual(['at once', 'another page', 'waited']);
+        const c = yield* open(doc, false);
+        yield* c.close;
+        expect(told).toHaveLength(3);
       }),
     );
   });
