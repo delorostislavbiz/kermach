@@ -48,16 +48,16 @@ const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => 
   panes: now.panes.map((p) => (p.sid === sid ? change(p) : p)),
 });
 
-/** A pane after a new list in which its tab is `t`. */
-const relisted = (p: Pane, t: Tab | undefined): Pane => {
+/** A pane after a new list in which its tab is `tab`. */
+const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
-  if (!t) return p.lost ? { ...p, lost: false, alive: false } : p;
-  const { title, connecting } = t;
+  if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
+  const { title, connecting } = tab;
   // The words on the lost link are forgotten, so that a second loss writes them again.
-  if (p.lost && t.alive) return { ...p, title, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
+  if (p.lost && tab.alive) return { ...p, title, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
   // The end of a program is told by its own event; the list tells only why a tab did not start.
-  const notice = !t.alive && t.failed ? t.notice : p.notice;
-  return { ...p, title, connecting, alive: p.alive && t.alive, lost: false, notice };
+  const notice = !tab.alive && tab.failed ? tab.notice : p.notice;
+  return { ...p, title, connecting, alive: p.alive && tab.alive, lost: false, notice };
 };
 const paneOf = ({ sid, title, alive, connecting, notice }: Tab): Pane => ({
   sid,
