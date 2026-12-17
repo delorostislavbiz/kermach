@@ -1363,6 +1363,21 @@ races of the checks, and #180 fixes them. Main's ci run on the merge of #178: 49
 - **#179 is open and waits for the owners.** The carry-over of the old localStorage is lost if the program is cut off within seconds after it: `legacy-storage.done` is
   written before Chromium has written the store. The fix touches main's start.
 
+### Two races of the transcripts (#184), tests only
+
+Both reds were in attempt 1, and neither run was started again.
+
+- **Run 49942358728 of #183, red: `transcripts (0)`, session `plugins`.** `history.waitCount` of the step `open` came in the next step. The page stood still, and a step ended by
+  silence alone. Now every open window is asked each 100 ms, and a step ends only when all answered and the quiet time is over (`quiet.cjs`). After a stop longer than 300 ms the
+  quiet is counted again. A window that does not answer within the longest time of the step is named in the output; it is not red by itself.
+- **Run 49950671797 of #184, red: `transcripts (2)`, session `agents`.** `storage:legacy` answered `null` in the place of a snapshot. Main had not answered for 2 s, and its limit of 3 s for the
+  snapshot of the old localStorage was over. Now the session begins again in a new data folder, at most three starts, only for that line of main.log with that reason
+  (`starts.cjs`, the order of `run-pages.cjs`). The output says `start 2 of 3`. The limit in main is not changed.
+- **What the checks stop catching:** a page that stands still for less than the longest time of a step, and a single snapshot later than 3 s. The second is now a line of the output.
+- **Proved:** a page, and main, made to stand still by hand give the same first lines as the two runs; with the fixes the same sessions are green. Three late snapshots one after another stay red.
+- **Not proved:** why the page and main stood still on the runners. A write of one record longer than 300 ms is now told in the output, so the next such run shows whether the recorder itself stops main.
+- **Merged as `ba6311f`;** main's ci run on it: 49957742772, green in attempt 1, no session was started again. Its output names two slow writes of records in the session `start`, 313 and 936 ms: on a runner the recorder does stop main for up to about a second. That it caused the two reds is not shown.
+
 ### The twin of the session `projects-window` (PR 14)
 
 Inventory rows W1, W2, W3, W6, W7, W8, W11, W12, W13. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
