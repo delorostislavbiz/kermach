@@ -1995,6 +1995,7 @@ The modules of request 12a work in the terminals of the new page. X4 to X7 and S
 - **The zoom (S14):** in a terminal Ctrl with plus, minus and 0 change `termFont`, elsewhere `uiZoom`, by `settings:set`. Until the settings are read the key is not the page's, as before.
 - **D-050**, a difference: two pastes of several lines at once. On the legacy page the focus goes under the open question, and Enter
   runs the typed line. Seen in a hidden window (`paste/old.txt`). On the new page the focus stays in the question.
+  Without the change the new page did the same when the second read of the clipboard ended after the first question was open.
 - **Tests, red first:** 12 cases in `renderer-terminal-paste`, `renderer-terminal-options` and `renderer-project-page`. 21 mutations, all caught.
 - **In a hidden window** (`term-next.cjs`, a live program): 9 new checks of what the program gets on `term:write`. The clipboard is made up in main; a call of the real one fails the run.
 - **Not checked:** real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.

@@ -74,8 +74,8 @@ ipcMain.on('term:resize', (e, ...args) => resizes.push({ wc: e.sender.id, args }
 /** What the pages sent to the programs of their tabs. */
 const writes = [];
 ipcMain.on('term:write', (_e, { data }) => writes.push(data));
-/** The made-up clipboard: the texts of the next reads, how many there were, what was written. */
-const clip = { next: [], reads: 0, written: [] };
+/** The made-up clipboard: the texts of the next reads, how long a read takes, how many there were, what was written. */
+const clip = { next: [], ms: [], reads: 0, written: [] };
 /** The calls of the clipboard of Electron: there must be none. */
 const realClip = [];
 for (const name of ['read', 'readText', 'write', 'writeText', 'clear'])
@@ -86,11 +86,10 @@ for (const name of ['read', 'readText', 'write', 'writeText', 'clear'])
 const on = ipcMain.on.bind(ipcMain);
 ipcMain.on = (ch, fn) => on(ch, ch === 'clip:write' ? (_e, text) => clip.written.push(text) : fn);
 const handle = ipcMain.handle.bind(ipcMain);
-/** The answer takes a while, so that a second paste is asked for before the question of the first is open. */
 const clipRead = async () => {
   clip.reads++;
   const text = clip.next.shift() ?? '';
-  await sleep(150);
+  await sleep(clip.ms.shift() ?? 0);
   return { text };
 };
 ipcMain.handle = (ch, fn) =>
@@ -584,23 +583,34 @@ const run = async () => {
   );
 
   clip.next = ['one\ntwo', 'a\nb\nc'];
+  // Both are pressed in the terminal; the second read ends when the first question is open and has the focus.
+  clip.ms = [0, 1500];
   await js(ctrlV + ctrlV);
   const open = () => js("!!document.querySelector('.dlg')");
-  await until(open, 40, 50);
-  await sleep(600);
+  const WORDS = "document.querySelector('.dlg .msg')?.textContent ?? ''";
+  await until(open, 20, 50);
+  const first = { where: await js(WHERE), words: await js(WORDS) };
+  await until(async () => (await js(WORDS)) !== first.words, 60, 50);
+  await sleep(300);
   const asked2 = await js(WHERE);
   const cancel = await js(`(() => {
     const at = document.activeElement.getBoundingClientRect();
     return document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2) === document.activeElement &&
       document.activeElement.classList.contains('cancel');
   })()`);
-  const words = await js("document.querySelector('.dlg .msg')?.textContent ?? ''");
+  const words = await js(WORDS);
   await js(enter);
   const underIt = await got();
   check(
-    'two pastes of several lines at once: one question, the second; the focus stays on its Cancel, and the program gets no Enter (D-050)',
-    asked2 === 'question 1' && cancel && words.includes('3') && underIt === '[]' && (await js(WHERE)) === 'question 1',
-    JSON.stringify({ asked2, cancel, words, underIt, after: await js(WHERE) }),
+    'a second paste of several lines while the question of the first is open: one question, the second; the focus stays on its Cancel, and the program gets no Enter (D-050)',
+    first.where === 'question 1' &&
+      first.words.includes('2') &&
+      asked2 === 'question 1' &&
+      cancel &&
+      words.includes('3') &&
+      underIt === '[]' &&
+      (await js(WHERE)) === 'question 1',
+    JSON.stringify({ first, asked2, cancel, words, underIt, after: await js(WHERE) }),
   );
   await js("document.querySelector('.dlg .yes')?.click()");
   const agreed = await got(20);
