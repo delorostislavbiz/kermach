@@ -5,6 +5,8 @@
 // - A new font or theme changes the open terminal; nothing is made again, and the text stays.
 // - A tab that is shown gets its size and the focus; nothing is attached again.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
+// - The keys, the mouse, the paste and the drop (X4-X7) are input.ts. What only the page can do, the page is told: a key of
+//   the tabs, and the question about a paste of several lines; its answer comes back with the arguments.
 // - WebGL draws only a tab on the screen (X3, terminal/webgl.ts); the size is by its cell on the screen and off it.
 // An island holds one tab for its life: the pane is keyed by the sid.
 import { Cause, Effect, Queue, Schema, Stream } from 'effect';
@@ -12,12 +14,16 @@ import { Mount } from 'effect/ui';
 import { Terminal } from '@xterm/xterm';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Bridge } from '../adapter/bridge.ts';
+import { System, type SystemShape } from '../adapter/system.ts';
 import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
 import { isMac } from '../shared/keys.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
+import { openInput } from './input.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
+import { TabKey } from './keys.ts';
 import { contrastOf, termOptions, type TermTheme } from './options.ts';
-import { isRedraw, redraw } from './redraw.ts';
+import { Answer, oneQuestion, type Question } from './paste.ts';
+import { redraw } from './redraw.ts';
 import { makeSwitchTime, type SwitchTime } from './switch-time.ts';
 import { makeTexture, type Texture } from './texture.ts';
 import { makeGl, type Gl, type GlOfTab } from './webgl.ts';
@@ -25,7 +31,8 @@ import { shareWidths } from './widths.ts';
 
 /**
  * `on`: the tab is on the screen; `asked`: when the page was asked to show it (`performance.now()`), 0 for nobody asked.
- * `notice`: main's word on the tab, written in the terminal when it changes.
+ * `notice`: main's word on the tab, written in the terminal when it changes. `copySelect`: the setting, on when there is none.
+ * `answer`: the one to the last question of this terminal about a paste.
  */
 type Given = {
   readonly font: number;
@@ -33,6 +40,8 @@ type Given = {
   readonly on?: boolean;
   readonly asked?: number;
   readonly notice?: string;
+  readonly copySelect?: boolean;
+  readonly answer?: Answer | null;
 };
 type Deps = {
   /** WebGL of the window, shared by its islands. */
@@ -41,6 +50,10 @@ type Deps = {
   readonly time: Pick<SwitchTime, 'begin' | 'step' | 'drawn'>;
   /** The person asks for the screen again (X12): the page asks main for the attach. */
   readonly onRedraw: () => void;
+  /** A key of the tabs, which the program does not get. */
+  readonly onTabKey: (key: TabKey, shift: boolean) => void;
+  readonly onAsk: (question: Question) => void;
+  readonly system: Pick<SystemShape, 'clipRead' | 'clipWrite' | 'filePath'>;
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
   readonly log: (line: string) => void;
@@ -50,7 +63,6 @@ type Deps = {
 export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: Deps) => {
   const { stream, log, webgl, texture, time } = deps;
   const keep = makeKeepCursor(log, /Win/.test(navigator.platform));
-  const mac = isMac();
   let now = given;
   const term = new Terminal(termOptions(given.theme, given.font));
   // The widths of characters by Unicode 11: an emoji takes two cells.
@@ -76,18 +88,26 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   // At once: the buffer is empty, so there is no cursor to keep.
   fit(term, gl.cell);
   term.onRender(time.drawn);
-  term.attachCustomKeyEventHandler((ev) => {
-    if (!isRedraw(ev, mac)) return true;
-    ev.preventDefault();
-    if (!ev.repeat) redraw(gl, texture, deps.onRedraw);
-    return false;
+  const say = (text: string | undefined): void => {
+    if (text) term.write(`\r\n\x1b[38;2;141;145;165m[${text}]\x1b[0m\r\n`);
+  };
+  const { ask, answer } = oneQuestion(deps.onAsk);
+  const { clipRead, clipWrite, filePath } = deps.system;
+  const closeInput = openInput(pane, term, {
+    clipRead,
+    clipWrite,
+    filePath,
+    mac: isMac(),
+    write: input.write,
+    copySelect: () => now.copySelect !== false,
+    tabKey: deps.onTabKey,
+    redraw: () => redraw(gl, texture, deps.onRedraw),
+    ask,
+    say,
   });
   const sizes = new ResizeObserver(refit);
   sizes.observe(pane);
   const release = stream.claim(sid, term);
-  const say = (text: string | undefined): void => {
-    if (text) term.write(`\r\n\x1b[38;2;141;145;165m[${text}]\x1b[0m\r\n`);
-  };
   say(given.notice);
   const focus = (): void => time.step('фокус', () => term.focus());
   if (given.on) {
@@ -118,9 +138,11 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
         focus();
       }
       now = next;
+      if (next.answer) answer(next.answer);
     },
     close: (): void => {
       release();
+      closeInput();
       sizes.disconnect();
       term.dispose();
       gl.closed();
@@ -133,13 +155,20 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
  * claimed as before. Both ask for the attach, and the size is the one for it. The rest is for the
  * journal: what draws the terminal (`webgl` or `dom`) and the version of the widths.
  */
-export const Told = Schema.Struct({
+export const Claimed = Schema.Struct({
   what: Schema.Literals(['opened', 'redraw']),
   cols: Schema.Finite,
   rows: Schema.Finite,
   renderer: Schema.String,
   unicode: Schema.String,
 });
+export type Claimed = typeof Claimed.Type;
+/** `tab`: a key of the tabs; `ask`: whether to paste this many lines, the answer goes into the arguments. */
+export const Told = Schema.Union([
+  Claimed,
+  Schema.Struct({ what: Schema.Literal('tab'), key: TabKey, shift: Schema.Boolean }),
+  Schema.Struct({ what: Schema.Literal('ask'), id: Schema.Finite, lines: Schema.Finite }),
+]);
 export type Told = typeof Told.Type;
 
 /** One for the page. */
@@ -158,15 +187,18 @@ export const Xterm = Mount.makeStream(
       on: Schema.Boolean,
       asked: Schema.Finite,
       notice: Schema.String,
+      copySelect: Schema.Boolean,
+      answer: Schema.NullOr(Answer),
     },
   },
   (pane: HTMLElement, { sid, ...given }, changes) =>
-    Stream.callback<Told, never, Bridge | TermStream>((queue: Queue.Queue<Told, Cause.Done>) =>
+    Stream.callback<Told, never, Bridge | System | TermStream>((queue: Queue.Queue<Told, Cause.Done>) =>
       Effect.gen(function* () {
         const bridge = yield* Bridge;
         const stream = yield* TermStream;
+        const system = yield* System;
         texture.watch();
-        const tell = (what: Told['what']): void => {
+        const tell = (what: Claimed['what']): void => {
           const { renderer, unicode } = island;
           Queue.offerUnsafe(queue, { what, ...island.size(), renderer, unicode });
         };
@@ -179,6 +211,9 @@ export const Xterm = Mount.makeStream(
               texture,
               time,
               onRedraw: () => tell('redraw'),
+              onTabKey: (key, shift) => void Queue.offerUnsafe(queue, { what: 'tab', key, shift }),
+              onAsk: ({ id, lines }) => void Queue.offerUnsafe(queue, { what: 'ask', id, lines }),
+              system,
             }),
           ),
           (opened) => Effect.sync(opened.close),

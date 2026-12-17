@@ -434,7 +434,7 @@ describe('the island (X1)', () => {
   });
 
   const press = (term: any, code: string, more: object = {}) =>
-    term.key({ type: 'keydown', code, key: code, preventDefault: () => {}, ...more });
+    term.key({ type: 'keydown', code, key: code, shiftKey: false, preventDefault: () => {}, ...more });
   const turn = () => new Promise((r) => setTimeout(r, 0));
   const event = (type: string, props: object): any => {
     const ev = new Event(type, { cancelable: true });

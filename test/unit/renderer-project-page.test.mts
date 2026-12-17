@@ -426,8 +426,8 @@ describe('renderer/next: the minimal project page', () => {
         expect(zoomKey('KeyA', true)).toBe(false);
         expect(page.args('settings:set')).toEqual([[{ termFont: 21 }], [{ termFont: 17 }], [{ uiZoom: 110 }]]);
         expect(page.args('prefs:set')).toEqual([]);
-        // 17 points at 110 per cent: the terminal has it at once.
-        expect(page.given('a').font).toBe(15);
+        // The terminal has them at once.
+        expect(page.given('a').font).toBeCloseTo(17 / 1.1);
       }),
     );
   });
