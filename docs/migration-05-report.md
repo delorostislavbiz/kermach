@@ -1755,6 +1755,33 @@ No page uses it yet, so nobody sees a change. The island and the minimal project
   when the old output was cut inside a control sequence.
 - **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
 
+### Request 7 is merged
+
+#202 «m05: S6 the cursor and size rules of the terminal»: merge `a00d837`, main's ci run on it: 50055144642, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0. D-048 is in the register.
+
+### Requests 4, 5 and 6 in one pull request: the paste, the keys and the links
+
+The three share no file; one pull request, because every run of main takes more than half an hour. The red commits stay apart.
+Each new function is run against the old one on the same inputs; the old files are not changed.
+
+- **Request 4, the cleanup of a paste and the text of the paths (S26, X7):** `renderer/next/src/terminal/paste.ts` (`cleanPasteText`) and `drop.ts`
+  (`dropText`). Verbatim from `renderer/paste-safe.js` and `terminal.js`. Test `test/unit/renderer-terminal-paste.test.mts`: every character of C0, DEL and C1,
+  line breaks, values that are no strings, and lists of paths (plain, with a space, with shell characters, images, names with `\x00`, `\x1f`, `\x7f`); the old
+  `cleanPasteText` is required from its file, the old `dropText` is cut out of `terminal.js` as text. Mutations are caught. X7 stays open for the event of the drop (request 12).
+- **Request 5, the keys of the tabs and of the clipboard (S6):** `tab`, `clip`, `tabCmd` in `renderer/next/src/shared/keys.ts`, with the type `KeyLetter`.
+  Test in `test/unit/renderer-shared.test.mts`: every modifier, both systems, a Russian layout, against `keys.js`, and the table of the keys (X4).
+  `project` (the project by number) stays with S7.
+- **Request 6, finding links in a screen row (X8):** `renderer/next/src/terminal/links.ts` (`linkFinder(mac)`, `findImages`, `rowsOf`, `oscAt`, `docExists`, `pathExists`).
+  Test `test/unit/renderer-terminal-links.test.mts` (49 tests): 18 screens × 2 systems × 4 settings of the Markdown plugin and the folder question × 40 rows, old against new;
+  «and/or» and «10/21» (candidates, left out only by `pathExists`), an address of 20 rows, OSC 8 in every cell, t1232 (reading an empty shared cell must not spoil the
+  cells that were empty: the test sees the old defect), the cache of 3 s and the limit of 200 names (a boundary script; mutations are caught). X11 stays (request 14).
+  **Differences from the old code:** the system and the questions to main are parameters (the old ones read `navigator.platform`, `window.kermach.linkHas` and
+  `KermachMarkdownHas`); the cache is made for each question, not one for the module. In `links.ts` two reads of a cell by index are guarded for the strict type check; a cell is never missing in a real join.
+- **Tests, red first:** `s6-proof/p4/red.txt`, `p5/red.txt`, `p6/red.txt`. The inventory test: S26, S6 (`project: none`, step S7) and X8 left the lists of S6.
+- **Checked:** the full unit set (`test/unit`, 119 files, 1825 tests, `s6-proof/p6/unit-full.txt`): two tests failed once under load (`cli.test.mts` through `bin/kermach.cmd`, and
+  `electron-ports.test.mts` the language of the label) and passed at once when run alone (22 of 22); `vpr typecheck`, `vp check`.
+- **Not checked:** the functions in a real window; they are used by request 12.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
