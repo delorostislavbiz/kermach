@@ -1,6 +1,6 @@
 // Runner for test/smoke/plugins-pre04.cjs (docs/main-design.md §8.7): one start of the app on an isolated data
 // folder with the two fixture plugins, then the cleanup by PID as in test/smoke/run.cjs.
-// Usage: node test/smoke/run-plugins-pre04.cjs   (KERMACH_CHANNEL=next for the next channel)
+// Usage: node test/smoke/run-plugins-pre04.cjs   (the app in channel stable; there is no run in channel next)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -8,6 +8,11 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
+// guard.scrub below takes KERMACH_CHANNEL out of the app's environment: given so, the run would be stable without a word.
+if (process.env.KERMACH_CHANNEL !== undefined) {
+  console.error('PLUGINS-PRE04: FAILED — KERMACH_CHANNEL does not reach the app: this run is in channel stable only');
+  process.exit(1);
+}
 const electron = String(require('electron'));
 // The app runs from its build (dist/main/): a missing or old build fails here with one line, before Electron starts.
 try {
