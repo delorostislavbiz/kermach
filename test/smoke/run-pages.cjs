@@ -136,7 +136,12 @@ const SCRIPT = {
   term: 'term-next.cjs',
 };
 const start = (run, phase, title, n = 1) => {
-  if (!LISTED.some((p) => p.name === phase)) throw new Error(`the phase ${phase} is not in pages-phases.cjs`);
+  // Not a throw: the cleanup below stops the daemons of the phases before.
+  if (!LISTED.some((p) => p.name === phase)) {
+    console.log(`the phase ${phase} is not in pages-phases.cjs`);
+    failed = true;
+    return;
+  }
   if (!asked.includes(phase)) return;
   started.add(phase);
   const out = path.join(base, `result-${phase}-${n}.txt`);

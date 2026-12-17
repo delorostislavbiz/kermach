@@ -75,7 +75,7 @@ describe('the legs of the app smoke', () => {
   });
   it('every phase that run-pages.cjs starts is in the list', () => {
     const text = fs.readFileSync(path.join(ROOT, 'test/smoke/run-pages.cjs'), 'utf8');
-    const started = [...text.matchAll(/start\(runs\[\d\], '([a-z-]+)'/g)].map((m) => m[1]);
+    const started = [...text.matchAll(/start\(runs\[\d+\], '([a-z-]+)'/g)].map((m) => m[1]);
     const probed = [...text.matchAll(/^ {4}\['([a-z-]+)', '/gm)].map((m) => m[1]);
     expect([...started, ...probed].sort()).toEqual(PHASES.map((p) => p.name).sort());
   });
