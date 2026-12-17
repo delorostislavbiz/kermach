@@ -1910,6 +1910,33 @@ The first half of X3 (t1074, t1214, t1687, t1732). The legacy page is as it was;
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/webgl/`: `red.txt`, `mutations.txt`, `term-2.txt`, `term-mut-cell.txt`, `term-mut-gl.txt`.
 
+### Request 11a is merged
+
+#209 «m05: S6 WebGL only on the screen»: merge `b81143b`, main's ci run on it: 50090036221, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 11b: the letter texture, the widths and the redraw
+
+The second half of X3 (t1225, t1687, t2132) and X12 (t1225, t1230). Both rows are closed.
+
+- **`terminal/texture.ts`,** ported from `glClears`, `glClearAll`, `glClearAfterShow` and `watchDpr`: the addon has one texture of letters for all the terminals of the window, so a reset is always for
+  all of them, once in a tick. It is reset when the window comes back, on a change of the DPI, after a new theme or font, after a redraw, and 350 ms after a tab is shown, but then not more often than once a minute.
+- **`terminal/widths.ts`:** the widths of letters of the DOM renderer are shared by the terminals (`_measure` of xterm's private table is replaced, once). A change of the DPI and a new font empty them.
+- **`terminal/switch-time.ts`:** a switch longer than 300 ms writes the same line with its steps to the journal («переключение вкладки: N мс (…)»). On the new page it is counted from the moment the event
+  `term:show` came. The way from there to the island is the step «показ панели»; the steps of the legacy strip and lists come with them in S7.
+- **`terminal/redraw.ts`,** Ctrl+Shift+R (on macOS Cmd+Shift+R): the WebGL of the tab is made anew, the texture is reset in all the tabs, and the page asks main for the attach. Nothing is cleared by the page:
+  the mark `term:attached` brings the reset, and it goes through the queue of xterm (D-047). The legacy page calls `term.reset()` first. The other keys are request 12.
+- **With no link to the daemon** there is no mark, so after a redraw the old text stays above the line with the reason; the legacy page wipes it. A part of D-047.
+- **Tests, red first:** `test/unit/renderer-terminal-redraw.test.mts` runs the same eight cases on the new modules and on the whole legacy `terminal.js`; the made-up browser and its windows are now
+  in `terminal-web.mts` and `terminal-window.mts`, and the test of request 11a uses them too. Thirty-two mutations turn the tests red, and so do the thirteen of request 11a, run again on the new files.
+- **In a hidden window,** with the real xterm and a live daemon (`test/smoke/term-next.cjs`): the tab prints four lines every 10 ms, the keys are pressed five times, and after each the buffer is looked at.
+  Every line is there once and in order. Without the new modules this line is green, because nothing is redrawn: its proof is the mutation. With a direct `term.reset()` instead of the mark's reset, lines come twice after each of the five. Until now this order was only shown on the xterm without a screen.
+- **Changed in the check of the page:** the private table of widths is asked for its font, its size and its measuring elements too, because the key of the shared table is made of them, and the shared
+  table must be under it. A tab takes the word `go`.
+- **Not checked:** the picture itself. That a broken texture is drawn right after a reset is taken from the legacy page; a hidden window draws about once a second, and nothing here looks at it. The time of a switch is not
+  measured in a real window either: only the sums are tested.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/webgl/`: `red-b.txt`, `red-b-window.txt`, `mutations-all.txt`, `term-b6.txt`, `term-b-mut-reset3.txt`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
