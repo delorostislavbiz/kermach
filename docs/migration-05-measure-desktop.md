@@ -219,6 +219,8 @@ The two sides are one staged build. A block is the same `perf-baseline.cjs --rou
 (A B A B A B); sitting 2 is the reverse; 18 values a side pooled. Sitting 0 is one throwaway block a side. The driver passes `--pages`
 itself.
 
+The build is that of §2 with one change: step 2 is `pnpm run build`, which is `vp pack` and then the new pages (`renderer/dist/`).
+
 ```
 node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 0 --app <out/stage/app>
 node scripts/perf-gate.cjs run --ab pages --dir <folder> --sitting 1 --app <out/stage/app>

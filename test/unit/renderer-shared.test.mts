@@ -15,14 +15,14 @@ import { langOf, legacyPage } from './legacy-page.mts';
 
 describe('renderer/next: the language', () => {
   const FORMS = ['{n} tab', '{n} tabs', '{n} tabs'] as const;
-  it('without a dictionary the English of the call, by the English rule', () => {
+  it('S3: without a dictionary the English of the call, by the English rule', () => {
     const { t, n, lang, say } = translator(null);
     expect(lang).toBe('en');
     expect(t('no.such', 'Open {name} {other}', { name: 'A' })).toBe('Open A {other}');
     expect(say(msg('no.such', 'Open'))).toBe('Open');
     expect([1, 2, 5, 21].map((c) => n('no.such', c, FORMS))).toEqual(['1 tab', '2 tabs', '5 tabs', '21 tabs']);
   });
-  it('with one its entry; a missing one stays English, with the English forms', () => {
+  it('S3: with one its entry; a missing one stays English, with the English forms', () => {
     const uk = { lang: 'uk', dict: { a: 'Відкрити {x}', f: ['{n} вкладка', '{n} вкладки', '{n} вкладок'] } };
     const { t, n, lang } = translator(uk);
     expect(lang).toBe('uk');
@@ -32,17 +32,17 @@ describe('renderer/next: the language', () => {
     expect(t('toString', 'x')).toBe('x');
     expect(translator(uk)).toBe(translator(uk));
   });
-  it('Russian is ru.json on the new pages (D-037)', () => {
+  it('S3: Russian is ru.json on the new pages (D-037)', () => {
     const ru = langOf('ru');
     expect(translator(ru).t('projects.kermachProekty', 'x')).toBe(ru.dict['projects.kermachProekty']);
   });
-  it('a code that is no language has the Russian rule, as before', () => {
+  it('S3: a code that is no language has the Russian rule, as before', () => {
     for (const lang of ['xx', '!!']) expect([1, 2, 5].map((c) => formOf(c, lang))).toEqual([0, 1, 2]);
   });
 });
 
 describe('renderer/next: the keys', () => {
-  it('mod and zoom answer as keys.js on every set of modifiers, on both systems', () => {
+  it('S6: mod and zoom answer as keys.js on every set of modifiers, on both systems', () => {
     const { Keys } = legacyPage();
     const codes = ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'Digit0', 'Numpad0', 'Digit1', 'KeyC'];
     for (const mac of [true, false])
@@ -69,16 +69,16 @@ describe('renderer/next: the settings', () => {
     await Effect.runPromise(S.changeSettings(patch).pipe(Effect.provide(layer)));
     return { calls: fake.calls, now: registry.get(S.settingsAtom) };
   };
-  it('a change is shown at once and sent once; plugins and agents are merged', async () => {
+  it('S13: a change is shown at once and sent once; plugins and agents are merged', async () => {
     const patch = { sound: false, plugins: { tasks: false } };
     const { calls, now } = await run(SETTINGS, patch);
     expect(now).toMatchObject({ sound: false, plugins: { git: true, tasks: false }, agents: { a: 1 } });
     expect(calls).toEqual([{ ch: 'settings:set', args: [patch] }]);
   });
-  it('nothing is sent before the settings are read', async () => {
+  it('S13: nothing is sent before the settings are read', async () => {
     expect(await run(null, { sound: false })).toEqual({ calls: [], now: null });
   });
-  it('the zoom of the window goes over its steps and stops at the ends', () => {
+  it('S14: the zoom of the window goes over its steps and stops at the ends', () => {
     const at = (uiZoom: number, dir: 1 | -1 | 0) => S.zoomPatch({ ...SETTINGS, uiZoom }, dir).uiZoom;
     expect(S.ZOOMS.map((z) => at(z, 1))).toEqual([100, 110, 125, 125]);
     expect(S.ZOOMS.map((z) => at(z, -1))).toEqual([90, 90, 100, 110]);
@@ -129,7 +129,7 @@ describe('renderer/next: the old keys', () => {
     };
     return { s: s as unknown as Storage, all: () => Object.fromEntries(m) };
   };
-  it('are copied once, a newer one is not overwritten, the old ones stay', () => {
+  it('S2: are copied once, a newer one is not overwritten, the old ones stay', () => {
     const old = { 'terminalus.a': '1', 'terminalus.b': '2', 'terminalus.c': '3', other: 'x' };
     const { s, all } = storage({ ...old, 'kermach.b': 'new' });
     moveOldKeys(s);

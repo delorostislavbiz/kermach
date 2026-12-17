@@ -4,9 +4,9 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 16.12.2026, after S4. The parts
-ticked are held by a test on every push that changes code. No whole item is done yet: the two new pages are empty
-frames. What already exists is written under the item.
+Ticked only when checked, with the step that did it. State on 17.12.2026, after the code of S5. The parts
+ticked are held by a test on every push that changes code. No whole item is done yet: the new projects window is ready but
+not the default, and the new project window is an empty frame. What already exists is written under the item.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -27,6 +27,8 @@ frames. What already exists is written under the item.
         Ukrainian report;
   - [ ] the inventory's `Test` column is filled in.
   - Done before: the inventory of the two windows is `docs/renderer-inventory.md` (#120).
+  - S5: the rows W1–W20 and S1–S26 have tests with their numbers (`test/unit/renderer-inventory.test.mts`), but for S12, S26 and
+    parts of S4, S6, S14 and W18, which the test lists by name. The rows of the project window are for S6–S8.
 - [ ] **The island:**
   - [ ] the attach test (red first) is green;
   - [ ] hidden tabs stream;
@@ -58,8 +60,8 @@ frames. What already exists is written under the item.
       desktop (`scripts/perf-gate.cjs`). Every PR that touches main's start carries a trace in its description: the
       modules loaded before the first window against 1.2.0's, with their own time (the method of the S4 trace).
       No timing sittings run on the laptop.
-    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #161
-      (`ru.json`, read under Russian for the first window's title, grew).
+    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #162 (`contract/`),
+      #161 (`ru.json`, read under Russian for the first window's title, grew). Without a trace: #170 (`ru.json`, 311 bytes more).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -641,6 +643,131 @@ harmless, left as it is.
 
 ## S5. The projects window (from 16.12.2026)
 
+### The close of S5 (PR 16)
+
+**The result.** The projects window has a new page, and in the checks it does what the old one does. The old page stays the default. Every row W1–W20 and
+S1–S26 of the inventory has a test with its number in the name, but for what is moved to S6–S7. `test/unit/renderer-inventory.test.mts` holds that.
+The code of S5 is closed. The measures of the owners are not made yet, so nothing is said here about speed.
+
+**The pull requests of S5, in the order of the merges.** Every run is attempt 1.
+
+| PR | Part | What | Merge | Main’s ci run |
+| --- | --- | --- | --- | --- |
+| #162 | PR 1 | the contract and the adapter | `e3db4ee` | 49849717585, green |
+| #163 | PR 5 | the second driver | `6ebc109` | 49851957652, green |
+| #161 | PR 2 | the Russian texts | `0e3d6ec` | 49854731477, green |
+| #165 | PR 15 | perf-gate compares the pages | `1ccb5ed` | 49859658175, green |
+| #166 | — | the check of the pages: a late snapshot | `169d8d9` | 49860717850, green |
+| #167 | PR 3 | the shared layer | `f80fd72` | 49867582847, green |
+| #171 | — | the check of the pages waits for the store | `29c7487` | 49880024333, green |
+| #169 | PR 6 | the frame and the list | `745bb6b` | 49882479527, green |
+| #168 | PR 15 | perf-gate: one new page, one legacy | `2040831` | 49884151651, green |
+| #170 | PR 4 | the menu and the dialogs | `4b852f3` | 49885596390, green |
+| #173 | PR 8 | search and keys | `5a45b45` | 49897688014, green |
+| #174 | PR 7 | the header, the twin `start` | `1df23fc` | 49900861154, green |
+| #176 | — | the transcripts wait for History | `211aea8` | 49912916865, green |
+| #177 | PR 9 | sections and groups | `9cc0c9d` | 49914422238, green |
+| #175 | PR 11 | «Settings», part 1 | `7cd5e16` | 49920644163, green |
+| #180 | — | two races of the checks | `8956fa6` | 49930918660, **red**: 504 at the download of Electron; the arrow of a group. Mended by #182 |
+| #178 | PR 10 | the menu of a project, adding one | `e8127da` | 49932506036, green |
+| #182 | — | the arrow of a group | `44001d6` | 49937257284, green |
+| #181 | PR 12 | «Settings», part 2 | `64c8cec` | 49941592517, green |
+| #185 | PR 13 | «Settings», part 3 | `531468b` | 49954022155, **red**: `crooked-ipc`; 504. Mended by #186 and #187 |
+| #184 | — | two races of the transcripts | `ba6311f` | 49957742772, green |
+| #186 | — | a plugin window that asks for its look again | `a7728a1` | 49959527477, cancelled by the queue of GitHub; its code ran in the next one |
+| #187 | — | the cache of Electron in CI | `6db1bb1` | 49959663019, **red**: `t1316-legacy`, issue #188 |
+| #183 | PR 14 | the twin `projects-window` | `75c607c` | 49962952203, green |
+| #189 | PR 13b | the twin `settings` | `3056b14` | 49969581238, green, repeats 0 |
+
+**What touched main's start.** #162 and #161 carry the trace of the modules in their descriptions. #170 added three texts to each of the four
+dictionaries of `plugins/translate/`; main reads the one of its language before the first window (`ru.json`: 116,028 → 116,339 bytes; the others grew by 240 to 330). Its description says that the start did not change, and it has no trace. No other
+pull request of S5 changes what main loads at its start (read from the diffs).
+
+**What differs on purpose**, each with its record in `divergence-register.md` and a test:
+
+| Record | What |
+| --- | --- |
+| D-037 | the first read brings the Russian dictionary |
+| D-038 | three differences of the shared layer: a failed repeat of the first read, `<html lang>`, the colour of «needs an answer» |
+| D-039 | a picture that is not taken says why |
+| D-040 | the placeholder of the search follows the look at once |
+| D-041 | the header says why a button did not work |
+| D-042 | a field of «Settings» shows a number changed in another window |
+| D-043 | the plus of «New project» follows the look at once |
+| D-044 | the column of the sections is empty under an older look |
+| D-045 | the header is measured with the dot of «…» |
+| D-046 | a copy opens with the first list that has it |
+
+**Moved out of S5.** S26 (paste cleanup) to S6. S12 («Context window») to S7. The keys of the tabs and of the terminal (S6) and the font of the terminal (S14) to
+S6–S7. The table with the reasons is in the part of PR 9.
+
+**Found and mended while closing.** The cursor is in a field of «Settings», a text is typed, and the person goes to another program by Alt+Tab. If main answered then, the new window
+took the typed text away: the browser sends `blur` to the field though the cursor is still in it. The old window keeps the text. Now the new one does too
+(`onLeave` in `shared/settings/section.ts`; red first in `settings-next.cjs`). It was so in the command and the sum of «API credits» and in the minutes of «Telegram».
+
+**The pictures of the projects window, taken again.** Some pairs of PR 6–8 were taken before the first picture of a hidden window was made right. Now 251 pairs, the old page and the new one,
+were compared point by point: the list, the search, the header, the sections, the menus and the dialogs. 205 are equal in every point. In the other 46 there is nothing a person would call a difference of the page:
+the folders of the two runs have different names, the cursor of a field blinks, the plus of «New project» is D-043, and the rest is the smoothing of edges: 1 to 6 steps of 255, and in one picture up to
+75 at 15 points of a small icon. Why the smoothing differs is not known. The pictures are in `D:\AI-PROJECTS\Kermach\s5-proof\pr16\`.
+
+**The comments that named D-047.** There is no such record. Enter in the fields of the key, the command and the token saves nothing in either window, and closing «Settings» sends
+`update:cancel` once in both. So the number is gone and the comments stay.
+
+**Not checked.**
+- The speed of the new page and the start of main: no measure was run in S5.
+- macOS, and the theme Glass, which main offers there only.
+- `tilePNG`, the picture for the taskbar (part of S4). Only the project window calls it, so S7 has to bring its test.
+- «Stop all» with the real question of the system and a real stop, pressed on the new page (part of W18).
+- The system's own windows for a file, a folder and a colour; the real services behind the key, Telegram and the update.
+- The window in front of a person: every check uses a hidden window.
+
+**Open issues.** #144 (the listeners of the Tasks window), #172 («shell tab answers»), #179 (the carry-over of the old localStorage is lost if the program ends right after
+it), #188 (`t1316-legacy` compares the start times of two daemons), #190 (`prefs:import` puts old values over newer preferences; to be decided before S7). #97 is open since before S5.
+
+**Decided in S5 by the lead, not by the owners. These wait for your word.**
+1. The functions of the project window go from S5 to S6–S7: S26, S12, a part of S6 and of S14.
+2. Two new forms of an entry in `divergences.json`: `unlog` (takes away one named line of the journal) and `steps` (one entry for several steps).
+3. A session of the transcripts is started again, three starts at most, for one named reason only: main did not get the snapshot of the old localStorage in time (#184).
+4. CI keeps the archive of Electron in a cache and tries its download three times (#187).
+5. The order of the questions that «Settings» asks at its opening is not held by any check across channels.
+
+**The steps of the owners, after the merge, on their desktop.** Node 24. The rule of a quiet machine is in the script: the processor under 15 % for a minute and more
+than 9000 MB free.
+
+1. Build main in a worktree of its own. The program is then in `out/stage/app`. `pnpm run build` also builds the new pages; `vp pack` alone does not.
+
+```
+pnpm install --frozen-lockfile
+pnpm run build
+node -e "require('electron')"
+node build/stage.mts --channel next --stage-only
+```
+
+2. Compare the pages. The old side is `legacy`, the new one `projects:next,project:legacy`; the script takes it by itself. Every row counts, so `--leave-out` is not
+   used. The limit is +10 % a row. If it prints `QUESTION FOR THE OWNERS`, the new page is shown more than 100 ms before its data.
+
+```
+node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 0 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 1 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 2 --app <out/stage/app>
+node scripts/perf-gate.cjs sum --ab pages --dir <folder A>
+```
+
+3. Check the start of main against 1.2.0 (`answers-05-gate.md` §2), in another folder. The builds of 1.1.1 and 1.2.0 are those of `migration-05-measure-desktop.md` §2.
+
+```
+node scripts/perf-gate.cjs run --dir <folder B> --sitting 0 --v111 <app 1.1.1> --v120 <app 1.2.0> --main <out/stage/app>
+node scripts/perf-gate.cjs run --dir <folder B> --sitting 1 --v111 <app 1.1.1> --v120 <app 1.2.0> --main <out/stage/app>
+node scripts/perf-gate.cjs run --dir <folder B> --sitting 2 --v111 <app 1.1.1> --v120 <app 1.2.0> --main <out/stage/app>
+node scripts/perf-gate.cjs sum --dir <folder B>
+```
+
+   **Look at the column «main vs 1.2.0» yourselves:** every gated row has to be within +3 %. The verdict that the script prints is the older rule, +10 % against 1.1.1.
+
+4. PR 17, the new page by default in the channel `next`, is made only after these two measures and your word.
+
+### The contract, the adapter and the second driver (PR 1, #162; PR 5, #163)
+
 **#162, the contract and the adapter.** What the new window needs before its first view. No page uses it yet, main's
 answers do not change, and the default pages stay `legacy`. The proofs are in `D:\AI-PROJECTS\Kermach\s5-proof\pr1\`.
 
@@ -749,80 +876,6 @@ rows, all equal), the red runs, `trace\`.
 **Main's ci run on the merge of #161:** 49854731477 on `0e3d6ec`, green in attempt 1.
 
 **Main's ci run on the merge of #163:** 49851957652 on `6ebc109`, green in attempt 1.
-
-**PR 15 (#165), `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
-(`--ab pages`; `docs/migration-05-measure-desktop.md` §8). The order is A B A B A B, reversed in sitting 2, 18 values a side, the
-quiet rule of the three-build mode. The first window compares the legacy `window_ms` with the new `data_ms`; +10 % a row; the
-`gap_ms` of the new page is a table of its own, and a median over 100 ms prints `QUESTION FOR THE OWNERS`. The key
-`--leave-out three-tabs` keeps the two three-tab rows out of the verdict and the output names them; without it every row counts.
-Whether S5's A/B counts them was left to the owners; they decided on 16.12.2026, see the next entry.
-- **Not run.** No measurement was started: neither `perf-gate run` nor `perf-baseline`. It is proven by
-  `test/unit/perf-gate.test.mts` (red first: the sides, the order, the verdict on made-up rows; the old mode's `sum` output and
-  block order frozen) and by `sum` on made-up files (`D:\AI-PROJECTS\Kermach\s5-proof\pr15\`). The three-build mode is unchanged.
-
-**Main's ci run on the merge of #165 (PR 15):** 49859658175 on `1ccb5ed`, green in attempt 1.
-
-**The mixed pages of S5 (the owners' decision of 16.12.2026, this PR, after #165).** The owners: «measure what S5 ships, not
-all-next». The S5 sides are `--pages legacy` against `--pages projects:next,project:legacy`. `perf-gate.cjs --ab pages` takes the
-next side's pages as `--next-pages` (default `projects:next,project:legacy` until S7; `next` stays for S8; anything else is
-refused). Each first-window row takes its key from the page that window loads on that side: cold and warm open the projects window
-(new: `data_ms` against the legacy `window_ms`), tabs opens the project window (legacy on both sides: `window_ms` against
-`window_ms`). The third tab and the memory rows are as they were. The `gap_ms` table applies to cold and warm only. Every row is in
-the verdict; `--leave-out` stays in the script and S5 does not use it. `run` writes the value to `s<sitting>/pages.json`, and
-`sum` refuses a run with another value or with no record.
-- **Read in `perf-baseline.cjs` and `perf-baseline-main.cjs`:** `--pages` goes to the app as `--pages=<value>`, which
-  `main/pages.ts` parses per window. The `data-ready` note is written only by a page that sets the attribute; a legacy page writes
-  none, and the loop of `start` waits for `ready-to-show` only, so a legacy project window gives no `data_ms` and no error.
-  This was read, not run.
-- **Red first:** `test/unit/perf-gate.test.mts` on made-up rows (10 failed on the old code), then the change (30 of 30).
-- **Not run.** No `perf-gate run` and no `perf-baseline`; the owners run it at the end of S5.
-- **Main's ci run on the merge of #168:** 49884151651 on `2040831`, green in attempt 1.
-
-**#166, the check of the new pages, tests only.** Run 49854322447 on #165 failed in `static`: the mixed case of `pages-next.cjs`
-found no mark `kermach.legacy`.
-- **The cause.** `main/legacy-storage.ts` (t1409) gives its hidden window 3 s to read the old localStorage. If that is not
-  enough, it sets no mark and tries again at the next start, and the new page puts the import of the preferences off too. The
-  program means it so; the check did not know.
-- **The change.** A phase that failed is started again on the same data folder only if main.log says «перенос localStorage:
-  не снят», three starts at most. Any other failure is final.
-- **Proven:** a snapshot that never comes is red, also after three starts; one that fails at the first start is green at the
-  second; the ordinary run is green without a repeat. A slow snapshot gave the same three lines as the CI run. That the CI
-  machine was slow is concluded from this: the main.log of that run was not kept.
-- **The red run 49850215264 in #161** (`static`, App smoke test) gave the same lines as 49854322447 in #165: «FAIL mixed: the
-  project window loads the legacy page, with the carry-over mark» and «FAIL after: the store has the value changed on the legacy
-  page — null». The next phase in it is green. The program's journal of those runs was not kept, so the shared cause is a
-  conclusion from the matching lines and from the local reproduction in #166.
-- **Main's ci run on the merge of #166:** 49860717850 on `169d8d9`, green in attempt 1.
-- **Repeats of the check («start 2 of 3») on main:** 0 in runs 49860717850 and 49867582847.
-
-**#171, the pages check waits for the localStorage of the start before it, tests only.** Run 49875505521 on #168 failed in `static`
-(App smoke test): the mixed case was green, its second start (`after`) was red: «the store has the value changed on the legacy
-page — null» and «the project page imports once, the changed width». This is not the failure of #166: the snapshot of t1409 was
-taken, and main.log has no line about it in that start.
-- **The cause.** `after` starts on the data folder of `mixed` as soon as that program has exited. If the storage process of the
-  first program still holds the LevelDB of localStorage, the new window gets an empty store.
-- **Reproduced:** with the store held by another process the second start gives exactly these two lines; the values are on the disk
-  all the time. **Ruled out:** without the check's own wait for the disk it stays green. **Not proven:** that the store was held in
-  the CI run; the run kept no trace of it. From now on a failed phase says whether the store was held at its start.
-- **The change.** Before a start on a data folder the check waits until the store is free, 30 s at most, and prints the wait; a
-  store that stays held is still red. No assertion is changed, nothing is repeated, the program is not changed. Locally: held 20 s,
-  before the change: red with the two lines; held 8 s, after: waited 8.1 s, green; held 60 s: red after the wait; ordinary run: green.
-- **Main's ci run after #171:** 49880024333 on `29c7487`, green in attempt 1; repeats («start 2 of 3»): 0.
-
-**#176, a step of the transcripts waits for the last line of the History thread, tests only.** Run 49903922595 on #175 (PR 11) failed in
-`transcripts (1)`: in the twin of `start`, step `open`, two lines of main.log of the baseline were missing, «плагин history: слежение за …
-не включилось: ENOENT» for the Claude folder and for the Codex folder. The window «Settings» of #175 is not the cause: no page opens it.
-- **The cause.** A step is over when no record came for 1.2 s, and a line of main.log is not a record. The thread of the History
-  plugin writes these two lines after its first walk; the step ended before them. The legacy page has the same race.
-- **Reproduced:** with the two lines held back for 6 s (`TRANSCRIPT_SLOW_HISTORY`, by hand only) `start` is red on the new page and on
-  the legacy one, with the difference of the CI run.
-- **The change.** A step that started this thread also waits for its last line, 15 s at most (`test/transcripts/record.cjs`). If the line
-  does not come, the comparison is red as before: held 6 s is green on both pages, held 40 s is red. No baseline, divergence or
-  comparison is changed, nothing is repeated.
-- **Another matter in the same PR.** Its first run, 49909116218, was red in `static`: the test «stages renderer/dist/ with both pages and
-  without renderer/next/» of `renderer-build.test.mts` copies the whole app code, and that took 10.7 s, over the default limit of 5 s.
-  The test has a limit of its own now, 60 s; its assertions are the same. That the disk of the CI machine was slow is a guess.
-- **Main's ci run on the merge of #176:** 49912916865 on `211aea8`, green in attempt 1; repeats («start 2 of 3»): 0.
 
 ### The shared layer: look, language, icons, states, keys (PR 3, #167)
 
@@ -958,52 +1011,6 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr6\`, with pictures of the old and the new window side by side.
 
-### Search, keys, opening and zoom of the projects window (PR 8)
-
-Inventory rows W4, W9, W19 and the keys of §7.1 (Ctrl K, Esc in the search, the arrows, Enter, Ctrl with plus, minus, 0). The default stays
-`legacy`. Nothing that main runs at its start changed, so there is no trace.
-
-- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before `#barTools`.
-  The text is in the model; `Typed` clears the chosen project, Esc in the field clears both. The focus goes to the field from code, not by
-  `autofocus` (t897). The hint hides under 240 px of the field; since PR 7 the header measures it (`fit.ts`).
-- **What it finds** (`feed.ts` `found`, `blocksOf` with a query): the name or the path, in any case, trimmed. `#total` says «N of M found»,
-  the agents and those who wait are not counted, the section name is empty, a collapsed group shows what was found, empty groups are gone. A
-  search with no result is the phrase and «Clear search» in the new looks, the phrase only in the others.
-- **The second click of a double click** (`open.ts`) opens nothing (t2168). The click of effect/ui carries no `detail`, so a listener of the
-  window, in the capture phase, keeps the place of the click in its series, and the row's handler reads it when the click comes. The red test is the first commit.
-- **Arrows, Enter, Ctrl K** (`keyboard.ts`): one listener of the document. The keys belong to a dialog or a menu while one is open
-  (`.dlg, .dlg-menu`); the arrows and Enter go to the list when the focus is on the page, in the field or in the list, not on a button of
-  the bar. In the table the next row is the next in the order of the page; in the tiles up and down ask the page where the tiles stand
-  (one command, `ReadBoxes`), and `nextOf` picks the nearest row and, in it, the tile nearest by its middle. Left and right are for the
-  tiles with a project chosen. The chosen project is an id, so a new list keeps it. `Reveal` scrolls it into view and gives the focus back to the field.
-- **Zoom** (W19): a listener of the document in the capture phase; `zoom` and `zoomPatch` of the shared layer; a change of the setting goes
-  at once, so a second press steps again before main answers. The old page took the key only after it had read its settings; the new one
-  mounts after the first read, so there is no such moment, and a failed read leaves the key taken and the zoom unchanged.
-- **D-040:** the placeholder follows the look from the first paint; the legacy page can keep the older text after a start in a new look.
-- **The tests of the list** now give the page the fake sources of document and window events and the host: the page listens through them.
-
-**Red first:** W9 (the second click opens nothing) in the first commit; the twin of T1 in the second, red on «окно проекта открылось»
-(`s5-proof/pr8/t1-red.txt`), because a click on a row did nothing on the new page yet.
-
-**The twins.** `rowOf(id)` (`test/golden/ported/_lib/projects-row.js`) finds a row by `data-testid` under `--pages=next` or `projects:next`, by the old class
-otherwise. `run-ui.js` hands `--pages` on to the check; `ported.cjs` has a row for the twin of T1 (`t1315-moved`) and of T2 (`t-warm-tab`),
-both on `projects:next,project:legacy`. The assertions of T1 and T2 are not changed. T2 is skipped on GitHub's runners (the screen is narrow)
-and was run here.
-
-**The new window against the old one:** `pages-list.cjs` has four more states per look and width, 8 in all: a query that finds projects in three
-blocks (one of them a collapsed group), a project chosen by the arrows in the table and in the tiles (the second arrow in the tiles needs the places), and nothing found.
-6 looks, 2 widths, 8 states, 96 in all, equal to the legacy page. `LATER` lost the line for the search (`#bar > *` is now `#bar > :not(#search)`);
-the compared set grew, none of it is compared less. The page's `input` has its `value` in the comparison. The look is changed once before the first comparison (D-040).
-
-**Not proven:** the focus of a hidden window (it follows no real key), the key of a real keyboard layout (the tests use `code`).
-A dialog or a menu keeps the arrows from the list through the class names only; the dialogs of the page come with PR 10.
-
-Nothing here is for Rostyslav to do: both windows still open the old pages.
-
-**Main's ci run on the merge of #173:** 49897688014 on `5a45b45`, green in attempt 1; repeats («start 2 of 3»): 0.
-
-**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr8\`, with pictures of the old and the new window side by side (the search open, a project chosen).
-
 ### The header of the projects window and the first twin, `start` (PR 7)
 
 Inventory rows W16, W17, W18 and the checks T4 and T5. The default stays `legacy`. Nothing that main runs at its start changed, so
@@ -1069,6 +1076,168 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr7\`: the red and the green output of the twin, and pictures of the old and the new window side by
 side, wide and narrow, with the menu.
+
+### Search, keys, opening and zoom of the projects window (PR 8)
+
+Inventory rows W4, W9, W19 and the keys of §7.1 (Ctrl K, Esc in the search, the arrows, Enter, Ctrl with plus, minus, 0). The default stays
+`legacy`. Nothing that main runs at its start changed, so there is no trace.
+
+- **The field** (`projects/search.ts`) is the label `#search` with the magnifier, `#q` and the hint `#qKbd` in `#bar`, before `#barTools`.
+  The text is in the model; `Typed` clears the chosen project, Esc in the field clears both. The focus goes to the field from code, not by
+  `autofocus` (t897). The hint hides under 240 px of the field; since PR 7 the header measures it (`fit.ts`).
+- **What it finds** (`feed.ts` `found`, `blocksOf` with a query): the name or the path, in any case, trimmed. `#total` says «N of M found»,
+  the agents and those who wait are not counted, the section name is empty, a collapsed group shows what was found, empty groups are gone. A
+  search with no result is the phrase and «Clear search» in the new looks, the phrase only in the others.
+- **The second click of a double click** (`open.ts`) opens nothing (t2168). The click of effect/ui carries no `detail`, so a listener of the
+  window, in the capture phase, keeps the place of the click in its series, and the row's handler reads it when the click comes. The red test is the first commit.
+- **Arrows, Enter, Ctrl K** (`keyboard.ts`): one listener of the document. The keys belong to a dialog or a menu while one is open
+  (`.dlg, .dlg-menu`); the arrows and Enter go to the list when the focus is on the page, in the field or in the list, not on a button of
+  the bar. In the table the next row is the next in the order of the page; in the tiles up and down ask the page where the tiles stand
+  (one command, `ReadBoxes`), and `nextOf` picks the nearest row and, in it, the tile nearest by its middle. Left and right are for the
+  tiles with a project chosen. The chosen project is an id, so a new list keeps it. `Reveal` scrolls it into view and gives the focus back to the field.
+- **Zoom** (W19): a listener of the document in the capture phase; `zoom` and `zoomPatch` of the shared layer; a change of the setting goes
+  at once, so a second press steps again before main answers. The old page took the key only after it had read its settings; the new one
+  asks for them after it is mounted, and takes the key at once. So before they are read, or after a read that failed, the new page takes the key and the old one does not.
+  In both the zoom does not change, and the window has no menu that could act on the key, so a person sees no difference (read from the code, not run).
+- **D-040:** the placeholder follows the look from the first paint; the legacy page can keep the older text after a start in a new look.
+- **The tests of the list** now give the page the fake sources of document and window events and the host: the page listens through them.
+
+**Red first:** W9 (the second click opens nothing) in the first commit; the twin of T1 in the second, red on «окно проекта открылось»
+(`s5-proof/pr8/t1-red.txt`), because a click on a row did nothing on the new page yet.
+
+**The twins.** `rowOf(id)` (`test/golden/ported/_lib/projects-row.js`) finds a row by `data-testid` under `--pages=next` or `projects:next`, by the old class
+otherwise. `run-ui.js` hands `--pages` on to the check; `ported.cjs` has a row for the twin of T1 (`t1315-moved`) and of T2 (`t-warm-tab`),
+both on `projects:next,project:legacy`. The assertions of T1 and T2 are not changed. T2 is skipped on GitHub's runners (the screen is narrow)
+and was run here.
+
+**The new window against the old one:** `pages-list.cjs` has four more states per look and width, 8 in all: a query that finds projects in three
+blocks (one of them a collapsed group), a project chosen by the arrows in the table and in the tiles (the second arrow in the tiles needs the places), and nothing found.
+6 looks, 2 widths, 8 states, 96 in all, equal to the legacy page. `LATER` lost the line for the search (`#bar > *` is now `#bar > :not(#search)`);
+the compared set grew, none of it is compared less. The page's `input` has its `value` in the comparison. The look is changed once before the first comparison (D-040).
+
+**Not proven:** the focus of a hidden window (it follows no real key), the key of a real keyboard layout (the tests use `code`).
+A dialog or a menu keeps the arrows from the list through the class names only; the dialogs of the page come with PR 10.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Main's ci run on the merge of #173:** 49897688014 on `5a45b45`, green in attempt 1; repeats («start 2 of 3»): 0.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr8\`, with pictures of the old and the new window side by side (the search open, a project chosen).
+
+### The sections, the groups and the drag of the projects window (PR 9)
+
+Inventory rows W6, W7, W8, the group menu of §7.2 and the keys of the column (§7.1). The default stays `legacy`. Nothing that main runs at
+its start changed, so there is no trace.
+
+- **The column** (`projects/sections.ts`) is in `#secs`, for the new looks. Under 900 px it waits behind `#secBtn` and opens over the list; a
+  choice, Esc, a press outside and a wide window close it. The rows are told apart by `data-sec`, as before. The saved section opens with
+  the window; a saved group that is gone is «All projects».
+- **The groups** (`projects/groups.ts`): the menu of a group, «New group», «Collapse unpinned». What is open over the page is one value,
+  `Popup`: a menu, a name, a question. The menu and the dialogs of a project (PR 10) are its next cases.
+- **Collapsing.** Main sends no event after `projects:collapse`, so the window keeps its answer till it closes. A list that came late could
+  otherwise shut a group that was just opened. Main of today sends no such list: it reads what is collapsed right before it answers. So nothing
+  differs from the legacy page here.
+- **The drag** (`projects/drag.ts`) is one stream over the listeners of the window: effect/ui gives no `mousemove` of the document and no
+  `buttons`. The stream tells the window three things: what is held, what is under it when that changes, and the end. The ghost follows
+  the mouse by itself. While something is held, the view draws the list as it was at the start, and the drop looks in the newest one.
+- **The arrows and Enter** wait while a project is held, as in the legacy page.
+- **The name dialog** (`shared/rename.ts`, from PR 4): its button «Done» was off from the start when the name was empty. The legacy
+  dialog turns it off only after something is typed. «New group» starts with no name, so the comparison of the two windows found it; it
+  is now as it was.
+
+**Red first:** two tests of W8 in the first commit, red on their assertions: a new list was drawn during a drag, and nothing was dragged at
+all, so there was nothing for Esc to cancel (`s5-proof/pr9/red-W8.txt`).
+
+**The new window against the old one:** two new phases of `run-pages.cjs`, `side-old` and `side-new`. Both pages get the same clicks, keys
+and mouse events in a hidden window, 83 states: the sections in two looks and two widths, the open column, its keys, collapsing, the menu
+from its three places, the dialogs, a project dropped on a group, on a row of the column, outside and on its own block, the order of the
+groups, Esc, and a button released outside the window. After each step the check compares what is painted, the focus, and, with their
+arguments, the calls about the groups, the sections and the projects, and `projects:open`. `projects:list` is not compared. `LATER` now has only «+ Project» and its menu.
+
+**Changes to shared checks.**
+- `pages-list.cjs`, «the place of the sections follows the width» (and its unit test), looks at where `#newGroup` stands, not at whether
+  `nav#secs` exists. The new page always has an empty `nav`, or the column would have nowhere to open in a narrow window. The fault of
+  t2171, for which the check was written, was «New group» in the wrong place, so it still catches that.
+- `pages-list.cjs`: of a part that is hidden only the part itself is compared, without what is inside. The legacy page leaves old rows in a
+  column that an older look has hidden (D-044). What a hidden column holds is no longer compared.
+- `pages-list.cjs`: `data-focus`, a name that only the new page has, and the attribute `value` are left out of the attributes. What a field
+  holds is compared on its own, as before.
+- In the phases `side-*` the mouse leaves the page before a comparison, except while something is dragged. A hidden window lights what
+  comes under a mouse that stands still at a time of its own. How a row looks under the mouse is compared only in a drag.
+
+**Moved from S5 to S6–S7, decided on 16.12.2026.** The old project window works with all of them as before.
+
+| Row | Goes to | Why |
+| --- | --- | --- |
+| S26, paste cleanup | S6 | `projects.html` does not load `paste-safe.js`. The terminal and the browser use it |
+| S12, «Context window» | S7 | it is in the menu of a Claude tab, and the projects window has no tabs |
+| the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and of S14 (the terminal font) | S6 and S7 | the projects window has no tabs and no terminal |
+
+**Not proven:** a drag by a person's hand in a visible window; the events came from the check. macOS: the code has no branch of its own for it.
+
+**Put off to PR 10:** the menu of a project with «New group…» in it, and the return to «All projects» after «Add folder».
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr9\`: the red output, and pictures of the old and the new window side by side: the column in a wide
+window, the open column in a narrow one, a project and a group being dragged.
+
+**Main's ci run on the merge of #177:** 49914422238 on `9cc0c9d`, green in attempt 1; repeats («start 2 of 3»): 0.
+
+### The menu of a project, «Add folder» and «New project» (PR 10)
+
+Inventory rows W11, W12, W13, the menu of a project and the menu «+ Project» of §7.2. The default stays `legacy`. Nothing that main runs at
+its start changed, so there is no trace.
+
+- **The menu of a project** (`projects/project-menu.ts`) opens by a right click on a row or a tile. Main is asked three questions one after
+  another, as before: can it be copied, is it a copy, can its history be turned on. The menu opens with the last answer.
+- **One right click or one press of a button is one task** of the window. It lives until main's last answer. So a copy that takes a minute
+  still opens when another menu was opened meanwhile, and what went wrong is still told. PR 9 expected the menu to be one more case of its
+  `Popup`; that holds one thing at a time, and a new menu would have dropped the answer.
+- **«Delete copy»** asks again when main names unsaved files: 20 names and how many more. Only «Delete anyway» sends the second call, with `force`.
+- **«Add folder»** (`projects/add-project.ts`): the window goes to «All projects», the search is cleared, a collapsed block is opened, and then
+  the list scrolls to the project. For a new folder «Color, icon and name» opens. It replaces the simple one of PR 6.
+- **«New project»** (`projects/new-project.ts`): the folder follows the name until it is changed by hand, the variant sets the history. Enter
+  creates from a field and from the check box, and from nowhere else, as before.
+- **A new copy stays last in its block**, as before. 1.3.0 reads the list between the making and the opening. Here the next list can come after the
+  opening, with the new time, so the window takes the place from main's answer (a test was red first).
+- **The list does not anchor its scroll.** 1.3.0 draws the rows anew, so the list stays as far as it was scrolled when a block above opens. Here the rows
+  live on and the browser would move the list. `overflow-anchor: none` keeps it as it was.
+
+**D-043, a difference a person can see.** The plus on the button «New project» of the older looks takes the colour of a new look at once. In 1.3.0 it keeps
+the old colour until the language changes or the window is opened again.
+
+**Red first:** deleting a copy with unsaved files asks a second question and names them (W11), in the first commit (`s5-proof/pr10/red-w11.txt`).
+
+**The new window against the old one:** two new phases of `run-pages.cjs`, `menu-old` and `menu-new`, with `test/smoke/pages-menu.cjs`. Both pages get the same
+clicks and keys in a hidden window, 59 steps in three looks. Main is the real one: projects are added, made, copied and deleted, with git, in the folder of the
+run. The window of the system that asks for a folder is replaced. Each step compares what is painted, the calls that change something and those for the folder and the variants,
+with their arguments, the focus, the text of the error, and, where files change, the disk. `projects:list` and the three questions before the menu
+(`canCopy`, `isCopy`, `canHistory`) are not compared as calls; the items of the menu that follow from them are. This also proves what PR 8 left open: under an open menu or dialog the arrows, Enter and Esc go to it,
+not to the list.
+
+**Changes to shared checks.**
+- `pages-list.cjs`: `LATER` is gone. Nothing is taken out of the legacy page any more, so the comparison grew by «+ Project», «New project» and «Add folder».
+- `pages-list.cjs`: on the legacy page the drawing of the plus of «New project» is replaced by the one beside it, because of D-043. A wrong drawing or colour of
+  that one plus is no longer caught there. The unit test of D-043 holds its colour, and that it is the same as that of «Add folder».
+- `painted.cjs` is the comparison of PR 9, moved to a file for the two probes. The attributes `checked` and `type` are left out of the attributes; for an `input` both
+  are compared on their own. The `type` of a button is no longer compared, in the phases `list-*` and `side-*` too.
+- `renderer-projects-header.test.mts`: the expected order of the buttons has the three new ones.
+
+**A fault of PR 7 and PR 8 found on the way.** With unseen runs the button «…» gets a dot when «Automations» goes into it, and the dot is 12 px wide. The page
+added it after the measuring, so in a window of 760 px the hint «Ctrl K» could stay where 1.3.0 hides it, until the next `resize`. `fit.ts` now measures with
+the dot. 1.3.0 does so only when an earlier measuring has left the dot there. So a window that opens narrow with unseen runs can differ by one section or by the hint until its size changes: D-045. `pages-list.cjs` was red on it at 760 px (`s5-proof/pr10/list-merged.txt`) and is green. Whether the check saw it depended on
+the timing of the `resize` events, so earlier runs could be green with the fault. The unit test of D-045 holds it without `resize`.
+
+**Not proven:** the system's own window that asks for a folder (the check answers for it); macOS.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr10\`: the red output, the output of the probes, and in `pairs\` the old and the new window side by side: the menu of a
+project, the menu «+ Project», «New project», the second question of «Delete copy».
+
+**CI.** Run 49921212204 of #178 was red in attempts 1 and 2 (`static` and `transcripts (1)`) and green in attempt 3; frappe64 started it again. Both reds were
+races of the checks, and #180 fixes them. Main's ci run on the merge of #178: 49932506036 on `e8127da`, green in attempt 1.
 
 ### The window «Settings», part 1: look, general, plugins (PR 11)
 
@@ -1237,146 +1406,58 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr13\`.
 
-### The sections, the groups and the drag of the projects window (PR 9)
+### The twin of the session `settings` (PR 13b)
 
-Inventory rows W6, W7, W8, the group menu of §7.2 and the keys of the column (§7.1). The default stays `legacy`. Nothing that main runs at
-its start changed, so there is no trace.
+Inventory rows S15, S16, S17, S22 and the button «Settings» of the header. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
 
-- **The column** (`projects/sections.ts`) is in `#secs`, for the new looks. Under 900 px it waits behind `#secBtn` and opens over the list; a
-  choice, Esc, a press outside and a wide window close it. The rows are told apart by `data-sec`, as before. The saved section opens with
-  the window; a saved group that is gone is «All projects».
-- **The groups** (`projects/groups.ts`): the menu of a group, «New group», «Collapse unpinned». What is open over the page is one value,
-  `Popup`: a menu, a name, a question. The menu and the dialogs of a project (PR 10) are its next cases.
-- **Collapsing.** Main sends no event after `projects:collapse`, so the window keeps its answer till it closes. A list that came late could
-  otherwise shut a group that was just opened. Main of today sends no such list: it reads what is collapsed right before it answers. So nothing
-  differs from the legacy page here.
-- **The drag** (`projects/drag.ts`) is one stream over the listeners of the window: effect/ui gives no `mousemove` of the document and no
-  `buttons`. The stream tells the window three things: what is held, what is under it when that changes, and the end. The ghost follows
-  the mouse by itself. While something is held, the view draws the list as it was at the start, and the drop looks in the newest one.
-- **The arrows and Enter** wait while a project is held, as in the legacy page.
-- **The name dialog** (`shared/rename.ts`, from PR 4): its button «Done» was off from the start when the name was empty. The legacy
-  dialog turns it off only after something is typed. «New group» starts with no name, so the comparison of the two windows found it; it
-  is now as it was.
+`test/transcripts/next/settings.cjs` makes all 11 steps of the recorded session on the new page: the window opened by the button of the header, the language there and back, the zoom, the font,
+the theme, the sound, the folder of new projects, the API key, «Close», the end. The baseline is not touched, and `folded.json` got nothing.
 
-**Red first:** two tests of W8 in the first commit, red on their assertions: a new list was drawn during a drag, and nothing was dragged at
-all, so there was nothing for Esc to cancel (`s5-proof/pr9/red-W8.txt`).
+**A fault of the new page, found by the twin and mended.** At the opening 1.3.0 asks `term:sleepState` three times: when the window is drawn, when the plugins have come and when the agents have
+come (`dialogs.js:1141`, `:1202`, `:1279`). The new page asked twice: the table of PR 11 did not know the third. Now «General» asks at each of the three, also when two of them come at once.
+A person sees no difference: main answers from its memory, and the answer is the same.
 
-**The new window against the old one:** two new phases of `run-pages.cjs`, `side-old` and `side-new`. Both pages get the same clicks, keys
-and mouse events in a hidden window, 83 states: the sections in two looks and two widths, the open column, its keys, collapsing, the menu
-from its three places, the dialogs, a project dropped on a group, on a row of the column, outside and on its own block, the order of the
-groups, Esc, and a button released outside the window. After each step the check compares what is painted, the focus, and, with their
-arguments, the calls about the groups, the sections and the projects, and `projects:open`. `projects:list` is not compared. `LATER` now has only «+ Project» and its menu.
+**What differs on purpose**, all with `"pages": "next"`:
+
+| Entry | Step | What differs | Why |
+| --- | --- | --- | --- |
+| D-034 | `open` | `storage:legacy` answered `{}`, `storage:legacy-done`, two lines in main.log | the carry-over of localStorage, as in `start` |
+| D-034 | all 11 | the file `legacy-storage.done` | the mark is there from the first step. The test holds each list to the baseline plus this one file |
+| D-036 | `open` | `settings:first` twice: at the start, and with `schemes` and `version` when «Settings» opens | in the place of the single reads |
+| D-036 | `language-uk` to `projects-folder` | `settings:first` with `look` and `dict` | the page reads them again after `settings:changed`; the values are compared with the baseline's own reads |
+| D-037 | `open`, `language-back` to `projects-folder` | the Russian dictionary | as in `start`. One entry serves the seven steps: it names them in `steps` |
+
+There is no new entry in `divergence-register.md`: nothing that a person or a plugin sees differs.
+
+**The order of the questions when «Settings» opens.** No check holds it. The replay compares the order within one channel, not across channels (`renderer-design.md` §7.3), and
+`settings-next.cjs` compares the questions of the opening in any order. Read by hand from the records of the twin's local runs, the same in each:
+
+- 1.3.0 (the baseline): `settings:schemes`, `term:sleepState`, `plugins:list`, `agents:list`, `codexHook:status`, `apikey:get`, `credits:grants`, `settings:set` (Telegram),
+  `settings:version`, `browser:views`, `term:sleepState` twice.
+- The new page: `settings:first` (`schemes`, `version`), `plugins:list`, `term:sleepState`, `agents:list`, `codexHook:status`, `apikey:get`, `credits:grants`, `settings:set` (Telegram),
+  `term:sleepState`, `browser:views`, `term:sleepState`.
+- So three things moved: the version is asked first, with the schemes, not after Telegram; the first `term:sleepState` comes after `plugins:list`, not before it; the second one comes before
+  `browser:views`, not after it. The other questions go in the order of 1.3.0.
+
+**Red first:** the twin, red only on the third `term:sleepState`, and the unit test of the three questions, in a commit before the fix.
 
 **Changes to shared checks.**
-- `pages-list.cjs`, «the place of the sections follows the width» (and its unit test), looks at where `#newGroup` stands, not at whether
-  `nav#secs` exists. The new page always has an empty `nav`, or the column would have nowhere to open in a narrow window. The fault of
-  t2171, for which the check was written, was «New group» in the wrong place, so it still catches that.
-- `pages-list.cjs`: of a part that is hidden only the part itself is compared, without what is inside. The legacy page leaves old rows in a
-  column that an older look has hidden (D-044). What a hidden column holds is no longer compared.
-- `pages-list.cjs`: `data-focus`, a name that only the new page has, and the attribute `value` are left out of the attributes. What a field
-  holds is compared on its own, as before.
-- In the phases `side-*` the mouse leaves the page before a comparison, except while something is dragged. A hidden window lights what
-  comes under a mouse that stands still at a time of its own. How a row looks under the mouse is compared only in a drag.
+- `replay.cjs`: an entry of `divergences.json` with a new answer may say `steps`, a list, in the place of `step`. The answer is compared as exactly as before; a step that is not named stays
+  as the baseline has it. An empty list, `steps` beside `step`, and `steps` in an entry of another form are refused. Without it the dictionary would stand in the file seven times for this
+  session alone.
+- `transcripts-second-driver.test.mts`: a test of `steps`; the tests of D-034 and D-037 cover this twin too.
+- `renderer-settings.test.mts`: the old test held two questions `term:sleepState` at the opening, now three. Two was the fault.
 
-**Moved from S5 to S6–S7, decided on 16.12.2026.** The old project window works with all of them as before.
+CI needed no change: `groups.cjs` gives the twin to the group 2, with its session.
 
-| Row | Goes to | Why |
-| --- | --- | --- |
-| S26, paste cleanup | S6 | `projects.html` does not load `paste-safe.js`. The terminal and the browser use it |
-| S12, «Context window» | S7 | it is in the menu of a Claude tab, and the projects window has no tabs |
-| the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and of S14 (the terminal font) | S6 and S7 | the projects window has no tabs and no terminal |
-
-**Not proven:** a drag by a person's hand in a visible window; the events came from the check. macOS: the code has no branch of its own for it.
-
-**Put off to PR 10:** the menu of a project with «New group…» in it, and the return to «All projects» after «Add folder».
+**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: of these four the session opens only «Plugins» and presses nothing there. The list of the language
+is in «General», and the session changes it while that section is hidden. What is in the sections is tried by `settings-next.cjs`, with a made-up main.
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
-**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr9\`: the red output, and pictures of the old and the new window side by side: the column in a wide
-window, the open column in a narrow one, a project and a group being dragged.
+**Merged as `3056b14` (#189);** main's ci run on it: 49969581238, green in attempt 1, repeats («start N of 3») 0.
 
-**Main's ci run on the merge of #177:** 49914422238 on `9cc0c9d`, green in attempt 1; repeats («start 2 of 3»): 0.
-
-### The menu of a project, «Add folder» and «New project» (PR 10)
-
-Inventory rows W11, W12, W13, the menu of a project and the menu «+ Project» of §7.2. The default stays `legacy`. Nothing that main runs at
-its start changed, so there is no trace.
-
-- **The menu of a project** (`projects/project-menu.ts`) opens by a right click on a row or a tile. Main is asked three questions one after
-  another, as before: can it be copied, is it a copy, can its history be turned on. The menu opens with the last answer.
-- **One right click or one press of a button is one task** of the window. It lives until main's last answer. So a copy that takes a minute
-  still opens when another menu was opened meanwhile, and what went wrong is still told. PR 9 expected the menu to be one more case of its
-  `Popup`; that holds one thing at a time, and a new menu would have dropped the answer.
-- **«Delete copy»** asks again when main names unsaved files: 20 names and how many more. Only «Delete anyway» sends the second call, with `force`.
-- **«Add folder»** (`projects/add-project.ts`): the window goes to «All projects», the search is cleared, a collapsed block is opened, and then
-  the list scrolls to the project. For a new folder «Color, icon and name» opens. It replaces the simple one of PR 6.
-- **«New project»** (`projects/new-project.ts`): the folder follows the name until it is changed by hand, the variant sets the history. Enter
-  creates from a field and from the check box, and from nowhere else, as before.
-- **A new copy stays last in its block**, as before. 1.3.0 reads the list between the making and the opening. Here the next list can come after the
-  opening, with the new time, so the window takes the place from main's answer (a test was red first).
-- **The list does not anchor its scroll.** 1.3.0 draws the rows anew, so the list stays as far as it was scrolled when a block above opens. Here the rows
-  live on and the browser would move the list. `overflow-anchor: none` keeps it as it was.
-
-**D-043, a difference a person can see.** The plus on the button «New project» of the older looks takes the colour of a new look at once. In 1.3.0 it keeps
-the old colour until the language changes or the window is opened again.
-
-**Red first:** deleting a copy with unsaved files asks a second question and names them (W11), in the first commit (`s5-proof/pr10/red-w11.txt`).
-
-**The new window against the old one:** two new phases of `run-pages.cjs`, `menu-old` and `menu-new`, with `test/smoke/pages-menu.cjs`. Both pages get the same
-clicks and keys in a hidden window, 59 steps in three looks. Main is the real one: projects are added, made, copied and deleted, with git, in the folder of the
-run. The window of the system that asks for a folder is replaced. Each step compares what is painted, the calls that change something and those for the folder and the variants,
-with their arguments, the focus, the text of the error, and, where files change, the disk. `projects:list` and the three questions before the menu
-(`canCopy`, `isCopy`, `canHistory`) are not compared as calls; the items of the menu that follow from them are. This also proves what PR 8 left open: under an open menu or dialog the arrows, Enter and Esc go to it,
-not to the list.
-
-**Changes to shared checks.**
-- `pages-list.cjs`: `LATER` is gone. Nothing is taken out of the legacy page any more, so the comparison grew by «+ Project», «New project» and «Add folder».
-- `pages-list.cjs`: on the legacy page the drawing of the plus of «New project» is replaced by the one beside it, because of D-043. A wrong drawing or colour of
-  that one plus is no longer caught there. The unit test of D-043 holds its colour, and that it is the same as that of «Add folder».
-- `painted.cjs` is the comparison of PR 9, moved to a file for the two probes. The attributes `checked` and `type` are left out of the attributes; for an `input` both
-  are compared on their own. The `type` of a button is no longer compared, in the phases `list-*` and `side-*` too.
-- `renderer-projects-header.test.mts`: the expected order of the buttons has the three new ones.
-
-**A fault of PR 7 and PR 8 found on the way.** With unseen runs the button «…» gets a dot when «Automations» goes into it, and the dot is 12 px wide. The page
-added it after the measuring, so in a window of 760 px the hint «Ctrl K» could stay where 1.3.0 hides it, until the next `resize`. `fit.ts` now measures with
-the dot. 1.3.0 does so only when an earlier measuring has left the dot there. So a window that opens narrow with unseen runs can differ by one section or by the hint until its size changes: D-045. `pages-list.cjs` was red on it at 760 px (`s5-proof/pr10/list-merged.txt`) and is green. Whether the check saw it depended on
-the timing of the `resize` events, so earlier runs could be green with the fault. The unit test of D-045 holds it without `resize`.
-
-**Not proven:** the system's own window that asks for a folder (the check answers for it); macOS.
-
-Nothing here is for Rostyslav to do: both windows still open the old pages.
-
-**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr10\`: the red output, the output of the probes, and in `pairs\` the old and the new window side by side: the menu of a
-project, the menu «+ Project», «New project», the second question of «Delete copy».
-
-**CI.** Run 49921212204 of #178 was red in attempts 1 and 2 (`static` and `transcripts (1)`) and green in attempt 3; frappe64 started it again. Both reds were
-races of the checks, and #180 fixes them. Main's ci run on the merge of #178: 49932506036 on `e8127da`, green in attempt 1.
-
-### Three races of the checks (#180, #182), tests only
-
-- **#180, the store of the new pages** (`pages-next.cjs`, `run-pages.cjs`): a start ends only when what it wrote is in the files of the store, for at most 15 s.
-- **#180, the end of a step** (`record.cjs`): a step of a session is over after 2.2 s without a record, not 1.2 s. The page asks «waiting for you» 1.5 s after a change.
-- **Main's ci run on the merge of #180:** 49930918660 on `8956fa6`, RED in attempt 1, for two other reasons. `ported (legacy)`: GitHub answered 504 to the
-  download of Electron, so the tests did not begin. `static`: the comparison of the pages read the arrow of a group in the middle of its turn.
-- **#182** (`painted.cjs`): the turn of the arrow is ended before the page is read. Whether it is still turning at that moment is not seen any more. Merged as `44001d6`;
-  main's ci run on it: 49937257284, green in attempt 1, repeats («start N of 3») 0. It closes the red main after #180.
-- **#179 is open and waits for the owners.** The carry-over of the old localStorage is lost if the program is cut off within seconds after it: `legacy-storage.done` is
-  written before Chromium has written the store. The fix touches main's start.
-
-### Two races of the transcripts (#184), tests only
-
-Both reds were in attempt 1, and neither run was started again.
-
-- **Run 49942358728 of #183, red: `transcripts (0)`, session `plugins`.** `history.waitCount` of the step `open` came in the next step. The page stood still, and a step ended by
-  silence alone. Now every open window is asked each 100 ms, and a step ends only when all answered and the quiet time is over (`quiet.cjs`). After a stop longer than 300 ms the
-  quiet is counted again. A window that does not answer within the longest time of the step is named in the output; it is not red by itself.
-- **Run 49950671797 of #184, red: `transcripts (2)`, session `agents`.** `storage:legacy` answered `null` in the place of a snapshot. Main had not answered for 2 s, and its limit of 3 s for the
-  snapshot of the old localStorage was over. Now the session begins again in a new data folder, at most three starts, only for that line of main.log with that reason
-  (`starts.cjs`, the order of `run-pages.cjs`). The output says `start 2 of 3`. The limit in main is not changed.
-- **What the checks stop catching:** a page that stands still for less than the longest time of a step, and a single snapshot later than 3 s. The second is now a line of the output.
-- **Proved:** a page, and main, made to stand still by hand give the same first lines as the two runs; with the fixes the same sessions are green. Three late snapshots one after another stay red.
-- **Not proved:** why the page and main stood still on the runners. A write of one record longer than 300 ms is now told in the output, so the next such run shows whether the recorder itself stops main.
-- **Merged as `ba6311f`;** main's ci run on it: 49957742772, green in attempt 1, no session was started again. Its output names two slow writes of records in the session `start`, 313 and 936 ms: on a runner the recorder does stop main for up to about a second. That it caused the two reds is not shown.
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr13b\`.
 
 ### The twin of the session `projects-window` (PR 14)
 
@@ -1427,6 +1508,110 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr14\`.
 
+### The measure of the new pages (PR 15, #165, #168), not run
+
+**PR 15 (#165), `perf-gate.cjs` for the A/B of the pages.** A second mode: one build, the sides `--pages legacy` and `--pages next`
+(`--ab pages`; `docs/migration-05-measure-desktop.md` §8). The order is A B A B A B, reversed in sitting 2, 18 values a side, the
+quiet rule of the three-build mode. The first window compares the legacy `window_ms` with the new `data_ms`; +10 % a row; the
+`gap_ms` of the new page is a table of its own, and a median over 100 ms prints `QUESTION FOR THE OWNERS`. The key
+`--leave-out three-tabs` keeps the two three-tab rows out of the verdict and the output names them; without it every row counts.
+Whether S5's A/B counts them was left to the owners; they decided on 16.12.2026, see the next entry.
+- **Not run.** No measurement was started: neither `perf-gate run` nor `perf-baseline`. It is proven by
+  `test/unit/perf-gate.test.mts` (red first: the sides, the order, the verdict on made-up rows; the old mode's `sum` output and
+  block order frozen) and by `sum` on made-up files (`D:\AI-PROJECTS\Kermach\s5-proof\pr15\`). The three-build mode is unchanged.
+
+**Main's ci run on the merge of #165 (PR 15):** 49859658175 on `1ccb5ed`, green in attempt 1.
+
+**The mixed pages of S5 (the owners' decision of 16.12.2026, this PR, after #165).** The owners: «measure what S5 ships, not
+all-next». The S5 sides are `--pages legacy` against `--pages projects:next,project:legacy`. `perf-gate.cjs --ab pages` takes the
+next side's pages as `--next-pages` (default `projects:next,project:legacy` until S7; `next` stays for S8; anything else is
+refused). Each first-window row takes its key from the page that window loads on that side: cold and warm open the projects window
+(new: `data_ms` against the legacy `window_ms`), tabs opens the project window (legacy on both sides: `window_ms` against
+`window_ms`). The third tab and the memory rows are as they were. The `gap_ms` table applies to cold and warm only. Every row is in
+the verdict; `--leave-out` stays in the script and S5 does not use it. `run` writes the value to `s<sitting>/pages.json`, and
+`sum` refuses a run with another value or with no record.
+- **Read in `perf-baseline.cjs` and `perf-baseline-main.cjs`:** `--pages` goes to the app as `--pages=<value>`, which
+  `main/pages.ts` parses per window. The `data-ready` note is written only by a page that sets the attribute; a legacy page writes
+  none, and the loop of `start` waits for `ready-to-show` only, so a legacy project window gives no `data_ms` and no error.
+  This was read, not run.
+- **Red first:** `test/unit/perf-gate.test.mts` on made-up rows (10 failed on the old code), then the change (30 of 30).
+- **Not run.** No `perf-gate run` and no `perf-baseline`; the owners run it at the end of S5.
+- **Main's ci run on the merge of #168:** 49884151651 on `2040831`, green in attempt 1.
+
+### The checks of the pages and of the transcripts (#166, #171, #176), tests only
+
+**#166, the check of the new pages, tests only.** Run 49854322447 on #165 failed in `static`: the mixed case of `pages-next.cjs`
+found no mark `kermach.legacy`.
+- **The cause.** `main/legacy-storage.ts` (t1409) gives its hidden window 3 s to read the old localStorage. If that is not
+  enough, it sets no mark and tries again at the next start, and the new page puts the import of the preferences off too. The
+  program means it so; the check did not know.
+- **The change.** A phase that failed is started again on the same data folder only if main.log says «перенос localStorage:
+  не снят», three starts at most. Any other failure is final.
+- **Proven:** a snapshot that never comes is red, also after three starts; one that fails at the first start is green at the
+  second; the ordinary run is green without a repeat. A slow snapshot gave the same three lines as the CI run. That the CI
+  machine was slow is concluded from this: the main.log of that run was not kept.
+- **The red run 49850215264 in #161** (`static`, App smoke test) gave the same lines as 49854322447 in #165: «FAIL mixed: the
+  project window loads the legacy page, with the carry-over mark» and «FAIL after: the store has the value changed on the legacy
+  page — null». The next phase in it is green. The program's journal of those runs was not kept, so the shared cause is a
+  conclusion from the matching lines and from the local reproduction in #166.
+- **Main's ci run on the merge of #166:** 49860717850 on `169d8d9`, green in attempt 1.
+- **Repeats of the check («start 2 of 3») on main:** 0 in runs 49860717850 and 49867582847.
+
+**#171, the pages check waits for the localStorage of the start before it, tests only.** Run 49875505521 on #168 failed in `static`
+(App smoke test): the mixed case was green, its second start (`after`) was red: «the store has the value changed on the legacy
+page — null» and «the project page imports once, the changed width». This is not the failure of #166: the snapshot of t1409 was
+taken, and main.log has no line about it in that start.
+- **The cause.** `after` starts on the data folder of `mixed` as soon as that program has exited. If the storage process of the
+  first program still holds the LevelDB of localStorage, the new window gets an empty store.
+- **Reproduced:** with the store held by another process the second start gives exactly these two lines; the values are on the disk
+  all the time. **Ruled out:** without the check's own wait for the disk it stays green. **Not proven:** that the store was held in
+  the CI run; the run kept no trace of it. From now on a failed phase says whether the store was held at its start.
+- **The change.** Before a start on a data folder the check waits until the store is free, 30 s at most, and prints the wait; a
+  store that stays held is still red. No assertion is changed, nothing is repeated, the program is not changed. Locally: held 20 s,
+  before the change: red with the two lines; held 8 s, after: waited 8.1 s, green; held 60 s: red after the wait; ordinary run: green.
+- **Main's ci run after #171:** 49880024333 on `29c7487`, green in attempt 1; repeats («start 2 of 3»): 0.
+
+**#176, a step of the transcripts waits for the last line of the History thread, tests only.** Run 49903922595 on #175 (PR 11) failed in
+`transcripts (1)`: in the twin of `start`, step `open`, two lines of main.log of the baseline were missing, «плагин history: слежение за …
+не включилось: ENOENT» for the Claude folder and for the Codex folder. The window «Settings» of #175 is not the cause: no page opens it.
+- **The cause.** A step is over when no record came for 1.2 s, and a line of main.log is not a record. The thread of the History
+  plugin writes these two lines after its first walk; the step ended before them. The legacy page has the same race.
+- **Reproduced:** with the two lines held back for 6 s (`TRANSCRIPT_SLOW_HISTORY`, by hand only) `start` is red on the new page and on
+  the legacy one, with the difference of the CI run.
+- **The change.** A step that started this thread also waits for its last line, 15 s at most (`test/transcripts/record.cjs`). If the line
+  does not come, the comparison is red as before: held 6 s is green on both pages, held 40 s is red. No baseline, divergence or
+  comparison is changed, nothing is repeated.
+- **Another matter in the same PR.** Its first run, 49909116218, was red in `static`: the test «stages renderer/dist/ with both pages and
+  without renderer/next/» of `renderer-build.test.mts` copies the whole app code, and that took 10.7 s, over the default limit of 5 s.
+  The test has a limit of its own now, 60 s; its assertions are the same. That the disk of the CI machine was slow is a guess.
+- **Main's ci run on the merge of #176:** 49912916865 on `211aea8`, green in attempt 1; repeats («start 2 of 3»): 0.
+
+### Three races of the checks (#180, #182), tests only
+
+- **#180, the store of the new pages** (`pages-next.cjs`, `run-pages.cjs`): a start ends only when what it wrote is in the files of the store, for at most 15 s.
+- **#180, the end of a step** (`record.cjs`): a step of a session is over after 2.2 s without a record, not 1.2 s. The page asks «waiting for you» 1.5 s after a change.
+- **Main's ci run on the merge of #180:** 49930918660 on `8956fa6`, RED in attempt 1, for two other reasons. `ported (legacy)`: GitHub answered 504 to the
+  download of Electron, so the tests did not begin. `static`: the comparison of the pages read the arrow of a group in the middle of its turn.
+- **#182** (`painted.cjs`): the turn of the arrow is ended before the page is read. Whether it is still turning at that moment is not seen any more. Merged as `44001d6`;
+  main's ci run on it: 49937257284, green in attempt 1, repeats («start N of 3») 0. It closes the red main after #180.
+- **#179 is open and waits for the owners.** The carry-over of the old localStorage is lost if the program is cut off within seconds after it: `legacy-storage.done` is
+  written before Chromium has written the store. The fix touches main's start.
+
+### Two races of the transcripts (#184), tests only
+
+Both reds were in attempt 1, and neither run was started again.
+
+- **Run 49942358728 of #183, red: `transcripts (0)`, session `plugins`.** `history.waitCount` of the step `open` came in the next step. The page stood still, and a step ended by
+  silence alone. Now every open window is asked each 100 ms, and a step ends only when all answered and the quiet time is over (`quiet.cjs`). After a stop longer than 300 ms the
+  quiet is counted again. A window that does not answer within the longest time of the step is named in the output; it is not red by itself.
+- **Run 49950671797 of #184, red: `transcripts (2)`, session `agents`.** `storage:legacy` answered `null` in the place of a snapshot. Main had not answered for 2 s, and its limit of 3 s for the
+  snapshot of the old localStorage was over. Now the session begins again in a new data folder, at most three starts, only for that line of main.log with that reason
+  (`starts.cjs`, the order of `run-pages.cjs`). The output says `start 2 of 3`. The limit in main is not changed.
+- **What the checks stop catching:** a page that stands still for less than the longest time of a step, and a single snapshot later than 3 s. The second is now a line of the output.
+- **Proved:** a page, and main, made to stand still by hand give the same first lines as the two runs; with the fixes the same sessions are green. Three late snapshots one after another stay red.
+- **Not proved:** why the page and main stood still on the runners. A write of one record longer than 300 ms is now told in the output, so the next such run shows whether the recorder itself stops main.
+- **Merged as `ba6311f`;** main's ci run on it: 49957742772, green in attempt 1, no session was started again. Its output names two slow writes of records in the session `start`, 313 and 936 ms: on a runner the recorder does stop main for up to about a second. That it caused the two reds is not shown.
+
 ### Main's ci after #185, #186 and #187
 
 - **#185** (the window «Settings», part 3), merged as `531468b`. Main's run 49954022155 was red for two reasons, neither in its code. `transcripts (2)`, session `crooked-ipc`:
@@ -1436,57 +1621,6 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 - **#187**, merged as `6db1bb1`, is for the second: the archive of Electron is kept in a cache and its download is tried three times. Main's run 49959663019 was red in `ported (legacy)`, the
   check `t1316-legacy`: it compares the start times of two frozen daemons, and their medians were 613 and 230 ms on a slow runner. That is issue #188. The sessions of `transcripts` in this
   run are green, repeats 0.
-
-### The twin of the session `settings` (PR 13b)
-
-Inventory rows S15, S16, S17, S22 and the button «Settings» of the header. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
-
-`test/transcripts/next/settings.cjs` makes all 11 steps of the recorded session on the new page: the window opened by the button of the header, the language there and back, the zoom, the font,
-the theme, the sound, the folder of new projects, the API key, «Close», the end. The baseline is not touched, and `folded.json` got nothing.
-
-**A fault of the new page, found by the twin and mended.** At the opening 1.3.0 asks `term:sleepState` three times: when the window is drawn, when the plugins have come and when the agents have
-come (`dialogs.js:1141`, `:1202`, `:1279`). The new page asked twice: the table of PR 11 did not know the third. Now «General» asks at each of the three, also when two of them come at once.
-A person sees no difference: main answers from its memory, and the answer is the same.
-
-**What differs on purpose**, all with `"pages": "next"`:
-
-| Entry | Step | What differs | Why |
-| --- | --- | --- | --- |
-| D-034 | `open` | `storage:legacy` answered `{}`, `storage:legacy-done`, two lines in main.log | the carry-over of localStorage, as in `start` |
-| D-034 | all 11 | the file `legacy-storage.done` | the mark is there from the first step. The test holds each list to the baseline plus this one file |
-| D-036 | `open` | `settings:first` twice: at the start, and with `schemes` and `version` when «Settings» opens | in the place of the single reads |
-| D-036 | `language-uk` to `projects-folder` | `settings:first` with `look` and `dict` | the page reads them again after `settings:changed`; the values are compared with the baseline's own reads |
-| D-037 | `open`, `language-back` to `projects-folder` | the Russian dictionary | as in `start`. One entry serves the seven steps: it names them in `steps` |
-
-There is no new entry in `divergence-register.md`: nothing that a person or a plugin sees differs.
-
-**The order of the questions when «Settings» opens.** No check holds it. The replay compares the order within one channel, not across channels (`renderer-design.md` §7.3), and
-`settings-next.cjs` compares the questions of the opening in any order. Read by hand from the records of the twin's local runs, the same in each:
-
-- 1.3.0 (the baseline): `settings:schemes`, `term:sleepState`, `plugins:list`, `agents:list`, `codexHook:status`, `apikey:get`, `credits:grants`, `settings:set` (Telegram),
-  `settings:version`, `browser:views`, `term:sleepState` twice.
-- The new page: `settings:first` (`schemes`, `version`), `plugins:list`, `term:sleepState`, `agents:list`, `codexHook:status`, `apikey:get`, `credits:grants`, `settings:set` (Telegram),
-  `term:sleepState`, `browser:views`, `term:sleepState`.
-- So three things moved: the version is asked first, with the schemes, not after Telegram; the first `term:sleepState` comes after `plugins:list`, not before it; the second one comes before
-  `browser:views`, not after it. The other questions go in the order of 1.3.0.
-
-**Red first:** the twin, red only on the third `term:sleepState`, and the unit test of the three questions, in a commit before the fix.
-
-**Changes to shared checks.**
-- `replay.cjs`: an entry of `divergences.json` with a new answer may say `steps`, a list, in the place of `step`. The answer is compared as exactly as before; a step that is not named stays
-  as the baseline has it. An empty list, `steps` beside `step`, and `steps` in an entry of another form are refused. Without it the dictionary would stand in the file seven times for this
-  session alone.
-- `transcripts-second-driver.test.mts`: a test of `steps`; the tests of D-034 and D-037 cover this twin too.
-- `renderer-settings.test.mts`: the old test held two questions `term:sleepState` at the opening, now three. Two was the fault.
-
-CI needed no change: `groups.cjs` gives the twin to the group 2, with its session.
-
-**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: the session does nothing in them but the choice of the language (`settings-next.cjs` does, with
-a made-up main).
-
-Nothing here is for Rostyslav to do: both windows still open the old pages.
-
-**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr13b\`.
 
 ## Install smoke with --pages=next (15.12.2026)
 

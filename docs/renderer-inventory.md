@@ -12,7 +12,7 @@ Read-only inventory of the two windows of the app's own renderer, for the parity
 
 Every behaviour table has the columns `ID | Behaviour | t-numbers | Code | Test`. `Code` is `file:line` in the snapshot. `Test` is a test id of the list below plus what it checks, or `none`.
 
-**No test drives the renderer's clicks.** The only checks that read the page's DOM are three golden/smoke scripts that use a hidden window and read a few ids. Everything else is read by a person. This is the main fact for the parity list: for almost every row, parity means a person looks, or a new test is written.
+**No test drives the renderer's clicks** (said on 15.12.2026, before the new pages; what has changed since is in §11). The only checks that read the page's DOM are three golden/smoke scripts that use a hidden window and read a few ids. Everything else is read by a person. This is the main fact for the parity list: for almost every row, parity means a person looks, or a new test is written.
 
 | Test id | File | What it touches in the renderer |
 |---|---|---|
@@ -58,7 +58,7 @@ These files are loaded by both pages. Parity here is needed once, not twice.
 | S1 | Window theme: before the first paint it reads `settings.look()` (a sync read) and sets the colours as CSS variables on `<html>`, plus `data-ui` (interface theme: kermach, termius, studio, deck, glass) and `data-mode` (light or dark). It re-reads on every `settings:changed`; `null` means the plugin is off and the page keeps `theme.css` (Termius Dark). It pauses endless animations while the window is hidden (class `k-hidden`). Public API `window.Theme`: `color`, `ui`, `mode`, `onChange`, xterm theme. | t257, t185, t651, t506, t1582, t654, t753 | `renderer/theme.js:28-122` | new page: `renderer-look.test.mts` (the same `<html>` as `theme.js` on every look and change), `renderer-globals.test.mts` (`window.Theme`), `pages-look.cjs` (the first visible frame, a change of the theme, `k-hidden`) |
 | S2 | One-time copy of `localStorage` keys `terminalus.*` to `kermach.*` (the old keys stay), guarded by the key `kermach.moved`. | t1307, t1315, D-001 | `renderer/theme.js:8-25` | T7 (both copies: the legacy block and `shared/moved.ts`), T1 (the mark and a closed tab that must not return), `renderer-shared.test.mts` |
 | S3 | Window language: the dictionary comes from `settings.dict()` (a sync read) before the first paint; `data-i18n`, `data-i18n-title`, `data-i18n-placeholder`, `data-i18n-aria-label` are translated by the file; `I18n.t(key, ru, vars)`, `I18n.n` (plural by `Intl.PluralRules`, `I18n.form`), `I18n.onChange`. Without a dictionary the Russian text in the call is shown. Text drawn by JS is redrawn by each page's `onChange` handler. | t258, t184, t287, t328 | `renderer/i18n.js:1-100` | T8 (keys exist in en and uk); main's part: `i18n-ru.test.mts` (the Russian texts of the projects window and the shared layer equal `ru.json`), `page-answers.test.mts` and `pages-next.cjs` (the dictionary of `settings:first`, D-037) (#161); new page: `renderer-shared.test.mts`, `renderer-globals.test.mts` (`window.I18n`), `pages-look.cjs` (the first visible frame, the title, a change of the language) |
-| S4 | Icons: `window.Icons` (`svg`, `tilePNG`, `projectArt`, `PALETTE`, `DEFAULT_COLOR`, `cleanSvg`, own icons `setOwn`, `ownList`). Own svg tab icons are read once with the sync `tabIcons.list()` before the first render; a change in any window fires `tabIcons:changed`, and the page dispatches the DOM event `kermach-icons`, which both pages and the Settings dialog listen to. | t2117 | `renderer/icons.js:420-430` | new page: `renderer-icons.test.mts` (data, markup, `cleanSvg` and own icons equal `icons.js`; the picture that cannot be read, t1659), `renderer-globals.test.mts` (`window.Icons`), `pages-look.cjs` (`kermach-icons`); `tilePNG`: none |
+| S4 | Icons: `window.Icons` (`svg`, `tilePNG`, `projectArt`, `PALETTE`, `DEFAULT_COLOR`, `cleanSvg`, own icons `setOwn`, `ownList`). Own svg tab icons are read once with the sync `tabIcons.list()` before the first render; a change in any window fires `tabIcons:changed`, and the page dispatches the DOM event `kermach-icons`, which both pages and the Settings dialog listen to. | t2117 | `renderer/icons.js:420-430` | new page: `renderer-icons.test.mts` (data, markup, `cleanSvg` and own icons equal `icons.js`; the picture that cannot be read, t1659), `renderer-globals.test.mts` (`window.Icons`), `pages-look.cjs` (`kermach-icons`); `tilePNG`: none; only the project window calls it, S7 |
 | S5 | The five terminal states table (colour, icon, words in one and many forms, order that puts "waits for the person" first). Dots: working is green with a ring, needs an answer is orange and pulses, done and exited are an empty grey circle, error and no connection are red. | t13, t662, t27 | `renderer/states.js:1-56` | new page: `renderer-look.test.mts` (the table equals `states.js`); the daemon codes: T14 in part |
 | S6 | Key predicates (`Keys.mac`, `mod`, `zoom`, `tab`, `clip`, `tabCmd`, `project`); the platform comes from `navigator.platform`. Table of keys: section 7.1. | t228, t739, t2073 | `renderer/keys.js:1-74` | `mac`, `mod`, `zoom` on the new page: `renderer-shared.test.mts` (equal to `keys.js`); the rest: none (a check on Windows in the closed repo, `spikes\t222-mac`, is not in this repository), moved from S5 to S6 and S7 on 16.12.2026: the Projects window has no tabs and no terminal |
 | S7 | `Dialogs.menu(x, y, items)`: the one context menu of the app. Items: `{id, label, icon, kbd, disabled, danger}`, a `{head}` group label (not selectable, a click on it does not close), `'-'` as a separator; Esc and a click outside close it; returns the chosen id or `null`. | t666, t2081, t2143 | `renderer/dialogs.js:279-326` | T2 (reads `.dlg-menu .item` of the tab menu and clicks one); new page: `renderer-dialogs.test.mts`, `dialogs-next.cjs` (the place, real presses) |
@@ -181,12 +181,12 @@ The new look (header sections, left column of sections, table, tiles, notices) i
 | W10 | Order "recent first" uses a snapshot of `openedAt` so rows do not move under the pointer; it is renewed when the window comes to the front by keys or the taskbar and the mouse was not pressed for 0.5 s, or at once when the window is hidden. | t2168 | `projects-page.js:20-24`, `:306`, `:714-737` | `test/unit/renderer-projects-list.test.mts` (S5, #169: the rule with a played clock, and the order on the page) |
 | W11 | Project menu (right click on a row or tile): Create copy (git worktree, only for projects under git), Turn on change history (while none), Pin or Unpin, Colour and icon (with name field), Claude without permission questions (a check mark when on; the question asks before turning on), "To group >" submenu, New group..., Delete copy (only for a copy; a second "delete anyway" question if it has unsaved changes), Remove from list (a question names the agents that keep running). In the new look the items are under group captions. | t916, t1071, t1171, t851, t1761, t774, t2171 | `projects-page.js:1071-1214` | `test/unit/renderer-projects.test.mts` (S5, #162: the channel and the arguments of every command of the menu); `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` (S5 PR 10: the view, with the real main, git and files); the session `projects-window` on the new page, `test/transcripts/next/` (S5 PR 14: the steps `project-to-group`, `copy`, `remove-copy`, `history`) |
 | W12 | "Add folder" (`projects.pickFolder`, `projects.add`): the added project is scrolled into view, its collapsed group is expanded, and for a new folder the "Colour, icon and name" dialog opens at once (cancel keeps the folder name and grey). A project folder already in the list opens no dialog. | d150, t2155 | `projects-page.js:752-775`, `:428` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new`; the session `projects-window` on the new page, `test/transcripts/next/` (S5 PR 14: the steps `add-folder-*`) |
-| W13 | "New project" button (before "Add folder"; the "+ Project" button `addMenu` is a menu with "New project" and "Add folder", `projects-page.js:678`): a dialog with a tile per variant (`projects.presets`; a variant may have a `label`), a name, a folder (default `<new projects folder>/<name>` until edited by hand), a "history" checkbox; Esc closes, Enter in the name field creates (`projects.create`). | t1174 | `projects-page.js:776-885` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new`; the session `projects-window` on the new page, `test/transcripts/next/` (S5 PR 14: the step `create`) |
+| W13 | "New project" button (before "Add folder"; the "+ Project" button `addMenu` is a menu with "New project" and "Add folder", `projects-page.js:678`): a dialog with a tile per variant (`projects.presets`), a name, a folder (default `<new projects folder>/<name>` until edited by hand), a "history" checkbox; Esc closes, Enter in the name field creates (`projects.create`). | t1174 | `projects-page.js:776-885` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new`; the session `projects-window` on the new page, `test/transcripts/next/` (S5 PR 14: the step `create`) |
 | W14 | Empty list (first run): what a project is, "Add folder", a pointer to the guide, and a button "Move projects from Orca" only when Orca is found (`projects.orcaHas`, `orcaImport`); a clean data folder does not read Orca by itself. | t1266, t1206, t2171 | `projects-page.js:481-500` | `test/unit/renderer-projects-list.test.mts`; `test/smoke/pages-list.cjs` (S5, #169) |
 | W15 | Notices: an error bar with a cross (`#error`); in the new look it is a bar with a sign and a "Close" cross. | t2171 | `projects-page.js:551-566` | `test/unit/renderer-projects-list.test.mts`; `test/smoke/pages-list.cjs` (S5, #169) |
 | W16 | "Waiting for you" icon per project: counts from the History plugin (`plugin.call('history','history:waits')`), refreshed on its `changed` event and on a daemon event; zero means no icon. | t1127, t1117 | `projects-page.js:125-137`, `:536-548`, `:1349` | `test/unit/renderer-projects.test.mts` (S5, #162: the query of the counts and the `fresh` one); `renderer-projects-header.test.mts` (when it is asked and with which `fresh`, the badge in the rows and the tiles of both lists, 99+); `pages-list.cjs` compares the badges with the legacy page; T5 counts the Projects window's instance of the plugin in main only |
-| W17 | Header buttons: "Dashboard" (`plugin.call('dashboard','dashboard:open')`, hidden when there is no plugin bridge), "Tasks" with a counter (`tasks:summary`, polled every 30 s and on focus, `tasks:open`), "Automations" with a counter and a green mark for an unopened run (`auto:summary`, `auto:open`, refreshed on the plugin's `changed` event; absent when the plugin is off), "Settings" (the shared dialog), "Stop everything" (see below). What does not fit is hidden one at a time ("Kermach", "Projects", then the sections into a "..." menu). | t1402, t252, t287, t2153, t181 | `projects-page.js:622-760`, `:640-700`, `:920-925` | T5 opens and closes the Dashboard, Tasks and Automations windows from main, not these buttons; `test/unit/renderer-projects.test.mts` (S5, #162: the queries of the two counters and the commands that open the three windows); `renderer-projects-header.test.mts` (the counters and when they are asked, the buttons, their errors: D-041, what does not fit, the menu); `pages-list.cjs` compares the header and the open menu «...» with the legacy page in six widths and presses the buttons. «Settings» does nothing until PR 11 |
-| W18 | "Stop everything": disables the button, `app.stopAll`; `true` means the stop is on its way, `false` the person declined, `{error}` shows in the bar. | t147 | `projects-page.js:911-919` | `renderer-projects-header.test.mts` (off while main answers; `true`, `false`, `{error}`; on again after a rejected call: D-041); `pages-list.cjs` (asks main once, on again after «no», with the answer replaced). The real question and the real stop: none |
+| W17 | Header buttons: "Dashboard" (`plugin.call('dashboard','dashboard:open')`, hidden when there is no plugin bridge), "Tasks" with a counter (`tasks:summary`, polled every 30 s and on focus, `tasks:open`), "Automations" with a counter and a green mark for an unopened run (`auto:summary`, `auto:open`, refreshed on the plugin's `changed` event; absent when the plugin is off), "Settings" (the shared dialog), "Stop everything" (see below). What does not fit is hidden one at a time ("Kermach", "Projects", then the sections into a "..." menu). | t1402, t252, t287, t2153, t181 | `projects-page.js:622-760`, `:640-700`, `:920-925` | T5 opens and closes the Dashboard, Tasks and Automations windows from main, not these buttons; `test/unit/renderer-projects.test.mts` (S5, #162: the queries of the two counters and the commands that open the three windows); `renderer-projects-header.test.mts` (the counters and when they are asked, the buttons, their errors: D-041, what does not fit, the menu); `pages-list.cjs` compares the header and the open menu «...» with the legacy page in six widths and presses the buttons. «Settings» opens the window of S15: `pages-menu.cjs`, phases `menu-old` and `menu-new` (S5 PR 13) |
+| W18 | "Stop everything": disables the button, `app.stopAll`; `true` means the stop is on its way, `false` the person declined, `{error}` shows in the bar. | t147 | `projects-page.js:911-919` | `renderer-projects-header.test.mts` (off while main answers; `true`, `false`, `{error}`; on again after a rejected call: D-041); `pages-list.cjs` (asks main once, on again after «no», with the answer replaced). The real question and the real stop: none, a gap of S5 |
 | W19 | Window zoom keys (Ctrl and plus, minus, 0); the Projects window has no terminals, so the terminal font is not touched. | t181, t228 | `projects-page.js:920-924` | `renderer-projects-search.test.mts` (Ctrl with plus, minus, 0, the keypad, other keys go on) |
 | W20 | Language and theme changes redraw the labels and rows; own icons changes redraw the project icons. | t184, t185, t2117 | `projects-page.js:479`, `:1351-1354` | `test/unit/renderer-projects-list.test.mts` (S5, #169) |
 
@@ -196,38 +196,38 @@ The kind and the channel are from the table `BRIDGE` in `contract/bridge.ts` (in
 
 | Member | Kind and channel | Called from (file:line) | Window | Call site test |
 |---|---|---|---|---|
-| `win.minimize`, `win.maximize`, `win.close` | send `win:min`, `win:max`, `win:close` | `project-page.js:20-22`; `projects-page.js:69-71` | B | none |
+| `win.minimize`, `win.maximize`, `win.close` | send `win:min`, `win:max`, `win:close` | `project-page.js:20-22`; `projects-page.js:69-71` | B | the new Projects window: `renderer-projects-list.test.mts`; the project window: none |
 | `win.onBlur` | on `win:blur` | `project-page.js:1043`, `:2630` (caps) | P | none |
 | `win.onFocus` | on `win:focus` | `project-page.js:420`, `:2631` (caps) | P | none |
-| `app.stopAll` | invoke `app:stop-all` | `dialogs.js:1560`; `projects-page.js:916` | B | none |
+| `app.stopAll` | invoke `app:stop-all` | `dialogs.js:1560`; `projects-page.js:916` | B | the new Projects window: `renderer-projects-header.test.mts`, `renderer-settings.test.mts`; the project window: none |
 | `app.autostart` | invoke `app:autostart` | `project-page.js:2806` | P | none |
 | `projects.list` | invoke `projects:list` | `projects-page.js:502`; `project-page.js:2610` (caps) | B | T1 (reads the rows it draws) |
-| `projects.pickFolder` | invoke `projects:pick` | `projects-page.js:753`, `:877` | W | none |
-| `projects.presets` | invoke `projects:presets` | `projects-page.js:814` | W | none |
-| `projects.create` | invoke `projects:create` | `projects-page.js:848` | W | none |
-| `projects.add` | invoke `projects:add` | `projects-page.js:755` | W | none |
-| `projects.orcaHas`, `projects.orcaImport` | invoke `projects:orcaHas`, `projects:orcaImport` | `projects-page.js:484`, `:491`, `:495` | W | none |
+| `projects.pickFolder` | invoke `projects:pick` | `projects-page.js:753`, `:877` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts` |
+| `projects.presets` | invoke `projects:presets` | `projects-page.js:814` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts` |
+| `projects.create` | invoke `projects:create` | `projects-page.js:848` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts` |
+| `projects.add` | invoke `projects:add` | `projects-page.js:755` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts` |
+| `projects.orcaHas`, `projects.orcaImport` | invoke `projects:orcaHas`, `projects:orcaImport` | `projects-page.js:484`, `:491`, `:495` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-list.test.mts` |
 | `projects.open` | send `projects:open` | `projects-page.js:583`, `:936`, `:1159`; `project-page.js:2611` (caps) | B | T2 (a row click) |
 | `projects.window` | invoke `projects:window` | `project-page.js:1992` | P | none |
-| `projects.update` | invoke `projects:update` | `projects-page.js:772`, `:1136`, `:1140`, `:1148`; `project-page.js:2614` (caps) | B | none |
-| `projects.remove` | invoke `projects:remove` | `projects-page.js:1210` | W | none |
-| `projects.canCopy`, `projects.isCopy` | invoke `projects:canCopy`, `projects:isCopy` | `projects-page.js:1085`, `:1087` | W | none |
-| `projects.copy` | invoke `projects:copy` | `projects-page.js:1156`; `project-page.js:2612` (caps) | B | none |
-| `projects.removeCopy` | invoke `projects:removeCopy` | `projects-page.js:1183`, `:1195`; `project-page.js:2613` (caps) | B | none |
-| `projects.canHistory` | invoke `projects:canHistory` | `projects-page.js:1089`; `project-page.js:1361`, `:1662`, `:1734` | B | none |
-| `projects.enableHistory` | invoke `projects:enableHistory` | `projects-page.js:1171`; `project-page.js:1350` | B | none |
-| `projects.collapse` | invoke `projects:collapse` | `projects-page.js:460`, `:763`, `:902` | W | none |
-| `projects.setMode` | invoke `projects:mode` | `projects-page.js:471` | W | none |
-| `projects.setSection` | invoke `projects:section` | `projects-page.js:432`, `:443` | W | none |
-| `projects.groupAdd`, `groupRename`, `groupMove`, `groupRemove`, `groupPlace`, `setGroup` | invoke `projects:groupAdd`, `groupRename`, `groupMove`, `groupRemove`, `groupPlace`, `setGroup` | `projects-page.js:891`, `:1051`, `:1053`, `:1065`, `:1311`, `:899` | W | none |
-| `projects.onChanged` | on `projects:changed` | `projects-page.js:1348` | W | none |
+| `projects.update` | invoke `projects:update` | `projects-page.js:772`, `:1136`, `:1140`, `:1148`; `project-page.js:2614` (caps) | B | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts`; the project window: none |
+| `projects.remove` | invoke `projects:remove` | `projects-page.js:1210` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts` |
+| `projects.canCopy`, `projects.isCopy` | invoke `projects:canCopy`, `projects:isCopy` | `projects-page.js:1085`, `:1087` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts` |
+| `projects.copy` | invoke `projects:copy` | `projects-page.js:1156`; `project-page.js:2612` (caps) | B | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts`; the project window: none |
+| `projects.removeCopy` | invoke `projects:removeCopy` | `projects-page.js:1183`, `:1195`; `project-page.js:2613` (caps) | B | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts`; the project window: none |
+| `projects.canHistory` | invoke `projects:canHistory` | `projects-page.js:1089`; `project-page.js:1361`, `:1662`, `:1734` | B | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts`; the project window: none |
+| `projects.enableHistory` | invoke `projects:enableHistory` | `projects-page.js:1171`; `project-page.js:1350` | B | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-menu.test.mts`; the project window: none |
+| `projects.collapse` | invoke `projects:collapse` | `projects-page.js:460`, `:763`, `:902` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-sections.test.mts` |
+| `projects.setMode` | invoke `projects:mode` | `projects-page.js:471` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-list.test.mts` |
+| `projects.setSection` | invoke `projects:section` | `projects-page.js:432`, `:443` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-sections.test.mts` |
+| `projects.groupAdd`, `groupRename`, `groupMove`, `groupRemove`, `groupPlace`, `setGroup` | invoke `projects:groupAdd`, `groupRename`, `groupMove`, `groupRemove`, `groupPlace`, `setGroup` | `projects-page.js:891`, `:1051`, `:1053`, `:1065`, `:1311`, `:899` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-sections.test.mts`, `renderer-projects-drag.test.mts` (`groupPlace`, `setGroup`) |
+| `projects.onChanged` | on `projects:changed` | `projects-page.js:1348` | W | the new Projects window: `renderer-projects.test.mts`, `renderer-projects-list.test.mts` |
 | `project.info` | invoke `project:info` | `project-page.js:39`, `:43`, `:45`; `:2626` (caps) | P | none |
 | `project.setIcon` | send `win:icon` | `project-page.js:37` | P | none |
 | `project.onChanged` | on `project:changed` | `project-page.js:43`; `:2627` (caps) | P | none |
 | `rail.list`, `rail.open`, `rail.onChanged` | invoke `projects:rail`; send `projects:railOpen`; on `projects:railChanged` | `project-page.js:400`, `:408`, `:417`, `:419` | P | none |
 | `layout.get`, `layout.set` | invoke `layout:get`, `layout:set` | `project-page.js:222`, `:793` | P | none |
 | `term.list` | invoke `term:list` | `project-page.js:2212`, `:2803` | P | T5 (the daemon side count) |
-| `term.sleepState` | invoke `term:sleepState` | `dialogs.js:1116` | B | none |
+| `term.sleepState` | invoke `term:sleepState` | `dialogs.js:1116` | B | the new Projects window: `renderer-settings.test.mts`, `settings-next.cjs`; the project window: none |
 | `term.create` | invoke `term:create` | `project-page.js:1620` | P | none |
 | `term.attach` | invoke `term:attach` | `project-page.js:448`, `:2239`, `:2252` | P | none |
 | `term.write` | send `term:write` | `project-page.js:436`, `:471`, `:1177`; `terminal.js:273`, `:318`, `:653`, `:1041` | P | none |
@@ -245,26 +245,26 @@ The kind and the channel are from the table `BRIDGE` in `contract/bridge.ts` (in
 | `plugins.list` | invoke `plugins:list` | `project-page.js:2731`; `dialogs.js:1146` | B | T6 (loads the list of two user plugins) |
 | `plugin.call(id, cmd, ...args)` | invoke `plugin:call` | `project-page.js:1261`, `:1319`, `:1328`, `:1332`, `:1749`, `:1993`, `:2644`, `:2662`, `:2753`; `projects-page.js:539`, `:624`, `:627`, `:633`, `:700`, `:705`; `dialogs.js:726`, `:750`, `:803`, `:1161`, `:1373`. Pairs used: `roadmap` mainSet, mainGet, companions, companionNamed, companion; `dashboard` dashboard:open; `history` history:waits; `tasks` tasks:open, tasks:summary; `automations` auto:open, auto:summary; `browser` browser:views, views-set, disable, and the browser's own commands (section 9); `credits` credits:grants | B | T6 (call, handle, answer for a user plugin's main part), T10 (no direct bridge in plugins) |
 | `plugin.on(id, event, cb)` | on `plugin:event` | `project-page.js:1304`, `:1325`, `:2677`, `:2754`; `projects-page.js:748`, `:1349` | B | T6 (the event reaches the plugin) |
-| `settings.get`, `settings.set` | invoke `settings:get`, `settings:set` | `dialogs.js:650`, `:661`, `:1424`; `project-page.js:2602`, `:2603` (caps); `browser/window.js:1460` | B | none |
-| `settings.pickDir`, `settings.dir` | invoke `settings:pickDir`, `settings:dir` | `dialogs.js:1330`, `:1321` | B | none |
+| `settings.get`, `settings.set` | invoke `settings:get`, `settings:set` | `dialogs.js:650`, `:661`, `:1424`; `project-page.js:2602`, `:2603` (caps); `browser/window.js:1460` | B | the new Projects window: `renderer-shell.test.mts`, `renderer-settings.test.mts`, `settings-next.cjs`; the project window: none |
+| `settings.pickDir`, `settings.dir` | invoke `settings:pickDir`, `settings:dir` | `dialogs.js:1330`, `:1321` | B | the new Projects window: `renderer-settings.test.mts`; the project window: none |
 | `settings.look` | **sync** `settings:look` | `theme.js:102` | B | T7 and T1 only for the key copy next to it; the read: none |
-| `settings.dict` | **sync** `settings:dict` | `i18n.js:82` | B | none |
-| `settings.schemes` | **sync** `settings:schemes` | `dialogs.js:906` | B | none |
-| `settings.version` | **sync** `settings:version` | `dialogs.js:1467` | B | none |
-| `settings.onChanged` | on `settings:changed` (whole payload) | `theme.js:105`, `i18n.js:85`, `dialogs.js:649`, `project-page.js:1863`, `:2604` (caps), `projects-page.js:737`, `:749`, `:1350`, `browser/window.js:1493` | B | none |
-| `update.check`, `download`, `cancel`, `install`, `open`, `onProgress` | invoke `update:check`, `update:download`, `update:cancel`, `update:install`, `update:open`; on `update:progress` | `dialogs.js:1501`, `:1527`, `:1541`, `:1572`, `:1548`, `:1516`, `:1523` | B | none (the updater itself: `test/smoke/updater-e2e.cjs`, a different path, not the dialog) |
-| `apiKey.get`, `save`, `check` | invoke `apikey:get`, `apikey:save`, `apikey:check` | `dialogs.js:1364`, `:1359`, `:1409`; `project-page.js:1803` | B | none |
-| `agents.list`, `agents.named` | invoke `agents:list`, `agents:named` | `dialogs.js:1212`, `:1619`; `project-page.js:1804`, `:1825`, `:2621` (caps); `browser/window.js:156` | B | none |
-| `codexHook.status`, `recheck` | invoke `codexHook:status`, `codexHook:recheck` | `dialogs.js:1291`, `:1295` | B | none |
-| `tabIcons.list` | **sync** `tabIcons:list` | `icons.js:427` | B | none |
-| `tabIcons.add`, `remove` | invoke `tabIcons:add`, `tabIcons:remove` | `dialogs.js:486`, `:496` | B | none |
-| `tabIcons.onChanged` | on `tabIcons:changed` | `icons.js:428` | B | none |
+| `settings.dict` | **sync** `settings:dict` | `i18n.js:82` | B | the new pages make no sync read, they get it with `settings:first`: `page-answers.test.mts`, `renderer-shell.test.mts`; the project window: none |
+| `settings.schemes` | **sync** `settings:schemes` | `dialogs.js:906` | B | the same: `page-answers.test.mts`, `renderer-settings.test.mts`; the project window: none |
+| `settings.version` | **sync** `settings:version` | `dialogs.js:1467` | B | the same: `page-answers.test.mts`, `renderer-settings.test.mts`; the project window: none |
+| `settings.onChanged` | on `settings:changed` (whole payload) | `theme.js:105`, `i18n.js:85`, `dialogs.js:649`, `project-page.js:1863`, `:2604` (caps), `projects-page.js:737`, `:749`, `:1350`, `browser/window.js:1493` | B | the new Projects window: `renderer-shared.test.mts`, `renderer-shell.test.mts`, `renderer-projects-list.test.mts`; the project window: none |
+| `update.check`, `download`, `cancel`, `install`, `open`, `onProgress` | invoke `update:check`, `update:download`, `update:cancel`, `update:install`, `update:open`; on `update:progress` | `dialogs.js:1501`, `:1527`, `:1541`, `:1572`, `:1548`, `:1516`, `:1523` | B | the new Projects window: `renderer-settings.test.mts`; the project window: none (the updater itself: `test/smoke/updater-e2e.cjs`) |
+| `apiKey.get`, `save`, `check` | invoke `apikey:get`, `apikey:save`, `apikey:check` | `dialogs.js:1364`, `:1359`, `:1409`; `project-page.js:1803` | B | the new Projects window: `renderer-settings.test.mts`, `settings-next.cjs`; the project window: none |
+| `agents.list`, `agents.named` | invoke `agents:list`, `agents:named` | `dialogs.js:1212`, `:1619`; `project-page.js:1804`, `:1825`, `:2621` (caps); `browser/window.js:156` | B | the new Projects window: `renderer-settings.test.mts` (`agents.list`; no file of this window calls `agents.named`); the project window: none |
+| `codexHook.status`, `recheck` | invoke `codexHook:status`, `codexHook:recheck` | `dialogs.js:1291`, `:1295` | B | the new Projects window: `renderer-settings.test.mts`; the project window: none |
+| `tabIcons.list` | **sync** `tabIcons:list` | `icons.js:427` | B | the new pages make no sync read, they get it with `settings:first`: `page-answers.test.mts`, `renderer-shell.test.mts`; the project window: none |
+| `tabIcons.add`, `remove` | invoke `tabIcons:add`, `tabIcons:remove` | `dialogs.js:486`, `:496` | B | the new Projects window: `renderer-dialogs.test.mts`; the project window: none |
+| `tabIcons.onChanged` | on `tabIcons:changed` | `icons.js:428` | B | the new Projects window: `renderer-projects-list.test.mts`, `renderer-shared.test.mts`; the project window: none |
 | `log(text)` | send `term:log` | 52 sites in `project-page.js`; `browser/window.js` through `host.log` | P | T12 (the limit, in main) |
 | `filePath(file)` | local (`webUtils.getPathForFile`, no channel) | `terminal.js:792` | P | none |
-| `openLink(target, from)` | invoke `link:open` | `terminal.js:810`, `:820`, `:836`, `:838`; `project-page.js:2598` (caps `links.open`); `dialogs.js:1654` | B | none |
+| `openLink(target, from)` | invoke `link:open` | `terminal.js:810`, `:820`, `:836`, `:838`; `project-page.js:2598` (caps `links.open`); `dialogs.js:1654` | B | the new Projects window: `renderer-settings.test.mts`; the project window: none |
 | `linkHas(target)` | invoke `link:has` | `terminal.js:174`, `:824`; `project-page.js:2599` (caps) | P | none |
 | `linkProject`, `linkTerminal` | invoke `link:project`, `link:terminal` | `terminal.js:834`, `:835` | P | none |
-| `clipRead`, `clipWrite` | invoke `clip:read`; send `clip:write` | `project-page.js:438`, `:439`, `:2607` (caps); `dialogs.js:1644` | B | none |
+| `clipRead`, `clipWrite` | invoke `clip:read`; send `clip:write` | `project-page.js:438`, `:439`, `:2607` (caps); `dialogs.js:1644` | B | the new Projects window: `renderer-settings.test.mts` (`clipWrite`); the project window: none |
 
 Also read by the preload, before the page's scripts: `ipcRenderer.sendSync('storage:legacy')` (section 7.3). It is not a member the page calls.
 
@@ -289,9 +289,9 @@ Mac replaces Ctrl by Cmd where the table says so (`keys.js:12`, `mod`). Letters 
 | Shift+Enter | Send ESC and CR (a new line in the Claude Code input) | terminal | - | `terminal.js:734-739` | none |
 | Ctrl and plus, minus, 0 (Mac Cmd; `Equal`, `NumpadAdd`, `Minus`, `NumpadSubtract`, `Digit0`, `Numpad0`) | Window zoom (`uiZoom`) | both | t228 | `keys.js:14-22`; `dialogs.js:670-690` | `renderer-projects-search.test.mts` (the Projects window) |
 | Ctrl+K (Mac Cmd+K) | Focus the search and select its text; not while a dialog or menu is open | Projects window | t679 | `projects-page.js:612-620` | `renderer-projects-search.test.mts` (Ctrl K, Cmd K, with Shift not) |
-| Arrows, Enter | Select a row or tile (the nearest one by the middle of the cell in tiles) and open it | Projects window | - | `projects-page.js:573-611` | none |
+| Arrows, Enter | Select a row or tile (the nearest one by the middle of the cell in tiles) and open it | Projects window | - | `projects-page.js:573-611` | `renderer-projects-search.test.mts`; `pages-list.cjs`, states `chosen` and `chosenTiles` |
 | Arrows, Home, End, Enter, Space, Shift+F10, ContextMenu | Section column: move, choose, open the group menu | Projects window | t2155 | `projects-page.js:1236-1262` | `renderer-projects-sections.test.mts`; `pages-list.cjs`, phases `side-old` and `side-new` |
-| Enter, Esc | New project dialog: create, close | Projects window | t1174 | `projects-page.js:860-863` | none |
+| Enter, Esc | New project dialog: create, close | Projects window | t1174 | `projects-page.js:860-863` | `renderer-projects-menu.test.mts` (Enter), `renderer-dialogs.test.mts` (Esc, the frame of every dialog) |
 | Enter, Esc | Address field of a site tab; Esc closes the bookmark folder list; the "What to change" field of a mark | project window (browser part) | t1474, t1959 | `browser/window.js:807`, `:1401`, `:1437` | none |
 | Enter, Shift+Enter, Esc | "Conversation" input: send, newline, Esc stops a working agent | project window (macos branch only) | - | `chat.js:313-318` on `origin/macos` | none |
 
@@ -313,7 +313,7 @@ Every menu is `Dialogs.menu` (S7) or a hand-made list that follows the same rule
 | Project menu | Right click on a row or tile of the Projects window | W11 | `projects-page.js:1071-1214` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` |
 | Group menu | Right click on a group heading or group row; the "..." on it | W7 | `projects-page.js:1033-1070` | `renderer-projects-sections.test.mts`; `pages-list.cjs`, phases `side-old` and `side-new` |
 | "+ Project" menu | `addMenu` | New project, Add folder | `projects-page.js:678-686` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` |
-| "..." of the header | `navMore` | Sections that did not fit | `projects-page.js:688-698` | none |
+| "..." of the header | `navMore` | Sections that did not fit | `projects-page.js:688-698` | `renderer-projects-header.test.mts`; `pages-list.cjs` |
 | Browser's menus | Bookmarks, folders, views, custom sizes, agent choice, permissions, "..." of the tab panel | section 9 | `browser/window.js` | none |
 
 ### 7.3 `localStorage` keys, and the carry-over reads
@@ -322,8 +322,8 @@ Every menu is `Dialogs.menu` (S7) or a hand-made list that follows the same rule
 
 | Key | Used by | Value | Window | t-numbers | Code | Test |
 |---|---|---|---|---|---|---|
-| `kermach.moved` | `theme.js` | `'1'` after the one-time copy of `terminalus.*` to `kermach.*` | B | t1315 | `theme.js:8-25` | T1, T7 |
-| `kermach.legacy` | the preload (not the renderer scripts) | `'1'` after the snapshot of `file://` storage was copied into the `kermach-app` origin; read once with `sendSync('storage:legacy')` | P | t1409 | `main/preload.ts:11-25` | none (the main side: `main/legacy-storage.ts`) |
+| `kermach.moved` | `theme.js` | `'1'` after the one-time copy of `terminalus.*` to `kermach.*` | B | t1315 | `theme.js:8-25` | T1, T7; the new pages: `renderer-shared.test.mts` |
+| `kermach.legacy` | the preload (not the renderer scripts) | `'1'` after the snapshot of `file://` storage was copied into the `kermach-app` origin; read once with `sendSync('storage:legacy')` | P | t1409 | `main/preload.ts:11-25` | `pages-next.cjs` (the new project page) |
 | `kermach.sideOff:<project path>` | `project-page.js` | `'1'` when the left panel is hidden (key removed when shown) | P | t678 | `project-page.js:241-249` | none |
 | `kermach.rail` | `project-page.js` | JSON `{show, height, px, order, back}` of the Projects section; read again on the `storage` event | P | t2073, t2084 | `project-page.js:259-396` | none |
 | `kermach.railOff` | `project-page.js` | Old collapsed flag, read once and removed on the next save | P | t2084 | `project-page.js:260`, `:272`, `:280` | none |
@@ -362,7 +362,7 @@ Six sync reads in all, as in `docs/answers-05-outline.md` §3.6; `renderer/next/
 | DOM event `kermach-icons` | Page fires, page and dialogs listen | Own icons changed | S4 | t2117 | `icons.js:428`; `project-page.js:45`, `:422`, `:2345`; `projects-page.js:1354` | `pages-look.cjs` (the new page fires it) |
 | DOM event `kermach:handoff` | Page fires | "Hand over to another agent" | History plugin | t1475 | `project-page.js:1257` | none |
 | DOM event `kermach:rtabs` | Page fires | The right-panel tabs were redrawn | plugins | t2113 | `project-page.js:2078` | none |
-| `window.Theme`, `I18n`, `Icons`, `States`, `Keys`, `Dialogs`, `AgentLogos`, `RightResize`, `Layout`-object `L` | Page offers | The shared objects; plugins and `dialogs.js` read them | all | - | each file's end | none |
+| `window.Theme`, `I18n`, `Icons`, `States`, `Keys`, `Dialogs`, `AgentLogos`, `RightResize`, `Layout`-object `L` | Page offers | The shared objects; plugins and `dialogs.js` read them | all | - | each file's end | `Theme`, `I18n`, `Icons` on the new pages: `renderer-globals.test.mts`; the rest: none |
 | Element ids that main or tests read | Page offers | `[data-sid]` per tab (main waits for it before `term:show`); `#addCodex`, `#tabs .tab[data-sid]`, `.dlg-menu .item`, `#plugin-roadmap`, `.row[data-id]`, `#bottom [data-plugin]` | main, T1, T2, T6 | t253 | `main/project-window.ts:186` | T1, T2, T6; the testids of the new pages: `renderer-testids.test.mts` |
 
 ## 8. The plugin host API in use
@@ -455,28 +455,29 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 
 ## 11. Counts, and what was not found
 
-| Part | Items | Without any test (`none`) |
-|---|---|---|
-| 2. Shared layer (S1 to S26) | 26 | 23 |
-| 3. Project window (P1 to P40) | 40 | 35 |
-| 4. Terminal (X1 to X12) | 12 | 11 |
-| 5. Projects window (W1 to W20) | 20 | 17 |
-| 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 |
-| 7.1 Keys | 16 | 16 |
-| 7.2 Menus | 14 | 13 |
-| 7.3 `localStorage` keys | 9 | 7 |
-| 7.4 Sync reads | 6 | not applicable (no test reads them) |
-| 7.5 Globals, events, element ids | 13 | 11 |
-| 8.1 Host members | 10 | 4 |
-| 8.2 Capabilities | 8 | 8 |
-| 8.3 Worker rows (H1 to H3) | 3 | 0 |
-| 9. Browser window part (B1 to B13) | 13 | 12 |
-| 10. `macos` branch (M1 to M13) | 13 | not applicable (no code on `main`) |
+| Part | Items | Without any test (`none`), 15.12.2026 | Without any test, the close of S5 (17.12.2026) |
+|---|---|---|---|
+| 2. Shared layer (S1 to S26) | 26 | 23 | 2 (S12, S26: moved); a part: 3 (S4, S6, S14) |
+| 3. Project window (P1 to P40) | 40 | 35 | 35; a part: 1 |
+| 4. Terminal (X1 to X12) | 12 | 11 | 11; a part: 1 |
+| 5. Projects window (W1 to W20) | 20 | 17 | 0; a part: 1 (W18) |
+| 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 | 24; a part: 24 (the project window) |
+| 7.1 Keys | 16 | 16 | 10; a part: 1 |
+| 7.2 Menus | 14 | 13 | 9 |
+| 7.3 `localStorage` keys | 9 | 7 | 6 |
+| 7.4 Sync reads | 6 | not applicable (no test reads them) | not applicable |
+| 7.5 Globals, events, element ids | 13 | 11 | 9; a part: 1 |
+| 8.1 Host members | 10 | 4 | 4 |
+| 8.2 Capabilities | 8 | 8 | 8 |
+| 8.3 Worker rows (H1 to H3) | 3 | 0 | 0 |
+| 9. Browser window part (B1 to B13) | 13 | 12 | 12 |
+| 10. `macos` branch (M1 to M13) | 13 | not applicable (no code on `main`) | not applicable |
 
-Rows without a test: 98 of the 114 behaviour rows (S, P, X, W, B and H). Counting also the call rows, keys, menus, storage keys, globals, host members and capabilities, 216 of 253 rows have no test (98 + 59 + 16 + 13 + 7 + 11 + 4 + 8). A row with a test is covered only as the table says (a DOM read, a count in main, a static check). No test does what the new page has to do, which is to draw the page and answer a click.
+**At the close of S5 (17.12.2026):** 60 of the 114 behaviour rows have no test, and 130 of the 253 rows of every kind. How they are counted: a row is without a test when its cell `Test` begins with `none`; a row whose cell names a test and then a part with `none` is in "a part". The tests of S5 run the **new** pages; the legacy pages are only what they are compared with. `test/unit/renderer-inventory.test.mts` holds the rows S1–S26 and W1–W20: each has a test with its number in the name, and what has none is listed there by name.
 
+**The snapshot of 15.12.2026:** rows without a test: 98 of the 114 behaviour rows (S, P, X, W, B and H). Counting also the call rows, keys, menus, storage keys, globals, host members and capabilities, 216 of 253 rows have no test (98 + 59 + 16 + 13 + 7 + 11 + 4 + 8). A row with a test is covered only as the table says (a DOM read, a count in main, a static check). No test did then what the new page has to do, which is to draw the page and answer a click.
 
-**Not found, said directly**
+**Not found, said directly** (15.12.2026; for the Projects window and the dialogs S5 has changed it, see above)
 - No test clicks through the project window or the Projects window. The DOM is read by three scripts (T1, T2, T6) and only for the ids named in section 0.
 - No test of `terminal.js`: its link finder, paste, selection, keys and cursor rules have none. The daemon's copy of the cursor rules has (T13).
 - No test of any `localStorage` key except `kermach.moved` and the Roadmap's open-tab key (T1).

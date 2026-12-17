@@ -64,6 +64,19 @@ export const pane = <M, R = never>(h: Html.H<M>, id: string, shown: boolean, ...
     .attrs({ 'data-p': id, hidden: shown ? undefined : '' })
     .children(...cards);
 
+/**
+ * What a field says when it loses the focus. When the whole window is left (Alt+Tab) the browser sends `blur` too, but the
+ * field stays the active element of the page: the cursor is still in it, and nothing is said (dialogs.js asks
+ * `document.activeElement`). When the cursor goes to another place, no field is active during `blur`.
+ */
+export const onLeave =
+  <M>(message: M) =>
+  (): M | undefined => {
+    const doc = globalThis.document;
+    const at = doc?.activeElement;
+    return at && at !== doc.body ? undefined : message;
+  };
+
 /** The look of a list to choose from: the style sheets have none for it. */
 export const SELECT =
   'flex:1;min-width:0;height:26px;padding:0 6px;border-radius:6px;border:1px solid var(--line, rgba(141,145,165,.14));background:var(--hover);color:var(--text);font:inherit;outline:0';

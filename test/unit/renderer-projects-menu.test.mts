@@ -53,7 +53,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
   const open = <A,>(handlers: Handlers, use: (page: Page) => Effect.Effect<A>) =>
     openPage({ 'projects:list': () => listOf([project('a'), project('b')]), ...PLAIN, ...handlers }, use, globals);
 
-  it('deleting a copy with unsaved files asks again and names them; only "Delete anyway" deletes it (t1071)', async () => {
+  it('W11: deleting a copy with unsaved files asks again and names them; only "Delete anyway" deletes it (t1071)', async () => {
     const files = Array.from({ length: 23 }, (_, i) => `src/file-${i + 1}.txt`);
     const handlers: Handlers = {
       'projects:isCopy': () => true,
@@ -113,7 +113,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
       .flatMap((m) => m.children as readonly TestHost.TestElement[])
       .map((e) => e.attrs['data-id'] ?? `(${Locator.textOf(e)})`);
 
-  it('asks whether it can be copied, is a copy, can have a history, then opens; the old error goes at once', async () => {
+  it('W11: asks whether it can be copied, is a copy, can have a history, then opens; the old error goes at once', async () => {
     const free: Array<(v: boolean) => void> = [];
     const held = () => new Promise<boolean>((done) => free.push(done));
     const handlers: Handlers = {
@@ -139,7 +139,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
     );
   });
 
-  it('the items in their order: captions only in the new looks, Git and "Delete copy" only where main says so', async () => {
+  it('W11: the items in their order: captions only in the new looks, Git and "Delete copy" only where main says so', async () => {
     const menu = (handlers: Handlers) =>
       open(handlers, (page) => Effect.map(rightClick(page, 'a'), () => drawn(page).join(' ')));
     expect(await menu({})).toBe('(Project) pin look bypass (Group) move newGroup () remove');
@@ -549,7 +549,7 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
   const notice = (page: Page) => page.text(Locator.testId('projects.error'));
   const dialogs = (page: Page) => page.all(Locator.testId('dialog.root'));
 
-  it('"Add folder": the folder is added and marked, the search ends, then its colour, icon and name (d150)', async () => {
+  it('W12: "Add folder": the folder is added and marked, the search ends, then its colour, icon and name (d150)', async () => {
     await world()((page) =>
       Effect.gen(function* () {
         yield* page.type('zzz');
@@ -610,7 +610,7 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
     expect(await add(made, create)).toEqual([[all], [[], []]]);
   });
 
-  it('a folder in the list already is only marked; no folder, or an error, adds nothing', async () => {
+  it('W12: a folder in the list already is only marked; no folder, or an error, adds nothing', async () => {
     await world({ 'projects:add': () => ({ project: project('a'), added: false }) })((page) =>
       Effect.gen(function* () {
         yield* page.click('projects.add');
@@ -631,7 +631,7 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
     );
   });
 
-  it('"New project": the folder follows the name until it is changed by hand; the variant sets the history', async () => {
+  it('W13: "New project": the folder follows the name until it is changed by hand; the variant sets the history', async () => {
     await world({ 'projects:pick': (kind: unknown) => (kind === 'new' ? 'E:\\else' : '') })((page) =>
       Effect.gen(function* () {
         const git = () => page.one('projects.new-git').props['checked'];
@@ -669,7 +669,7 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
     );
   });
 
-  it('an error stands at its field and goes with the next letter; Enter in a field creates, once at a time', async () => {
+  it('W13: an error stands at its field and goes with the next letter; Enter in a field creates, once at a time', async () => {
     let answer: (v: unknown) => void = () => undefined;
     await world({ 'projects:create': () => new Promise((r) => void (answer = r)) })((page) =>
       Effect.gen(function* () {

@@ -14,7 +14,7 @@ import {
 import { LOOKS, fakeRoot, langOf, legacyPage, plain } from './legacy-page.mts';
 
 describe('renderer/next: the look', () => {
-  it('the same <html> as theme.js on every look and after every change', () => {
+  it('S1: the same <html> as theme.js on every look and after every change', () => {
     expect(LOOKS.length).toBeGreaterThan(10);
     const old = legacyPage();
     const root = fakeRoot();
@@ -29,7 +29,7 @@ describe('renderer/next: the look', () => {
         expect(root.shown(), `${from} -> ${to}`).toEqual(plain(old.root.shown()));
       }
   });
-  it('a look without a colour takes the fallback, or loses the variable', () => {
+  it('S1: a look without a colour takes the fallback, or loses the variable', () => {
     const old = legacyPage();
     const root = fakeRoot();
     const write = lookWriter(root.el as unknown as HTMLElement);
@@ -46,7 +46,7 @@ describe('renderer/next: the look', () => {
 });
 
 describe('renderer/next: the terminal states', () => {
-  it('the same states, order, colours, drawings and words as states.js', () => {
+  it('S5: the same states, order, colours, drawings and words as states.js', () => {
     const old = legacyPage();
     expect(Object.keys(STATES)).toEqual(Object.keys(old.States.STATES));
     expect([...ORDER]).toEqual(plain(old.States.ORDER));
@@ -70,7 +70,7 @@ describe('renderer/next: the terminal states', () => {
       }
     }
   });
-  it('the English of the code is the entry of en.json', () => {
+  it('S5: the English of the code is the entry of en.json', () => {
     const en = langOf('en').dict;
     for (const s of Object.values(STATES)) for (const w of s.words) expect(w.en, w.key).toBe(en[w.key]);
     expect(isState('waiting') && !isState('toString')).toBe(true);
