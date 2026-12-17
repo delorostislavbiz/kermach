@@ -1126,6 +1126,16 @@ void app.whenReady().then(() =>
 );
 
 for (const a of CTX.args || []) process.argv.push(a);
+// By hand only, to see what a slow runner gives: TRANSCRIPT_STOP_PAGE=<ms> makes the page that asks for the autostart stand
+// still for that long, once in a launch: it runs nothing, also what is due. Its next calls (renderer/project-page.js
+// mainAsk) and the first waitCount of History come after that.
+const STOP_PAGE = Number(process.env.TRANSCRIPT_STOP_PAGE || 0);
+if (STOP_PAGE)
+  void nextRecord((r) => r.k === 'ipc' && r.ch === 'app:autostart').then((r) => {
+    const w = BrowserWindow.getAllWindows().find((x) => winName(x.webContents) === r.win);
+    diag(`by hand: the page ${r.win} stands still for ${STOP_PAGE} ms`);
+    return w?.webContents.executeJavaScript(`{ const t = Date.now(); while (Date.now() - t < ${STOP_PAGE}); } 0`);
+  });
 proxyReady.catch((e) => {
   diag(`proxy: ${e}`);
   ended = true;
