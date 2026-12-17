@@ -1910,6 +1910,41 @@ The first half of X3 (t1074, t1214, t1687, t1732). The legacy page is as it was;
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/webgl/`: `red.txt`, `mutations.txt`, `term-2.txt`, `term-mut-cell.txt`, `term-mut-gl.txt`.
 
+### Request 9 is merged
+
+#208 «m05: S6 the minimal project page»: merge `31adbf3`, main's ci run on it: 50085714697, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 10: the background, a lost link, a reload
+
+The new project page goes on as the legacy one when the link to the daemon breaks, a tab goes to the background or a program
+ends. The legacy page is the default as before.
+
+- **A lost link (P22, t150):** each live tab says «connection to the terminal daemon lost …». Main connects again by itself and
+  sends `term:changed`; with that list each tab is attached again, with the size its terminal has then. A tab that is not in the
+  list has ended. The page never asks for the link, and the old text is cleared by the mark of the stream, not by the page.
+- **The background (P23, d307):** a hidden tab loses its pane, and the one open before it is shown, else its neighbour. A list
+  that was on its way does not bring it back. When it returns, it is a first attach with the whole history.
+- **The end of a program (P38, t281)** is written in its tab, with its name and the code.
+- **Found by the tests:** while the list is asked again, the query still holds the list before. The page took it for a new one,
+  and after a lost link attached tabs that the daemon does not have. Such a result is no list now.
+- **The contract had a defect, main did not:** a tab of `term:list` and `term:create` has fields that `Session` did not name
+  (`connecting`, `failed`, `notice` and eleven more), and a tab without a live terminal has no `pid`. The baselines hold only live tabs, as JSON, so
+  they did not show it. A strict decode of a real answer failed. The adapter does not decode a good answer, so no field was lost
+  on the page. `contract/shapes.ts` now has what main sends; main, the legacy pages and the transcripts are not changed.
+- **In a hidden window, with a live daemon** (the phase `term`): the tabs print all the time, and each line must be in the buffer
+  once and in order. (1) Main's end of the pipe to the daemon is destroyed: the daemon keeps its pid and the tabs print on.
+  (2) A tab goes to the background and back. (3) The page is loaded again. (4) Both programs end. (5) The window opens on saved tabs
+  without a live terminal: one starts under a new sid, the other is refused and says why.
+- **Tests, red first:** `test/main-domain/tab-answers.test.mts`, eight cases of `renderer-project-page.test.mts` and
+  `renderer-project-tabs.test.mts`, eight checks of the phase `term`. The page loaded again and the saved tabs were green at
+  once: request 9 already does them, now there is a check.
+- **Main's start:** 121 modules before the first window, the same as main; the file of the contract is not among them.
+
+**Stays for S7:** the closing of P22 and P23 (the state in the strip, the button «in the background: N») and P26: when the first list
+fails, the legacy page shows a tab «Error» with the reason. The new page has no strip for it, so it writes a line in the journal.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/lost/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
