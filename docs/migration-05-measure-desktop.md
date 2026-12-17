@@ -274,12 +274,17 @@ The sittings are the same as in §3 and `sum` reads their files, so a folder mea
 ## 10. The A/B of the terminal (S6, request 16a)
 
 Added in Migration 05 S6 (request 16a). **It was never run**: it is checked by `test/unit/perf-term.test.mts` on made-up rows only.
-The owners run it on this desktop, with the same quiet rule as §3, when the new side exists (request 16b). The verdict below is that of
+The owners run it on this desktop, with the same quiet rule as §3, with the two sides of request 16b (below). The verdict below is that of
 the made-up strings of the first terminal page; the repeat on the full window is S8.
 
 - **The sides** are one staged build (§2, with `pnpm run build`): `legacy` is the old terminal of the project page, `next` the new
-  one. `scripts/perf-term.cjs --ui next` is still refused, and so is `--ab pages` as soon as a block of the new side is due: the
-  refusal comes before the folder is made and before the wait.
+  one. `perf-term.cjs --ui legacy` starts the app with `--pages=legacy`; `--ui next` with `--pages=projects:legacy,project:next`,
+  the project window on the new page and the projects window as it was (the same as the pages A/B of §8 in S5).
+- **The window of the page** is found by its address, `renderer/index.html` or `dist/project.html`. The new page puts the class `Terminal`
+  of its bundle on `window` at `dom-ready` (S6 request 8), and the marks wrap its `write`, as they do the old one.
+- **The size of the terminal is the same on both sides, 120 x 30.** The page of each side has other panels, so the script sets the content
+  size of the window from outside by the cell of the screen, up to 8 steps, until the visible terminal is that size. Not reached: an error
+  row, and `sum` says no verdict. The size of every tab is also compared in the verdict (a hidden tab of the new page may have another).
 - **The order** is that of §8: sitting 1 is legacy, next, three times (A B A B A B), sitting 2 is the reverse, sitting 0 is one block a
   side that is not counted. A block is `perf-term.cjs --ui <side> --rounds 3 --kinds echo,pour1,pour3`: one start of each kind a round.
   That is 18 starts a side and a kind in the two sittings, pooled.
