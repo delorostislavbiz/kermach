@@ -14,6 +14,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pageName: nameOfPage } = require('./page-name.cjs');
+const { quietPages } = require('./quiet.cjs');
 
 const CTX = JSON.parse(fs.readFileSync(String(process.env.TRANSCRIPT_CTX), 'utf8'));
 const OUT = CTX.out;
@@ -1034,7 +1035,7 @@ const QUIET = 2200;
 // Threads that ended before they said it (the plugin is switched off, the window is closed) are waited for once.
 let historyGivenUp = 0;
 /**
- * Waits until no record came for `quiet` ms (a step is over), at most `max` ms. The pages ask main 1.5 s after a change
+ * Waits until no record came for `quiet` ms and every page answers (a step is over; quiet.cjs), at most `max` ms. The pages ask main 1.5 s after a change
  * (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js): QUIET is longer than that, so such a
  * call falls in the step of its change. A line of main.log is no record, so a
  * step that started the thread of the History plugin also waits for the thread's last line; without it the step ends
@@ -1052,12 +1053,15 @@ async function settle(quiet = QUIET, max = 15000) {
     await sleep(100);
     waited = Date.now();
   }
-  const t1 = Date.now();
-  while (Date.now() - t1 < max) {
-    if (Date.now() - Math.max(lastAt, waited) >= quiet) return true;
-    await sleep(100);
-  }
-  return false;
+  return quietPages({
+    quiet,
+    max,
+    lastAt: () => Math.max(lastAt, waited),
+    windows: () => BrowserWindow.getAllWindows(),
+    name: (w) => (w.isDestroyed() ? 'a closed window' : winName(w.webContents)),
+    sleep,
+    diag,
+  });
 }
 const drive = require('./drive.cjs');
 const h = drive.helpers({

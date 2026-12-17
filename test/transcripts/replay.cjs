@@ -451,6 +451,8 @@ async function main() {
       log(`${name}: processes of the run left alive (killed): ${run.leftovers.join(', ')}`);
       failed = true;
     }
+    // A page that did not answer at the end of a step (quiet.cjs) is told also when the session is green.
+    for (const l of run.launches) for (const line of l.diag.match(/^no answer of .*$/gm) || []) log(`${name}: ${line}`);
     const bad = run.launches.filter((l) => l.code !== 0);
     if (bad.length || run.launches.length === 0) {
       log(`${name}: the run failed (exit ${bad.map((l) => l.code).join(', ')}); its journal:`);
