@@ -2059,6 +2059,47 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 - **Run (not a measure):** one start of the old and one of the new side (echo of 4 keys and a pour of 1 MB, hidden offscreen windows, an own data folder and pipe): both open, both at 120x30, both drawn by WebGL, both give rows, no error row. The numbers are not written here.
 - **Not measured:** the timings of the sides; the owners run the A/B on their desktop.
 
+### Requests 13 and 16b are merged; the menu smoke (#216)
+
+#213 «m05: S6 opening a link (modules)»: merge `19e7fe6`, main's ci run on it: 50106299623, green.
+#214 «m05: S6 the new page in the terminal measure»: merge `4a37f80`, main's ci run on it: 50114292968, **red in attempt 1**, not by its change: `static`, the phase `menu-old` of the pages smoke, «waited in vain: the menu of notes», the first menu of the run (issue #216). The next phase failed only for want of the file of the first.
+
+- **The cause is not proven.** The log did not say what was under the mouse. Each guess was forced in a local run:
+  - the list is drawn again between reading the place and the press: the press lands on another row and the menu of `shop` opens. The legacy phase stays **green**, so this is not the failure of #216, but the check was blind to it. The row of `notes` is the last one and the list is scrolled to its end, so the header «No group» is not near the press;
+  - the page takes the size of the window (1000x600) after the place was read: the press lands under the page, main is asked nothing, and the failure has the same words. The check never waited for the size;
+  - `canHistory` does not answer, or the menu closes at once: the same words too, but nothing that would do it was found. For a folder without git the answer needs no process.
+- **The check now tells them apart:** when a menu does not come it writes what is under the place, where the row is, both sizes, what the page heard, what main was asked and answered, and whether a menu was opened and closed.
+- **A press waits for a sign, not for a time:** the page has the size of the window, main has answered a `projects:list` asked after its last `projects:changed`, and the element itself is under the place. The limit is the one of the other waits (60 looks). No press is repeated.
+- **Stricter:** a menu of another row is a failure now; before, the legacy phase wrote it down as right.
+- **Held against the same forced delays:** a late size and a late list failed or opened the menu of `shop` before, and open the menu of `notes` now.
+
+### Request 13 is merged
+
+#213 «m05: S6 opening a link (modules)»: merge `19e7fe6`, main's ci run on it: 50106299623, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 12b: the keys, the paste, the mouse and the drop in the island
+
+The modules of request 12a work in the terminals of the new page. X4 to X7 and the part of S14 asked of S6 are done and left its list "not done".
+S7 keeps of S14 the keys over a page of a plugin in a tab: the new page has no such tab yet.
+
+- **`terminal/island.ts`** calls `openInput` in place of its own handler of keys: xterm takes one. Ctrl+Shift+R is described once, by `isRedraw`.
+- **What only the page can do** the island tells it: a key of the tabs (`tab`) and the question about several lines (`ask`). The
+  answer comes back with the arguments of the island. The page hears the keys of the tabs and does nothing with them: S7.
+- **The question** is the `Confirm` of the shared layer, one for the window. The questions are numbered for the whole page, so a late answer fits no other one.
+- **The zoom (S14):** in a terminal Ctrl with plus, minus and 0 change `termFont`, elsewhere `uiZoom`, by `settings:set`. Until the settings are read the key is not the page's, as before.
+- **D-050**, a difference: two pastes of several lines at once. On the legacy page the focus goes under the open question, and Enter
+  runs the typed line. Seen in a hidden window (`paste/old.txt`). On the new page the focus stays in the question.
+  Without the change the new page did the same when the second read of the clipboard ended after the first question was open.
+- **Tests, red first:** 12 cases in `renderer-terminal-paste`, `renderer-terminal-options` and `renderer-project-page`. 21 mutations, all caught.
+- **In a hidden window** (`term-next.cjs`, a live program): 9 new checks of what the program gets on `term:write`. The clipboard is made up in main; a call of the real one fails the run.
+- **Not checked:** in a window the old page was compared only on the second paste; for the rest the unit tests run the old code beside the new.
+  Nor real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.
+- **For S7:** a tab that goes to the background while its question is open. The question stays, as on the legacy page, but «Paste» then sends
+  nothing: the terminal is gone. The legacy page sends the text to the hidden program. Found by reading; not reachable now: only this
+  window hides its tabs, and the question covers it.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips

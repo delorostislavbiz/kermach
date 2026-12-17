@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { dropText } from '../../renderer/next/src/terminal/drop.ts';
-import { cleanPasteText, oneQuestion } from '../../renderer/next/src/terminal/paste.ts';
+import { cleanPasteText, makePaste, oneQuestion } from '../../renderer/next/src/terminal/paste.ts';
 import { both, newSide, type Scene, type Side } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
@@ -134,15 +134,16 @@ describe('the paste by the person (X5)', () => {
     'esc \x1b[201~ here',
     'esc \x1b[201~\nhere',
   ];
-  it('X5: every text by every way does what it did on the legacy page, with the paste brackets and without', async () => {
-    for (const text of texts)
-      for (const brackets of [true, false])
-        for (const yes of [true, false])
-          for (const [name, way] of WAYS) {
+  // One test for each way: a case takes the pause of the stand twice, and all of them in one came close to the limit of time.
+  for (const [name, way] of WAYS)
+    it(`X5: every text by ${name} does what it did on the legacy page, with the paste brackets and without`, async () => {
+      for (const text of texts)
+        for (const brackets of [true, false])
+          for (const yes of [true, false]) {
             const { old, now } = await both({ clip: { text }, brackets, yes }, (side) => way(side, text));
             expect(now, JSON.stringify([name, text, brackets, yes])).toEqual(old);
           }
-  });
+    });
 
   const pasted = async (scene: Scene) => {
     const { old, now } = await both(scene, ({ key }) => key({ key: 'v', code: 'KeyV', ctrlKey: true }));
@@ -210,12 +211,33 @@ describe('the paste by the person (X5)', () => {
     }
   });
 
-  it('X5: a second question answers the first one with no; an answer to the first is not one to the second', async () => {
+  // divergence: D-050
+  it('X5: a second question takes the place of the first one, whose paste then takes neither the text nor the focus', async () => {
+    const told: string[] = [];
+    const asked: { id: number; lines: number }[] = [];
+    const { ask, answer } = oneQuestion((q) => void asked.push(q));
+    const term: any = {
+      modes: { bracketedPasteMode: false },
+      paste: (text: string) => told.push(`paste ${text}`),
+      focus: () => told.push('focus'),
+    };
+    const clipRead = () => Promise.resolve({ text: '' }) as any;
+    const { text } = makePaste(term, { clipRead, write: () => {}, say: () => {}, ask });
+    const first = text('a\nb');
+    const second = text('c\nd\ne');
+    await first;
+    expect([asked.map((q) => q.lines), told]).toEqual([[2, 3], []]);
+    answer({ id: asked[1]?.id ?? -1, yes: true });
+    await second;
+    expect(told).toEqual(['focus', 'paste c\nd\ne']);
+  });
+
+  it('X5: an answer to the first question is not one to the second, nor one to a terminal opened later', async () => {
     const asked: { id: number; lines: number }[] = [];
     const { ask, answer } = oneQuestion((q) => void asked.push(q));
     const first = ask(2);
     const second = ask(3);
-    expect(await first).toBe(false);
+    expect(await first).toBeNull();
     expect(asked.map((q) => q.lines)).toEqual([2, 3]);
     let got: boolean | null = null;
     void second.then((yes) => (got = yes));
@@ -226,6 +248,9 @@ describe('the paste by the person (X5)', () => {
     expect(await second).toBe(true);
     // A late answer has nobody to go to.
     answer({ id: asked[1]?.id ?? -1, yes: false });
+    const later: number[] = [];
+    void oneQuestion((q) => void later.push(q.id)).ask(2);
+    expect(asked.map((q) => q.id)).not.toContain(later[0]);
   });
 });
 
