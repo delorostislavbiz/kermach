@@ -190,6 +190,23 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('P38: a tab to show in a window without tabs: the list is asked then too (t253)', async () => {
+    let sessions: unknown[] = [];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        sessions = [tab('a'), tab('b')];
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect(page.args(LIST)).toHaveLength(2);
+        expect(page.panes()).toEqual([
+          ['a', false],
+          ['b', true],
+        ]);
+      }),
+    );
+  });
+
   it('P25: a tab without a live terminal says why and is not attached; the one that starts takes its place', async () => {
     let sessions = [tab('a', { alive: false, connecting: true, notice: 'connecting…' }), tab('b')];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>

@@ -294,10 +294,13 @@ const run = async () => {
       lists.slice(1).every((x) => JSON.stringify(x.args[0]) === '{}'),
     JSON.stringify(lists.map((x) => x.args)),
   );
+  // The window is as large as the screen of the machine lets it be, so the numbers are not written here.
+  const daemonHas = (await c.request('list')).sessions.filter((x) => tabs.some((t) => t.sid === x.sid));
+  const sizes = [...panes, ...daemonHas].map((p) => `${p.cols}x${p.rows}`);
   check(
-    'the size is that of the window, not 80x24, the same on the screen and off it',
-    size.cols > 100 && size.rows > 30 && panes.every((p) => p.cols === size.cols && p.rows === size.rows),
-    JSON.stringify(panes.map((p) => [p.cols, p.rows])),
+    'the size is measured: not 80x24, nor the 100x30 the tabs were made with; the same on the screen, off it and in the daemon',
+    sizes.length === 4 && new Set(sizes).size === 1 && !['80x24', '100x30'].includes(sizes[0]),
+    sizes.join(),
   );
   check(
     'each tab is attached once, with that size',

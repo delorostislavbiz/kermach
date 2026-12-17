@@ -119,8 +119,11 @@ const ProjectNoDeps = Html.component({
     Refused: ($, { sid, text }) => $.evolve({ tabs: refused($.model.tabs, sid, text) }),
     Show: ($, { sid }) => {
       const tabs = shown($.model.tabs, sid);
-      const next = $.evolve({ tabs });
-      return tabs.wanted && $.model.listing ? next.run(TermListAgain.make()) : next;
+      if (!tabs.wanted) return $.evolve({ tabs });
+      // It is not here yet: the list is asked, now or as soon as the first one has answered.
+      return $.model.listing
+        ? $.evolve({ tabs }).run(TermListAgain.make())
+        : $.evolve({ tabs, changed: true, listing: $.model.revived });
     },
     Done: ($) => $.model,
   },

@@ -1851,7 +1851,7 @@ minimal page puts the panes in. Nobody sees a change.
 
 ### Request 8 is merged
 
-#205 «m05: S6 the island of the terminal»: merge `c13c552`, main's ci run on it: 50070275226, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+#205 «m05: S6 the island»: merge `c13c552`, main's ci run on it: 50070275226, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
 ### Request 9: the minimal project page
 
