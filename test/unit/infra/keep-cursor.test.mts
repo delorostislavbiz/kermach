@@ -352,7 +352,7 @@ describe('the window copy of the cursor rules and the page copy give the same sc
     expect(differs).toBeGreaterThanOrEqual(5);
   });
   // The one callback of term.write in the module has its own try/catch (t2059): the window's copy had none.
-  it('a failing resize in the callback of the empty write is caught, the output goes on and one line is logged', async () => {
+  it('a failing resize in the callback of the empty write is caught, the output goes on and one line is logged (divergence: D-048)', async () => {
     const t = new Terminal({ cols: 40, rows: 10, allowProposedApi: true });
     const logged: string[] = [];
     makePageKeepCursor((m) => logged.push(m), true).keepCursor(
