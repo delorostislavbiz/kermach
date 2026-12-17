@@ -19,6 +19,7 @@ describe('the system calls of a terminal', () => {
       'link:has': { has: true, dir: true },
       'link:project': { ok: true },
       'link:terminal': { ok: true },
+      'term:image': { url: 'data:image/png;base64,AAAA' },
     };
     const { fake, system } = systemOn(
       Object.fromEntries(Object.entries(answers).map(([channel, answer]) => [channel, () => answer])),
@@ -28,6 +29,7 @@ describe('the system calls of a terminal', () => {
     expect(await system.linkHas('src/main')).toEqual(answers['link:has']);
     expect(await system.linkProject('C:/a')).toEqual(answers['link:project']);
     expect(await system.linkTerminal('C:/b')).toEqual(answers['link:terminal']);
+    expect(await system.image('s1', 2)).toEqual(answers['term:image']);
     system.clipWrite('copied');
     system.log('a line');
     expect(fake.calls.map(({ ch, args }) => [ch, ...args])).toEqual([
@@ -36,6 +38,7 @@ describe('the system calls of a terminal', () => {
       ['link:has', 'src/main'],
       ['link:project', 'C:/a'],
       ['link:terminal', 'C:/b'],
+      ['term:image', 's1', 2],
       ['clip:write', 'copied'],
       ['term:log', 'a line'],
     ]);
