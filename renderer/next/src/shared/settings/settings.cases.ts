@@ -8,7 +8,23 @@ import { pageLayer } from '../../mount.ts';
 import { settingsAtom, type SettingsValue } from '../settings.ts';
 import { SettingsWindow } from './dialog.ts';
 import { AgentsDialog } from '../agents-dialog.ts';
-import { AGENTS, HOOK, PLUGINS, SCHEMES, SETTINGS, VIEWS } from './fixtures.ts';
+import {
+  AGENTS,
+  GRANTS_NONE,
+  HOOK,
+  KEY_SET,
+  PLUGINS,
+  SCHEMES,
+  SETTINGS,
+  TG_GROUP,
+  TG_SET,
+  VIEWS,
+  mainOf,
+  type Serves,
+} from './fixtures.ts';
+import { CreditsSection } from './credits.ts';
+import { Footer } from './footer.ts';
+import { TelegramSection } from './telegram.ts';
 import { AgentsSection } from './agents.ts';
 import { BrowserSection } from './browser.ts';
 import { GeneralSection } from './general.ts';
@@ -17,16 +33,22 @@ import { PluginsSection } from './plugins.ts';
 import { pluginsOf, type SectionProps } from './section.ts';
 
 /** A page whose settings are SETTINGS with `more` over them; main answers with them and takes every change. */
-export const settingsPage = (more: Partial<SettingsValue> = {}, handlers: Record<string, FakeHandler> = {}) => {
+export const settingsPage = (
+  more: Partial<SettingsValue> = {},
+  handlers: Record<string, FakeHandler> = {},
+  serves: Partial<Serves> = {},
+) => {
   let now: SettingsValue = { ...SETTINGS, ...more };
   const fake = makeFake({
-    'settings:first': () => ({ schemes: SCHEMES }),
-    'settings:set': (patch: Partial<SettingsValue>) => (now = { ...now, ...patch }),
     'plugins:list': () => PLUGINS,
     'term:sleepState': () => ({ refused: false }),
-    'plugin:call': () => VIEWS,
     'agents:list': () => AGENTS,
     'codexHook:status': () => HOOK,
+    ...mainOf(
+      serves,
+      () => VIEWS,
+      (patch: Partial<SettingsValue>) => (now = { ...now, ...patch }),
+    ),
     ...handlers,
   });
   const read = Effect.map(AtomRegistry.AtomRegistry, (registry) => registry.set(settingsAtom, now));
@@ -109,4 +131,24 @@ export const AgentsDialogCases = Case.make(AgentsDialog, {
     props: { focus: '' },
     layer: settingsPage({}, { 'agents:list': () => AGENTS.filter((a) => a.found) }),
   },
+});
+
+export const CreditsCases = Case.make(CreditsSection, {
+  noKey: { props: SECTION, layer: settingsPage() },
+  keySet: { props: SECTION, layer: settingsPage({}, {}, { key: KEY_SET }) },
+  noGrants: { props: SECTION, layer: settingsPage({}, {}, { grants: GRANTS_NONE }) },
+  noPlugin: {
+    props: SECTION,
+    layer: settingsPage({}, { 'plugin:call': () => Promise.reject(new Error('no plugin credits')) }),
+  },
+  noAnswer: { props: SECTION, layer: settingsPage({}, { 'apikey:get': never, 'plugin:call': never }) },
+});
+export const TelegramCases = Case.make(TelegramSection, {
+  noToken: { props: SECTION, layer: settingsPage() },
+  token: { props: SECTION, layer: settingsPage({}, {}, { tg: TG_SET }) },
+  group: { props: SECTION, layer: settingsPage({}, {}, { tg: TG_GROUP }) },
+});
+export const FooterCases = Case.make(Footer, {
+  plain: { props: { version: '9.9.9' }, layer: settingsPage() },
+  noVersion: { props: { version: '' }, layer: settingsPage() },
 });

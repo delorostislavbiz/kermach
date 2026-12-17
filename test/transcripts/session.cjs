@@ -87,8 +87,9 @@ const killTree = (pid) =>
 
 /**
  * @param {string} name the session (test/transcripts/sessions/<name>.cjs)
- * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, pages?: string, twin?: boolean }} o `pages`: the
- *   value of the app's switch `--pages` in every launch, none when empty; `twin`: the steps of test/transcripts/next/
+ * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, pages?: string, twin?: boolean, start?: number }} o `pages`: the
+ *   value of the app's switch `--pages` in every launch, none when empty; `twin`: the steps of test/transcripts/next/;
+ *   `start`: which start of the session it is (starts.cjs)
  */
 async function runSession(name, o) {
   const log = o.log || (() => {});
@@ -242,6 +243,7 @@ async function runSession(name, o) {
         session: name,
         file,
         launch: i,
+        start: o.start || 1,
         appRoot,
         entry,
         out,

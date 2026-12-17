@@ -1189,6 +1189,54 @@ Nothing here is for Rostyslav to do: both windows still open the old pages.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr12\`.
 
+**Main's ci run on the merge of #181 (PR 12):** 49941592517 on `64c8cec`, green in attempt 1, repeats 0.
+
+### The window «Settings», part 3: «API credits», «Telegram» and the bottom of the window (PR 13)
+
+Inventory rows S22, S23, S24, S25 and the button «Settings» of the header. Files: `shared/settings/credits.ts`, `shared/settings/telegram.ts`,
+`shared/settings/footer.ts`; the commands in `adapter/settings.ts` (`ApiKeyGet`, `ApiKeySave`, `ApiKeyCheck`, `CreditGrants`, `TelegramOp`) and in `adapter/app.ts`
+(`UpdateCheck`, `UpdateDownload`, `UpdateCancel`, `UpdateInstall`, `UpdateOpen`). The default stays `legacy`; nothing that main runs at its start changed, so there is no trace.
+
+- **«API credits» (S22).** The key (saved, shown only masked, deleted), the command that gives the key, «Check» with its answer, the budget, the model, the
+  grants (amount, from which day, expiry; added and deleted through `plugin.call('credits', 'credits:grants', …)`). Without the plugin `credits` the section says so.
+- **«Telegram» (S23).** The token (masked after saving), the found chat and owner, the code for the group while there is no group, «New code», the minutes, «Check», «Delete».
+- **The bottom (S24, S25).** The version (it comes with `settings:first`), «Check for updates» only on a click, the download with a bar and «Cancel», the question
+  before the install, the page of the release, the error of the update; «Stop everything». Closing «Settings» sends `update:cancel` once, whatever the way (as the legacy window does at every
+  close); whether an install is running is decided by main (t1648).
+- **A key and a token are secret.** After the save they are only masked: the full value is neither in the markup nor in the model of the window nor in a call. A typed value
+  lives in the model until main answers and is wiped on success; on an error the text stays (as in the legacy window). The tests use made-up values only.
+- **The button «Settings» of the header** opens the window on the new page (`projects/frame.ts`); «Manage…» and «Connect an agent…» close it and open the window of the agents.
+
+**Red first:** S24 (`renderer-settings.test.mts`, «Check for updates» asks main only on a click; `s5-proof/pr13/red-s24.txt`). The first commit is only this test.
+
+**The new window against the old one:** `settings-next.cjs` has 37 new steps: the key typed, Enter, «Save», the command, «Check» (it works and it does not), the budget, the model,
+a refusal of the save, the grants, «Telegram» (token, minutes, «New code», «Check», «Delete»), «Check for updates» (the latest, a new version, no connection), the download
+with progress and «Cancel», the question, «Stop everything» (no, refused, done). `LATER` and `LATER_CALLS` are empty. The states for the pictures: no key, a key, a failed check,
+a download running and done, an error of the update, Telegram without a group and with one, no plugin `credits`. The header button is a new step of `pages-menu.cjs` (window opened, Esc closed it, the focus is
+on `body.projwin` in both pages).
+
+**Changes to shared checks** (what they caught and no longer catch):
+- `settings-next.cjs`: the walk over what is painted passes through an element with `display:contents` (the bottom of the new window is one such element); it caught a different
+  nesting of the bottom, and now compares the boxes a person sees. `settings:version` is a question at the opening, so it moved from the later calls into the compared ones.
+  Calls `settings:set {telegramOp}` do not ask the daemon for the sleep afterwards in either window, and are not counted among the settings that do.
+- `painted.cjs`: the same pass through `display:contents`, and the hooks `data-id`, `data-plugin`, `data-z`, `data-w`, `data-bad`, `data-ids` are not compared inside `.dlg.set` (the new window has them, the legacy one does not; nobody sees them).
+  It no longer catches a change of these attributes there.
+- `renderer-settings.test.mts`: the buttons `.btns` are 3 (was 2: «Check for updates» is added), the sections are 7 (was 5), `settings:first` asks for `['schemes','version']`. What these tests caught is kept.
+
+**What a person sees, against the legacy window:** nothing differs in the steps above; no new entry in `divergence-register.md`. Differences that are not seen: the hooks above;
+a rejected read is asked up to three times (the adapter repeats a read), the legacy window once.
+
+**The question of Enter (answered):** the suspicion is right. Enter in `.akey`, `.acmd`, `.tkey` (`dialogs.js:1398, 1400, 1451`) does not save, as in the folder field (`:338`, `:1329`):
+`modal()` (`dialogs.js:337-338`) takes Enter on the document in the capture phase and stops it for anything but a button, so the handlers of the fields never run. The smoke steps «the key: Enter», «the command: Enter» and «the token: Enter» show it by a real key: neither window sends
+`apikey:save` or `telegramOp`. The new window behaves the same; nothing was fixed.
+
+**Not proven:** the real services (the API, Telegram, the download of the update, GitHub; main is made up); the model of the child components is not reached by a test (a test sees the markup, the model of the window,
+the events and the calls); what the real plugin `credits` returns.
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr13\`.
+
 ### The sections, the groups and the drag of the projects window (PR 9)
 
 Inventory rows W6, W7, W8, the group menu of §7.2 and the keys of the column (§7.1). The default stays `legacy`. Nothing that main runs at
