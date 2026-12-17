@@ -2197,6 +2197,93 @@ A click and a hover on «[Image #N]» in a terminal of the new page show the car
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/image/` (`red2.txt`, `smoke-term.txt`).
 
+### The close of S6 (17.12.2026)
+
+S6, the terminal island, is done: the list «not done» of the inventory (`S6_NOT_DONE`) is empty, X1 to X12, S26 and the parts of S6 and S14 asked of this step have each a test of their number.
+The new project page shows terminals that attach, print, take keys, paste, mouse, drop, links and the card of a picture. It is still not the default page.
+
+**The numbers below are from `gh pr list` and `gh run list --branch main` (run id = the run of `main` on the merge commit).** «Repeats» are the pages («start N of 3» in the smoke legs) and the sessions of the transcripts started again in that run.
+
+#### All requests of S6
+
+| Request | What it did | PR | Merge commit | Main run | Colour, repeats |
+|---|---|---|---|---|---|
+| 3 | the rows of the terminal in the inventory test | #198 | `d458b8b` | 50040985384 | green, attempt 1; 0 and 0 |
+| 1 | the attach mark (D-047) | #199 | `506a1ae` | 50036599645 | green; 0 and 0 |
+| 2 | the terminal stream and the attach order | #201 | `a4ec089` | 50043882015 | green; 0 and 0 |
+| 7 | the cursor and size rules (D-048) | #202 | `a00d837` | 50055144642 | green, attempt 1; 0 and 0 |
+| 17 | the Russian texts of the terminal | #204 | `7ec4874` | 50078482471 | green, attempt 1; 0 and 0 |
+| 8 | the island | #205 | `c13c552` | 50070275226 | green, attempt 1; 0 and 0 |
+| 4, 5, 6 | the paste, the keys and the links of the terminal | #206 | `01da940` | 50066252408 | green, attempt 1; 0 and 0 |
+| 16a | the A/B of the terminal measure (scripts and a test) | #207 | `55f015b` | 50074132644 | green, attempt 1; 0 and 0 |
+| 9 | the minimal project page | #208 | `31adbf3` | 50085714697 | green, attempt 1; 0 and 0 |
+| 11a | WebGL only on the screen (D-049) | #209 | `b81143b` | 50090036221 | green, attempt 1; 0 and 0 |
+| 12a | the keys, the paste and the mouse (modules) | #210 | `6772eac` | 50094632008 | green, attempt 1; 0 and 0 |
+| 11b | the letter texture, the widths and the redraw | #211 | `737ad8d` | 50101649653 | green, attempt 1; 0 and 0 |
+| 10 | the background, a lost link, a reload (D-052) | #212 | `199ff31` | 50120944885 | green, attempt 1; 0 and 0 |
+| 13 | opening a link (modules) | #213 | `19e7fe6` | 50106299623 | green, attempt 1; 0 and 0 |
+| 16b | the new page in the terminal measure | #214 | `4a37f80` | 50114292968 | **red**, not by it: issue #216 (the menu smoke, old page) |
+| 12b | the keys, the paste, the selection and the drop in the island (D-050) | #215 | `9ebe76c` | 50131307595 | green, attempt 1; 0 and 0 |
+| 15 | the read of a tab's buffer | #218 | `0157385` | 50144441958 | green, attempt 1; 0 and 0 |
+| 14, part 1 | the card of a picture (module) | #220 | `0848cea` | 50140351326 | **red**, not by it: issue #223 (the transcript `project-three-tabs`) |
+| (found in 13) | a question keeps the focus when another tab is shown (D-053) | #221 | `e0d17f9` | 50160615551 | green, attempt 1; 0 and 0 |
+| 13, island | opening a link (D-051) | #222 | `2ac6ad8` | 50169958196 | **red**, not by it: issue #230. The run of the request, 50164164164, was red in attempt 1 because of #172; the lead started attempt 2 after the analysis |
+| 14, part 2 | the card of a picture (the island); X11 leaves the list «not done» | #232 | `e21189c` | 50175034759 | green, attempt 1; 0 and 0 |
+
+Red runs of `main` seen during S6, with their issue: after #214, #216 (the menu smoke of the legacy Projects page, `pages-menu.cjs`); after #217, #219 (`t141-own`, ported legacy: every item passed, the process did not end within 300 s); after #220, #223; after #222, #230.
+Beside the requests, in the same days: #217 (`3744bc9`, run 50127186654, **red**, #219), #226 (`ca57bdf`, run 50166134396, green: the app smoke in four parallel legs, 12 jobs became 15; 1099 s before, 409 s on the pull request, 618 s on main), #228 (`acfb12b`, run 50172031094, green) and #229 (`4b71e09`, run 50173382314, green).
+
+#### The differences of S6 (`docs/divergence-register.md`)
+
+| No. | The difference, in a line | PR |
+|---|---|---|
+| D-047 | a new event `term:attached`: a redraw drops what came before the snapshot; only a window on a new page gets it | #199 |
+| D-048 | a failing resize in the callback of the empty write is caught: the output of the tab goes on | #202 |
+| D-049 | a closed tab gives its WebGL context back at once | #209 |
+| D-050 | a question about a paste that gives way to another one does not take the focus | #215 |
+| D-051 | the menu of a link that gives way to a question or a dialog does not take the focus | #222 |
+| D-052 | a failed `term:attach` says why in the tab, and the other tabs are opened and attached | #212 |
+| D-053 | a tab shown by main while a question or a menu is open does not take the focus | #221 |
+
+D-054 is not taken. In `divergences.json` S6 wrote nothing.
+
+#### The decisions of the lead
+
+- The owners accepted three of them as written (17.12), and the head of the section S6 says so: the screen is cleared by writing `ESC c` through the queue of xterm, not by `term.reset()`; of the CLI functions S6 makes only `KermachTermBuffer`, `KermachTermTabs` and `KermachTermClose` are S7; the verdict of the S6 measure is +10 % on the minimal page, and S8 repeats it on the full window.
+- A tab that goes to the background while its question about a paste is open: the new page sends nothing to the program, and that is the lead's decision (17.12). The person does not see that tab, so nothing is pasted into it. The legacy page sends the text to the hidden program. Not reachable now; its entry in the register is made in S7, when it is.
+
+#### What goes to S7, in one list
+
+1. `KermachTermTabs` and `KermachTermClose` (the CLI functions).
+2. Issue #190: `prefs:import` puts the old values over preferences changed before the import; before the first `prefs:set` of the new pages.
+3. A question that gives way to another one, a menu or a dialog is answered «no» without a word to the person (`shared/surface.ts`).
+4. With a menu open, the keys but Esc go to the program of the terminal (the legacy window does the same).
+5. «Paste» while another tab is shown sends the text to the tab where Ctrl+V was pressed, which is not on the screen (the legacy window does the same).
+6. A tab in the background with its question open: the entry in the register (see «The decisions of the lead»).
+7. The keys of S14 over a page of a plugin in a tab.
+8. «No link» in the strip, the button «in the background: N», and the tab «Error» when the first list is refused (P22, P23, P26).
+
+In the inventory the cells of S6 (`project`) and S14 (the keys over a page of a plugin in a tab) already say S7; `LEFT` in `renderer-inventory.test.mts` holds it.
+
+#### What was not checked
+
+- **No timings.** The owners make them on their own computer: the verdict is +10 % on the minimal page, and S8 repeats it on the full window. The scripts and the A/B are in; nothing was measured on the laptop.
+- Nobody has looked at the picture of a terminal with eyes: the hidden windows read the text of the buffer.
+- Real presses of the keyboard and the mouse, macOS, and a real picture of a live Claude Code.
+- The Esc over the card of a hover is proved by a unit test only: in the hidden window the program got an Esc that cancelled the line of another check.
+
+#### Open issues near S6 (state on GitHub, 17.12)
+
+- #172 (flaky «shell tab answers») is **closed**, fixed by #229.
+- #227 («in channel next» ran in stable) is **closed**, fixed by #228.
+- #223 (the process table of plain terminals starts a step earlier on a slow runner, `project-three-tabs`): open; the owners' OK (17.12) to compare this spawn per launch is in the issue, the fix is in progress.
+- #230 (the hidden window of the legacy Projects page does not take a new width, `pages-list.cjs size`): open.
+- #231 (a width that changes while a program writes can lay the screen out wrong): open, after 05.
+- #216 and #219 (red runs after #214 and #217): open.
+- #190 (see S7, item 2): open.
+
+The helpers wrote down two suspicions in their journals and nobody has examined them: `attach.test.mts` and `crooked-hooks.test.mts` each failed once on a laptop in a full run.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
