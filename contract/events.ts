@@ -1,4 +1,4 @@
-// The 16 main-owned event channels (docs/main-design.md §1.4): `webContents.send` pushes, not an Rpc and not
+// The 17 main-owned event channels (docs/main-design.md §1.4): `webContents.send` pushes, not an Rpc and not
 // `stream: true`. Control events have a Schema; `term:data` is a plain type (contract/data-plane.ts).
 import { Schema } from 'effect';
 import type { TermData } from './data-plane.ts';
@@ -16,6 +16,9 @@ export const events = {
   'win:focus': Void,
   // Raw (§1.5): checked by no schema per chunk; the type is in data-plane.ts.
   'term:data': null,
+  // The attach mark (Migration 05, D-047): main has dropped the window's old subscription to this tab. What came of the
+  // tab before it is old; the snapshot that follows holds it all. Only to the windows on a new page.
+  'term:attached': Schema.Struct({ sid: Schema.String }),
   'term:exit': Schema.Struct({
     sid: Schema.String,
     code: Schema.NullOr(Num),
