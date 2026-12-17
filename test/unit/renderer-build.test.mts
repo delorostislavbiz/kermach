@@ -59,6 +59,28 @@ describe('renderer build (Migration 05 S4)', () => {
     expect(listFiles(dist).filter((f) => f.endsWith('.css') && /theme/.test(f))).toEqual([]);
   });
 
+  it('xterm is in the code of the project page at once, not in a lazy chunk, and not in the projects page', () => {
+    const dist = path.join(tmp, 'app', 'renderer', 'dist');
+    /** The code a page has before `dom-ready`: its scripts and what they import, not what they may import later. */
+    const codeOf = (page: string): string => {
+      const files = new Set<string>();
+      const add = (file: string): void => {
+        if (files.has(file)) return;
+        files.add(file);
+        const text = fs.readFileSync(file, 'utf8');
+        for (const [, to] of text.matchAll(/(?:from|import)\s*["'](\.[^"']+\.js)["']/g))
+          add(path.join(path.dirname(file), to as string));
+      };
+      const html = fs.readFileSync(path.join(dist, page), 'utf8');
+      for (const [, src] of html.matchAll(/<script[^>]* src="([^"]+)"/g)) add(path.join(dist, src as string));
+      expect(files.size, page).toBeGreaterThan(1);
+      return [...files].map((f) => fs.readFileSync(f, 'utf8')).join('');
+    };
+    const XTERM = 'xterm-helper-textarea';
+    expect(codeOf('project.html')).toContain(XTERM);
+    expect(codeOf('projects.html')).not.toContain(XTERM);
+  });
+
   it('the Build check names each problem', () => {
     const bad = path.join(tmp, 'bad', 'renderer');
     fs.mkdirSync(path.join(bad, 'next'), { recursive: true });

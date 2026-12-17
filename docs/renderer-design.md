@@ -503,10 +503,15 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
 
 ### 5.5 The island's shape
 
-- **A mount per tab:** `Mount.makeStream("Xterm", { args: { sid, font, theme, visible, copySelect } }, …)`. The body
-  makes xterm and its addons from the bundle, in an `Effect.acquireRelease` tied to the element. It claims the
-  TermStream and reports the tab keys (close, recent, next) as stream elements that `Mount.map` turns into messages. The
-  `changes` of new args set the font, the theme and the WebGL use without making xterm again (`07_browser/10_mounts.ts`).
+- **A mount per tab:** `Mount.makeStream("Xterm", { args: { sid, font, theme } }, …)` in `src/terminal/island.ts`. The body
+  makes xterm and its addons from the bundle, in an `Effect.acquireRelease` tied to the element. It gives xterm its first
+  size, which main hears, then claims the TermStream, then tells the page `opened` with the size. The page asks for the
+  attach on `opened`: so the claim is always there before the snapshot. The `changes` of new args set the font and the theme
+  without making xterm again (`07_browser/10_mounts.ts`). The args `visible` (WebGL) and `copySelect`, and the tab keys
+  (close, recent, next) as more stream elements, come with the requests of S6 that build X3, X6 and X4.
+- **The class `Terminal` is a name of the window**, as on the legacy page, set by a static import of `project.ts`, so it is
+  there at `dom-ready`: the measure of the terminal (`scripts/perf-term-main.cjs`) puts its marks on it.
+- **Each entry brings its own root** to `start` (`mount.ts`), so xterm is in the code of the project page only.
 - **The panes are never moved in the DOM** (P25). All panes are one keyed list in creation order, appended only, and the
   layout places them with CSS. BrowserHost moves keyed nodes with `moveBefore` where it can (`BrowserHost.test.ts:1146`),
   but an xterm with a WebGL canvas is not moved at all.
@@ -696,7 +701,11 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
 
   It is copied verbatim into `src/shared/css/*.css` and bundled. A unit test checks that each copy equals its legacy text
   until S10, which deletes the legacy pages and makes the copy the source. Q6.
-- **xterm's CSS** comes from the bundle (`@xterm/xterm/css/xterm.css`), as in the spike.
+- **xterm's CSS** comes from the bundle (`@xterm/xterm/css/xterm.css`), as in the spike: an `@import` of the first `<style>`
+  of `project.html`, so it stands before `theme.css`, as on the legacy page.
+- **The terminal's font** (`Kermach Mono`) is served from `fonts/` by the scheme, not copied into the build. The rule stands
+  in `src/project/page.css`, which Vite puts into `renderer/dist/project.html`, so its address is `../../fonts/…`. The build
+  says the address "didn't resolve at build time": expected.
 
 ### 8.3 The workbench
 

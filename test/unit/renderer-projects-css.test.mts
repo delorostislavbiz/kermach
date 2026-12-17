@@ -3,22 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
+import { plainCss as rules, styleOf } from './css-rules.mts';
 import { ROOT } from './legacy-page.mts';
 
 const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-/** The text of a sheet as the parser sees it: no comments, no layout, one way to write a string, a number, a list. */
-const rules = (css: string) =>
-  css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replaceAll("'", '"')
-    .replace(/\s+/g, ' ')
-    .replace(/ ?([{}:;,>()]) ?/g, '$1')
-    .replace(/(^|[^\d.])\.(\d)/g, '$10.$2')
-    .replace(/([.][0-9]*[1-9])0+(?![0-9])/g, '$1')
-    .replace(/;}/g, '}')
-    .replace(/#[\da-f]+\b/gi, (c) => c.toLowerCase())
-    .trim();
-const styleOf = (html: string) => /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '';
 
 describe('the styles of the new projects page', () => {
   it('are the rules of the legacy page', () => {
