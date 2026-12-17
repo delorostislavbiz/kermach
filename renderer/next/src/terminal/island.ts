@@ -5,6 +5,7 @@
 // - A new font or theme changes the open terminal; nothing is made again, and the text stays.
 // - A tab that is shown gets its size and the focus; nothing is attached again.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
+// - WebGL draws only a tab on the screen (X3, terminal/webgl.ts); the size is by its cell on the screen and off it.
 // An island holds one tab for its life: the pane is keyed by the sid.
 import { Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
@@ -15,6 +16,7 @@ import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
 import { contrastOf, termOptions, type TermTheme } from './options.ts';
+import { makeGl, type Gl, type GlOfTab } from './webgl.ts';
 
 /** `on`: the tab is on the screen. `notice`: main's word on the tab, written in the terminal when it changes. */
 type Given = {
@@ -24,13 +26,15 @@ type Given = {
   readonly notice?: string;
 };
 type Deps = {
+  /** WebGL of the window, shared by its islands. */
+  readonly webgl: Gl;
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
   readonly log: (line: string) => void;
 };
 
 /** An island without the runtime: the terminal in `pane`, and what may change or end it. */
-export const openIsland = (pane: HTMLElement, sid: string, given: Given, { stream, log }: Deps) => {
+export const openIsland = (pane: HTMLElement, sid: string, given: Given, { stream, log, webgl }: Deps) => {
   const keep = makeKeepCursor(log, /Win/.test(navigator.platform));
   let now = given;
   const term = new Terminal(termOptions(given.theme, given.font));
@@ -42,14 +46,18 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
   // Before the first size: main makes a terminal of 80x24 and must hear the real one.
   term.onResize(({ cols, rows }) => input.resize(cols, rows));
   term.open(pane);
-  // At once: the buffer is empty, so there is no cursor to keep.
-  fit(term);
   const refit = (): void =>
     keep.keepCursor(
       term,
-      () => fit(term),
-      () => sizeOf(term),
+      () => fit(term, gl.cell),
+      () => sizeOf(term, gl.cell),
     );
+  // Before the first size, so that it is the one by the cell of WebGL.
+  const gl: GlOfTab = webgl.of(term, { on: !!given.on, log, refit });
+  /** At the opening: a tab that is not on the screen gives WebGL back right after. */
+  const renderer = gl.renderer();
+  // At once: the buffer is empty, so there is no cursor to keep.
+  fit(term, gl.cell);
   const sizes = new ResizeObserver(refit);
   sizes.observe(pane);
   const release = stream.claim(sid, term);
@@ -59,6 +67,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
   say(given.notice);
   if (given.on) term.focus();
   return {
+    renderer,
     unicode: term.unicode.activeVersion,
     size: (): Size => ({ cols: term.cols, rows: term.rows }),
     change: (next: Given): void => {
@@ -71,6 +80,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
         refit();
       }
       if (next.notice !== now.notice) say(next.notice);
+      gl.show(!!next.on);
       // Its pane has the class `on` by now: a hidden element takes no focus.
       if (next.on && !now.on) {
         refit();
@@ -82,13 +92,14 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
       release();
       sizes.disconnect();
       term.dispose();
+      gl.closed();
     },
   };
 };
 
 /**
  * What an island tells its page. `opened`: the tab is claimed; the size is the one for the attach. The rest is for the
- * journal: what draws the terminal (WebGL comes with X3) and the version of the widths.
+ * journal: what draws the terminal (`webgl` or `dom`) and the version of the widths.
  */
 export const Told = Schema.Struct({
   what: Schema.Literal('opened'),
@@ -98,6 +109,9 @@ export const Told = Schema.Struct({
   unicode: Schema.String,
 });
 export type Told = typeof Told.Type;
+
+/** One for the page. */
+const webgl = makeGl();
 
 /** The work of a tab's pane. `font` is in px of the page (`fontPx`), `theme` is `themeOf` of the look. */
 export const Xterm = Mount.makeStream(
@@ -117,10 +131,15 @@ export const Xterm = Mount.makeStream(
         const bridge = yield* Bridge;
         const stream = yield* TermStream;
         const island = yield* Effect.acquireRelease(
-          Effect.sync(() => openIsland(pane, sid, given, { stream, log: bridge.log })),
+          Effect.sync(() => openIsland(pane, sid, given, { stream, log: bridge.log, webgl })),
           (opened) => Effect.sync(opened.close),
         );
-        Queue.offerUnsafe(queue, { what: 'opened', ...island.size(), renderer: 'dom', unicode: island.unicode });
+        Queue.offerUnsafe(queue, {
+          what: 'opened',
+          ...island.size(),
+          renderer: island.renderer,
+          unicode: island.unicode,
+        });
         yield* changes.pipe(
           Stream.runForEach((next) => Effect.sync(() => island.change(next))),
           Effect.forkScoped,
