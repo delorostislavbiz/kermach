@@ -1716,6 +1716,29 @@ The first part of S6. No page changes: the legacy pages stay the default, and no
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/mark/`: the red run, `trace/`.
 
+### Request 3 is merged
+
+#198 «m05: S6 the rows of the terminal in the inventory test»: merge `d458b8b`, main's ci run on it: 50040985384, 50040985384 (green, attempt 1), repeats 0 («start N of 3» in `static`), of the sessions 0.
+The first run of the pull request (50025790142) was red in `static` (W11 of the projects menu, timed out at 5000 ms); it was not restarted and the limit is not changed.
+
+### Request 7: the cursor and size rules of the terminal
+
+`renderer/next/src/terminal/keep-cursor.ts`, `makeKeepCursor(log, win)`: the copy of the **window** (`renderer/terminal.js`: `rowCells`, `keepCursor`, `keepCursorNow`, `keepBottom`),
+not of the daemon. The new page does not see the daemon's copy; this one is the one that runs in front of the person. X2 is out of the list of S6.
+
+All the differences of the two copies (the window's and the daemon's `daemon/next/infra/keep-cursor.ts`):
+
+- **The platform** is a parameter `win` of the module. The window takes it from `navigator.platform` once; the daemon from `process.platform`.
+- **`to`** (the target of the resize) is an object or `null` in the window; the daemon also takes a number.
+- **The callback of the empty write** has its own `try/catch` in the new module and in the daemon (t2059); the window's copy had none. This is the one
+  intended difference of the module: D-048. In the window an exception there stopped the output of the tab; now one line goes to the log
+  (`терминал: сбой при смене размера (...)`) and the output goes on. The daemon's line is «копия экрана: ...».
+- **No `attempt` of `safe.ts`:** a plain `try/catch`, the module is the only place with a `term.write` callback.
+
+**Tests, red first** (`s6-proof/p7/red.txt`: the module is not there): `test/unit/infra/keep-cursor.test.mts`, a second `describe`: the window's copy as
+text against the new module on 15 screens (the same cases as for the daemon: wrapped rows, cursor at the bottom, resize both ways, a wide letter); the run
+«does not run idle» (at least 5 of the cases differ from a bare terminal). Four mutations of the module are caught. The case of the callback is marked `divergence: D-048`.
+
 ### The terminal stream and the attach order
 
 No page uses it yet, so nobody sees a change. The island and the minimal project page come next.
