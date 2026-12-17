@@ -144,6 +144,10 @@ vi.mock('@xterm/xterm', () => ({
     }
     onResize(cb: any) {
       this.resized.push(cb);
+      return { dispose: () => {} };
+    }
+    onScroll() {
+      return { dispose: () => {} };
     }
     open(pane: any) {
       if (made.breakOpen) throw new Error('no canvas');
@@ -301,6 +305,7 @@ const open = (
       linkHas: () => Promise.resolve({ has: true, dir: true }),
       linkProject: () => Promise.resolve({}),
       linkTerminal: () => Promise.resolve({}),
+      image: () => Promise.resolve({ missing: true }),
       clipRead: () => Promise.resolve(clip),
       clipWrite: (text) => void made.told.push(`clipboard ${text}`),
       filePath: (file) => `/d/${file.name}`,
@@ -361,7 +366,16 @@ describe('the size of a terminal (X1)', () => {
 describe('the island (X1)', () => {
   it('X1: main hears the size before the tab is claimed; keys go to main; widths are by Unicode 11', () => {
     const { term } = open();
-    expect(made.told).toEqual(['open', 'webgl false', 'clear', 'size s1 97x24', 'links', 'claim s1', 'write waited']);
+    expect(made.told).toEqual([
+      'open',
+      'webgl false',
+      'clear',
+      'size s1 97x24',
+      'links',
+      'links',
+      'claim s1',
+      'write waited',
+    ]);
     expect(term.unicode.activeVersion).toBe('11');
     term.type('a');
     expect(made.told.at(-1)).toBe('key s1 a');
@@ -705,7 +719,7 @@ describe('the island (X1)', () => {
     const { island } = open();
     made.told.length = 0;
     island.close();
-    expect(made.told).toEqual(['release', 'links off', 'dispose', 'webgl closed']);
+    expect(made.told).toEqual(['release', 'links off', 'links off', 'dispose', 'webgl closed']);
     expect(observers).toEqual([]);
   });
 });

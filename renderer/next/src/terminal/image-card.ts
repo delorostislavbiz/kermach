@@ -6,7 +6,6 @@
 // pane, on scrolling, the wheel, a new size, or any key. On a card opened by a click, Esc only closes it: in Claude Code Esc
 // interrupts the agent. Which text is a picture: links.ts `findImages`. The click is set in open-link.ts, with the other presses.
 import type { ITerminalOptions, Terminal } from '@xterm/xterm';
-import type { Translator } from '../shared/i18n.ts';
 import { findImages, type Cell, type Picture } from './links.ts';
 import { THEME } from './options.ts';
 
@@ -15,7 +14,8 @@ export type CardTerm = Pick<
   'cols' | 'rows' | 'buffer' | 'options' | 'registerLinkProvider' | 'onScroll' | 'onResize'
 >;
 export type CardDeps = {
-  readonly t: Translator['t'];
+  /** The two words of the card, in the language of the page. */
+  readonly text: (of: 'imageLoading' | 'imageMissing') => string;
   /** The picture of a tab by its number in the text: `term:image`. */
   readonly image: (sid: string, n: number) => unknown;
   /** The tab of the pane, read when the picture is asked for. */
@@ -37,7 +37,7 @@ export const openImageCard = (
   readonly show: (img: Picture, by: By) => void;
   readonly close: () => void;
 } => {
-  const { t, image, sid } = deps;
+  const { text: word, image, sid } = deps;
   const listeners = new AbortController();
   const { signal } = listeners;
   let card: { readonly el: HTMLElement; readonly key: string; by: By } | null = null;
@@ -85,10 +85,10 @@ export const openImageCard = (
       el.textContent = text;
       place();
     };
-    say(t('term.imageLoading', 'picture…'));
+    say(word('imageLoading'));
     pane.appendChild(el);
     place();
-    const missing = (): void => say(t('term.imageMissing', 'picture not found'));
+    const missing = (): void => say(word('imageMissing'));
     // A call that is rejected is the same as no picture.
     Promise.resolve(image(sid(), img.n)).then((r) => {
       if (card !== me) return;
@@ -171,3 +171,5 @@ export const openImageCard = (
     },
   };
 };
+
+export type ImageCard = ReturnType<typeof openImageCard>;

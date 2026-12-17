@@ -100,23 +100,33 @@ const link = (ch, answer) => async (e, target) => {
   await sleep(links.ms.shift() ?? 0);
   return answer(e, target);
 };
+/** `term:image` is made up: what the pages asked [sid, number], and the answers of the next calls (none: no picture). */
+const images = { asked: [], next: [] };
+/** A picture of one pixel. */
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 ipcMain.handle = (ch, fn) =>
   handle(
     ch,
     ch === 'clip:read'
       ? clipRead
-      : ch === 'link:has'
-        ? link(ch, fn)
-        : ch.startsWith('link:')
-          ? link(ch, () => ({}))
-          : ch === 'term:list' || ch === 'term:attach'
-            ? async (e, ...args) => {
-                const call = { ch, wc: e.sender.id, args };
-                calls.push(call);
-                call.answer = await fn(e, ...args);
-                return call.answer;
-              }
-            : fn,
+      : ch === 'term:image'
+        ? async (_e, { sid, n }) => {
+            images.asked.push([sid, n]);
+            return images.next.shift() ?? { missing: true };
+          }
+        : ch === 'link:has'
+          ? link(ch, fn)
+          : ch.startsWith('link:')
+            ? link(ch, () => ({}))
+            : ch === 'term:list' || ch === 'term:attach'
+              ? async (e, ...args) => {
+                  const call = { ch, wc: e.sender.id, args };
+                  calls.push(call);
+                  call.answer = await fn(e, ...args);
+                  return call.answer;
+                }
+              : fn,
   );
 
 const PAGE = {
@@ -873,6 +883,45 @@ const run = async () => {
       'a program in mouse mode hears nothing of the click on a link, also when the menu comes under the pointer, and all of a click beside it (t892)',
       heldBack === '[]' && JSON.parse(handed).length === 2 && /\[<0;/.test(handed),
       JSON.stringify({ heldBack, handed }),
+    );
+
+    // X11: the card of a picture "[Image #N]". `term:image` is made up in main: the numbers it was asked, the answers it gives.
+    const CARD = "document.querySelector('#panes > .pane.on .img-card')";
+    const cardIs = (want) => until(async () => (await js(`!!${CARD}`)) === want, 40, 50);
+    const askedNumbers = () => JSON.stringify(images.asked.splice(0).map((a) => a[1]));
+    images.next = [{ url: PICTURE }];
+    await put('\r\n[Image #7] here\r\n');
+    await onRow('[Image #7]', ['mousemove']);
+    await cardIs(true);
+    await until(() => js(`!!${CARD}?.querySelector('img')`), 40, 50);
+    const hovered = { asked: askedNumbers(), picture: await js(`!!${CARD}?.querySelector('img')`) };
+    await onRow('plain words', ['mousemove']);
+    await cardIs(false);
+    images.next = [{ missing: true }];
+    await onRow('[Image #7]', CLICK);
+    await cardIs(true);
+    await until(async () => !!(await js(`${CARD}?.querySelector('img') || !!${CARD}?.textContent`)), 40, 50);
+    await sleep(300);
+    const clicked = {
+      asked: askedNumbers(),
+      picture: await js(`!!${CARD}?.querySelector('img')`),
+      words: await js(`${CARD}?.textContent`),
+    };
+    await got();
+    await js(pressed('Escape', 27));
+    await cardIs(false);
+    const afterEsc = await got();
+    await onRow('plain words', ['mousemove']);
+    askedNumbers();
+    check(
+      'a hover shows the card with the picture of its number, and going away takes it off; a click shows it at once, and with no picture it says so; Esc closes the card of a click and the program does not get it (X11)',
+      hovered.asked === '[7]' &&
+        hovered.picture &&
+        clicked.asked === '[7]' &&
+        !clicked.picture &&
+        clicked.words.length > 0 &&
+        afterEsc === '[]',
+      JSON.stringify({ hovered, clicked, afterEsc }),
     );
 
     // The question takes the place of the menu. Its Enter is for «Cancel».

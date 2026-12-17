@@ -30,9 +30,7 @@ const LEFT: Record<string, { words: string; step: string }> = {
  * builds a row takes it out of this list in its own pull request, and the row is then required to have a test with its
  * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
  */
-const S6_NOT_DONE: Record<string, string> = {
-  X11: 'request 14',
-};
+const S6_NOT_DONE: Record<string, string> = {};
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
   P: [40, 'S7, the project window'],
@@ -191,8 +189,10 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S6: the rule names a row with no test and not in the list, and a listed row that has a test', () => {
-    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X11'));
-    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X11: a row without a test/)]);
+    // A row without a test passes only in the list: the text of the tests with the number made another stands for a lost one.
+    const lost = (file: string) => read(file).replaceAll('X11', 'X0');
+    expect(s6Wrong(lost, S6_NOT_DONE)).toEqual([expect.stringMatching(/^X11: a row without a test/)]);
+    expect(s6Wrong(lost, { X11: 'request 14' })).toEqual([]);
     expect(s6Wrong(read, { ...S6_NOT_DONE, X4: 'request 12' })).toEqual([
       expect.stringMatching(/^X4: has a test of its number/),
     ]);
