@@ -76,7 +76,8 @@ describe('a tab of term:list fits the contract, with nothing left out', () => {
   });
 
   it('a live tab, with few fields and with all', () => {
-    const { meta, warmLast, hook, reply, stateAt, ...few } = LIVE;
+    const optional = ['meta', 'warmLast', 'hook', 'reply', 'stateAt'];
+    const few = Object.fromEntries(Object.entries(LIVE).filter(([key]) => !optional.includes(key)));
     expect(misfit('term:list', answer(view.pickLive({ ...few, meta: { kind: 'shell' } })))).toBe('');
     const tab = view.pickLive(LIVE);
     expect(tab).toMatchObject({ bypass: true, warm: true, ctxRun: '400000', hook: { tool: 'Bash' } });

@@ -144,16 +144,22 @@ const ready = (url) =>
 
 /**
  * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
- * it prints; then `<name>-end`. `go` prints on from the next number. Every other typed line comes back as `said-<line>`.
+ * it prints; then `<name>-end`. `go` prints on from the next number, `fast` too, four lines every 10 ms. Not more than
+ * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes
+ * back as `said-<line>`.
  */
 const printer = (name) =>
-  `let i=0,t;const go=()=>{t=setInterval(()=>console.log('${name}-'+ ++i),25)};go();process.stdin.on('data',(d)=>{` +
-  `const s=String(d).trim();if(s==='go')return go();if(s!=='stop')return console.log('said-'+s);` +
+  `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n&&i<4000;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
+  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s!=='stop')return console.log('said-'+s);` +
   `clearInterval(t);console.log('${name}-end')})`;
 
 /** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */
 const STATE = `(() => {
   const terms = window.__terms || [];
+  // The table of widths, with all that the key of the shared one is made of; the port has put the shared one under it.
+  const widthsOf = (w) =>
+    /devicePixelRatio/.test(String(w?._measure)) && typeof w._font === 'string' && !!w._font && w._fontSize > 0 &&
+    !!w._measureElements?.[0]?.style.fontWeight;
   return [...document.querySelectorAll('#panes > .pane[data-sid]')].map((el) => {
     const t = terms.find((x) => x.el === el)?.term;
     const b = t && t.buffer.active;
@@ -175,7 +181,7 @@ const STATE = `(() => {
         buffer: core._bufferService?.buffer.lines.length === b.length,
         nullCell: typeof core._bufferService?.buffer.getNullCell === 'function',
         // Only the DOM renderer has them.
-        widths: el.querySelector('.xterm-rows') ? typeof rs?._renderer?.value?._widthCache?._measure === 'function' : null,
+        widths: el.querySelector('.xterm-rows') ? widthsOf(rs?._renderer?.value?._widthCache) : null,
       },
     };
   });
@@ -408,6 +414,57 @@ const run = async () => {
     JSON.stringify({ ...(await contexts()), drawn: await drawnBy() }),
   );
 
+  // X12: Ctrl+Shift+R while the program prints: a line that is in the snapshot and on its way must not be drawn twice.
+  const ONE = sidOf('one');
+  await c.request('write', { sid: ONE, data: 'fast\r' });
+  const stood = await printed('one');
+  const madeBefore = (await contexts()).made;
+  const asked = attaches().length;
+  const PRESSES = 5;
+  const mac = process.platform === 'darwin';
+  // The next redraw takes the marks of the last one away, so the buffer is looked at after each.
+  const bad = [];
+  let seen = stood;
+  for (let i = 1; i <= PRESSES; i++) {
+    await until(async () => (await count('one')) > seen + 10, 80, 20);
+    await wc.executeJavaScript(
+      `document.querySelector('#panes > .pane.on textarea').dispatchEvent(new KeyboardEvent('keydown', {
+        code: 'KeyR', key: 'R', shiftKey: true, ctrlKey: ${!mac}, metaKey: ${mac}, bubbles: true, cancelable: true }))`,
+    );
+    await until(() => attaches().length === asked + i, 80, 20);
+    seen = await printed('one');
+    await until(async () => (await count('one')) > seen + 10, 80, 20);
+    const got = numbers((await paneOf('one'))?.text ?? [], 'one');
+    if (!inOrder(got)) bad.push(`redraw ${i}: ${about(got)}`);
+  }
+  await c.request('write', { sid: ONE, data: 'stop\r' });
+  const ends = async () => (await paneOf('one'))?.text.filter((l) => l.trim() === 'one-end').length;
+  await until(async () => (await ends()) === 2, 40);
+  await onlyLive(ONE);
+  const redrawn = await paneOf('one');
+  const after = numbers(redrawn?.text ?? [], 'one');
+  check(
+    'the redraw while the tab prints, five times: each line is in the buffer once, in order, up to the last',
+    !bad.length &&
+      stood > 20 &&
+      after.length > stood + PRESSES * 10 &&
+      (await ends()) === 2 &&
+      inOrder(after) &&
+      after.length === (await printed('one')),
+    `${about(after)}, ends ${await ends()}; wrong after a redraw: ${bad.join('; ') || 'none'}`,
+  );
+  const redraws = attaches()
+    .slice(asked)
+    .map((x) => x.args[0]);
+  check(
+    'each redraw asks for one attach of that tab with its size and makes its WebGL anew; the program gets no key',
+    JSON.stringify(redraws) === JSON.stringify(Array.from({ length: PRESSES }, () => ({ sid: ONE, ...size }))) &&
+      (await contexts()).made === madeBefore + PRESSES &&
+      (await drawnBy()) === '["webgl","dom"]' &&
+      !redrawn?.text.some((l) => l.includes('said-')),
+    JSON.stringify({ redraws, ...(await contexts()), madeBefore, drawn: await drawnBy() }),
+  );
+
   // 6. What the port reads inside xterm, the font, the journal.
   const inside = (await state()).map((p) => p.inside);
   check(
@@ -452,15 +509,15 @@ const run = async () => {
       50,
     );
   };
-  const ends = (text, name) => text.filter((l) => l.trim() === `${name}-end`).length;
+  const endsIn = (text, name) => text.filter((l) => l.trim() === `${name}-end`).length;
   /** Stops the tabs; each line of each must be in its buffer once and in order, as many as the daemon has. */
   const eachOnce = async (what) => {
     for (const { name, sid } of tabs) {
-      const was = ends(await daemonText(name), name);
+      const was = endsIn(await daemonText(name), name);
       await c.request('write', { sid, data: 'stop\r' });
-      const stopped = await until(async () => ends(await daemonText(name), name) === was + 1, 40);
+      const stopped = await until(async () => endsIn(await daemonText(name), name) === was + 1, 40);
       const has = await printed(name);
-      await until(async () => ends((await paneOf(name)).text, name) > was && (await count(name)) >= has, 40);
+      await until(async () => endsIn((await paneOf(name)).text, name) > was && (await count(name)) >= has, 40);
       const got = numbers((await paneOf(name))?.text ?? [], name);
       check(
         `${what}: each line of «${name}» is in the buffer once, in order`,

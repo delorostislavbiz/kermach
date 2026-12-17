@@ -31,7 +31,6 @@ const LEFT: Record<string, { words: string; step: string }> = {
  * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
  */
 const S6_NOT_DONE: Record<string, string> = {
-  X3: 'requests 11a, 11b',
   X4: 'request 12',
   X5: 'request 12',
   X6: 'request 12',
@@ -39,7 +38,6 @@ const S6_NOT_DONE: Record<string, string> = {
   X9: 'request 13',
   X10: 'request 13',
   X11: 'request 14',
-  X12: 'requests 1, 2, 11b',
   S14: 'request 12',
 };
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
@@ -200,8 +198,8 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S6: the rule names a row with no test and not in the list, and a listed row that has a test', () => {
-    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X3'));
-    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X3: a row without a test/)]);
+    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X4'));
+    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X4: a row without a test/)]);
     expect(s6Wrong(read, { ...S6_NOT_DONE, X99: 'request 99' })).toEqual(['X99: not a row of S6']);
     const withS14 = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'S14'));
     expect(s6Wrong(read, withS14)).toEqual([expect.stringMatching(/^S14: /)]);

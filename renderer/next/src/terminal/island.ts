@@ -15,29 +15,44 @@ import { Terminal } from '@xterm/xterm';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Bridge } from '../adapter/bridge.ts';
 import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
+import { isMac } from '../shared/keys.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
 import { contrastOf, termOptions, type TermTheme } from './options.ts';
+import { isRedraw, redraw } from './redraw.ts';
+import { makeSwitchTime, type SwitchTime } from './switch-time.ts';
+import { makeTexture, type Texture } from './texture.ts';
 import { makeGl, type Gl, type GlOfTab } from './webgl.ts';
+import { shareWidths } from './widths.ts';
 
-/** `on`: the tab is on the screen. `notice`: main's word on the tab, written in the terminal when it changes. */
+/**
+ * `on`: the tab is on the screen; `asked`: when the page was asked to show it (`performance.now()`), 0 for nobody asked.
+ * `notice`: main's word on the tab, written in the terminal when it changes.
+ */
 type Given = {
   readonly font: number;
   readonly theme: TermTheme;
   readonly on?: boolean;
+  readonly asked?: number;
   readonly notice?: string;
 };
 type Deps = {
   /** WebGL of the window, shared by its islands. */
   readonly webgl: Gl;
+  readonly texture: Pick<Texture, 'clearAll'>;
+  readonly time: Pick<SwitchTime, 'begin' | 'step' | 'drawn'>;
+  /** The person asks for the screen again (X12): the page asks main for the attach. */
+  readonly onRedraw: () => void;
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
   readonly log: (line: string) => void;
 };
 
 /** An island without the runtime: the terminal in `pane`, and what may change or end it. */
-export const openIsland = (pane: HTMLElement, sid: string, given: Given, { stream, log, webgl }: Deps) => {
+export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: Deps) => {
+  const { stream, log, webgl, texture, time } = deps;
   const keep = makeKeepCursor(log, /Win/.test(navigator.platform));
+  const mac = isMac();
   let now = given;
   const term = new Terminal(termOptions(given.theme, given.font));
   // The widths of characters by Unicode 11: an emoji takes two cells.
@@ -48,6 +63,8 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
   // Before the first size: main makes a terminal of 80x24 and must hear the real one.
   term.onResize(({ cols, rows }) => input.resize(cols, rows));
   term.open(pane);
+  // Before WebGL: the table is the one of the DOM renderer.
+  shareWidths(term);
   const refit = (): void =>
     keep.keepCursor(
       term,
@@ -60,6 +77,13 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
   const renderer = gl.renderer();
   // At once: the buffer is empty, so there is no cursor to keep.
   fit(term, gl.cell);
+  term.onRender(time.drawn);
+  term.attachCustomKeyEventHandler((ev) => {
+    if (!isRedraw(ev, mac)) return true;
+    ev.preventDefault();
+    if (!ev.repeat) redraw(gl, texture, deps.onRedraw);
+    return false;
+  });
   const sizes = new ResizeObserver(refit);
   sizes.observe(pane);
   const release = stream.claim(sid, term);
@@ -67,7 +91,11 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
     if (text) term.write(`\r\n\x1b[38;2;141;145;165m[${text}]\x1b[0m\r\n`);
   };
   say(given.notice);
-  if (given.on) term.focus();
+  const focus = (): void => time.step('фокус', () => term.focus());
+  if (given.on) {
+    time.begin(log, given.asked);
+    focus();
+  }
   return {
     renderer,
     unicode: term.unicode.activeVersion,
@@ -76,17 +104,20 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
       if (JSON.stringify(next.theme) !== JSON.stringify(now.theme)) {
         term.options.theme = next.theme;
         term.options.minimumContrastRatio = contrastOf(next.theme);
+        texture.clearAll();
       }
       if (next.font !== now.font) {
         term.options.fontSize = next.font;
         refit();
+        texture.clearAll();
       }
       if (next.notice !== now.notice) say(next.notice);
+      if (next.on && !now.on) time.begin(log, next.asked);
       gl.show(!!next.on);
       // Its pane has the class `on` by now: a hidden element takes no focus.
       if (next.on && !now.on) {
-        refit();
-        term.focus();
+        time.step('подгонка', refit);
+        focus();
       }
       now = next;
     },
@@ -100,12 +131,13 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
 };
 
 /**
- * What an island tells its page. `opened`: the tab is claimed; the size is the one for the attach. It comes again when
- * `link` is another one. The rest is for the
+ * What an island tells its page. `opened`: the tab is claimed, and it comes again when `link` is another one; `redraw`:
+ * the person asks for the screen again, the tab is claimed as before. Both ask for the attach, and the size is the one
+ * for it. The rest is for the
  * journal: what draws the terminal (`webgl` or `dom`) and the version of the widths.
  */
 export const Told = Schema.Struct({
-  what: Schema.Literal('opened'),
+  what: Schema.Literals(['opened', 'redraw']),
   cols: Schema.Finite,
   rows: Schema.Finite,
   renderer: Schema.String,
@@ -114,7 +146,9 @@ export const Told = Schema.Struct({
 export type Told = typeof Told.Type;
 
 /** One for the page. */
-const webgl = makeGl();
+const time = makeSwitchTime();
+const texture = makeTexture(time.step);
+const webgl = makeGl({ texture, step: time.step });
 
 /** The work of a tab's pane. `font` is in px of the page (`fontPx`), `theme` is `themeOf` of the look. */
 export const Xterm = Mount.makeStream(
@@ -125,6 +159,7 @@ export const Xterm = Mount.makeStream(
       font: Schema.Finite,
       theme: Schema.Record(Schema.String, Schema.String),
       on: Schema.Boolean,
+      asked: Schema.Finite,
       notice: Schema.String,
       /** Another number: the link was lost and is back, and the page needs the size for a new attach. */
       link: Schema.Finite,
@@ -135,18 +170,25 @@ export const Xterm = Mount.makeStream(
       Effect.gen(function* () {
         const bridge = yield* Bridge;
         const stream = yield* TermStream;
+        texture.watch();
+        const tell = (what: Told['what']): void => {
+          const { renderer, unicode } = island;
+          Queue.offerUnsafe(queue, { what, ...island.size(), renderer, unicode });
+        };
         const island = yield* Effect.acquireRelease(
-          Effect.sync(() => openIsland(pane, sid, given, { stream, log: bridge.log, webgl })),
+          Effect.sync(() =>
+            openIsland(pane, sid, given, {
+              stream,
+              log: bridge.log,
+              webgl,
+              texture,
+              time,
+              onRedraw: () => tell('redraw'),
+            }),
+          ),
           (opened) => Effect.sync(opened.close),
         );
-        const tell = () =>
-          Queue.offerUnsafe(queue, {
-            what: 'opened',
-            ...island.size(),
-            renderer: island.renderer,
-            unicode: island.unicode,
-          });
-        tell();
+        tell('opened');
         let round = link;
         yield* changes.pipe(
           Stream.runForEach((next) =>
@@ -154,7 +196,7 @@ export const Xterm = Mount.makeStream(
               island.change(next);
               if (next.link === round) return;
               round = next.link;
-              tell();
+              tell('opened');
             }),
           ),
           Effect.forkScoped,
