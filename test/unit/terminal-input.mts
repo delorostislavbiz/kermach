@@ -12,6 +12,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { vi } from 'vite-plus/test';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
+import { openImageCard } from '../../renderer/next/src/terminal/image-card.ts';
 import { openInput } from '../../renderer/next/src/terminal/input.ts';
 import { linkHint, linkMenu, openLinks } from '../../renderer/next/src/terminal/open-link.ts';
 import { legacyPage, ROOT } from './legacy-page.mts';
@@ -46,6 +47,12 @@ export type Scene = {
   readonly choice?: string;
   /** The browser is turned off while the menu is open. */
   readonly turnsOff?: boolean;
+  /** The answer of main to the picture of a tab (X11); a failure of the call. */
+  readonly image?: object | Error;
+  /** The picture comes but cannot be shown. */
+  readonly broken?: boolean;
+  /** The size of the pane in px; the screen is 10 x 20 px a cell. */
+  readonly pane?: { readonly w: number; readonly h: number };
 };
 
 /** A key, as the browser gives it. Without `type` it is pressed. */
@@ -70,6 +77,11 @@ export type Side = {
   readonly osc: (uri?: string) => void;
   /** What the terminal has for the program: a typed letter, a report of the mouse. */
   readonly data: (text: string) => void;
+  /** The terminal scrolls, or gets a new size. */
+  readonly scroll: () => void;
+  readonly resize: () => void;
+  /** Time passes: the timer of the hover of a picture is 250 ms. */
+  readonly wait: (ms: number) => Promise<void>;
 };
 
 /** An event that writes down who stopped it. */
@@ -96,12 +108,58 @@ const eventOf = (type: string, props: object): any => {
   return ev;
 };
 
+/**
+ * The elements the card of a picture makes (X11): a card and a picture, which write into the journal what is done to them. The
+ * size of a card is known after its text or its picture is in: a text is 60 px and a letter of 1 px, a picture is 80 x 50.
+ */
+const fakeDom = (scene: Scene, say: (line: string) => void) => {
+  const style = (label: string) =>
+    Object.defineProperties(
+      {},
+      Object.fromEntries(
+        ['cssText', 'top', 'left'].map((name) => [name, { set: (v: string) => say(`${label} ${name} ${v}`) }]),
+      ),
+    );
+  const element = () => {
+    const el: any = { className: '', text: '', picture: false, style: style('card') };
+    Object.defineProperties(el, {
+      offsetWidth: { get: () => (el.picture ? 80 : 60 + el.text.length) },
+      offsetHeight: { get: () => (el.picture ? 50 : 20) },
+      textContent: {
+        get: () => el.text,
+        set: (v: string) => {
+          el.text = v;
+          say(`card text ${v}`);
+        },
+      },
+    });
+    el.replaceChildren = () => {
+      el.picture = true;
+      say('card picture');
+    };
+    el.remove = () => say('card removed');
+    return el;
+  };
+  class Picture {
+    style = style('picture');
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    set src(v: string) {
+      say(`picture src ${v}`);
+      queueMicrotask(() => (scene.broken ? this.onerror?.() : this.onload?.()));
+    }
+  }
+  return { document: { createElement: element }, Image: Picture };
+};
+
 /** A scene with its journal: the parts both sides share. */
 const stage = (scene: Scene) => {
   const journal: string[] = [];
   const say = (line: string): void => void journal.push(line);
   let onKey: (ev: any) => boolean = () => true;
   let selected = scene.selected ?? '';
+  const scrolled: Array<() => void> = [];
+  const resized: Array<(size: object) => void> = [];
   const term = {
     modes: { bracketedPasteMode: !!scene.brackets, mouseTrackingMode: scene.mouse ?? 'none' },
     hasSelection: () => selected !== '',
@@ -113,6 +171,8 @@ const stage = (scene: Scene) => {
     paste: (text: string) => say(`paste ${JSON.stringify(text)}`),
     focus: () => say('focus'),
     attachCustomKeyEventHandler: (fn: (ev: any) => boolean) => void (onKey = fn),
+    onScroll: (fn: () => void) => (scrolled.push(fn), { dispose: () => void 0 }),
+    onResize: (fn: (size: object) => void) => (resized.push(fn), { dispose: () => void 0 }),
   };
   const { screen, plugins = [] } = scene;
   if (screen) Object.assign(term, { cols: screen.cols, rows: screen.rows, buffer: screen.buffer, _core: screen._core });
@@ -123,7 +183,12 @@ const stage = (scene: Scene) => {
     },
     removeAttribute: () => say('hint off'),
   };
+  const { w: paneW, h: paneH } = scene.pane ?? { w: 400, h: 300 };
+  const dom = fakeDom(scene, say);
   const pane = Object.assign(new EventTarget(), {
+    dataset: { sid: 's1' },
+    appendChild: () => say('card shown'),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: paneW, height: paneH }),
     isConnected: true,
     classList: { contains: () => true },
     querySelector: (q: string) => (screen && q === '.xterm-screen' ? screenEl : null),
@@ -136,6 +201,7 @@ const stage = (scene: Scene) => {
     copySelect: () => scene.copySelect !== false,
     tabKey: (key: string, shift: boolean) => say(`tab ${key} ${shift}`),
     focus: () => say('focus'),
+    resize: () => {},
   };
   const ask = (lines: number): Promise<boolean> => {
     say(`ask ${lines}`);
@@ -171,6 +237,10 @@ const stage = (scene: Scene) => {
     linkHas: call('has', scene.has),
     linkProject: call('project', scene.opened),
     linkTerminal: call('terminal', scene.opened),
+    image: (sid: string, n: number) => {
+      say(`image ${sid} ${n}`);
+      return answerOf(scene.image ?? { url: 'data:image/png;base64,AAAA' });
+    },
   };
   const menu = (x: number, y: number, items: any): Promise<string | null> => {
     say(`menu ${x},${y} ${items.map((i: any) => `${i.id}/${i.icon}/${i.label}`).join('; ')}`);
@@ -198,6 +268,9 @@ const stage = (scene: Scene) => {
       else leave();
     },
     data: (text) => links.onData(text),
+    scroll: () => scrolled.forEach((fn) => fn()),
+    resize: () => resized.forEach((fn) => fn({ cols: 40, rows: 12 })),
+    wait: (ms) => new Promise((r) => setTimeout(r, ms)),
     told: async () => {
       // The promises of the clipboard and of the question, then the timer of the copy.
       await new Promise((r) => setTimeout(r, 5));
@@ -231,7 +304,7 @@ const stage = (scene: Scene) => {
       say([type, ...ev.calls, dataTransfer.dropEffect].join(' '));
     },
   };
-  return { say, term, pane, window, io, ask, side, links, openers, main, menu };
+  return { say, term, pane, window, io, ask, side, links, openers, main, menu, dom };
 };
 
 /** What the bridge says of a file: its path. */
@@ -239,8 +312,10 @@ const filePath = (file: any): string => file.name;
 
 /** The terminal of the new page, as the island sets it up. `close` is its end. */
 export const newSide = (scene: Scene = {}): Side & { readonly close: () => void } => {
-  const { say, term, pane, window, io, ask, side, links, openers, main, menu } = stage(scene);
+  const { say, term, pane, window, io, ask, side, links, openers, main, menu, dom } = stage(scene);
   vi.stubGlobal('window', window);
+  vi.stubGlobal('document', dom.document);
+  vi.stubGlobal('Image', dom.Image);
   const mac = scene.platform === 'MacIntel';
   const note = (text: string) => say(`note ${text}`);
   const close = openInput(pane as any, term as any, {
@@ -252,34 +327,42 @@ export const newSide = (scene: Scene = {}): Side & { readonly close: () => void 
     redraw: () => say('redraw'),
   });
   if (!scene.screen) return { ...side, close };
-  const opened = openLinks(
-    pane as any,
-    Object.assign(term, {
-      options: links.options,
-      registerLinkProvider: (provider: any) => {
-        links.providers.push(provider);
-        return { dispose: () => void links.providers.splice(links.providers.indexOf(provider), 1) };
-      },
-    }) as any,
-    {
-      ...io,
-      ...main,
-      mac,
-      say: note,
-      openers: () => ({
-        tab: openers.KermachBrowserOpen,
-        doc: openers.KermachMarkdownOpen ?? openers.KermachMarkdownOff,
-        hasDoc: openers.KermachMarkdownHas,
-      }),
-      menu: (what, x, y) => menu(x, y, linkMenu(t)[what]),
-      hint: (what) => linkHint(t, mac)[what],
+  Object.assign(term, {
+    options: links.options,
+    registerLinkProvider: (provider: any) => {
+      links.providers.push(provider);
+      return { dispose: () => void links.providers.splice(links.providers.indexOf(provider), 1) };
     },
-  );
+  });
+  const card = openImageCard(pane as any, term as any, { t, image: main.image, sid: () => 's1' });
+  const opened = openLinks(pane as any, term as any, {
+    ...io,
+    ...main,
+    mac,
+    say: note,
+    openers: () => ({
+      tab: openers.KermachBrowserOpen,
+      doc: openers.KermachMarkdownOpen ?? openers.KermachMarkdownOff,
+      hasDoc: openers.KermachMarkdownHas,
+    }),
+    menu: (what, x, y) => menu(x, y, linkMenu(t)[what]),
+    hint: (what) => linkHint(t, mac)[what],
+  });
   links.onData = opened.data;
+  // The click on a number is the island's work (part 2 of X11, with the presses of open-link.ts): a press on it and a release in
+  // place, with nothing selected, show its card.
+  let pressed: ReturnType<typeof card.at> = null;
+  pane.addEventListener('mousedown', (ev: any) => void (pressed = ev.button === 0 ? card.at(ev) : null));
+  pane.addEventListener('mouseup', (ev: any) => {
+    const img = pressed;
+    pressed = null;
+    if (img && ev.button === 0) card.show(img, 'click');
+  });
   return {
     ...side,
     close: () => {
       opened.close();
+      card.close();
       close();
     },
   };
@@ -290,7 +373,7 @@ const NOTE = /^\r\n\x1b\[38;2;141;145;165m\[([^]*)\]\x1b\[0m\r\n$/;
 
 /** The legacy terminal: createTerminal of renderer/terminal.js with paste-safe.js and keys.js, on the same pane. */
 export const oldSide = (scene: Scene = {}): Side => {
-  const { say, term, pane, window, io, ask, side, links, openers, main, menu } = stage(scene);
+  const { say, term, pane, window, io, ask, side, links, openers, main, menu, dom } = stage(scene);
   const { platform = 'Win32', screen } = scene;
   const none = () => {};
   /** What createTerminal asks of xterm besides: the size, WebGL, the links. None of it is X4–X7, X9 or X10. */
@@ -320,7 +403,8 @@ export const oldSide = (scene: Scene = {}): Side => {
     MutationObserver: class {
       observe() {}
     },
-    document: { ...on, visibilityState: 'visible' },
+    document: { ...on, ...dom.document, visibilityState: 'visible' },
+    Image: dom.Image,
     navigator: { platform },
     performance,
     queueMicrotask,
@@ -332,7 +416,7 @@ export const oldSide = (scene: Scene = {}): Side => {
     I18n: { t: (key: string, text: string, vars?: any) => (vars?.n === undefined ? t(key, text, vars) : vars.n) },
     Dialogs: { confirm: ({ text }: { text: number }) => ask(text), menu },
     Keys: legacyPage(platform).Keys,
-    kermach: { filePath, ...main },
+    kermach: { filePath, ...main, term: { image: main.image } },
   });
   context.window = context;
   for (const name of ['BrowserOpen', 'MarkdownOpen', 'MarkdownOff', 'MarkdownHas'])

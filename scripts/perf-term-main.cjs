@@ -300,7 +300,7 @@ const cpuMs = (a, b) => ({
 
 /**
  * Both sides are measured at the same cols x rows (side.WANT): the page of a side has other panels, so the window is set from outside
- * until the visible terminal is that size. Not reached in 8 steps: an error, and the verdict then says no (it does not compare sizes).
+ * until the visible terminal is that size. Not reached in 8 steps: an error, and the verdict then says no (perf-term-sum.cjs compares the sizes of the sides, and of each tab).
  */
 async function sizeTerminal() {
   const win = BrowserWindow.fromWebContents(page);

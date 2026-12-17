@@ -22,6 +22,7 @@ import { System, type SystemShape } from '../adapter/system.ts';
 import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
 import { isMac } from '../shared/keys.ts';
 import { whenFree } from '../shared/surface.ts';
+import { offerScreen, readScreen } from './buffer.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
 import { openInput } from './input.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
@@ -68,7 +69,7 @@ type Deps = {
   readonly onAsk: (question: Question) => void;
   readonly onMenu: (menu: MenuAt) => void;
   readonly openers: () => Openers;
-  readonly system: Omit<SystemShape, 'log'>;
+  readonly system: Omit<SystemShape, 'log' | 'image'>;
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
   readonly log: (line: string) => void;
@@ -160,6 +161,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
     renderer,
     unicode: term.unicode.activeVersion,
     size: (): Size => ({ cols: term.cols, rows: term.rows }),
+    read: () => readScreen(term),
     change: (next: Given): void => {
       if (JSON.stringify(next.theme) !== JSON.stringify(now.theme)) {
         term.options.theme = next.theme;
@@ -279,6 +281,10 @@ export const Xterm = Mount.makeStream(
             }),
           ),
           (opened) => Effect.sync(opened.close),
+        );
+        yield* Effect.acquireRelease(
+          Effect.sync(() => offerScreen(sid, island.read)),
+          (off) => Effect.sync(off),
         );
         tell('opened');
         let round = link;

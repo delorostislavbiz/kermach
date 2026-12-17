@@ -2001,6 +2001,27 @@ fails, the legacy page shows a tab «Error» with the reason. The new page has n
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/lost/`.
 
+### Request 10 is merged
+
+#212 «m05: S6 background, a lost link and a reload»: merge `199ff31`, main's ci run on it: 50120944885, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 15: the read of a tab's buffer
+
+`kermach tab buffer` (t1231) works with the new project page: it compares the rows on the screen of a tab with the text of the daemon.
+Main asks the window for them by `window.KermachTermBuffer(sid)`; the new page did not have it, and the command said that the window was not ready.
+
+- **`terminal/buffer.ts`:** the rows on the screen as text and as cells (the column, the characters, the code, the width), after all that waits in the
+  queue of the terminal is parsed. The answer and the refusals (code 4: in the background, no such tab) are those of the legacy page, word for word.
+- **The page** gives it the kind, the title and the state of each tab, and the tabs in the background.
+- **Tests, red first:** `test/unit/renderer-terminal-buffer.test.mts` runs the legacy function, cut out of `project-page.js`, and the new one on the same real
+  terminal without a screen: wide characters, an emoji, a wrapped row, a screen scrolled up, a full-screen program, the refusals. Three mutations turn it red.
+- **In a hidden window** (the phase `term`): the command itself, `bin/kermach.cmd tab buffer`, over the channel of the run. All rows are those of the daemon, wide
+  characters too; a tab in the background and one that is not there are refused with code 4.
+- **Not closed:** no row of the inventory. `KermachTermTabs` and `KermachTermClose` (`kermach tab list` and `tab close`) are S7.
+- **Not checked:** the command on a tab whose program prints all the time: the two reads are a moment apart, as with the legacy page.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/buffer/`.
+
 ### Request 12a is merged
 
 #210 «m05: S6 the keys, the paste and the mouse of the terminal (modules)»: merge `6772eac`, main's ci run on it: 50094632008, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
@@ -2079,6 +2100,20 @@ S7 keeps of S14 the keys over a page of a plugin in a tab: the new page has no s
   does not see. S7 writes the entry of the register when it can be reached.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
+
+### Request 14, part 1: the card of a picture (module)
+
+`terminal/image-card.ts` is X11 as a module: the hover (250 ms) and the click show the card under the row of `[Image #N]`, above it when there
+is no room, never past the edge of the pane; `Esc` closes the card of a click and does not reach the program; scrolling, the wheel, a new
+size and the leaving of the pane take it off. A rejected call, `{ missing }` and `{ error }` give "picture not found". `System.image` is
+`term:image` in the adapter. Not changed: `island.ts` (part 2: the island and the presses of open-link.ts call `at` and `show`).
+
+- **Tests, red first** (`renderer-terminal-image`, 15 cases): the legacy terminal, run whole, and the module on the same events and the
+  same screen; the journal of the card (its text, place and picture) is compared word for word. The stand `terminal-input.mts` has the
+  made-up elements of the card; the click on the new side is made by a few lines of the stand until part 2.
+- **No difference** from the legacy code, nothing in the register. The text of the card and its limits are verbatim.
+- **Also:** the comment of `sizeTerminal` in `perf-term-main.cjs` said the verdict does not compare sizes; `perf-term-sum.cjs` does.
+- **Not checked:** the card in a hidden window with a live agent (part 2); the card of a picture that main really sends.
 
 ### Request 12b is merged
 

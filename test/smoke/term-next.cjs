@@ -23,6 +23,7 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 const OUT = String(process.env.SMOKE_OUT);
 const lines = [];
 let ok = true;
@@ -181,12 +182,12 @@ const ready = (url) =>
 /**
  * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
  * it prints; then `<name>-end`. `go` prints on from the next number, `fast` too, four lines every 10 ms. Not more than
- * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes
- * back as `said-<line>`.
+ * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. `wide` prints wide
+ * characters. Every other typed line comes back as `said-<line>`.
  */
 const printer = (name) =>
   `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n&&i<4000;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
-  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s!=='stop')return console.log('said-'+s);` +
+  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s==='wide')return console.log('\\u6f22\\u5b57 |');if(s!=='stop')return console.log('said-'+s);` +
   `clearInterval(t);console.log('${name}-end')})`;
 
 /** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */
@@ -999,6 +1000,64 @@ const run = async () => {
     }),
   );
 
+  // `kermach tab buffer` (t1231): the command itself, as in a terminal of the project, over the channel of this run.
+  const cli = require(path.join(ROOT, 'plugins', 'browser', 'cli.js'));
+  const kermach = (...args) =>
+    new Promise((resolve) => {
+      const command = path.join(ROOT, 'bin', process.platform === 'win32' ? 'kermach.cmd' : 'kermach');
+      const [file, before] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', command]] : [command, []];
+      const env = { ...process.env, ...cli.envFor(info) };
+      execFile(file, [...before, ...args], { env, windowsHide: true, timeout: 60000 }, (err, stdout, stderr) =>
+        resolve({ code: err ? err.code : 0, stdout: String(stdout), stderr: String(stderr).trim() }),
+      );
+    });
+  // An emoji is left to the unit test: the console of an old Windows may pass it on in another way.
+  const WIDE = '\u6f22\u5b57 |';
+  for (const { name, sid } of tabs) {
+    await c.request('write', { sid, data: 'wide\r' });
+    await until(async () => (await daemonText(name)).some((l) => l.includes(WIDE)), 40);
+    await until(async () => (await paneOf(name)).text.some((l) => l.includes(WIDE)), 40);
+    const r = await kermach('tab', 'buffer', sid, '--json');
+    let told = null;
+    try {
+      told = JSON.parse(r.stdout);
+    } catch {
+      // Not JSON: the check below says what came instead.
+    }
+    check(
+      `kermach tab buffer: the screen of «${name}» in the window is the one the daemon has, wide characters too`,
+      r.code === 0 &&
+        !!told &&
+        told.sid === sid &&
+        told.kind === 'shell' &&
+        told.title === name &&
+        told.cols === size.cols &&
+        told.rows === size.rows &&
+        told.diff.length === 0 &&
+        told.same === told.rows &&
+        told.screen.some((l) => l.includes(WIDE)),
+      JSON.stringify({
+        code: r.code,
+        err: r.stderr.slice(0, 300),
+        same: told?.same,
+        rows: told?.rows,
+        diff: told?.diff,
+      }),
+    );
+  }
+  const cells = await wc.executeJavaScript(
+    `window.KermachTermBuffer?.(${JSON.stringify(sidOf('one'))}).then((r) => r.lines.flatMap((l) => l.cells).filter((x) => x[3] === 2))`,
+  );
+  check(
+    'the window tells a wide character as one cell of two',
+    !!cells &&
+      cells
+        .slice(-2)
+        .map((x) => x[1])
+        .join('') === '\u6f22\u5b57',
+    JSON.stringify(cells),
+  );
+
   // 9. A tab goes to the background and comes back.
   const bridge = (code) => wc.executeJavaScript(`window.kermach.term.${code}`);
   const hidden = { attaches: attaches().length, answer: await bridge(`hide(${JSON.stringify(sidOf('one'))})`) };
@@ -1008,6 +1067,18 @@ const run = async () => {
     'a tab in the background has no pane; the other one is shown and has the focus',
     JSON.stringify(left.map((p) => [p.sid, p.on, p.focus])) === JSON.stringify([[sidOf('two'), true, true]]),
     JSON.stringify({ answer: hidden.answer, panes: left.map((p) => [p.sid, p.on, p.focus]) }),
+  );
+  // The page knows of the background by the next list.
+  const saidNo = () =>
+    wc.executeJavaScript(`window.KermachTermBuffer(${JSON.stringify(sidOf('one'))}).then((r) => r.error)`);
+  await until(async () => /скрыта/.test(String(await saidNo())), 40);
+  const refusals = [await kermach('tab', 'buffer', sidOf('one')), await kermach('tab', 'buffer', 'no-such-tab')];
+  check(
+    'kermach tab buffer: a tab in the background and one that is not there are refused with code 4, each with its words',
+    refusals.every((r) => r.code === 4) &&
+      /вкладка скрыта/.test(refusals[0].stderr) &&
+      /нет вкладки/.test(refusals[1].stderr),
+    JSON.stringify(refusals),
   );
   await printOn(20);
   await bridge(`unhide(${JSON.stringify(sidOf('one'))})`);
