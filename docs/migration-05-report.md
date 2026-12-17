@@ -1661,7 +1661,7 @@ The owners' answers of 17.12.2026 are `answers-05-s5.md`. Each item is a pull re
 - **#197** (issue #172). A failure prints the time waited, how many times the marker was there, and the screen. The condition and the wait are the same. The cause of #172 is not known; the issue stays open.
 - **W18** in `test/unit/renderer-inventory.test.mts` and in the inventory is now "main's side, unchanged (owners, 17.12.2026)", and S10 of the plan has the lint list of §6.3.
 - **#200**, the owners' answers in the plan, the inventory and these reports, merged as `c3903e1`. Main's run 50046950125 is green in attempt 1; repeats of the pages 0, of the sessions 0.
-- **`perf-gate.cjs sum --ab pages` fails with a code** (the next pull request). The exit code was 0 also under «does NOT pass»; now it is 1. A gap of the new page over 100 ms is not a pass (answers §7), nor is a gap with
+- **#203, `perf-gate.cjs sum --ab pages` fails with a code,** merged as `ba702f9`. Main's run 50058765826 is green in attempt 1; repeats of the pages 0, of the sessions 0. The exit code was 0 also under «does NOT pass»; now it is 1. A gap of the new page over 100 ms is not a pass (answers §7), nor is a gap with
   fewer than 18 values, which said nothing before. Red first on made-up rows, by the code of the process. Two old cases changed: one asked for a pass with a gap of 250 ms, the other for code 0 on rows with no `data_ms` for the three tabs. Nothing was measured.
   With it, §4 of the plan has the rule of main's start in force: +3 % against 1.2.0.
 
