@@ -65,6 +65,32 @@ describe('second driver: a divergence of one kind of page', () => {
     expect(on({ unlog: 'x', pages: 'next' })).toEqual(base);
     expect(on({ ch: 'settings:get', answer: { a: 2 }, pages: 'next' })).toEqual(base);
   });
+  it('"steps" gives one answer to the steps it names and to no other', () => {
+    const get = (answer: unknown) => ipc('projects', 'settings:get', [], answer);
+    const three = [launch(0), step('a'), get(1), step('b'), get(1), step('c'), get(1)];
+    const entry = {
+      id: 'D-037',
+      session: 's',
+      launch: 0,
+      steps: ['a', 'c'],
+      win: 'projects',
+      ch: 'settings:get',
+      answer: 2,
+    };
+    expect(adjusted('s', three, [], [entry], 'next')).toEqual([
+      launch(0),
+      step('a'),
+      get(2),
+      step('b'),
+      get(1),
+      step('c'),
+      get(2),
+    ]);
+    const refused = (more: object) => () => adjusted('s', three, [], [{ ...entry, ...more }], 'next');
+    expect(refused({ steps: [] })).toThrow(/without id, session and step/);
+    expect(refused({ step: 'b' })).toThrow(/without id, session and step/);
+    expect(refused({ drop: 'settings:get' })).toThrow(/without id, session and step/);
+  });
   it('it is applied to a run on the new pages, and "pages": "legacy" is not', () => {
     expect(on({ add: added, pages: 'next' }, 'next')).toEqual([...base, added]);
     expect(on({ add: added, pages: 'legacy' }, 'next')).toEqual(base);
@@ -254,7 +280,11 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
   const entriesOf = (session: string) =>
     req('../transcripts/divergences.json').filter((d: any) => d.session === session && d.pages === 'next');
   /** The steps whose files have no mark of the carry-over in the baseline: the new page carries over at its start. */
-  const NO_MARK = { start: ['open', 'quit'], 'projects-window': ['open', 'add-folder-1', 'add-folder-2'] };
+  const NO_MARK: Record<string, string[]> = {
+    start: ['open', 'quit'],
+    'projects-window': ['open', 'add-folder-1', 'add-folder-2'],
+    settings: req('../transcripts/sessions/settings.cjs').launches[0].steps.map((s: any) => s.name),
+  };
   it('every twin is in the checks below', () => {
     expect(new Set(Object.keys(NO_MARK))).toEqual(new Set(twinNames()));
   });

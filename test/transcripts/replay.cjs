@@ -27,7 +27,8 @@
 //       The baseline's record is rewritten, then compared exactly. An entry with "about" and no "from" is a note.
 //   test/transcripts/divergences.json — [{ "id": "D-0xx", "session", "step", "win", "ch", "answer" }]: the new answer
 //       of that call in that step; "launch" limits it to one launch, and "call": "<id> <cmd>" to one command of a
-//       plugin:call (D-018: a former send now answers). Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
+//       plugin:call (D-018: a former send now answers); "steps": [...] instead of "step" gives the same answer to several
+//       steps (D-037: the whole dictionary, read again after each change of the settings). Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
 //       app makes now and 1.1.1 did not (D-025: plugin:call answers in a launch with only the Projects window), put at
 //       the end of that step of that launch, exactly as the app writes it (an ipc record with win, ch, kind, args and
 //       answer, a log record with its lines, or the files record of a folder, whole: it takes the place of the baseline's). A new record that no entry names stays red, and so does an entry whose
@@ -140,6 +141,18 @@ const short = (v) => {
 
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(HERE, name), 'utf8'));
 
+/** An entry of divergences.json that says "steps": only a new answer of a call may, and not beside "step". @param {any} d */
+const severalSteps = (d) =>
+  Array.isArray(d.steps) &&
+  d.steps.length > 0 &&
+  d.steps.every((/** @type {unknown} */ s) => typeof s === 'string') &&
+  !('step' in d) &&
+  !d.add &&
+  !d.drop &&
+  !d.relog &&
+  !d.unlog &&
+  !d.insert;
+
 /**
  * The baseline after the rename map and the divergences.
  * @param {string} session @param {any[]} records
@@ -155,7 +168,11 @@ function adjusted(
 ) {
   const fill = (tpl, key, value) => JSON.parse(JSON.stringify(tpl), (_k, v) => (v === key ? value : v));
   for (const d of all) {
-    if (!/^D-\d{3}$/.test(String(d.id)) || typeof d.session !== 'string' || typeof d.step !== 'string')
+    if (
+      !/^D-\d{3}$/.test(String(d.id)) ||
+      typeof d.session !== 'string' ||
+      !('steps' in d ? severalSteps(d) : typeof d.step === 'string')
+    )
       throw new Error(`divergences.json: an entry without id, session and step: ${JSON.stringify(d).slice(0, 200)}`);
     if ('pages' in d && d.pages !== 'next' && d.pages !== 'legacy')
       throw new Error(`divergences.json: "pages" is "next" or "legacy": ${JSON.stringify(d).slice(0, 200)}`);
@@ -253,7 +270,7 @@ function adjusted(
       if (d.add || d.drop || d.relog || d.unlog || d.insert) continue;
       if (
         d.session === session &&
-        d.step === step &&
+        (d.steps ? d.steps.includes(step) : d.step === step) &&
         (d.launch === undefined || d.launch === launch) &&
         r.k === 'ipc' &&
         r.ch === d.ch &&

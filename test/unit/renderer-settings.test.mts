@@ -371,8 +371,8 @@ describe('renderer/next: "Settings", "General" (S17)', () => {
       {},
       { 'term:sleepState': () => ({ refused: true }) },
     );
-    // When the window opens and when the plugins come, as the legacy one asks.
-    expect(sent('term:sleepState')).toEqual([[], []]);
+    // When the window opens, when the plugins come and when the agents come, as the legacy one asks.
+    expect(sent('term:sleepState')).toEqual([[], [], []]);
     await settings((p) => p.expect(hint).toHaveAttribute('hidden', ''));
   });
   it('a folder: written by itself; a wrong one leaves the text and says why; "Choose…" writes too', async () => {
