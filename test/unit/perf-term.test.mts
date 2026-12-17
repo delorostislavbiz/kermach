@@ -163,10 +163,10 @@ describe('perf-term --ab pages: the arguments', () => {
     expect(() => ab.parseAb([...ok, '--kinds', 'echo,nothing'])).toThrow(/--kinds/);
     expect(() => ab.parseAb([...ok, '--rounds', '0'])).toThrow(/--rounds/);
   });
-  it('the old side is the old page; the new side is not made yet (request 16b) and is refused, not run as the old one', () => {
+  it('each side is its own page: the block of the new side is `--ui next`, of the old one `--ui legacy`', () => {
     const o = { app: 'A', rounds: 3, kinds: ['echo'], label: 'L', out: 'O' };
     expect(ab.blockArgs('legacy', o)).toEqual(expect.arrayContaining(['--app', 'A', '--ui', 'legacy', '--label', 'L']));
-    expect(() => ab.blockArgs('next', o)).toThrow(/16b/);
+    expect(ab.blockArgs('next', o)).toEqual(expect.arrayContaining(['--app', 'A', '--ui', 'next', '--label', 'L']));
   });
   it('the quiet rule is the one of perf-gate.cjs: under 15 % for 60 s, over 9000 MB free, 15 minutes at most', () => {
     expect(ab.QUIET).toEqual({ everyS: 5, samples: 12, loadBelow: 15, availAbove: 9000, limitS: 900 });
@@ -325,16 +325,59 @@ describe('perf-term.cjs --ab pages', () => {
     expect(r.stderr).toMatch(/--sitting/);
     expect(fs.existsSync(path.join(tmp, 'x1'))).toBe(false);
   });
-  it('refuses to run until the new side is there (16b): no folder, no block, no wait', () => {
+  it('refuses an app that is not there before it makes a folder or waits', () => {
     const dir = path.join(tmp, 'x2');
-    const r = run('--ab', 'pages', '--dir', dir, '--sitting', '1', '--app', app);
+    const r = run('--ab', 'pages', '--dir', dir, '--sitting', '1', '--app', path.join(tmp, 'no-app'));
     expect(r.status).toBe(2);
-    expect(r.stderr).toMatch(/16b/);
+    expect(r.stderr).toMatch(/--app/);
     expect(fs.existsSync(dir)).toBe(false);
   });
-  it('--ui next is still refused, with the same reason', () => {
-    const r = run('--app', app, '--ui', 'next');
+  it('--ui takes legacy or next, and nothing else', () => {
+    const r = run('--app', app, '--ui', 'other');
     expect(r.status).toBe(2);
-    expect(r.stderr).toMatch(/16b/);
+    expect(r.stderr).toMatch(/--ui/);
+  });
+});
+
+describe('perf-term: the two sides of one build', () => {
+  const side = require('../../scripts/perf-term-side.cjs');
+  it('the old side is both windows legacy, the new side is the project window new and the projects window as it was', () => {
+    expect(side.pagesSwitch('legacy')).toBe('--pages=legacy');
+    expect(side.pagesSwitch('next')).toBe('--pages=projects:legacy,project:next');
+    expect(() => side.pagesSwitch('other')).toThrow(/--ui/);
+  });
+  it('the window is found by its page: the legacy project page and the new one, not the projects window', () => {
+    for (const u of [
+      'file:///C:/app/renderer/index.html?project=x',
+      'file:///C:/app/renderer/index.html',
+      'kermach-app://app/dist/project.html',
+      'kermach-app://app/dist/project.html?project=D%3A%5Cp',
+    ])
+      expect(side.isProjectPage(u), u).toBe(true);
+    for (const u of [
+      'kermach-app://app/dist/projects.html',
+      'file:///C:/app/renderer/projects.html',
+      'file:///C:/app/renderer/settings.html',
+      '',
+    ])
+      expect(side.isProjectPage(u), u).toBe(false);
+  });
+  it('the size of the terminal is set from outside: the step of the window by the cell, to 120 x 30', () => {
+    expect(side.WANT).toEqual({ cols: 120, rows: 30 });
+    expect(side.sizeStep({ cols: 100, rows: 30 }, { w: 9, h: 18 }, { w: 1000, h: 700 })).toEqual({ w: 1180, h: 700 });
+    expect(side.sizeStep({ cols: 130, rows: 25 }, { w: 9, h: 18 }, { w: 1000, h: 700 })).toEqual({ w: 910, h: 790 });
+    expect(side.sizeStep({ cols: 120, rows: 30 }, { w: 9, h: 18 }, { w: 1000, h: 700 })).toBeNull();
+  });
+  it('a step is whole pixels, at least one, and never to a window smaller than the one the program allows', () => {
+    expect(side.sizeStep({ cols: 119, rows: 30 }, { w: 8.4, h: 17.6 }, { w: 1000, h: 700 })).toEqual({
+      w: 1008,
+      h: 700,
+    });
+    expect(side.sizeStep({ cols: 300, rows: 30 }, { w: 9, h: 18 }, { w: 1000, h: 700 })).toEqual({ w: 640, h: 700 });
+  });
+  it('the cell is taken from the screen of the terminal and its size, nothing is guessed', () => {
+    expect(side.cellOf({ w: 1080, h: 540 }, { cols: 120, rows: 30 })).toEqual({ w: 9, h: 18 });
+    expect(side.cellOf({ w: 0, h: 0 }, { cols: 120, rows: 30 })).toBeNull();
+    expect(side.cellOf({ w: 100, h: 100 }, { cols: 0, rows: 0 })).toBeNull();
   });
 });
