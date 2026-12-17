@@ -136,8 +136,10 @@ const run = async () => {
 
     /** The id of a project by the name of its folder, and back: the ids are made by main at random. */
     const ids = {};
+    let listOfMain = null;
     const learn = async () => {
-      const { projects, groups } = await js('window.kermach.projects.list()');
+      // Not through the page: a question of this check must not pass for one of the page (listIsFresh).
+      const { projects, groups } = await (await until(() => listOfMain))();
       for (const p of projects) ids[path.basename(p.path)] = p.id;
       for (const g of groups) ids[`group ${g.name}`] = g.id;
     };
@@ -166,6 +168,58 @@ const run = async () => {
       });
     }
     ipcMain.prependListener('projects:open', (_e, id) => void calls.push(['open', id]));
+    // What the page asks on the way to a menu and when its list changes: for the words of a menu that did not come.
+    const began = Date.now();
+    const journal = [];
+    const note = (text) => void journal.push([Date.now(), text]);
+    // One count for both: the page has the list when main has answered a question asked after its last word of a change.
+    let turn = 0;
+    let changedAt = 0;
+    let answeredAt = 0;
+    const listIsFresh = () => answeredAt > changedAt;
+    for (const name of ['list', 'canCopy', 'isCopy', 'canHistory']) {
+      const ch = `projects:${name}`;
+      const real = ipcMain._invokeHandlers.get(ch);
+      ipcMain.removeHandler(ch);
+      ipcMain.handle(ch, async (e, ...args) => {
+        note(`main is asked ${[name, ...args].join(' ')}`);
+        const mine = ++turn;
+        if (name === 'list') listOfMain = () => real(e);
+        try {
+          return await real(e, ...args);
+        } finally {
+          note(`main has answered ${[name, ...args].join(' ')}`);
+          if (name === 'list') answeredAt = Math.max(answeredAt, mine);
+        }
+      });
+    }
+    const send = wc.send.bind(wc);
+    wc.send = (ch, ...args) => {
+      if (ch === 'projects:changed') {
+        changedAt = ++turn;
+        note('main says the list has changed');
+      }
+      return send(ch, ...args);
+    };
+    await js(`(() => {
+      window.smokeSeen = [];
+      const note = (text) => void window.smokeSeen.push([Date.now(), text]);
+      window.smokeName = (el) => {
+        const it = el?.closest?.('[data-id], [data-key]');
+        return el ? [el.localName, ...el.classList].join('.') + (it ? ' of ' + (it.dataset.id || it.dataset.key) : '') : 'nothing';
+      };
+      for (const type of ['mousedown', 'mouseup', 'contextmenu'])
+        document.addEventListener(type, (e) => note('the page hears ' + type + ' at ' + e.clientX + ',' + e.clientY + ' on ' + window.smokeName(e.target)), true);
+      window.addEventListener('resize', () => note('the window is ' + innerWidth + 'x' + innerHeight));
+      document.addEventListener('contextmenu', (e) => (window.smokeMenuOn = e.target.closest('[data-id]')?.dataset.id), true);
+      new MutationObserver((all) => {
+        if (all.some((m) => m.target.id === 'list')) note('the list is drawn');
+        for (const m of all) {
+          for (const el of m.addedNodes) if (el.classList?.contains('dlg-menu-back')) note('a menu is opened');
+          for (const el of m.removedNodes) if (el.classList?.contains('dlg-menu-back')) note('a menu is closed');
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    })()`);
 
     for (const dir of [...MANY, SHOP, COPY, NOTES]) await js(`window.kermach.projects.add(${JSON.stringify(dir)})`);
     await js(`window.kermach.projects.groupAdd('Clients')`);
@@ -206,17 +260,63 @@ const run = async () => {
     const need = async (what, promise) => {
       if (!(await promise)) throw new Error(`waited in vain: ${what}`);
     };
-    const middle = (sel) =>
-      js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'center' });
-        const r = el.getBoundingClientRect(); return [Math.round(r.x + Math.min(40, r.width / 2)), Math.round(r.y + r.height / 2)]; })()`);
+    /**
+     * The place of a press, and whether the page is settled: it has the size the window was given (a fractional scale rounds it by a
+     * pixel or two), and the element itself is under the place, not what covers it or stood there before.
+     */
+    const middle = (sel) => {
+      const [width, height] = w.getContentSize();
+      // The answer to this question comes to the page by the way of the list, after it: the list main has answered is drawn.
+      return js(`window.kermach.projects.isCopy('').then(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect(); const x = Math.round(r.x + Math.min(40, r.width / 2)), y = Math.round(r.y + r.height / 2);
+        const sized = Math.abs(innerWidth - ${width}) <= 2 && Math.abs(innerHeight - ${height}) <= 2;
+        return { place: [x, y], settled: sized && el.contains(document.elementFromPoint(x, y)) }; })`);
+    };
     const press = async (sel, button = 'left') => {
-      const [x, y] = await middle(sel);
+      // A press goes to a place, not to an element: the page first takes the size of the window and draws the last list of main.
+      let at = null;
+      const settled = await until(async () => {
+        const fresh = listIsFresh();
+        at = await middle(sel);
+        return fresh && at.settled;
+      }, 60);
+      if (!settled && at) await explain(sel, at.place);
+      await need(
+        `the page is settled for a press of ${sel}${listIsFresh() ? '' : ' (it has not asked for the last list)'}`,
+        settled,
+      );
+      const [x, y] = at.place;
       for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button, clickCount: 1 });
+      return [x, y];
     };
     const key = (keyCode, modifiers = []) => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
     };
     const row = (name) => `#list [data-id="${ids[name]}"]`;
+    /** Why a menu did not come: what is under the place of the press, where the row itself is now, and what came before. */
+    const explain = async (sel, [x, y]) => {
+      const now = await js(`(() => {
+        const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();
+        const list = document.getElementById('list');
+        return {
+          under: window.smokeName(document.elementFromPoint(${x}, ${y})),
+          row: r ? [r.x, r.y, r.right, r.bottom].map(Math.round).join() : 'none',
+          page: innerWidth + 'x' + innerHeight + ', the list is scrolled by ' + Math.round(list.scrollTop) + ' of ' + (list.scrollHeight - list.clientHeight),
+          seen: window.smokeSeen,
+        };
+      })()`);
+      const named = (text) => Object.entries(ids).reduce((t, [n, id]) => t.replaceAll(id, `<${n}>`), text);
+      lines.push(
+        `info the press at ${x},${y}: under it now is ${named(now.under)}`,
+        `info ${named(sel)} is now at ${now.row} (left, top, right, bottom)`,
+        `info the window is asked to be ${w.getContentSize().join('x')}, the page is ${now.page}`,
+        `info the errors of the page: ${errors.join('; ') || 'none'}`,
+        ...[...journal, ...now.seen]
+          .sort((a, b) => a[0] - b[0])
+          .slice(-30)
+          .map(([t, text]) => `info ${t - began} ms: ${named(text)}`),
+      );
+    };
     /** An item is found by its words, as a person does. */
     const itemAt = async (words) => {
       const i = await js(
@@ -232,8 +332,15 @@ const run = async () => {
       for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
     };
     const menuOf = async (name) => {
-      await press(row(name), 'right');
-      await need(`the menu of ${name}`, has('.dlg-menu .item'));
+      const place = await press(row(name), 'right');
+      const came = await has('.dlg-menu .item');
+      if (!came) await explain(row(name), place);
+      await need(`the menu of ${name}`, came);
+      const on = await js('window.smokeMenuOn');
+      if (on !== ids[name]) {
+        await explain(row(name), place);
+        throw new Error(`the menu is not of ${name} but of ${Object.keys(ids).find((n) => ids[n] === on) || on}`);
+      }
     };
     const ask = async (name, words) => {
       await menuOf(name);
