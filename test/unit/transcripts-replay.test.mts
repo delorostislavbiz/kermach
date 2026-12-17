@@ -287,3 +287,19 @@ describe('replay: dropped records (D-027)', () => {
     expect(() => adjusted('s', base, merged, [noWin])).toThrow(/divergences.json/);
   });
 });
+
+describe('replay: a plugin window that asks for its look again after settings:changed (run 49954022155)', () => {
+  const win = 'plugin:automations';
+  const look = (answer: unknown = null) => ipc(win, 'pluginWin:look', [], answer, 'sync');
+  const dict = () => ipc(win, 'pluginWin:dict', [], null, 'sync');
+  const base = [launch(0), step('a'), look(), dict()];
+  it('the same question with the same answer counts once', () => {
+    expect(diff(base, [launch(0), step('a'), look(), look(), dict(), dict()])).toBeNull();
+  });
+  it('another answer, no question, and a repeat of another call stay red', () => {
+    const list = ipc(win, 'plugin:call', ['automations', 'auto:list', []], { items: [] });
+    expect(diff(base, [launch(0), step('a'), look(), look({ kind: 'light' }), dict()])).not.toBeNull();
+    expect(diff(base, [launch(0), step('a'), dict()])).not.toBeNull();
+    expect(diff([...base, list], [...base, list, list])).not.toBeNull();
+  });
+});
