@@ -15,7 +15,7 @@ const { PHASES, pick } = require('./pages-phases.cjs');
 const ROOT = path.join(__dirname, '..', '..');
 const PAGES = 'node test/smoke/run-pages.cjs';
 // The same app in channel "next": its own data dir and pipe names, the updater and the Task Scheduler off.
-const CHANNEL_NEXT = 'KERMACH_CHANNEL=next node test/smoke/run.cjs';
+const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 
 // Balanced by the times of main's CI run 50153364799 (17.12.2026), in seconds: each of the three run.cjs 150; updater 29; update,
 // theme and plugins-pre04 4 together; of the pages settings 74, side 118, list 65, menu 49, term 27, the other phases 18. The

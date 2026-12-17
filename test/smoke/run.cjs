@@ -1,6 +1,7 @@
 // Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID.
-// Usage: node test/smoke/run.cjs [--pages=projects:next,project:legacy]   (the same checks on the new pages: the twins of
-// docs/renderer-design.md §7.4; the new project page is an empty frame until S7, so the project window stays legacy)
+// Usage: node test/smoke/run.cjs [--pages=projects:next,project:legacy] [--channel=next|stable]   (the pages: the same checks
+// on the new pages, the twins of docs/renderer-design.md §7.4; the new project page is an empty frame until S7, so the
+// project window stays legacy. The channel: the app in that channel; without it, stable)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -11,10 +12,19 @@ const ROOT = path.join(__dirname, '..', '..');
 const { pagesOf } = require('../transcripts/next-pages.cjs');
 const given = process.argv.slice(2);
 const pages = (given.find((a) => a.startsWith('--pages=')) || '').slice('--pages='.length);
-// An argument that is not understood must not pass as a run on the legacy pages.
-if (given.length !== (pages ? 1 : 0)) throw new Error(`not understood: ${given.join(' ')}`);
+const channel = (given.find((a) => a.startsWith('--channel=')) || '').slice('--channel='.length);
+// An argument that is not understood must not pass as a run on the legacy pages or in channel stable.
+if (given.length !== (pages ? 1 : 0) + (channel ? 1 : 0) || !['', 'next', 'stable'].includes(channel))
+  throw new Error(`not understood: ${given.join(' ')}`);
+// guard.scrub below takes KERMACH_CHANNEL out of the app's environment: given so, the run would be stable without a word.
+if (process.env.KERMACH_CHANNEL !== undefined) {
+  console.error(
+    'SMOKE: FAILED — KERMACH_CHANNEL does not reach the app of the smoke: name the channel with --channel=next',
+  );
+  process.exit(1);
+}
 if (pages) pagesOf(pages);
-console.log(`pages: ${pages || 'the default of the channel'}`);
+console.log(`pages: ${pages || 'the default of the channel'}; channel: ${channel || 'stable'}`);
 const electron = String(require('electron'));
 // The app runs from its build (dist/main/): a missing or old build fails here with one line, before Electron starts.
 try {
@@ -53,6 +63,13 @@ for (const phase of ['1', '2']) {
   } catch {}
   console.log(`--- start ${phase} (exit ${r.status})\n${text || 'no result file'}`);
   if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
+  // The app says which channel it was in: a run asked for in one channel and made in the other fails.
+  const said =
+    channel === 'next' ? 'ok   automation events not attached in channel next' : 'ok   automation events attached';
+  if (!text.split(/\r?\n/).includes(said)) {
+    console.log(`the app was not in channel ${channel || 'stable'}: no line "${said}"`);
+    failed = true;
+  }
 }
 
 // Cleanup, step 1: ask the daemon of this run to stop on its own pipe. Its data dir and pipe are in its environment,
