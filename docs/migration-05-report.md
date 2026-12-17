@@ -2038,6 +2038,20 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 - **Run (not a measure):** one start of the old and one of the new side (echo of 4 keys and a pour of 1 MB, hidden offscreen windows, an own data folder and pipe): both open, both at 120x30, both drawn by WebGL, both give rows, no error row. The numbers are not written here.
 - **Not measured:** the timings of the sides; the owners run the A/B on their desktop.
 
+### Requests 13 and 16b are merged; the menu smoke (#216)
+
+#213 «m05: S6 opening a link (modules)»: merge `19e7fe6`, main's ci run on it: 50106299623, green.
+#214 «m05: S6 the new page in the terminal measure»: merge `4a37f80`, main's ci run on it: 50114292968, **red in attempt 1**, not by its change: `static`, the phase `menu-old` of the pages smoke, «waited in vain: the menu of notes», the first menu of the run (issue #216). The next phase failed only for want of the file of the first.
+
+- **The cause is not proven.** The log did not say what was under the mouse. Each guess was forced in a local run:
+  - the list is drawn again between reading the place and the press: the press lands on another row and the menu of `shop` opens. The legacy phase stays **green**, so this is not the failure of #216, but the check was blind to it. The row of `notes` is the last one and the list is scrolled to its end, so the header «No group» is not near the press;
+  - the page takes the size of the window (1000x600) after the place was read: the press lands under the page, main is asked nothing, and the failure has the same words. The check never waited for the size;
+  - `canHistory` does not answer, or the menu closes at once: the same words too, but nothing that would do it was found. For a folder without git the answer needs no process.
+- **The check now tells them apart:** when a menu does not come it writes what is under the place, where the row is, both sizes, what the page heard, what main was asked and answered, and whether a menu was opened and closed.
+- **A press waits for a sign, not for a time:** the page has the size of the window, main has answered a `projects:list` asked after its last `projects:changed`, and the element itself is under the place. The limit is the one of the other waits (60 looks). No press is repeated.
+- **Stricter:** a menu of another row is a failure now; before, the legacy phase wrote it down as right.
+- **Held against the same forced delays:** a late size and a late list failed or opened the menu of `shop` before, and open the menu of `notes` now.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
