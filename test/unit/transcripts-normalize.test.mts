@@ -66,3 +66,46 @@ describe('normalize: a pid and the words of the dictionary', () => {
     expect(answers([ipc(1, 'term:text', { dict: { a: 'pid 4000' } })])).toEqual([{ dict: { a: 'pid <pid>' } }]);
   });
 });
+
+describe('normalize: a path and a duration in a journal line (the run 50144899384: a temporary folder with `<digit>ms` at its end)', () => {
+  /** The line as main.log has it, and as a page sends it (`term:log`). */
+  const both = (line: string) => {
+    const base = 'C:/r/kermach-transcript-aBcd7ms';
+    const out = normalize({
+      name: 'no-such-session',
+      dirs: { data: `${base}/data`, tmp: `${base}/tmp`, home: `${base}/home` },
+      projects: [`${base}/project`],
+      appRoot: 'C:/r/app',
+      daemonFile: 'C:/r/app/dist/daemon.cjs',
+      exe: 'C:/r/electron.exe',
+      pids: [PID],
+      launches: [
+        {
+          pid: 1234,
+          code: 0,
+          records: [
+            { n: 1, k: 'log', file: 'main.log', lines: [`2026-12-17T10:00:00.000Z ${line}`] },
+            { ...ipc(2, 'term:log', null), args: [line] },
+          ],
+        },
+      ],
+      versions: [],
+    });
+    return [
+      out.find((r: { k: string }) => r.k === 'log').lines[0],
+      out.find((r: { k: string }) => r.k === 'ipc').args[0],
+    ];
+  };
+  const twice = (line: string) => [line, line];
+
+  it('a folder of the run is named whole, also when its name ends like a duration', () => {
+    expect(both('[4000] Claude C:/r/kermach-transcript-aBcd7ms/home/.claude, за 35 мс')).toEqual(
+      twice('[<pid>] Claude <home>/.claude, за <ms>'),
+    );
+    expect(both('проект C:/r/kermach-transcript-aBcd7ms/project: 7 ms')).toEqual(twice('проект <project1>: <ms>'));
+  });
+  // It guards the order: with the pids before the durations this one would be «за <pid> мс».
+  it('a duration equal to a pid of the run is a duration', () => {
+    expect(both('[4000] готово за 4000 мс')).toEqual(twice('[<pid>] готово за <ms>'));
+  });
+});
