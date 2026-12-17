@@ -227,6 +227,21 @@ function pngSize(url) {
  */
 const WORDS_OF = /^(settings:(dict|first)|pluginWin:dict)$/;
 
+/**
+ * The folders and files of the run by name, after what may stand inside their text: the secrets and the pipes.
+ * In a journal line this comes before the durations: the temporary folder of a run has a random name, and one that ends
+ * like `7ms` lost its end to `<ms>`, so its paths were not known any more (the run 50144899384). Only this part of the text
+ * rules: with the pids first, «за 4000 мс» of a run with a process 4000 would become «за <pid> мс».
+ * @param {ReturnType<typeof contextOf>} cx @param {string} s
+ */
+function namePaths(cx, s) {
+  let out = s;
+  for (const v of cx.secrets) out = out.split(v).join('<secret>');
+  for (const [p, name] of cx.pipes) out = out.split(p).join(name);
+  for (const [from, name] of cx.named) out = out.replace(new RegExp(escRe(from), 'gi'), name);
+  return out;
+}
+
 /** @param {ReturnType<typeof contextOf>} cx @param {boolean} [withPids] whether a pid of the run becomes <pid> */
 function textOf(cx, withPids = true) {
   const pidRe =
@@ -247,9 +262,7 @@ function textOf(cx, withPids = true) {
     // The 100 kB string of the crooked-ipc session (sessions/crooked-ipc.cjs BAD) and every cut or echo of it: its
     // length stays, its bytes are the session's own (§7.5, added in part 3 of S3).
     if (out.length >= 1000) out = out.replace(/x{1000,}/g, (m) => `<x × ${m.length}>`);
-    for (const v of cx.secrets) out = out.split(v).join('<secret>');
-    for (const [p, name] of cx.pipes) out = out.split(p).join(name);
-    for (const [from, name] of cx.named) out = out.replace(new RegExp(escRe(from), 'gi'), name);
+    out = namePaths(cx, out);
     for (const [sid, name] of cx.sids) out = out.split(sid).join(name);
     for (const [id, name] of cx.ids) out = out.split(id).join(name);
     for (const [sha, name] of cx.shas) out = out.split(sha).join(name);
@@ -309,13 +322,13 @@ function normalize(run) {
           lines: rest.lines
             // A stack trace is cut to its first line.
             .filter((line) => !/^\s+at /.test(line))
-            .map((line) => text(logLine(line.replace(LOG_TIME, '')))),
+            .map((line) => text(logLine(namePaths(cx, line.replace(LOG_TIME, ''))))),
         });
         continue;
       }
       // A page's journal line (term:log) is a main.log line sent by the page: the same normalizations.
       if (rest.k === 'ipc' && rest.ch === 'term:log' && Array.isArray(rest.args) && typeof rest.args[0] === 'string')
-        rest.args = [logLine(rest.args[0]), ...rest.args.slice(1)];
+        rest.args = [logLine(namePaths(cx, rest.args[0])), ...rest.args.slice(1)];
       if (rest.k === 'files') {
         const files = {};
         for (const [name, value] of Object.entries(rest.files)) {
