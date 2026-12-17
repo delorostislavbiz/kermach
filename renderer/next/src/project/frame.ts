@@ -30,7 +30,8 @@ const Msg = UiSchema.TaggedEnum({
   ListFailed: { text: Schema.String },
   Opened: { sid: Schema.String, told: Told },
   Refused: { sid: Schema.String, text: Schema.String },
-  Show: { sid: Schema.String },
+  /** `at`: when main asked (`performance.now()`). */
+  Show: { sid: Schema.String, at: Schema.Finite },
   Done: {},
 });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
@@ -42,6 +43,8 @@ const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
     tabs: Tabs,
+    /** When the page was asked for the tab on the screen; 0: it came there by itself. For the time of a switch (X3). */
+    asked: Schema.Finite,
     /** The measured place; null until then. The first list is asked when it comes, so once. */
     measured: Schema.NullOr(Measured),
     /** The first list has answered; something changed since the page began; the query of the list is on. */
@@ -68,7 +71,15 @@ const ProjectNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ tabs: NO_TABS, measured: null, revived: false, changed: false, listing: false, said: false }),
+  init: () => ({
+    tabs: NO_TABS,
+    asked: 0,
+    measured: null,
+    revived: false,
+    changed: false,
+    listing: false,
+    said: false,
+  }),
   update: {
     Measured: ($, { measured }) =>
       $.model.measured
@@ -85,7 +96,9 @@ const ProjectNoDeps = Html.component({
     Changed: ($) => ($.model.listing ? $.model : $.evolve({ changed: true, listing: $.model.revived })),
     Listed: ($) => {
       const list = $.queries.list;
-      return AsyncResult.isSuccess(list) ? $.evolve({ tabs: listed($.model.tabs, list.value) }) : $.model;
+      if (!AsyncResult.isSuccess(list)) return $.model;
+      const tabs = listed($.model.tabs, list.value);
+      return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : 0 });
     },
     ListFailed: ($, { text }) =>
       $.evolve({ revived: true, listing: $.model.listing || $.model.changed }).run(
@@ -104,7 +117,8 @@ const ProjectNoDeps = Html.component({
                 `шрифт из папки: ${font}; отрисовка: ${told.renderer}; unicode ${told.unicode}; размер ${cols}×${rows}`,
               ),
             ]),
-        ...(pane?.alive
+        // A redraw (X12) is another attach, but not of a tab that waits for its start.
+        ...(pane?.alive && !(told.what === 'redraw' && pane.connecting)
           ? [
               TermAttach.make({ sid, cols, rows }).pipe(
                 Command.match({
@@ -117,9 +131,9 @@ const ProjectNoDeps = Html.component({
       );
     },
     Refused: ($, { sid, text }) => $.evolve({ tabs: refused($.model.tabs, sid, text) }),
-    Show: ($, { sid }) => {
+    Show: ($, { sid, at }) => {
       const tabs = shown($.model.tabs, sid);
-      if (!tabs.wanted) return $.evolve({ tabs });
+      if (!tabs.wanted) return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : at });
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
       return $.model.listing
         ? $.evolve({ tabs }).run(TermListAgain.make())
@@ -135,7 +149,7 @@ const ProjectNoDeps = Html.component({
     Subscription.make(
       'show',
       Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:show'))).pipe(
-        Stream.map(({ sid }) => Msg.Show({ sid })),
+        Stream.map(({ sid }) => Msg.Show({ sid, at: performance.now() })),
       ),
     ),
   ],
@@ -160,9 +174,14 @@ const ProjectNoDeps = Html.component({
                   .class('pane', sid === active && 'on')
                   .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
                   .onMount(
-                    Xterm({ sid, font, theme, on: sid === active, notice }).pipe(
-                      Mount.map((told) => Msg.Opened({ sid, told })),
-                    ),
+                    Xterm({
+                      sid,
+                      font,
+                      theme,
+                      on: sid === active,
+                      asked: sid === active ? model.asked : 0,
+                      notice,
+                    }).pipe(Mount.map((told) => Msg.Opened({ sid, told }))),
                   ),
               ),
             ),
