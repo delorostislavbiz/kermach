@@ -8,6 +8,9 @@ import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { FitAddon } from '@xterm/addon-fit';
 import { sizeOf, fit, measureTerminal } from '../../renderer/next/src/terminal/fit.ts';
+import { Effect, Exit, Scope } from 'effect';
+import { Mount } from 'effect/ui';
+import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { openIsland } from '../../renderer/next/src/terminal/island.ts';
 import type { Gl } from '../../renderer/next/src/terminal/webgl.ts';
 import { contrastOf, fontPx, termOptions, THEME, themeOf } from '../../renderer/next/src/terminal/options.ts';
@@ -216,8 +219,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** An island in a pane of 800x400, and what it sent to main. */
-const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME }, clip: object = {}) => {
-  const pane = paneOf('800px', '400px');
+const open = (
+  given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME },
+  clip: object = {},
+  doc: EventTarget = new EventTarget(),
+) => {
+  const pane = Object.assign(paneOf('800px', '400px'), { ownerDocument: doc });
   const stream = {
     claim: (sid: string, writer: { write: (data: string) => void }) => {
       made.told.push(`claim ${sid}`);
@@ -370,6 +377,60 @@ describe('the island (X1)', () => {
     made.told.length = 0;
     open({ ...given, on: true });
     expect(made.told.at(-1)).toBe('focus');
+  });
+
+  // divergence: D-053
+  describe('while a question or a menu is open', () => {
+    const given = { font: 16, theme: THEME };
+    /** A dialog over the page (shared/surface.ts); returns its end. */
+    const dialog = async (doc: EventTarget) => {
+      const scope = Effect.runSync(Scope.make());
+      const node: any = { ownerDocument: doc, isConnected: true, contains: () => false, querySelector: () => null };
+      await Effect.runPromise(
+        Mount.run(Surface, { node, args: { enter: false }, send: () => Effect.void }).pipe(
+          Scope.provide(scope),
+          Effect.forkIn(scope),
+          Effect.andThen(Effect.sleep(5)),
+        ),
+      );
+      return () => Effect.runPromise(Scope.close(scope, Exit.void));
+    };
+    const focused = () => made.told.filter((l) => l === 'focus').length;
+
+    it('P38: a tab that main shows does not take the focus; it gets it once when the question has gone', async () => {
+      const doc = new EventTarget();
+      const { island } = open(given, {}, doc);
+      const end = await dialog(doc);
+      island.change({ ...given, on: true });
+      expect(focused()).toBe(0);
+      await end();
+      expect(focused()).toBe(1);
+      const again = await dialog(doc);
+      await again();
+      expect(focused()).toBe(1);
+    });
+
+    it('P38: the same for a terminal that opens on the screen: the first one, or one back from the background', async () => {
+      const doc = new EventTarget();
+      const end = await dialog(doc);
+      open({ ...given, on: true }, {}, doc);
+      expect(focused()).toBe(0);
+      await end();
+      expect(focused()).toBe(1);
+    });
+
+    it('P38: a tab that has left the screen meanwhile, or is closed, does not get it', async () => {
+      const doc = new EventTarget();
+      const end = await dialog(doc);
+      const left = open({ ...given, on: true }, {}, doc);
+      const closed = open({ ...given, on: true }, {}, doc);
+      const shown = open(given, {}, doc);
+      left.island.change({ ...given, on: false });
+      closed.island.close();
+      shown.island.change({ ...given, on: true });
+      await end();
+      expect(focused()).toBe(1);
+    });
   });
 
   it('P25: the notice of main is written once, and again when it is another one', () => {

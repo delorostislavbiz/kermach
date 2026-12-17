@@ -2112,7 +2112,8 @@ S7 keeps of S14 the keys over a page of a plugin in a tab: the new page has no s
   Nor real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.
 - **For S7:** a tab that goes to the background while its question is open. The question stays, as on the legacy page, but «Paste» then sends
   nothing: the terminal is gone. The legacy page sends the text to the hidden program. Found by reading; not reachable now: only this
-  window hides its tabs, and the question covers it.
+  window hides its tabs, and the question covers it. The lead decided (17.12): the new page is right, nothing is sent to a program the person
+  does not see. S7 writes the entry of the register when it can be reached.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
 
@@ -2129,6 +2130,25 @@ size and the leaving of the pane take it off. A rejected call, `{ missing }` and
 - **No difference** from the legacy code, nothing in the register. The text of the card and its limits are verbatim.
 - **Also:** the comment of `sizeTerminal` in `perf-term-main.cjs` said the verdict does not compare sizes; `perf-term-sum.cjs` does.
 - **Not checked:** the card in a hidden window with a live agent (part 2); the card of a picture that main really sends.
+
+### Request 12b is merged
+
+#215 «m05: S6 keys, paste, selection and file drop»: merge `9ebe76c`, main's ci run on it: 50131307595, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### A question keeps the focus when another tab is shown
+
+Main can show a tab by itself: a click on a notification, the Dashboard, a program that opens a tab. With the question about a paste open, the
+terminal of that tab took the focus, and the Enter meant for the question ran the line typed there. The legacy page does the same.
+
+- **`whenFree`** (`shared/surface.ts`) does a work when no menu and no dialog is open. The island asks for the focus only by it: when its tab is
+  shown, when it opens for the first time, and when its tab is back from the background. A tab that has left the screen or is closed gets nothing.
+- **D-053**, a difference: the focus stays in the question, then the tab on the screen gets it.
+- **Tests, red first:** 4 unit cases and one check of the hidden window (the program got the Enter). 7 mutations, all caught.
+- `terminal/keep-cursor.ts`: the warning of the lint is gone, the line of the journal is the same.
+- **Left to S7:** a question that gives way to a menu or another dialog is answered «no», and its paste then takes the focus (`shared/surface.ts`);
+  the keys of S14 over a page of a plugin in a tab; the tab in the background, above.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/question-focus/`.
 
 ## Install smoke with --pages=next (15.12.2026)
 
