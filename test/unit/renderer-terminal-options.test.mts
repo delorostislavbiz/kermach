@@ -87,6 +87,8 @@ const PADDING = vi.hoisted(() => ({
 const made = vi.hoisted(() => ({
   terms: [] as any[],
   told: [] as string[],
+  /** The number of the last question about a paste. */
+  asked: 0,
   breakOpen: false,
   wide: false,
   /** xterm's table of the widths of letters. */
@@ -103,7 +105,8 @@ vi.mock('@xterm/xterm', () => ({
     options: any;
     element: any;
     unicode = { activeVersion: '6' };
-    modes = { originMode: false };
+    modes = { originMode: false, bracketedPasteMode: false, mouseTrackingMode: 'none' };
+    selected = '';
     addons: any[] = [];
     resized: any[] = [];
     buffer = { active: { type: 'alternate' } };
@@ -151,6 +154,18 @@ vi.mock('@xterm/xterm', () => ({
     focus() {
       made.told.push('focus');
     }
+    hasSelection() {
+      return this.selected !== '';
+    }
+    getSelection() {
+      return this.selected;
+    }
+    clearSelection() {
+      this.selected = '';
+    }
+    paste(text: string) {
+      made.told.push(`paste ${JSON.stringify(text)}`);
+    }
     dispose() {
       this.element = undefined;
       this._core._renderService._renderer.value = undefined;
@@ -161,12 +176,13 @@ vi.mock('@xterm/xterm', () => ({
 vi.mock('@xterm/addon-unicode11', () => ({ Unicode11Addon: class {} }));
 
 /** A pane of a size: what the sums and the measuring read of an element. */
-const paneOf = (width: string, height: string): any => ({
-  style: { width, height },
-  clientWidth: parseInt(width, 10) || 0,
-  clientHeight: parseInt(height, 10) || 0,
-  remove: () => made.told.push('pane removed'),
-});
+const paneOf = (width: string, height: string): any =>
+  Object.assign(new EventTarget(), {
+    style: { width, height },
+    clientWidth: parseInt(width, 10) || 0,
+    clientHeight: parseInt(height, 10) || 0,
+    remove: () => made.told.push('pane removed'),
+  });
 /** The observers of sizes, as the browser would fire them. */
 let observers: { seen: any; cb: () => void }[] = [];
 
@@ -178,7 +194,7 @@ beforeEach(() => {
   observers = [];
   const getComputedStyle = (el: any) => ({ getPropertyValue: (name: string) => el.style[name] ?? '' });
   vi.stubGlobal('getComputedStyle', getComputedStyle);
-  vi.stubGlobal('window', { getComputedStyle });
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { getComputedStyle }));
   vi.stubGlobal('navigator', { platform: 'Win32' });
   vi.stubGlobal(
     'ResizeObserver',
@@ -200,7 +216,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** An island in a pane of 800x400, and what it sent to main. */
-const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME }) => {
+const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME }, clip: object = {}) => {
   const pane = paneOf('800px', '400px');
   const stream = {
     claim: (sid: string, writer: { write: (data: string) => void }) => {
@@ -239,6 +255,16 @@ const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME
       drawn: () => {},
     },
     onRedraw: () => void made.told.push('redraw'),
+    onTabKey: (key, shift) => void made.told.push(`tab ${key} ${shift}`),
+    onAsk: ({ id, lines }) => {
+      made.asked = id;
+      made.told.push(`ask ${lines}`);
+    },
+    system: {
+      clipRead: () => Promise.resolve(clip),
+      clipWrite: (text) => void made.told.push(`clipboard ${text}`),
+      filePath: (file) => `/d/${file.name}`,
+    },
     log: (line) => void made.told.push(`log ${line}`),
   });
   return { pane, island, term: made.terms[0] };
@@ -405,6 +431,103 @@ describe('the island (X1)', () => {
     // Held down, it is not repeated, and the program does not get it either.
     expect([press({ repeat: true }), made.told.length, stopped]).toEqual([false, 3, 2]);
     expect([press({ code: 'KeyT' }), stopped]).toEqual([true, 2]);
+  });
+
+  const press = (term: any, code: string, more: object = {}) =>
+    term.key({ type: 'keydown', code, key: code, preventDefault: () => {}, ...more });
+  const turn = () => new Promise((r) => setTimeout(r, 0));
+  const event = (type: string, props: object): any => {
+    const ev = new Event(type, { cancelable: true });
+    for (const [k, value] of Object.entries(props)) Object.defineProperty(ev, k, { value });
+    return ev;
+  };
+  const given = { font: 16, theme: THEME };
+
+  it('X4: the keys of the tabs go to the page, not to the program; F2 and Ctrl+W go to the program', () => {
+    const { term } = open();
+    made.told.length = 0;
+    const ctrlKey = true;
+    const shiftKey = true;
+    const kept = [
+      press(term, 'Tab', { ctrlKey }),
+      press(term, 'Tab', { ctrlKey, shiftKey }),
+      press(term, 'PageUp', { ctrlKey }),
+      press(term, 'PageDown', { ctrlKey }),
+      press(term, 'KeyW', { ctrlKey, shiftKey }),
+    ];
+    expect(kept).toEqual([false, false, false, false, false]);
+    expect(made.told).toEqual([
+      'tab recent false',
+      'tab recent true',
+      'tab prev false',
+      'tab next false',
+      'tab close false',
+    ]);
+    expect([press(term, 'F2'), press(term, 'KeyW', { ctrlKey })]).toEqual([true, true]);
+    press(term, 'Enter', { shiftKey });
+    expect(made.told.slice(5)).toEqual(['key s1 \x1b\r']);
+  });
+
+  it('X5: several lines are asked of the page; the answer comes back with what the island is given', async () => {
+    for (const yes of [true, false]) {
+      made.terms.length = 0;
+      const { term, island } = open(given, { text: 'a\nb' });
+      made.told.length = 0;
+      expect(press(term, 'KeyV', { ctrlKey: true })).toBe(false);
+      await turn();
+      expect(made.told).toEqual(['ask 2']);
+      const answer = { id: made.asked, yes };
+      island.change({ ...given, answer: { ...answer, id: answer.id - 1 } });
+      await turn();
+      expect(made.told).toEqual(['ask 2']);
+      island.change({ ...given, answer });
+      await turn();
+      const after = ['ask 2', 'focus', ...(yes ? ['paste "a\\nb"'] : [])];
+      expect(made.told).toEqual(after);
+      // Given again with something else, it is not a second answer.
+      island.change({ ...given, answer, copySelect: false });
+      await turn();
+      expect(made.told).toEqual(after);
+    }
+  });
+
+  it('X5: a clipboard that was not read says why in the terminal', async () => {
+    const { term } = open(given, { error: 'not read' });
+    made.told.length = 0;
+    press(term, 'KeyV', { ctrlKey: true });
+    await turn();
+    expect(made.told).toHaveLength(1);
+    expect(made.told[0]).toContain('[not read]');
+  });
+
+  it('X6: a selection by the mouse goes to the clipboard while the setting is on', async () => {
+    const { term, pane, island } = open();
+    term.selected = 'ab';
+    const drag = async () => {
+      made.told.length = 0;
+      pane.dispatchEvent(event('mousedown', { button: 0, clientX: 0, clientY: 0, detail: 1 }));
+      window.dispatchEvent(event('mouseup', { button: 0, clientX: 50, clientY: 0 }));
+      await turn();
+      return made.told.filter((l) => l.startsWith('clipboard'));
+    };
+    expect(await drag()).toEqual(['clipboard ab']);
+    island.change({ ...given, copySelect: false });
+    expect(await drag()).toEqual([]);
+    island.change({ ...given, copySelect: true });
+    expect(await drag()).toEqual(['clipboard ab']);
+  });
+
+  it('X7: a dropped file goes to the program as its path; a closed island hears nothing more', () => {
+    const { pane, island } = open();
+    const drop = () => {
+      made.told.length = 0;
+      const dataTransfer = { types: ['Files'], files: [{ name: 'a.txt' }], getData: () => '' };
+      pane.dispatchEvent(event('drop', { dataTransfer }));
+      return [...made.told];
+    };
+    expect(drop()).toEqual(['key s1 /d/a.txt ', 'focus']);
+    island.close();
+    expect(drop()).toEqual([]);
   });
 
   it('X1: its end gives the tab back first, then closes the terminal and stops watching the pane', () => {

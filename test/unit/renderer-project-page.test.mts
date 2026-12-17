@@ -36,13 +36,19 @@ type Page = {
   readonly opened: (sid: string) => Effect.Effect<void>;
   /** The person asks for the screen of a tab again, with Ctrl+Shift+R. */
   readonly redraw: (sid: string) => Effect.Effect<void>;
+  /** The island of a tab tells the page something. */
+  readonly tells: (sid: string, told: object) => Effect.Effect<void>;
+  /** The questions on the page, by their words. */
+  readonly questions: () => readonly string[];
+  readonly click: (id: string) => Effect.Effect<void>;
   /** What the island of a tab is given now. */
   readonly given: (sid: string) => any;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 
 describe('renderer/next: the minimal project page', () => {
-  beforeEach(() => void stubPage());
+  let stub: ReturnType<typeof stubPage>;
+  beforeEach(() => void (stub = stubPage()));
   afterEach(() => void vi.unstubAllGlobals());
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
@@ -68,11 +74,13 @@ describe('renderer/next: the minimal project page', () => {
           .mounts()
           .filter((m) => m.mount.name === name && (sid === undefined || (m.mount.args as any).sid === sid))
           .at(-1);
-      const told = (sid: string, what: string) =>
+      const tells = (sid: string, what: object) =>
         Effect.suspend(() => {
-          mount('Xterm', sid)?.answer({ what, ...SIZE, renderer: 'dom', unicode: '11' });
+          mount('Xterm', sid)?.answer(what);
           return wait();
         });
+      const told = (sid: string, what: string) => tells(sid, { what, ...SIZE, renderer: 'dom', unicode: '11' });
+      const all = (id: string) => page.all(Locator.testId(id)) as readonly TestHost.TestElement[];
       return yield* use({
         fake,
         panes: () =>
@@ -88,6 +96,13 @@ describe('renderer/next: the minimal project page', () => {
           }),
         opened: (sid) => told(sid, 'opened'),
         redraw: (sid) => told(sid, 'redraw'),
+        tells,
+        questions: () => all('dialog.root').map(Locator.textOf),
+        click: (id) =>
+          Effect.suspend(() => {
+            Locator.fire(all(id)[0] as TestHost.TestElement, 'click', {});
+            return wait();
+          }),
         given: (sid) => mount('Xterm', sid)?.mount.args,
         wait,
       });
@@ -309,6 +324,120 @@ describe('renderer/next: the minimal project page', () => {
         yield* page.wait(300);
         expect(page.args('term:log').slice(1)).toEqual([['список терминалов не получен: no link']]);
         expect(page.panes()).toHaveLength(2);
+      }),
+    );
+  });
+
+  it('X5: the question about a paste of several lines; the answer goes to the island that asked', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.questions()).toEqual([]);
+        yield* page.tells('a', { what: 'ask', id: 1, lines: 3 });
+        const [words] = page.questions();
+        expect(words).toContain('Paste several lines?');
+        expect(words).toContain('The text has 3 lines.');
+        expect(page.given('a').answer).toBeNull();
+        yield* page.click('dialog.ok');
+        expect(page.questions()).toEqual([]);
+        expect([page.given('a').answer, page.given('b').answer]).toEqual([{ id: 1, yes: true }, null]);
+        yield* page.tells('b', { what: 'ask', id: 2, lines: 2 });
+        yield* page.click('dialog.cancel');
+        expect(page.questions()).toEqual([]);
+        expect([page.given('a').answer, page.given('b').answer]).toEqual([
+          { id: 1, yes: true },
+          { id: 2, yes: false },
+        ]);
+      }),
+    );
+  });
+
+  // divergence: D-050
+  it('X5: a second question takes the place of the first: one is on the page, and the first island is told so', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.tells('a', { what: 'ask', id: 1, lines: 2 });
+        yield* page.tells('b', { what: 'ask', id: 2, lines: 5 });
+        expect(page.questions()).toHaveLength(1);
+        expect(page.questions()[0]).toContain('The text has 5 lines.');
+        expect([page.given('a').answer, page.given('b').answer]).toEqual([{ id: 1, yes: null }, null]);
+        yield* page.click('dialog.ok');
+        expect(page.given('b').answer).toEqual({ id: 2, yes: true });
+        expect(page.given('a').answer).toEqual({ id: 1, yes: null });
+      }),
+    );
+  });
+
+  it('X4: a key of the tabs is heard by the page, which does nothing with it before S7', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const before = page.fake.calls.length;
+        for (const key of ['recent', 'next', 'close']) yield* page.tells('a', { what: 'tab', key, shift: false });
+        expect(page.fake.calls).toHaveLength(before);
+        expect(page.panes()).toEqual([
+          ['a', true],
+          ['b', false],
+        ]);
+      }),
+    );
+  });
+
+  it('X6: the island is given the setting of the copy; it is on until the settings say no', async () => {
+    const settings = { uiZoom: 100, termFont: 17, plugins: {}, agents: {} };
+    for (const [more, copySelect] of [
+      [{}, true],
+      [{ copySelect: true }, true],
+      [{ copySelect: false }, false],
+    ] as const)
+      await open(
+        { 'settings:get': () => ({ ...settings, ...more }), [LIST]: () => ({ sessions: [tab('a')] }) },
+        (page) =>
+          Effect.gen(function* () {
+            yield* page.measured();
+            expect(page.given('a')).toMatchObject({ copySelect });
+          }),
+      );
+  });
+
+  /** Ctrl with a key on the window, with the focus in a terminal or not; says whether the page kept it. */
+  const zoomKey = (code: string, terminal: boolean) => {
+    Object.assign(stub.doc, { activeElement: { closest: () => (terminal ? {} : null) } });
+    const keys = { code, ctrlKey: true, metaKey: false, altKey: false };
+    const ev = Object.assign(new Event('keydown', { cancelable: true }), keys);
+    stub.win.dispatchEvent(ev);
+    return ev.defaultPrevented && ev.cancelBubble;
+  };
+
+  it('S14: Ctrl with plus, minus and 0 change the font in a terminal, the zoom of the window elsewhere', async () => {
+    const handlers = { [LIST]: () => ({ sessions: [tab('a')] }), 'settings:set': () => null };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        for (const [code, terminal] of [
+          ['Equal', true],
+          ['Digit0', true],
+          ['Minus', false],
+        ] as const) {
+          expect(zoomKey(code, terminal)).toBe(true);
+          yield* page.wait();
+        }
+        expect(zoomKey('KeyA', true)).toBe(false);
+        expect(page.args('settings:set')).toEqual([[{ termFont: 21 }], [{ termFont: 17 }], [{ uiZoom: 110 }]]);
+        expect(page.args('prefs:set')).toEqual([]);
+        // 17 points at 110 per cent: the terminal has it at once.
+        expect(page.given('a').font).toBe(15);
+      }),
+    );
+  });
+
+  it('S14: before the settings are read the keys of the zoom are not the keys of the page', async () => {
+    const never = new Promise(() => {});
+    await open({ 'settings:get': () => never, [LIST]: () => ({ sessions: [] }) }, (page) =>
+      Effect.sync(() => {
+        expect(zoomKey('Equal', true)).toBe(false);
+        expect(page.args('settings:set')).toEqual([]);
       }),
     );
   });
