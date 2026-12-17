@@ -2026,6 +2026,11 @@ Main asks the window for them by `window.KermachTermBuffer(sid)`; the new page d
 
 #210 «m05: S6 the keys, the paste and the mouse of the terminal (modules)»: merge `6772eac`, main's ci run on it: 50094632008, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
+### Request 15 and the menu smoke are merged
+
+#217 «m05: the menu smoke waits for a settled list»: merge `3744bc9`, main's ci run on it: 50127186654, **red in attempt 1**, not by its change: `ported (legacy)`, the check `t141-own` passed all its points, then its process did not end in 300 s (issue #219). The cause of #216 is not proven, the issue is open again.
+#218 «m05: S6 the read of a tab's buffer»: merge `0157385`, main's ci run on it: 50144441958, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
 ### The projects window does not take the list before for a new one
 
 Found next to request 10. While `projects:list` is asked again, the atom shows the answer before with `waiting`. The projects page took it for a new list.
