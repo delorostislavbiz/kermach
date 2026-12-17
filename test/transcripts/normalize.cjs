@@ -233,6 +233,12 @@ function textOf(cx, withPids = true) {
     withPids && cx.pids.size
       ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-])`, 'g')
       : null;
+  // A pid under 100 only where the text names a process: `[8] ` at the start of a journal line, `pid 8`, `демон 8`, and the name
+  // `main 8` a window gives to the daemon. Elsewhere a small number is a count (main's run 49986779543: the daemon was 8).
+  const small = withPids ? [...cx.pids].filter((p) => p > 0 && p < 100).join('|') : '';
+  const smallRe = small
+    ? new RegExp(`(?<=^\\[)(${small})(?=\\])|(?<=\\bpid |демон |^main |^window:main )(${small})(?![\\w-]|\\.\\d)`, 'g')
+    : null;
   const verRe = cx.versions.length
     ? new RegExp(`(?<![\\w.-])(${cx.versions.map(escRe).join('|')})(?![\\w-]|\\.\\d)`, 'g')
     : null;
@@ -256,6 +262,7 @@ function textOf(cx, withPids = true) {
     // text names this machine's node and app paths. The command itself is compared next to it, normalized.
     out = out.replace(/(trusted_hash=\\?")sha256:[0-9a-f]{64}/g, '$1<hash of the command>');
     if (pidRe) out = out.replace(pidRe, '<pid>');
+    if (smallRe) out = out.replace(smallRe, '<pid>');
     if (verRe) out = out.replace(verRe, '<version>');
     return out;
   };

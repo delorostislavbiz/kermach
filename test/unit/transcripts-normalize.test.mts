@@ -40,6 +40,7 @@ describe("normalize: a pid under 100 (main's run 49986779543: the daemon was pro
     expect(one('[8] подключился к демону, pid 8; хуки Claude')).toBe(
       '[<pid>] подключился к демону, pid <pid>; хуки Claude',
     );
+    expect(one('старый демон 8 вышел')).toBe('старый демон <pid> вышел');
     expect(one('main 8')).toBe('main <pid>');
     expect(one('window:main 8')).toBe('window:main <pid>');
   });
