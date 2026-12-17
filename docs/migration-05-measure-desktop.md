@@ -250,3 +250,36 @@ counted by the rules of another.
 - **`--leave-out`** (`three-tabs`, or rows one by one: `first-tabs,third-tab`) is still in the script. It is not used for S5: every row
   counts.
 - `sum` without `--ab pages` is the old three-build summary, unchanged.
+
+## 9. The A/B of the terminal (S6, request 16a)
+
+Added in Migration 05 S6 (request 16a). **It was never run**: it is checked by `test/unit/perf-term.test.mts` on made-up rows only.
+The owners run it on this desktop, with the same quiet rule as §3, when the new side exists (request 16b). The verdict below is that of
+the made-up strings of the first terminal page; the repeat on the full window is S8.
+
+- **The sides** are one staged build (§2, with `pnpm run build`): `legacy` is the old terminal of the project page, `next` the new
+  one. `scripts/perf-term.cjs --ui next` is still refused, and so is `--ab pages` as soon as a block of the new side is due: the
+  refusal comes before the folder is made and before the wait.
+- **The order** is that of §8: sitting 1 is legacy, next, three times (A B A B A B), sitting 2 is the reverse, sitting 0 is one block a
+  side that is not counted. A block is `perf-term.cjs --ui <side> --rounds 3 --kinds echo,pour1,pour3`: one start of each kind a round.
+  That is 18 starts a side and a kind in the two sittings, pooled.
+- **The quiet wait** before each block is that of `scripts/perf-gate.cjs`, with the same numbers (copied, that script is not
+  changed): load under 15 % over 12 samples 5 s apart, over 9000 MB free, 900 s at most. Not quiet in time: the loaders are printed and
+  the run stops with exit 4. A block file is never overwritten; `--from <n>` goes on from block n.
+
+```
+node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 0 --app <out/stage/app>
+node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 1 --app <out/stage/app>
+node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 2 --app <out/stage/app>
+node scripts/perf-term-sum.cjs --ab pages --dir <folder>
+```
+
+- **The verdict** is the pooled median of the new side against the old one, on three rows, each within +10 %:
+  the echo «key → drawn» (`r − t0`, every key drawn; longer is worse), and MB/s of the pour of one tab and of three tabs (lower is
+  worse). Exactly +10 % is within. Each sitting is printed too. Exit 0 within, 1 not within, 3 no verdict.
+- **The processor time** of the renderer per MB is printed beside the pour rows and has no verdict.
+- **No verdict, with the reason said**, when: fewer than 18 starts a side and a kind (`NOT ENOUGH`); a kind is missing on a side; a key
+  was not drawn or a pour did not parse to the end, whole (the side is left out, not only the key); the terminal has another size
+  (cols × rows) on the two sides, or two sizes on one; the sides draw another way (the renderer of xterm, e.g. webgl against dom) or
+  run in another render mode; a side has an `error` row; a block of the two sittings is missing.
+- **Not measured:** the throughput and the echo of the window with the real project page; S8 repeats it on the full window.

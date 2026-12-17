@@ -278,7 +278,7 @@ describe('perf-term-sum.cjs --ab pages --dir: the files of two sittings', () => 
     spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'perf-term-sum.cjs'), '--ab', 'pages', '--dir', dir], {
       encoding: 'utf8',
     });
-  it('pools the 36 starts of a side and prints the verdict; exit 0 when within', () => {
+  it('pools the 18 starts of a side and prints the verdict; exit 0 when within', () => {
     const r = run(folder('within', { echoMs: 100 }, { echoMs: 105 }));
     expect(r.stdout).toMatch(/verdict: within \+10 % on every row/);
     expect(r.status).toBe(0);
