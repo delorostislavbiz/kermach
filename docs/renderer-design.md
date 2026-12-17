@@ -302,6 +302,10 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
 ```
 
 - A missing key is the default. The default `rightWidth` is not written (P10).
+- Before the import, `kept` lists the top-level keys `prefs:set` wrote (`rightWidth`, `sideOff`, `rail`, `grpOff`), a
+  reset to the default that removed the key too, e.g. `"kept": ["rightWidth"]`. The import leaves those keys alone,
+  fills in the rest, and drops the list; after the import it is not written (#190, docs/answers-05-s5.md §3). The
+  answers of `prefs:get`, `prefs:set` and `prefs:changed` do not carry it.
 - `sideOff` stays keyed by the project's path, as the `localStorage` key is, so the import is exact.
 - It is written the way `settings.json` is (`settings.ts:485-493`): the whole file to `.tmp`, then a rename. A failed
   write is one journal line, `настройки окна: window-prefs.json не записан: …`.

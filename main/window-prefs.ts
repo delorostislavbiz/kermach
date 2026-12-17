@@ -32,9 +32,16 @@ export type Found = {
 };
 
 const FILE = 'window-prefs.json';
+const KEYS = ['rightWidth', 'sideOff', 'rail', 'grpOff'] as const;
+type Key = (typeof KEYS)[number];
 let dir = '';
 let log: (m: string) => void = () => {};
 let cur: Prefs | null = null;
+/**
+ * The top-level keys prefs:set wrote before the import, a reset to the default too (#190, docs/answers-05-s5.md §3): the
+ * import leaves them alone. Kept in the file as `kept` until the import, which empties it.
+ */
+let kept: Key[] = [];
 let port: PrefsFile | null = null;
 /** The live file edge, loaded at the first read or write. */
 const files = (): PrefsFile =>
@@ -50,6 +57,7 @@ export function init(c: { dataDir: string; log: (m: string) => void }, file?: Pr
   dir = c.dataDir;
   log = c.log;
   cur = null;
+  kept = [];
 }
 
 const fresh = (): Prefs => ({ imported: false, sideOff: {}, grpOff: {} });
@@ -104,6 +112,7 @@ const canon = (v: unknown): string =>
 function now(): Prefs {
   if (cur) return cur;
   cur = fresh();
+  kept = [];
   if (!dir) return cur;
   try {
     const text = files().read(path.join(dir, FILE));
@@ -111,6 +120,7 @@ function now(): Prefs {
     const raw = JSON.parse(text);
     if (!isObject(raw)) throw new Error('не объект');
     cur = clean(raw);
+    if (!cur.imported && Array.isArray(raw.kept)) kept = KEYS.filter((k) => (raw.kept as unknown[]).includes(k));
   } catch (e) {
     log(`настройки окна: ${FILE} не прочитан (${e instanceof Error ? e.message : String(e)}), взяты умолчания`);
   }
@@ -120,7 +130,8 @@ function now(): Prefs {
 function save(p: Prefs): void {
   if (!dir) return;
   try {
-    files().write(path.join(dir, FILE), JSON.stringify({ v: 1, ...p }, null, 2));
+    const list = !p.imported && kept.length ? { kept } : {};
+    files().write(path.join(dir, FILE), JSON.stringify({ v: 1, ...p, ...list }, null, 2));
   } catch (e) {
     log(`настройки окна: ${FILE} не записан: ${String(e)}`);
   }
@@ -148,6 +159,8 @@ export function change(patch: unknown): { prefs: Prefs; changed: boolean } {
   if (isObject(pt.rail)) next.rail = cleanRail(pt.rail);
   if (pt.grpOff !== undefined) next.grpOff = flags(pt.grpOff);
   if (canon(next) === canon(now())) return { prefs: get(), changed: false };
+  const was = now();
+  if (!was.imported) kept = KEYS.filter((k) => kept.includes(k) || canon(next[k]) !== canon(was[k]));
   cur = next;
   save(next);
   return { prefs: copy(next), changed: true };
@@ -202,7 +215,9 @@ export function fromFound(found: unknown): { prefs: Partial<Prefs>; keys: number
 /**
  * The one-time import (prefs:import, docs/renderer-design.md §3.3). The first call writes the values and the mark
  * `imported`; a later one (a second window a moment later, or a later start) finds the mark and changes nothing.
- * Main's handlers run one at a time, so two windows on the first run cannot both import.
+ * Main's handlers run one at a time, so two windows on the first run cannot both import. A top-level key prefs:set
+ * wrote before the import is left alone, the rest is filled in (#190); `sideOff` and `grpOff` are whole maps, so an old
+ * entry of a map the person changed first is not brought in (the owners' answer, docs/answers-05-s5.md §3.4).
  */
 export function importFound(found: unknown): { imported: boolean; prefs: Prefs } {
   if (now().imported) return { imported: false, prefs: get() };
@@ -210,7 +225,9 @@ export function importFound(found: unknown): { imported: boolean; prefs: Prefs }
   // value imports nothing and leaves the mark off, so a crooked call cannot spend the one import.
   if (!isObject(found)) return { imported: false, prefs: get() };
   const { prefs, keys } = fromFound(found);
+  for (const k of kept) delete prefs[k];
   const next: Prefs = { ...copy(now()), ...prefs, imported: true };
+  kept = [];
   cur = next;
   save(next);
   log(`настройки окна: перенесены из localStorage (${keys} ключей)`);

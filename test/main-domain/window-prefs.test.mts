@@ -72,7 +72,8 @@ describe('main/window-prefs.ts: the file', () => {
   it('a write is the whole file, with v: 1, and no .tmp is left', () => {
     const dir = folder();
     prefs.set({ rightWidth: 420 });
-    expect(onDisk(dir)).toEqual({ v: 1, ...DEFAULTS, rightWidth: 420 });
+    // Before the import the file also names the keys prefs:set wrote (#190).
+    expect(onDisk(dir)).toEqual({ v: 1, ...DEFAULTS, rightWidth: 420, kept: ['rightWidth'] });
     expect(fs.readdirSync(dir)).toEqual(['window-prefs.json']);
   });
 
