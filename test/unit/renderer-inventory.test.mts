@@ -21,7 +21,7 @@ const MOVED: Record<string, string> = { S12: 'S7' };
 const LEFT: Record<string, { words: string; step: string }> = {
   S4: { words: '`tilePNG`: none', step: 'S7' },
   S6: { words: '`project`: none', step: 'S7' },
-  S14: { words: 'the keys of the terminal font: none', step: 'S6 and S7' },
+  S14: { words: 'the keys over a page of a plugin in a tab: none', step: 'S7' },
   W18: { words: 'The real question and the real stop: none', step: "main's side, unchanged (owners, 17.12.2026)" },
 };
 /**
@@ -31,14 +31,9 @@ const LEFT: Record<string, { words: string; step: string }> = {
  * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
  */
 const S6_NOT_DONE: Record<string, string> = {
-  X4: 'request 12',
-  X5: 'request 12',
-  X6: 'request 12',
-  X7: 'request 12',
   X9: 'request 13',
   X10: 'request 13',
   X11: 'request 14',
-  S14: 'request 12',
 };
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
@@ -198,11 +193,13 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S6: the rule names a row with no test and not in the list, and a listed row that has a test', () => {
-    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X4'));
-    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X4: a row without a test/)]);
+    const without = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'X11'));
+    expect(s6Wrong(read, without)).toEqual([expect.stringMatching(/^X11: a row without a test/)]);
+    expect(s6Wrong(read, { ...S6_NOT_DONE, X4: 'request 12' })).toEqual([
+      expect.stringMatching(/^X4: has a test of its number/),
+    ]);
     expect(s6Wrong(read, { ...S6_NOT_DONE, X99: 'request 99' })).toEqual(['X99: not a row of S6']);
-    const withS14 = Object.fromEntries(Object.entries(S6_NOT_DONE).filter(([id]) => id !== 'S14'));
-    expect(s6Wrong(read, withS14)).toEqual([expect.stringMatching(/^S14: /)]);
+    expect(s6Wrong(read, { ...S6_NOT_DONE, S14: 'request 12' })).toEqual([expect.stringMatching(/^S14: /)]);
   });
 
   it('the rule finds what it looks for: a lost number, a lost file, a number inside another one', () => {

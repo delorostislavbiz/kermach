@@ -2052,6 +2052,33 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 - **Stricter:** a menu of another row is a failure now; before, the legacy phase wrote it down as right.
 - **Held against the same forced delays:** a late size and a late list failed or opened the menu of `shop` before, and open the menu of `notes` now.
 
+### Request 13 is merged
+
+#213 «m05: S6 opening a link (modules)»: merge `19e7fe6`, main's ci run on it: 50106299623, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 12b: the keys, the paste, the mouse and the drop in the island
+
+The modules of request 12a work in the terminals of the new page. X4 to X7 and the part of S14 asked of S6 are done and left its list "not done".
+S7 keeps of S14 the keys over a page of a plugin in a tab: the new page has no such tab yet.
+
+- **`terminal/island.ts`** calls `openInput` in place of its own handler of keys: xterm takes one. Ctrl+Shift+R is described once, by `isRedraw`.
+- **What only the page can do** the island tells it: a key of the tabs (`tab`) and the question about several lines (`ask`). The
+  answer comes back with the arguments of the island. The page hears the keys of the tabs and does nothing with them: S7.
+- **The question** is the `Confirm` of the shared layer, one for the window. The questions are numbered for the whole page, so a late answer fits no other one.
+- **The zoom (S14):** in a terminal Ctrl with plus, minus and 0 change `termFont`, elsewhere `uiZoom`, by `settings:set`. Until the settings are read the key is not the page's, as before.
+- **D-050**, a difference: two pastes of several lines at once. On the legacy page the focus goes under the open question, and Enter
+  runs the typed line. Seen in a hidden window (`paste/old.txt`). On the new page the focus stays in the question.
+  Without the change the new page did the same when the second read of the clipboard ended after the first question was open.
+- **Tests, red first:** 12 cases in `renderer-terminal-paste`, `renderer-terminal-options` and `renderer-project-page`. 21 mutations, all caught.
+- **In a hidden window** (`term-next.cjs`, a live program): 9 new checks of what the program gets on `term:write`. The clipboard is made up in main; a call of the real one fails the run.
+- **Not checked:** in a window the old page was compared only on the second paste; for the rest the unit tests run the old code beside the new.
+  Nor real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.
+- **For S7:** a tab that goes to the background while its question is open. The question stays, as on the legacy page, but «Paste» then sends
+  nothing: the terminal is gone. The legacy page sends the text to the hidden program. Found by reading; not reachable now: only this
+  window hides its tabs, and the question covers it.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips

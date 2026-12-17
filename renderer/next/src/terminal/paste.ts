@@ -8,6 +8,7 @@
 // interrupt the program, ^H would erase what was typed, 0x9B is CSI in one character. Normal text has none of them.
 // All line breaks become LF: xterm does not change a lone CR, and it would reach the program as Enter.
 // The same cleanup is used for the paste of a page text from the embedded browser (t39).
+import { Schema } from 'effect';
 import type { Terminal } from '@xterm/xterm';
 import type { SystemShape } from '../adapter/system.ts';
 
@@ -24,8 +25,8 @@ export function cleanPasteText(text: unknown): string {
 export type PasteDeps = Pick<SystemShape, 'clipRead'> & {
   /** To the program, as it is. */
   readonly write: (data: string) => void;
-  /** Asks the person whether to paste this many lines. */
-  readonly ask: (lines: number) => Promise<boolean>;
+  /** Asks the person whether to paste this many lines; null: another question took the place of this one. */
+  readonly ask: (lines: number) => Promise<boolean | null>;
   /** A line of the page in the terminal. */
   readonly say: (text: string) => void;
 };
@@ -46,6 +47,8 @@ export const makePaste = (
     const several = /[\r\n]/.test(body);
     if (bare && several) {
       const yes = await ask(body.split(/\r\n|\r|\n/).length);
+      // The focus is in the question that is open now: an Enter in the terminal under it would run what is typed there (D-050).
+      if (yes === null) return;
       term.focus();
       if (!yes) return;
     }
@@ -79,23 +82,28 @@ export const watchPaste = (pane: HTMLElement, paste: (text: string) => void, sig
   );
 
 export type Question = { readonly id: number; readonly lines: number };
+/** `yes` is null when another question took the place of this one. */
+export const Answer = Schema.Struct({ id: Schema.Finite, yes: Schema.NullOr(Schema.Boolean) });
+export type Answer = typeof Answer.Type;
+/** The number of the last question of the page: one row for all terminals, so an old answer fits no new question. */
+let last = 0;
 /**
  * The question of one terminal: the page shows it and brings the answer later. A new question takes the place of the one
- * before, which is answered with no. An answer has the number of its question, so one that comes late is not taken for
+ * before, which is answered with null. An answer has the number of its question, so one that comes late is not taken for
  * the next.
  */
 export const oneQuestion = (show: (question: Question) => void) => {
   let id = 0;
-  let waits: ((yes: boolean) => void) | null = null;
+  let waits: ((yes: boolean | null) => void) | null = null;
   return {
-    ask: (lines: number): Promise<boolean> =>
+    ask: (lines: number): Promise<boolean | null> =>
       new Promise((resolve) => {
-        waits?.(false);
+        waits?.(null);
         waits = resolve;
-        id += 1;
+        id = ++last;
         show({ id, lines });
       }),
-    answer: (to: { readonly id: number; readonly yes: boolean }): void => {
+    answer: (to: Answer): void => {
       if (to.id !== id) return;
       waits?.(to.yes);
       waits = null;
