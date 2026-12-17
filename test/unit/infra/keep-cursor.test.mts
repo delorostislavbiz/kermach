@@ -295,6 +295,13 @@ describe('the window copy of the cursor rules and the page copy give the same sc
       [20, 10],
     ],
     [
+      'a width change on Windows, a wrapped row on the screen (t1851)',
+      true,
+      [30, 10],
+      'y'.repeat(50) + '\r\n' + lines(4) + '\x1b[1;3H',
+      [20, 10],
+    ],
+    [
       'a width and a height change on Windows (t1851)',
       true,
       [30, 10],

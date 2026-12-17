@@ -32,7 +32,6 @@ const LEFT: Record<string, { words: string; step: string }> = {
  */
 const S6_NOT_DONE: Record<string, string> = {
   X1: 'request 8',
-  X2: 'request 7',
   X3: 'requests 11a, 11b',
   X4: 'request 12',
   X5: 'request 12',
