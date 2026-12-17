@@ -509,6 +509,37 @@ const stale = async (s) => {
   await s.settle();
   return `${shown}, ${(await s.calls()).filter((c) => c.startsWith('settings:set') && !c.startsWith(TELEGRAM)).join()}`;
 };
+/**
+ * The whole window loses the focus (Alt+Tab) while the cursor is in a field, then main answers: the text typed there stays.
+ * Chromium then sends `blur` to the field, and the field is still the active element of the page; a hidden window cannot be
+ * left for real, so the event is sent here. The answer comes from a button pressed by script: a real press would take the
+ * cursor out of the field.
+ */
+const left = async (s) => {
+  const out = [];
+  for (const [p, field, text, button] of [
+    ['api', '.acmd', 'pass show', '.adel'],
+    ['api', '.gam', '7', '.gadd'],
+    ['tg', '.tdup', '25', '.tgnew'],
+  ]) {
+    const el = `document.querySelector('${field}')`;
+    await s.open({}, HEIGHT, { key: KEY_SET, tg: TG_SET });
+    await s.press(nav(p));
+    await s.type(field, text);
+    await s.js(`${el}.dispatchEvent(new FocusEvent('blur')), 0`);
+    await s.settle();
+    const before = (await s.calls()).length;
+    await s.js(`document.querySelector('${button}').click()`);
+    await s.settle();
+    const asked = (await s.calls()).length > before;
+    out.push(
+      await s.js(
+        `['${field}', ${el}.value, 'cursor ' + (document.activeElement === ${el}), 'asked ${asked}'].join(' ')`,
+      ),
+    );
+  }
+  return out.join('; ');
+};
 /** Every look, a low window, and two states of the settings the steps do not have. */
 const views = (looks) => [
   ...Object.keys(looks)
@@ -586,6 +617,7 @@ const run = async () => {
         steps: await walk(sides[side], side),
         views: await look(sides[side], side, list),
         stale: await stale(sides[side]),
+        left: await left(sides[side]),
       };
 
     check(
@@ -659,6 +691,13 @@ const run = async () => {
       got.new.stale === '20, settings:set [{"termFont":20}]',
       got.new.stale,
     );
+    const typed = ['.acmd pass show', '.gam 7', '.tdup 25'].map((x) => `${x} cursor true asked true`).join('; ');
+    check(
+      'the window is left with the cursor in a field: the legacy field keeps its text',
+      got.old.left === typed,
+      got.old.left,
+    );
+    check('the window is left with the cursor in a field: the new one too', got.new.left === typed, got.new.left);
     // At 700 points "Plugins" is higher than its place: the list scrolls, the buttons under it stay.
     const at = (name, cls) => got.new.views[name].find((e) => e.name.endsWith(cls));
     check(`${HEIGHT} points high: "Plugins" scrolls`, !!at('kermach-light, plg', '/div.set-main').scroll);
