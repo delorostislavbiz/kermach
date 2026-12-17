@@ -2231,7 +2231,7 @@ The new project page shows terminals that attach, print, take keys, paste, mouse
 | 14, part 2 | the card of a picture (the island); X11 leaves the list «not done» | #232 | `e21189c` | 50175034759 | green, attempt 1; 0 and 0 |
 
 Red runs of `main` seen during S6, with their issue: after #214, #216 (the menu smoke of the legacy Projects page, `pages-menu.cjs`); after #217, #219 (`t141-own`, ported legacy: every item passed, the process did not end within 300 s); after #220, #223; after #222, #230.
-Beside the requests, in the same days: #217 (`3744bc9`, run 50127186654, **red**, #219), #226 (`ca57bdf`, run 50166134396, green: the app smoke in four parallel legs, 12 jobs became 15; 1099 s before, 409 s on the pull request, 618 s on main), #228 (`acfb12b`, run 50172031094, green) and #229 (`4b71e09`, run 50173382314, green).
+Beside the requests, in the same days: #217 (`3744bc9`, run 50127186654, **red**, #219), #226 (`ca57bdf`, run 50166134396, green: the app smoke in four parallel legs, 12 jobs became 15; 1099 s before, 409 s on the pull request, 618 s on main), #228 (`acfb12b`, run 50172031094, green), #229 (`4b71e09`, run 50173382314, green: the check «shell tab answers» types its command after the size from the page, #172; the failure was repeated on purpose on a real daemon, 6 times of 50; no bytes are lost, ConPTY sends output for the old width; the effect itself is issue #231) and #234 (`110835d`, run 50176754100, green: the size check of the Projects window says what it saw when it fails, the first step of #230).
 
 #### The differences of S6 (`docs/divergence-register.md`)
 
