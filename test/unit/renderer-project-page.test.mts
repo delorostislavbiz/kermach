@@ -1,0 +1,249 @@
+// The minimal project page (docs/plan-migration-05.md S6, docs/renderer-inventory.md P25, P37, P38): the page's own root
+// component over the fake bridge. The work of the elements does not run here: the test answers for the area of the
+// terminals (the font is there, the place is measured) and for the islands (the terminal is open). The whole of it with a
+// live daemon is test/smoke/term-next.cjs.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { Effect, Layer } from 'effect';
+import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
+import { ProjectFrame } from '../../renderer/next/src/frame.ts';
+import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { stubPage } from './projects-page.mts';
+
+/** A tab as main gives it: the fields the page reads, and one it does not. */
+const tab = (sid: string, more: Record<string, unknown> = {}) => ({
+  sid,
+  kind: 'shell',
+  title: sid,
+  alive: true,
+  pid: 7,
+  ...more,
+});
+const SIZE = { cols: 120, rows: 40 };
+const LIST = 'term:list';
+
+type Page = {
+  readonly fake: Fake;
+  /** Each pane: its tab, and whether it is shown. */
+  readonly panes: () => readonly (readonly [string | undefined, boolean])[];
+  /** The arguments of the calls of a channel. */
+  readonly args: (ch: string) => readonly (readonly unknown[])[];
+  /** The area of the terminals is measured (its font is loaded). */
+  readonly measured: () => Effect.Effect<void>;
+  /** The island of a tab is open and has claimed it. */
+  readonly opened: (sid: string) => Effect.Effect<void>;
+  /** What the island of a tab is given now. */
+  readonly given: (sid: string) => any;
+  readonly wait: (ms?: number) => Effect.Effect<void>;
+};
+
+describe('renderer/next: the minimal project page', () => {
+  beforeEach(() => void stubPage());
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
+    const fake = makeFake({
+      'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
+      'settings:get': () => ({ uiZoom: 125, termFont: 20, plugins: {}, agents: {} }),
+      'term:attach': () => ({ ok: true }),
+      ...handlers,
+    });
+    const program = Effect.gen(function* () {
+      yield* startShell('Project');
+      const page = yield* TestHost.mount(ProjectFrame, {});
+      const { host } = yield* TestHost.TestHost;
+      const context = yield* Effect.context<TestHost.TestHost>();
+      const wait = (ms = 20) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+          yield* TestHost.settle;
+        }).pipe(Effect.orDie, Effect.provideContext(context));
+      yield* wait();
+      const mount = (name: string, sid?: string) =>
+        host
+          .mounts()
+          .filter((m) => m.mount.name === name && (sid === undefined || (m.mount.args as any).sid === sid))
+          .at(-1);
+      return yield* use({
+        fake,
+        panes: () =>
+          (page.all(Locator.testId('project.pane')) as readonly TestHost.TestElement[]).map((p) => [
+            p.attrs['data-sid'],
+            (p.attrs['class'] ?? '').split(' ').includes('on'),
+          ]),
+        args: (ch) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args),
+        measured: () =>
+          Effect.suspend(() => {
+            mount('TermArea')?.answer({ font: true, ...SIZE });
+            return wait();
+          }),
+        opened: (sid) =>
+          Effect.suspend(() => {
+            mount('Xterm', sid)?.answer({ what: 'opened', ...SIZE, renderer: 'dom', unicode: '11' });
+            return wait();
+          }),
+        given: (sid) => mount('Xterm', sid)?.mount.args,
+        wait,
+      });
+    });
+    const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
+    return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
+  };
+
+  it('P37: the first list has `open` and the measured size, the next ones nothing (project-page.js:2803)', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        expect(page.args(LIST)).toEqual([]);
+        yield* page.measured();
+        expect(page.args(LIST)).toEqual([[{ open: true, ...SIZE }], [undefined]]);
+        // The area may tell its size again; main would start again a tab the person has ended.
+        yield* page.measured();
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.args(LIST)).toEqual([[{ open: true, ...SIZE }], [undefined], [undefined]]);
+      }),
+    );
+  });
+
+  it('P37: the place is measured with the font of the settings, divided by the zoom, and not before they are read', async () => {
+    let answer: (settings: unknown) => void = () => {};
+    const slow = new Promise((r) => (answer = r));
+    await open({ 'settings:get': () => slow, [LIST]: () => ({ sessions: [tab('a')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.wait();
+        answer({ uiZoom: 125, termFont: 20, plugins: {}, agents: {} });
+        yield* page.wait();
+        yield* page.measured();
+        expect(page.given('a')).toMatchObject({ sid: 'a', font: 16, on: true, notice: '' });
+      }),
+    );
+  });
+
+  it('P37: no tabs: no second list until something changes', async () => {
+    let sessions: unknown[] = [];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.args(LIST)).toHaveLength(1);
+        sessions = [tab('a')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.args(LIST)).toEqual([[{ open: true, ...SIZE }], [undefined]]);
+        expect(page.panes()).toEqual([['a', true]]);
+      }),
+    );
+  });
+
+  it('P25: a pane for each tab, the first one shown; a tab in the background has none', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('h', { hidden: true }), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.panes()).toEqual([
+          ['a', true],
+          ['b', false],
+        ]);
+        expect(page.given('b')).toMatchObject({ on: false });
+      }),
+    );
+  });
+
+  it('P38: each tab is attached when its terminal is open, with its size; showing another attaches nothing', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.args('term:attach')).toEqual([]);
+        yield* page.opened('a');
+        yield* page.opened('b');
+        const both = [
+          ['a', SIZE.cols, SIZE.rows],
+          ['b', SIZE.cols, SIZE.rows],
+        ];
+        expect(page.args('term:attach')).toEqual(both);
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect(page.panes()).toEqual([
+          ['a', false],
+          ['b', true],
+        ]);
+        expect(page.given('b')).toMatchObject({ on: true });
+        expect(page.args('term:attach')).toEqual(both);
+      }),
+    );
+  });
+
+  it('P38: a tab to show that is not here yet: the list is asked, and the tab is shown when it comes', async () => {
+    let sessions = [tab('a')];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        sessions = [tab('a'), tab('b')];
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect(page.args(LIST)).toHaveLength(3);
+        expect(page.panes()).toEqual([
+          ['a', false],
+          ['b', true],
+        ]);
+      }),
+    );
+  });
+
+  it('P25: a tab without a live terminal says why and is not attached; the one that starts takes its place', async () => {
+    let sessions = [tab('a', { alive: false, connecting: true, notice: 'connecting…' }), tab('b')];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        expect(page.args('term:attach')).toEqual([]);
+        expect(page.given('a')).toMatchObject({ on: true, notice: 'connecting…' });
+        sessions = [tab('a2'), tab('b')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        // The pane of `b` is not moved: the new one is added after it.
+        expect(page.panes()).toEqual([
+          ['b', false],
+          ['a2', true],
+        ]);
+      }),
+    );
+  });
+
+  it('P38: a refused attach is written in the terminal, with the text of main', async () => {
+    const handlers = { [LIST]: () => ({ sessions: [tab('a')] }), 'term:attach': () => ({ error: 'no link' }) };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        expect(page.given('a')).toMatchObject({ notice: 'no link' });
+      }),
+    );
+  });
+
+  it('P37: the journal has one line on the first terminal, and one on a list that did not come', async () => {
+    let answer: unknown = { sessions: [tab('a'), tab('b')] };
+    await open({ [LIST]: () => answer }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        yield* page.opened('b');
+        expect(page.args('term:log')).toEqual([['шрифт из папки: да; отрисовка: dom; unicode 11; размер 120×40']]);
+        answer = { error: 'no link' };
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.args('term:log').slice(1)).toEqual([['список терминалов не получен: no link']]);
+        expect(page.panes()).toHaveLength(2);
+      }),
+    );
+  });
+
+  it('D-047: the output of a tab is heard from before the first list, by one listener', async () => {
+    await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
+      Effect.sync(() => {
+        expect(page.args(LIST)).toEqual([]);
+        expect(page.fake.listeners('term:data')).toBe(1);
+      }),
+    );
+  });
+});
