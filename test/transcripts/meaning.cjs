@@ -195,6 +195,12 @@ const ASK_AGAIN = new Set([
  * queries asked again by an event. On the legacy pages their count is compared, as before.
  */
 const ASK_AGAIN_NEXT = new Set(['settings:get', 'prefs:get']);
+/**
+ * The same of a plugin's own window (`plugin:<id>`) only: renderer/theme.js and renderer/i18n.js ask again after
+ * settings:changed. A window that is still loading when the event is sent asks once, one that has loaded asks again (main's
+ * run 49954022155). The calls of any other page on these channels are counted, as before.
+ */
+const ASK_AGAIN_PLUGIN = new Set(['pluginWin:look', 'pluginWin:dict']);
 
 /**
  * @param {any[]} records the normalized records of one session
@@ -202,7 +208,11 @@ const ASK_AGAIN_NEXT = new Set(['settings:get', 'prefs:get']);
  * @returns {{ steps: any[], counts: Record<string, number> }}
  */
 function meaning(records, isNext = () => false) {
-  const askAgain = (r) => r.k === 'ipc' && (ASK_AGAIN.has(channelOf(r)) || (ASK_AGAIN_NEXT.has(r.ch) && isNext(r.win)));
+  const askAgain = (r) =>
+    r.k === 'ipc' &&
+    (ASK_AGAIN.has(channelOf(r)) ||
+      (ASK_AGAIN_NEXT.has(r.ch) && isNext(r.win)) ||
+      (ASK_AGAIN_PLUGIN.has(r.ch) && String(r.win).startsWith('plugin:')));
   const steps = [];
   const counts = {};
   /** @type {any} */

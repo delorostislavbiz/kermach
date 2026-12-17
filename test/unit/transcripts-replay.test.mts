@@ -301,5 +301,8 @@ describe('replay: a plugin window that asks for its look again after settings:ch
     expect(diff(base, [launch(0), step('a'), look(), look({ kind: 'light' }), dict()])).not.toBeNull();
     expect(diff(base, [launch(0), step('a'), dict()])).not.toBeNull();
     expect(diff([...base, list], [...base, list, list])).not.toBeNull();
+    // Another page that asks twice is counted.
+    const page = ipc('projects', 'pluginWin:look', [], null, 'sync');
+    expect(diff([...base, page], [...base, page, page])).not.toBeNull();
   });
 });
