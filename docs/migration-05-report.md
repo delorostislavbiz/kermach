@@ -1704,6 +1704,8 @@ lines, the picture) and two lines that `project-page.js` writes into a terminal 
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/s5-tail/`: `B-red.txt`, `B-trace/`.
 
+**Merged:** #204, `7ec4874`. Main's run 50078482471 is green in attempt 1; repeats of the pages 0, of the sessions 0.
+
 ### The attach mark
 
 The first part of S6. No page changes: the legacy pages stay the default, and no new page listens to the mark yet.
@@ -1909,6 +1911,29 @@ The first half of X3 (t1074, t1214, t1687, t1732). The legacy page is as it was;
 - **Not checked:** many tabs in a real window; only the unit test has twenty.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/webgl/`: `red.txt`, `mutations.txt`, `term-2.txt`, `term-mut-cell.txt`, `term-mut-gl.txt`.
+
+### Request 12a: the keys, the paste and the mouse (modules)
+
+What a person does in a terminal besides typing, as modules with unit tests. **The island does not call them yet**, so nobody
+sees a change, and X4–X7 and S14 stay in the list "not done" until request 12b.
+
+- **`terminal/input.ts`**, `openInput(pane, term, deps)`: puts the parts below on one pane and returns their end.
+- **`terminal/keys.ts`** (X4): the keys the program does not get. **`terminal/mouse.ts`** (X5, X6): the right button, and the copy
+  of a selection made by the mouse. **`terminal/paste.ts`** (X5): the clipboard, the question before several lines, the paste
+  event of the page. **`terminal/drop.ts`** (X7): the event of the drop.
+- **`shared/zoom-keys.ts`** and `termFontPatch` in `shared/settings.ts` (S14): the zoom keys. A listener of its own on `window`:
+  `HtmlSubscription` cannot stop the event, and the legacy code stops it. `FONT` moved there from `shared/settings/look.ts`.
+- **`adapter/system.ts`**: the clipboard, the path of a file, the journal. Checked by the types only.
+- **The question before a paste has a number**, so a late answer to the first does not paste the text of the second. A new
+  question answers the one before with no.
+- **Tests, red first:** `renderer-terminal-keys.test.mts`, `renderer-terminal-selection.test.mts` and new groups in
+  `renderer-terminal-paste.test.mts`. The whole `renderer/terminal.js` runs in `node:vm` beside the new code, both get the same
+  events, and their journals are equal line by line (`terminal-input.mts`). 16 mutations of the modules, all caught.
+- **No difference** from the legacy page.
+- **Not checked yet:** a real window with a real xterm, that is the capture before xterm, the focus, the paste brackets and the
+  dialog of the question: request 12b.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input/`.
 
 ### Request 9 is merged
 
