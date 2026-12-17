@@ -2111,6 +2111,20 @@ S7 keeps of S14 the keys over a page of a plugin in a tab: the new page has no s
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
 
+### Request 14, part 1: the card of a picture (module)
+
+`terminal/image-card.ts` is X11 as a module: the hover (250 ms) and the click show the card under the row of `[Image #N]`, above it when there
+is no room, never past the edge of the pane; `Esc` closes the card of a click and does not reach the program; scrolling, the wheel, a new
+size and the leaving of the pane take it off. A rejected call, `{ missing }` and `{ error }` give "picture not found". `System.image` is
+`term:image` in the adapter. Not changed: `island.ts` (part 2: the island and the presses of open-link.ts call `at` and `show`).
+
+- **Tests, red first** (`renderer-terminal-image`, 15 cases): the legacy terminal, run whole, and the module on the same events and the
+  same screen; the journal of the card (its text, place and picture) is compared word for word. The stand `terminal-input.mts` has the
+  made-up elements of the card; the click on the new side is made by a few lines of the stand until part 2.
+- **No difference** from the legacy code, nothing in the register. The text of the card and its limits are verbatim.
+- **Also:** the comment of `sizeTerminal` in `perf-term-main.cjs` said the verdict does not compare sizes; `perf-term-sum.cjs` does.
+- **Not checked:** the card in a hidden window with a live agent (part 2); the card of a picture that main really sends.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
