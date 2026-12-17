@@ -809,3 +809,30 @@ describe('renderer/next: the window of the agents (S21)', () => {
     });
   });
 });
+
+describe('renderer/next: "Settings", the bottom of the window (S24), the red test', () => {
+  // dialogs.js:1569-1573: whichever way the window goes, the program asks main to cancel a download of an update that this
+  // window started. Main knows whether another window asks about the install or the install runs (t1648), so the page
+  // asks every time, once, and never while the window is open.
+  it('S24: closing "Settings" cancels the download of the update, once, however it is closed', async () => {
+    const cancel = (ch: string) => ch === 'update:cancel';
+    for (const how of [
+      (p: Play) => p.click(Locator.testId(TESTID.dialogCancel)),
+      (p: Play) => p.mounted(Surface, 'close'),
+    ]) {
+      let open = -1;
+      const { sent } = await settings(
+        (p, fake) =>
+          Effect.gen(function* () {
+            yield* how(p);
+            yield* settled;
+            open = fake.calls.filter((c) => cancel(c.ch)).length;
+          }),
+        {},
+        { 'update:cancel': () => ({}) },
+      );
+      expect(open).toBe(0);
+      expect(sent('update:cancel')).toEqual([[]]);
+    }
+  });
+});
