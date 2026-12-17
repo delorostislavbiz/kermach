@@ -4,9 +4,9 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 16.12.2026, after S4. The parts
-ticked are held by a test on every push that changes code. No whole item is done yet: the two new pages are empty
-frames. What already exists is written under the item.
+Ticked only when checked, with the step that did it. State on 17.12.2026, after the code of S5. The parts
+ticked are held by a test on every push that changes code. No whole item is done yet: the new projects window is ready but
+not the default, and the new project window is an empty frame. What already exists is written under the item.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -27,6 +27,8 @@ frames. What already exists is written under the item.
         Ukrainian report;
   - [ ] the inventory's `Test` column is filled in.
   - Done before: the inventory of the two windows is `docs/renderer-inventory.md` (#120).
+  - S5: the rows W1–W20 and S1–S26 have tests with their numbers (`test/unit/renderer-inventory.test.mts`), but for S12, S26 and
+    parts of S4, S6, S14 and W18, which the test lists by name. The rows of the project window are for S6–S8.
 - [ ] **The island:**
   - [ ] the attach test (red first) is green;
   - [ ] hidden tabs stream;
@@ -58,8 +60,8 @@ frames. What already exists is written under the item.
       desktop (`scripts/perf-gate.cjs`). Every PR that touches main's start carries a trace in its description: the
       modules loaded before the first window against 1.2.0's, with their own time (the method of the S4 trace).
       No timing sittings run on the laptop.
-    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #161
-      (`ru.json`, read under Russian for the first window's title, grew).
+    - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #162 (`contract/`),
+      #161 (`ru.json`, read under Russian for the first window's title, grew). Without a trace: #170 (`ru.json`, 311 bytes more).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -641,6 +643,124 @@ harmless, left as it is.
 
 ## S5. The projects window (from 16.12.2026)
 
+### The close of S5 (PR 16)
+
+**The result.** The projects window has a new page, and in the checks it does what the old one does. The old page stays the default. Every row W1–W20 and
+S1–S26 of the inventory has a test with its number in the name, but for what is moved to S6–S7. `test/unit/renderer-inventory.test.mts` holds that.
+The code of S5 is closed. The measures of the owners are not made yet, so nothing is said here about speed.
+
+**The pull requests of S5, in the order of the merges.** Every run is attempt 1.
+
+| PR | Part | What | Merge | Main’s ci run |
+| --- | --- | --- | --- | --- |
+| #162 | PR 1 | the contract and the adapter | `e3db4ee` | 49849717585, green |
+| #163 | PR 5 | the second driver | `6ebc109` | 49851957652, green |
+| #161 | PR 2 | the Russian texts | `0e3d6ec` | 49854731477, green |
+| #165 | PR 15 | perf-gate compares the pages | `1ccb5ed` | 49859658175, green |
+| #166 | — | the check of the pages: a late snapshot | `169d8d9` | 49860717850, green |
+| #167 | PR 3 | the shared layer | `f80fd72` | 49867582847, green |
+| #171 | — | the check of the pages waits for the store | `29c7487` | 49880024333, green |
+| #169 | PR 6 | the frame and the list | `745bb6b` | 49882479527, green |
+| #168 | PR 15 | perf-gate: one new page, one legacy | `2040831` | 49884151651, green |
+| #170 | PR 4 | the menu and the dialogs | `4b852f3` | 49885596390, green |
+| #173 | PR 8 | search and keys | `5a45b45` | 49897688014, green |
+| #174 | PR 7 | the header, the twin `start` | `1df23fc` | 49900861154, green |
+| #176 | — | the transcripts wait for History | `211aea8` | 49912916865, green |
+| #177 | PR 9 | sections and groups | `9cc0c9d` | 49914422238, green |
+| #175 | PR 11 | «Settings», part 1 | `7cd5e16` | 49920644163, green |
+| #180 | — | two races of the checks | `8956fa6` | 49930918660, **red**: 504 at the download of Electron; the arrow of a group. Mended by #182 |
+| #178 | PR 10 | the menu of a project, adding one | `e8127da` | 49932506036, green |
+| #182 | — | the arrow of a group | `44001d6` | 49937257284, green |
+| #181 | PR 12 | «Settings», part 2 | `64c8cec` | 49941592517, green |
+| #185 | PR 13 | «Settings», part 3 | `531468b` | 49954022155, **red**: `crooked-ipc`; 504. Mended by #186 and #187 |
+| #184 | — | two races of the transcripts | `ba6311f` | 49957742772, green |
+| #186 | — | a plugin window that asks for its look again | `a7728a1` | 49959527477, cancelled by the queue of GitHub; its code ran in the next one |
+| #187 | — | the cache of Electron in CI | `6db1bb1` | 49959663019, **red**: `t1316-legacy`, issue #188 |
+| #183 | PR 14 | the twin `projects-window` | `75c607c` | 49962952203, green |
+| #189 | PR 13b | the twin `settings` | `3056b14` | 49969581238, green, repeats 0 |
+
+**What touched main's start.** #162 and #161 carry the trace of the modules in their descriptions. #170 added three Russian texts to `plugins/translate/ru.json`,
+which main reads before the first window under Russian: 116,028 → 116,339 bytes. Its description says that the start did not change, and it has no trace. No other
+pull request of S5 changes what main loads at its start (read from the diffs).
+
+**What differs on purpose**, each with its record in `divergence-register.md` and a test:
+
+| Record | What |
+| --- | --- |
+| D-037 | the first read brings the Russian dictionary |
+| D-038 | three differences of the shared layer: a failed repeat of the first read, `<html lang>`, the colour of «needs an answer» |
+| D-039 | a picture that is not taken says why |
+| D-040 | the placeholder of the search follows the look at once |
+| D-041 | the header says why a button did not work |
+| D-042 | a field of «Settings» shows a number changed in another window |
+| D-043 | the plus of «New project» follows the look at once |
+| D-044 | the column of the sections is empty under an older look |
+| D-045 | the header is measured with the dot of «…» |
+| D-046 | a copy opens with the first list that has it |
+
+**Moved out of S5.** S26 (paste cleanup) to S6. S12 («Context window») to S7. The keys of the tabs and of the terminal (S6) and the font of the terminal (S14) to
+S6–S7. The table with the reasons is in the part of PR 9.
+
+**Found and mended while closing.** The cursor is in a field of «Settings», a text is typed, and the person goes to another program by Alt+Tab. If main answered then, the new window
+took the typed text away: the browser sends `blur` to the field though the cursor is still in it. The old window keeps the text. Now the new one does too
+(`onLeave` in `shared/settings/section.ts`; red first in `settings-next.cjs`). It was so in the command and the sum of «API credits» and in the minutes of «Telegram».
+
+**The comments that named D-047.** There is no such record. Enter in the fields of the key, the command and the token saves nothing in either window, and closing «Settings» sends
+`update:cancel` once in both. So the number is gone and the comments stay.
+
+**Not checked.**
+- The speed of the new page and the start of main: no measure was run in S5.
+- macOS, and the theme Glass, which main offers there only.
+- `tilePNG`, the picture for the taskbar (part of S4). Only the project window calls it, so its test comes with S7.
+- «Stop all» with the real question of the system and a real stop, pressed on the new page (part of W18).
+- The system's own windows for a file, a folder and a colour; the real services behind the key, Telegram and the update.
+- The window in front of a person: every check uses a hidden window.
+
+**Open issues.** #144 (the listeners of the Tasks window), #172 («shell tab answers»), #179 (the carry-over of the old localStorage is lost if the program ends right after
+it), #188 (`t1316-legacy` compares the start times of two daemons), #190 (`prefs:import` puts old values over newer preferences; to be decided before S7). #97 is open since before S5.
+
+**Decided in S5 by the lead, not by the owners. These wait for your word.**
+1. The functions of the project window go from S5 to S6–S7: S26, S12, a part of S6 and of S14.
+2. Two new forms of an entry in `divergences.json`: `unlog` (takes away one named line of the journal) and `steps` (one entry for several steps).
+3. A session of the transcripts is started again, three starts at most, for one named reason only: main did not get the snapshot of the old localStorage in time (#184).
+4. CI keeps the archive of Electron in a cache and tries its download three times (#187).
+5. The order of the questions that «Settings» asks at its opening is not held by any check across channels.
+
+**The steps of the owners, after the merge, on their desktop.** Node 24. The rule of a quiet machine is in the script: the processor under 15 % for a minute and more
+than 9000 MB free.
+
+1. Build main in a worktree of its own. The program is then in `out/stage/app`. `pnpm run build` also builds the new pages; `vp pack` alone does not.
+
+```
+pnpm install --frozen-lockfile
+pnpm run build
+node -e "require('electron')"
+node build/stage.mts --channel next --stage-only
+```
+
+2. Compare the pages. The old side is `legacy`, the new one `projects:next,project:legacy`; the script takes it by itself. Every row counts, so `--leave-out` is not
+   used. The limit is +10 % a row. If it prints `QUESTION FOR THE OWNERS`, the new page is shown more than 100 ms before its data.
+
+```
+node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 0 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 1 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --dir <folder A> --sitting 2 --app <out/stage/app>
+node scripts/perf-gate.cjs sum --ab pages --dir <folder A>
+```
+
+3. Check the start of main against 1.2.0 (`answers-05-gate.md` §2), in another folder. The builds of 1.1.1 and 1.2.0 are those of `migration-05-measure-desktop.md` §2.
+
+```
+node scripts/perf-gate.cjs run --dir <folder B> --sitting 0 --v111 <app 1.1.1> --v120 <app 1.2.0> --main <out/stage/app>
+node scripts/perf-gate.cjs run --dir <folder B> --sitting 1 --v111 <app 1.1.1> --v120 <app 1.2.0> --main <out/stage/app>
+node scripts/perf-gate.cjs run --dir <folder B> --sitting 2 --v111 <app 1.1.1> --v120 <app 1.2.0> --main <out/stage/app>
+node scripts/perf-gate.cjs sum --dir <folder B>
+```
+
+   **Look at the column «main vs 1.2.0» yourselves:** every gated row has to be within +3 %. The verdict that the script prints is the older rule, +10 % against 1.1.1.
+
+4. PR 17, the new page by default in the channel `next`, is made only after these two measures and your word.
+
 ### The contract, the adapter and the second driver (PR 1, #162; PR 5, #163)
 
 **#162, the contract and the adapter.** What the new window needs before its first view. No page uses it yet, main's
@@ -972,7 +1092,8 @@ Inventory rows W4, W9, W19 and the keys of §7.1 (Ctrl K, Esc in the search, the
   tiles with a project chosen. The chosen project is an id, so a new list keeps it. `Reveal` scrolls it into view and gives the focus back to the field.
 - **Zoom** (W19): a listener of the document in the capture phase; `zoom` and `zoomPatch` of the shared layer; a change of the setting goes
   at once, so a second press steps again before main answers. The old page took the key only after it had read its settings; the new one
-  mounts after the first read, so there is no such moment, and a failed read leaves the key taken and the zoom unchanged.
+  asks for them after it is mounted, and takes the key at once. So before they are read, or after a read that failed, the new page takes the key and the old one does not.
+  In both the zoom does not change, and the window has no menu that could act on the key, so a person sees no difference (read from the code, not run).
 - **D-040:** the placeholder follows the look from the first paint; the legacy page can keep the older text after a start in a new look.
 - **The tests of the list** now give the page the fake sources of document and window events and the host: the page listens through them.
 
@@ -1324,10 +1445,12 @@ There is no new entry in `divergence-register.md`: nothing that a person or a pl
 
 CI needed no change: `groups.cjs` gives the twin to the group 2, with its session.
 
-**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: the session does nothing in them but the choice of the language (`settings-next.cjs` does, with
-a made-up main).
+**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: the session opens only «Plugins» and presses nothing there. The list of the language
+is in «General», and the session changes it while that section is hidden. What is in the sections is tried by `settings-next.cjs`, with a made-up main.
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Merged as `3056b14` (#189);** main's ci run on it: 49969581238, green in attempt 1, repeats («start N of 3») 0.
 
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr13b\`.
 
