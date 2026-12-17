@@ -54,8 +54,9 @@ export const makePaste = (
   /** The clipboard: its text, else the path of its picture, in the brackets always, so that Claude Code attaches it. */
   const clipboard = async (): Promise<void> => {
     const got = await clipRead();
-    if ('error' in got) say(got.error);
-    else if (got.text) await text(got.text);
+    if ('error' in got) {
+      if (got.error) say(got.error);
+    } else if (got.text) await text(got.text);
     else if (got.imagePath) write(`\x1b[200~${got.imagePath}\x1b[201~`);
   };
   return { text, clipboard };

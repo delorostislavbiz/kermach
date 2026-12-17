@@ -170,6 +170,7 @@ describe('the paste by the person (X5)', () => {
       `program ${JSON.stringify(`\x1b[200~${imagePath}\x1b[201~`)}`,
     ]);
     expect(await pasted({ clip: { error: 'clipboard not read' } })).toEqual(['note clipboard not read']);
+    expect(await pasted({ clip: { error: '' } })).toEqual([]);
     expect(await pasted({ clip: {} })).toEqual([]);
   });
 
