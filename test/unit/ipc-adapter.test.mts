@@ -250,12 +250,14 @@ describe('main/ipc/adapter.ts', () => {
     adapter.emit(wc, 'term:changed');
     adapter.emit(wc, 'term:data', { sid: 's', data: 'd' });
     adapter.emit(wc, 'term:exit', { sid: 's', code: 0, state: 'exited' });
+    adapter.emit(wc, 'term:attached', { sid: 's' });
     // @ts-expect-error a void event takes no payload
     adapter.emit(wc, 'term:lost', 1);
-    expect(sent.slice(0, 3)).toEqual([
+    expect(sent.slice(0, 4)).toEqual([
       ['term:changed'],
       ['term:data', { sid: 's', data: 'd' }],
       ['term:exit', { sid: 's', code: 0, state: 'exited' }],
+      ['term:attached', { sid: 's' }],
     ]);
   });
 });
