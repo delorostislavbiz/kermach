@@ -49,7 +49,11 @@ export const Project = Schema.Struct({
 
 export const Group = Schema.Struct({ id: Schema.String, name: Schema.String });
 
-/** A tab as the daemon describes it (term:list, term:create): the fields the baselines show. */
+/**
+ * A tab of a window (term:list, term:create), as main/terminals/tab-view.ts makes it. Main names every field, so one that
+ * has no value is there as `undefined`; the baselines are JSON and lose it. `pid` is undefined without a live terminal.
+ * `connecting`, `failed` and `notice` (why there is no terminal) only then.
+ */
 export const Session = Schema.Struct({
   sid: Schema.String,
   kind: Schema.String,
@@ -60,11 +64,27 @@ export const Session = Schema.Struct({
   state: Schema.String,
   alive: Schema.Boolean,
   pics: Schema.Boolean,
-  pid: Num,
-  createdAt: Schema.String,
-  hidden: Schema.optionalKey(Schema.Boolean),
-  claudeSessionId: Schema.optionalKey(Schema.String),
-  codexSessionId: Schema.optionalKey(Schema.String),
+  pid: Schema.optional(Num),
+  // A tab of an old file may have none.
+  createdAt: Schema.optional(Schema.String),
+  stateAt: Schema.optional(Schema.String),
+  hidden: Schema.optional(Schema.Boolean),
+  claudeSessionId: Schema.optional(Schema.String),
+  codexSessionId: Schema.optional(Schema.String),
+  resumeId: Schema.optional(Schema.String),
+  bypass: Schema.optional(Schema.Boolean),
+  warm: Schema.optional(Schema.Boolean),
+  ctxWin: Schema.optional(Schema.String),
+  ctxRun: Schema.optional(Schema.String),
+  card: Schema.optional(Schema.Boolean),
+  warmLast: Schema.optional(Schema.Struct({ how: Schema.String, why: Schema.String, at: Num })),
+  hook: Schema.optional(Schema.Struct({ event: Schema.String, tool: Schema.String, what: Schema.String })),
+  reply: Schema.optional(Schema.Struct({ ask: Schema.String })),
+  /** The agent started by hand in a plain terminal. */
+  runs: Schema.optionalKey(Schema.String),
+  connecting: Schema.optionalKey(Schema.Boolean),
+  failed: Schema.optionalKey(Schema.Boolean),
+  notice: Schema.optionalKey(Schema.String),
 });
 
 /** A window's page (Migration 05, docs/renderer-design.md §4): the legacy page or the new one of renderer/dist/. */

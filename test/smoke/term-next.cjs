@@ -98,9 +98,11 @@ ipcMain.handle = (ch, fn) =>
     ch === 'clip:read'
       ? clipRead
       : ch === 'term:list' || ch === 'term:attach'
-        ? (e, ...args) => {
-            calls.push({ ch, wc: e.sender.id, args });
-            return fn(e, ...args);
+        ? async (e, ...args) => {
+            const call = { ch, wc: e.sender.id, args };
+            calls.push(call);
+            call.answer = await fn(e, ...args);
+            return call.answer;
           }
         : fn,
   );
@@ -167,13 +169,14 @@ const ready = (url) =>
 
 /**
  * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
- * it prints; then `<name>-end`. `go` starts it again from the next number, four lines every 10 ms. Not more than 4000 in
- * all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes back as
- * `said-<line>`.
+ * it prints; then `<name>-end`. `go` prints on from the next number, `fast` too, four lines every 10 ms. Not more than
+ * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes
+ * back as `said-<line>`.
  */
 const printer = (name) =>
   `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n&&i<4000;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
-  `const s=String(d).trim();if(s==='go')return go(4,10);if(s!=='stop')return console.log('said-'+s);clearInterval(t);console.log('${name}-end')})`;
+  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s!=='stop')return console.log('said-'+s);` +
+  `clearInterval(t);console.log('${name}-end')})`;
 
 /** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */
 const STATE = `(() => {
@@ -273,7 +276,7 @@ const run = async () => {
       });
     await until(() => !alive().length, 40);
     const pids = tabs.map((t) => `${t.name} pid ${t.pid}`).join(', ');
-    check('the processes of the two tabs have ended', !alive().length, pids);
+    check('the processes of the tabs have ended', !alive().length, pids);
   };
   for (const name of ['one', 'two']) {
     const made = await c.request('create', {
@@ -289,9 +292,9 @@ const run = async () => {
     tabs.push({ name, sid: made.session.sid, pid: made.session.pid });
   }
   const sidOf = (name) => tabs.find((t) => t.name === name).sid;
-  /** How many numbered lines the daemon has of a tab. */
-  const printed = async (name) =>
-    numbers(String((await c.request('read', { sid: sidOf(name) })).text || '').split(/\r?\n/), name).length;
+  /** The text the daemon has of a tab, and how many numbered lines are in it. */
+  const daemonText = async (name) => String((await c.request('read', { sid: sidOf(name) })).text || '').split(/\r?\n/);
+  const printed = async (name) => numbers(await daemonText(name), name).length;
   await until(async () => (await printed('one')) > 20 && (await printed('two')) > 20, 100, 50);
   await projects.webContents.executeJavaScript(`window.kermach.projects.open(${JSON.stringify(info.id)})`);
   w = await ready(PAGE.project);
@@ -438,7 +441,7 @@ const run = async () => {
 
   // X12: Ctrl+Shift+R while the program prints: a line that is in the snapshot and on its way must not be drawn twice.
   const ONE = sidOf('one');
-  await c.request('write', { sid: ONE, data: 'go\r' });
+  await c.request('write', { sid: ONE, data: 'fast\r' });
   const stood = await printed('one');
   const madeBefore = (await contexts()).made;
   const asked = attaches().length;
@@ -522,207 +525,373 @@ const run = async () => {
   );
 
   // 7. X4-X7, S14: what a person does in the terminal on the screen.
-  const js = (code) => wc.executeJavaScript(code);
-  const INPUT = "document.querySelector('#panes > .pane.on textarea')";
-  /** A key pressed where the focus is. */
-  const pressed = (code, keyCode, more = {}) =>
-    `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ code, key: code, keyCode, bubbles: true, cancelable: true, ...more })}));`;
-  const main = mac ? { metaKey: true } : { ctrlKey: true };
-  const ctrlV = pressed('KeyV', 86, { key: 'м', ...main });
-  const enter = pressed('Enter', 13);
-  /** Where the focus is, and how many dialogs there are. */
-  const WHERE = `(() => {
+  {
+    const js = (code) => wc.executeJavaScript(code);
+    const INPUT = "document.querySelector('#panes > .pane.on textarea')";
+    /** A key pressed where the focus is. */
+    const pressed = (code, keyCode, more = {}) =>
+      `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ code, key: code, keyCode, bubbles: true, cancelable: true, ...more })}));`;
+    const main = mac ? { metaKey: true } : { ctrlKey: true };
+    const ctrlV = pressed('KeyV', 86, { key: 'м', ...main });
+    const enter = pressed('Enter', 13);
+    /** Where the focus is, and how many dialogs there are. */
+    const WHERE = `(() => {
     const at = document.activeElement;
     return (at.closest('.dlg') ? 'question' : at.closest('.pane.on') ? 'terminal' : at.tagName) +
       ' ' + document.querySelectorAll('.dlg').length;
   })()`;
-  /** What the program got since the last look, when there is something or the time is up. */
-  let from = writes.length;
-  const got = async (tries = 8) => {
-    await until(() => writes.length > from, tries, 100);
-    const data = writes.slice(from);
-    from = writes.length;
-    return JSON.stringify(data);
-  };
-  await js(`${INPUT}.focus()`);
+    /** What the program got since the last look, when there is something or the time is up. */
+    let from = writes.length;
+    const got = async (tries = 8) => {
+      await until(() => writes.length > from, tries, 100);
+      const data = writes.slice(from);
+      from = writes.length;
+      return JSON.stringify(data);
+    };
+    await js(`${INPUT}.focus()`);
 
-  const tabs4 = [
-    ['Tab', 9, { ctrlKey: true }],
-    ['Tab', 9, { ctrlKey: true, shiftKey: true }],
-    ['PageUp', 33, { ctrlKey: true }],
-    ['PageDown', 34, { ctrlKey: true }],
-    ['KeyW', 87, { ...main, shiftKey: true }],
-  ];
-  for (const [code, keyCode, more] of tabs4) await js(pressed(code, keyCode, more));
-  const noTabKeys = await got();
-  await js(pressed('F2', 113));
-  await js(pressed('KeyW', 87, { ctrlKey: true }));
-  await js(pressed('Enter', 13, { shiftKey: true }));
-  await until(() => writes.length >= from + 3, 8, 100);
-  const keys = await got();
-  check(
-    'the program does not get the keys of the tabs; it gets F2, Ctrl+W and the new line of Shift+Enter (X4)',
-    noTabKeys === '[]' && keys === JSON.stringify(['\x1bOQ', '\x17', '\x1b\r']),
-    JSON.stringify({ noTabKeys, keys }),
-  );
+    const tabs4 = [
+      ['Tab', 9, { ctrlKey: true }],
+      ['Tab', 9, { ctrlKey: true, shiftKey: true }],
+      ['PageUp', 33, { ctrlKey: true }],
+      ['PageDown', 34, { ctrlKey: true }],
+      ['KeyW', 87, { ...main, shiftKey: true }],
+    ];
+    for (const [code, keyCode, more] of tabs4) await js(pressed(code, keyCode, more));
+    const noTabKeys = await got();
+    await js(pressed('F2', 113));
+    await js(pressed('KeyW', 87, { ctrlKey: true }));
+    await js(pressed('Enter', 13, { shiftKey: true }));
+    await until(() => writes.length >= from + 3, 8, 100);
+    const keys = await got();
+    check(
+      'the program does not get the keys of the tabs; it gets F2, Ctrl+W and the new line of Shift+Enter (X4)',
+      noTabKeys === '[]' && keys === JSON.stringify(['\x1bOQ', '\x17', '\x1b\r']),
+      JSON.stringify({ noTabKeys, keys }),
+    );
 
-  clip.next = ['text\n'];
-  await js(ctrlV);
-  const bare = await got();
-  await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?2004h')`);
-  await sleep(300);
-  clip.next = ['a\nb'];
-  await js(ctrlV);
-  const inside2004 = await got();
-  await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?2004l')`);
-  await sleep(300);
-  check(
-    'a paste by the physical key: one line without its line break; several lines inside the paste brackets, with no question (X5)',
-    bare === JSON.stringify(['text']) && inside2004 === JSON.stringify(['\x1b[200~a\rb\x1b[201~']) && clip.reads === 2,
-    JSON.stringify({ bare, inside2004, reads: clip.reads }),
-  );
+    clip.next = ['text\n'];
+    await js(ctrlV);
+    const bare = await got();
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?2004h')`);
+    await sleep(300);
+    clip.next = ['a\nb'];
+    await js(ctrlV);
+    const inside2004 = await got();
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?2004l')`);
+    await sleep(300);
+    check(
+      'a paste by the physical key: one line without its line break; several lines inside the paste brackets, with no question (X5)',
+      bare === JSON.stringify(['text']) &&
+        inside2004 === JSON.stringify(['\x1b[200~a\rb\x1b[201~']) &&
+        clip.reads === 2,
+      JSON.stringify({ bare, inside2004, reads: clip.reads }),
+    );
 
-  clip.next = ['one\ntwo', 'a\nb\nc'];
-  // Both are pressed in the terminal; the second read ends when the first question is open and has the focus.
-  clip.ms = [0, 1500];
-  await js(ctrlV + ctrlV);
-  const open = () => js("!!document.querySelector('.dlg')");
-  const WORDS = "document.querySelector('.dlg .msg')?.textContent ?? ''";
-  await until(open, 20, 50);
-  const first = { where: await js(WHERE), words: await js(WORDS) };
-  await until(async () => (await js(WORDS)) !== first.words, 60, 50);
-  await sleep(300);
-  const asked2 = await js(WHERE);
-  const cancel = await js(`(() => {
+    clip.next = ['one\ntwo', 'a\nb\nc'];
+    // Both are pressed in the terminal; the second read ends when the first question is open and has the focus.
+    clip.ms = [0, 1500];
+    await js(ctrlV + ctrlV);
+    const open = () => js("!!document.querySelector('.dlg')");
+    const WORDS = "document.querySelector('.dlg .msg')?.textContent ?? ''";
+    await until(open, 20, 50);
+    const first = { where: await js(WHERE), words: await js(WORDS) };
+    await until(async () => (await js(WORDS)) !== first.words, 60, 50);
+    await sleep(300);
+    const asked2 = await js(WHERE);
+    const cancel = await js(`(() => {
     const at = document.activeElement.getBoundingClientRect();
     return document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2) === document.activeElement &&
       document.activeElement.classList.contains('cancel');
   })()`);
-  const words = await js(WORDS);
-  await js(enter);
-  const underIt = await got();
-  check(
-    'a second paste of several lines while the question of the first is open: one question, the second; the focus stays on its Cancel, and the program gets no Enter (D-050)',
-    first.where === 'question 1' &&
-      first.words.includes('2') &&
-      asked2 === 'question 1' &&
-      cancel &&
-      words.includes('3') &&
-      underIt === '[]' &&
-      (await js(WHERE)) === 'question 1',
-    JSON.stringify({ first, asked2, cancel, words, underIt, after: await js(WHERE) }),
-  );
-  await js("document.querySelector('.dlg .yes')?.click()");
-  const agreed = await got(20);
-  await until(async () => !(await open()), 20, 50);
-  const back = await js(WHERE);
-  clip.next = ['no\nno'];
-  await js(ctrlV);
-  await until(open, 40, 50);
-  await js(pressed('Escape', 27));
-  await until(async () => !(await open()), 20, 50);
-  const left = await got();
-  check(
-    'the question answered: yes pastes the text of the second, Esc pastes nothing; the focus is in the terminal again (X5)',
-    agreed === JSON.stringify(['a\rb\rc']) &&
-      back === 'terminal 0' &&
-      left === '[]' &&
-      (await js(WHERE)) === 'terminal 0',
-    JSON.stringify({ agreed, back, left, after: await js(WHERE) }),
-  );
+    const words = await js(WORDS);
+    await js(enter);
+    const underIt = await got();
+    check(
+      'a second paste of several lines while the question of the first is open: one question, the second; the focus stays on its Cancel, and the program gets no Enter (D-050)',
+      first.where === 'question 1' &&
+        first.words.includes('2') &&
+        asked2 === 'question 1' &&
+        cancel &&
+        words.includes('3') &&
+        underIt === '[]' &&
+        (await js(WHERE)) === 'question 1',
+      JSON.stringify({ first, asked2, cancel, words, underIt, after: await js(WHERE) }),
+    );
+    await js("document.querySelector('.dlg .yes')?.click()");
+    const agreed = await got(20);
+    await until(async () => !(await open()), 20, 50);
+    const back = await js(WHERE);
+    clip.next = ['no\nno'];
+    await js(ctrlV);
+    await until(open, 40, 50);
+    await js(pressed('Escape', 27));
+    await until(async () => !(await open()), 20, 50);
+    const left = await got();
+    check(
+      'the question answered: yes pastes the text of the second, Esc pastes nothing; the focus is in the terminal again (X5)',
+      agreed === JSON.stringify(['a\rb\rc']) &&
+        back === 'terminal 0' &&
+        left === '[]' &&
+        (await js(WHERE)) === 'terminal 0',
+      JSON.stringify({ agreed, back, left, after: await js(WHERE) }),
+    );
 
-  /** A mouse event on the screen of the terminal, `x` cells to the right of its first cell. */
-  const mouse = (type, button, buttons, x, more = {}) => `(() => {
+    /** A mouse event on the screen of the terminal, `x` cells to the right of its first cell. */
+    const mouse = (type, button, buttons, x, more = {}) => `(() => {
     const el = document.querySelector('#panes > .pane.on .xterm-screen');
     const at = el.getBoundingClientRect();
     const cell = at.width / ${size.cols};
     el.dispatchEvent(new MouseEvent('${type}', { button: ${button}, buttons: ${buttons}, detail: 1, view: window,
       clientX: at.x + cell * ${x} + 2, clientY: at.y + 8, bubbles: true, cancelable: true, ...${JSON.stringify(more)} }));
   })();`;
-  const right = mouse('mousedown', 2, 2, 1) + mouse('mouseup', 2, 0, 1) + mouse('contextmenu', 2, 0, 1);
-  const SELECTED = "window.__terms.find((x) => x.el.classList.contains('on')).term.getSelection()";
-  await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?1000h\\x1b[?1006h')`);
-  await sleep(300);
-  clip.next = ['once'];
-  await js(right);
-  const byRight = await got();
-  // The terminal in mouse mode reports a left press, so the silence of the right one is ours.
-  await js(mouse('mousedown', 0, 1, 1) + mouse('mouseup', 0, 0, 1));
-  const reports = await got();
-  await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?1000l\\x1b[?1006l')`);
-  await sleep(300);
-  check(
-    'the right button in mouse mode pastes once, and the program does not hear of the button (X5)',
-    byRight === JSON.stringify(['once']) && /\[<0;/.test(reports) && clip.written.length === 0,
-    JSON.stringify({ byRight, reports, written: clip.written }),
-  );
+    const right = mouse('mousedown', 2, 2, 1) + mouse('mouseup', 2, 0, 1) + mouse('contextmenu', 2, 0, 1);
+    const SELECTED = "window.__terms.find((x) => x.el.classList.contains('on')).term.getSelection()";
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?1000h\\x1b[?1006h')`);
+    await sleep(300);
+    clip.next = ['once'];
+    await js(right);
+    const byRight = await got();
+    // The terminal in mouse mode reports a left press, so the silence of the right one is ours.
+    await js(mouse('mousedown', 0, 1, 1) + mouse('mouseup', 0, 0, 1));
+    const reports = await got();
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?1000l\\x1b[?1006l')`);
+    await sleep(300);
+    check(
+      'the right button in mouse mode pastes once, and the program does not hear of the button (X5)',
+      byRight === JSON.stringify(['once']) && /\[<0;/.test(reports) && clip.written.length === 0,
+      JSON.stringify({ byRight, reports, written: clip.written }),
+    );
 
-  await js(mouse('mousedown', 0, 1, 0) + mouse('mousemove', 0, 1, 4) + mouse('mouseup', 0, 0, 4));
-  await until(() => clip.written.length, 10, 100);
-  const selected = await js(SELECTED);
-  const byMouse = [...clip.written];
-  await js(right);
-  await until(() => clip.written.length > 1, 10, 100);
-  const cleared = await js(SELECTED);
-  check(
-    'a selection by the mouse goes to the clipboard at once; the right button copies it, clears it and pastes nothing (X5, X6)',
-    selected.length > 0 &&
-      JSON.stringify(byMouse) === JSON.stringify([selected]) &&
-      JSON.stringify(clip.written) === JSON.stringify([selected, selected]) &&
-      cleared === '' &&
-      (await got()) === '[]',
-    JSON.stringify({ selected, byMouse, written: clip.written, cleared }),
-  );
+    await js(mouse('mousedown', 0, 1, 0) + mouse('mousemove', 0, 1, 4) + mouse('mouseup', 0, 0, 4));
+    await until(() => clip.written.length, 10, 100);
+    const selected = await js(SELECTED);
+    const byMouse = [...clip.written];
+    await js(right);
+    await until(() => clip.written.length > 1, 10, 100);
+    const cleared = await js(SELECTED);
+    check(
+      'a selection by the mouse goes to the clipboard at once; the right button copies it, clears it and pastes nothing (X5, X6)',
+      selected.length > 0 &&
+        JSON.stringify(byMouse) === JSON.stringify([selected]) &&
+        JSON.stringify(clip.written) === JSON.stringify([selected, selected]) &&
+        cleared === '' &&
+        (await got()) === '[]',
+      JSON.stringify({ selected, byMouse, written: clip.written, cleared }),
+    );
 
-  const url = wc.getURL();
-  await js(`(() => {
+    const url = wc.getURL();
+    await js(`(() => {
     const dataTransfer = new DataTransfer();
     dataTransfer.setData('application/x-kermach-paths', JSON.stringify(['C:/a b/c.txt']));
     for (const type of ['dragover', 'drop'])
       document.querySelector('#panes > .pane.on .xterm-screen').dispatchEvent(
         new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
   })()`);
-  const dropped = await got();
-  check(
-    'a row of the files dropped on the terminal goes to the program as its path (X7)',
-    dropped.includes('C:/a b/c.txt') && JSON.parse(dropped).length === 1 && wc.getURL() === url,
-    dropped,
-  );
+    const dropped = await got();
+    check(
+      'a row of the files dropped on the terminal goes to the program as its path (X7)',
+      dropped.includes('C:/a b/c.txt') && JSON.parse(dropped).length === 1 && wc.getURL() === url,
+      dropped,
+    );
 
-  const FONT = "window.__terms.find((x) => x.el.classList.contains('on')).term.options.fontSize";
-  const fonts = [await js(FONT)];
-  for (const [code, keyCode, more] of [
-    ['Equal', 187, main],
-    ['Digit0', 48, main],
-    ['Minus', 189, { ...main, shiftKey: true }],
-    ['Digit0', 48, main],
-  ]) {
-    const was = fonts.at(-1);
-    await js(pressed(code, keyCode, more));
-    await until(async () => (await js(FONT)) !== was, 20, 100);
-    fonts.push(await js(FONT));
+    const FONT = "window.__terms.find((x) => x.el.classList.contains('on')).term.options.fontSize";
+    const fonts = [await js(FONT)];
+    for (const [code, keyCode, more] of [
+      ['Equal', 187, main],
+      ['Digit0', 48, main],
+      ['Minus', 189, { ...main, shiftKey: true }],
+      ['Digit0', 48, main],
+    ]) {
+      const was = fonts.at(-1);
+      await js(pressed(code, keyCode, more));
+      await until(async () => (await js(FONT)) !== was, 20, 100);
+      fonts.push(await js(FONT));
+    }
+    const noZoom = await got();
+    check(
+      'Ctrl with plus, minus and 0 change the font of the terminal, and the program does not get them (S14)',
+      JSON.stringify(fonts) === '[17,18,17,16,17]' && noZoom === '[]',
+      JSON.stringify({ fonts, noZoom }),
+    );
+    check(
+      'the clipboard of the person was not touched',
+      realClip.length === 0 && clip.reads === 6,
+      JSON.stringify({ realClip, reads: clip.reads }),
+    );
+    // The path is still on the line of the program, and the next word would be glued to it.
+    await c.request('write', { sid: sidOf('one'), data: '\r' });
+    const heard = async () => (await daemonText('one')).some((l) => /^said-.*c\.txt/.test(l));
+    check('the program read the line with the path', !!(await until(heard, 40)));
   }
-  const noZoom = await got();
+
+  /** The tabs print on; both have printed `more` lines more. */
+  const printOn = async (more) => {
+    const from = { one: await printed('one'), two: await printed('two') };
+    for (const { sid } of tabs) await c.request('write', { sid, data: 'go\r' });
+    return until(
+      async () => (await printed('one')) > from.one + more && (await printed('two')) > from.two + more,
+      100,
+      50,
+    );
+  };
+  const endsIn = (text, name) => text.filter((l) => l.trim() === `${name}-end`).length;
+  /** Stops the tabs; each line of each must be in its buffer once and in order, as many as the daemon has. */
+  const eachOnce = async (what) => {
+    for (const { name, sid } of tabs) {
+      const was = endsIn(await daemonText(name), name);
+      await c.request('write', { sid, data: 'stop\r' });
+      const stopped = await until(async () => endsIn(await daemonText(name), name) === was + 1, 40);
+      const has = await printed(name);
+      await until(async () => endsIn((await paneOf(name)).text, name) > was && (await count(name)) >= has, 40);
+      const got = numbers((await paneOf(name))?.text ?? [], name);
+      check(
+        `${what}: each line of «${name}» is in the buffer once, in order`,
+        !!stopped && inOrder(got) && got.length === has,
+        about(got),
+      );
+    }
+  };
+  const attachedFrom = (n) =>
+    JSON.stringify(
+      attaches()
+        .slice(n)
+        .map((x) => x.args[0]),
+    );
+  const bothAttached = JSON.stringify(tabs.map((t) => ({ sid: t.sid, ...size })));
+
+  // 8. The link to the daemon breaks while the tabs print. Main's end of the pipe is destroyed, as a broken pipe looks to
+  // it; the daemon and the programs of the tabs live on, and main connects again by itself.
+  const link = require(path.join(mainDir, 'terminals', 'state.js')).state;
+  await printOn(20);
+  const cut = {
+    client: link.client,
+    pid: link.client.daemonPid,
+    attaches: attaches().length,
+    one: await printed('one'),
+  };
+  cut.client.sock.destroy();
+  await until(() => attaches().length >= cut.attaches + 2, 120);
+  const back = { pid: link.client && link.client.daemonPid, one: await printed('one') };
+  await until(async () => (await count('one')) > back.one + 20, 40);
+  await eachOnce('after a lost link');
+  const still = (await c.request('list')).sessions;
   check(
-    'Ctrl with plus, minus and 0 change the font of the terminal, and the program does not get them (S14)',
-    JSON.stringify(fonts) === '[17,18,17,16,17]' && noZoom === '[]',
-    JSON.stringify({ fonts, noZoom }),
-  );
-  check(
-    'the clipboard of the person was not touched',
-    realClip.length === 0 && clip.reads === 6,
-    JSON.stringify({ realClip, reads: clip.reads }),
+    'a lost link: each tab is attached once more, with its size; the same daemon and programs, which printed meanwhile',
+    attachedFrom(cut.attaches) === bothAttached &&
+      link.client !== cut.client &&
+      back.pid === cut.pid &&
+      tabs.every((t) => still.some((x) => x.sid === t.sid && x.pid === t.pid)) &&
+      back.one > cut.one,
+    JSON.stringify({
+      attached: attachedFrom(cut.attaches),
+      cut: cut.one,
+      back: back.one,
+      daemon: [cut.pid, back.pid],
+      pids: still.map((x) => x.pid),
+    }),
   );
 
-  // 8. The page is loaded again: a new life of the page, so `open` is sent once more (as the legacy page).
-  const before = opens(wc.id).length;
-  wc.reload();
-  await until(() => opens(wc.id).length > before, 60);
-  await sleep(1500);
+  // 9. A tab goes to the background and comes back.
+  const bridge = (code) => wc.executeJavaScript(`window.kermach.term.${code}`);
+  const hidden = { attaches: attaches().length, answer: await bridge(`hide(${JSON.stringify(sidOf('one'))})`) };
+  await until(async () => (await state()).length === 1, 40);
+  const left = await state();
   check(
-    'a page loaded again asks with `open` once more, and only once',
-    before === 1 && opens(wc.id).length === 2,
-    JSON.stringify({ before, after: opens(wc.id).length }),
+    'a tab in the background has no pane; the other one is shown and has the focus',
+    JSON.stringify(left.map((p) => [p.sid, p.on, p.focus])) === JSON.stringify([[sidOf('two'), true, true]]),
+    JSON.stringify({ answer: hidden.answer, panes: left.map((p) => [p.sid, p.on, p.focus]) }),
+  );
+  await printOn(20);
+  await bridge(`unhide(${JSON.stringify(sidOf('one'))})`);
+  await until(async () => (await paneOf('one'))?.on, 40);
+  await eachOnce('after the background');
+  check(
+    'the tab that came back is shown, and only it is attached again',
+    !!(await paneOf('one'))?.on && attachedFrom(hidden.attaches) === JSON.stringify([{ sid: sidOf('one'), ...size }]),
+    attachedFrom(hidden.attaches),
+  );
+
+  // 10. The page is loaded again while the tabs print: a new life of the page, so `open` is sent once more (as the legacy
+  // page). Main still sends the output of the old attach, and the new page gets it before its own.
+  const before = { opens: opens(wc.id).length, attaches: attaches().length };
+  await printOn(20);
+  wc.reload();
+  await until(() => attaches().length >= before.attaches + 2, 120);
+  await sleep(1000);
+  await eachOnce('after the page is loaded again');
+  check(
+    'a page loaded again asks with `open` once more, and only once; each tab is attached once',
+    before.opens === 1 && opens(wc.id).length === 2 && attaches().length === before.attaches + 2,
+    JSON.stringify({ before, opens: opens(wc.id).length, attaches: attaches().length }),
+  );
+
+  // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
+  for (const { sid } of tabs) await c.request('kill', { sid });
+  const notices = async () => (await state()).map((p) => p.text.filter((l) => /^\[.+\]$/.test(l.trim())).at(-1) ?? '');
+  await until(async () => (await notices()).every(Boolean), 40);
+  const ended = await notices();
+  check(
+    'the end of a program is written in its tab, with the name of the tab',
+    ended.length === 2 && ended[0].startsWith('[one ') && ended[1].startsWith('[two '),
+    JSON.stringify(ended),
+  );
+
+  // 12. The window opens on saved tabs without a live terminal. Main starts them again; «two» cannot start: its folder is
+  // not one of the project, so it is refused before anything runs.
+  const file = require(path.join(mainDir, 'tabs.js'));
+  const data = String(process.env.KERMACH_DATA);
+  const entry = file.load(data, info.id, () => {}).tabs.find((t) => t.sid === sidOf('two'));
+  file.replace(
+    data,
+    info.id,
+    sidOf('two'),
+    { ...entry, extra: JSON.stringify({ cwd: path.join(data, 'nothing') }) },
+    () => {},
+  );
+  w.destroy();
+  await projects.webContents.executeJavaScript(`window.kermach.projects.open(${JSON.stringify(info.id)})`);
+  w = await ready(PAGE.project);
+  check('the project window is open on its saved tabs', !!w);
+  if (!w) return;
+  const savedWc = w.webContents;
+  const savedState = async () => (await savedWc.executeJavaScript(STATE)) || [];
+  /** What main said in a tab, each in its brackets. A narrow window breaks a long one into rows. */
+  const saidIn = (p) => (p ? p.text : []).join('').match(/\[[^\]]+\]/g) ?? [];
+  await until(async () => {
+    const all = await savedState();
+    return (
+      all.length === 2 &&
+      all.some((p) => p.sid !== sidOf('two') && p.sid !== sidOf('one')) &&
+      /nothing/.test(saidIn(all.find((p) => p.sid === sidOf('two'))).at(-1))
+    );
+  }, 80);
+  const started = (await c.request('list')).sessions.filter((x) => !tabs.some((t) => t.sid === x.sid));
+  for (const x of started) tabs.push({ name: `started ${x.title}`, sid: x.sid, pid: x.pid });
+  const saved = await savedState();
+  const firstAnswer = listsOf(savedWc.id)[0]?.answer?.sessions ?? [];
+  check(
+    'the first list has the saved tabs as ones that wait for their start, without a pid',
+    JSON.stringify(firstAnswer.map((x) => [x.sid, x.alive, x.connecting, x.failed, x.pid ?? null])) ===
+      JSON.stringify(['one', 'two'].map((name) => [sidOf(name), false, true, false, null])),
+    JSON.stringify(firstAnswer.map((x) => [x.sid, x.alive, x.connecting, x.failed, x.pid ?? null])),
+  );
+  const why = saved.find((p) => p.sid === sidOf('two'));
+  check(
+    'a saved tab is started again under a new sid and attached; the one that did not start says why',
+    started.length === 1 &&
+      started[0].title === 'one' &&
+      saved.some((p) => p.sid === started[0].sid) &&
+      !saved.some((p) => p.sid === sidOf('one')) &&
+      calls
+        .filter((x) => x.ch === 'term:attach' && x.wc === savedWc.id)
+        .map((x) => x.args[0].sid)
+        .join() === started[0].sid &&
+      // «connecting…» comes first, unless main refused before the page had the tab.
+      saidIn(why).length <= 2 &&
+      saidIn(why).filter((l) => l.includes('nothing')).length === 1 &&
+      saidIn(why).at(-1).includes('nothing'),
+    JSON.stringify({ started: started.map((x) => x.title), panes: saved.map((p) => p.sid), two: saidIn(why) }),
   );
 
   check('no CSP violation in the consoles', violations.length === 0, violations.join(' | ').slice(0, 300));
