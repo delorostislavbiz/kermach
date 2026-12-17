@@ -1984,6 +1984,23 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links/`.
 
+### Request 12b: the keys, the paste, the mouse and the drop in the island
+
+The modules of request 12a work in the terminals of the new page. X4 to X7 and S14 are done and left the list "not done" of S6.
+
+- **`terminal/island.ts`** calls `openInput` in place of its own handler of keys: xterm takes one. Ctrl+Shift+R is described once, by `isRedraw`.
+- **What only the page can do** the island tells it: a key of the tabs (`tab`) and the question about several lines (`ask`). The
+  answer comes back with the arguments of the island. The page hears the keys of the tabs and does nothing with them: S7.
+- **The question** is the `Confirm` of the shared layer, one for the window. The questions are numbered for the whole page, so a late answer fits no other one.
+- **The zoom (S14):** in a terminal Ctrl with plus, minus and 0 change `termFont`, elsewhere `uiZoom`, by `settings:set`. Until the settings are read the key is not the page's, as before.
+- **D-050**, a difference: two pastes of several lines at once. On the legacy page the focus goes under the open question, and Enter
+  runs the typed line. Seen in a hidden window (`paste/old.txt`). On the new page the focus stays in the question.
+- **Tests, red first:** 12 cases in `renderer-terminal-paste`, `renderer-terminal-options` and `renderer-project-page`. 21 mutations, all caught.
+- **In a hidden window** (`term-next.cjs`, a live program): 9 new checks of what the program gets on `term:write`. The clipboard is made up in main; a call of the real one fails the run.
+- **Not checked:** real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
