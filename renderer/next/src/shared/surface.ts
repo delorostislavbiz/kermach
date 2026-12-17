@@ -6,6 +6,7 @@
 // - Esc closes; Enter agrees, where the dialog asks for it, but not on a button: that one is pressed by itself.
 // - The focus goes to the element with `data-focus` (the text of a field is selected), else to the dialog.
 // - A new menu or dialog closes the one before it, which answers as if cancelled.
+// - What is under them may ask for the focus only by `whenFree`: a key meant for the question must not go elsewhere.
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 import { HtmlSubscription, type Html } from 'effect/ui/html';
@@ -18,6 +19,19 @@ export type SurfaceSays = 'close' | 'enter';
 type Open = { readonly close: () => void };
 /** The surface that is open in a document. */
 const opened = new WeakMap<Document, Open>();
+/** What waits until no surface is open in a document. */
+const waiting = new WeakMap<Document, Set<() => void>>();
+
+/** Runs `work` when no menu and no dialog is open in the document: at once, or when the last one has gone. Returns what calls it off. */
+export const whenFree = (doc: Document, work: () => void): (() => void) => {
+  if (!opened.has(doc)) {
+    work();
+    return () => {};
+  }
+  const works = waiting.get(doc) ?? new Set();
+  waiting.set(doc, works.add(work));
+  return () => void works.delete(work);
+};
 
 const hold = (node: HTMLElement, enter: boolean, say: (what: SurfaceSays) => void): (() => void) => {
   const doc = node.ownerDocument;
@@ -45,7 +59,11 @@ const hold = (node: HTMLElement, enter: boolean, say: (what: SurfaceSays) => voi
     doc.removeEventListener('keydown', key, { capture: true });
     letGo();
     // The next one may already be open: an item of a menu opens a dialog in the same update.
-    if (opened.get(doc) === me) opened.delete(doc);
+    if (opened.get(doc) !== me) return;
+    opened.delete(doc);
+    const works = waiting.get(doc);
+    waiting.delete(doc);
+    for (const work of works ?? []) work();
   };
 };
 

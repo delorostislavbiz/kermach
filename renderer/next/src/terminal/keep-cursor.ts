@@ -69,7 +69,7 @@ export function makeKeepCursor(log: (line: string) => void, win: boolean): KeepC
         // A failing journal must not stop the output either.
         try {
           log(
-            `терминал: сбой при смене размера (${e instanceof Error ? e.message : e}) — курсор не выровнен, разбор вывода идёт дальше`,
+            `терминал: сбой при смене размера (${e instanceof Error ? e.message : String(e)}) — курсор не выровнен, разбор вывода идёт дальше`,
           );
         } catch {
           // nothing more can be done

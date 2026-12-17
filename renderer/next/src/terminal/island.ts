@@ -3,7 +3,8 @@
 // - The order: the terminal, its first size, then the claim of the tab's output (adapter/term-stream.ts), then `opened`.
 //   The page asks main for the attach on `opened`, so the tab is claimed before the snapshot comes, and main knows its size.
 // - A new font or theme changes the open terminal; nothing is made again, and the text stays.
-// - A tab that is shown gets its size and the focus; nothing is attached again.
+// - A tab that is shown gets its size and the focus; nothing is attached again. While a question or a menu is open the
+//   focus stays there, and the tab gets it when that has gone (D-053).
 // - After a lost link the tab keeps its terminal and its claim; the page attaches again, and the mark of the stream
 //   clears the old text before the snapshot.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
@@ -19,6 +20,7 @@ import { Bridge } from '../adapter/bridge.ts';
 import { System, type SystemShape } from '../adapter/system.ts';
 import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
 import { isMac } from '../shared/keys.ts';
+import { whenFree } from '../shared/surface.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
 import { openInput } from './input.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
@@ -111,7 +113,10 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   sizes.observe(pane);
   const release = stream.claim(sid, term);
   say(given.notice);
-  const focus = (): void => time.step('фокус', () => term.focus());
+  let noFocus = (): void => {};
+  const focus = (): void => {
+    noFocus = whenFree(pane.ownerDocument, () => time.step('фокус', () => term.focus()));
+  };
   if (given.on) {
     time.begin(log, given.asked);
     focus();
@@ -138,11 +143,12 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
       if (next.on && !now.on) {
         time.step('подгонка', refit);
         focus();
-      }
+      } else if (!next.on) noFocus();
       now = next;
       if (next.answer) answer(next.answer);
     },
     close: (): void => {
+      noFocus();
       release();
       closeInput();
       sizes.disconnect();
