@@ -11,6 +11,9 @@
 //   then, and it is the class the islands use. A patch that is late or on another class finds no terminal and fails.
 // - The private parts of xterm that the port reads are asked of the terminals of the build: an update of xterm that moves
 //   one of them fails here, not in front of the person.
+// - WebGL (X3) is judged by the contexts of the browser, not by the addon: `getContext` is wrapped at `dom-ready`, and a
+//   context counts as given back when it says so itself. The port reaches it by a private field of the addon
+//   (`_renderer._gl`); if an update of the addon renames it, the contexts stay alive and this fails.
 // The processes of the two tabs are ended here and checked by their numbers: nothing else could find them after the run.
 'use strict';
 const electron = require('electron');
@@ -62,6 +65,9 @@ electron.dialog.showErrorBox = (_t, m) => {
 
 /** The calls of the pages that this phase counts: the channel, the page, the arguments. */
 const calls = [];
+/** The sizes that the pages sent for their tabs. */
+const resizes = [];
+ipcMain.on('term:resize', (e, ...args) => resizes.push({ wc: e.sender.id, args }));
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (ch, fn) =>
   handle(
@@ -81,6 +87,13 @@ const PAGE = {
 const PATCH = `(() => {
   if (typeof Terminal !== 'function') return 'no Terminal';
   window.__terms = [];
+  window.__contexts = [];
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+    const context = getContext.call(this, kind, ...more);
+    if (kind === 'webgl2' && context) window.__contexts.push({ context, canvas: this });
+    return context;
+  };
   const open = Terminal.prototype.open;
   Terminal.prototype.open = function (el) {
     window.__terms.push({ term: this, el });
@@ -151,16 +164,24 @@ const STATE = `(() => {
       terms: terms.filter((x) => x.el === el).length,
       cols: t && t.cols,
       rows: t && t.rows,
+      renderer: el.querySelector('.xterm-rows') ? 'dom' : el.querySelector('canvas') ? 'webgl' : '?',
       text: b ? Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)) : [],
       inside: core && {
         cell: !!cell && cell.width > 0 && cell.height > 0,
         clear: typeof rs?.clear === 'function',
         buffer: core._bufferService?.buffer.lines.length === b.length,
         nullCell: typeof core._bufferService?.buffer.getNullCell === 'function',
-        widths: typeof rs?._renderer?.value?._widthCache?._measure === 'function',
+        // Only the DOM renderer has them.
+        widths: el.querySelector('.xterm-rows') ? typeof rs?._renderer?.value?._widthCache?._measure === 'function' : null,
       },
     };
   });
+})()`;
+/** The contexts of WebGL that the page made: how many, and the sids of the panes whose context is alive. */
+const CONTEXTS = `(() => {
+  const all = window.__contexts || [];
+  const live = all.filter((x) => !x.context.isContextLost());
+  return { made: all.length, live: live.map((x) => x.canvas.closest('.pane')?.dataset.sid ?? 'no pane') };
 })()`;
 /** The numbers of the lines `<name>-<n>` in the order of the buffer. */
 const numbers = (text, name) =>
@@ -308,6 +329,26 @@ const run = async () => {
     JSON.stringify(attaches().map((x) => x.args)),
   );
 
+  // X3: the tabs open with WebGL, then only the one on the screen keeps it.
+  const contexts = () => wc.executeJavaScript(CONTEXTS);
+  const onlyLive = (sid) =>
+    until(async () => {
+      const { live } = await contexts();
+      return live.length === 1 && live[0] === sid;
+    }, 40);
+  const drawnBy = async () => JSON.stringify((await state()).map((p) => p.renderer));
+  check(
+    'WebGL draws the tab on the screen only: its context is the one alive, those of the measuring and of the other tab are given back',
+    !!(await onlyLive(sidOf('one'))) && (await contexts()).made === 3 && (await drawnBy()) === '["webgl","dom"]',
+    JSON.stringify({ ...(await contexts()), drawn: await drawnBy() }),
+  );
+  const sizesOf = () => resizes.filter((x) => x.wc === wc.id);
+  check(
+    'main heard one size of each tab, the one by the cell of WebGL',
+    JSON.stringify(sizesOf().map((x) => x.args)) === JSON.stringify(tabs.map((t) => [{ sid: t.sid, ...size }])),
+    JSON.stringify(sizesOf().map((x) => x.args)),
+  );
+
   // 5. A tab off the screen hears its program, and is shown without a new attach.
   await c.request('write', { sid: sidOf('two'), data: 'hidden\r' });
   const heard = async () => (await paneOf('two'))?.text.filter((l) => l.trim() === 'said-hidden').length;
@@ -325,11 +366,53 @@ const run = async () => {
   const again = numbers(shown[1]?.text ?? [], 'two');
   check('the text of the shown tab is the same: each line once', inOrder(again), about(again));
 
+  check(
+    'after the switch the context of the tab that left is given back, and the shown one has its own',
+    !!(await onlyLive(sidOf('two'))) && (await contexts()).made === 4 && (await drawnBy()) === '["dom","webgl"]',
+    JSON.stringify({ ...(await contexts()), drawn: await drawnBy() }),
+  );
+  check(
+    'the switch told main no new size',
+    sizesOf().length === 2 && (await state()).every((p) => p.cols === size.cols && p.rows === size.rows),
+    JSON.stringify(sizesOf().map((x) => x.args)),
+  );
+  // The browser takes the context away; the addon waits 3 s for it to come back, then tells the island.
+  const LOST = 'webgl потерян, перешёл на DOM';
+  const saidLost = () =>
+    mainLog()
+      .split(/\r?\n/)
+      .filter((l) => l.endsWith(LOST)).length;
+  const silent = saidLost() === 0;
+  await wc.executeJavaScript(
+    "window.__contexts.find((x) => !x.context.isContextLost()).context.getExtension('WEBGL_lose_context').loseContext()",
+  );
+  await until(saidLost, 60);
+  await until(async () => (await drawnBy()) === '["dom","dom"]', 40);
+  const lost = await state();
+  check(
+    'a lost context: one line in main.log, the DOM renderer, the same text and size',
+    silent &&
+      saidLost() === 1 &&
+      (await drawnBy()) === '["dom","dom"]' &&
+      JSON.stringify(lost[1]?.text) === JSON.stringify(shown[1]?.text) &&
+      sizesOf().length === 2,
+    JSON.stringify({ lines: saidLost(), drawn: await drawnBy(), sizes: sizesOf().length }),
+  );
+  require(path.join(mainDir, 'project-window.js')).showTab(info.id, sidOf('one'));
+  check(
+    'the other tab still gets WebGL after a lost context',
+    !!(await onlyLive(sidOf('one'))) && (await drawnBy()) === '["webgl","dom"]',
+    JSON.stringify({ ...(await contexts()), drawn: await drawnBy() }),
+  );
+
   // 6. What the port reads inside xterm, the font, the journal.
+  const inside = (await state()).map((p) => p.inside);
   check(
     'xterm of the build has the private parts the port reads',
-    shown.length === 2 && shown.every((p) => p.inside && Object.values(p.inside).every(Boolean)),
-    JSON.stringify(shown.map((p) => p.inside)),
+    inside.length === 2 &&
+      inside.every((has) => has && Object.values(has).every((x) => x !== false)) &&
+      inside.filter((has) => has.widths).length === 1,
+    JSON.stringify(inside),
   );
   const font = await wc.executeJavaScript(`({
     loaded: document.fonts.check('100 17px "Kermach Mono"'),
@@ -343,7 +426,7 @@ const run = async () => {
     font.loaded &&
       font.faces.join() === 'loaded' &&
       font.from.length === 1 &&
-      /^kermach-app:\/\/app\/fonts\//.test(font.from[0]),
+      font.from[0].startsWith('kermach-app://app/fonts/'),
     JSON.stringify(font),
   );
   const said = mainLog()
@@ -352,7 +435,7 @@ const run = async () => {
   check(
     'main.log has one line on the first terminal of the window, in the form of the legacy page',
     said.length === 1 &&
-      said[0].endsWith(`шрифт из папки: да; отрисовка: dom; unicode 11; размер ${size.cols}×${size.rows}`),
+      said[0].endsWith(`шрифт из папки: да; отрисовка: webgl; unicode 11; размер ${size.cols}×${size.rows}`),
     said.join(' | '),
   );
 
