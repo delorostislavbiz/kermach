@@ -11,7 +11,8 @@
 // - `plugin:event` carries the events of every plugin, so it has a stream per plugin and event (`plugin(id, event)`).
 //   The bridge's `plugin.on` picks them out of its one listener; this one is added when the stream runs and removed when
 //   it ends. The hub publishes no key on them: how often a plugin may be asked again is the page's rule.
-// Not here: `term:data` (the TermStream of S6), `term:lost` (a plain listener, never retried: main owns the reconnect).
+// Not here: `term:data`, `term:attached` and `term:lost`, which the TermStream hears (term-stream.ts). `term:lost` is a plain
+// listener, never retried: main owns the reconnect.
 import { Context, Effect, Layer, PubSub, Queue, type Scope, Stream } from 'effect';
 import { Reactivity } from 'effect/reactivity';
 import { BRIDGE, type KermachBridge } from '../../../../contract/bridge.ts';
