@@ -95,7 +95,7 @@ After S5 the `windows` group gets three more main-owned channels for plugin wind
 `pluginWin:win`, section 8.3). `plugins` gets `browser:picked` as the one guest entry (section 8.3). The 105 plugin-owned channels are
 not typed: S5 removes them before S6.
 
-Event channels are a seventh table, not a group (section 1.4). There are 15 of them: 14 shared ones and `plugin:event`.
+Event channels are a seventh table, not a group (section 1.4). There are 17 of them: 16 shared ones and `plugin:event`.
 Entries are keyed by kind and name, because `term:hide` is both an invoke and an event name.
 
 ### 1.2 How an operation is written
@@ -200,9 +200,9 @@ Why:
   transport failure (500 ms to 5 s). A stream of `term:lost` would put a second reconnect loop into the renderer, which
   plan §3.1 forbids. The 05 adapter must not wrap `term:lost` in a retrying stream.
 
-The 15 main-owned event channels (inventory §1.3): `settings:changed`, `projects:changed`, `project:changed`,
-`projects:railChanged`, `win:blur`, `win:focus`, `term:data` (raw), `term:exit`, `term:changed`, `term:lost`, `term:show`,
-`term:hide`, `update:progress`, `tabIcons:changed`, `plugin:event`. Main sends them through one typed function,
+The 17 main-owned event channels (inventory §1.3): `settings:changed`, `projects:changed`, `project:changed`,
+`projects:railChanged`, `win:blur`, `win:focus`, `term:data` (raw), `term:attached`, `term:exit`, `term:changed`, `term:lost`, `term:show`,
+`term:hide`, `update:progress`, `tabIcons:changed`, `prefs:changed`, `plugin:event`. Main sends them through one typed function,
 `emit(wc, event, payload)`, so a send without a contract entry fails the type check as a handler does.
 
 **Every preload subscription returns an unsubscribe function** (`() => ipcRenderer.removeListener(ch, f)`), as 12 of
@@ -239,7 +239,7 @@ contract/
   ipc/projects.ts  ipc/terminals.ts  ipc/settings.ts  ipc/plugins.ts  ipc/windows.ts  ipc/app.ts   one RpcGroup each
   annotations.ts   IpcKind, Access, Refusal (Context.Reference keys)
   errors.ts        ErrorAnswer, Refused
-  events.ts        the 15 event channels
+  events.ts        the 17 event channels
   data-plane.ts    term:data, term:write, term:resize
   bridge.ts        the window.kermach member table: member name → channel and argument order
   index.ts         Contract = all groups; channels(): every channel name by kind
@@ -272,7 +272,7 @@ contract/
   `channels()` exactly.
 
 **Unsubscribe test (smoke, both channels):** a hidden project window with three shell tabs and the built-in plugins on.
-1. In the page, for each of the 15 events: subscribe twice through `window.kermach`, check the returned value is a
+1. In the page, for each of the 17 events: subscribe twice through `window.kermach`, check the returned value is a
    function, then call the test's emitter in main (the test entry holds the `webContents`). The callback count must be
    2. After one unsubscribe: 1 more. After both: none.
 2. Main side: close the window and open it again five times. After each reopen: `ipcMain.listenerCount(ch)` is the same

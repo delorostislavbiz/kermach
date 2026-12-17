@@ -1,0 +1,390 @@
+// The terminals of the new project page in the app (Migration 05 S6, docs/renderer-design.md §5): the attach mark, the
+// terminal stream and the island together, with a live daemon of this run. Started with `--pages=next` as pages-next.cjs,
+// on its own data dir and daemon pipe; no window is ever shown.
+// Usage: electron test/smoke/term-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE)
+// A hidden window draws about once a second, so nothing here looks at the picture: the text is read from xterm's buffer.
+// - The project window opens on a project without tabs, then is closed. Two tabs are made through the daemon, and each
+//   prints numbered lines all the time. The window is opened again from the Projects window while they print, so a part of
+//   the lines comes with the snapshot and the rest live: every line must be in the buffer once and in order.
+// - The calls of `term:list` and `term:attach` are counted in main, around its own handlers.
+// - The terminals are found by a patch of `Terminal.prototype.open` put on at `dom-ready`: `window.Terminal` is there by
+//   then, and it is the class the islands use. A patch that is late or on another class finds no terminal and fails.
+// - The private parts of xterm that the port reads are asked of the terminals of the build: an update of xterm that moves
+//   one of them fails here, not in front of the person.
+// The processes of the two tabs are ended here and checked by their numbers: nothing else could find them after the run.
+'use strict';
+const electron = require('electron');
+electron.dialog.showErrorBox = () => {};
+const fs = require('fs');
+const path = require('path');
+const OUT = String(process.env.SMOKE_OUT);
+const lines = [];
+let ok = true;
+const check = (name, cond, extra = '') => {
+  lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
+  if (!cond) ok = false;
+};
+/** Ends the tabs of this run; set when there are any. */
+let endTabs = async () => {};
+const done = async () => {
+  await endTabs().catch((e) => check('the tabs are ended', false, String(e)));
+  lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
+  try {
+    fs.writeFileSync(OUT, lines.join('\n') + '\n');
+  } catch {}
+  electron.app.exit(ok ? 0 : 1);
+};
+process.on('uncaughtException', (e) => {
+  lines.push(`uncaught: ${(e && e.stack) || e}`);
+  ok = false;
+  done();
+});
+
+const ROOT = path.join(__dirname, '..', '..');
+process.env.KERMACH_DATA = process.env.SMOKE_DATA;
+process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
+// The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
+const guard = require('../guard.cjs');
+guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'term-next');
+guard.installNetGuard();
+guard.adopt(String(process.env.KERMACH_PIPE));
+process.env.KERMACH_CODEX_LIMITS = '0';
+process.env.KERMACH_AGENT_LIMITS = '0';
+for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
+  delete process.env[k];
+
+const { app, BrowserWindow, ipcMain } = electron;
+for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
+const errors = [];
+electron.dialog.showErrorBox = (_t, m) => {
+  errors.push(String(m));
+};
+
+/** The calls of the pages that this phase counts: the channel, the page, the arguments. */
+const calls = [];
+const handle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (ch, fn) =>
+  handle(
+    ch,
+    ch === 'term:list' || ch === 'term:attach'
+      ? (e, ...args) => {
+          calls.push({ ch, wc: e.sender.id, args });
+          return fn(e, ...args);
+        }
+      : fn,
+  );
+
+const PAGE = {
+  project: 'kermach-app://app/renderer/dist/project.html',
+  projects: 'kermach-app://app/renderer/dist/projects.html',
+};
+const PATCH = `(() => {
+  if (typeof Terminal !== 'function') return 'no Terminal';
+  window.__terms = [];
+  const open = Terminal.prototype.open;
+  Terminal.prototype.open = function (el) {
+    window.__terms.push({ term: this, el });
+    return open.call(this, el);
+  };
+  return 'patched';
+})()`;
+/** What the patch said on each load of the project page. */
+const patched = [];
+const violations = [];
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('console-message', (ev) => {
+    if (/Content Security Policy|CSP/i.test(String(ev.message))) violations.push(String(ev.message));
+  });
+  wc.on('dom-ready', () => {
+    if (wc.getURL().split(/[?#]/)[0] === PAGE.project)
+      wc.executeJavaScript(PATCH).then(
+        (r) => patched.push(r),
+        (e) => patched.push(String(e)),
+      );
+  });
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const loadedAt = (url) =>
+  BrowserWindow.getAllWindows().find(
+    (w) => !w.isDestroyed() && w.webContents.getURL().split(/[?#]/)[0] === url && !w.webContents.isLoading(),
+  );
+/** Asks until the answer is true; the last answer otherwise. */
+const until = async (ask, tries = 60, ms = 250) => {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    last = await Promise.resolve()
+      .then(ask)
+      .catch(() => undefined);
+    if (last) return last;
+    await sleep(ms);
+  }
+  return last;
+};
+/** The loaded page at `url`, mounted. */
+const ready = (url) =>
+  until(async () => {
+    const w = loadedAt(url);
+    return w && (await w.webContents.executeJavaScript("document.documentElement.hasAttribute('data-ready')")) && w;
+  }, 120);
+
+/**
+ * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
+ * it prints; then `<name>-end`. Every other typed line comes back as `said-<line>`.
+ */
+const printer = (name) =>
+  `let i=0;const t=setInterval(()=>console.log('${name}-'+ ++i),25);process.stdin.on('data',(d)=>{` +
+  `const s=String(d).trim();if(s!=='stop')return console.log('said-'+s);clearInterval(t);console.log('${name}-end')})`;
+
+/** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */
+const STATE = `(() => {
+  const terms = window.__terms || [];
+  return [...document.querySelectorAll('#panes > .pane[data-sid]')].map((el) => {
+    const t = terms.find((x) => x.el === el)?.term;
+    const b = t && t.buffer.active;
+    const core = t && t._core;
+    const rs = core && core._renderService;
+    const cell = rs && rs._renderer && rs._renderer.value && rs.dimensions.css.cell;
+    return {
+      sid: el.dataset.sid,
+      on: el.classList.contains('on'),
+      focus: el.contains(document.activeElement),
+      terms: terms.filter((x) => x.el === el).length,
+      cols: t && t.cols,
+      rows: t && t.rows,
+      text: b ? Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)) : [],
+      inside: core && {
+        cell: !!cell && cell.width > 0 && cell.height > 0,
+        clear: typeof rs?.clear === 'function',
+        buffer: core._bufferService?.buffer.lines.length === b.length,
+        nullCell: typeof core._bufferService?.buffer.getNullCell === 'function',
+        widths: typeof rs?._renderer?.value?._widthCache?._measure === 'function',
+      },
+    };
+  });
+})()`;
+/** The numbers of the lines `<name>-<n>` in the order of the buffer. */
+const numbers = (text, name) =>
+  text.map((l) => new RegExp(`^${name}-(\\d+)$`).exec(l.trim())?.[1]).filter((n) => n !== undefined);
+/** The numbers are 1, 2, 3 …: none twice, none missing. */
+const inOrder = (got) => got.length > 0 && got.every((n, i) => n === String(i + 1));
+/** What is wrong with them, for the line of the result. */
+const about = (got) => {
+  const last = Math.max(0, ...got.map(Number));
+  const all = Array.from({ length: last }, (_, i) => String(i + 1));
+  const twice = all.filter((n) => got.indexOf(n) !== got.lastIndexOf(n));
+  const missing = all.filter((n) => !got.includes(n));
+  return JSON.stringify({ lines: got.length, last, twice: twice.slice(0, 10), missing: missing.slice(0, 10) });
+};
+const mainLog = () => fs.readFileSync(path.join(String(process.env.KERMACH_DATA), 'logs', 'main.log'), 'utf8');
+
+const run = async () => {
+  const project = String(process.env.SMOKE_PROJECT);
+  const mainDir = require('../app-entry.cjs').appEntry(ROOT).mainDir;
+  const listsOf = (wc) => calls.filter((c) => c.ch === 'term:list' && c.wc === wc);
+  const opens = (wc) => listsOf(wc).filter((c) => c.args[0] && c.args[0].open);
+
+  // 1. A project without tabs.
+  let w = await ready(PAGE.project);
+  check('the project window loads its new page', !!w);
+  if (!w) return;
+  const emptyId = w.webContents.id;
+  await until(() => listsOf(emptyId).length, 40);
+  await sleep(1000);
+  check(
+    'no tabs: the list is asked once, with `open` (as the legacy page)',
+    listsOf(emptyId).length === 1 && opens(emptyId).length === 1,
+    JSON.stringify(listsOf(emptyId).map((c) => c.args)),
+  );
+  const info = await w.webContents.executeJavaScript('window.kermach.project.info()');
+
+  // 2. The window is closed, two tabs are made through the daemon, the window is opened from the Projects window.
+  await w.webContents.executeJavaScript('window.kermach.projects.window()');
+  const projects = await ready(PAGE.projects);
+  check('the projects window is open', !!projects);
+  if (!projects) return;
+  w.destroy();
+  const client = require(path.join(ROOT, 'daemon', 'client.js'));
+  const c = await until(() => client.connect({ log: () => {} }), 60, 500);
+  check('the daemon answers on the pipe of this run', !!c);
+  if (!c) return;
+  guard.guardClient(c, process.env.KERMACH_PIPE);
+  const tabs = [];
+  endTabs = async () => {
+    for (const t of tabs) await c.request('kill', { sid: t.sid }).catch(() => {});
+    const alive = () =>
+      tabs.filter((t) => {
+        try {
+          return process.kill(t.pid, 0);
+        } catch {
+          return false;
+        }
+      });
+    await until(() => !alive().length, 40);
+    const pids = tabs.map((t) => `${t.name} pid ${t.pid}`).join(', ');
+    check('the processes of the two tabs have ended', !alive().length, pids);
+  };
+  for (const name of ['one', 'two']) {
+    const made = await c.request('create', {
+      kind: 'shell',
+      file: String(process.env.SMOKE_NODE),
+      args: ['-e', printer(name)],
+      cwd: project,
+      project,
+      cols: 100,
+      rows: 30,
+      title: name,
+    });
+    tabs.push({ name, sid: made.session.sid, pid: made.session.pid });
+  }
+  const sidOf = (name) => tabs.find((t) => t.name === name).sid;
+  /** How many numbered lines the daemon has of a tab. */
+  const printed = async (name) =>
+    numbers(String((await c.request('read', { sid: sidOf(name) })).text || '').split(/\r?\n/), name).length;
+  await until(async () => (await printed('one')) > 20 && (await printed('two')) > 20, 100, 50);
+  await projects.webContents.executeJavaScript(`window.kermach.projects.open(${JSON.stringify(info.id)})`);
+  w = await ready(PAGE.project);
+  check('the project window is open again', !!w);
+  if (!w) return;
+  const wc = w.webContents;
+  const state = async () => (await wc.executeJavaScript(STATE)) || [];
+  const paneOf = async (name) => (await state()).find((p) => p.sid === sidOf(name));
+  const attaches = () => calls.filter((x) => x.ch === 'term:attach' && x.wc === wc.id);
+  await until(async () => (await state()).length === 2, 100, 50);
+  const atOpen = { one: await printed('one'), two: await printed('two') };
+  const panes = await state();
+  check(
+    'a pane with data-sid for each tab, in the order of the list; the first one is shown and has the focus',
+    JSON.stringify(panes.map((p) => [p.sid, p.on, p.focus])) ===
+      JSON.stringify(tabs.map((t, i) => [t.sid, i === 0, i === 0])),
+    JSON.stringify(panes.map(({ sid, on, focus }) => ({ sid, on, focus }))),
+  );
+  check(
+    'window.Terminal is there at dom-ready, and it is the class of the islands: one terminal in a pane',
+    patched.join() === 'patched,patched' && panes.length === 2 && panes.every((p) => p.terms === 1),
+    JSON.stringify({ patched, terms: panes.map((p) => p.terms) }),
+  );
+
+  // 3. The text: the snapshot and the live output, each line once.
+  const count = async (name) => numbers((await paneOf(name)).text, name).length;
+  const live = {};
+  for (const { name } of tabs) live[name] = await until(async () => (await count(name)) > atOpen[name] + 40, 40);
+  for (const { name, sid } of tabs) {
+    await c.request('write', { sid, data: 'stop\r' });
+    const ended = await until(async () => (await paneOf(name)).text.some((l) => l.trim() === `${name}-end`), 40);
+    const got = numbers((await paneOf(name))?.text ?? [], name);
+    check(
+      `the tab «${name}»${name === 'two' ? ', not on the screen' : ''}: each line is in the buffer once, in order, up to the last`,
+      !!ended && inOrder(got) && got.length === (await printed(name)),
+      about(got),
+    );
+  }
+  check(
+    'the window opened while the tabs printed: some lines came with the snapshot, some live',
+    Object.values(atOpen).every((n) => n > 20) && Object.values(live).every(Boolean),
+    JSON.stringify({ printed: atOpen, live }),
+  );
+
+  // 4. The calls: `open` once, with the size the terminals have.
+  const lists = listsOf(wc.id);
+  const size = { cols: panes[0]?.cols, rows: panes[0]?.rows };
+  check(
+    'the first list has `open` and the size of the terminals, the later ones have neither',
+    JSON.stringify(lists[0]?.args[0]) === JSON.stringify({ open: true, ...size }) &&
+      lists.length > 1 &&
+      lists.slice(1).every((x) => JSON.stringify(x.args[0]) === '{}'),
+    JSON.stringify(lists.map((x) => x.args)),
+  );
+  // The window is as large as the screen of the machine lets it be, so the numbers are not written here.
+  const daemonHas = (await c.request('list')).sessions.filter((x) => tabs.some((t) => t.sid === x.sid));
+  const sizes = [...panes, ...daemonHas].map((p) => `${p.cols}x${p.rows}`);
+  check(
+    'the size is measured: not 80x24, nor the 100x30 the tabs were made with; the same on the screen, off it and in the daemon',
+    sizes.length === 4 && new Set(sizes).size === 1 && !['80x24', '100x30'].includes(sizes[0]),
+    sizes.join(),
+  );
+  check(
+    'each tab is attached once, with that size',
+    JSON.stringify(attaches().map((x) => x.args[0])) === JSON.stringify(tabs.map((t) => ({ sid: t.sid, ...size }))),
+    JSON.stringify(attaches().map((x) => x.args)),
+  );
+
+  // 5. A tab off the screen hears its program, and is shown without a new attach.
+  await c.request('write', { sid: sidOf('two'), data: 'hidden\r' });
+  const heard = async () => (await paneOf('two'))?.text.filter((l) => l.trim() === 'said-hidden').length;
+  await until(heard, 40);
+  const off = await paneOf('two');
+  check('a tab not on the screen gets its output before it is shown', (await heard()) === 1 && !!off && !off.on);
+  require(path.join(mainDir, 'project-window.js')).showTab(info.id, sidOf('two'));
+  await until(async () => (await paneOf('two'))?.on, 40);
+  const shown = await state();
+  check(
+    'term:show shows the other tab and gives it the focus, without a new attach',
+    JSON.stringify(shown.map((p) => [p.on, p.focus])) === '[[false,false],[true,true]]' && attaches().length === 2,
+    JSON.stringify({ panes: shown.map((p) => [p.on, p.focus]), attaches: attaches().length }),
+  );
+  const again = numbers(shown[1]?.text ?? [], 'two');
+  check('the text of the shown tab is the same: each line once', inOrder(again), about(again));
+
+  // 6. What the port reads inside xterm, the font, the journal.
+  check(
+    'xterm of the build has the private parts the port reads',
+    shown.length === 2 && shown.every((p) => p.inside && Object.values(p.inside).every(Boolean)),
+    JSON.stringify(shown.map((p) => p.inside)),
+  );
+  const font = await wc.executeJavaScript(`({
+    loaded: document.fonts.check('100 17px "Kermach Mono"'),
+    faces: [...document.fonts].filter((f) => f.family.includes('Kermach Mono')).map((f) => f.status),
+    from: [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]
+      .filter((r) => r instanceof CSSFontFaceRule && r.style.fontFamily.includes('Kermach Mono'))
+      .map((r) => new URL(r.style.src.split('"')[1], sheet.href || location.href).href)),
+  })`);
+  check(
+    'the font of the terminals is loaded from fonts/',
+    font.loaded &&
+      font.faces.join() === 'loaded' &&
+      font.from.length === 1 &&
+      /^kermach-app:\/\/app\/fonts\//.test(font.from[0]),
+    JSON.stringify(font),
+  );
+  const said = mainLog()
+    .split(/\r?\n/)
+    .filter((l) => /шрифт из папки/.test(l));
+  check(
+    'main.log has one line on the first terminal of the window, in the form of the legacy page',
+    said.length === 1 &&
+      said[0].endsWith(`шрифт из папки: да; отрисовка: dom; unicode 11; размер ${size.cols}×${size.rows}`),
+    said.join(' | '),
+  );
+
+  // 7. The page is loaded again: a new life of the page, so `open` is sent once more (as the legacy page).
+  const before = opens(wc.id).length;
+  wc.reload();
+  await until(() => opens(wc.id).length > before, 60);
+  await sleep(1500);
+  check(
+    'a page loaded again asks with `open` once more, and only once',
+    before === 1 && opens(wc.id).length === 2,
+    JSON.stringify({ before, after: opens(wc.id).length }),
+  );
+
+  check('no CSP violation in the consoles', violations.length === 0, violations.join(' | ').slice(0, 300));
+  check(
+    'no window is visible',
+    BrowserWindow.getAllWindows().every((x) => !x.isVisible()),
+  );
+  check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
+};
+
+app.whenReady().then(async () => {
+  try {
+    await run();
+  } catch (e) {
+    lines.push(`error: ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  await done();
+});
+
+process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+// The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
+require(require('../app-entry.cjs').appEntry(ROOT).entry);

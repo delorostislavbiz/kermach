@@ -32,6 +32,7 @@ export const KEYS = {
 } as const satisfies Partial<Record<EventName, { key: string; held: string | null }>>;
 /** The events a component acts on. */
 export const STREAMS = [
+  'term:changed',
   'term:exit',
   'term:show',
   'term:hide',
