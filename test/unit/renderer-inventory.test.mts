@@ -21,6 +21,7 @@ const MOVED: Record<string, string> = { S12: 'S7' };
 const LEFT: Record<string, { words: string; step: string }> = {
   S4: { words: '`tilePNG`: none', step: 'S7' },
   S6: { words: '`project`: none', step: 'S7' },
+  S14: { words: 'the keys over a page of a plugin in a tab: none', step: 'S7' },
   W18: { words: 'The real question and the real stop: none', step: "main's side, unchanged (owners, 17.12.2026)" },
 };
 /**

@@ -1986,7 +1986,8 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 
 ### Request 12b: the keys, the paste, the mouse and the drop in the island
 
-The modules of request 12a work in the terminals of the new page. X4 to X7 and S14 are done and left the list "not done" of S6.
+The modules of request 12a work in the terminals of the new page. X4 to X7 and the part of S14 asked of S6 are done and left its list "not done".
+S7 keeps of S14 the keys over a page of a plugin in a tab: the new page has no such tab yet.
 
 - **`terminal/island.ts`** calls `openInput` in place of its own handler of keys: xterm takes one. Ctrl+Shift+R is described once, by `isRedraw`.
 - **What only the page can do** the island tells it: a key of the tabs (`tab`) and the question about several lines (`ask`). The
@@ -1998,7 +1999,8 @@ The modules of request 12a work in the terminals of the new page. X4 to X7 and S
   Without the change the new page did the same when the second read of the clipboard ended after the first question was open.
 - **Tests, red first:** 12 cases in `renderer-terminal-paste`, `renderer-terminal-options` and `renderer-project-page`. 21 mutations, all caught.
 - **In a hidden window** (`term-next.cjs`, a live program): 9 new checks of what the program gets on `term:write`. The clipboard is made up in main; a call of the real one fails the run.
-- **Not checked:** real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.
+- **Not checked:** in a window the old page was compared only on the second paste; for the rest the unit tests run the old code beside the new.
+  Nor real presses of the keyboard and the mouse. The events are made in the page, so the paste that the browser itself does after Ctrl+V is seen only as cancelled, in the unit tests.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/input-island/`, `D:/AI-PROJECTS/Kermach/s6-proof/paste/`.
 

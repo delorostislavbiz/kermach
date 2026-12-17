@@ -80,14 +80,12 @@ describe('renderer/next: the minimal project page', () => {
           return wait();
         });
       const told = (sid: string, what: string) => tells(sid, { what, ...SIZE, renderer: 'dom', unicode: '11' });
-      const all = (id: string) => page.all(Locator.testId(id)) as readonly TestHost.TestElement[];
+      const { fire, testId, textOf } = Locator;
+      const all = (id: string) => page.all(testId(id)) as readonly TestHost.TestElement[];
       return yield* use({
         fake,
         panes: () =>
-          (page.all(Locator.testId('project.pane')) as readonly TestHost.TestElement[]).map((p) => [
-            p.attrs['data-sid'],
-            (p.attrs['class'] ?? '').split(' ').includes('on'),
-          ]),
+          all('project.pane').map((p) => [p.attrs['data-sid'], (p.attrs['class'] ?? '').split(' ').includes('on')]),
         args: (ch) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args),
         measured: () =>
           Effect.suspend(() => {
@@ -97,10 +95,10 @@ describe('renderer/next: the minimal project page', () => {
         opened: (sid) => told(sid, 'opened'),
         redraw: (sid) => told(sid, 'redraw'),
         tells,
-        questions: () => all('dialog.root').map(Locator.textOf),
+        questions: () => all('dialog.root').map(textOf),
         click: (id) =>
           Effect.suspend(() => {
-            Locator.fire(all(id)[0] as TestHost.TestElement, 'click', {});
+            for (const el of all(id).slice(0, 1)) fire(el, 'click', {});
             return wait();
           }),
         given: (sid) => mount('Xterm', sid)?.mount.args,
