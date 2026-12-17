@@ -14,6 +14,9 @@
 // The quiet rule, before every block: LoadPercentage of Win32_Processor is sampled every 5 s, and the block starts when
 // the mean of the last 60 s is under 15 % and AvailableMBytes is over 9000. A wait of 15 minutes ends the run (exit 4)
 // with the processes that load the machine; `--from <block>` goes on from that block.
+// The verdict of `sum` is printed first: main against 1.2.0, within +3 % on every gate row, the two sittings pooled, 18 values
+// a side (docs/answers-05-gate.md §2). Exit 0 when the gate passes, 1 when it does not. The tables follow, then the comparison
+// with 1.1.1 and with the laptop: a report, it changes neither the verdict nor the exit code.
 // Into <folder>/s<sitting>/: NN-<side>.jsonl (the rows), NN-<side>.log (the output of the block), quiet.jsonl (one line
 // a block), samples.jsonl (every sample of the waits). An existing block file is never overwritten.
 // Nothing is stopped here; perf-baseline.cjs stops only the process trees it started, by pid.
@@ -28,8 +31,9 @@
 // first-window row is the page that window loads on that side (cold and warm open the projects window, tabs the project
 // window): a new page is data_ms, a legacy page window_ms. The verdict is +10 % a row; the gap_ms of the new page
 // (ready-to-show → data-ready) is a line of its own for the kinds whose first window is new, and over 100 ms it is a
-// question for the owners. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a run whose value is not
-// the one it is given.
+// question for the owners and not a pass. Fewer than 18 values of a row or of a gap is not a pass either. `sum` ends with 0
+// when the A/B passes and with 1 when it does not. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a
+// run whose value is not the one it is given (code 2, as every refusal).
 // --leave-out names rows that stay out of the verdict (three-tabs: the two rows of the three-tab start; or first-tabs,
 // third-tab); the output names every row it did not count. Without the key every row counts; S5 does not use it.
 'use strict';
@@ -273,8 +277,14 @@ const PAIRS = [
   ['v120', 'v111'],
   ['main', 'v120'],
 ];
-// The verdict rule, fixed before sitting 1: 1.2.0 against 1.1.1 on the laptop (docs/migration-04-measure.md, «The quiet
-// re-measure before v1.2.0»), in percent. The machine counts when none of its three rows is more than 3 points below.
+// The gate (docs/answers-05-gate.md §2): main against the release users run, in percent, on every gate row, pooled.
+const GATE_PAIR = 'main/v120';
+const GATE_LIMIT = 3;
+const PER_SIDE = 18;
+const EPS = 1e-9;
+// The report of 1.1.1, the rule of the gate until 16.12.2026: 1.2.0 against 1.1.1 on the laptop (docs/migration-04-measure.md,
+// «The quiet re-measure before v1.2.0»), in percent. The machine counted when none of its three rows was more than 3 points
+// below, and the limit was +10 %, which is still the limit of the pages mode.
 const LAPTOP = { cold: 8.8, warm: 9.8, tabs: 8.7 };
 const POINTS = 3;
 const LIMIT = 10;
@@ -282,15 +292,50 @@ const LIMIT = 10;
 const pct = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)} %`;
 const num = (x) => String(Math.round(x * 10) / 10);
 
-function table(rows) {
+/** Every row of the report over the rows of the blocks: the values, the medians and the changes. Pure. */
+function compared(rows) {
   const at = (side, kind, key) =>
     rows.filter((r) => r.side === side && r.kind === kind && Number.isFinite(r[key])).map((r) => r[key]);
-  const result = ROWS.map(([title, kind, key, gate]) => {
+  return ROWS.map(([title, kind, key, gate]) => {
     const v = Object.fromEntries(SIDES.map((s) => [s, at(s, kind, key)]));
     const m = Object.fromEntries(SIDES.map((s) => [s, v[s].length ? median(v[s]) : NaN]));
     const change = Object.fromEntries(PAIRS.map(([a, b]) => [`${a}/${b}`, (m[a] / m[b] - 1) * 100]));
     return { title, kind, key, gate, v, m, change };
   });
+}
+
+/** The verdict of the three builds on their pooled rows ({side, kind, ...}). Pure: it prints nothing. */
+function buildsVerdict(rows) {
+  const gate = compared(rows).filter((r) => r.gate);
+  const enough = (r) =>
+    r.v.main.length >= PER_SIDE && r.v.v120.length >= PER_SIDE && Number.isFinite(r.change[GATE_PAIR]);
+  const short = gate.filter((r) => !enough(r));
+  const over = gate.filter((r) => enough(r) && !(r.change[GATE_PAIR] <= GATE_LIMIT + EPS));
+  const passes = !short.length && !over.length;
+  const lines = ['## Verdict: main vs 1.2.0, pooled', ''];
+  for (const r of gate)
+    lines.push(
+      `${short.includes(r) ? '??  ' : over.includes(r) ? 'OVER' : 'ok  '} ${r.title}: ${pct(r.change[GATE_PAIR])}`,
+    );
+  lines.push('');
+  if (passes) lines.push(`the gate PASSES: main is within +${GATE_LIMIT} % of 1.2.0 on every gate row`);
+  else {
+    const why = [];
+    if (over.length)
+      why.push(
+        `main is OVER +${GATE_LIMIT} % of 1.2.0: ${over.map((r) => `${r.title} ${pct(r.change[GATE_PAIR])}`).join('; ')}`,
+      );
+    if (short.length)
+      why.push(
+        `NOT ENOUGH values (${PER_SIDE} a side): ${short.map((r) => `${r.title} ${r.v.v120.length}/${r.v.main.length}`).join('; ')}`,
+      );
+    lines.push(`the gate does NOT pass: ${why.join('. ')}`);
+  }
+  return { text: lines.join('\n'), passes };
+}
+
+function table(rows) {
+  const result = compared(rows);
   console.log(
     `| Row | Gates | ${SIDES.map((s) => NAMES[s]).join(' | ')} | ${PAIRS.map(([a, b]) => `${NAMES[a]} vs ${NAMES[b]}`).join(' | ')} |`,
   );
@@ -330,6 +375,8 @@ function sum() {
       for (const r of rows) all.push({ ...r, side, sitting, block: blockName(i, side) });
     });
   }
+  const verdict = buildsVerdict(all);
+  console.log(`${verdict.text}\n`);
   for (const r of all)
     if (r.errors || (r.kind === 'tabs' && r.tabs_attached !== 3))
       console.log(`look at sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}: ${JSON.stringify(r)}`);
@@ -339,7 +386,7 @@ function sum() {
     console.log(`## Sitting ${sitting}\n`);
     table(all.filter((r) => r.sitting === sitting));
   }
-  console.log('## Verdict\n');
+  console.log('## Report, not the gate: 1.1.1\n');
   const windows = pooled.filter((r) => r.key === 'window_ms');
   let counts = true;
   for (const r of windows) {
@@ -357,7 +404,7 @@ function sum() {
   const overMain = over('main/v111');
   console.log(
     over120.length
-      ? `1.2.0 itself is over +${LIMIT} % here (${list(over120, 'v120/v111')}): lead with main vs 1.2.0`
+      ? `1.2.0 itself is over +${LIMIT} % here (${list(over120, 'v120/v111')})`
       : `1.2.0 itself is within +${LIMIT} % on every gate row`,
   );
   console.log(
@@ -365,8 +412,12 @@ function sum() {
       ? `main vs 1.1.1 is OVER +${LIMIT} %: ${list(overMain, 'main/v111')}`
       : `main vs 1.1.1 is within +${LIMIT} % on every gate row`,
   );
-  if (!counts) console.log('the machine does NOT count: the result is a second opinion only');
-  else console.log(`the machine counts: the gate ${overMain.length ? 'does NOT pass' : 'PASSES'}`);
+  console.log(
+    counts
+      ? 'against the laptop: this machine is not more lenient by more than 3 points'
+      : 'against the laptop: this machine is MORE LENIENT by more than 3 points',
+  );
+  process.exitCode = verdict.passes ? 0 : 1;
 }
 
 // ---- The pages mode: one build, `--pages legacy` against `--pages next`.
@@ -387,9 +438,7 @@ const firstIsNew = (kind, windows) => windows[FIRST_WINDOW[kind]] === 'next';
 /** The key of the next side for a row: a first window on a legacy page is window_ms, not data_ms. */
 const nextKey = (id, kind, key, windows) => (id.startsWith('first-') && !firstIsNew(kind, windows) ? 'window_ms' : key);
 const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
-const PER_SIDE = 18;
 const GAP_LIMIT_MS = 100;
-const EPS = 1e-9;
 
 /** The value of --leave-out: row ids, or the name of a group of them. */
 function parseLeaveOut(text) {
@@ -466,24 +515,27 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
   const counted = result.filter((r) => r.counted);
   const short = counted.filter((r) => !r.enough);
   const over = counted.filter((r) => r.enough && r.over);
-  if (short.length)
-    lines.push(
-      `NOT ENOUGH values (need ${PER_SIDE} a side): ${short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`).join('; ')}`,
-    );
+  const countedGaps = gaps.filter((g) => g.applies && g.counted);
+  const shortGaps = countedGaps.filter((g) => g.n < PER_SIDE);
+  const missing = [
+    ...short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`),
+    ...shortGaps.map((g) => `gap, ${KIND[g.kind]} ${g.n}`),
+  ];
+  if (missing.length) lines.push(`NOT ENOUGH values (need ${PER_SIDE} a side): ${missing.join('; ')}`);
   lines.push(
     over.length
       ? `next vs legacy is OVER +${LIMIT} %: ${over.map((r) => `${r.title} ${pct(r.change)}`).join('; ')}`
       : `next vs legacy is within +${LIMIT} % on every counted row`,
   );
-  const wide = gaps.filter((g) => g.applies && g.counted && g.m > GAP_LIMIT_MS);
+  const wide = countedGaps.filter((g) => g.m > GAP_LIMIT_MS);
   const question = wide.length > 0;
   if (question)
     lines.push(
       `QUESTION FOR THE OWNERS: the gap is over ${GAP_LIMIT_MS} ms: ${wide.map((g) => `${KIND[g.kind]} ${num(g.m)} ms`).join('; ')}`,
     );
-  else lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
-  const passes = !short.length && !over.length;
-  lines.push(passes ? 'the A/B PASSES (the gap is reported apart)' : 'the A/B does NOT pass');
+  else if (!shortGaps.length) lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
+  const passes = !missing.length && !over.length && !question;
+  lines.push(passes ? 'the A/B PASSES' : 'the A/B does NOT pass');
   return { text: lines.join('\n'), rows: result, gaps, passes, question };
 }
 
@@ -510,7 +562,9 @@ function sumPages(leaveOut, next) {
     if (r.errors || (r.kind === 'tabs' && r.tabs_attached !== 3))
       console.log(`look at sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}: ${JSON.stringify(r)}`);
   console.log('## Pooled\n');
-  console.log(pagesVerdict(all, { leaveOut, next }).text);
+  const verdict = pagesVerdict(all, { leaveOut, next });
+  console.log(verdict.text);
+  process.exitCode = verdict.passes ? 0 : 1;
 }
 
 if (MAIN) {

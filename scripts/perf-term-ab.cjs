@@ -1,4 +1,4 @@
-// The A/B of the terminal measure (docs/migration-05-measure-desktop.md §9; Migration 05 S6, request 16a): the order of the
+// The A/B of the terminal measure (docs/migration-05-measure-desktop.md §10; Migration 05 S6, request 16a): the order of the
 // blocks, the arguments, the quiet wait and the run of scripts/perf-term.cjs `--ab pages`. A measurement, not a check.
 //
 //   node scripts/perf-term.cjs --ab pages --dir <folder> --sitting <0|1|2> --app <app> [--rounds 3] [--kinds echo,pour1,pour3] [--from <block>]

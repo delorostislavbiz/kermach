@@ -37,7 +37,13 @@
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
 //       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
 //       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
-//       and leave "answer" out for a send. Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
+//       and leave "answer" out for a send. In an answer entry, {"$file": "<path>"} in the place of a value is the content
+//       of that JSON file of the repository (D-037: the dictionary is plugins/translate/ru.json); the path is from the
+//       root, with "/". Its texts are written as normalize.cjs writes them (a time <time>, a Windows path <path>), and the
+//       answer is compared exactly with all of it, the order of the keys too. A name that is no file, a path out of the
+//       repository, a file that is not JSON, and a key beside "$file" are refused, whatever the pages and the session of
+//       the run. In the other forms (add, insert, ...) it has no meaning: there it is a value like any other, so it is red.
+//       Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
 //       nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "unlog": "<line>" }]: one journal line of
 //       that step, named whole, is gone (D-034: the carry-over of localStorage is made in an earlier step). One that
@@ -58,7 +64,7 @@ const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { runSession } = require('./session.cjs');
 const { STARTS, noSnapshot, inStarts } = require('./starts.cjs');
-const { normalize } = require('./normalize.cjs');
+const { normalize, TIME, WIN_PATH } = require('./normalize.cjs');
 const { meaning } = require('./meaning.cjs');
 const { pagesOf, twinNames, twinProblems, fold, TWINS } = require('./next-pages.cjs');
 
@@ -153,6 +159,33 @@ const severalSteps = (d) =>
   !d.unlog &&
   !d.insert;
 
+/** The content of a file an answer names ("$file"), its texts as the normalizer writes them. @param {unknown} name */
+function fileValue(name) {
+  const refused = (/** @type {string} */ why) => new Error(`divergences.json: "$file" ${why}: ${JSON.stringify(name)}`);
+  const inside =
+    typeof name === 'string' && !path.isAbsolute(name) && !name.split(/[\\/]/).includes('..') && !name.includes(':');
+  const file = inside ? path.join(WORKTREE, name) : '';
+  if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile())
+    throw refused('is not a file of the repository');
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'), (_k, v) =>
+      typeof v === 'string' ? v.replace(TIME, '<time>').replace(WIN_PATH, '<path>') : v,
+    );
+  } catch (e) {
+    throw refused(`is not JSON (${String(e)})`);
+  }
+}
+
+/** An answer of divergences.json with each {"$file": ...} in it replaced by the file's content. @param {any} v @returns {any} */
+function withFiles(v) {
+  if (Array.isArray(v)) return v.map(withFiles);
+  if (!v || typeof v !== 'object') return v;
+  if (!('$file' in v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withFiles(x)]));
+  if (Object.keys(v).length > 1)
+    throw new Error(`divergences.json: "$file" stands alone: ${JSON.stringify(v).slice(0, 200)}`);
+  return fileValue(v.$file);
+}
+
 /**
  * The baseline after the rename map and the divergences.
  * @param {string} session @param {any[]} records
@@ -177,8 +210,10 @@ function adjusted(
     if ('pages' in d && d.pages !== 'next' && d.pages !== 'legacy')
       throw new Error(`divergences.json: "pages" is "next" or "legacy": ${JSON.stringify(d).slice(0, 200)}`);
   }
+  // Every entry's files are read, also of the other pages and sessions: a name that leads nowhere is refused in any run.
+  const read = all.map((d) => ('answer' in d ? { ...d, answer: withFiles(d.answer) } : d));
   // Before the checks below: an entry of the other pages is not one that does nothing.
-  const divs = all.filter((d) => !d.pages || d.pages === kind);
+  const divs = read.filter((d) => !d.pages || d.pages === kind);
   const adds = divs.filter((d) => d.session === session && d.add);
   const drops = divs.filter((d) => d.session === session && d.drop);
   for (const d of drops)

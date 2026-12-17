@@ -1,4 +1,4 @@
-// The A/B of the terminal measure (docs/migration-05-measure-desktop.md §9, m05 S6 request 16a): scripts/perf-term.cjs `--ab pages`,
+// The A/B of the terminal measure (docs/migration-05-measure-desktop.md §10, m05 S6 request 16a): scripts/perf-term.cjs `--ab pages`,
 // scripts/perf-term-ab.cjs and the verdict of scripts/perf-term-sum.cjs. Nothing here measures: the rows are made up, and no
 // app is started. The sides are one build, started with the old page and with the new one; the gate is the pooled median of the
 // new side, not worse than +10 % on the echo «key -> drawn» and on the throughput of one and of three tabs.

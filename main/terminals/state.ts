@@ -103,6 +103,8 @@ export const stateSubs: Set<{ projectId: string; cb: (m: any) => void }> = new S
 export type Wc = {
   readonly id: number;
   isDestroyed(): boolean;
+  /** The address of its page: attachTo asks whether it is a new one (Migration 05, D-047). Throws when destroyed. */
+  getURL(): string;
   once(event: 'destroyed', listener: () => void): unknown;
   send(channel: string, ...args: unknown[]): void;
 };

@@ -15,7 +15,7 @@
 //                              [--kinds echo,pour1,pour3] [--label b1] [--out rows.jsonl]
 //   node scripts/perf-term-sum.cjs rows.jsonl [more.jsonl ...]      the summary, pooled over files
 //   node scripts/perf-term.cjs --ab pages --dir <folder> --sitting <0|1|2> --app <app>     the A/B of the pages, scripts/perf-term-ab.cjs
-//   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+10 %), docs/migration-05-measure-desktop.md §9
+//   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+10 %), docs/migration-05-measure-desktop.md §10
 //
 // --ui: the setting of plan §2.6 (`ui: "legacy" | "next"`), taken at the start so that S6 and S9 run this as an A/B
 // (each side its own --label, the same build, alternating). The setting and its command-line switch do not exist

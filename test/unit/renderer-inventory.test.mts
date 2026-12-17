@@ -22,7 +22,7 @@ const LEFT: Record<string, { words: string; step: string }> = {
   S4: { words: '`tilePNG`: none', step: 'S7' },
   S6: { words: 'the rest: none', step: 'S6 and S7' },
   S14: { words: 'the terminal font: none', step: 'S6 and S7' },
-  W18: { words: 'The real question and the real stop: none', step: 'a gap of S5' },
+  W18: { words: 'The real question and the real stop: none', step: "main's side, unchanged (owners, 17.12.2026)" },
 };
 /**
  * The rows asked of S6 (the terminal island, plan §5 S6) that are not done yet: the row -> the requests of S6 that take it
@@ -32,7 +32,6 @@ const LEFT: Record<string, { words: string; step: string }> = {
  */
 const S6_NOT_DONE: Record<string, string> = {
   X1: 'request 8',
-  X2: 'request 7',
   X3: 'requests 11a, 11b',
   X4: 'request 12',
   X5: 'request 12',

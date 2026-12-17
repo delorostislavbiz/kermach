@@ -141,6 +141,7 @@ export const BRIDGE = {
     restart: invoke('term:restart', ['sid', 'cols', 'rows']),
     onHide: on('term:hide', ['sid']),
     onData: on('term:data', ['sid', 'data']),
+    onAttached: on('term:attached', ['sid']),
     onExit: on('term:exit', ['sid', 'code', 'state']),
     onChanged: on('term:changed'),
     onLost: on('term:lost'),

@@ -99,7 +99,7 @@ function summarize(rows) {
   return out;
 }
 
-// The A/B of the pages (docs/migration-05-measure-desktop.md §9): the pooled median of the new side is not worse than +10 % than
+// The A/B of the pages (docs/migration-05-measure-desktop.md §10): the pooled median of the new side is not worse than +10 % than
 // the old side, on the echo «key → drawn» (longer is worse) and on MB/s of one tab and of three tabs (lower is worse). The CPU of the
 // page is printed beside it and has no verdict. A side that cannot be compared is no verdict, and the answer says why: 18 starts
 // a side and a kind are needed, every key drawn, every pour parsed whole, the same size of the terminal, the same way of drawing

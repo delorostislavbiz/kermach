@@ -31,6 +31,9 @@ class FakeWc extends EventEmitter {
   isDestroyed() {
     return this.destroyed;
   }
+  getURL() {
+    return 'kermach-app://app/renderer/index.html';
+  }
   send(ch: string, m: unknown) {
     this.sent.push([ch, m]);
   }
