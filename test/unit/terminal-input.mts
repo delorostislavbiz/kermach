@@ -334,23 +334,19 @@ export const newSide = (scene: Scene = {}): Side & { readonly close: () => void 
     },
   });
   const card = openImageCard(pane as any, term as any, { t, image: main.image, sid: () => 's1' });
-  const opened = openLinks(
-    pane as any,
-    term as any,
-    {
-      ...io,
-      ...main,
-      mac,
-      say: note,
-      openers: () => ({
-        tab: openers.KermachBrowserOpen,
-        doc: openers.KermachMarkdownOpen ?? openers.KermachMarkdownOff,
-        hasDoc: openers.KermachMarkdownHas,
-      }),
-      menu: (what, x, y) => menu(x, y, linkMenu(t)[what]),
-      hint: (what) => linkHint(t, mac)[what],
-    },
-  );
+  const opened = openLinks(pane as any, term as any, {
+    ...io,
+    ...main,
+    mac,
+    say: note,
+    openers: () => ({
+      tab: openers.KermachBrowserOpen,
+      doc: openers.KermachMarkdownOpen ?? openers.KermachMarkdownOff,
+      hasDoc: openers.KermachMarkdownHas,
+    }),
+    menu: (what, x, y) => menu(x, y, linkMenu(t)[what]),
+    hint: (what) => linkHint(t, mac)[what],
+  });
   links.onData = opened.data;
   // The click on a number is the island's work (part 2 of X11, with the presses of open-link.ts): a press on it and a release in
   // place, with nothing selected, show its card.

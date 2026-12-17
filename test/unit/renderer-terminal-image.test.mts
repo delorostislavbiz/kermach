@@ -9,7 +9,20 @@ afterEach(() => void vi.unstubAllGlobals());
 
 const { Terminal } = createRequire(import.meta.url)('@xterm/headless');
 /** Row 1: a picture at the left; row 6: one at the right edge; row 12: one at the bottom; row 3 has none. */
-const ROWS = ['[Image #1] first', '', 'plain words', '', '', `${' '.repeat(30)}[Image #22]`, '', '', '', '', '', '[Image #3]'];
+const ROWS = [
+  '[Image #1] first',
+  '',
+  'plain words',
+  '',
+  '',
+  `${' '.repeat(28)}[Image #22]`,
+  '',
+  '',
+  '',
+  '',
+  '',
+  '[Image #3]',
+];
 const [TOP, , PLAIN, , , EDGE, , , , , , BOTTOM] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 const screen = new Terminal({ cols: 40, rows: 12, allowProposedApi: true });
 await new Promise<void>((done) => screen.write(ROWS.join('\r\n'), done));
