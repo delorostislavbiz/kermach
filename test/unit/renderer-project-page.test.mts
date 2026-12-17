@@ -244,6 +244,22 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('X12: a redraw that main refuses says why; the tab has no terminal then, so the next redraw asks nothing', async () => {
+    let answer: unknown = { ok: true };
+    const handlers = { [LIST]: () => ({ sessions: [tab('a')] }), 'term:attach': () => answer };
+    await open(handlers, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        answer = { error: 'no link' };
+        yield* page.redraw('a');
+        expect(page.given('a')).toMatchObject({ notice: 'no link' });
+        yield* page.redraw('a');
+        expect(page.args('term:attach')).toHaveLength(2);
+      }),
+    );
+  });
+
   it('X3: a tab that main asks to show knows when it was asked; the one that came by itself does not', async () => {
     let sessions = [tab('a'), tab('b', { connecting: true })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>

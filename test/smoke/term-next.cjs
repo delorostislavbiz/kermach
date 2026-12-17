@@ -142,11 +142,12 @@ const ready = (url) =>
 
 /**
  * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
- * it prints; then `<name>-end`. `go` starts it again from the next number, four lines every 10 ms. Every other typed line comes back as
+ * it prints; then `<name>-end`. `go` starts it again from the next number, four lines every 10 ms. Not more than 4000 in
+ * all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes back as
  * `said-<line>`.
  */
 const printer = (name) =>
-  `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
+  `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n&&i<4000;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
   `const s=String(d).trim();if(s==='go')return go(4,10);if(s!=='stop')return console.log('said-'+s);clearInterval(t);console.log('${name}-end')})`;
 
 /** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */

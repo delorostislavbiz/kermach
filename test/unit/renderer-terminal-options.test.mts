@@ -383,6 +383,7 @@ describe('the island (X1)', () => {
     made.Widths = Widths;
   });
 
+  // divergence: D-047
   it('X12: Ctrl+Shift+R is not for the program: WebGL again, the texture, the page asks for the attach; nothing is cleared', () => {
     const { term } = open();
     made.told.length = 0;
