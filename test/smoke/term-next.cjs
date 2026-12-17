@@ -708,7 +708,7 @@ const run = async () => {
     return (
       all.length === 2 &&
       all.some((p) => p.sid !== sidOf('two') && p.sid !== sidOf('one')) &&
-      saidIn(all.find((p) => p.sid === sidOf('two'))).length > 1
+      /nothing/.test(saidIn(all.find((p) => p.sid === sidOf('two'))).at(-1))
     );
   }, 80);
   const started = (await c.request('list')).sessions.filter((x) => !tabs.some((t) => t.sid === x.sid));
@@ -732,8 +732,10 @@ const run = async () => {
         .filter((x) => x.ch === 'term:attach' && x.wc === savedWc.id)
         .map((x) => x.args[0].sid)
         .join() === started[0].sid &&
-      saidIn(why).length === 2 &&
-      saidIn(why)[1].includes('nothing'),
+      // «connecting…» comes first, unless main refused before the page had the tab.
+      saidIn(why).length <= 2 &&
+      saidIn(why).filter((l) => l.includes('nothing')).length === 1 &&
+      saidIn(why).at(-1).includes('nothing'),
     JSON.stringify({ started: started.map((x) => x.title), panes: saved.map((p) => p.sid), two: saidIn(why) }),
   );
 
