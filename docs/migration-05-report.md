@@ -1643,6 +1643,9 @@ is cleared by writing `ESC c` through the terminal's queue, not by `term.reset()
 must not have one; an S row is in the list exactly while `MOVED` or `LEFT` leaves it to S6. Red first: the list without X1 and the test names X1 as a row with no test (record: `s6-proof/p3/red.txt`, outside the repository).
 Test only, nothing else changed. W18 is not touched (another helper).
 
+The first run of the pull request (50025790142) was red in `static`: `test/unit/renderer-projects-menu.test.mts`, W11, «Test timed out in 5000ms» (the whole unit set took 160 s on the runner). The change is a test file of the inventory and two reports,
+so it is not from this code; the run is not restarted, a new commit makes the next one.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
