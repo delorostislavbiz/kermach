@@ -431,8 +431,17 @@ own plugin's file, another host of the scheme, `https:` and a subframe.
    on the wire separates it from the new snapshot. It lands on the reset screen, and the snapshot repeats it: lines can
    come twice in the scrollback. This is a legacy gap.
 
-In cases 5, 6 and 7 no old output can follow the reset: in 6 and 7 the subscription is gone before the page resets, and
-events to one window keep their order.
+In cases 5, 6 and 7 no old output can come from main after the reset: in 6 and 7 the subscription is gone before the page
+resets, and events to one window keep their order.
+
+**Amended in S6 (17.12.2026): the queue inside xterm.** That holds between main and the window, not inside xterm.
+`write` only queues a chunk, and xterm parses it later (`src/common/input/WriteBuffer.ts` of 6.0.0). `term.reset()` works at
+once and leaves the queue alone (`src/common/CoreTerminal.ts`). So output written and not parsed yet is drawn after a direct
+reset, and the snapshot repeats it. This can happen in 7 and 8, on the legacy page too.
+
+9. **The page is loaded again** (read in S6): main drops a window's subscriptions only when the window is destroyed
+   (`dispatch.ts`, `destroyed`), so the subscription of the page before writes to the new page until its first
+   `term:attach`, and the snapshot repeats that output. The mark of 5.3 covers it.
 
 ### 5.2 The order in the adapter and the island
 
@@ -443,14 +452,24 @@ events to one window keep their order.
   chunk is written in the listener itself: no timer, no batching, no Effect per chunk. xterm batches its own parsing.
 - **An island attaches only after it has claimed,** so a snapshot that comes before the reply finds a writer or the
   inbox. Nothing waits for the reply.
+- **The reset is written, never called (S6):** the sequence `ESC c` goes through the writer, so it keeps its place in xterm's
+  queue. The new page does not call `term.reset()`. Run on `@xterm/headless` 6.0.0 with A and B written, the reset, the
+  snapshot «A B», then C (`test/unit/renderer-term-stream.test.mts`):
+
+  | The reset | On the screen | Old output cut inside an OSC sequence, then the snapshot «A B» |
+  |---|---|---|
+  | `term.reset()` | A, B, A, B, C: twice | not run |
+  | `ESC c` through the queue | A, B, C | A, B |
+  | `term.reset()` in the callback of an empty write | A, B, C | empty: the snapshot is lost |
 - **With the mark of 5.3:** an attach mark for a `sid` clears its inbox, or resets the claimed writer. The mark comes
   before the «new conversation» line and the snapshot, so whatever came before it is old and the snapshot holds it. The
   redraw then sends the attach and resets nothing itself.
 - **Without the mark:** the redraw resets, then attaches, as the legacy page does, and fact 8 stays.
-- **The inbox of a `sid` that leaves** the window's `term:list` answer, with no create or attach of it pending, is
-  dropped. So is the inbox of a tab that is closing (as `closing.has(sid)`, `project-page.js:2325`).
-- **The keys go out raw.** The island's keystrokes and resizes go through a plain function the TermStream gives
-  (`writer(sid)`), not an Effect per key (the echo, S1). It stays inside the adapter, so the rule of 1.7 holds.
+- **The inbox of a `sid` that leaves** the window's `term:list` answer is dropped (`listing()`), but not while a
+  `term:create` is out, and not if it began after the list was asked for. A tab that is closing needs no rule of its own:
+  its last output waits in the inbox until the next list, which no longer has the tab.
+- **The keys go out raw.** The island's keystrokes and resizes go through plain functions the TermStream gives
+  (`input(sid)`), not an Effect per key (the echo, S1). They stay inside the adapter, so the rule of 1.7 holds.
 
 ### 5.3 The redraw gap and the mark
 
@@ -464,18 +483,22 @@ The fix is one event, `term:attached { sid }`, emitted by `attachTo` right after
 ### 5.4 The attach test
 
 A unit test on the adapter: a fake bridge fires events, and a fake writer stands in for xterm. Each case writes output
-during the attach and checks that the writer got every byte once, in order:
+during the attach and checks that the writer got every byte once, in order. The fake writer must parse later, as xterm does:
+one that parses at once does not see a direct reset (5.1, amended).
 
 | Case | The events, in order | Red against |
 |---|---|---|
 | create | `term:attached`, snapshot, live, the create reply, then the claim | an inbox that starts at the claim, or a claim after the reply: the snapshot is lost |
 | first attach | claim, request, `term:attached`, snapshot, live, the reply | a writer set at the reply: the snapshot goes to the inbox and is written after live output |
-| relink after `term:lost` | `term:lost`, list, reset, request, `term:attached`, snapshot, live | |
-| show after background | `term:hide`, then on show request, `term:attached`, snapshot | |
+| relink after `term:lost` | old output not parsed yet, `term:lost`, list, request, `term:attached`, snapshot, live | a direct `reset()`: the old output comes twice |
+| show after background | `term:hide`, then on show request, `term:attached`, snapshot | a page without the mark: output that came after the release comes twice |
+| attached again by main before the claim (S6) | old output, `term:attached`, snapshot, live, the claim | a mark that does not clear the inbox |
 | redraw with old output in flight | claim, live A, request, live B (old), `term:attached`, snapshot (holds A and B), live C | the legacy order (reset, then request): B comes twice |
+| the page is loaded again (S6) | old output, claim, request, `term:attached`, snapshot | a page without the mark: the old output comes twice |
+| redraw with output written and not parsed (S6) | claim, A, request, `term:attached`, snapshot (holds A) | a direct `reset()`: A comes twice |
 
 Each "red against" is a variant of the TermStream kept in the test file and run with the same cases: the plan's
-"red first against a wrong order". Without Q2 (a), the last row is left out and section 11 says so. The island in a real
+"red first against a wrong order". The island in a real
 window is covered by the second driver (`project-three-tabs`) and the twin of T2.
 
 ### 5.5 The island's shape
