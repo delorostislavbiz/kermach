@@ -46,6 +46,10 @@ async function quietPages(o) {
   const start = now();
   /** The end of the last look that was late. */
   let late = 0;
+  const wasLate = (ms, what) => {
+    late = now();
+    diag(`${what} stood still for ${ms} ms: the quiet is counted again`);
+  };
   while (now() - start < max) {
     const t = now();
     const silent = new Set(windows());
@@ -63,12 +67,12 @@ async function quietPages(o) {
       diag(`no answer of ${[...silent].map(name).join(', ')} within the ${max} ms of a step: it ends without them`);
       return false;
     }
-    if (now() - t > LATE_MS) late = now();
+    if (now() - t > LATE_MS) wasLate(now() - t, 'a page');
     // A record that came while the pages were asked has moved `lastAt`.
     if (now() - Math.max(lastAt(), late) >= quiet) return true;
     const s = now();
     await sleep(TICK_MS);
-    if (now() - s > TICK_MS + LATE_MS) late = now();
+    if (now() - s > TICK_MS + LATE_MS) wasLate(now() - s, 'main');
   }
   diag(`not quiet within the ${max} ms of a step`);
   return false;

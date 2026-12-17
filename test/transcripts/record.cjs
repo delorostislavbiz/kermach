@@ -1035,8 +1035,8 @@ const QUIET = 2200;
 // Threads that ended before they said it (the plugin is switched off, the window is closed) are waited for once.
 let historyGivenUp = 0;
 /**
- * Waits until no record came for `quiet` ms and every page answers (a step is over; quiet.cjs), at most `max` ms. The pages ask main 1.5 s after a change
- * (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js): QUIET is longer than that, so such a
+ * Waits until no record came for `quiet` ms and every page answers (a step is over; quiet.cjs), at most `max` ms.
+ * The pages ask main 1.5 s after a change (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js): QUIET is longer than that, so such a
  * call falls in the step of its change. A line of main.log is no record, so a
  * step that started the thread of the History plugin also waits for the thread's last line; without it the step ends
  * with what it has, and the comparison says what is missing.
