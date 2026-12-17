@@ -14,6 +14,8 @@ const PAINTED = `(() => {
     'overflow', 'cursor', 'visibility', 'transition', 'fill', 'stroke', 'transform', '-webkit-app-region', '--c'];
   // Compared on their own (what a field holds is item.value below), or a name that only the new page has. data-i18n is how i18n.js finds the texts of 1.3.0.
   const OWN = ['class', 'id', 'style', 'title', 'value', 'checked', 'type', 'data-testid', 'data-focus'];
+  // The hooks of the new window "Settings" (data-id of a section and so on): the new page has them, the legacy one has not; settings-next.cjs leaves them out too.
+  const HOOKS = ['data-id', 'data-plugin', 'data-z', 'data-w', 'data-bad', 'data-ids'];
   const SVG = 'http://www.w3.org/2000/svg';
   // A hidden window makes no frames, so a change of the look would leave a colour half way: the transitions end here.
   // By hand only, to see what a slow runner gives: SMOKE_HOLD_TURN=1 holds the arrow of a group at the start of its turn
@@ -33,13 +35,15 @@ const PAINTED = `(() => {
     const item = { name, svg, title: el.getAttribute('title') || '', box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
     item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
     if (svg) item.attrs = [...el.attributes].filter((a) => a.name !== 'style' && a.name !== 'xmlns').map((a) => a.name + '=' + a.value).sort().join(' ');
-    else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n')).map((a) => a.name + '=' + a.value).sort().join(' ');
+    else item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name) && !a.name.startsWith('data-i18n') && !(HOOKS.includes(a.name) && el.closest('.dlg.set'))).map((a) => a.name + '=' + a.value).sort().join(' ');
     if (el.localName === 'input') item.value = [el.type, el.value, el.checked].join(' ');
     if (el.localName === 'img') item.attrs = el.getAttribute('src').slice(0, 60);
     for (const s of STYLES) item[s] = cs.getPropertyValue(s);
     out.push(item);
     if (!svg && cs.display === 'none') return;
-    const shown = [...el.children].filter((c) => svg || getComputedStyle(c).display !== 'none');
+    // An element with display:contents has no box: its children are the ones of its parent (the bottom of the new "Settings").
+    const kids = (e) => [...e.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? kids(c) : [c]));
+    const shown = kids(el).filter((c) => svg || getComputedStyle(c).display !== 'none');
     shown.forEach((c, i) => walk(c, name + '[' + i + ']'));
   };
   for (const at of PARTS) {

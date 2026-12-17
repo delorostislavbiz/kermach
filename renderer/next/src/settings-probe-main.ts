@@ -4,7 +4,17 @@
 // reads them with main's own modules and serves them as /data.js. The settings are made up and live in the page.
 import { makeFake } from './adapter/fake.ts';
 import type { SettingsValue } from './shared/settings.ts';
-import { AGENTS, HOOK, PLUGINS, SETTINGS } from './shared/settings/fixtures.ts';
+import {
+  AGENTS,
+  HOOK,
+  KEY_SET,
+  PLUGINS,
+  SETTINGS,
+  TG_SET,
+  mainOf,
+  serving,
+  type Serves,
+} from './shared/settings/fixtures.ts';
 
 type Data = {
   /** By `ui:mode`, and a scheme by `scheme:<id>`. */
@@ -29,6 +39,16 @@ type Hooks = {
   finish: (answer: unknown) => void;
   /** What the legacy window and the new one wrote to the clipboard and what they opened. */
   clips: string[];
+  /**
+   * What main says of the API key, the credit grants, Telegram and the update; also given at the start in the address
+   * (`?serve=`, a JSON). `credits: false` is a program without the plugin credits.
+   */
+  serve: (more: Partial<Serves> & { credits?: boolean }) => void;
+  /** The download of the update stays open until `endDownload` says how it ends. */
+  holdDownload: () => void;
+  endDownload: (answer: unknown) => void;
+  /** An event of main, as `update:progress`. */
+  fire: (ev: never, ...args: unknown[]) => void;
 };
 const hooks = (window as unknown as { probe: Hooks }).probe;
 let viewsMode: 'take' | 'reject' = 'take';
@@ -36,6 +56,22 @@ let hookStatus: unknown = HOOK;
 hooks.views = (mode) => void (viewsMode = mode);
 hooks.hook = (status) => void (hookStatus = status);
 hooks.clips = [];
+/** The state of the key, the grants, Telegram and the update: the one of a person who has set nothing up. */
+const live: Serves = serving();
+let hasCredits = true;
+const query = new URLSearchParams(location.search).get('serve');
+const serveNow = (more: Partial<Serves> & { credits?: boolean }): void => {
+  const { credits, ...rest } = more;
+  if (credits !== undefined) hasCredits = credits;
+  Object.assign(live, rest);
+};
+if (query) serveNow(JSON.parse(query) as Partial<Serves> & { credits?: boolean });
+hooks.serve = serveNow;
+let endDownload: (answer: unknown) => void = () => {};
+hooks.holdDownload = () => void (live.update.download = new Promise((resolve) => (endDownload = resolve)));
+hooks.endDownload = (answer) => endDownload(answer);
+KEY_SET;
+TG_SET;
 const { looks, dicts, schemes } = hooks.data;
 /** The plugins of the program, then the two own ones of the fixtures. */
 const plugins = [...hooks.data.plugins, ...PLUGINS.filter((p) => p.own)];
@@ -107,7 +143,14 @@ const setViews = (patch: { mobile?: Partial<Size>; tablet?: Partial<Size>; custo
 let recheck: (answer: unknown) => void = () => {};
 hooks.finish = (answer) => recheck(answer);
 
+const own = mainOf(
+  {},
+  () => null,
+  () => ({}),
+  live,
+);
 export const fake = makeFake({
+  ...own,
   'settings:get': () => now,
   'settings:look': look,
   'settings:dict': () => dict(false),
@@ -118,7 +161,8 @@ export const fake = makeFake({
     return Object.fromEntries(Object.entries(all).filter(([k]) => !parts || parts.includes(k)));
   },
   // "Telegram" of the legacy window asks for its state by the same channel; it changes no setting here.
-  'settings:set': (patch: Patch & { telegramOp?: unknown }) => (patch.telegramOp ? {} : write(patch)),
+  'settings:set': (patch: Patch & { telegramOp?: unknown }) =>
+    patch.telegramOp ? (own['settings:set'] as (p: unknown) => unknown)(patch) : write(patch),
   'settings:dir': (key: string, dir: string) =>
     dir.endsWith('no') ? { error: `No such folder: ${dir}` } : write({ [key]: dir.replaceAll('/', '\\') }),
   'settings:pickDir': () => 'D:/picked',
@@ -130,7 +174,11 @@ export const fake = makeFake({
   'codexHook:recheck': () => new Promise((resolve) => (recheck = resolve)),
   'clip:write': (text: string) => void hooks.clips.push(text),
   'link:open': () => ({}),
-  'plugin:call': (_id: string, name: string, patch?: Parameters<typeof setViews>[0]) => {
+  'plugin:call': (id: string, name: string, patch?: Parameters<typeof setViews>[0], ...more: unknown[]) => {
+    if (id === 'credits')
+      return hasCredits
+        ? (own['plugin:call'] as (...a: unknown[]) => unknown)(id, name, patch, ...more)
+        : Promise.reject(new Error('no plugin'));
     if (name === 'browser:views') return views;
     if (name === 'browser:views-set')
       return viewsMode === 'reject' ? Promise.reject(new Error('refused')) : setViews(patch);
@@ -144,5 +192,6 @@ export const fake = makeFake({
   },
 });
 hooks.calls = fake.calls;
+hooks.fire = (ev, ...args) => fake.fire(ev, ...args);
 hooks.put = (patch) => void write(patch);
 export const ready = (): void => document.documentElement.setAttribute('data-ready', '');

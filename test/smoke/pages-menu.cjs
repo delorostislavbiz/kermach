@@ -564,6 +564,17 @@ const run = async () => {
     hold('pin', { asked: asked(), notice: await notice() });
     await sleep(500);
 
+    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it, and the focus is where the legacy page leaves it.
+    // Main is the real one over the data folder of this run: no key, no token, no network (the update is asked only by a click).
+    await press('#settings');
+    await need('the window "Settings"', has('.dlg.set .set-nav'));
+    await need('its first section is drawn', has('.dlg.set .set-pane:not([hidden])'));
+    await sleep(300);
+    await paint('settings: opened by the button of the header', '.dlg');
+    await escape();
+    await sleep(200);
+    hold('settings: closed by Esc', { focus: await focus(), asked: asked() });
+
     if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(seen));
     check(
       `${Object.keys(seen).length} steps are made`,

@@ -95,3 +95,41 @@ export class LinkOpen extends UiRpc.CommandService<LinkOpen>()('kermach/LinkOpen
   args: { url: Schema.String },
   request: ({ url }) => ({ payload: [url, 'agents'] as const }),
 }) {}
+
+/** The state of the API key as main keeps it: only `masked` of the key, S22. A read, tried again when rejected. */
+export class ApiKeyGet extends UiRpc.CommandService<ApiKeyGet>()('kermach/ApiKeyGet', {
+  ...settings,
+  tag: 'apikey:get',
+}) {}
+/**
+ * Writes the key, the command that prints it, the limit or the model: `{ key }`, `{ cmd }`, `{ clear: true }`, `{ budget }`,
+ * `{ model }`. Main answers with the state. The key is in the payload, never in a log line (contract/ipc/settings.ts).
+ */
+export class ApiKeySave extends UiRpc.CommandService<ApiKeySave>()('kermach/ApiKeySave', {
+  ...settings,
+  tag: 'apikey:save',
+  args: { patch: Schema.Record(Schema.String, Schema.Unknown) },
+  request: ({ patch }) => ({ payload: [patch] as const }),
+}) {}
+/** A short request to Haiku with the key. */
+export class ApiKeyCheck extends UiRpc.CommandService<ApiKeyCheck>()('kermach/ApiKeyCheck', {
+  ...settings,
+  tag: 'apikey:check',
+}) {}
+/** The credit grants, a command of the plugin "credits" (docs/main-design.md §8.3): `op` is `list`, `add` or `remove`. */
+export class CreditGrants extends UiRpc.CommandService<CreditGrants>()('kermach/CreditGrants', {
+  ...plugins,
+  tag: 'plugin:call',
+  args: { op: Schema.String, arg: Schema.Unknown },
+  request: ({ op, arg }) => ({ payload: ['credits', 'credits:grants', [op, arg]] as const }),
+}) {}
+/**
+ * The Telegram token, the group and the minutes: `settings:set { telegramOp }`. Main answers with the state of Telegram and
+ * changes no setting.
+ */
+export class TelegramOp extends UiRpc.CommandService<TelegramOp>()('kermach/TelegramOp', {
+  ...settings,
+  tag: 'settings:set',
+  args: { op: Schema.Record(Schema.String, Schema.Unknown) },
+  request: ({ op }) => ({ payload: [{ telegramOp: op }] as const }),
+}) {}
