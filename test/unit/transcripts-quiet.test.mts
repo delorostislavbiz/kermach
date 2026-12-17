@@ -13,6 +13,8 @@ function clock() {
   return {
     now: () => t,
     at: (ms: number, run: () => void) => at(1000 + ms, run),
+    /** The process stands still: no timer runs meanwhile. */
+    stand: (ms: number) => void (t += ms),
     sleep: (ms: number) => new Promise<void>((r) => at(t + ms, r)),
     /** Runs until `p` is settled; returns its value and the time it took. */
     run: async <A,>(p: Promise<A>): Promise<{ value: A; ms: number }> => {
@@ -77,6 +79,26 @@ describe('transcripts: the end of a step', () => {
   it('a record that comes while the pages are asked, or right after, begins the quiet again', async () => {
     expect((await go({ stops: [[2150, 2350]], records: [2300] })).ms).toBeGreaterThanOrEqual(4500);
     expect((await go({ stops: [[2100, 6000]], records: [6050] })).ms).toBe(8300);
+  });
+  it('the quiet is counted again after main itself stood still', async () => {
+    const c = clock();
+    const said: string[] = [];
+    c.at(1000, () => c.stand(3000));
+    const r = await c.run<boolean>(
+      quietPages({
+        quiet: 2200,
+        max: 15000,
+        lastAt: () => 1000,
+        windows: () => ['p1'],
+        name: String,
+        ask: async () => undefined,
+        now: c.now,
+        sleep: c.sleep,
+        diag: (m: string) => said.push(m),
+      }),
+    );
+    expect(r).toEqual({ value: true, ms: 6200 });
+    expect(said).toEqual([expect.stringMatching(/^main stood still/)]);
   });
   it('a page that never answers ends the step at its longest time, and is named', async () => {
     const r = await go({ stops: [[500, Infinity]], max: 5000 });

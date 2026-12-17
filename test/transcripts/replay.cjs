@@ -6,6 +6,9 @@
 //       step, window or connection, channel. Exit 1 on any difference, on a baseline whose sha256 is not the one in
 //       main/SHA256SUMS, and on a run that left a process alive.
 //       Each launch gets the app's switch --pages=legacy, so the default page of the channel does not matter here.
+//       A session whose main.log says that the snapshot of localStorage was not taken in 3 s begins again, at most three
+//       starts (starts.cjs). Each further start is printed; the records of the one before stay in --out as
+//       <session>.start-<n>.jsonl. Any other difference is red in the first start.
 //   node test/transcripts/replay.cjs --pages=projects:next,project:legacy [--session a,b] [...]
 //       the second driver (docs/renderer-design.md §7): the twins of the sessions, test/transcripts/next/ (all of them, or
 //       the named ones), on the new pages, against the same baselines. --pages=next is refused until the new project page
@@ -51,6 +54,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { runSession } = require('./session.cjs');
+const { STARTS, noSnapshot, inStarts } = require('./starts.cjs');
 const { normalize } = require('./normalize.cjs');
 const { meaning } = require('./meaning.cjs');
 const { pagesOf, twinNames, twinProblems, fold, TWINS } = require('./next-pages.cjs');
@@ -378,6 +382,9 @@ function vacuous(m) {
   return need.filter((k) => !m.counts[k]);
 }
 
+/** The lines of a launch's diagnostics that are told in every run. */
+const TOLD = /^(no answer of|slow write:) .*$/gm;
+
 async function main() {
   const o = args();
   const log = (s) => process.stdout.write(`${s}\n`);
@@ -432,27 +439,51 @@ async function main() {
         continue;
       }
     }
-    const t0 = Date.now();
-    const run = await runSession(name, {
-      appRoot: o.appRoot,
-      keep: o.keep,
-      log: (s) => log(`  ${name}: ${s}`),
-      pages: o.record ? '' : o.pages.value,
-      twin,
-    });
-    run.versions = [...new Set([versionOf(o.appRoot), versionOf(WORKTREE)].filter(Boolean))];
-    const records = normalize(run);
-    if (o.out) {
-      fs.mkdirSync(o.out, { recursive: true });
-      fs.writeFileSync(path.join(o.out, `${name}.jsonl`), toLines(records));
-    }
-    const secs = ((Date.now() - t0) / 1000).toFixed(1);
-    if (run.leftovers.length) {
-      log(`${name}: processes of the run left alive (killed): ${run.leftovers.join(', ')}`);
-      failed = true;
-    }
-    // A page that did not answer at the end of a step (quiet.cjs) is told also when the session is green.
-    for (const l of run.launches) for (const line of l.diag.match(/^no answer of .*$/gm) || []) log(`${name}: ${line}`);
+    const base = o.record
+      ? []
+      : adjusted(name, fromLines(fs.readFileSync(file, 'utf8')), undefined, undefined, o.pages.kind);
+    const nowFile = (tail = '') => path.join(o.out, `${name}${tail}.jsonl`);
+    // One start of the session: in a run folder, so in a data folder, of its own.
+    const once = async (start) => {
+      const t0 = Date.now();
+      const run = await runSession(name, {
+        appRoot: o.appRoot,
+        keep: o.keep,
+        log: (s) => log(`  ${name}: ${s}`),
+        pages: o.record ? '' : o.pages.value,
+        twin,
+        start,
+      });
+      run.versions = [...new Set([versionOf(o.appRoot), versionOf(WORKTREE)].filter(Boolean))];
+      const records = normalize(run);
+      if (o.out) {
+        fs.mkdirSync(o.out, { recursive: true });
+        fs.writeFileSync(nowFile(), toLines(records));
+      }
+      const secs = ((Date.now() - t0) / 1000).toFixed(1);
+      if (run.leftovers.length) {
+        log(`${name}: processes of the run left alive (killed): ${run.leftovers.join(', ')}`);
+        failed = true;
+      }
+      // Told also when the session is green: a page that did not answer at the end of a step (quiet.cjs), and a slow
+      // write of the recorder, during which main stood still (record.cjs `write`).
+      for (const l of run.launches) for (const line of l.diag.match(TOLD) || []) log(`${name}: ${line}`);
+      return { run, records, secs };
+    };
+    const { run, records, secs } = await inStarts(
+      once,
+      // Only a run that is whole: an app that failed, or an answer the contract does not know, is red at once.
+      (r) =>
+        !o.record &&
+        r.run.launches.length > 0 &&
+        r.run.launches.every((l) => l.code === 0) &&
+        noSnapshot(base, r.records) &&
+        !schemaCheck(name, r.records).failures.length,
+      (next) => {
+        if (o.out) fs.renameSync(nowFile(), nowFile(`.start-${next - 1}`));
+        log(`${name}: start ${next} of ${STARTS} (the snapshot of localStorage was not taken in 3 s)`);
+      },
+    );
     const bad = run.launches.filter((l) => l.code !== 0);
     if (bad.length || run.launches.length === 0) {
       log(`${name}: the run failed (exit ${bad.map((l) => l.code).join(', ')}); its journal:`);
@@ -473,7 +504,6 @@ async function main() {
       log(`${name}: recorded ${records.length} records on ${o.appRoot} in ${secs} s -> ${rel}`);
       continue;
     }
-    const base = adjusted(name, fromLines(fs.readFileSync(file, 'utf8')), undefined, undefined, o.pages.kind);
     const sides = twin ? fold(base, records, readJson('folded.json'), o.pages.isNext) : { base, now: records };
     const baseline = meaning(sides.base, o.pages.isNext);
     const mine = meaning(sides.now, o.pages.isNext);

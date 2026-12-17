@@ -69,9 +69,13 @@ const nextN = () => ++seq;
  * @type {Set<(r: any) => void>}
  */
 const watchers = new Set();
+/** Main stands still while a record is written; a write this slow is told in the run's output (replay.cjs). */
+const SLOW_WRITE_MS = 300;
 const write = (r) => {
   lastAt = Date.now();
   F.appendFileSync(OUT, `${JSON.stringify(r)}\n`);
+  const ms = Date.now() - lastAt;
+  if (ms > SLOW_WRITE_MS) diag(`slow write: a record (${r.k}) took ${ms} ms to write`);
   // A wait that is met takes itself out of the set; a Set's own iteration allows that.
   for (const w of watchers) w(r);
 };
@@ -1094,17 +1098,18 @@ process.on('exit', () => {
 // Main stands still for 3.2 s while the old localStorage is read (main/legacy-storage.ts): its limit of 3 s is over, and
 // the page gets null.
 const SLOW_SNAPSHOT = process.env.TRANSCRIPT_SLOW_SNAPSHOT;
-if (SLOW_SNAPSHOT === 'always' || (SLOW_SNAPSHOT === 'first' && (CTX.start || 1) === 1)) {
-  const load = BrowserWindow.prototype.loadFile;
-  BrowserWindow.prototype.loadFile = function (file, ...a) {
-    if (/legacy-storage/.test(String(file))) {
-      diag('by hand: main stands still for 3200 ms at the snapshot of localStorage');
-      const t = Date.now();
-      while (Date.now() - t < 3200);
-    }
-    return load.call(this, file, ...a);
-  };
-}
+if (SLOW_SNAPSHOT === 'always' || (SLOW_SNAPSHOT === 'first' && CTX.start === 1))
+  app.on('browser-window-created', (_e, w) => {
+    const load = w.loadFile.bind(w);
+    w.loadFile = (file, ...a) => {
+      if (/legacy-storage/.test(String(file))) {
+        diag('by hand: main stands still for 3200 ms at the snapshot of localStorage');
+        const t = Date.now();
+        while (Date.now() - t < 3200);
+      }
+      return load(file, ...a);
+    };
+  });
 const SESSION = require(CTX.file);
 const LAUNCH = SESSION.launches[CTX.launch];
 // The first step starts before main loads: main's start-up calls and its first daemon connection belong to it.
