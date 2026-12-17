@@ -423,6 +423,8 @@ The flip is a release:
 **S10 — The legacy pages removed,** each in the release after its flip is published.
 - **Deleted:** the legacy page's HTML and scripts. `renderer/plugin-worker.js` stays, and so does the CSS the new pages
   use.
+- **The lint list:** take `renderer/next/src/shared/css/**` out of the lint `LEGACY` list (`vite.config.ts`). Once the legacy
+  CSS is gone, those files are no longer copies of it (answers-05-s5 §6.3).
 - **The sessions** now run only through the second driver, against the same baselines.
 - **The sync channels the new pages do not use** leave the contract, and the channel-set test follows. `storage:legacy`
   stays with the carry-over.
