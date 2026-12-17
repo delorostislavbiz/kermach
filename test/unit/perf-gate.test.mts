@@ -370,8 +370,13 @@ describe('perf-gate: sum knows the pages of the run', () => {
     expect(r.stderr).toMatch(/projects:next,project:legacy/);
   });
   it('the same run is summed with its own value', () => {
-    const dir = mk('sum-own', 'next');
-    expect(sum(dir, '--next-pages', 'next').status).toBe(0);
+    // Both windows are new here, so the tabs start has data_ms and gap_ms too.
+    const dir = mk('sum-own', 'next', (side, kind) =>
+      side === 'next' && kind === 'tabs' ? { data_ms: 1000, gap_ms: 40 } : {},
+    );
+    const r = sum(dir, '--next-pages', 'next');
+    expect(r.stdout).toMatch(/the A\/B PASSES/);
+    expect(r.status).toBe(0);
   });
   it('a run with no record of its pages is refused', () => {
     const r = sum(mk('sum-none', null));
