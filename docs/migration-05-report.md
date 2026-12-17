@@ -1849,6 +1849,39 @@ minimal page puts the panes in. Nobody sees a change.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/stream/`, `D:/AI-PROJECTS/Kermach/s6-proof/island/`.
 
+### Request 8 is merged
+
+#205 «m05: S6 the island of the terminal»: merge `c13c552`, main's ci run on it: 50070275226, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 9: the minimal project page
+
+The new project window shows the terminals of its tabs: a pane for each tab, one of them on the screen. The strip of the tabs,
+creating and closing come in S7. The legacy page stays the default, so a person sees a change only with `--pages=next`.
+
+- **The start:** the page waits for the font and the settings, measures the place once, and sends the first `term:list` with
+  `open: true` and that size (`project-page.js:2803`). The later lists have no `open`. A project without tabs asks no second list
+  until `term:changed`, as the legacy page. `open` twice would start again a Claude that the person has ended.
+- **Files:** `adapter/terminals.ts` (the first list as a command, the list as a query, the attach), `project/tabs.ts` (which
+  tabs have a pane, which one is shown: a pure function), `project/frame.ts` (the page), `terminal/area.ts` (the font and the
+  size). A pane is never moved or made again when the order of the tabs changes.
+- **The attach:** each tab, also one off the screen, is attached when its terminal is open and has claimed the output. A tab
+  without a live terminal is not attached; main's reason is written in it. `term:show` shows a tab and gives it the focus.
+- **A page loaded again** is a new life of the page: it sends `open: true` once more, as the legacy page does, and main runs its
+  revive again for the tabs of the file without a live terminal. So a tab the person has ended can start again. Kept as it is.
+- **The phase `term`** of `test/smoke/run-pages.cjs` (`term-next.cjs`): a hidden window, a live daemon, two shell tabs that print
+  numbered lines while the window opens. Each line is in the buffer of xterm once and in order, also in the tab off the screen.
+  It counts the calls in main. It also asks xterm of the build for the private fields that the port reads, looks where the
+  font comes from, and checks that `window.Terminal` is there at `dom-ready`: an update of xterm cannot break them unseen.
+- **Tests, red first:** the phase `term` and `renderer-project-page.test.mts` on the empty frame. Two expectations of the red
+  phase were wrong and are corrected: the preload sends `{}` for a list without arguments, and the resource timing has no entry
+  for a font of the scheme, so its address is read from the rule. New with the code: `renderer-project-tabs.test.mts` and two
+  cases of `renderer-terminal-options.test.mts`. The phase `next` is not changed.
+- **Not closed:** no row of the inventory; this is the base of P25, P37 and P38.
+- **Not checked yet:** a second attach of an open tab (a lost link) and the text after the page is loaded again: request 10.
+- `docs/main-design.md`: main has 17 event channels, not 15 (`term:attached`, `prefs:changed`).
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/min-page/`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
