@@ -1704,6 +1704,8 @@ lines, the picture) and two lines that `project-page.js` writes into a terminal 
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/s5-tail/`: `B-red.txt`, `B-trace/`.
 
+**Merged:** #204, `7ec4874`. Main's run 50078482471 is green in attempt 1; repeats of the pages 0, of the sessions 0.
+
 ### The attach mark
 
 The first part of S6. No page changes: the legacy pages stay the default, and no new page listens to the mark yet.
