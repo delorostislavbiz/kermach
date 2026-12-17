@@ -1180,7 +1180,7 @@ Calls: `browser:views-set` is compared with its arguments (the id of an own size
 **What a person sees, against the legacy window:** nothing differs in the steps above; no new entry in `divergence-register.md`. Differences that are not seen:
 (1) the order of the questions at the opening (above); (2) a rejected `agents:list` or `codexHook:status` is asked up to three times (the adapter repeats a read), the
 legacy window once; (3) the list of the own sizes is drawn anew at each answer of main, as in the legacy window, so a focus in a row is lost there too.
-The inventory says «Reset» for S19; there is none in the code, see above.
+The inventory named «Reset» for S19: that was inexact and is corrected (the only `.reset` is the one of the whole window, `dialogs.js:1565`).
 
 **Not proven:** the real clipboard and the real opening of a page (the made-up `clipWrite` and `openLink`); real agents (the list is made up); the
 window opened by the button «Settings» (PR 13); the real `plugins/browser/main.js` behind `browser:views-set` (the made-up main copies its rules).
