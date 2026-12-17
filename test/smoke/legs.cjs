@@ -17,25 +17,26 @@ const PAGES = 'node test/smoke/run-pages.cjs';
 // The same app in channel "next": its own data dir and pipe names, the updater and the Task Scheduler off.
 const CHANNEL_NEXT = 'KERMACH_CHANNEL=next node test/smoke/run.cjs';
 
-// Balanced by the times of main's run 50153364799 (17.12.2026), in seconds: each of the three run.cjs 150; updater 29; update,
-// theme and plugins-pre04 4 together; of the pages settings 74, side 118, list 65, menu 49, term 27, the other phases 18.
+// Balanced by the times of the CI run 50159578956 (17.12.2026), in seconds: each of the three run.cjs 150-157; updater 30; update,
+// theme and plugins-pre04 5 together; of the pages settings 73, side 118, list 66, menu 48, term 28, the other phases 18. The setup and
+// the build of a leg take 45 to 90 s more, and a leg stays under 6 min: with three legs (283 s of work) one took 6 min 17 s.
 /** @type {string[][]} */
 const LEGS = [
-  // 277 s
+  // 208 s
   [
     'node test/smoke/run.cjs',
     'node test/smoke/run-update.cjs',
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-plugins-pre04.cjs',
-    `SMOKE_ONLY=settings,menu ${PAGES}`,
+    `SMOKE_ONLY=next,mixed,after,look,dialogs ${PAGES}`,
+    'node test/smoke/run-updater.mts',
   ],
-  // 286 s
-  [
-    'node test/smoke/run.cjs --pages=projects:next,project:legacy',
-    `SMOKE_ONLY=next,mixed,after,look,dialogs,side ${PAGES}`,
-  ],
-  // 271 s
-  [CHANNEL_NEXT, `SMOKE_ONLY=list,term ${PAGES}`, 'node test/smoke/run-updater.mts'],
+  // 198 s
+  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu ${PAGES}`],
+  // 217 s
+  [CHANNEL_NEXT, `SMOKE_ONLY=list ${PAGES}`],
+  // 219 s
+  [`SMOKE_ONLY=settings,side,term ${PAGES}`],
 ];
 
 /** A command without its variables, and the variables. @param {string} command */

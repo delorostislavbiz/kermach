@@ -149,7 +149,7 @@ jobs:
 
   # The app smoke: the real app from the build, hidden, on its own data dirs and daemon pipes. The scripts of `test:smoke`, the
   # run in channel "next" and the updater end to end (docs/answers-04-s11.md §2: check, download with its sha256, the launch of a
-  # stand-in installer, against a local fake of the GitHub list) in three legs in parallel, balanced by the times of a run of
+  # stand-in installer, against a local fake of the GitHub list) in four legs in parallel, balanced by the times of a run of
   # main: at most 6 min each. The legs are in test/smoke/legs.cjs. Each leg checks first that the legs together are
   # exactly these scripts and the phases of run-pages.cjs, each once, as the groups of `transcripts` do; the matrix here is held
   # against them by test/unit/smoke-legs.test.mts.
@@ -162,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [0, 1, 2]
+        leg: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
