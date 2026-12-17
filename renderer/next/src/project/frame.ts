@@ -4,7 +4,11 @@
 //   as a query. A project without tabs asks no second list until something changes, as the legacy page.
 // - A tab is attached when its terminal is open and has claimed the output (terminal/island.ts), whether it is shown or
 //   not. Showing attaches nothing.
-import { Layer, Option, Schema, Stream } from 'effect';
+// - A lost link: main connects again by itself and then says `term:changed`. Each tab of the new list is attached again;
+//   the page does not ask for the link.
+// - A tab that goes to the background leaves the page with its terminal. Coming back is a first attach: the snapshot has
+//   all its history.
+import { type Cause, Effect, Layer, Option, Queue, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -12,13 +16,14 @@ import { EventHub } from '../adapter/events.ts';
 import { TermStream } from '../adapter/term-stream.ts';
 import { Journal, Revive, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
 import { errorText } from '../shared/error-text.ts';
+import { Lang, translator } from '../shared/i18n.ts';
 import { Look } from '../shared/look.ts';
 import { Settings, SettingsRead } from '../shared/settings.ts';
 import { TESTID } from '../shared/testids.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
 import { Told, Xterm } from '../terminal/island.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
-import { listed, NO_TABS, refused, shown, Tabs } from './tabs.ts';
+import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
 
 const Msg = UiSchema.TaggedEnum({
   Measured: { measured: Measured },
@@ -29,14 +34,39 @@ const Msg = UiSchema.TaggedEnum({
   Listed: {},
   ListFailed: { text: Schema.String },
   Opened: { sid: Schema.String, told: Told },
+  /** Main answered the attach with an error: the tab has no terminal. */
   Refused: { sid: Schema.String, text: Schema.String },
+  /** The call of the attach failed, main said nothing: the tab lives on and can be asked for again (D-052). */
+  Unheard: { sid: Schema.String, text: Schema.String },
   /** `at`: when main asked (`performance.now()`). */
   Show: { sid: Schema.String, at: Schema.Finite },
+  Hide: { sid: Schema.String },
+  /** The code may be null; it is written as it came, as the legacy page does. */
+  Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite) },
+  /** The link to the daemon is lost. */
+  Lost: {},
   Done: {},
 });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 /** The text of main's answer; for a call that never reached main, what failed. */
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || String(error);
+/** An attach that did not come about: main answered with a text, or the call itself failed. */
+const attachFailed = (sid: string, error: Parameters<typeof errorText>[0]) => {
+  const text = errorText(error);
+  return text
+    ? Msg.Refused({ sid, text })
+    : Msg.Unheard({ sid, text: error.message.replace(/^Error: /, '') || String(error) });
+};
+/** `term:lost`, from the stream of the terminals: a plain listener, never retried. */
+const losses = Stream.callback<void, never, TermStream>((queue: Queue.Queue<void, Cause.Done>) =>
+  Effect.gen(function* () {
+    const stream = yield* TermStream;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => stream.onLost(() => void Queue.offerUnsafe(queue, undefined))),
+      (off) => Effect.sync(off),
+    );
+  }),
+);
 const say = (line: string) => Journal.make({ line });
 
 const ProjectNoDeps = Html.component({
@@ -55,19 +85,21 @@ const ProjectNoDeps = Html.component({
     said: Schema.Boolean,
   }),
   message: Msg,
-  reads: { look: Look, settings: Settings, settingsRead: SettingsRead },
+  reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead },
   queries: {
     list: {
       query: TermList,
       args: ($) => ($.model.listing ? {} : undefined),
-      onChange: (result) =>
-        AsyncResult.isFailure(result)
-          ? Msg.ListFailed({
-              text: Option.match(AsyncResult.error(result), { onNone: () => String(result.cause), onSome: textOf }),
-            })
-          : AsyncResult.isSuccess(result)
-            ? Msg.Listed()
-            : undefined,
+      onChange: (result) => {
+        // While the list is asked again the result is still the one before: no new list, and after a lost link it would
+        // attach tabs the daemon does not have.
+        if (result.waiting) return undefined;
+        if (AsyncResult.isSuccess(result)) return Msg.Listed();
+        if (!AsyncResult.isFailure(result)) return undefined;
+        return Msg.ListFailed({
+          text: Option.match(AsyncResult.error(result), { onNone: () => String(result.cause), onSome: textOf }),
+        });
+      },
     },
   },
 }).make({
@@ -109,7 +141,10 @@ const ProjectNoDeps = Html.component({
       const { cols, rows } = told;
       const font = measured?.font ? 'да' : 'НЕТ';
       const pane = tabs.panes.find((p) => p.sid === sid);
-      return $.evolve({ said: true }).run(
+      return $.evolve({
+        said: true,
+        ...(told.what === 'redraw' && pane?.alive && { tabs: worded(tabs, sid, '') }),
+      }).run(
         ...(said
           ? []
           : [
@@ -123,7 +158,7 @@ const ProjectNoDeps = Html.component({
               TermAttach.make({ sid, cols, rows }).pipe(
                 Command.match({
                   onSuccess: () => Msg.Done(),
-                  onFailure: (error) => Msg.Refused({ sid, text: textOf(error) }),
+                  onFailure: (error) => attachFailed(sid, error),
                 }),
               ),
             ]
@@ -131,6 +166,7 @@ const ProjectNoDeps = Html.component({
       );
     },
     Refused: ($, { sid, text }) => $.evolve({ tabs: refused($.model.tabs, sid, text) }),
+    Unheard: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     Show: ($, { sid, at }) => {
       const tabs = shown($.model.tabs, sid);
       if (!tabs.wanted) return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : at });
@@ -138,6 +174,26 @@ const ProjectNoDeps = Html.component({
       return $.model.listing
         ? $.evolve({ tabs }).run(TermListAgain.make())
         : $.evolve({ tabs, changed: true, listing: $.model.revived });
+    },
+    Hide: ($, { sid }) => {
+      const tabs = hidden($.model.tabs, sid);
+      // Nobody asked for the one that takes its place.
+      const asked = tabs.active === $.model.tabs.active ? $.model.asked : 0;
+      return tabs === $.model.tabs ? $.model : $.evolve({ tabs, asked }).run(TermListAgain.make());
+    },
+    Exited: ($, { sid, code }) => {
+      const { t } = translator($.reads.lang);
+      const title = $.model.tabs.panes.find((p) => p.sid === sid)?.title ?? '';
+      const notice = t('page.zavershilsyaKod', '{title} exited, code {code}', { title, code: String(code) });
+      return $.evolve({ tabs: exited($.model.tabs, sid, notice) });
+    },
+    Lost: ($) => {
+      const { t } = translator($.reads.lang);
+      const notice = t(
+        'page.svyazSDemonomTerminalov',
+        'connection to the terminal daemon lost — waiting for it to come back',
+      );
+      return $.evolve({ tabs: lost($.model.tabs, notice) });
     },
     Done: ($) => $.model,
   },
@@ -152,6 +208,19 @@ const ProjectNoDeps = Html.component({
         Stream.map(({ sid }) => Msg.Show({ sid, at: performance.now() })),
       ),
     ),
+    Subscription.make(
+      'hide',
+      Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:hide'))).pipe(
+        Stream.map(({ sid }) => Msg.Hide({ sid })),
+      ),
+    ),
+    Subscription.make(
+      'exit',
+      Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:exit'))).pipe(
+        Stream.map(({ sid, code }) => Msg.Exited({ sid, code })),
+      ),
+    ),
+    Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
   ],
   view: (h, model) => {
     const theme = themeOf(h.reads.look);
@@ -168,7 +237,7 @@ const ProjectNoDeps = Html.component({
               ),
             )
             .children(
-              ...panes.map(({ sid, notice }) =>
+              ...panes.map(({ sid, notice, link }) =>
                 h.div
                   .key(sid)
                   .class('pane', sid === active && 'on')
@@ -181,6 +250,7 @@ const ProjectNoDeps = Html.component({
                       on: sid === active,
                       asked: sid === active ? model.asked : 0,
                       notice,
+                      link,
                     }).pipe(Mount.map((told) => Msg.Opened({ sid, told }))),
                   ),
               ),

@@ -73,9 +73,11 @@ ipcMain.handle = (ch, fn) =>
   handle(
     ch,
     ch === 'term:list' || ch === 'term:attach'
-      ? (e, ...args) => {
-          calls.push({ ch, wc: e.sender.id, args });
-          return fn(e, ...args);
+      ? async (e, ...args) => {
+          const call = { ch, wc: e.sender.id, args };
+          calls.push(call);
+          call.answer = await fn(e, ...args);
+          return call.answer;
         }
       : fn,
   );
@@ -142,13 +144,14 @@ const ready = (url) =>
 
 /**
  * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
- * it prints; then `<name>-end`. `go` starts it again from the next number, four lines every 10 ms. Not more than 4000 in
- * all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes back as
- * `said-<line>`.
+ * it prints; then `<name>-end`. `go` prints on from the next number, `fast` too, four lines every 10 ms. Not more than
+ * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes
+ * back as `said-<line>`.
  */
 const printer = (name) =>
   `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n&&i<4000;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
-  `const s=String(d).trim();if(s==='go')return go(4,10);if(s!=='stop')return console.log('said-'+s);clearInterval(t);console.log('${name}-end')})`;
+  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s!=='stop')return console.log('said-'+s);` +
+  `clearInterval(t);console.log('${name}-end')})`;
 
 /** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */
 const STATE = `(() => {
@@ -248,7 +251,7 @@ const run = async () => {
       });
     await until(() => !alive().length, 40);
     const pids = tabs.map((t) => `${t.name} pid ${t.pid}`).join(', ');
-    check('the processes of the two tabs have ended', !alive().length, pids);
+    check('the processes of the tabs have ended', !alive().length, pids);
   };
   for (const name of ['one', 'two']) {
     const made = await c.request('create', {
@@ -264,9 +267,9 @@ const run = async () => {
     tabs.push({ name, sid: made.session.sid, pid: made.session.pid });
   }
   const sidOf = (name) => tabs.find((t) => t.name === name).sid;
-  /** How many numbered lines the daemon has of a tab. */
-  const printed = async (name) =>
-    numbers(String((await c.request('read', { sid: sidOf(name) })).text || '').split(/\r?\n/), name).length;
+  /** The text the daemon has of a tab, and how many numbered lines are in it. */
+  const daemonText = async (name) => String((await c.request('read', { sid: sidOf(name) })).text || '').split(/\r?\n/);
+  const printed = async (name) => numbers(await daemonText(name), name).length;
   await until(async () => (await printed('one')) > 20 && (await printed('two')) > 20, 100, 50);
   await projects.webContents.executeJavaScript(`window.kermach.projects.open(${JSON.stringify(info.id)})`);
   w = await ready(PAGE.project);
@@ -413,7 +416,7 @@ const run = async () => {
 
   // X12: Ctrl+Shift+R while the program prints: a line that is in the snapshot and on its way must not be drawn twice.
   const ONE = sidOf('one');
-  await c.request('write', { sid: ONE, data: 'go\r' });
+  await c.request('write', { sid: ONE, data: 'fast\r' });
   const stood = await printed('one');
   const madeBefore = (await contexts()).made;
   const asked = attaches().length;
@@ -496,15 +499,173 @@ const run = async () => {
     said.join(' | '),
   );
 
-  // 7. The page is loaded again: a new life of the page, so `open` is sent once more (as the legacy page).
-  const before = opens(wc.id).length;
-  wc.reload();
-  await until(() => opens(wc.id).length > before, 60);
-  await sleep(1500);
+  /** The tabs print on; both have printed `more` lines more. */
+  const printOn = async (more) => {
+    const from = { one: await printed('one'), two: await printed('two') };
+    for (const { sid } of tabs) await c.request('write', { sid, data: 'go\r' });
+    return until(
+      async () => (await printed('one')) > from.one + more && (await printed('two')) > from.two + more,
+      100,
+      50,
+    );
+  };
+  const endsIn = (text, name) => text.filter((l) => l.trim() === `${name}-end`).length;
+  /** Stops the tabs; each line of each must be in its buffer once and in order, as many as the daemon has. */
+  const eachOnce = async (what) => {
+    for (const { name, sid } of tabs) {
+      const was = endsIn(await daemonText(name), name);
+      await c.request('write', { sid, data: 'stop\r' });
+      const stopped = await until(async () => endsIn(await daemonText(name), name) === was + 1, 40);
+      const has = await printed(name);
+      await until(async () => endsIn((await paneOf(name)).text, name) > was && (await count(name)) >= has, 40);
+      const got = numbers((await paneOf(name))?.text ?? [], name);
+      check(
+        `${what}: each line of «${name}» is in the buffer once, in order`,
+        !!stopped && inOrder(got) && got.length === has,
+        about(got),
+      );
+    }
+  };
+  const attachedFrom = (n) =>
+    JSON.stringify(
+      attaches()
+        .slice(n)
+        .map((x) => x.args[0]),
+    );
+  const bothAttached = JSON.stringify(tabs.map((t) => ({ sid: t.sid, ...size })));
+
+  // 7. The link to the daemon breaks while the tabs print. Main's end of the pipe is destroyed, as a broken pipe looks to
+  // it; the daemon and the programs of the tabs live on, and main connects again by itself.
+  const link = require(path.join(mainDir, 'terminals', 'state.js')).state;
+  await printOn(20);
+  const cut = {
+    client: link.client,
+    pid: link.client.daemonPid,
+    attaches: attaches().length,
+    one: await printed('one'),
+  };
+  cut.client.sock.destroy();
+  await until(() => attaches().length >= cut.attaches + 2, 120);
+  const back = { pid: link.client && link.client.daemonPid, one: await printed('one') };
+  await until(async () => (await count('one')) > back.one + 20, 40);
+  await eachOnce('after a lost link');
+  const still = (await c.request('list')).sessions;
   check(
-    'a page loaded again asks with `open` once more, and only once',
-    before === 1 && opens(wc.id).length === 2,
-    JSON.stringify({ before, after: opens(wc.id).length }),
+    'a lost link: each tab is attached once more, with its size; the same daemon and programs, which printed meanwhile',
+    attachedFrom(cut.attaches) === bothAttached &&
+      link.client !== cut.client &&
+      back.pid === cut.pid &&
+      tabs.every((t) => still.some((x) => x.sid === t.sid && x.pid === t.pid)) &&
+      back.one > cut.one,
+    JSON.stringify({
+      attached: attachedFrom(cut.attaches),
+      cut: cut.one,
+      back: back.one,
+      daemon: [cut.pid, back.pid],
+      pids: still.map((x) => x.pid),
+    }),
+  );
+
+  // 8. A tab goes to the background and comes back.
+  const bridge = (code) => wc.executeJavaScript(`window.kermach.term.${code}`);
+  const hidden = { attaches: attaches().length, answer: await bridge(`hide(${JSON.stringify(sidOf('one'))})`) };
+  await until(async () => (await state()).length === 1, 40);
+  const left = await state();
+  check(
+    'a tab in the background has no pane; the other one is shown and has the focus',
+    JSON.stringify(left.map((p) => [p.sid, p.on, p.focus])) === JSON.stringify([[sidOf('two'), true, true]]),
+    JSON.stringify({ answer: hidden.answer, panes: left.map((p) => [p.sid, p.on, p.focus]) }),
+  );
+  await printOn(20);
+  await bridge(`unhide(${JSON.stringify(sidOf('one'))})`);
+  await until(async () => (await paneOf('one'))?.on, 40);
+  await eachOnce('after the background');
+  check(
+    'the tab that came back is shown, and only it is attached again',
+    !!(await paneOf('one'))?.on && attachedFrom(hidden.attaches) === JSON.stringify([{ sid: sidOf('one'), ...size }]),
+    attachedFrom(hidden.attaches),
+  );
+
+  // 9. The page is loaded again while the tabs print: a new life of the page, so `open` is sent once more (as the legacy
+  // page). Main still sends the output of the old attach, and the new page gets it before its own.
+  const before = { opens: opens(wc.id).length, attaches: attaches().length };
+  await printOn(20);
+  wc.reload();
+  await until(() => attaches().length >= before.attaches + 2, 120);
+  await sleep(1000);
+  await eachOnce('after the page is loaded again');
+  check(
+    'a page loaded again asks with `open` once more, and only once; each tab is attached once',
+    before.opens === 1 && opens(wc.id).length === 2 && attaches().length === before.attaches + 2,
+    JSON.stringify({ before, opens: opens(wc.id).length, attaches: attaches().length }),
+  );
+
+  // 10. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
+  for (const { sid } of tabs) await c.request('kill', { sid });
+  const notices = async () => (await state()).map((p) => p.text.filter((l) => /^\[.+\]$/.test(l.trim())).at(-1) ?? '');
+  await until(async () => (await notices()).every(Boolean), 40);
+  const ended = await notices();
+  check(
+    'the end of a program is written in its tab, with the name of the tab',
+    ended.length === 2 && ended[0].startsWith('[one ') && ended[1].startsWith('[two '),
+    JSON.stringify(ended),
+  );
+
+  // 11. The window opens on saved tabs without a live terminal. Main starts them again; «two» cannot start: its folder is
+  // not one of the project, so it is refused before anything runs.
+  const file = require(path.join(mainDir, 'tabs.js'));
+  const data = String(process.env.KERMACH_DATA);
+  const entry = file.load(data, info.id, () => {}).tabs.find((t) => t.sid === sidOf('two'));
+  file.replace(
+    data,
+    info.id,
+    sidOf('two'),
+    { ...entry, extra: JSON.stringify({ cwd: path.join(data, 'nothing') }) },
+    () => {},
+  );
+  w.destroy();
+  await projects.webContents.executeJavaScript(`window.kermach.projects.open(${JSON.stringify(info.id)})`);
+  w = await ready(PAGE.project);
+  check('the project window is open on its saved tabs', !!w);
+  if (!w) return;
+  const savedWc = w.webContents;
+  const savedState = async () => (await savedWc.executeJavaScript(STATE)) || [];
+  /** What main said in a tab, each in its brackets. A narrow window breaks a long one into rows. */
+  const saidIn = (p) => (p ? p.text : []).join('').match(/\[[^\]]+\]/g) ?? [];
+  await until(async () => {
+    const all = await savedState();
+    return (
+      all.length === 2 &&
+      all.some((p) => p.sid !== sidOf('two') && p.sid !== sidOf('one')) &&
+      /nothing/.test(saidIn(all.find((p) => p.sid === sidOf('two'))).at(-1))
+    );
+  }, 80);
+  const started = (await c.request('list')).sessions.filter((x) => !tabs.some((t) => t.sid === x.sid));
+  for (const x of started) tabs.push({ name: `started ${x.title}`, sid: x.sid, pid: x.pid });
+  const saved = await savedState();
+  const firstAnswer = listsOf(savedWc.id)[0]?.answer?.sessions ?? [];
+  check(
+    'the first list has the saved tabs as ones that wait for their start, without a pid',
+    JSON.stringify(firstAnswer.map((x) => [x.sid, x.alive, x.connecting, x.failed, x.pid ?? null])) ===
+      JSON.stringify(['one', 'two'].map((name) => [sidOf(name), false, true, false, null])),
+    JSON.stringify(firstAnswer.map((x) => [x.sid, x.alive, x.connecting, x.failed, x.pid ?? null])),
+  );
+  const why = saved.find((p) => p.sid === sidOf('two'));
+  check(
+    'a saved tab is started again under a new sid and attached; the one that did not start says why',
+    started.length === 1 &&
+      started[0].title === 'one' &&
+      saved.some((p) => p.sid === started[0].sid) &&
+      !saved.some((p) => p.sid === sidOf('one')) &&
+      calls
+        .filter((x) => x.ch === 'term:attach' && x.wc === savedWc.id)
+        .map((x) => x.args[0].sid)
+        .join() === started[0].sid &&
+      // «connecting…» comes first, unless main refused before the page had the tab.
+      saidIn(why).length <= 2 &&
+      saidIn(why).filter((l) => l.includes('nothing')).length === 1 &&
+      saidIn(why).at(-1).includes('nothing'),
+    JSON.stringify({ started: started.map((x) => x.title), panes: saved.map((p) => p.sid), two: saidIn(why) }),
   );
 
   check('no CSP violation in the consoles', violations.length === 0, violations.join(' | ').slice(0, 300));

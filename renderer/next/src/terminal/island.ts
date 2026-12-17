@@ -4,6 +4,8 @@
 //   The page asks main for the attach on `opened`, so the tab is claimed before the snapshot comes, and main knows its size.
 // - A new font or theme changes the open terminal; nothing is made again, and the text stays.
 // - A tab that is shown gets its size and the focus; nothing is attached again.
+// - After a lost link the tab keeps its terminal and its claim; the page attaches again, and the mark of the stream
+//   clears the old text before the snapshot.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
 // - WebGL draws only a tab on the screen (X3, terminal/webgl.ts); the size is by its cell on the screen and off it.
 // An island holds one tab for its life: the pane is keyed by the sid.
@@ -129,8 +131,9 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
 };
 
 /**
- * What an island tells its page. `opened`: the tab is claimed; `redraw`: the person asks for the screen again, the tab is
- * claimed as before. Both ask for the attach, and the size is the one for it. The rest is for the
+ * What an island tells its page. `opened`: the tab is claimed, and it comes again when `link` is another one; `redraw`:
+ * the person asks for the screen again, the tab is claimed as before. Both ask for the attach, and the size is the one
+ * for it. The rest is for the
  * journal: what draws the terminal (`webgl` or `dom`) and the version of the widths.
  */
 export const Told = Schema.Struct({
@@ -158,9 +161,11 @@ export const Xterm = Mount.makeStream(
       on: Schema.Boolean,
       asked: Schema.Finite,
       notice: Schema.String,
+      /** Another number: the link was lost and is back, and the page needs the size for a new attach. */
+      link: Schema.Finite,
     },
   },
-  (pane: HTMLElement, { sid, ...given }, changes) =>
+  (pane: HTMLElement, { sid, link, ...given }, changes) =>
     Stream.callback<Told, never, Bridge | TermStream>((queue: Queue.Queue<Told, Cause.Done>) =>
       Effect.gen(function* () {
         const bridge = yield* Bridge;
@@ -184,8 +189,16 @@ export const Xterm = Mount.makeStream(
           (opened) => Effect.sync(opened.close),
         );
         tell('opened');
+        let round = link;
         yield* changes.pipe(
-          Stream.runForEach((next) => Effect.sync(() => island.change(next))),
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              island.change(next);
+              if (next.link === round) return;
+              round = next.link;
+              tell('opened');
+            }),
+          ),
           Effect.forkScoped,
         );
       }),
