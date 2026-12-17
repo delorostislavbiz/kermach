@@ -31,9 +31,110 @@ const LEFT: Record<string, { words: string; step: string }> = {
  * number in the name. A row that stands here and has such a test is red too: the list says what is not done.
  */
 const S6_NOT_DONE: Record<string, string> = {};
+/**
+ * The rows asked of S7 (the project window, plan §5 S7) that are not done yet: the row -> the request of S7 that takes it
+ * (docs/renderer-inventory.md: P1–P40, the keys K, the menus N and the storage keys L of §7 that belong to the project window;
+ * S12, S4, S6 and S14 are the parts moved from S5). The request that builds a row takes it out of this list in its own pull
+ * request, and the row is then required to have a test with its number in the name. A row that stands here and has such a
+ * test is red too: the list says what is not done.
+ */
+const S7_NOT_DONE: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries({
+      P1: 5,
+      P2: 5,
+      P3: 13,
+      P4: 7,
+      P5: 5,
+      P6: 9,
+      P7: 14,
+      P8: 16,
+      P9: 15,
+      P10: 15,
+      P11: 5,
+      P12: 16,
+      P13: 6,
+      P14: 6,
+      P15: 6,
+      P16: 6,
+      P17: 7,
+      P18: 7,
+      P19: 3,
+      P20: 3,
+      P21: 7,
+      P22: 3,
+      P23: 12,
+      P24: 3,
+      P25: 5,
+      P26: 9,
+      P27: 9,
+      P28: 9,
+      P29: 9,
+      P30: 18,
+      P31: 18,
+      P32: 7,
+      P33: 7,
+      P34: 11,
+      P35: 11,
+      P36: 3,
+      P37: 3,
+      P38: 6,
+      P39: 5,
+      K1: 10,
+      K2: 10,
+      K3: 10,
+      K4: 10,
+      K5: 10,
+      K6: 10,
+      N1: 7,
+      N2: 9,
+      N3: 9,
+      N4: 11,
+      N5: 12,
+      N6: 14,
+      N7: 15,
+      N8: 7,
+      L3: 13,
+      L4: 14,
+      L5: 14,
+      L6: 13,
+      L7: 15,
+      S12: 7,
+      S4: 6,
+      S6: 10,
+      S14: 16,
+    }).map(([id, request]) => [id, `request ${request}`]),
+  ),
+  P40: 'every request of a screen, request 19 closes it',
+};
+/** The keys K1–K16 (§7.1), the menus N1–N14 (§7.2) and the storage keys L1–L9 (§7.3) that are not asked of S7, and whose they are. */
+const NOT_S7: Record<string, string> = {
+  K7: 'the terminal (X rows of S6)',
+  K8: 'the terminal (X rows of S6)',
+  K9: 'the terminal (X rows of S6)',
+  K10: 'the Projects window has its test; the page of a plugin is S14',
+  K11: 'the Projects window (W rows)',
+  K12: 'the Projects window (W rows)',
+  K13: 'the Projects window (W rows)',
+  K14: 'the Projects window (W rows)',
+  K15: "the browser's window part (S8)",
+  K16: 'the macos branch, not on main',
+  N9: 'the terminal (X rows of S6)',
+  N10: 'the Projects window (W rows)',
+  N11: 'the Projects window (W rows)',
+  N12: 'the Projects window (W rows)',
+  N13: 'the Projects window (W rows)',
+  N14: "the browser's window part (S8)",
+  L1: 'has its test (the shared layer)',
+  L2: 'has its test (the new project page, S5)',
+  L8: "the Roadmap plugin's own window part",
+  L9: 'the macos branch, not on main',
+};
+const KNL = [...range('K', 16), ...range('N', 14), ...range('L', 9)];
+/** The rows of S7: the project window rows, the §7 rows that are its, and the parts moved from S5. */
+const S7_ROWS = [...range('P', 40), 'S12', 'S4', 'S6', 'S14', ...KNL.filter((id) => !(id in NOT_S7))];
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
-  P: [40, 'S7, the project window'],
   X: [12, 'S6, the terminal'],
   H: [3, 'S8, the plugin host'],
   B: [13, "S8, the browser's window part"],
@@ -153,10 +254,36 @@ function s6Wrong(of: (file: string) => string, notDone: Record<string, string>):
   return out;
 }
 
+/**
+ * What is wrong with the list of what S7 has not done. A row of the project window (P, K, N, L) that is not open needs a test
+ * of its number; one that is open must not have one. An S row is open exactly while `MOVED` or `LEFT` leaves it to S7.
+ */
+function s7Wrong(of: (file: string) => string, notDone: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const id of S7_ROWS) {
+    const open = id in notDone;
+    if (id.startsWith('S')) {
+      if (open !== /\bS7\b/.test(stepOf(id)))
+        out.push(`${id}: the list and the step of its cell in MOVED or LEFT do not say the same`);
+    } else {
+      if (!open && !proved(id, of))
+        out.push(`${id}: a row without a test of its number, and not in the list of what is not done`);
+      if (open && proved(id, of)) out.push(`${id}: has a test of its number, take it out of the list`);
+    }
+  }
+  for (const id of Object.keys(notDone)) if (!S7_ROWS.includes(id)) out.push(`${id}: not a row of S7`);
+  return out;
+}
+
 describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   it('has the rows it had, each once; a row of no named step is red', () => {
     expect(twice).toEqual([]);
-    const known = [...S5, ...Object.entries(OTHER_STEPS).flatMap(([letter, [last]]) => range(letter, last))];
+    const known = [
+      ...S5,
+      ...range('P', 40),
+      ...KNL,
+      ...Object.entries(OTHER_STEPS).flatMap(([letter, [last]]) => range(letter, last)),
+    ];
     expect([...rows.keys()].toSorted()).toEqual(known.toSorted());
   });
 
@@ -198,6 +325,27 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     ]);
     expect(s6Wrong(read, { ...S6_NOT_DONE, X99: 'request 99' })).toEqual(['X99: not a row of S6']);
     expect(s6Wrong(read, { ...S6_NOT_DONE, S14: 'request 12' })).toEqual([expect.stringMatching(/^S14: /)]);
+  });
+
+  it('S7: every row of the project window has a test of its number, or stands in the list of what is not done', () => {
+    expect(s7Wrong(read, S7_NOT_DONE)).toEqual([]);
+  });
+
+  it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
+    const { P1: _p1, ...withoutP1 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutP1)).toEqual([expect.stringMatching(/^P1: a row without a test/)]);
+    const { K1: _k1, ...withoutK1 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutK1)).toEqual([expect.stringMatching(/^K1: a row without a test/)]);
+    expect(s7Wrong(read, { ...S7_NOT_DONE, P99: 'request 99' })).toEqual(['P99: not a row of S7']);
+    expect(s7Wrong(read, { ...S7_NOT_DONE, K7: 'request 10' })).toEqual(['K7: not a row of S7']);
+    const { S12: _s12, ...withoutS12 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutS12)).toEqual([expect.stringMatching(/^S12: /)]);
+  });
+
+  it('S7: every key, menu and key of storage is a row of S7 or is named with whose it is', () => {
+    expect(KNL.filter((id) => !rows.has(id))).toEqual([]);
+    expect(Object.keys(NOT_S7).filter((id) => !KNL.includes(id) || id in S7_NOT_DONE)).toEqual([]);
+    for (const [id, why] of Object.entries(NOT_S7)) expect(why, id).not.toBe('');
   });
 
   it('the rule finds what it looks for: a lost number, a lost file, a number inside another one', () => {
