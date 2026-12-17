@@ -5,7 +5,8 @@ import type { ILinkProvider, Terminal } from '@xterm/xterm';
 import type { SystemShape } from '../adapter/system.ts';
 import type { Translator } from '../shared/i18n.ts';
 import type { MenuEntry } from '../shared/menu.ts';
-import { docExists, linkFinder, oscAt, pathExists, type Cell, type Link } from './links.ts';
+import type { ImageCard } from './image-card.ts';
+import { docExists, linkFinder, oscAt, pathExists, type Cell, type Link, type Picture } from './links.ts';
 
 /** A question of the menu at the pointer: where to open an address, what to do with a folder (t2167). */
 export const LinkMenu = Schema.Literals(['address', 'folder']);
@@ -28,15 +29,22 @@ export const linkMenu = (t: Translator['t']): Readonly<Record<LinkMenu, readonly
   ],
 });
 
-export const Hints = Schema.Struct({ address: Schema.String, path: Schema.String });
+export const Hints = Schema.Struct({
+  address: Schema.String,
+  path: Schema.String,
+  imageLoading: Schema.String,
+  imageMissing: Schema.String,
+});
 export type Hints = typeof Hints.Type;
-export type HintOf = keyof Hints;
+export type HintOf = 'address' | 'path';
 /** The hints under the mouse: an address may also go to the system browser, with Shift. */
 export const linkHint = (t: Translator['t'], mac: boolean): Hints => {
   const key = mac ? '⌘' : 'Ctrl';
   return {
     address: t('term.linkHintUrl', '{key}+click — open, Shift+{key} — in the regular browser', { key }),
     path: t('term.linkHint', '{key}+click — open', { key }),
+    imageLoading: t('term.imageLoading', 'image…'),
+    imageMissing: t('term.imageMissing', 'image not found'),
   };
 };
 
@@ -61,6 +69,8 @@ export type LinkDeps = Pick<SystemShape, 'openLink' | 'linkHas' | 'linkProject' 
   /** Shows a menu at a point of the window; the answer is the id of the item, or null. */
   readonly menu: (what: LinkMenu, x: number, y: number) => Promise<string | null>;
   readonly hint: (of: HintOf) => string;
+  /** The card of a picture "[Image #N]": a plain click on its number shows it, as a click on a link opens it. */
+  readonly images?: Pick<ImageCard, 'at' | 'show'>;
   /** Gives the focus back to the terminal after a menu. */
   readonly focus: () => void;
 };
@@ -127,7 +137,7 @@ export const openLinks = (
   term: LinkTerm,
   deps: LinkDeps,
 ): { readonly data: (text: string) => void; readonly close: () => void } => {
-  const { mac, write, openers, hint } = deps;
+  const { mac, write, openers, hint, images } = deps;
   const open = makeOpen(deps);
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -218,7 +228,7 @@ export const openLinks = (
 
   // A plain click opens a link too (t326). xterm gets the press as usual: a drag selects. In mouse mode the reports of the
   // press are held; a click that opened a link drops them, anything else hands them to the program.
-  let press: { readonly x: number; readonly y: number; readonly target: string } | null = null;
+  let press: { readonly x: number; readonly y: number; readonly target: string; readonly img?: Picture } | null = null;
   /** null: nothing is held. */
   let held: string[] | null = null;
   const release = (): void => {
@@ -235,8 +245,11 @@ export const openLinks = (
       release();
       if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
       const target = linkAt(ev);
-      if (!target) return;
-      press = { x: ev.clientX, y: ev.clientY, target };
+      // "[Image #N]" (t1148): a click shows the card of the picture; in mouse mode the press is held back, as for a link.
+      const img = target ? undefined : images?.at(ev);
+      if (!target && !img) return;
+      press = img ? { x: ev.clientX, y: ev.clientY, target: '', img } : { x: ev.clientX, y: ev.clientY, target };
+
       if (term.modes.mouseTrackingMode !== 'none') held = [];
     },
     early,
@@ -271,7 +284,8 @@ export const openLinks = (
       setTimeout(() => {
         held = null;
       });
-      void open(from.target, false, ev.clientX, ev.clientY);
+      if (from.img) images?.show(from.img, 'click');
+      else void open(from.target, false, ev.clientX, ev.clientY);
     },
     early,
   );

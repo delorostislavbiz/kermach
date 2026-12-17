@@ -2182,6 +2182,21 @@ The modules of request 13 are connected: a click on a link in a terminal of the 
   The folders of the run are now named before the durations (`test/transcripts/normalize.cjs`, docs/main-design.md §7.5); no baseline is changed.
 - #221 «m05: S6 a question keeps the focus when another tab is shown»: merge `e0d17f9`, main's ci run on it: 50160615551, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
+- #222 «m05: S6 opening a link (island)»: merge `2ac6ad8`, main's ci run on the request: 50164164164, red in attempt 1 because of #172, attempt 2 started by the lead after the analysis. Main's run 50169958196 is red, not because of it: issue #230.
+- #226 CI: the app smoke left `static` and runs in four parallel legs, job `smoke` (#226, `ca57bdf`, main 50166134396 green). The job `updater` is folded into leg 0: 12 jobs became 15. `test/smoke/legs.cjs` holds the legs and checks, in every leg, that they are exactly the scripts of `test:smoke`, the run in channel next, the updater and the phases of `run-pages.cjs`, each once; `test/unit/smoke-legs.test.mts` holds them and the gate `checks`. Wall time 1099 s before, 409 s on the pull request, 618 s on main (a job queued 304 s beside another pull request's run). Found: the run "in channel next" runs in stable, because `guard.scrub` drops `KERMACH_CHANNEL` (since 88c2465), before and after this change (#227).
+- Seen beside: the folder `bin` in the temporary folder of a run has no name in `normalize.cjs` (`session.cjs:123`); the error of #225 may come back, no such line was seen in the logs.
+
+### Request 14, part 2: the card of a picture (the island)
+
+A click and a hover on «[Image #N]» in a terminal of the new page show the card (X11). X11 has left the list «not done» of the inventory; the list is empty.
+
+- **`open-link.ts`** takes `images` (`at`, `show` of `image-card.ts`): a plain click on a number is a press like the one on a link, so in mouse mode the reports are held and dropped when the card is shown. The island opens the card with `System.image` and `now.hints`.
+- **The words of the card** («picture…», «picture not found») are in `Hints`, in the language of the page, as the hints of a link. Their English texts are those of `en.json`.
+- **Tests, red first:** the cases of `renderer-terminal-image` (the click now goes through `open-link.ts`); the mock of xterm of `renderer-terminal-options` has `onScroll`, and counts the second link provider. One check of the hidden window (`term-next.cjs`, `term:image` made up in main and written down): a hover shows the picture of its number, going away takes the card off, a click shows «not found», Esc closes the card of a click and the program gets nothing.
+- **Not checked:** a real picture of a live Claude Code; the Esc of a hover card in the hidden window (the program got an Esc that cancelled the line of another check; it is in the unit test).
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/image/` (`red2.txt`, `smoke-term.txt`).
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips

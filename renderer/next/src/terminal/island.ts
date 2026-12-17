@@ -24,6 +24,7 @@ import { isMac } from '../shared/keys.ts';
 import { whenFree } from '../shared/surface.ts';
 import { offerScreen, readScreen } from './buffer.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
+import { openImageCard } from './image-card.ts';
 import { openInput } from './input.ts';
 import { makeKeepCursor } from './keep-cursor.ts';
 import { TabKey } from './keys.ts';
@@ -69,7 +70,7 @@ type Deps = {
   readonly onAsk: (question: Question) => void;
   readonly onMenu: (menu: MenuAt) => void;
   readonly openers: () => Openers;
-  readonly system: Omit<SystemShape, 'log' | 'image'>;
+  readonly system: Omit<SystemShape, 'log'>;
   readonly stream: Pick<TermStreamShape, 'claim' | 'input'>;
   /** A line of the journal. */
   readonly log: (line: string) => void;
@@ -118,7 +119,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
     if (now.on) focusBy(() => term.focus());
   };
   const mac = isMac();
-  const { clipRead, clipWrite, filePath, openLink, linkHas, linkProject, linkTerminal } = deps.system;
+  const { clipRead, clipWrite, filePath, openLink, linkHas, linkProject, linkTerminal, image } = deps.system;
   const closeInput = openInput(pane, term, {
     clipRead,
     clipWrite,
@@ -131,6 +132,11 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
     ask,
     say,
     focus: refocus,
+  });
+  const card = openImageCard(pane, term, {
+    text: (of) => now.hints?.[of] ?? '',
+    image,
+    sid: () => sid,
   });
   // After the input, whose listeners of the mouse come first. All that xterm has for the program goes through it.
   const links = openLinks(pane, term, {
@@ -145,6 +151,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
     openers: deps.openers,
     menu: (menu, x, y) => menus.ask({ menu, x, y }),
     hint: (of) => now.hints?.[of] ?? '',
+    images: card,
     focus: refocus,
   });
   term.onData(links.data);
@@ -190,6 +197,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
       release();
       closeInput();
       links.close();
+      card.close();
       sizes.disconnect();
       term.dispose();
       gl.closed();
