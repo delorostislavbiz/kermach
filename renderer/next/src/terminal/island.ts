@@ -4,6 +4,8 @@
 //   The page asks main for the attach on `opened`, so the tab is claimed before the snapshot comes, and main knows its size.
 // - A new font or theme changes the open terminal; nothing is made again, and the text stays.
 // - A tab that is shown gets its size and the focus; nothing is attached again.
+// - After a lost link the tab keeps its terminal and its claim; the page attaches again, and the mark of the stream
+//   clears the old text before the snapshot.
 // - A tab off the screen keeps its terminal and its output. The page hides a pane by `visibility`, so it has a size.
 // - WebGL draws only a tab on the screen (X3, terminal/webgl.ts); the size is by its cell on the screen and off it.
 // An island holds one tab for its life: the pane is keyed by the sid.
@@ -98,7 +100,8 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, { strea
 };
 
 /**
- * What an island tells its page. `opened`: the tab is claimed; the size is the one for the attach. The rest is for the
+ * What an island tells its page. `opened`: the tab is claimed; the size is the one for the attach. It comes again when
+ * `link` is another one. The rest is for the
  * journal: what draws the terminal (`webgl` or `dom`) and the version of the widths.
  */
 export const Told = Schema.Struct({
@@ -123,9 +126,11 @@ export const Xterm = Mount.makeStream(
       theme: Schema.Record(Schema.String, Schema.String),
       on: Schema.Boolean,
       notice: Schema.String,
+      /** Another number: the link was lost and is back, and the page needs the size for a new attach. */
+      link: Schema.Finite,
     },
   },
-  (pane: HTMLElement, { sid, ...given }, changes) =>
+  (pane: HTMLElement, { sid, link, ...given }, changes) =>
     Stream.callback<Told, never, Bridge | TermStream>((queue: Queue.Queue<Told, Cause.Done>) =>
       Effect.gen(function* () {
         const bridge = yield* Bridge;
@@ -134,14 +139,24 @@ export const Xterm = Mount.makeStream(
           Effect.sync(() => openIsland(pane, sid, given, { stream, log: bridge.log, webgl })),
           (opened) => Effect.sync(opened.close),
         );
-        Queue.offerUnsafe(queue, {
-          what: 'opened',
-          ...island.size(),
-          renderer: island.renderer,
-          unicode: island.unicode,
-        });
+        const tell = () =>
+          Queue.offerUnsafe(queue, {
+            what: 'opened',
+            ...island.size(),
+            renderer: island.renderer,
+            unicode: island.unicode,
+          });
+        tell();
+        let round = link;
         yield* changes.pipe(
-          Stream.runForEach((next) => Effect.sync(() => island.change(next))),
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              island.change(next);
+              if (next.link === round) return;
+              round = next.link;
+              tell();
+            }),
+          ),
           Effect.forkScoped,
         );
       }),
