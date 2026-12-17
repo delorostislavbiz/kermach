@@ -5,13 +5,11 @@ import { Command, UiAtom, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Lang, msg, translator } from '../i18n.ts';
 import { mediaAtom } from '../media.ts';
-import { Settings, SettingsChange, ZOOMS, type SettingsPatch } from '../settings.ts';
+import { FONT, Settings, SettingsChange, ZOOMS, type SettingsPatch } from '../settings.ts';
 import { TESTID, type TestId } from '../testids.ts';
 import { SELECT, SectionProps, isOn, pane } from './section.ts';
 import { themeItem, themePatch } from './theme.ts';
 
-/** The font of the terminal, in points. */
-export const FONT = { min: 10, max: 28, normal: 17 } as const;
 /** The widths of the frame of a project. Any other one, 2 and 3 of the old settings too, counts as 6. */
 const FRAMES = [4, 6, 8];
 const SystemDark = UiAtom.share(mediaAtom('(prefers-color-scheme: dark)'), {
