@@ -679,8 +679,8 @@ The code of S5 is closed. The measures of the owners are not made yet, so nothin
 | #183 | PR 14 | the twin `projects-window` | `75c607c` | 49962952203, green |
 | #189 | PR 13b | the twin `settings` | `3056b14` | 49969581238, green, repeats 0 |
 
-**What touched main's start.** #162 and #161 carry the trace of the modules in their descriptions. #170 added three Russian texts to `plugins/translate/ru.json`,
-which main reads before the first window under Russian: 116,028 → 116,339 bytes. Its description says that the start did not change, and it has no trace. No other
+**What touched main's start.** #162 and #161 carry the trace of the modules in their descriptions. #170 added three texts to each of the four
+dictionaries of `plugins/translate/`; main reads the one of its language before the first window (`ru.json`: 116,028 → 116,339 bytes; the others grew by 240 to 330). Its description says that the start did not change, and it has no trace. No other
 pull request of S5 changes what main loads at its start (read from the diffs).
 
 **What differs on purpose**, each with its record in `divergence-register.md` and a test:
@@ -704,6 +704,11 @@ S6–S7. The table with the reasons is in the part of PR 9.
 **Found and mended while closing.** The cursor is in a field of «Settings», a text is typed, and the person goes to another program by Alt+Tab. If main answered then, the new window
 took the typed text away: the browser sends `blur` to the field though the cursor is still in it. The old window keeps the text. Now the new one does too
 (`onLeave` in `shared/settings/section.ts`; red first in `settings-next.cjs`). It was so in the command and the sum of «API credits» and in the minutes of «Telegram».
+
+**The pictures of the projects window, taken again.** Some pairs of PR 6–8 were taken before the first picture of a hidden window was made right. Now 251 pairs, the old page and the new one,
+were compared point by point: the list, the search, the header, the sections, the menus and the dialogs. 205 are equal in every point. In the other 46 there is nothing a person would call a difference of the page:
+the folders of the two runs have different names, the cursor of a field blinks, the plus of «New project» is D-043, and the rest is the smoothing of edges: 1 to 6 steps of 255, and in one picture up to
+75 at 15 points of a small icon. Why the smoothing differs is not known. The pictures are in `D:\AI-PROJECTS\Kermach\s5-proof\pr16\`.
 
 **The comments that named D-047.** There is no such record. Enter in the fields of the key, the command and the token saves nothing in either window, and closing «Settings» sends
 `update:cancel` once in both. So the number is gone and the comments stay.
