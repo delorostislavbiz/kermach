@@ -288,10 +288,10 @@ const run = async () => {
   const lists = listsOf(wc.id);
   const size = { cols: panes[0]?.cols, rows: panes[0]?.rows };
   check(
-    'the first list has `open` and the size of the terminals, the later ones have nothing',
+    'the first list has `open` and the size of the terminals, the later ones have neither',
     JSON.stringify(lists[0]?.args[0]) === JSON.stringify({ open: true, ...size }) &&
       lists.length > 1 &&
-      lists.slice(1).every((x) => x.args[0] === undefined),
+      lists.slice(1).every((x) => JSON.stringify(x.args[0]) === '{}'),
     JSON.stringify(lists.map((x) => x.args)),
   );
   check(
@@ -331,7 +331,9 @@ const run = async () => {
   const font = await wc.executeJavaScript(`({
     loaded: document.fonts.check('100 17px "Kermach Mono"'),
     faces: [...document.fonts].filter((f) => f.family.includes('Kermach Mono')).map((f) => f.status),
-    from: performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.endsWith('.ttf')),
+    from: [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]
+      .filter((r) => r instanceof CSSFontFaceRule && r.style.fontFamily.includes('Kermach Mono'))
+      .map((r) => new URL(r.style.src.split('"')[1], sheet.href || location.href).href)),
   })`);
   check(
     'the font of the terminals is loaded from fonts/',
