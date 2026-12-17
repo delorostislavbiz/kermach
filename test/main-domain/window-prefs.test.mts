@@ -212,6 +212,49 @@ describe('main/window-prefs.ts: the import (prefs:import)', () => {
   });
 
   // divergence: D-036
+  it('#190: the import leaves alone the keys prefs:set wrote before it, and fills in the rest', () => {
+    const dir = folder();
+    prefs.set({ rightWidth: 420 });
+    const r = prefs.importFound({ rightWidth: '380', grpOff: JSON.stringify({ g: true }) });
+    expect(r).toEqual({ imported: true, prefs: { imported: true, rightWidth: 420, sideOff: {}, grpOff: { g: true } } });
+    expect(onDisk(dir)).toEqual({ v: 1, imported: true, rightWidth: 420, sideOff: {}, grpOff: { g: true } });
+    // Read again from the file: the list was written before the import, so a restart in between keeps it.
+    const dir2 = folder();
+    prefs.set({ grpOff: { h: true } });
+    prefs.init({ dataDir: path.join(tmp, 'other'), log: () => {} });
+    prefs.init({ dataDir: dir2, log: (m) => lines.push(m) });
+    expect(prefs.importFound({ rightWidth: '380', grpOff: JSON.stringify({ g: true }) }).prefs).toEqual({
+      imported: true,
+      rightWidth: 380,
+      sideOff: {},
+      grpOff: { h: true },
+    });
+  });
+
+  // divergence: D-036
+  it('#190: a reset to the default before the import is kept too: the width stays the default', () => {
+    folder();
+    prefs.set({ rightWidth: 420 });
+    prefs.set({ rightWidth: null });
+    expect(prefs.importFound({ rightWidth: '500' }).prefs).toEqual({ imported: true, sideOff: {}, grpOff: {} });
+  });
+
+  // divergence: D-036
+  it('#190: after the import the list is gone and a second window still gets imported: false', () => {
+    const dir = folder();
+    prefs.set({ sideOff: { 'D:\\a': true } });
+    prefs.importFound({ sideOff: { 'D:\\b': '1' } });
+    expect(onDisk(dir)).toEqual({ v: 1, imported: true, sideOff: { 'D:\\a': true }, grpOff: {} });
+    expect(prefs.importFound({ rightWidth: '500' })).toEqual({
+      imported: false,
+      prefs: { imported: true, sideOff: { 'D:\\a': true }, grpOff: {} },
+    });
+    // After the import prefs:set writes no list: a later change is only a change.
+    prefs.set({ rightWidth: 300 });
+    expect(onDisk(dir)).toEqual({ v: 1, imported: true, rightWidth: 300, sideOff: { 'D:\\a': true }, grpOff: {} });
+  });
+
+  // divergence: D-036
   it('texts that are not values are left out: a width that is not a number, a rail or groups that are not JSON', () => {
     folder();
     expect(prefs.importFound({ rightWidth: 'wide', rail: '{', grpOff: 'x' }).prefs).toEqual({
