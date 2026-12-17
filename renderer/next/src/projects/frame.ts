@@ -2,10 +2,9 @@
 // counts, the notice and the list. The ids and classes are those of the style sheets of 1.3.0, which the page loads as
 // they are (docs/renderer-design.md §8.2); the testids are beside them.
 // The search stands in #bar with the keys of the list (keyboard.ts) and the zoom, and the header after it (header.ts). The
-// sections are in #secs (sections.ts), the groups in groups.ts, the drag in drag.ts.
-// The place of the next part of S5 (PR 10): the menu of a project is a right click on its row (list.ts), drawn at the root as
-// the menu of a group is (`Popup` of groups.ts), where "New group…" of that menu goes too.
-import { Layer, Schema, Stream } from 'effect';
+// sections are in #secs (sections.ts), the groups in groups.ts, the drag in drag.ts. The menu of a project (project-menu.ts) and
+// what adds one (add-project.ts) are drawn at the root, as the menu of a group is.
+import { Layer, Option, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Subscription, UiAtom, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
@@ -18,19 +17,33 @@ import { mediaAtom } from '../shared/media.ts';
 import { Settings, SettingsChange, zoomPatch } from '../shared/settings.ts';
 import { TESTID, type TestId } from '../shared/testids.ts';
 import { waiting } from './asks.ts';
+import { addButtons, AddProject, How } from './add-project.ts';
 import { counts } from './counts.ts';
 import { DragSays, drags, ghost, Over, projectHeld } from './drag.ts';
 import { firstRun } from './empty.ts';
-import { blocksOf, groupOf, idsOf, NO_GROUP, queryOf, sectionNow, seeNew, type List, type Seen } from './feed.ts';
+import {
+  blocksOf,
+  groupOf,
+  idsOf,
+  NO_GROUP,
+  ProjectValue,
+  queryOf,
+  sectionNow,
+  seeNew,
+  type List,
+  type Project,
+  type Seen,
+} from './feed.ts';
 import { allShut, menuOf, newGroup, Popup, popup } from './groups.ts';
 import { ProjectsHeader } from './header.ts';
-import { Box, dialogOpen, focusOnList, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
+import { Box, dialogOpen, focusOnList, inDialog, isArrow, nextOf, ReadBoxes, Reveal } from './keyboard.ts';
 import { feed, listClass } from './list.ts';
 import { errorText, notice } from './notice.ts';
 import { nothing, searchBar } from './search.ts';
 import { byMouse, clickNumber, counting, opens } from './open.ts';
 import { resorts } from './order.ts';
-import { tinted } from './parts.ts';
+import { FreshProject, tinted } from './parts.ts';
+import { ProjectMenu } from './project-menu.ts';
 import {
   FocusSection,
   ListToTop,
@@ -44,6 +57,14 @@ import {
 } from './sections.ts';
 
 const SearchBox = Html.ref('ProjectsSearch', 'input');
+const AddBox = Html.ref('ProjectsAddMenu', 'button');
+
+/** A menu or a dialog with its work, from the press to main's last answer (project-menu.ts, add-project.ts). */
+const Task = Schema.TaggedUnion({
+  Project: { key: Schema.Finite, project: ProjectValue, x: Schema.Finite, y: Schema.Finite },
+  Add: { key: Schema.Finite, how: How },
+});
+type Task = typeof Task.Type;
 
 /** Whether the column of the sections has its place; under 900 px it is behind a button (t2171). */
 export const Wide = UiAtom.share(mediaAtom('(min-width: 900px)'), { name: 'Wide', schema: Schema.Boolean });
@@ -95,8 +116,18 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   Regrouped: { key: Schema.String },
   FoundOrca: { has: Schema.Boolean },
   ClickedOrca: {},
-  ClickedAdd: {},
-  PickedFolder: { dir: Schema.String },
+  /** "+ Project", and where its menu opens. */
+  ClickedAddMenu: {},
+  Add: { how: How },
+  RightClicked: { project: ProjectValue, x: Schema.Finite, y: Schema.Finite },
+  /** A menu or a dialog began a new attempt; it is done with its work. */
+  Began: {},
+  Ended: { key: Schema.Finite },
+  /** A project was added or made: it is shown. `expand`: in an open block; `Expanded` is main's answer to that, null when it failed. */
+  Added: { project: ProjectValue, expand: Schema.Boolean },
+  /** A copy was made and opens now. */
+  Copied: { project: ProjectValue },
+  Expanded: { collapsed: Schema.NullOr(Schema.Array(Schema.String)) },
   Failed: { text: Schema.String },
   ClosedNotice: {},
   ClickedMinimize: {},
@@ -140,6 +171,17 @@ const shownOf = ($: {
 /** The projects in view, in the order of the page: where the arrow keys can stand. */
 const inView = (now: Shown | null, query: string): readonly string[] =>
   now ? idsOf(blocksOf(now.list, now.seen, queryOf(query), now.section)) : [];
+
+/** Opens one more task; its key is its own among those that are open. */
+const start = (tasks: readonly Task[], make: (key: number) => Task): readonly Task[] => [
+  ...tasks,
+  make(1 + Math.max(0, ...tasks.map((c) => c.key))),
+];
+/** Whether the project that was added can be scrolled to now. */
+const toShow = (fresh: { id: string; scroll: boolean; expanding: boolean }, list: List): boolean =>
+  fresh.scroll && !fresh.expanding && list.projects.some((p) => p.id === fresh.id);
+/** Scrolls the list to the project that was added. */
+const showFresh = () => HtmlCommand.scrollIntoView(FreshProject, () => Msg.Done(), { block: 'nearest' });
 
 const failed = (error: Parameters<typeof errorText>[0]) => Msg.Failed({ text: errorText(error) });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
@@ -236,6 +278,9 @@ const ProjectsNoDeps = Html.component({
     narrow: Schema.Boolean,
     /** The cards come in one after another: not yet, now, or they have. */
     cards: Schema.Literals(['new', 'appear', 'shown']),
+    /** The project added last; it keeps its mark until the next one. `scroll`: it is to be scrolled to, when the list has it and the block it is in is open (`expanding`). */
+    fresh: Schema.Struct({ id: Schema.String, scroll: Schema.Boolean, expanding: Schema.Boolean }),
+    tasks: Schema.Array(Task),
   }),
   message: ProjectsMessage,
   reads: {
@@ -271,6 +316,8 @@ const ProjectsNoDeps = Html.component({
       kb: '',
       narrow: false,
       cards: 'new',
+      fresh: { id: '', scroll: false, expanding: false },
+      tasks: [],
     }).run(
       P.OrcaHas.make().pipe(
         Command.match({
@@ -283,7 +330,7 @@ const ProjectsNoDeps = Html.component({
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
-      const { seen, cards, visible, mode, section, turned, tab } = $.model;
+      const { seen, cards, visible, mode, section, turned, tab, fresh } = $.model;
       const next = {
         ...DRAWN,
         seen: seeNew(seen, list.value.projects),
@@ -291,6 +338,7 @@ const ProjectsNoDeps = Html.component({
         section: section ?? list.value.section,
         cards: cards === 'new' ? (visible ? 'appear' : 'new') : 'shown',
       } as const;
+      if (toShow(fresh, list.value)) return $.evolve({ ...next, fresh: { ...fresh, scroll: false } }).run(showFresh());
       // The list itself has drawn the page: the same Model again would draw it twice.
       return next.seen === seen && mode === null && next.cards === cards && section !== null && !turned && !tab
         ? $.model
@@ -492,24 +540,61 @@ const ProjectsNoDeps = Html.component({
       $.evolve({ error: '' }).run(
         P.OrcaImport.make().pipe(Command.match({ onSuccess: () => Msg.Done(), onFailure: failed })),
       ),
-    // The folder only: the colour dialog, the highlight and the scroll to the new project come with PR 10 (W12).
-    ClickedAdd: ($) =>
-      $.evolve({ error: '' }).run(
-        P.ProjectPick.make({ payload: [] }).pipe(
-          Command.match({
-            onSuccess: (dir) => Msg.PickedFolder({ dir }),
-            onFailure: failed,
-          }),
+    ClickedAddMenu: ($) =>
+      $.run(
+        HtmlCommand.measure(AddBox, (rect) =>
+          Option.isSome(rect)
+            ? Msg.Add({ how: How.cases.Menu.make({ x: rect.value.left, y: rect.value.bottom + 4 }) })
+            : Msg.Done(),
         ),
       ),
-    PickedFolder: ($, { dir }) =>
-      dir
-        ? $.run(
-            P.ProjectAdd.make({ payload: [dir] }).pipe(
-              Command.match({ onSuccess: () => Msg.Done(), onFailure: failed }),
-            ),
-          )
-        : $.model,
+    // The keyboard can reach the button under an open dialog: a second "New project" does not open over it.
+    Add: ($, { how }) => {
+      const next = how._tag === 'Menu' ? $.evolve({}) : $.evolve({ error: '' });
+      return how._tag === 'New' && inDialog()
+        ? next
+        : next.evolve({ tasks: start($.model.tasks, (key) => Task.cases.Add.make({ key, how })) });
+    },
+    RightClicked: ($, { project, x, y }) =>
+      $.evolve({ error: '', tasks: start($.model.tasks, (key) => Task.cases.Project.make({ key, project, x, y })) }),
+    Began: ($) => $.evolve({ error: '' }),
+    Ended: ($, { key }) => $.evolve({ tasks: $.model.tasks.filter((c) => c.key !== key) }),
+    // Only "All projects" is sure to have it (t2155), and the search ends. A collapsed block is opened for a folder, or it would
+    // not be seen; "New project" leaves it collapsed, as it was.
+    Added: ($, { project: p, expand }) => {
+      const now = shownOf($);
+      const block = p.pinned ? '' : now?.list.groups.some((g) => g.id === p.group) ? (p.group ?? '') : NO_GROUP;
+      const expanding = expand && now?.list.collapsed.includes(block) === true;
+      const fresh = { id: p.id, scroll: true, expanding };
+      // A folder that was in the list already: no new list comes.
+      const here = now !== null && toShow(fresh, now.list);
+      const commands = [
+        ...(($.model.section ?? 'all') === 'all'
+          ? []
+          : [P.ProjectsSection.make({ payload: ['all'] }).pipe(Command.match(done))]),
+        ...(expanding
+          ? [
+              P.ProjectsCollapse.make({ payload: [[block], false] }).pipe(
+                Command.match({
+                  onSuccess: ({ collapsed }) => Msg.Expanded({ collapsed }),
+                  onFailure: () => Msg.Expanded({ collapsed: null }),
+                }),
+              ),
+            ]
+          : []),
+        ...(here ? [showFresh()] : []),
+      ];
+      return $.evolve({ ...DRAWN, query: '', section: 'all', fresh: { ...fresh, scroll: !here } }).run(...commands);
+    },
+    // Its place is of the moment before it opens, as 1.3.0 read the list in between: the next list here may have the new time.
+    Copied: ($, { project }) => $.evolve({ seen: seeNew($.model.seen, [project]) }),
+    Expanded: ($, { collapsed }) => {
+      const fresh = { ...$.model.fresh, expanding: false };
+      const now = shownOf($);
+      const here = now !== null && toShow(fresh, now.list);
+      const next = $.evolve({ ...(collapsed && { collapsed }), fresh: { ...fresh, scroll: fresh.scroll && !here } });
+      return here ? next.run(showFresh()) : next;
+    },
     Failed: ($, { text }) => $.evolve({ error: text || $.model.error }),
     ClosedNotice: ($) => $.evolve({ error: '' }),
     ClickedMinimize: ($) => $.run(WindowMinimize.make().pipe(Command.match(done))),
@@ -565,7 +650,16 @@ const ProjectsNoDeps = Html.component({
     const { drag } = model;
     // While something is carried the list stays as it was: a row that moves away under the cursor is dropped elsewhere.
     const now = drag?.was ?? (answer && showing(model, answer, look));
-    const d = now && { tr, look, query, kb: model.kb, waits: model.waits, list: now.list, section: now.section };
+    const d = now && {
+      tr,
+      look,
+      query,
+      kb: model.kb,
+      waits: model.waits,
+      list: now.list,
+      section: now.section,
+      fresh: model.fresh.id,
+    };
     const beside = isNewLook(look) && wide;
     const menu = (group: string, x: number, y: number) => Msg.OpenedMenu({ group, x, y });
     const onKey = (section: string) => (e: Html.KeyPayload) => {
@@ -578,6 +672,10 @@ const ProjectsNoDeps = Html.component({
         ? Msg.Walked({ from: section, key: e.key })
         : undefined;
     };
+    const act = (p: Project) => ({
+      open: () => Msg.ClickedRow({ id: p.id, n: clickNumber() }),
+      menu: (x: number, y: number) => Msg.RightClicked({ project: p, x, y }),
+    });
     return h.div.attr('data-testid', TESTID.projectsRoot).children(
       titleBar(h, tr, look),
       h.div
@@ -592,6 +690,11 @@ const ProjectsNoDeps = Html.component({
             box: SearchBox,
             typed: (value) => Msg.Typed({ value }),
             escaped: Msg.ClearedSearch(),
+          }),
+          ...addButtons(h, { tr, look }, AddBox, {
+            menu: Msg.ClickedAddMenu(),
+            create: Msg.Add({ how: How.cases.New.make({}) }),
+            folder: Msg.Add({ how: How.cases.Folder.make({}) }),
           }),
           ProjectsHeader(h, {
             key: 'header',
@@ -638,6 +741,9 @@ const ProjectsNoDeps = Html.component({
       h.div
         .id('list')
         .attr('data-testid', TESTID.projectsList)
+        // The legacy page draws the list anew, so it stays as far as it was scrolled. Here the rows live on, and the browser would
+        // scroll the list to keep them in place when a block above them opens.
+        .style({ overflowAnchor: 'none' })
         .class(!!d && listClass(d))
         .children(
           ...(!d || !now
@@ -655,7 +761,7 @@ const ProjectsNoDeps = Html.component({
                       over: drag?.over ?? null,
                     },
                     {
-                      open: (id) => () => Msg.ClickedRow({ id, n: clickNumber() }),
+                      project: act,
                       collapse: (key, shut) => Msg.Collapse({ key, shut }),
                       menu,
                     },
@@ -665,7 +771,12 @@ const ProjectsNoDeps = Html.component({
                       ? nothing(h, tr, look, Msg.ClickedClear())
                       : sideEmpty(h, d, Msg.Chose({ section: 'all', by: 'button' })),
                   ]
-              : [firstRun(h, tr, { add: Msg.ClickedAdd(), orca: model.orca ? Msg.ClickedOrca() : null })]),
+              : [
+                  firstRun(h, tr, {
+                    add: Msg.Add({ how: How.cases.Folder.make({}) }),
+                    orca: model.orca ? Msg.ClickedOrca() : null,
+                  }),
+                ]),
         ),
       drag && ghost(h, drag),
       model.popup &&
@@ -674,6 +785,35 @@ const ProjectsNoDeps = Html.component({
           named: (name) => Msg.Named({ name }),
           agreed: (yes) => Msg.Agreed({ yes }),
         }),
+      ...model.tasks.map((task) => {
+        const key = `task:${task.key}`;
+        const common = {
+          Began: () => Msg.Began(),
+          Failed: ({ text }: { readonly text: string }) => Msg.Failed({ text }),
+          Closed: () => Msg.Ended({ key: task.key }),
+        };
+        return task._tag === 'Add'
+          ? AddProject(h, {
+              key,
+              props: { how: task.how },
+              onEmit: { ...common, Added: ({ project, expand }) => Msg.Added({ project, expand }) },
+            })
+          : ProjectMenu(h, {
+              key,
+              props: {
+                project: task.project,
+                x: task.x,
+                y: task.y,
+                groups: answer?.groups ?? [],
+                kinds: answer?.kinds?.[task.project.id] ?? {},
+              },
+              onEmit: {
+                ...common,
+                Moved: ({ key: group }) => Msg.Regrouped({ key: group }),
+                Copied: ({ project }) => Msg.Copied({ project }),
+              },
+            });
+      }),
     );
   },
 });
@@ -694,8 +834,6 @@ export const ProjectsFrame = ProjectsNoDeps.pipe(
       P.GroupRemove.layer,
       P.OrcaHas.layer,
       P.OrcaImport.layer,
-      P.ProjectPick.layer,
-      P.ProjectAdd.layer,
       P.ProjectOpen.layer,
       ReadBoxes.layer,
       Reveal.layer,

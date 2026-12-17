@@ -6,9 +6,9 @@ import { isNewLook, toneOf } from '../shared/look.ts';
 import { stateWord } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import type { Over } from './drag.ts';
-import { blocksOf, needOf, totalsOf, type Block, type Seen } from './feed.ts';
+import { blocksOf, needOf, totalsOf, type Block, type Project, type Seen } from './feed.ts';
 import { agentsOf, projectsOf } from './counts.ts';
-import { stateIcon, tinted, type Draw } from './parts.ts';
+import { stateIcon, tinted, type Draw, type ProjectActs } from './parts.ts';
 import { row, tableHead } from './row.ts';
 import { tile } from './tile.ts';
 
@@ -45,9 +45,9 @@ const summary = <M>(h: Html.H<M>, d: Draw, b: Block) => {
   ] as const;
 };
 
-/** What the list says: a click on a project, a click on a heading, a right click on the heading of a group. */
+/** What the list says: what a project says, a click on a heading, a right click on the heading of a group. */
 export type FeedActs<M> = {
-  readonly open: (id: string) => View.Handler<M, any>;
+  readonly project: (p: Project) => ProjectActs<M>;
   readonly collapse: (key: string, shut: boolean) => M;
   readonly menu: (group: string, x: number, y: number) => M;
 };
@@ -102,8 +102,8 @@ export const feed = <M>(h: Html.H<M>, d: Draw, seen: Seen, appear: boolean, mark
     tiles
       ? h.div
           .class('tiles')
-          .children(b.items.map((p) => tile(h, d, p, act.open(p.id)).class(p.id === marks.dragged && 'dragging')))
-      : b.items.map((p) => row(h, d, p, act.open(p.id)).class(p.id === marks.dragged && 'dragging'));
+          .children(b.items.map((p) => tile(h, d, p, act.project(p)).class(p.id === marks.dragged && 'dragging')))
+      : b.items.map((p) => row(h, d, p, act.project(p)).class(p.id === marks.dragged && 'dragging'));
   return [
     head && tableHead(h, d),
     ...blocks.map((b, i) =>

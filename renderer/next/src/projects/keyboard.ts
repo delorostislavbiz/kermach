@@ -94,6 +94,7 @@ export class Reveal extends Command.Service<Reveal>()('kermach/ProjectsReveal', 
 }
 
 /** A dialog or a menu is open: the keys belong to it. */
+export const inDialog = (): boolean => !!globalThis.document?.querySelector?.('.dlg');
 export const dialogOpen = (): boolean => !!globalThis.document?.querySelector?.('.dlg, .dlg-menu');
 /** The keys go to the list when the focus is on the page, in the search field or in the list (not on a button of the bar). */
 export const focusOnList = (): boolean => {

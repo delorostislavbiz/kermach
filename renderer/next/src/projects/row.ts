@@ -4,12 +4,12 @@ import type { Html } from 'effect/ui/html';
 import type { View } from 'effect/ui';
 import { ProjectArt, safeColor } from '../shared/icons.ts';
 import { isNewLook } from '../shared/look.ts';
-import { TESTID } from '../shared/testids.ts';
 import type { StateName } from '../shared/states.ts';
 import { stateColor } from '../shared/states.ts';
 import { bgOf, failedOf, needOf, shownStates, type Project } from './feed.ts';
 import {
   agents,
+  asProject,
   background,
   pathParts,
   running,
@@ -19,6 +19,7 @@ import {
   tinted,
   waitBadge,
   type Draw,
+  type ProjectActs,
 } from './parts.ts';
 
 /** The project's colour and its icon or picture. */
@@ -158,9 +159,6 @@ const oldRow = <M>(h: Html.H<M>, d: Draw, p: Project) => {
     );
 };
 
-/** `open`: what a click on the row says (W9). */
-export const row = <M>(h: Html.H<M>, d: Draw, p: Project, open: View.Handler<M, any>) =>
-  (isNewLook(d.look) ? tableRow(h, d, p) : oldRow(h, d, p))
-    .key(p.id)
-    .on('click', open)
-    .attrs({ 'data-testid': TESTID.projectsRow, 'data-id': p.id, title: p.path });
+/** `act`: what a click and a right click on the row say (W9, W11). */
+export const row = <M>(h: Html.H<M>, d: Draw, p: Project, act: ProjectActs<M>) =>
+  asProject((isNewLook(d.look) ? tableRow(h, d, p) : oldRow(h, d, p)).key(p.id), d, p, act);
