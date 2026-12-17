@@ -1090,6 +1090,21 @@ process.on('exit', () => {
   diag(`exit; page errors: ${pageErrors.length}`);
 });
 
+// By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_SNAPSHOT=first (the first start of a session) or =always.
+// Main stands still for 3.2 s while the old localStorage is read (main/legacy-storage.ts): its limit of 3 s is over, and
+// the page gets null.
+const SLOW_SNAPSHOT = process.env.TRANSCRIPT_SLOW_SNAPSHOT;
+if (SLOW_SNAPSHOT === 'always' || (SLOW_SNAPSHOT === 'first' && (CTX.start || 1) === 1)) {
+  const load = BrowserWindow.prototype.loadFile;
+  BrowserWindow.prototype.loadFile = function (file, ...a) {
+    if (/legacy-storage/.test(String(file))) {
+      diag('by hand: main stands still for 3200 ms at the snapshot of localStorage');
+      const t = Date.now();
+      while (Date.now() - t < 3200);
+    }
+    return load.call(this, file, ...a);
+  };
+}
 const SESSION = require(CTX.file);
 const LAUNCH = SESSION.launches[CTX.launch];
 // The first step starts before main loads: main's start-up calls and its first daemon connection belong to it.
