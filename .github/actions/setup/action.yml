@@ -27,10 +27,25 @@ runs:
       shell: pwsh
       run: pnpm install --frozen-lockfile
 
-    # Electron downloads its binary on first require, not at install time.
+    # Electron downloads its binary on first require, not at install time, and takes it from this folder when it is there.
+    # The archive is checked against electron/checksums.json either way.
+    - uses: actions/cache@v6
+      with:
+        path: ~/AppData/Local/electron/Cache
+        key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+    # GitHub's download answered 504 twice in one night (runs 49930918660, 49954022155): three tries, each failed one is a line.
     - name: Fetch Electron binary
       shell: pwsh
-      run: node -e "require('electron')"
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $false
+        foreach ($n in 1..3) {
+          node -e "require('electron')"
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          Write-Output "::warning::Electron was not downloaded, try $n of 3"
+          if ($n -lt 3) { Start-Sleep -Seconds 30 }
+        }
+        exit 1
 
     # Leftover guard (plan 03): remember what runs now; the last step of the job fails when a process of the tests is still alive.
     - name: Remember the processes before the tests
