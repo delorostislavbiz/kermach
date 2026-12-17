@@ -31,6 +31,16 @@ export const PROJECTS_WINDOW = [
   'renderer/icons.js',
 ];
 
+/**
+ * The terminal of the legacy project window (Migration 05 S6): terminal.js whole, and the two lines that project-page.js
+ * writes into a terminal. The rest of project-page.js comes with the project window (S7).
+ */
+export const TERMINAL_FILE = 'renderer/terminal.js';
+export const TERMINAL_LINES = {
+  file: 'renderer/project-page.js',
+  keys: ['page.svyazSDemonomTerminalov', 'page.zavershilsyaKod'],
+};
+
 interface Node {
   type: string;
   start: number;
