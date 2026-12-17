@@ -84,7 +84,18 @@ const PADDING = vi.hoisted(() => ({
   'padding-bottom': '0px',
 }));
 /** The terminals the code under test made, in order, and what happened, in order. */
-const made = vi.hoisted(() => ({ terms: [] as any[], told: [] as string[], breakOpen: false, wide: false }));
+const made = vi.hoisted(() => ({
+  terms: [] as any[],
+  told: [] as string[],
+  breakOpen: false,
+  wide: false,
+  /** xterm's table of the widths of letters. */
+  Widths: class {
+    _measure() {
+      return 8;
+    }
+  },
+}));
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     cols = 80;
@@ -98,7 +109,7 @@ vi.mock('@xterm/xterm', () => ({
     buffer = { active: { type: 'alternate' } };
     _core: any = {
       _renderService: {
-        _renderer: { value: {} },
+        _renderer: { value: { _widthCache: new made.Widths() } },
         // A letter is as wide as half of its font here, a row is as high as the font.
         dimensions: { css: { cell: {} } },
         clear: () => made.told.push('clear'),
@@ -116,6 +127,10 @@ vi.mock('@xterm/xterm', () => ({
     }
     onData(cb: any) {
       (this as any).type = cb;
+    }
+    onRender() {}
+    attachCustomKeyEventHandler(cb: any) {
+      (this as any).key = cb;
     }
     onResize(cb: any) {
       this.resized.push(cb);
@@ -209,11 +224,23 @@ const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME
         show: (on) => {
           if (on !== tab.on) made.told.push(`webgl shown ${on}`);
         },
+        again: () => void made.told.push('webgl again'),
         closed: () => void made.told.push('webgl closed'),
       };
     },
   };
-  const island = openIsland(pane, 's1', given, { stream, webgl, log: (line) => void made.told.push(`log ${line}`) });
+  const island = openIsland(pane, 's1', given, {
+    stream,
+    webgl,
+    texture: { clearAll: () => void made.told.push('texture') },
+    time: {
+      begin: (_log, asked) => void made.told.push(`count ${asked}`),
+      step: (_name, run) => run(),
+      drawn: () => {},
+    },
+    onRedraw: () => void made.told.push('redraw'),
+    log: (line) => void made.told.push(`log ${line}`),
+  });
   return { pane, island, term: made.terms[0] };
 };
 
@@ -285,7 +312,8 @@ describe('the island (X1)', () => {
     island.change({ font: 20, theme: light });
     expect(term.options).toMatchObject({ fontSize: 20, theme: light, minimumContrastRatio: 4.5 });
     expect(island.size()).toEqual({ cols: 78, rows: 19 });
-    expect(made.told).toEqual(['clear', 'size s1 78x19']);
+    // The letters of the old theme and font are thrown away (X3).
+    expect(made.told).toEqual(['texture', 'clear', 'size s1 78x19', 'texture']);
     island.change({ font: 20, theme: THEME });
     expect(term.options.minimumContrastRatio).toBe(1);
     expect(made.terms).toHaveLength(1);
@@ -308,7 +336,7 @@ describe('the island (X1)', () => {
     made.told.length = 0;
     pane.style.width = '400px';
     island.change({ ...given, on: true });
-    const told = () => made.told.filter((l) => !l.startsWith('webgl'));
+    const told = () => made.told.filter((l) => !/^(webgl|count)/.test(l));
     expect(told()).toEqual(['clear', 'size s1 47x24', 'focus']);
     island.change({ ...given, on: true });
     island.change({ ...given, on: false });
@@ -338,8 +366,45 @@ describe('the island (X1)', () => {
     observers[0]?.cb();
     expect(island.size()).toEqual({ cols: 23, rows: 24 });
     made.told.length = 0;
-    island.change({ font: 16, theme: THEME, on: true });
-    expect(made.told).toEqual(['webgl shown true', 'focus']);
+    island.change({ font: 16, theme: THEME, on: true, asked: 5 });
+    expect(made.told).toEqual(['count 5', 'webgl shown true', 'focus']);
+  });
+
+  it('X3: the widths of letters are shared from the first terminal on', () => {
+    const { Widths } = made;
+    made.Widths = class {
+      _measure() {
+        return 8;
+      }
+    };
+    const own = made.Widths.prototype._measure;
+    open();
+    expect(made.Widths.prototype._measure).not.toBe(own);
+    made.Widths = Widths;
+  });
+
+  // divergence: D-047
+  it('X12: Ctrl+Shift+R is not for the program: WebGL again, the texture, the page asks for the attach; nothing is cleared', () => {
+    const { term } = open();
+    made.told.length = 0;
+    let stopped = 0;
+    const press = (more = {}) =>
+      term.key({
+        type: 'keydown',
+        code: 'KeyR',
+        ctrlKey: true,
+        shiftKey: true,
+        altKey: false,
+        metaKey: false,
+        repeat: false,
+        preventDefault: () => void stopped++,
+        ...more,
+      });
+    expect(press()).toBe(false);
+    expect(made.told).toEqual(['webgl again', 'texture', 'redraw']);
+    // Held down, it is not repeated, and the program does not get it either.
+    expect([press({ repeat: true }), made.told.length, stopped]).toEqual([false, 3, 2]);
+    expect([press({ code: 'KeyT' }), stopped]).toEqual([true, 2]);
   });
 
   it('X1: its end gives the tab back first, then closes the terminal and stops watching the pane', () => {
