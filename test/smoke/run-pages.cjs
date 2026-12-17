@@ -7,12 +7,14 @@
 // for its sections, groups and drags (S5 PR 9); and pages-menu.cjs twice in the same way: the menu of a project and
 // "+ Project" (S5 PR 10). Then term-next.cjs: the terminals of the new project page, with a live
 // daemon (S6). Then cleanup by PID, as test/smoke/run.cjs does.
-// Usage: node test/smoke/run-pages.cjs     (by hand: SMOKE_ONLY=list, the phases whose name begins so; SMOKE_SHOTS)
+// Usage: node test/smoke/run-pages.cjs     (SMOKE_ONLY=list,menu: the phases of pages-phases.cjs whose name begins so, for a leg of
+// CI, test/smoke/legs.cjs, or by hand; SMOKE_SHOTS)
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
+const { PHASES: LISTED, pick } = require('./pages-phases.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
@@ -22,6 +24,11 @@ try {
   require('../app-entry.cjs').appEntry(ROOT);
 } catch (e) {
   console.error(`PAGES: FAILED — ${e.message}`);
+  process.exit(1);
+}
+const { names: asked, unknown } = pick(process.env.SMOKE_ONLY || '');
+if (unknown.length) {
+  console.error(`PAGES: FAILED — no phase begins with ${unknown.join(', ')}`);
   process.exit(1);
 }
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-pages-'));
@@ -115,7 +122,7 @@ const holdStore = (run) => {
 };
 
 let failed = false;
-const ONLY = process.env.SMOKE_ONLY || '';
+const started = new Set();
 const SCRIPT = {
   look: 'pages-look.cjs',
   dialogs: 'dialogs-next.cjs',
@@ -129,7 +136,9 @@ const SCRIPT = {
   term: 'term-next.cjs',
 };
 const start = (run, phase, title, n = 1) => {
-  if (!phase.startsWith(ONLY)) return;
+  if (!LISTED.some((p) => p.name === phase)) throw new Error(`the phase ${phase} is not in pages-phases.cjs`);
+  if (!asked.includes(phase)) return;
+  started.add(phase);
   const out = path.join(base, `result-${phase}-${n}.txt`);
   waitStore(run);
   const busy = held(run);
@@ -173,9 +182,9 @@ start(runs[2], 'look', 'the look and the language at the first frame');
 // started on this data dir, so it has no daemon and is not in `runs`.
 const probe = path.join(base, 'probe');
 /** Whether SMOKE_ONLY asks for these phases: their pages are not built for nothing. */
-const asked = ['dialogs', 'settings'].some((p) => p.startsWith(ONLY));
+const probes = ['dialogs', 'settings'].some((p) => asked.includes(p));
 const built =
-  asked &&
+  probes &&
   spawnSync(
     process.execPath,
     [path.join(ROOT, 'node_modules', 'vite-plus', 'bin', 'vp'), 'build', '-c', 'renderer/next/vite.probe.config.ts'],
@@ -208,6 +217,12 @@ start(runs[6], 'side-new', 'the new ones against them');
 start(runs[7], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
 start(runs[8], 'menu-new', 'the new ones against them');
 start(runs[9], 'term', 'the terminals of the new project page');
+
+const missed = asked.filter((p) => !started.has(p));
+if (missed.length) {
+  console.log(`not started: ${missed.join(', ')}`);
+  failed = true;
+}
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
 for (const run of runs) {
