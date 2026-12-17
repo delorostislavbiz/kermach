@@ -678,6 +678,7 @@ The code of S5 is closed. The measures of the owners are not made yet, so nothin
 | #187 | — | the cache of Electron in CI | `6db1bb1` | 49959663019, **red**: `t1316-legacy`, issue #188 |
 | #183 | PR 14 | the twin `projects-window` | `75c607c` | 49962952203, green |
 | #189 | PR 13b | the twin `settings` | `3056b14` | 49969581238, green, repeats 0 |
+| #191 | PR 16 | the report, the inventory and its test | `2eee0b1` | 49980771239, **red**: a number of the dictionary taken for a pid. Mended by the next pull request |
 
 **What touched main's start.** #162 and #161 carry the trace of the modules in their descriptions. #170 added three texts to each of the four
 dictionaries of `plugins/translate/`; main reads the one of its language before the first window (`ru.json`: 116,028 → 116,339 bytes; the others grew by 240 to 330). Its description says that the start did not change, and it has no trace. No other
@@ -1612,7 +1613,7 @@ Both reds were in attempt 1, and neither run was started again.
 - **Not proved:** why the page and main stood still on the runners. A write of one record longer than 300 ms is now told in the output, so the next such run shows whether the recorder itself stops main.
 - **Merged as `ba6311f`;** main's ci run on it: 49957742772, green in attempt 1, no session was started again. Its output names two slow writes of records in the session `start`, 313 and 936 ms: on a runner the recorder does stop main for up to about a second. That it caused the two reds is not shown.
 
-### Main's ci after #185, #186 and #187
+### Main's ci after #185, #186, #187 and #191
 
 - **#185** (the window «Settings», part 3), merged as `531468b`. Main's run 49954022155 was red for two reasons, neither in its code. `transcripts (2)`, session `crooked-ipc`:
   the window of the plugin Automations asked `pluginWin:look` a second time, where the baseline asks once. `ported (effect)`: GitHub answered 504 to the download of Electron.
@@ -1621,6 +1622,10 @@ Both reds were in attempt 1, and neither run was started again.
 - **#187**, merged as `6db1bb1`, is for the second: the archive of Electron is kept in a cache and its download is tried three times. Main's run 49959663019 was red in `ported (legacy)`, the
   check `t1316-legacy`: it compares the start times of two frozen daemons, and their medians were 613 and 230 ms on a slow runner. That is issue #188. The sessions of `transcripts` in this
   run are green, repeats 0.
+- **#191** (the close of S5), merged as `2eee0b1`. Main's run 49980771239 was red in `transcripts (2)`, the twin `settings`, and not from its code. The only difference was in the text
+  `auto.compose.long`: «up to 4000 characters» had become «up to `<pid>` characters». `normalize.cjs` writes `<pid>` in the place of every number that equals a process of the run, so a process had
+  the number 4000 (concluded from the rule and the record; the raw number is not kept). Now the words of the dictionary are left out of that rule
+  (`test/unit/transcripts-normalize.test.mts`, red first). In other texts of the records such a coincidence is still possible.
 
 ## Install smoke with --pages=next (15.12.2026)
 
