@@ -64,7 +64,9 @@ export const linkFinder = (mac: boolean) => {
       // A bare document name: no slash, no drive, not an address. Without the "Markdown" plugin it is not a link.
       const bare = !m[1] && !/[\\/:]/.test(link.replace(/(?::\d+){1,2}$/, ''));
       if (bare && !bareOk) continue;
-      const range = { start: from[start], end: to[start + link.length - 1] };
+      const [first, last] = [from[start], to[start + link.length - 1]];
+      if (!first || !last) continue; // every letter of the join has its cells; this is for the compiler only
+      const range = { start: first, end: last };
       if (range.start.y <= y && range.end.y >= y)
         links.push(
           bare ? { text: link, bare: true, range } : maybe ? { text: link, maybe: true, range } : { text: link, range },
@@ -80,7 +82,9 @@ export function findImages(term: Term, y: number): Picture[] {
   const { text, from, to } = rowsOf(term, y);
   const out: Picture[] = [];
   for (const m of text.matchAll(IMAGE_RE)) {
-    const range = { start: from[m.index], end: to[m.index + m[0].length - 1] };
+    const [first, last] = [from[m.index], to[m.index + m[0].length - 1]];
+    if (!first || !last) continue; // every letter of the join has its cells; this is for the compiler only
+    const range = { start: first, end: last };
     if (range.start.y <= y && range.end.y >= y) out.push({ text: m[0], n: Number(m[1]), range });
   }
   return out;
