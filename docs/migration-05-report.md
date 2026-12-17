@@ -1882,6 +1882,34 @@ creating and closing come in S7. The legacy page stays the default, so a person 
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/min-page/`.
 
+### Request 16a is merged
+
+#207 «m05: S6 the terminal measure as an A/B»: merge `55f015b`, main's ci run on it: 50074132644, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 11a: WebGL only on the screen
+
+The first half of X3 (t1074, t1214, t1687, t1732). The legacy page is as it was; the new one stays off by default.
+
+- **`terminal/webgl.ts`,** ported from `terminal.js` (`glOn`, `glOff`, `glSync`, `glLose`, `glCell`): a tab has a context of WebGL while it is on the screen and gives it back
+  300 ms after it left; back before that, nothing is made again. A new tab takes one at once while there are fewer than 8, and gives it back in the same tick if it is not shown.
+  A lost context writes the same line («webgl потерян, перешёл на DOM») and the DOM renderer draws the screen; the next show tries WebGL again.
+- **The size is counted by the cell of WebGL,** on the screen and off it (`terminal/fit.ts`), and so is the place before the first tab. Until now the new page counted by the cell of
+  the DOM renderer: 146 columns instead of 150 in the window of the check.
+- **The signal «on the screen»** is the argument `on` of the island. The legacy page watches the class of the pane; in S7 the parts of a layout set the same argument.
+- **D-049:** a closed tab gives its context back at once. The legacy page leaves it to the garbage.
+- **Tests, red first:** `test/unit/renderer-terminal-webgl.test.mts` runs the same ten cases on the new module and on the whole legacy `terminal.js`, with made-up contexts (26 tests with those
+  of the new page alone). Thirteen mutations of the module and of the size turn it red.
+- **In a hidden window** (`test/smoke/term-next.cjs`, the phase `term`), with the real WebGL: one context alive, the one of the shown tab; three made by the opening (the measuring and the two tabs);
+  a switch tells main no new size; a context taken away gives the line in `main.log`, the DOM renderer and the same text. Two mutations turn it red there: the size by the own cell, and
+  another name of the addon's private field `_renderer._gl`, by which the context is reached.
+- **Changed in the check of the page:** the first line of the journal says «отрисовка: webgl», it was «dom»; the private table of widths is asked only of the terminal that the DOM
+  renderer draws, because the one drawn by WebGL has none.
+- **Not here:** the reset of the shared letter texture (also after a new theme or font), the shared widths and the time of a switch. They are the second half, request 11b, so X3 stays in the list of what is not done.
+- **On the way:** the path of the test of the cursor rules in the design note §5.5 and in the head of `daemon/next/infra/keep-cursor.ts` (a comment).
+- **Not checked:** many tabs in a real window; only the unit test has twenty.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/webgl/`: `red.txt`, `mutations.txt`, `term-2.txt`, `term-mut-cell.txt`, `term-mut-gl.txt`.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips

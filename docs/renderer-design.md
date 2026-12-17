@@ -522,7 +522,7 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
   (X3). A lost context writes the same journal line and draws with the DOM renderer.
 - **The X rows** are ported from `terminal.js` into modules of `src/terminal/`: links, link menus, paste, selection,
   file drop, keys, the image card, the redraw, the cursor rules (X2). Each gets unit tests by its row id. X2's module runs
-  the cases of `test/unit/core/keep-cursor.test.mts`, as the daemon's copy does.
+  the cases of `test/unit/infra/keep-cursor.test.mts`, as the daemon's copy does.
 - **`window.KermachTermTabs`, `KermachTermClose` and `KermachTermBuffer`** (t1052, t1099, t1231): the new project page
   offers them, because main calls them through `executeJavaScript` for `kermach tab list`, `tab close` and `tab buffer`
   (`plugins/browser/cli.js:1063`, `:1070`, `:1112`, `:1135`).
