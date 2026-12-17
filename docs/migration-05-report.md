@@ -716,7 +716,7 @@ the folders of the two runs have different names, the cursor of a field blinks, 
 **Not checked.**
 - The speed of the new page and the start of main: no measure was run in S5.
 - macOS, and the theme Glass, which main offers there only.
-- `tilePNG`, the picture for the taskbar (part of S4). Only the project window calls it, so its test comes with S7.
+- `tilePNG`, the picture for the taskbar (part of S4). Only the project window calls it, so S7 has to bring its test.
 - «Stop all» with the real question of the system and a real stop, pressed on the new page (part of W18).
 - The system's own windows for a file, a folder and a colour; the real services behind the key, Telegram and the update.
 - The window in front of a person: every check uses a hidden window.
@@ -1450,7 +1450,7 @@ There is no new entry in `divergence-register.md`: nothing that a person or a pl
 
 CI needed no change: `groups.cjs` gives the twin to the group 2, with its session.
 
-**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: the session opens only «Plugins» and presses nothing there. The list of the language
+**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: of these four the session opens only «Plugins» and presses nothing there. The list of the language
 is in «General», and the session changes it while that section is hidden. What is in the sections is tried by `settings-next.cjs`, with a made-up main.
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.

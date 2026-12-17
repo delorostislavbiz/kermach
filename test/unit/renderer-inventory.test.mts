@@ -15,14 +15,14 @@ const S5 = [...range('S', 26), ...range('W', 20)];
 /** Moved out of S5 whole (16.12.2026): the projects window has no tabs and no terminal. Row -> the step that takes it. */
 const MOVED: Record<string, string> = { S12: 'S7', S26: 'S6' };
 /**
- * A row of S5 whose cell still has a `none`: what is left without a test, and the words the cell says it with.
+ * A row of S5 whose cell still has a `none`: the words the cell says it with, and the step that takes it (or that none does).
  * A new `none` in a cell is red until it is named here.
  */
-const LEFT: Record<string, string> = {
-  S4: '`tilePNG`: none',
-  S6: 'the rest: none',
-  S14: 'the terminal font: none, moved from S5 to S6 and S7',
-  W18: 'The real question and the real stop: none',
+const LEFT: Record<string, { words: string; step: string }> = {
+  S4: { words: '`tilePNG`: none', step: 'S7' },
+  S6: { words: 'the rest: none', step: 'S6 and S7' },
+  S14: { words: 'the terminal font: none', step: 'S6 and S7' },
+  W18: { words: 'The real question and the real stop: none', step: 'a gap of S5' },
 };
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
@@ -140,7 +140,11 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   it('what is left without a test inside a row of S5 is named here, word for word', () => {
     const withNone = S5.filter((id) => !(id in MOVED) && /\bnone\b/.test(rows.get(id) ?? ''));
     expect(withNone).toEqual(Object.keys(LEFT));
-    for (const [id, words] of Object.entries(LEFT)) expect(rows.get(id), id).toContain(words);
+    for (const [id, { words, step }] of Object.entries(LEFT)) {
+      const cell = rows.get(id) ?? '';
+      expect(cell, id).toContain(words);
+      expect(cell.slice(cell.indexOf(words) + words.length), id).toContain(step);
+    }
   });
 
   it('the rule finds what it looks for: a lost number, a lost file, a number inside another one', () => {
