@@ -1897,7 +1897,7 @@ The first half of X3 (t1074, t1214, t1687, t1732). The legacy page is as it was;
   the DOM renderer: 146 columns instead of 150 in the window of the check.
 - **The signal «on the screen»** is the argument `on` of the island. The legacy page watches the class of the pane; in S7 the parts of a layout set the same argument.
 - **D-049:** a closed tab gives its context back at once. The legacy page leaves it to the garbage.
-- **Tests, red first:** `test/unit/renderer-terminal-webgl.test.mts` runs the same ten cases on the new module and on the whole legacy `terminal.js`, with made-up contexts (26 tests with those
+- **Tests, red first:** `test/unit/renderer-terminal-webgl.test.mts` runs the same eleven cases on the new module and on the whole legacy `terminal.js`, with made-up contexts (26 tests with those
   of the new page alone). Thirteen mutations of the module and of the size turn it red.
 - **In a hidden window** (`test/smoke/term-next.cjs`, the phase `term`), with the real WebGL: one context alive, the one of the shown tab; three made by the opening (the measuring and the two tabs);
   a switch tells main no new size; a context taken away gives the line in `main.log`, the DOM renderer and the same text. Two mutations turn it red there: the size by the own cell, and
