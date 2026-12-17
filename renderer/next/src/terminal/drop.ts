@@ -1,6 +1,8 @@
 /* eslint-disable no-control-regex */
-// The text for the program built from the paths of dropped files (docs/renderer-inventory.md X7, t62). Ported from renderer/terminal.js
-// (`DROP_IMAGE`, `DROP_SHELL`, `dropText`). The event of the drop is another request of S6; this is the text only.
+// A file dropped on the terminal (docs/renderer-inventory.md X7, t62): its path goes to the program. Ported from renderer/terminal.js.
+import type { Terminal } from '@xterm/xterm';
+import type { SystemShape } from '../adapter/system.ts';
+import { cleanPasteText } from './paste.ts';
 
 const DROP_IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
 const DROP_SHELL = /["'`$;&|<>(){}[\]*?!#^%\x00-\x1f\x7f]/;
@@ -20,3 +22,52 @@ export function dropText(paths: readonly string[]): string {
     })
     .join('');
 }
+
+/** The data of a drag of rows of the panel "Files": a JSON list of full paths (t1147). */
+const DRAG_PATHS = 'application/x-kermach-paths';
+const hasFiles = (data: DataTransfer | null): data is DataTransfer =>
+  !!data && data.types.some((t) => t === 'Files' || t === DRAG_PATHS);
+const rowsOf = (data: DataTransfer): readonly unknown[] => {
+  try {
+    return JSON.parse(data.getData(DRAG_PATHS) || '[]');
+  } catch {
+    return [];
+  }
+};
+
+/** Takes a drop of files on the pane. Without it the window would go to the file, which t61 forbids. */
+export const watchDrop = (
+  pane: HTMLElement,
+  term: Pick<Terminal, 'focus'>,
+  { filePath, write }: Pick<SystemShape, 'filePath'> & { readonly write: (data: string) => void },
+  signal: AbortSignal,
+): void => {
+  const early = { capture: true, signal };
+  pane.addEventListener(
+    'dragover',
+    (ev) => {
+      const { dataTransfer: data } = ev;
+      if (!hasFiles(data)) return;
+      ev.preventDefault();
+      data.dropEffect = 'copy';
+    },
+    early,
+  );
+  pane.addEventListener(
+    'drop',
+    (ev) => {
+      const { dataTransfer: data } = ev;
+      if (!hasFiles(data)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const given: readonly unknown[] = data.files.length ? Array.from(data.files, (f) => filePath(f)) : rowsOf(data);
+      const paths = given
+        .filter((p): p is string => typeof p === 'string' && p !== '')
+        // The program would take a line break in a name for Enter.
+        .map((p) => cleanPasteText(p).replaceAll('\n', ' '));
+      if (paths.length) write(dropText(paths));
+      term.focus();
+    },
+    early,
+  );
+};
