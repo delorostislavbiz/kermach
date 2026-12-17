@@ -105,7 +105,7 @@ const NewProjectView = Html.component({
       const { name, dir, git, index, busy } = $.model;
       if (busy) return $.model;
       return $.evolve({ busy: true, trouble: NONE }).run(
-        P.ProjectCreate.make({ name, dir, git, preset: $.props.presets[index]?.name ?? '' }).pipe(
+        P.ProjectCreate.make({ name, dir, preset: $.props.presets[index]?.name ?? '', git }).pipe(
           Command.match({
             onSuccess: ({ project, warn }) => Msg.Created({ project, warn }),
             onFailure: (error) => {

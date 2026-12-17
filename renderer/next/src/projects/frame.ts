@@ -125,8 +125,8 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   Ended: { key: Schema.Finite },
   /** A project was added or made: it is shown. `expand`: in an open block; `Expanded` is main's answer to that, null when it failed. */
   Added: { project: ProjectValue, expand: Schema.Boolean },
-  /** A copy was made and opens now. */
-  Copied: { project: ProjectValue },
+  /** A copy was made: it opens when the list has it. */
+  Copied: { id: Schema.String },
   Expanded: { collapsed: Schema.NullOr(Schema.Array(Schema.String)) },
   Failed: { text: Schema.String },
   ClosedNotice: {},
@@ -177,9 +177,10 @@ const start = (tasks: readonly Task[], make: (key: number) => Task): readonly Ta
   ...tasks,
   make(1 + Math.max(0, ...tasks.map((c) => c.key))),
 ];
+const hasProject = (list: List, id: string): boolean => list.projects.some((p) => p.id === id);
 /** Whether the project that was added can be scrolled to now. */
 const toShow = (fresh: { id: string; scroll: boolean; expanding: boolean }, list: List): boolean =>
-  fresh.scroll && !fresh.expanding && list.projects.some((p) => p.id === fresh.id);
+  fresh.scroll && !fresh.expanding && hasProject(list, fresh.id);
 /** Scrolls the list to the project that was added. */
 const showFresh = () => HtmlCommand.scrollIntoView(FreshProject, () => Msg.Done(), { block: 'nearest' });
 
@@ -280,6 +281,8 @@ const ProjectsNoDeps = Html.component({
     cards: Schema.Literals(['new', 'appear', 'shown']),
     /** The project added last; it keeps its mark until the next one. `scroll`: it is to be scrolled to, when the list has it and the block it is in is open (`expanding`). */
     fresh: Schema.Struct({ id: Schema.String, scroll: Schema.Boolean, expanding: Schema.Boolean }),
+    /** The copies that open with the list that has them. */
+    copies: Schema.Array(Schema.String),
     tasks: Schema.Array(Task),
   }),
   message: ProjectsMessage,
@@ -317,6 +320,7 @@ const ProjectsNoDeps = Html.component({
       narrow: false,
       cards: 'new',
       fresh: { id: '', scroll: false, expanding: false },
+      copies: [],
       tasks: [],
     }).run(
       P.OrcaHas.make().pipe(
@@ -330,7 +334,7 @@ const ProjectsNoDeps = Html.component({
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
-      const { seen, cards, visible, mode, section, turned, tab, fresh } = $.model;
+      const { seen, cards, visible, mode, section, turned, tab, fresh, copies } = $.model;
       const next = {
         ...DRAWN,
         seen: seeNew(seen, list.value.projects),
@@ -338,7 +342,14 @@ const ProjectsNoDeps = Html.component({
         section: section ?? list.value.section,
         cards: cards === 'new' ? (visible ? 'appear' : 'new') : 'shown',
       } as const;
-      if (toShow(fresh, list.value)) return $.evolve({ ...next, fresh: { ...fresh, scroll: false } }).run(showFresh());
+      const made = copies.filter((id) => hasProject(list.value, id));
+      const show = toShow(fresh, list.value);
+      if (show || made.length)
+        return $.evolve({
+          ...next,
+          ...(show && { fresh: { ...fresh, scroll: false } }),
+          copies: copies.filter((id) => !made.includes(id)),
+        }).run(...(show ? [showFresh()] : []), ...made.map(openProject));
       // The list itself has drawn the page: the same Model again would draw it twice.
       return next.seen === seen && mode === null && next.cards === cards && section !== null && !turned && !tab
         ? $.model
@@ -586,8 +597,12 @@ const ProjectsNoDeps = Html.component({
       ];
       return $.evolve({ ...DRAWN, query: '', section: 'all', fresh: { ...fresh, scroll: !here } }).run(...commands);
     },
-    // Its place is of the moment before it opens, as 1.3.0 read the list in between: the next list here may have the new time.
-    Copied: ($, { project }) => $.evolve({ seen: seeNew($.model.seen, [project]) }),
+    // As in 1.3.0 the copy opens after a list that has it, so its place in the list is of the moment before. Main says that
+    // the list changed before it answers, and that list comes before the answer or after it.
+    Copied: ($, { id }) => {
+      const now = shownOf($);
+      return now && hasProject(now.list, id) ? $.run(openProject(id)) : $.evolve({ copies: [...$.model.copies, id] });
+    },
     Expanded: ($, { collapsed }) => {
       const fresh = { ...$.model.fresh, expanding: false };
       const now = shownOf($);
@@ -810,7 +825,7 @@ const ProjectsNoDeps = Html.component({
               onEmit: {
                 ...common,
                 Moved: ({ key: group }) => Msg.Regrouped({ key: group }),
-                Copied: ({ project }) => Msg.Copied({ project }),
+                Copied: ({ id }) => Msg.Copied({ id }),
               },
             });
       }),

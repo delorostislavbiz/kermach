@@ -50,7 +50,7 @@ const ProjectMenuMessage = UiSchema.TaggedEnum({
   Named: { name: Schema.NullOr(Schema.String) },
   Looked: { look: LookChoice },
   Answered: { yes: Schema.Boolean },
-  Copied: { project: ProjectValue },
+  Copied: { id: Schema.String },
   Moved: { key: Schema.String },
   FoundDirty: { files: Schema.Array(Schema.String) },
   Failed: { text: Schema.String },
@@ -64,8 +64,8 @@ export const ProjectMenuEvents = UiSchema.TaggedEnum({
   Failed: { text: Schema.String },
   /** The project is in the group `key` now (NO_GROUP: in none); its block is to be open. */
   Moved: { key: Schema.String },
-  /** The copy as it was made, before it opens. */
-  Copied: { project: ProjectValue },
+  /** The copy that was made: the window opens it. */
+  Copied: { id: Schema.String },
   Closed: {},
 });
 const Say = ProjectMenuEvents;
@@ -209,7 +209,7 @@ const ProjectMenuView = Html.component({
           case 'copy':
             return waiting.run(
               P.ProjectCopy.make({ payload: [p.id] }).pipe(
-                Command.match({ ...finished, onSuccess: ({ project }) => Msg.Copied({ project }) }),
+                Command.match({ ...finished, onSuccess: ({ project }) => Msg.Copied({ id: project.id }) }),
               ),
             );
           case 'history':
@@ -259,13 +259,7 @@ const ProjectMenuView = Html.component({
               },
               () => $.model,
             ),
-      // The copy opens at once. A failed opening says nothing, as a click on a row does.
-      Copied: ({ project }) =>
-        $.emit(Say.Copied({ project })).run(
-          P.ProjectOpen.make({ payload: project.id }).pipe(
-            Command.match({ onSuccess: () => Msg.Finished(), onFailure: () => Msg.Finished() }),
-          ),
-        ),
+      Copied: ({ id }) => $.emit(Say.Copied({ id }), Say.Closed()),
       Moved: ({ key }) => $.emit(...(p.pinned ? [] : [Say.Moved({ key })]), Say.Closed()),
       FoundDirty: ({ files }) => show(Stage.cases.Dirty.make({ files })),
       Failed: ({ text }) => $.emit(Say.Failed({ text }), Say.Closed()),
@@ -400,7 +394,6 @@ export const ProjectMenu = ProjectMenuView.pipe(
       P.ProjectCanHistory.layer,
       P.ProjectUpdate.layer,
       P.ProjectCopy.layer,
-      P.ProjectOpen.layer,
       P.ProjectEnableHistory.layer,
       P.ProjectRemoveCopy.layer,
       P.ProjectRemove.layer,
