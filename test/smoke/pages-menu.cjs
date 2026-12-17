@@ -166,6 +166,46 @@ const run = async () => {
       });
     }
     ipcMain.prependListener('projects:open', (_e, id) => void calls.push(['open', id]));
+    // What the page asks on the way to a menu and when its list changes: for the words of a menu that did not come.
+    const began = Date.now();
+    const journal = [];
+    const note = (text) => void journal.push([Date.now(), text]);
+    for (const name of ['list', 'canCopy', 'isCopy', 'canHistory']) {
+      const ch = `projects:${name}`;
+      const real = ipcMain._invokeHandlers.get(ch);
+      ipcMain.removeHandler(ch);
+      ipcMain.handle(ch, async (e, ...args) => {
+        note(`main is asked ${[name, ...args].join(' ')}`);
+        try {
+          return await real(e, ...args);
+        } finally {
+          note(`main has answered ${[name, ...args].join(' ')}`);
+        }
+      });
+    }
+    const send = wc.send.bind(wc);
+    wc.send = (ch, ...args) => {
+      if (ch === 'projects:changed') note('main says the list has changed');
+      return send(ch, ...args);
+    };
+    await js(`(() => {
+      window.smokeSeen = [];
+      const note = (text) => void window.smokeSeen.push([Date.now(), text]);
+      window.smokeName = (el) => {
+        const it = el?.closest?.('[data-id], [data-key]');
+        return el ? [el.localName, ...el.classList].join('.') + (it ? ' of ' + (it.dataset.id || it.dataset.key) : '') : 'nothing';
+      };
+      for (const type of ['mousedown', 'mouseup', 'contextmenu'])
+        document.addEventListener(type, (e) => note('the page hears ' + type + ' at ' + e.clientX + ',' + e.clientY + ' on ' + window.smokeName(e.target)), true);
+      window.addEventListener('resize', () => note('the window is ' + innerWidth + 'x' + innerHeight));
+      new MutationObserver((all) => {
+        if (all.some((m) => m.target.id === 'list')) note('the list is drawn');
+        for (const m of all) {
+          for (const el of m.addedNodes) if (el.classList?.contains('dlg-menu-back')) note('a menu is opened');
+          for (const el of m.removedNodes) if (el.classList?.contains('dlg-menu-back')) note('a menu is closed');
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    })()`);
 
     for (const dir of [...MANY, SHOP, COPY, NOTES]) await js(`window.kermach.projects.add(${JSON.stringify(dir)})`);
     await js(`window.kermach.projects.groupAdd('Clients')`);
@@ -212,11 +252,36 @@ const run = async () => {
     const press = async (sel, button = 'left') => {
       const [x, y] = await middle(sel);
       for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button, clickCount: 1 });
+      return [x, y];
     };
     const key = (keyCode, modifiers = []) => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
     };
     const row = (name) => `#list [data-id="${ids[name]}"]`;
+    /** Why a menu did not come: what is under the place of the press, where the row itself is now, and what came before. */
+    const explain = async (sel, [x, y]) => {
+      const now = await js(`(() => {
+        const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();
+        const list = document.getElementById('list');
+        return {
+          under: window.smokeName(document.elementFromPoint(${x}, ${y})),
+          row: r ? [r.x, r.y, r.right, r.bottom].map(Math.round).join() : 'none',
+          page: innerWidth + 'x' + innerHeight + ', the list is scrolled by ' + Math.round(list.scrollTop) + ' of ' + (list.scrollHeight - list.clientHeight),
+          seen: window.smokeSeen,
+        };
+      })()`);
+      const named = (text) => Object.entries(ids).reduce((t, [n, id]) => t.replaceAll(id, `<${n}>`), text);
+      lines.push(
+        `info the press at ${x},${y}: under it now is ${named(now.under)}`,
+        `info ${named(sel)} is now at ${now.row} (left, top, right, bottom)`,
+        `info the window is asked to be ${w.getContentSize().join('x')}, the page is ${now.page}`,
+        `info the errors of the page: ${errors.join('; ') || 'none'}`,
+        ...[...journal, ...now.seen]
+          .sort((a, b) => a[0] - b[0])
+          .slice(-30)
+          .map(([t, text]) => `info ${t - began} ms: ${named(text)}`),
+      );
+    };
     /** An item is found by its words, as a person does. */
     const itemAt = async (words) => {
       const i = await js(
@@ -232,8 +297,10 @@ const run = async () => {
       for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
     };
     const menuOf = async (name) => {
-      await press(row(name), 'right');
-      await need(`the menu of ${name}`, has('.dlg-menu .item'));
+      const place = await press(row(name), 'right');
+      const came = await has('.dlg-menu .item');
+      if (!came) await explain(row(name), place);
+      await need(`the menu of ${name}`, came);
     };
     const ask = async (name, words) => {
       await menuOf(name);
