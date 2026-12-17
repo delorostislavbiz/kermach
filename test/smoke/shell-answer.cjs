@@ -1,4 +1,5 @@
-// The wait of the check «shell tab answers» (test/smoke/app-smoke.cjs), without Electron, so that
+// The waits of the check «shell tab answers» (test/smoke/app-smoke.cjs): for the size from the page, then for the answer.
+// Without Electron, so that
 // test/unit/smoke-shell-answer.test.mts can make it fail on purpose.
 'use strict';
 const READS = 20;
@@ -32,4 +33,34 @@ async function shellAnswer(read, sleep, now = Date.now) {
   return { ok, extra };
 }
 
-module.exports = { shellAnswer };
+const SIZE_READS = 100;
+const SIZE_PAUSE_MS = 100;
+
+/**
+ * Waits until the page has attached to the new tab: it attaches with its own size, about 0.1 s after `create` (one change
+ * of the size, seen on the legacy and the new pages). A command typed before that is echoed by ConPTY with cursor moves
+ * for the old width after the daemon's copy of the screen is already narrower, so the typed line is cut and the answer is
+ * written over its rest (#172). The sign is the attach, not a size other than that of `create`. 100 reads, 0.1 s apart.
+ * @param {() => Promise<{ cols: number, rows: number, attached: number } | undefined>} info the tab in the daemon's list now
+ * @param {(ms: number) => Promise<unknown>} sleep
+ * @param {() => number} [now] the clock, in ms
+ * @returns {Promise<{ ok: boolean, extra: string }>}
+ */
+async function pageSize(info, sleep, now = Date.now) {
+  const start = now();
+  let s;
+  let reads = 0;
+  while (reads < SIZE_READS) {
+    s = await info();
+    reads++;
+    if (s && s.attached > 0) return { ok: true, extra: `the page gave ${s.cols}x${s.rows}` };
+    await sleep(SIZE_PAUSE_MS);
+  }
+  const has = s ? `${s.cols}x${s.rows}, attached ${s.attached}` : 'no such tab';
+  return {
+    ok: false,
+    extra: `the page did not attach to the tab in ${((now() - start) / 1000).toFixed(1)} s, ${reads} reads: the daemon has ${has}; nothing was typed`,
+  };
+}
+
+module.exports = { shellAnswer, pageSize };
