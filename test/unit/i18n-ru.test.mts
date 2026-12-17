@@ -4,13 +4,14 @@
 //   - ru.json has no key that en.json lacks, with the same shape and the same {placeholders};
 //   - no process-side dictionary call has a Russian text in the code any more (the page-side files are the S10 step);
 //   - main/i18n.ts under Russian reads ru.json directly, with or without a translate plugin, and settings:dict stays null;
-//   - every text of the legacy projects window is in ru.json word for word (Migration 05 S5): its new page reads it there.
+//   - every text of the legacy projects window (Migration 05 S5) and of the legacy terminal (S6) is in ru.json word for
+//     word: the new pages read it there.
 import { describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { make } from '../../main/i18n.ts';
-import { pageTexts, PROJECTS_WINDOW } from './page-texts.mts';
+import { pageTexts, PROJECTS_WINDOW, TERMINAL_FILE, TERMINAL_LINES } from './page-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -61,6 +62,25 @@ describe('the Russian texts of the projects window and the shared layer', () => 
 
   it('ru.json has every key of the pages, with the text of the call', () => {
     const bad = page.texts
+      .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
+      .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('the Russian texts of the terminal', () => {
+  const whole = pageTexts(ROOT, [TERMINAL_FILE], (k) => en[k] !== undefined);
+  const lines = pageTexts(ROOT, [TERMINAL_LINES.file], (k) => TERMINAL_LINES.keys.includes(k));
+  const texts = [...whole.texts, ...lines.texts];
+
+  it('every key of terminal.js is read with its text, and the two lines of project-page.js', () => {
+    expect([...whole.unread, ...lines.unread]).toEqual([]);
+    expect(new Set(whole.texts.map((t) => t.key)).size).toBe(13);
+    expect([...new Set(lines.texts.map((t) => t.key))].sort()).toEqual(TERMINAL_LINES.keys);
+  });
+
+  it('ru.json has every one of them, with the text of the call', () => {
+    const bad = texts
       .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
       .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
     expect(bad).toEqual([]);
