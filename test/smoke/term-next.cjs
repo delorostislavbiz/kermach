@@ -11,6 +11,9 @@
 //   then, and it is the class the islands use. A patch that is late or on another class finds no terminal and fails.
 // - The private parts of xterm that the port reads are asked of the terminals of the build: an update of xterm that moves
 //   one of them fails here, not in front of the person.
+// - The keys, the mouse, the paste and the drop (X4-X7, S14) are events made in the page; what the program gets is heard in
+//   main on `term:write`. The clipboard is made up: `clip:read` and `clip:write` are taken over in main before the app
+//   loads, and the clipboard of Electron is replaced, so the one of the person is neither read nor written.
 // - WebGL (X3) is judged by the contexts of the browser, not by the addon: `getContext` is wrapped at `dom-ready`, and a
 //   context counts as given back when it says so itself. The port reaches it by a private field of the addon
 //   (`_renderer._gl`); if an update of the addon renames it, the contexts stay alive and this fails.
@@ -20,6 +23,7 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 const OUT = String(process.env.SMOKE_OUT);
 const lines = [];
 let ok = true;
@@ -68,18 +72,40 @@ const calls = [];
 /** The sizes that the pages sent for their tabs. */
 const resizes = [];
 ipcMain.on('term:resize', (e, ...args) => resizes.push({ wc: e.sender.id, args }));
+/** What the pages sent to the programs of their tabs. */
+const writes = [];
+ipcMain.on('term:write', (_e, { data }) => writes.push(data));
+/** The made-up clipboard: the texts of the next reads, how long a read takes, how many there were, what was written. */
+const clip = { next: [], ms: [], reads: 0, written: [] };
+/** The calls of the clipboard of Electron: there must be none. */
+const realClip = [];
+for (const name of ['read', 'readText', 'write', 'writeText', 'clear'])
+  electron.clipboard[name] = () => {
+    realClip.push(name);
+    return Promise.resolve(name === 'read' ? [] : '');
+  };
+const on = ipcMain.on.bind(ipcMain);
+ipcMain.on = (ch, fn) => on(ch, ch === 'clip:write' ? (_e, text) => clip.written.push(text) : fn);
 const handle = ipcMain.handle.bind(ipcMain);
+const clipRead = async () => {
+  clip.reads++;
+  const text = clip.next.shift() ?? '';
+  await sleep(clip.ms.shift() ?? 0);
+  return { text };
+};
 ipcMain.handle = (ch, fn) =>
   handle(
     ch,
-    ch === 'term:list' || ch === 'term:attach'
-      ? async (e, ...args) => {
-          const call = { ch, wc: e.sender.id, args };
-          calls.push(call);
-          call.answer = await fn(e, ...args);
-          return call.answer;
-        }
-      : fn,
+    ch === 'clip:read'
+      ? clipRead
+      : ch === 'term:list' || ch === 'term:attach'
+        ? async (e, ...args) => {
+            const call = { ch, wc: e.sender.id, args };
+            calls.push(call);
+            call.answer = await fn(e, ...args);
+            return call.answer;
+          }
+        : fn,
   );
 
 const PAGE = {
@@ -145,12 +171,12 @@ const ready = (url) =>
 /**
  * What each tab runs: a numbered line every 25 ms until it is told `stop`, so a slow machine still opens the window while
  * it prints; then `<name>-end`. `go` prints on from the next number, `fast` too, four lines every 10 ms. Not more than
- * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. Every other typed line comes
- * back as `said-<line>`.
+ * 4000 in all: xterm and the daemon keep 5000 rows, and the first line must still be there. `wide` prints wide
+ * characters. Every other typed line comes back as `said-<line>`.
  */
 const printer = (name) =>
   `let i=0,t;const go=(n,ms)=>{t=setInterval(()=>{for(let k=0;k<n&&i<4000;k++)console.log('${name}-'+ ++i)},ms)};go(1,25);process.stdin.on('data',(d)=>{` +
-  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s!=='stop')return console.log('said-'+s);` +
+  `const s=String(d).trim();if(s==='go')return go(1,25);if(s==='fast')return go(4,10);if(s==='wide')return console.log('\\u6f22\\u5b57 |');if(s!=='stop')return console.log('said-'+s);` +
   `clearInterval(t);console.log('${name}-end')})`;
 
 /** The panes of the page with the terminals in them: the text of the whole buffer, the size, what xterm has inside. */
@@ -499,6 +525,207 @@ const run = async () => {
     said.join(' | '),
   );
 
+  // 7. X4-X7, S14: what a person does in the terminal on the screen.
+  {
+    const js = (code) => wc.executeJavaScript(code);
+    const INPUT = "document.querySelector('#panes > .pane.on textarea')";
+    /** A key pressed where the focus is. */
+    const pressed = (code, keyCode, more = {}) =>
+      `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ code, key: code, keyCode, bubbles: true, cancelable: true, ...more })}));`;
+    const main = mac ? { metaKey: true } : { ctrlKey: true };
+    const ctrlV = pressed('KeyV', 86, { key: 'м', ...main });
+    const enter = pressed('Enter', 13);
+    /** Where the focus is, and how many dialogs there are. */
+    const WHERE = `(() => {
+    const at = document.activeElement;
+    return (at.closest('.dlg') ? 'question' : at.closest('.pane.on') ? 'terminal' : at.tagName) +
+      ' ' + document.querySelectorAll('.dlg').length;
+  })()`;
+    /** What the program got since the last look, when there is something or the time is up. */
+    let from = writes.length;
+    const got = async (tries = 8) => {
+      await until(() => writes.length > from, tries, 100);
+      const data = writes.slice(from);
+      from = writes.length;
+      return JSON.stringify(data);
+    };
+    await js(`${INPUT}.focus()`);
+
+    const tabs4 = [
+      ['Tab', 9, { ctrlKey: true }],
+      ['Tab', 9, { ctrlKey: true, shiftKey: true }],
+      ['PageUp', 33, { ctrlKey: true }],
+      ['PageDown', 34, { ctrlKey: true }],
+      ['KeyW', 87, { ...main, shiftKey: true }],
+    ];
+    for (const [code, keyCode, more] of tabs4) await js(pressed(code, keyCode, more));
+    const noTabKeys = await got();
+    await js(pressed('F2', 113));
+    await js(pressed('KeyW', 87, { ctrlKey: true }));
+    await js(pressed('Enter', 13, { shiftKey: true }));
+    await until(() => writes.length >= from + 3, 8, 100);
+    const keys = await got();
+    check(
+      'the program does not get the keys of the tabs; it gets F2, Ctrl+W and the new line of Shift+Enter (X4)',
+      noTabKeys === '[]' && keys === JSON.stringify(['\x1bOQ', '\x17', '\x1b\r']),
+      JSON.stringify({ noTabKeys, keys }),
+    );
+
+    clip.next = ['text\n'];
+    await js(ctrlV);
+    const bare = await got();
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?2004h')`);
+    await sleep(300);
+    clip.next = ['a\nb'];
+    await js(ctrlV);
+    const inside2004 = await got();
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?2004l')`);
+    await sleep(300);
+    check(
+      'a paste by the physical key: one line without its line break; several lines inside the paste brackets, with no question (X5)',
+      bare === JSON.stringify(['text']) &&
+        inside2004 === JSON.stringify(['\x1b[200~a\rb\x1b[201~']) &&
+        clip.reads === 2,
+      JSON.stringify({ bare, inside2004, reads: clip.reads }),
+    );
+
+    clip.next = ['one\ntwo', 'a\nb\nc'];
+    // Both are pressed in the terminal; the second read ends when the first question is open and has the focus.
+    clip.ms = [0, 1500];
+    await js(ctrlV + ctrlV);
+    const open = () => js("!!document.querySelector('.dlg')");
+    const WORDS = "document.querySelector('.dlg .msg')?.textContent ?? ''";
+    await until(open, 20, 50);
+    const first = { where: await js(WHERE), words: await js(WORDS) };
+    await until(async () => (await js(WORDS)) !== first.words, 60, 50);
+    await sleep(300);
+    const asked2 = await js(WHERE);
+    const cancel = await js(`(() => {
+    const at = document.activeElement.getBoundingClientRect();
+    return document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2) === document.activeElement &&
+      document.activeElement.classList.contains('cancel');
+  })()`);
+    const words = await js(WORDS);
+    await js(enter);
+    const underIt = await got();
+    check(
+      'a second paste of several lines while the question of the first is open: one question, the second; the focus stays on its Cancel, and the program gets no Enter (D-050)',
+      first.where === 'question 1' &&
+        first.words.includes('2') &&
+        asked2 === 'question 1' &&
+        cancel &&
+        words.includes('3') &&
+        underIt === '[]' &&
+        (await js(WHERE)) === 'question 1',
+      JSON.stringify({ first, asked2, cancel, words, underIt, after: await js(WHERE) }),
+    );
+    await js("document.querySelector('.dlg .yes')?.click()");
+    const agreed = await got(20);
+    await until(async () => !(await open()), 20, 50);
+    const back = await js(WHERE);
+    clip.next = ['no\nno'];
+    await js(ctrlV);
+    await until(open, 40, 50);
+    await js(pressed('Escape', 27));
+    await until(async () => !(await open()), 20, 50);
+    const left = await got();
+    check(
+      'the question answered: yes pastes the text of the second, Esc pastes nothing; the focus is in the terminal again (X5)',
+      agreed === JSON.stringify(['a\rb\rc']) &&
+        back === 'terminal 0' &&
+        left === '[]' &&
+        (await js(WHERE)) === 'terminal 0',
+      JSON.stringify({ agreed, back, left, after: await js(WHERE) }),
+    );
+
+    /** A mouse event on the screen of the terminal, `x` cells to the right of its first cell. */
+    const mouse = (type, button, buttons, x, more = {}) => `(() => {
+    const el = document.querySelector('#panes > .pane.on .xterm-screen');
+    const at = el.getBoundingClientRect();
+    const cell = at.width / ${size.cols};
+    el.dispatchEvent(new MouseEvent('${type}', { button: ${button}, buttons: ${buttons}, detail: 1, view: window,
+      clientX: at.x + cell * ${x} + 2, clientY: at.y + 8, bubbles: true, cancelable: true, ...${JSON.stringify(more)} }));
+  })();`;
+    const right = mouse('mousedown', 2, 2, 1) + mouse('mouseup', 2, 0, 1) + mouse('contextmenu', 2, 0, 1);
+    const SELECTED = "window.__terms.find((x) => x.el.classList.contains('on')).term.getSelection()";
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?1000h\\x1b[?1006h')`);
+    await sleep(300);
+    clip.next = ['once'];
+    await js(right);
+    const byRight = await got();
+    // The terminal in mouse mode reports a left press, so the silence of the right one is ours.
+    await js(mouse('mousedown', 0, 1, 1) + mouse('mouseup', 0, 0, 1));
+    const reports = await got();
+    await js(`window.__terms.find((x) => x.el.classList.contains('on')).term.write('\\x1b[?1000l\\x1b[?1006l')`);
+    await sleep(300);
+    check(
+      'the right button in mouse mode pastes once, and the program does not hear of the button (X5)',
+      byRight === JSON.stringify(['once']) && /\[<0;/.test(reports) && clip.written.length === 0,
+      JSON.stringify({ byRight, reports, written: clip.written }),
+    );
+
+    await js(mouse('mousedown', 0, 1, 0) + mouse('mousemove', 0, 1, 4) + mouse('mouseup', 0, 0, 4));
+    await until(() => clip.written.length, 10, 100);
+    const selected = await js(SELECTED);
+    const byMouse = [...clip.written];
+    await js(right);
+    await until(() => clip.written.length > 1, 10, 100);
+    const cleared = await js(SELECTED);
+    check(
+      'a selection by the mouse goes to the clipboard at once; the right button copies it, clears it and pastes nothing (X5, X6)',
+      selected.length > 0 &&
+        JSON.stringify(byMouse) === JSON.stringify([selected]) &&
+        JSON.stringify(clip.written) === JSON.stringify([selected, selected]) &&
+        cleared === '' &&
+        (await got()) === '[]',
+      JSON.stringify({ selected, byMouse, written: clip.written, cleared }),
+    );
+
+    const url = wc.getURL();
+    await js(`(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('application/x-kermach-paths', JSON.stringify(['C:/a b/c.txt']));
+    for (const type of ['dragover', 'drop'])
+      document.querySelector('#panes > .pane.on .xterm-screen').dispatchEvent(
+        new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+  })()`);
+    const dropped = await got();
+    check(
+      'a row of the files dropped on the terminal goes to the program as its path (X7)',
+      dropped.includes('C:/a b/c.txt') && JSON.parse(dropped).length === 1 && wc.getURL() === url,
+      dropped,
+    );
+
+    const FONT = "window.__terms.find((x) => x.el.classList.contains('on')).term.options.fontSize";
+    const fonts = [await js(FONT)];
+    for (const [code, keyCode, more] of [
+      ['Equal', 187, main],
+      ['Digit0', 48, main],
+      ['Minus', 189, { ...main, shiftKey: true }],
+      ['Digit0', 48, main],
+    ]) {
+      const was = fonts.at(-1);
+      await js(pressed(code, keyCode, more));
+      await until(async () => (await js(FONT)) !== was, 20, 100);
+      fonts.push(await js(FONT));
+    }
+    const noZoom = await got();
+    check(
+      'Ctrl with plus, minus and 0 change the font of the terminal, and the program does not get them (S14)',
+      JSON.stringify(fonts) === '[17,18,17,16,17]' && noZoom === '[]',
+      JSON.stringify({ fonts, noZoom }),
+    );
+    check(
+      'the clipboard of the person was not touched',
+      realClip.length === 0 && clip.reads === 6,
+      JSON.stringify({ realClip, reads: clip.reads }),
+    );
+    // The path is still on the line of the program, and the next word would be glued to it.
+    await c.request('write', { sid: sidOf('one'), data: '\r' });
+    const heard = async () => (await daemonText('one')).some((l) => /^said-.*c\.txt/.test(l));
+    check('the program read the line with the path', !!(await until(heard, 40)));
+  }
+
   /** The tabs print on; both have printed `more` lines more. */
   const printOn = async (more) => {
     const from = { one: await printed('one'), two: await printed('two') };
@@ -534,7 +761,7 @@ const run = async () => {
     );
   const bothAttached = JSON.stringify(tabs.map((t) => ({ sid: t.sid, ...size })));
 
-  // 7. The link to the daemon breaks while the tabs print. Main's end of the pipe is destroyed, as a broken pipe looks to
+  // 8. The link to the daemon breaks while the tabs print. Main's end of the pipe is destroyed, as a broken pipe looks to
   // it; the daemon and the programs of the tabs live on, and main connects again by itself.
   const link = require(path.join(mainDir, 'terminals', 'state.js')).state;
   await printOn(20);
@@ -566,7 +793,65 @@ const run = async () => {
     }),
   );
 
-  // 8. A tab goes to the background and comes back.
+  // `kermach tab buffer` (t1231): the command itself, as in a terminal of the project, over the channel of this run.
+  const cli = require(path.join(ROOT, 'plugins', 'browser', 'cli.js'));
+  const kermach = (...args) =>
+    new Promise((resolve) => {
+      const command = path.join(ROOT, 'bin', process.platform === 'win32' ? 'kermach.cmd' : 'kermach');
+      const [file, before] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', command]] : [command, []];
+      const env = { ...process.env, ...cli.envFor(info) };
+      execFile(file, [...before, ...args], { env, windowsHide: true, timeout: 60000 }, (err, stdout, stderr) =>
+        resolve({ code: err ? err.code : 0, stdout: String(stdout), stderr: String(stderr).trim() }),
+      );
+    });
+  // An emoji is left to the unit test: the console of an old Windows may pass it on in another way.
+  const WIDE = '\u6f22\u5b57 |';
+  for (const { name, sid } of tabs) {
+    await c.request('write', { sid, data: 'wide\r' });
+    await until(async () => (await daemonText(name)).some((l) => l.includes(WIDE)), 40);
+    await until(async () => (await paneOf(name)).text.some((l) => l.includes(WIDE)), 40);
+    const r = await kermach('tab', 'buffer', sid, '--json');
+    let told = null;
+    try {
+      told = JSON.parse(r.stdout);
+    } catch {
+      // Not JSON: the check below says what came instead.
+    }
+    check(
+      `kermach tab buffer: the screen of «${name}» in the window is the one the daemon has, wide characters too`,
+      r.code === 0 &&
+        !!told &&
+        told.sid === sid &&
+        told.kind === 'shell' &&
+        told.title === name &&
+        told.cols === size.cols &&
+        told.rows === size.rows &&
+        told.diff.length === 0 &&
+        told.same === told.rows &&
+        told.screen.some((l) => l.includes(WIDE)),
+      JSON.stringify({
+        code: r.code,
+        err: r.stderr.slice(0, 300),
+        same: told?.same,
+        rows: told?.rows,
+        diff: told?.diff,
+      }),
+    );
+  }
+  const cells = await wc.executeJavaScript(
+    `window.KermachTermBuffer?.(${JSON.stringify(sidOf('one'))}).then((r) => r.lines.flatMap((l) => l.cells).filter((x) => x[3] === 2))`,
+  );
+  check(
+    'the window tells a wide character as one cell of two',
+    !!cells &&
+      cells
+        .slice(-2)
+        .map((x) => x[1])
+        .join('') === '\u6f22\u5b57',
+    JSON.stringify(cells),
+  );
+
+  // 9. A tab goes to the background and comes back.
   const bridge = (code) => wc.executeJavaScript(`window.kermach.term.${code}`);
   const hidden = { attaches: attaches().length, answer: await bridge(`hide(${JSON.stringify(sidOf('one'))})`) };
   await until(async () => (await state()).length === 1, 40);
@@ -575,6 +860,18 @@ const run = async () => {
     'a tab in the background has no pane; the other one is shown and has the focus',
     JSON.stringify(left.map((p) => [p.sid, p.on, p.focus])) === JSON.stringify([[sidOf('two'), true, true]]),
     JSON.stringify({ answer: hidden.answer, panes: left.map((p) => [p.sid, p.on, p.focus]) }),
+  );
+  // The page knows of the background by the next list.
+  const saidNo = () =>
+    wc.executeJavaScript(`window.KermachTermBuffer(${JSON.stringify(sidOf('one'))}).then((r) => r.error)`);
+  await until(async () => /скрыта/.test(String(await saidNo())), 40);
+  const refusals = [await kermach('tab', 'buffer', sidOf('one')), await kermach('tab', 'buffer', 'no-such-tab')];
+  check(
+    'kermach tab buffer: a tab in the background and one that is not there are refused with code 4, each with its words',
+    refusals.every((r) => r.code === 4) &&
+      /вкладка скрыта/.test(refusals[0].stderr) &&
+      /нет вкладки/.test(refusals[1].stderr),
+    JSON.stringify(refusals),
   );
   await printOn(20);
   await bridge(`unhide(${JSON.stringify(sidOf('one'))})`);
@@ -586,7 +883,7 @@ const run = async () => {
     attachedFrom(hidden.attaches),
   );
 
-  // 9. The page is loaded again while the tabs print: a new life of the page, so `open` is sent once more (as the legacy
+  // 10. The page is loaded again while the tabs print: a new life of the page, so `open` is sent once more (as the legacy
   // page). Main still sends the output of the old attach, and the new page gets it before its own.
   const before = { opens: opens(wc.id).length, attaches: attaches().length };
   await printOn(20);
@@ -600,7 +897,7 @@ const run = async () => {
     JSON.stringify({ before, opens: opens(wc.id).length, attaches: attaches().length }),
   );
 
-  // 10. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
+  // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });
   const notices = async () => (await state()).map((p) => p.text.filter((l) => /^\[.+\]$/.test(l.trim())).at(-1) ?? '');
   await until(async () => (await notices()).every(Boolean), 40);
@@ -611,7 +908,7 @@ const run = async () => {
     JSON.stringify(ended),
   );
 
-  // 11. The window opens on saved tabs without a live terminal. Main starts them again; «two» cannot start: its folder is
+  // 12. The window opens on saved tabs without a live terminal. Main starts them again; «two» cannot start: its folder is
   // not one of the project, so it is refused before anything runs.
   const file = require(path.join(mainDir, 'tabs.js'));
   const data = String(process.env.KERMACH_DATA);

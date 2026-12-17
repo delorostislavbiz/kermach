@@ -15,7 +15,10 @@ import { TermStream } from './term-stream.ts';
 
 export const Tab = Schema.Struct({
   sid: Schema.String,
+  kind: Schema.String,
   title: Schema.String,
+  /** The code of the state, '' none. */
+  state: Schema.String,
   /** False: there is no terminal, and `notice` says why. */
   alive: Schema.Boolean,
   /** In the background: it has no pane until it is shown. */
@@ -30,7 +33,9 @@ export type Tab = typeof Tab.Type;
 
 const tabOf = (s: typeof Session.Type): Tab => ({
   sid: s.sid,
+  kind: s.kind,
   title: s.title,
+  state: s.state || '',
   alive: s.alive,
   hidden: !!s.hidden,
   connecting: !!s.connecting,

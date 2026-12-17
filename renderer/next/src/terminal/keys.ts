@@ -1,9 +1,12 @@
 // The keys inside a terminal (docs/renderer-inventory.md X4), ported from renderer/terminal.js: which of them the program does not
 // get. Letters are matched by the physical key: with a Russian layout the `key` of Ctrl+V is a Cyrillic letter.
+import { Schema } from 'effect';
 import { clip, tab, tabCmd } from '../shared/keys.ts';
+import { isRedraw } from './redraw.ts';
 
 /** A key of the tabs: the recent one, the neighbours, the close of this one. The page does the rest. */
-export type TabKey = 'recent' | 'prev' | 'next' | 'close';
+export const TabKey = Schema.Literals(['recent', 'prev', 'next', 'close']);
+export type TabKey = typeof TabKey.Type;
 
 export type KeyDeps = {
   readonly mac: boolean;
@@ -48,7 +51,7 @@ export const terminalKeys =
     if (what === 'copy') return kept(copySelection);
     if (what === 'paste') return kept(paste);
     // «Redraw terminal» (t1225).
-    if ((mac ? ev.metaKey : ev.ctrlKey) && ev.shiftKey && ev.code === 'KeyR') return once(redraw);
+    if (isRedraw(ev, mac)) return once(redraw);
     // A new line in the input of Claude Code, not a send.
     if (!ev.ctrlKey && !ev.metaKey && ev.shiftKey && ev.key === 'Enter') return kept(() => write('\x1b\r'));
     return true;

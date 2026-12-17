@@ -9,20 +9,27 @@
 // - A tab that goes to the background leaves the page with its terminal. Coming back is a first attach: the snapshot has
 //   all its history.
 import { type Cause, Effect, Layer, Option, Queue, Schema, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
+import { AsyncResult, Atom } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
+import { System } from '../adapter/system.ts';
 import { TermStream } from '../adapter/term-stream.ts';
 import { Journal, Revive, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
+import { Confirm } from '../shared/confirm.ts';
 import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
+import { isMac } from '../shared/keys.ts';
 import { Look } from '../shared/look.ts';
-import { Settings, SettingsRead } from '../shared/settings.ts';
+import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
 import { TESTID } from '../shared/testids.ts';
+import { zoomKeys } from '../shared/zoom-keys.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
-import { Told, Xterm } from '../terminal/island.ts';
+import { TermBuffer } from '../terminal/buffer.ts';
+import { Claimed, type Told, Xterm } from '../terminal/island.ts';
+import { TabKey } from '../terminal/keys.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
+import { Answer } from '../terminal/paste.ts';
 import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
 
 const Msg = UiSchema.TaggedEnum({
@@ -33,7 +40,13 @@ const Msg = UiSchema.TaggedEnum({
   Changed: {},
   Listed: {},
   ListFailed: { text: Schema.String },
-  Opened: { sid: Schema.String, told: Told },
+  Opened: { sid: Schema.String, told: Claimed },
+  /** A key of the tabs, pressed in a terminal. */
+  PressedTab: { sid: Schema.String, key: TabKey, shift: Schema.Boolean },
+  /** A terminal asks whether to paste this many lines, and the person's answer. */
+  Asked: { sid: Schema.String, id: Schema.Finite, lines: Schema.Finite },
+  Answered: { yes: Schema.Boolean },
+  Zoomed: { dir: Schema.Literals([1, -1, 0]), terminal: Schema.Boolean },
   /** Main answered the attach with an error: the tab has no terminal. */
   Refused: { sid: Schema.String, text: Schema.String },
   /** The call of the attach failed, main said nothing: the tab lives on and can be asked for again (D-052). */
@@ -42,7 +55,7 @@ const Msg = UiSchema.TaggedEnum({
   Show: { sid: Schema.String, at: Schema.Finite },
   Hide: { sid: Schema.String },
   /** The code may be null; it is written as it came, as the legacy page does. */
-  Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite) },
+  Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
   /** The link to the daemon is lost. */
   Lost: {},
   Done: {},
@@ -50,6 +63,12 @@ const Msg = UiSchema.TaggedEnum({
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 /** The text of main's answer; for a call that never reached main, what failed. */
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || String(error);
+/** The keys of the zoom. Until the settings are read they are not the page's, as on the legacy page. */
+const zooms = Atom.toStream(settingsAtom).pipe(
+  Stream.filter((settings) => settings !== null),
+  Stream.take(1),
+  Stream.flatMap(() => zoomKeys(isMac())),
+);
 /** An attach that did not come about: main answered with a text, or the call itself failed. */
 const attachFailed = (sid: string, error: Parameters<typeof errorText>[0]) => {
   const text = errorText(error);
@@ -68,6 +87,13 @@ const losses = Stream.callback<void, never, TermStream>((queue: Queue.Queue<void
   }),
 );
 const say = (line: string) => Journal.make({ line });
+/** What the terminal of a tab tells the page. */
+const heard = (sid: string, told: Told) =>
+  told.what === 'tab'
+    ? Msg.PressedTab({ sid, key: told.key, shift: told.shift })
+    : told.what === 'ask'
+      ? Msg.Asked({ sid, id: told.id, lines: told.lines })
+      : Msg.Opened({ sid, told });
 
 const ProjectNoDeps = Html.component({
   name: 'Project',
@@ -83,6 +109,10 @@ const ProjectNoDeps = Html.component({
     listing: Schema.Boolean,
     /** The journal has the line on the first terminal. */
     said: Schema.Boolean,
+    /** The question about a paste that is on the page: one for the window, as any dialog. */
+    asking: Schema.NullOr(Schema.Struct({ sid: Schema.String, id: Schema.Finite, lines: Schema.Finite })),
+    /** The last answer to each terminal. */
+    answers: Schema.Record(Schema.String, Answer),
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead },
@@ -111,6 +141,8 @@ const ProjectNoDeps = Html.component({
     changed: false,
     listing: false,
     said: false,
+    asking: null,
+    answers: {},
   }),
   update: {
     Measured: ($, { measured }) =>
@@ -165,6 +197,28 @@ const ProjectNoDeps = Html.component({
           : []),
       );
     },
+    // The page only hears the key: the walk over the tabs and the close with its question come in S7.
+    PressedTab: ($) => $.model,
+    Asked: ($, asking) => {
+      const { asking: before, answers } = $.model;
+      // It takes the place of the one before, whose terminal must not wait for good, nor take the focus (D-050).
+      return $.evolve({
+        asking,
+        answers: before ? { ...answers, [before.sid]: { id: before.id, yes: null } } : answers,
+      });
+    },
+    Answered: ($, { yes }) => {
+      const { asking, answers } = $.model;
+      return asking
+        ? $.evolve({ asking: null, answers: { ...answers, [asking.sid]: { id: asking.id, yes } } })
+        : $.model;
+    },
+    Zoomed: ($, { dir, terminal }) => {
+      const cur = $.reads.settings;
+      if (!cur) return $.model;
+      const patch = terminal ? termFontPatch(cur, dir) : zoomPatch(cur, dir);
+      return $.run(SettingsChange.make({ patch }).pipe(Command.match(done)));
+    },
     Refused: ($, { sid, text }) => $.evolve({ tabs: refused($.model.tabs, sid, text) }),
     Unheard: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     Show: ($, { sid, at }) => {
@@ -181,11 +235,11 @@ const ProjectNoDeps = Html.component({
       const asked = tabs.active === $.model.tabs.active ? $.model.asked : 0;
       return tabs === $.model.tabs ? $.model : $.evolve({ tabs, asked }).run(TermListAgain.make());
     },
-    Exited: ($, { sid, code }) => {
+    Exited: ($, { sid, code, state }) => {
       const { t } = translator($.reads.lang);
       const title = $.model.tabs.panes.find((p) => p.sid === sid)?.title ?? '';
       const notice = t('page.zavershilsyaKod', '{title} exited, code {code}', { title, code: String(code) });
-      return $.evolve({ tabs: exited($.model.tabs, sid, notice) });
+      return $.evolve({ tabs: exited($.model.tabs, sid, notice, state) });
     },
     Lost: ($) => {
       const { t } = translator($.reads.lang);
@@ -198,6 +252,7 @@ const ProjectNoDeps = Html.component({
     Done: ($) => $.model,
   },
   subscriptions: () => [
+    Subscription.make('zoom', zooms.pipe(Stream.map((key) => Msg.Zoomed(key)))),
     Subscription.make(
       'changed',
       Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:changed'))).pipe(Stream.map(() => Msg.Changed())),
@@ -217,7 +272,7 @@ const ProjectNoDeps = Html.component({
     Subscription.make(
       'exit',
       Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:exit'))).pipe(
-        Stream.map(({ sid, code }) => Msg.Exited({ sid, code })),
+        Stream.map(({ sid, code, state }) => Msg.Exited({ sid, code, state })),
       ),
     ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
@@ -225,38 +280,60 @@ const ProjectNoDeps = Html.component({
   view: (h, model) => {
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
-    const { panes, active } = model.tabs;
+    const { panes, active, background } = model.tabs;
+    const { asking, answers } = model;
+    const copySelect = h.reads.settings?.copySelect !== false;
+    const { t } = translator(h.reads.lang);
+    const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     return h.div.attr('data-testid', TESTID.projectRoot).children(
-      h.div.id('main').children(
-        h.div.id('center').children(
-          h.div
-            .id('panes')
-            .onMount(
-              TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
-                Mount.map((measured) => Msg.Measured({ measured })),
+      h.div
+        .id('main')
+        .onMount(TermBuffer({ tabs, hidden: background }))
+        .children(
+          h.div.id('center').children(
+            h.div
+              .id('panes')
+              .onMount(
+                TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
+                  Mount.map((measured) => Msg.Measured({ measured })),
+                ),
+              )
+              .children(
+                ...panes.map(({ sid, notice, link }) =>
+                  h.div
+                    .key(sid)
+                    .class('pane', sid === active && 'on')
+                    .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
+                    .onMount(
+                      Xterm({
+                        sid,
+                        font,
+                        theme,
+                        on: sid === active,
+                        asked: sid === active ? model.asked : 0,
+                        notice,
+                        copySelect,
+                        answer: answers[sid] ?? null,
+                        link,
+                      }).pipe(Mount.map((told) => heard(sid, told))),
+                    ),
+                ),
               ),
-            )
-            .children(
-              ...panes.map(({ sid, notice, link }) =>
-                h.div
-                  .key(sid)
-                  .class('pane', sid === active && 'on')
-                  .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
-                  .onMount(
-                    Xterm({
-                      sid,
-                      font,
-                      theme,
-                      on: sid === active,
-                      asked: sid === active ? model.asked : 0,
-                      notice,
-                      link,
-                    }).pipe(Mount.map((told) => Msg.Opened({ sid, told }))),
-                  ),
-              ),
-            ),
+          ),
         ),
-      ),
+      asking &&
+        Confirm(h, {
+          props: {
+            title: t('paste.multiTitle', 'Paste several lines?'),
+            text: t(
+              'paste.multiText',
+              'The text has {n} lines. The program in this terminal is not expecting a paste — each line may run as a command.',
+              { n: asking.lines },
+            ),
+            ok: t('paste.multiOk', 'Paste'),
+          },
+          onEmit: { Closed: ({ yes }) => Msg.Answered({ yes }) },
+        }),
     );
   },
 });
@@ -265,7 +342,7 @@ const ProjectNoDeps = Html.component({
 export const ProjectFrame = ProjectNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(Revive.layer, TermList.layer, TermListAgain.layer, TermAttach.layer, Journal.layer).pipe(
-      Layer.provideMerge(TermStream.layer),
+      Layer.provideMerge(Layer.merge(TermStream.layer, System.layer)),
     ),
   ),
 );
