@@ -1,3 +1,4 @@
+/* eslint-disable no-control-regex */
 // The keys, the mouse, the paste and the drop of a terminal (docs/renderer-inventory.md X4–X7) on a made-up pane and a
 // made-up xterm: with the new modules (renderer/next/src/terminal/input.ts) or with the legacy renderer/terminal.js, run
 // whole. Both write what they do into one journal, in order, so the same events can be compared word for word. What an
@@ -167,7 +168,10 @@ export const oldSide = (scene: Scene = {}): Side => {
         options,
         unicode: {},
         _core: {},
-        write: (text: string) => say(`note ${NOTE.exec(text)?.[1] ?? `?? ${text}`}`),
+        // The empty write keeps the cursor at a resize (X2).
+        write: (text: string) => {
+          if (text) say(`note ${NOTE.exec(text)?.[1] ?? `?? ${text}`}`);
+        },
       });
     }
   }

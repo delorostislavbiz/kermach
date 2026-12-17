@@ -81,10 +81,17 @@ export class FolderChange extends Command.Service<FolderChange>()('kermach/Folde
 export const ZOOMS: readonly number[] = [90, 100, 110, 125];
 /**
  * What a zoom key (keys.ts `zoom`) changes outside a terminal: the next step of the window's zoom, 0 is back to 100 %.
- * A value that is no step counts as the first one. The font of the terminal comes with the terminal (S6–S7).
+ * A value that is no step counts as the first one.
  */
 export const zoomPatch = (cur: SettingsValue, dir: 1 | -1 | 0): { readonly uiZoom: number } => {
   if (dir === 0) return { uiZoom: 100 };
   const i = Math.max(0, ZOOMS.indexOf(cur.uiZoom));
   return { uiZoom: ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + dir))] ?? 100 };
 };
+
+/** The font of the terminal, in points. */
+export const FONT = { min: 10, max: 28, normal: 17 } as const;
+/** What a zoom key changes in a terminal: its font by one, 0 is back to 17. */
+export const termFontPatch = (cur: SettingsValue, dir: 1 | -1 | 0): { readonly termFont: number } => ({
+  termFont: dir === 0 ? FONT.normal : Math.min(FONT.max, Math.max(FONT.min, cur.termFont + dir)),
+});
