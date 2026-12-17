@@ -21,6 +21,7 @@ import { Look } from '../shared/look.ts';
 import { Settings, SettingsRead } from '../shared/settings.ts';
 import { TESTID } from '../shared/testids.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
+import { TermBuffer } from '../terminal/buffer.ts';
 import { Told, Xterm } from '../terminal/island.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
@@ -42,12 +43,11 @@ const Msg = UiSchema.TaggedEnum({
   Show: { sid: Schema.String, at: Schema.Finite },
   Hide: { sid: Schema.String },
   /** The code may be null; it is written as it came, as the legacy page does. */
-  Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite) },
+  Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
   /** The link to the daemon is lost. */
   Lost: {},
   Done: {},
 });
-const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 /** The text of main's answer; for a call that never reached main, what failed. */
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || String(error);
 /** An attach that did not come about: main answered with a text, or the call itself failed. */
@@ -181,11 +181,11 @@ const ProjectNoDeps = Html.component({
       const asked = tabs.active === $.model.tabs.active ? $.model.asked : 0;
       return tabs === $.model.tabs ? $.model : $.evolve({ tabs, asked }).run(TermListAgain.make());
     },
-    Exited: ($, { sid, code }) => {
+    Exited: ($, { sid, code, state }) => {
       const { t } = translator($.reads.lang);
       const title = $.model.tabs.panes.find((p) => p.sid === sid)?.title ?? '';
       const notice = t('page.zavershilsyaKod', '{title} exited, code {code}', { title, code: String(code) });
-      return $.evolve({ tabs: exited($.model.tabs, sid, notice) });
+      return $.evolve({ tabs: exited($.model.tabs, sid, notice, state) });
     },
     Lost: ($) => {
       const { t } = translator($.reads.lang);
@@ -217,7 +217,7 @@ const ProjectNoDeps = Html.component({
     Subscription.make(
       'exit',
       Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:exit'))).pipe(
-        Stream.map(({ sid, code }) => Msg.Exited({ sid, code })),
+        Stream.map(({ sid, code, state }) => Msg.Exited({ sid, code, state })),
       ),
     ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
@@ -225,38 +225,42 @@ const ProjectNoDeps = Html.component({
   view: (h, model) => {
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
-    const { panes, active } = model.tabs;
+    const { panes, active, background } = model.tabs;
+    const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     return h.div.attr('data-testid', TESTID.projectRoot).children(
-      h.div.id('main').children(
-        h.div.id('center').children(
-          h.div
-            .id('panes')
-            .onMount(
-              TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
-                Mount.map((measured) => Msg.Measured({ measured })),
+      h.div
+        .id('main')
+        .onMount(TermBuffer({ tabs, hidden: background }))
+        .children(
+          h.div.id('center').children(
+            h.div
+              .id('panes')
+              .onMount(
+                TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
+                  Mount.map((measured) => Msg.Measured({ measured })),
+                ),
+              )
+              .children(
+                ...panes.map(({ sid, notice, link }) =>
+                  h.div
+                    .key(sid)
+                    .class('pane', sid === active && 'on')
+                    .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
+                    .onMount(
+                      Xterm({
+                        sid,
+                        font,
+                        theme,
+                        on: sid === active,
+                        asked: sid === active ? model.asked : 0,
+                        notice,
+                        link,
+                      }).pipe(Mount.map((told) => Msg.Opened({ sid, told }))),
+                    ),
+                ),
               ),
-            )
-            .children(
-              ...panes.map(({ sid, notice, link }) =>
-                h.div
-                  .key(sid)
-                  .class('pane', sid === active && 'on')
-                  .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
-                  .onMount(
-                    Xterm({
-                      sid,
-                      font,
-                      theme,
-                      on: sid === active,
-                      asked: sid === active ? model.asked : 0,
-                      notice,
-                      link,
-                    }).pipe(Mount.map((told) => Msg.Opened({ sid, told }))),
-                  ),
-              ),
-            ),
+          ),
         ),
-      ),
     );
   },
 });
