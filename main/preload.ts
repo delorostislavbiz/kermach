@@ -162,6 +162,8 @@ const bridge = {
     restart: (sid: string, cols: number, rows: number) => invoke('term:restart', { sid, cols, rows }),
     onHide: (cb: (sid: string) => void) => listen('term:hide', (_e, m) => cb(m.sid)),
     onData: (cb: (sid: string, data: string) => void) => listen('term:data', (_e, m) => cb(m.sid, m.data)),
+    // The attach mark (Migration 05, D-047): the tab's output before it is old, the snapshot after it holds it all. Only a new page gets it.
+    onAttached: (cb: (sid: string) => void) => listen('term:attached', (_e, m) => cb(m.sid)),
     onExit: (cb: (sid: string, code: number | null, state: 'error' | 'exited') => void) =>
       listen('term:exit', (_e, m) => cb(m.sid, m.code, m.state)),
     onChanged: (cb: () => void) => listen('term:changed', () => cb()),

@@ -149,6 +149,20 @@ describe('the preload bridge (contract/bridge.ts, dist/main/preload.cjs)', () =>
     expect(wrong).toEqual([]);
   });
 
+  // divergence: D-047
+  it('term.onAttached hears term:attached and gives the sid, as the other events of a tab do', () => {
+    const { exposed, calls } = load();
+    calls.length = 0;
+    const seen: unknown[][] = [];
+    const off = exposed.kermach.term.onAttached((...a: unknown[]) => seen.push(a)) as () => void;
+    const sub = calls[0] as Call;
+    expect([sub.how, sub.ch]).toEqual(['on', 'term:attached']);
+    (sub.args[0] as (e: unknown, m: unknown) => void)({}, { sid: 's1' });
+    expect(seen).toEqual([['s1']]);
+    off();
+    expect(calls[1]).toEqual({ how: 'removeListener', ch: 'term:attached', args: [sub.args[0]] });
+  });
+
   it('the coercions of 1.1.1 stay: !!force, !!on, open || {}, and the arguments the page left out are sent', () => {
     const { exposed, calls } = load();
     calls.length = 0;

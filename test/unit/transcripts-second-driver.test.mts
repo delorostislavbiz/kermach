@@ -1,9 +1,10 @@
 // The second driver of the transcripts (docs/renderer-design.md §7): the same sessions on the new pages. Here is the
 // device, without Electron: the names of the new windows, the divergences of one kind of page, the fold of the first
 // read, the twins, the switch, the testid helpers.
-import { describe, expect, it } from 'vite-plus/test';
+import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { FirstRead } from '../../contract/ipc/settings.ts';
@@ -18,6 +19,14 @@ const { groupOf } = req('../transcripts/groups.cjs');
 const { WIN_PATH } = req('../transcripts/normalize.cjs');
 const { helpers } = req('../transcripts/drive.cjs');
 const TRANSCRIPTS = path.join(import.meta.dirname, '..', 'transcripts');
+
+const ROOT = path.join(TRANSCRIPTS, '..', '..');
+const RU_JSON = 'plugins/translate/ru.json';
+/** ru.json as a transcript holds it: a path in an example is written as the normalizer writes it. */
+const ruDict = (): Record<string, string> =>
+  JSON.parse(fs.readFileSync(path.join(ROOT, RU_JSON), 'utf8'), (_key, value) =>
+    typeof value === 'string' ? value.replace(WIN_PATH, '<path>') : value,
+  );
 
 const launch = (index: number) => ({ k: 'launch', index, code: 0 });
 const step = (name: string) => ({ k: 'step', name });
@@ -91,6 +100,27 @@ describe('second driver: a divergence of one kind of page', () => {
     expect(refused({ step: 'b' })).toThrow(/without id, session and step/);
     expect(refused({ drop: 'settings:get' })).toThrow(/without id, session and step/);
   });
+  const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'second-driver-'));
+  const TMP_JSON = path.join(TMP, 'outside.json');
+  fs.writeFileSync(TMP_JSON, '{}');
+  afterAll(() => fs.rmSync(TMP, { recursive: true, force: true }));
+  it('"$file" in an answer that is not a file of the repository is refused, on any pages and in any session', () => {
+    const named = (value: unknown, more: object = {}) => {
+      const answer = { lang: 'ru', dict: { $file: value, ...more } };
+      return () => on({ session: 'other', ch: 'settings:get', answer, pages: 'next' });
+    };
+    expect(named(RU_JSON)).not.toThrow();
+    for (const bad of ['plugins/translate/no-such.json', 'plugins/translate', '', '.', 7, null])
+      expect(named(bad), String(bad)).toThrow(/"\$file" is not a file of the repository/);
+    // A path out of the repository, though the file is there; and an absolute one.
+    const self = `../${path.basename(ROOT)}/${RU_JSON}`;
+    const outside = path.relative(ROOT, fs.realpathSync(TMP_JSON));
+    for (const bad of [outside, TMP_JSON, path.join(ROOT, RU_JSON), self])
+      expect(named(bad), bad).toThrow(/"\$file" is not a file of the repository/);
+    expect(named(RU_JSON, { a: 'b' })).toThrow(/"\$file" stands alone/);
+    expect(named('package.json')).not.toThrow();
+    expect(named('CONTRIBUTING.md')).toThrow(/"\$file" is not JSON/);
+  });
   it('it is applied to a run on the new pages, and "pages": "legacy" is not', () => {
     expect(on({ add: added, pages: 'next' }, 'next')).toEqual([...base, added]);
     expect(on({ add: added, pages: 'legacy' }, 'next')).toEqual(base);
@@ -161,6 +191,31 @@ describe('second driver: the fold of the first read (folded.json)', () => {
     expect(diff(russian, now, [add, { ...entry, answer: RU }])).toBeNull();
     // The entry is compared too: another dictionary in it is red.
     expect(diff(russian, now, [add, { ...entry, answer: UK }])).toMatchObject({ channel: 'settings:dict' });
+  });
+  it('an answer may name a file of the repository: compared with all of it, one changed key is red and named', () => {
+    const russian = [launch(0), step('open'), read('settings:look', null), read('settings:dict', null)];
+    const add = { step: 'open', add: first({ look: '<folded>', dict: '<folded>' }) };
+    const entry = {
+      step: 'open',
+      ch: 'settings:dict',
+      win: 'projects',
+      answer: { lang: 'ru', dict: { $file: RU_JSON } },
+    };
+    const on = (dict: object) =>
+      diff(russian, [launch(0), step('open'), first({ look: null, dict: { lang: 'ru', dict } })], [add, entry]);
+    const dict = ruDict();
+    expect(on(dict)).toBeNull();
+    const [key] = Object.keys(dict);
+    const changed = { ...dict, [key]: `${dict[key]}!` };
+    // Both sides of the difference are dictionaries: the file's content, not its name.
+    expect(on(changed)).toMatchObject({
+      channel: 'settings:dict',
+      baseline: { answer: { lang: 'ru', dict } },
+      actual: { answer: { lang: 'ru', dict: changed } },
+    });
+    const { [key]: _gone, ...less } = dict;
+    expect(on(less)).toMatchObject({ channel: 'settings:dict' });
+    expect(on({ ...dict, 'no.such.key': 'x' })).toMatchObject({ channel: 'settings:dict' });
   });
   it('a read of the baseline that the new page did not ask for in that step is red', () => {
     const add = first({ look: '<folded>' });
@@ -276,7 +331,6 @@ describe('second driver: the twins', () => {
 });
 
 describe('second driver: the entries of the twins (divergences.json)', () => {
-  const ROOT = path.join(TRANSCRIPTS, '..', '..');
   const entriesOf = (session: string) =>
     req('../transcripts/divergences.json').filter((d: any) => d.session === session && d.pages === 'next');
   /** The steps whose files have no mark of the carry-over in the baseline: the new page carries over at its start. */
@@ -288,17 +342,16 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
   it('every twin is in the checks below', () => {
     expect(new Set(Object.keys(NO_MARK))).toEqual(new Set(twinNames()));
   });
-  it('the Russian dictionary of D-037 is ru.json: a text added or changed there is written into each entry too', () => {
-    // A path in an example is written as the normalizer writes it.
-    const dict = JSON.parse(
-      fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8'),
-      (_key, value) => (typeof value === 'string' ? value.replace(WIN_PATH, '<path>') : value),
-    );
+  it('the Russian dictionary of D-037 is ru.json: each twin names the file, and is compared with all of it', () => {
+    const dict = ruDict();
     for (const session of Object.keys(NO_MARK)) {
       const entry = entriesOf(session).find((d: any) => d.id === 'D-037');
-      expect(entry.answer, session).toEqual({ lang: 'ru', dict });
-      // The order of the keys is compared by the replay as well.
-      expect(Object.keys(entry.answer.dict), session).toEqual(Object.keys(dict));
+      expect(entry.answer, session).toEqual({ lang: 'ru', dict: { $file: RU_JSON } });
+      const at = entry.steps?.[0] ?? entry.step;
+      const asked = [launch(entry.launch ?? 0), step(at), read('settings:dict', null)];
+      const [, , r] = adjusted(session, asked, [], [entry], 'next');
+      // As text: the order of the keys is compared by the replay as well.
+      expect(JSON.stringify(r.answer), session).toBe(JSON.stringify({ lang: 'ru', dict }));
     }
   });
   it('the files of D-034 are those of the baseline and the mark of the carry-over, nothing else', () => {

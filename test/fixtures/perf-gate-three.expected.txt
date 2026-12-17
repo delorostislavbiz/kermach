@@ -1,3 +1,18 @@
+## Verdict: main vs 1.2.0, pooled
+
+ok   first window ready, cold, ms: +2.2 %
+ok   first window ready, warm, ms: +2.4 %
+ok   first window ready, three tabs, ms: +2.2 %
+ok   third tab attached, ms: +0.0 %
+ok   app memory, cold, working set, MB: +0.0 %
+ok   app memory, cold, private, MB: +0.0 %
+ok   app memory, warm, working set, MB: +0.0 %
+ok   app memory, warm, private, MB: +0.0 %
+ok   app memory, three tabs, working set, MB: +0.0 %
+ok   app memory, three tabs, private, MB: +0.0 %
+
+the gate PASSES: main is within +3 % of 1.2.0 on every gate row
+
 ## Pooled
 
 | Row | Gates | 1.1.1 | 1.2.0 | main | main vs 1.1.1 | 1.2.0 vs 1.1.1 | main vs 1.2.0 |
@@ -67,11 +82,11 @@ values a median: 9..9
 
 values a median: 9..9
 
-## Verdict
+## Report, not the gate: 1.1.1
 
 1.2.0 vs 1.1.1, first window ready, cold, ms: −8.9 % here, +8.8 % on the laptop, floor +5.8 %: MORE LENIENT
 1.2.0 vs 1.1.1, first window ready, warm, ms: −9.9 % here, +9.8 % on the laptop, floor +6.8 %: MORE LENIENT
 1.2.0 vs 1.1.1, first window ready, three tabs, ms: −8.9 % here, +8.7 % on the laptop, floor +5.7 %: MORE LENIENT
 1.2.0 itself is within +10 % on every gate row
 main vs 1.1.1 is within +10 % on every gate row
-the machine does NOT count: the result is a second opinion only
+against the laptop: this machine is MORE LENIENT by more than 3 points
