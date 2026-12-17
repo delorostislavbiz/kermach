@@ -1984,6 +1984,10 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links/`.
 
+### Request 13 is merged
+
+#213 «m05: S6 opening a link (modules)»: merge `19e7fe6`, main's ci run on it: 50106299623, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
 ### Request 12b: the keys, the paste, the mouse and the drop in the island
 
 The modules of request 12a work in the terminals of the new page. X4 to X7 and the part of S14 asked of S6 are done and left its list "not done".
