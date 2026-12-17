@@ -4,8 +4,7 @@
 //   have no live terminal, so a second one would start an agent the person has ended. The list without arguments is the
 //   query; the EventHub asks it again after `term:changed` (its key, with the pause of 250 ms).
 // - Both tell the TermStream what they found, so output of a tab that is gone does not wait in the page for good.
-// - A tab is cut to the fields the page reads. The contract names only those the baselines show, and a tab without a live
-//   terminal has no `pid`, so its own schema would not fit every answer.
+// - A tab is cut to the fields the page reads, so a change of the others draws nothing again.
 import { Effect, Schema } from 'effect';
 import { Command, Query, UiRpc } from 'effect/ui';
 import type { Session } from '../../../../contract/shapes.ts';
@@ -16,6 +15,7 @@ import { TermStream } from './term-stream.ts';
 
 export const Tab = Schema.Struct({
   sid: Schema.String,
+  title: Schema.String,
   /** False: there is no terminal, and `notice` says why. */
   alive: Schema.Boolean,
   /** In the background: it has no pane until it is shown. */
@@ -28,10 +28,9 @@ export const Tab = Schema.Struct({
 });
 export type Tab = typeof Tab.Type;
 
-/** What main adds to a tab without a live terminal (main/terminals/tab-view.ts `pickSaved`, `pickConnecting`). */
-type Saved = { readonly connecting?: boolean; readonly failed?: boolean; readonly notice?: string };
-const tabOf = (s: typeof Session.Type & Saved): Tab => ({
+const tabOf = (s: typeof Session.Type): Tab => ({
   sid: s.sid,
+  title: s.title,
   alive: s.alive,
   hidden: !!s.hidden,
   connecting: !!s.connecting,
