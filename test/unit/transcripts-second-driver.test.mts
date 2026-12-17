@@ -247,33 +247,43 @@ describe('second driver: the twins', () => {
   });
 });
 
-describe('second driver: the entries of the twin of start (divergences.json)', () => {
-  const entries = req('../transcripts/divergences.json').filter(
-    (d: any) => d.session === 'start' && d.pages === 'next',
-  );
+describe('second driver: the entries of the twins (divergences.json)', () => {
   const ROOT = path.join(TRANSCRIPTS, '..', '..');
-  it('the Russian dictionary of D-037 is ru.json: a text added or changed there is written into the entry too', () => {
+  const entriesOf = (session: string) =>
+    req('../transcripts/divergences.json').filter((d: any) => d.session === session && d.pages === 'next');
+  /** The steps whose files have no mark of the carry-over in the baseline: the new page carries over at its start. */
+  const NO_MARK = { start: ['open', 'quit'], 'projects-window': ['open', 'add-folder-1', 'add-folder-2'] };
+  it('every twin is in the checks below', () => {
+    expect(new Set(Object.keys(NO_MARK))).toEqual(new Set(twinNames()));
+  });
+  it('the Russian dictionary of D-037 is ru.json: a text added or changed there is written into each entry too', () => {
     // A path in an example is written as the normalizer writes it.
     const dict = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8'),
       (_key, value) => (typeof value === 'string' ? value.replace(WIN_PATH, '<path>') : value),
     );
-    const entry = entries.find((d: any) => d.id === 'D-037');
-    expect(entry.answer).toEqual({ lang: 'ru', dict });
-    // The order of the keys is compared by the replay as well.
-    expect(Object.keys(entry.answer.dict)).toEqual(Object.keys(dict));
+    for (const session of Object.keys(NO_MARK)) {
+      const entry = entriesOf(session).find((d: any) => d.id === 'D-037');
+      expect(entry.answer, session).toEqual({ lang: 'ru', dict });
+      // The order of the keys is compared by the replay as well.
+      expect(Object.keys(entry.answer.dict), session).toEqual(Object.keys(dict));
+    }
   });
   it('the files of D-034 are those of the baseline and the mark of the carry-over, nothing else', () => {
-    const files: Record<string, any> = {};
-    let at = '';
-    for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', 'start.jsonl'), 'utf8').split('\n')) {
-      const r = l ? JSON.parse(l) : {};
-      if (r.k === 'step') at = r.name;
-      if (r.k === 'files' && r.root === '<data>') files[at] = r.files;
+    for (const [session, steps] of Object.entries(NO_MARK)) {
+      const files: Record<string, any> = {};
+      let at = '';
+      for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', `${session}.jsonl`), 'utf8').split('\n')) {
+        const r = l ? JSON.parse(l) : {};
+        if (r.k === 'step') at = r.name;
+        if (r.k === 'files' && r.root === '<data>') files[at] = r.files;
+      }
+      const without = Object.keys(files).filter((name) => !('legacy-storage.done' in files[name]));
+      expect(without, session).toEqual(steps);
+      const mine = entriesOf(session).filter((d: any) => d.add?.k === 'files');
+      expect(mine.map((d: any) => d.step)).toEqual(steps);
+      for (const d of mine) expect(d.add.files).toEqual({ ...files[d.step], 'legacy-storage.done': ['<time>'] });
     }
-    const mine = entries.filter((d: any) => d.add?.k === 'files');
-    expect(mine.map((d: any) => d.step)).toEqual(['open', 'quit']);
-    for (const d of mine) expect(d.add.files).toEqual({ ...files[d.step], 'legacy-storage.done': ['<time>'] });
   });
 });
 
@@ -356,5 +366,45 @@ describe('second driver: the helpers by testid (drive.cjs)', () => {
     await h.next.fillDialog(dialog(), 'a "name"');
     await h.next.dialogButton(dialog(), 'cancel');
     expect(did).toEqual(['input a "name"', 'ok', 'cancel']);
+  });
+  it('projectId and groups: the row with the text, the groups in their order', async () => {
+    const at = (sel: string, els: object[]) => ({
+      webContents: {
+        executeJavaScript: async (code: string) =>
+          vm.runInNewContext(code, { document: { querySelectorAll: (q: string) => (q === sel ? els : []) } }),
+      },
+    });
+    const rows = [
+      { dataset: { id: 'p1' }, textContent: 'alpha' },
+      { dataset: { id: 'p4' }, textContent: 'alpha — copy' },
+    ];
+    expect(await h.next.projectId(at(id('projects.row'), rows), 'copy')).toBe('p4');
+    expect(await h.next.projectId(at(id('projects.row'), rows), 'beta')).toBe('');
+    const items = ['g2', 'g1'].map((gid) => ({ dataset: { gid }, querySelector: () => ({ textContent: `n ${gid}` }) }));
+    const groups = await h.next.groups(at(`${id('projects.side-item')}[data-gid]`, items));
+    expect(JSON.parse(JSON.stringify(groups))).toEqual([
+      ['g2', 'n g2'],
+      ['g1', 'n g1'],
+    ]);
+  });
+  it('fillNewProject: the name, the folder, no history, then the button', async () => {
+    const did: string[] = [];
+    const root = id('dialog.root');
+    const els: Record<string, any> = { [root]: {} };
+    const field = (name: string) => {
+      const f = { value: '', dispatchEvent: () => did.push(`${name} ${f.value}`) };
+      return f;
+    };
+    els[`${root} ${id('projects.new-name')}`] = field('name');
+    els[`${root} ${id('projects.new-folder')}`] = field('folder');
+    els[`${root} ${id('projects.new-git')}`] = { checked: true, click: () => did.push('git') };
+    els[`${root} ${id('dialog.ok')}`] = {
+      click: () => {
+        did.push('ok');
+        delete els[root];
+      },
+    };
+    await h.next.fillNewProject(page(els), { name: 'gamma', dir: 'D:/gamma' });
+    expect(did).toEqual(['name gamma', 'folder D:/gamma', 'git', 'ok']);
   });
 });
