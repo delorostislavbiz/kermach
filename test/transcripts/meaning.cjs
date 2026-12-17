@@ -381,6 +381,14 @@ function meaning(records, isNext = () => false) {
         (timers[`${launch} (exec-worker starts)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
+      // The live PowerShell of the process table of plain terminals (main/agents.ts psRows): which agent runs in a plain
+      // terminal, asked on a timer of 10 s (SHELL_POLL_MS), so its start falls into one step or the one before by the
+      // clock. Per launch as a set, as the starts of exec-worker (§7.5, #223, the owners' OK of 17.12.2026). Known by its
+      // whole command line: every other start of PowerShell stays in its step.
+      if (shellTable(r)) {
+        (timers[`${launch} (process table of plain terminals)`] ??= new Set()).add(JSON.stringify(r));
+        continue;
+      }
       if (copiesEdge(r)) {
         (timers[`${launch} (copies list)`] ??= new Set()).add(JSON.stringify(r));
         continue;
@@ -431,6 +439,15 @@ function meaning(records, isNext = () => false) {
   const out = Object.fromEntries(Object.entries(output).map(([sid, s]) => [sid, markerLines(s)]));
   const timed = Object.fromEntries(Object.entries(timers).map(([k, v]) => [k, [...v].sort(byText)]));
   return { steps, output: out, timers: timed, counts };
+}
+
+/** The start of the process table's PowerShell, main/agents.ts psRows: its arguments as a whole, the file named any way. @param {any} r */
+function shellTable(r) {
+  return (
+    r.what === 'spawn' &&
+    /(^<path>$|[\\/]powershell\.exe$)/i.test(String(r.file)) &&
+    JSON.stringify(r.args) === JSON.stringify(['-NoProfile', '-NonInteractive', '-Command', '-'])
+  );
 }
 
 module.exports = { meaning, markerLines, VOID_EVENTS };
