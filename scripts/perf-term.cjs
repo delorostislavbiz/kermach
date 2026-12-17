@@ -17,11 +17,10 @@
 //   node scripts/perf-term.cjs --ab pages --dir <folder> --sitting <0|1|2> --app <app>     the A/B of the pages, scripts/perf-term-ab.cjs
 //   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+10 %), docs/migration-05-measure-desktop.md §10
 //
-// --ui: the setting of plan §2.6 (`ui: "legacy" | "next"`), taken at the start so that S6 and S9 run this as an A/B
-// (each side its own --label, the same build, alternating). The setting and its command-line switch do not exist
-// yet (S4): `legacy` runs the app as it is; `next` is refused until the switch is there. The marks of
-// perf-term-main.cjs wrap the global `Terminal` of the legacy page; the new page brings xterm in its bundle, so the
-// new side needs the same points (write, its callback, onRender, onData) from the island.
+// --ui: the side of the A/B, one build: `legacy` starts the app with `--pages=legacy`, `next` with
+// `--pages=projects:legacy,project:next` (scripts/perf-term-side.cjs). perf-term-main.cjs finds the project window of either page,
+// takes the global `Terminal` (the new page puts the class of its bundle on `window` at dom-ready, S6 request 8), and sets the
+// window so that the terminal is 120 x 30 on both sides; if it cannot, that is an error row and the verdict says no.
 //
 // KERMACH_PERF_STOP=<file>: when that file exists the run stops before the next start (a load flag).
 'use strict';
@@ -46,10 +45,9 @@ const OUT = opt('out', '');
 const KINDS = String(opt('kinds', 'echo,pour1,pour3')).split(',');
 const LABEL = opt('label', new Date().toISOString());
 const UI = opt('ui', 'legacy');
-if (UI !== 'legacy') {
-  console.error(
-    `perf-term: --ui ${UI}: the new side is not made yet (request 16b of S6: the window of the new page, the same terminal size); only legacy`,
-  );
+const side = require('./perf-term-side.cjs');
+if (UI !== 'legacy' && UI !== 'next') {
+  console.error(`perf-term: --ui ${UI}: legacy or next`);
   process.exit(2);
 }
 const entryOf = (dir) => {
@@ -165,7 +163,7 @@ async function start(kind, round, tabs) {
     PT_RENDER: process.env.PT_RENDER || 'osr',
     PT_FPS: process.env.PT_FPS || '60',
   };
-  const args = [path.join(__dirname, 'perf-term-main.cjs')];
+  const args = [path.join(__dirname, 'perf-term-main.cjs'), side.pagesSwitch(UI)];
   if (PROJ[kind]) args.push('--project', PROJ[kind]);
   const p = spawn(ELECTRON, args, { env: env(extra), stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   let code = null;
