@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { FitAddon } from '@xterm/addon-fit';
 import { sizeOf, fit, measureTerminal } from '../../renderer/next/src/terminal/fit.ts';
 import { openIsland } from '../../renderer/next/src/terminal/island.ts';
+import type { Gl } from '../../renderer/next/src/terminal/webgl.ts';
 import { contrastOf, fontPx, termOptions, THEME, themeOf } from '../../renderer/next/src/terminal/options.ts';
 import { legacyPage, LOOKS, plain, ROOT } from './legacy-page.mts';
 
@@ -83,7 +84,7 @@ const PADDING = vi.hoisted(() => ({
   'padding-bottom': '0px',
 }));
 /** The terminals the code under test made, in order, and what happened, in order. */
-const made = vi.hoisted(() => ({ terms: [] as any[], told: [] as string[], breakOpen: false }));
+const made = vi.hoisted(() => ({ terms: [] as any[], told: [] as string[], breakOpen: false, wide: false }));
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     cols = 80;
@@ -158,6 +159,7 @@ beforeEach(() => {
   made.terms.length = 0;
   made.told.length = 0;
   made.breakOpen = false;
+  made.wide = false;
   observers = [];
   const getComputedStyle = (el: any) => ({ getPropertyValue: (name: string) => el.style[name] ?? '' });
   vi.stubGlobal('getComputedStyle', getComputedStyle);
@@ -196,7 +198,22 @@ const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME
       resize: (cols: number, rows: number) => void made.told.push(`size ${sid} ${cols}x${rows}`),
     }),
   };
-  const island = openIsland(pane, 's1', given, { stream, log: (line) => void made.told.push(`log ${line}`) });
+  // WebGL has its own test (renderer-terminal-webgl.test.mts); here is only what the island asks of it, and when.
+  const webgl: Gl = {
+    of: (_term, tab) => {
+      made.told.push(`webgl ${tab.on}`);
+      return {
+        renderer: () => 'webgl',
+        // A cell of WebGL is twice as wide as the one of the DOM renderer here.
+        cell: (own) => (made.wide ? { width: own.width * 2, height: own.height } : own),
+        show: (on) => {
+          if (on !== tab.on) made.told.push(`webgl shown ${on}`);
+        },
+        closed: () => void made.told.push('webgl closed'),
+      };
+    },
+  };
+  const island = openIsland(pane, 's1', given, { stream, webgl, log: (line) => void made.told.push(`log ${line}`) });
   return { pane, island, term: made.terms[0] };
 };
 
@@ -251,7 +268,7 @@ describe('the size of a terminal (X1)', () => {
 describe('the island (X1)', () => {
   it('X1: main hears the size before the tab is claimed; keys go to main; widths are by Unicode 11', () => {
     const { term } = open();
-    expect(made.told).toEqual(['open', 'clear', 'size s1 97x24', 'claim s1', 'write waited']);
+    expect(made.told).toEqual(['open', 'webgl false', 'clear', 'size s1 97x24', 'claim s1', 'write waited']);
     expect(term.unicode.activeVersion).toBe('11');
     term.type('a');
     expect(made.told.at(-1)).toBe('key s1 a');
@@ -291,10 +308,11 @@ describe('the island (X1)', () => {
     made.told.length = 0;
     pane.style.width = '400px';
     island.change({ ...given, on: true });
-    expect(made.told).toEqual(['clear', 'size s1 47x24', 'focus']);
+    const told = () => made.told.filter((l) => !l.startsWith('webgl'));
+    expect(told()).toEqual(['clear', 'size s1 47x24', 'focus']);
     island.change({ ...given, on: true });
     island.change({ ...given, on: false });
-    expect(made.told).toHaveLength(3);
+    expect(told()).toHaveLength(3);
     made.told.length = 0;
     open({ ...given, on: true });
     expect(made.told.at(-1)).toBe('focus');
@@ -311,11 +329,24 @@ describe('the island (X1)', () => {
     expect(said()).toEqual(['waits', 'did not start']);
   });
 
+  it('X3: the size is by the cell of WebGL from the first one on; WebGL hears of the show before the focus', () => {
+    made.wide = true;
+    const { island, pane } = open();
+    expect(island.renderer).toBe('webgl');
+    expect(island.size()).toEqual({ cols: 48, rows: 24 });
+    pane.style.width = '400px';
+    observers[0]?.cb();
+    expect(island.size()).toEqual({ cols: 23, rows: 24 });
+    made.told.length = 0;
+    island.change({ font: 16, theme: THEME, on: true });
+    expect(made.told).toEqual(['webgl shown true', 'focus']);
+  });
+
   it('X1: its end gives the tab back first, then closes the terminal and stops watching the pane', () => {
     const { island } = open();
     made.told.length = 0;
     island.close();
-    expect(made.told).toEqual(['release', 'dispose']);
+    expect(made.told).toEqual(['release', 'dispose', 'webgl closed']);
     expect(observers).toEqual([]);
   });
 });

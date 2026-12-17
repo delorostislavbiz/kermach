@@ -2,7 +2,7 @@
 // without losing the cursor place.
 // Ported from daemon/daemon.js (rowCells, keepCursor, keepCursorNow, keepBottom): the logic is verbatim, the Russian
 // comments and ticket numbers are kept. The only change: `log` is a parameter instead of a module-level function.
-// Unit tests: test/unit/core/keep-cursor.test.mts runs the same cases on this module and on the legacy text.
+// Unit tests: test/unit/infra/keep-cursor.test.mts runs the same cases on this module and on the legacy text.
 
 import { attempt } from './safe.ts';
 
