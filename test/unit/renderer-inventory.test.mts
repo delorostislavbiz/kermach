@@ -12,8 +12,8 @@ const range = (letter: string, last: number) => Array.from({ length: last }, (_,
 
 /** The rows of S5: the shared layer (§2) and the projects window (§5). */
 const S5 = [...range('S', 26), ...range('W', 20)];
-/** Moved out of S5 whole (16.12.2026): the projects window has no tabs and no terminal. Row -> the step that takes it. */
-const MOVED: Record<string, string> = { S12: 'S7', S26: 'S6' };
+/** Moved out of S5 whole (16.12.2026): the projects window has no tabs and no terminal. Row -> the step that takes it. S26 was moved to S6 and is done there. */
+const MOVED: Record<string, string> = { S12: 'S7' };
 /**
  * A row of S5 whose cell still has a `none`: the words the cell says it with, and the step that takes it (or that none does).
  * A new `none` in a cell is red until it is named here.
@@ -37,12 +37,11 @@ const S6_NOT_DONE: Record<string, string> = {
   X4: 'request 12',
   X5: 'request 12',
   X6: 'request 12',
-  X7: 'requests 4, 12',
+  X7: 'request 12',
   X9: 'request 13',
   X10: 'request 13',
   X11: 'request 14',
   X12: 'requests 1, 2, 11b',
-  S26: 'request 4',
   S6: 'request 5',
   S14: 'requests 8, 12',
 };
