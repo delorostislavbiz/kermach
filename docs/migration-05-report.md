@@ -1750,6 +1750,10 @@ No page uses it yet, so nobody sees a change. The island and the minimal project
   when the old output was cut inside a control sequence.
 - **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
 
+### Request 7 is merged
+
+#202 «m05: S6 the cursor and size rules of the terminal»: merge `a00d837`, main's ci run on it: 50055144642, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0. D-048 is in the register.
+
 ### Requests 4, 5 and 6 in one pull request: the paste, the keys and the links
 
 The three share no file; one pull request, because every run of main takes more than half an hour. The red commits stay apart.
