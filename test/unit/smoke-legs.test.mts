@@ -28,7 +28,7 @@ const changed = (from: string, to: string | null) => {
   expect(LEGS.flat().filter((c) => c === from)).toHaveLength(1);
   return LEGS.map((leg) => leg.flatMap((c) => (c === from ? (to === null ? [] : [to]) : [c])));
 };
-const CHANNEL = 'KERMACH_CHANNEL=next node test/smoke/run.cjs';
+const CHANNEL = 'node test/smoke/run.cjs --channel=next';
 
 describe('the legs of the app smoke', () => {
   it('are the scripts of test:smoke, the run in channel "next" and the updater, each once', () => {
@@ -38,7 +38,7 @@ describe('the legs of the app smoke', () => {
     expect(problems(changed('node test/smoke/run.cjs', null)).join()).toContain('in no leg: node test/smoke/run.cjs');
     expect(problems(changed(CHANNEL, null)).join()).toContain(`in no leg: ${CHANNEL}`);
     expect(problems(changed(CHANNEL, 'node test/smoke/run.cjs')).join()).toMatch(
-      /in no leg: KERMACH_CHANNEL.*twice: node/,
+      /in no leg: node test\/smoke\/run\.cjs --channel=next.*twice: node test\/smoke\/run\.cjs/,
     );
     expect(problems(changed('node test/smoke/run-updater.mts', null)).join()).toContain('run-updater.mts');
     const more = { ...scripts, 'test:smoke': `${scripts['test:smoke']} && node test/smoke/run-new.cjs` };

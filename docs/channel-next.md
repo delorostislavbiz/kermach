@@ -97,7 +97,9 @@ strings in four languages in `renderer/`.
 
 - `test/unit/channel.test.mts` — names, data dir, real `protocol.js` in both channels, scheduler gate, CLSID
 - `test/smoke/run-update.cjs` — updater in both channels, inside Electron, offline
-- `test/smoke/run.cjs` — the whole app; with `KERMACH_CHANNEL=next` also asserts that automation events are not attached
+- `test/smoke/run.cjs` — the whole app; with `--channel=next` in channel next, and it asserts that automation events are
+  not attached. The run fails when the app was not in the channel asked for, and when `KERMACH_CHANNEL` is set: the
+  shared guard takes that variable out of the app's environment (`guard.scrub`), so it would not reach the app
 
 ## Which daemon starts (ADR 0005)
 
