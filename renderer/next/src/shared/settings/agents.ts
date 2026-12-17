@@ -19,7 +19,11 @@ import { Settings, SettingsChange } from '../settings.ts';
 import { TESTID } from '../testids.ts';
 import { SectionProps, pane } from './section.ts';
 
-export const AgentsSectionEvents = UiSchema.TaggedEnum({ Opened: { focus: Schema.String } });
+export const AgentsSectionEvents = UiSchema.TaggedEnum({
+  Opened: { focus: Schema.String },
+  /** Main has answered the list of the agents, or refused it. */
+  Listed: {},
+});
 
 /** The line of the hook: what was checked, and the reason the daemon gave (the tooltip). */
 const Hook = Schema.Struct({
@@ -87,7 +91,7 @@ const AgentsSectionView = Html.component({
   update: ($, message) => {
     const { model } = $;
     return Msg.match(message, {
-      Came: ({ answer }) => $.evolve({ list: agentsOf(answer) }),
+      Came: ({ answer }) => $.evolve({ list: agentsOf(answer) }).emit(AgentsSectionEvents.Listed()),
       CameHook: ({ hook }) => $.evolve({ hook }),
       Switched: ({ id, on }) =>
         $.run(SettingsChange.make({ patch: { agents: { [id]: on } } }).pipe(Command.match(done))),

@@ -1103,7 +1103,7 @@ main runs at its start changed, so there is no trace.
 
   | What happens | Legacy | New |
   |---|---|---|
-  | The window opens | once before `plugins:list`, once after | twice after |
+  | The window opens | once before `plugins:list`, once after it, once after `agents:list` | three times after `plugins:list` (twice until the twin of `settings`) |
   | A change made here | once before `settings:set`, once after | twice after |
   | A write of the value that is already there (Tab after Enter in the font, Enter in a folder) | 2 | 1 |
   | A change of another window | 1 | 2 |
@@ -1423,7 +1423,70 @@ CI needed no change: the job `transcripts` runs the twin in the group of its ses
 
 Nothing here is for Rostyslav to do: both windows still open the old pages.
 
+**Merged as `75c607c` (#183);** main's ci run on it: 49962952203, green in attempt 1, repeats («start N of 3») 0.
+
 **Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr14\`.
+
+### Main's ci after #185, #186 and #187
+
+- **#185** (the window «Settings», part 3), merged as `531468b`. Main's run 49954022155 was red for two reasons, neither in its code. `transcripts (2)`, session `crooked-ipc`:
+  the window of the plugin Automations asked `pluginWin:look` a second time, where the baseline asks once. `ported (effect)`: GitHub answered 504 to the download of Electron.
+- **#186**, merged as `a7728a1`, mends the first: a plugin's own window that asks again after `settings:changed` counts once. It has no finished run of main of its own: 49959527477 was
+  cancelled by the queue of GitHub. Its code is in the run of #187.
+- **#187**, merged as `6db1bb1`, is for the second: the archive of Electron is kept in a cache and its download is tried three times. Main's run 49959663019 was red in `ported (legacy)`, the
+  check `t1316-legacy`: it compares the start times of two frozen daemons, and their medians were 613 and 230 ms on a slow runner. That is issue #188. The sessions of `transcripts` in this
+  run are green, repeats 0.
+
+### The twin of the session `settings` (PR 13b)
+
+Inventory rows S15, S16, S17, S22 and the button «Settings» of the header. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
+
+`test/transcripts/next/settings.cjs` makes all 11 steps of the recorded session on the new page: the window opened by the button of the header, the language there and back, the zoom, the font,
+the theme, the sound, the folder of new projects, the API key, «Close», the end. The baseline is not touched, and `folded.json` got nothing.
+
+**A fault of the new page, found by the twin and mended.** At the opening 1.3.0 asks `term:sleepState` three times: when the window is drawn, when the plugins have come and when the agents have
+come (`dialogs.js:1141`, `:1202`, `:1279`). The new page asked twice: the table of PR 11 did not know the third. Now «General» asks at each of the three, also when two of them come at once.
+A person sees no difference: main answers from its memory, and the answer is the same.
+
+**What differs on purpose**, all with `"pages": "next"`:
+
+| Entry | Step | What differs | Why |
+| --- | --- | --- | --- |
+| D-034 | `open` | `storage:legacy` answered `{}`, `storage:legacy-done`, two lines in main.log | the carry-over of localStorage, as in `start` |
+| D-034 | all 11 | the file `legacy-storage.done` | the mark is there from the first step. The test holds each list to the baseline plus this one file |
+| D-036 | `open` | `settings:first` twice: at the start, and with `schemes` and `version` when «Settings» opens | in the place of the single reads |
+| D-036 | `language-uk` to `projects-folder` | `settings:first` with `look` and `dict` | the page reads them again after `settings:changed`; the values are compared with the baseline's own reads |
+| D-037 | `open`, `language-back` to `projects-folder` | the Russian dictionary | as in `start`. One entry serves the seven steps: it names them in `steps` |
+
+There is no new entry in `divergence-register.md`: nothing that a person or a plugin sees differs.
+
+**The order of the questions when «Settings» opens.** No check holds it. The replay compares the order within one channel, not across channels (`renderer-design.md` §7.3), and
+`settings-next.cjs` compares the questions of the opening in any order. Read by hand from the records of the twin's local runs, the same in each:
+
+- 1.3.0 (the baseline): `settings:schemes`, `term:sleepState`, `plugins:list`, `agents:list`, `codexHook:status`, `apikey:get`, `credits:grants`, `settings:set` (Telegram),
+  `settings:version`, `browser:views`, `term:sleepState` twice.
+- The new page: `settings:first` (`schemes`, `version`), `plugins:list`, `term:sleepState`, `agents:list`, `codexHook:status`, `apikey:get`, `credits:grants`, `settings:set` (Telegram),
+  `term:sleepState`, `browser:views`, `term:sleepState`.
+- So three things moved: the version is asked first, with the schemes, not after Telegram; the first `term:sleepState` comes after `plugins:list`, not before it; the second one comes before
+  `browser:views`, not after it. The other questions go in the order of 1.3.0.
+
+**Red first:** the twin, red only on the third `term:sleepState`, and the unit test of the three questions, in a commit before the fix.
+
+**Changes to shared checks.**
+- `replay.cjs`: an entry of `divergences.json` with a new answer may say `steps`, a list, in the place of `step`. The answer is compared as exactly as before; a step that is not named stays
+  as the baseline has it. An empty list, `steps` beside `step`, and `steps` in an entry of another form are refused. Without it the dictionary would stand in the file seven times for this
+  session alone.
+- `transcripts-second-driver.test.mts`: a test of `steps`; the tests of D-034 and D-037 cover this twin too.
+- `renderer-settings.test.mts`: the old test held two questions `term:sleepState` at the opening, now three. Two was the fault.
+
+CI needed no change: `groups.cjs` gives the twin to the group 2, with its session.
+
+**Not proven:** the sections «Plugins», «Browser», «Agents» and «Telegram» beyond their opening: the session does nothing in them but the choice of the language (`settings-next.cjs` does, with
+a made-up main).
+
+Nothing here is for Rostyslav to do: both windows still open the old pages.
+
+**Proof:** `D:\AI-PROJECTS\Kermach\s5-proof\pr13b\`.
 
 ## Install smoke with --pages=next (15.12.2026)
 

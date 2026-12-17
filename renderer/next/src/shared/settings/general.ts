@@ -29,8 +29,8 @@ const Msg = UiSchema.TaggedEnum({
   ClickedPick: { folder: Folder },
   SavedFolder: { folder: Folder },
   FailedFolder: { folder: Folder, text: Schema.String },
-  /** The settings changed, here or in another window, or the plugins came: is the daemon still too old? */
-  Came: {},
+  /** The settings changed, here or in another window, or the plugins or the agents came: is the daemon still too old? */
+  Came: { times: Schema.Finite },
   Slept: { refused: Schema.Boolean },
   Done: {},
 });
@@ -39,6 +39,8 @@ const askSleep = () =>
   SleepState.make().pipe(
     Command.match({ onSuccess: ({ refused }) => Msg.Slept({ refused }), onFailure: () => Msg.Done() }),
   );
+/** One question for each thing that has come. */
+const asks = (times: number) => Array.from({ length: times }, askSleep);
 
 /** The field of a folder: the typed text, until the settings have it, and main's error. */
 const Field = Schema.Struct({ text: Schema.NullOr(Schema.String), error: Schema.String });
@@ -56,16 +58,17 @@ const GeneralView = Html.component({
     folders: Schema.Struct({ projectsBase: Field, inboxDir: Field }),
   }),
   message: Msg,
-  reads: { lang: Lang, settings: { provider: Settings, onChange: () => Msg.Came() } },
+  reads: { lang: Lang, settings: { provider: Settings, onChange: () => Msg.Came({ times: 1 }) } },
 }).make({
-  // 1.3.0 asks for the sleep when the window is drawn and again when the plugins come. They may come before this section
-  // is drawn: then both are asked here, so the calls do not depend on the moment (the session `settings` counts them).
+  // 1.3.0 asks for the sleep when the window is drawn, again when the plugins come and again when the agents come
+  // (dialogs.js `paint`). They may come before this section is drawn, or both at once: each is asked for all the same, so
+  // the calls do not depend on the moment (the session `settings` counts them).
   init: ($) =>
     $.set({ sleep: null, minutes: 60, refused: false, folders: { projectsBase: EMPTY, inboxDir: EMPTY } }).run(
-      askSleep(),
-      ...($.props.plugins ? [askSleep()] : []),
+      ...asks(1 + $.props.came),
     ),
-  onPropsChange: (props, previous) => (props.plugins === previous.plugins ? undefined : Msg.Came()),
+  onPropsChange: (props, previous) =>
+    props.came > previous.came ? Msg.Came({ times: props.came - previous.came }) : undefined,
   update: ($, message) => {
     const now = $.reads.settings;
     const { model } = $;
@@ -110,8 +113,8 @@ const GeneralView = Html.component({
         const was = model.folders[id];
         return { ...model, ...folder(id, { text: was.text, error: text || was.error }) };
       },
-      Came: () =>
-        $.evolve({ minutes, sleep: model.sleep === String(now.sleepMin) ? null : model.sleep }).run(askSleep()),
+      Came: ({ times }) =>
+        $.evolve({ minutes, sleep: model.sleep === String(now.sleepMin) ? null : model.sleep }).run(...asks(times)),
       Slept: ({ refused }) => ({ ...model, minutes, refused }),
       Done: () => model,
     });
@@ -120,7 +123,9 @@ const GeneralView = Html.component({
   subscriptions: () => [
     Subscription.make(
       'written',
-      Stream.unwrap(Effect.map(EventHub, (hub) => hub.stream('settings:changed'))).pipe(Stream.map(() => Msg.Came())),
+      Stream.unwrap(Effect.map(EventHub, (hub) => hub.stream('settings:changed'))).pipe(
+        Stream.map(() => Msg.Came({ times: 1 })),
+      ),
     ),
   ],
   view: (h, model) => {

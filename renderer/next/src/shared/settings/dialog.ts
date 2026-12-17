@@ -44,6 +44,7 @@ const Msg = UiSchema.TaggedEnum({
   Chose: { id: Schema.String },
   CameSchemes: { schemes: Schema.Array(Scheme), version: Schema.String },
   CamePlugins: { plugins: Schema.Array(Plugin) },
+  CameAgents: {},
   PressedEnter: {},
   ClickedReset: {},
   OpenedAgents: { focus: Schema.String },
@@ -62,7 +63,10 @@ const SECTIONS = [
   section('plg', msg('dialogs.plaginy', 'Plugins'), (h, props) => PluginsSection(h, { props })),
   section('brw', msg('dialogs.brauzer', 'Browser'), (h, props) => BrowserSection(h, { props })),
   section('agt', msg('dialogs.agenty', 'Agents'), (h, props) =>
-    AgentsSection(h, { props, onEmit: { Opened: ({ focus }) => Msg.OpenedAgents({ focus }) } }),
+    AgentsSection(h, {
+      props,
+      onEmit: { Opened: ({ focus }) => Msg.OpenedAgents({ focus }), Listed: () => Msg.CameAgents() },
+    }),
   ),
   section('api', msg('dialogs.secApi', 'API credits'), (h, props) => CreditsSection(h, { props })),
   section('tg', msg('dialogs.secTg', 'Telegram'), (h, props) => TelegramSection(h, { props })),
@@ -88,13 +92,14 @@ const SettingsView = Html.component({
     version: Schema.String,
     plugins: Schema.NullOr(Schema.Array(Plugin)),
     enters: Schema.Finite,
+    came: Schema.Finite,
   }),
   message: Msg,
   events: SettingsEvents,
   reads: { lang: Lang, settings: Settings },
 }).make({
   init: ($) =>
-    $.set({ section: FIRST.id, schemes: null, version: '', plugins: null, enters: 0 }).run(
+    $.set({ section: FIRST.id, schemes: null, version: '', plugins: null, enters: 0, came: 0 }).run(
       SettingsParts.make({ payload: [PARTS] }).pipe(
         Command.match({
           onSuccess: ({ schemes, version }) => Msg.CameSchemes({ schemes: schemes ?? [], version: version ?? '' }),
@@ -114,7 +119,8 @@ const SettingsView = Html.component({
           }),
         ),
       ),
-    CamePlugins: ($, { plugins }) => $.evolve({ plugins }),
+    CamePlugins: ($, { plugins }) => $.evolve({ plugins, came: $.model.came + 1 }),
+    CameAgents: ($) => $.evolve({ came: $.model.came + 1 }),
     PressedEnter: ($) => $.evolve({ enters: $.model.enters + 1 }),
     ClickedReset: ($) =>
       $.run(
@@ -126,7 +132,7 @@ const SettingsView = Html.component({
     Left: ($) => $.emit(SettingsEvents.Closed()),
     Done: ($) => $.model,
   },
-  view: (h, { section: chosen, schemes, version, plugins, enters }) => {
+  view: (h, { section: chosen, schemes, version, plugins, enters, came }) => {
     if (!h.reads.settings || !schemes) return h.div.attr('hidden', '');
     const { t, say } = translator(h.reads.lang);
     const now = SECTIONS.find((s) => s.id === chosen) ?? FIRST;
@@ -150,7 +156,7 @@ const SettingsView = Html.component({
               .onMount(ToTop({ section: now.id }).pipe(Mount.map(() => Component.noop)))
               .children(
                 h.div.class('set-h').children(say(now.title)),
-                ...SECTIONS.map((s) => s.draw(h, { shown: s === now, plugins, schemes, enters })),
+                ...SECTIONS.map((s) => s.draw(h, { shown: s === now, plugins, schemes, enters, came })),
               ),
           ),
           Footer(h, {

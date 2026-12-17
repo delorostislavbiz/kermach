@@ -36,6 +36,8 @@ export const SectionProps = Schema.Struct({
   schemes: Schema.Array(Scheme),
   /** How many times Enter was pressed in the window: it takes the font of the terminal as it is typed. */
   enters: Schema.Finite,
+  /** How many of the two lists, the plugins and the agents, main has answered: "General" asks for the sleep at each. */
+  came: Schema.Finite,
 });
 export type SectionProps = typeof SectionProps.Type;
 

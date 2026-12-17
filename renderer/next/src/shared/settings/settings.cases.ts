@@ -55,7 +55,7 @@ export const settingsPage = (
   return Layer.effectDiscard(read).pipe(Layer.provideMerge(pageLayer(fake.layer)));
 };
 /** What the window gives a section. */
-export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), schemes: SCHEMES, enters: 0 };
+export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), schemes: SCHEMES, enters: 0, came: 2 };
 
 export const SettingsWindowCases = Case.make(SettingsWindow, {
   opened: { props: {}, layer: settingsPage() },
