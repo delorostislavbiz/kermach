@@ -14,6 +14,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pageName: nameOfPage } = require('./page-name.cjs');
+const { quietPages } = require('./quiet.cjs');
 
 const CTX = JSON.parse(fs.readFileSync(String(process.env.TRANSCRIPT_CTX), 'utf8'));
 const OUT = CTX.out;
@@ -68,9 +69,13 @@ const nextN = () => ++seq;
  * @type {Set<(r: any) => void>}
  */
 const watchers = new Set();
+/** Main stands still while a record is written; a write this slow is told in the run's output (replay.cjs). */
+const SLOW_WRITE_MS = 300;
 const write = (r) => {
   lastAt = Date.now();
   F.appendFileSync(OUT, `${JSON.stringify(r)}\n`);
+  const ms = Date.now() - lastAt;
+  if (ms > SLOW_WRITE_MS) diag(`slow write: a record (${r.k}) took ${ms} ms to write`);
   // A wait that is met takes itself out of the set; a Set's own iteration allows that.
   for (const w of watchers) w(r);
 };
@@ -1034,8 +1039,8 @@ const QUIET = 2200;
 // Threads that ended before they said it (the plugin is switched off, the window is closed) are waited for once.
 let historyGivenUp = 0;
 /**
- * Waits until no record came for `quiet` ms (a step is over), at most `max` ms. The pages ask main 1.5 s after a change
- * (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js): QUIET is longer than that, so such a
+ * Waits until no record came for `quiet` ms and every page answers (a step is over; quiet.cjs), at most `max` ms.
+ * The pages ask main 1.5 s after a change (BADGE_MS of plugins/history/window.js, WAITS_MS of renderer/projects-page.js): QUIET is longer than that, so such a
  * call falls in the step of its change. A line of main.log is no record, so a
  * step that started the thread of the History plugin also waits for the thread's last line; without it the step ends
  * with what it has, and the comparison says what is missing.
@@ -1052,12 +1057,15 @@ async function settle(quiet = QUIET, max = 15000) {
     await sleep(100);
     waited = Date.now();
   }
-  const t1 = Date.now();
-  while (Date.now() - t1 < max) {
-    if (Date.now() - Math.max(lastAt, waited) >= quiet) return true;
-    await sleep(100);
-  }
-  return false;
+  return quietPages({
+    quiet,
+    max,
+    lastAt: () => Math.max(lastAt, waited),
+    windows: () => BrowserWindow.getAllWindows(),
+    name: (w) => (w.isDestroyed() ? 'a closed window' : winName(w.webContents)),
+    sleep,
+    diag,
+  });
 }
 const drive = require('./drive.cjs');
 const h = drive.helpers({
@@ -1086,6 +1094,22 @@ process.on('exit', () => {
   diag(`exit; page errors: ${pageErrors.length}`);
 });
 
+// By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_SNAPSHOT=first (the first start of a session) or =always.
+// Main stands still for 3.2 s while the old localStorage is read (main/legacy-storage.ts): its limit of 3 s is over, and
+// the page gets null.
+const SLOW_SNAPSHOT = process.env.TRANSCRIPT_SLOW_SNAPSHOT;
+if (SLOW_SNAPSHOT === 'always' || (SLOW_SNAPSHOT === 'first' && CTX.start === 1))
+  app.on('browser-window-created', (_e, w) => {
+    const load = w.loadFile.bind(w);
+    w.loadFile = (file, ...a) => {
+      if (/legacy-storage/.test(String(file))) {
+        diag('by hand: main stands still for 3200 ms at the snapshot of localStorage');
+        const t = Date.now();
+        while (Date.now() - t < 3200);
+      }
+      return load(file, ...a);
+    };
+  });
 const SESSION = require(CTX.file);
 const LAUNCH = SESSION.launches[CTX.launch];
 // The first step starts before main loads: main's start-up calls and its first daemon connection belong to it.
@@ -1126,6 +1150,16 @@ void app.whenReady().then(() =>
 );
 
 for (const a of CTX.args || []) process.argv.push(a);
+// By hand only, to see what a slow runner gives: TRANSCRIPT_STOP_PAGE=<ms> makes the page that asks for the autostart stand
+// still for that long, once in a launch: it runs nothing, also what is due. Its next calls (renderer/project-page.js
+// mainAsk) and the first waitCount of History come after that.
+const STOP_PAGE = Number(process.env.TRANSCRIPT_STOP_PAGE || 0);
+if (STOP_PAGE)
+  void nextRecord((r) => r.k === 'ipc' && r.ch === 'app:autostart').then((r) => {
+    const w = BrowserWindow.getAllWindows().find((x) => winName(x.webContents) === r.win);
+    diag(`by hand: the page ${r.win} stands still for ${STOP_PAGE} ms`);
+    return w?.webContents.executeJavaScript(`{ const t = Date.now(); while (Date.now() - t < ${STOP_PAGE}); } 0`);
+  });
 proxyReady.catch((e) => {
   diag(`proxy: ${e}`);
   ended = true;
