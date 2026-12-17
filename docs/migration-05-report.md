@@ -61,7 +61,8 @@ not the default, and the new project window is an empty frame. What already exis
       modules loaded before the first window against 1.2.0's, with their own time (the method of the S4 trace).
       No timing sittings run on the laptop.
     - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #162 (`contract/`),
-      #161 (`ru.json`, read under Russian for the first window's title, grew). Without a trace: #170 (`ru.json`, 311 bytes more).
+      #161 (`ru.json`, read under Russian for the first window's title, grew),
+      S6 the attach mark (`main/terminals/dispatch.ts`, 214 bytes more). Without a trace: #170 (`ru.json`, 311 bytes more).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
@@ -1629,6 +1630,41 @@ Both reds were in attempt 1, and neither run was started again.
   (`test/unit/transcripts-normalize.test.mts`, red first). In other texts of the records such a coincidence is still possible.
 - **#192**, merged as `ce8a813`. Main's run 49986779543 was red in `transcripts (1)`, the twin `projects-window`, by the opposite case of the same rule, older than #192: the daemon was process 8,
   and only numbers from 100 up became `<pid>`. Now a smaller pid does too, where the text names a process («pid 8»). The record of the red run is green with that one change; repeats 0.
+
+## S6. The terminal island (from 17.12.2026)
+
+### The attach mark
+
+The first part of S6. No page changes: the legacy pages stay the default, and no new page listens to the mark yet.
+
+- **The gap** (design note §5.1, fact 8): after a redraw of a tab, output of the old subscription can still be on its way to
+  the page. Nothing tells it from the new snapshot, which holds it too, so the lines come twice.
+- **The mark:** `attachTo` (`main/terminals/dispatch.ts`) sends `term:attached { sid }` right after it drops the window's old
+  subscription, before the line «new conversation» and the snapshot. The bridge has `term.onAttached`. D-047.
+- **Only a window on a new page gets it.** All output of a tab goes out of `attachTo`, so nothing passes by the mark.
+- **Tests, red first:** `test/main-domain/attach-mark.test.mts` (the order of the old subscription, the mark, the line and the
+  snapshot; an attach that the daemon refuses; a window that is gone; no mark for five other addresses) and
+  `preload-bridge.test.mts`. The stand-in window of `window-scope.test.mts` got an address, its checks are the same.
+- **Not checked yet:** the mark in a real window. The minimal project page of S6 attaches the first tab there.
+
+**The trace of one warm start** (staged builds, Russian, the setting at `legacy`; the method of S4 above; the column «main» is
+`ea72f71`):
+
+| | 1.2.0 | main | the mark |
+|---|---|---|---|
+| modules before the first window | 120 | 121 | 121 |
+| their own time, all together | 137.4 ms | 140.1 ms | 131.6 ms |
+| file resolution | 39.3 ms in 375 calls | 39.3 ms in 392 | 39.7 ms in 393 |
+| `dist/main/terminals/dispatch.js` | 0.55 ms (4,258 characters) | 0.50 ms (4,258) | 0.52 ms (4,472) |
+
+- Against main: the same 121 modules. One more file resolution: `dispatch.ts` asks for `sender.ts`, which main has loaded
+  long before.
+- Only here against 1.2.0: `dist/main/ipc/links.js` (0.99 ms) and `dist/main/pages.js` (0.19 ms), both of S4. Only in 1.2.0:
+  `plugins/automations/lang.js` (0.15 ms).
+- One start a side: a difference of a few milliseconds in the sums is noise.
+- The preload runs in the page, so the trace does not see it: 7,686 → 7,755 bytes, and it requires nothing but `electron`.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/mark/`: the red run, `trace/`.
 
 ## Install smoke with --pages=next (15.12.2026)
 
