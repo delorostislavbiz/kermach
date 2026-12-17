@@ -1262,7 +1262,7 @@ races of the checks, and #180 fixes them. Main's ci run on the merge of #178: 49
 
 ### The twin of the session `projects-window` (PR 14)
 
-Inventory rows W2, W3, W6, W7, W8, W11, W12, W13. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
+Inventory rows W1, W2, W3, W6, W7, W8, W11, W12, W13. The default stays `legacy`. Nothing that main runs at its start changed, so there is no trace.
 
 `test/transcripts/next/projects-window.cjs` makes all 17 steps of the recorded session on the new page of the projects window. The project windows that two
 steps open are the legacy page. The baseline is not touched, and `folded.json` got nothing.
