@@ -1681,6 +1681,29 @@ Test only, nothing else changed. W18 is not touched (another helper).
 The first run of the pull request (50025790142) was red in `static`: `test/unit/renderer-projects-menu.test.mts`, W11, «Test timed out in 5000ms» (the whole unit set took 160 s on the runner). The change is a test file of the inventory and two reports,
 so it is not from this code; the run is not restarted, a new commit makes the next one.
 
+### Request 17: the Russian texts of the terminal
+
+Fifteen texts of the legacy terminal are in `plugins/translate/ru.json` now, word for word: the 13 of `renderer/terminal.js` (the menus of a link and of a folder, the hint on a link, the paste of several
+lines, the picture) and two lines that `project-page.js` writes into a terminal (the daemon is lost, the program exited). The legacy page shows the texts of its own code, as before; no new page uses these yet.
+
+- **The test, red first** (`test/unit/i18n-ru.test.mts`): all 15 were missing. The texts were put in by a script from the same collector that the test uses, not typed. The old entries are the same, in the same order.
+- **Main does not use these keys,** so nothing it says changes. D-037 names the file, so no entry of `divergences.json` is written again.
+- **The rest of `project-page.js`,** with `page.oshibka`, is S7.
+
+**The trace of one warm start** (a staged build, Russian, the setting at `legacy`; the method of S4 above). The column «main» is the same build with main's `ru.json`:
+
+| | 1.2.0 | main | these texts |
+|---|---|---|---|
+| modules before the first window | 120 | 121 | 121 |
+| their own time, all together | 132.9 ms | 135.6 ms | 132.3 ms |
+| file resolution | 38.7 ms in 375 calls | 39.3 ms in 393 | 38.2 ms in 393 |
+| `ru.json`, read and parsed | not there | 1.21 + 0.83 ms (116,339 bytes) | 1.19 + 0.83 ms (117,538 bytes) |
+
+- Against main: the same 121 modules; `ru.json` is 1,199 bytes longer (1.0 %). Against 1.2.0 the list differs as in the trace of the attach mark.
+- One start a side: a difference of a few milliseconds is noise.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/s5-tail/`: `B-red.txt`, `B-trace/`.
+
 ### The attach mark
 
 The first part of S6. No page changes: the legacy pages stay the default, and no new page listens to the mark yet.
@@ -1755,29 +1778,6 @@ No page uses it yet, so nobody sees a change. The island and the minimal project
 - **On the real `@xterm/headless` 6.0.0:** a direct `reset()` draws A and B twice; the written one draws them once, also
   when the old output was cut inside a control sequence.
 - **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
-
-### Request 17: the Russian texts of the terminal
-
-Fifteen texts of the legacy terminal are in `plugins/translate/ru.json` now, word for word: the 13 of `renderer/terminal.js` (the menus of a link and of a folder, the hint on a link, the paste of several
-lines, the picture) and two lines that `project-page.js` writes into a terminal (the daemon is lost, the program exited). The legacy page shows the texts of its own code, as before; no new page uses these yet.
-
-- **The test, red first** (`test/unit/i18n-ru.test.mts`): all 15 were missing. The texts were put in by a script from the same collector that the test uses, not typed. The old entries are the same, in the same order.
-- **Main does not use these keys,** so nothing it says changes. D-037 names the file, so no entry of `divergences.json` is written again.
-- **The rest of `project-page.js`,** with `page.oshibka`, is S7.
-
-**The trace of one warm start** (a staged build, Russian, the setting at `legacy`; the method of S4 above). The column «main» is the same build with main's `ru.json`:
-
-| | 1.2.0 | main | these texts |
-|---|---|---|---|
-| modules before the first window | 120 | 121 | 121 |
-| their own time, all together | 132.9 ms | 135.6 ms | 132.3 ms |
-| file resolution | 38.7 ms in 375 calls | 39.3 ms in 393 | 38.2 ms in 393 |
-| `ru.json`, read and parsed | not there | 1.21 + 0.83 ms (116,339 bytes) | 1.19 + 0.83 ms (117,538 bytes) |
-
-- Against main: the same 121 modules; `ru.json` is 1,199 bytes longer (1.0 %). Against 1.2.0 the list differs as in the trace of the attach mark.
-- One start a side: a difference of a few milliseconds is noise.
-
-**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/s5-tail/`: `B-red.txt`, `B-trace/`.
 
 ## Install smoke with --pages=next (15.12.2026)
 
