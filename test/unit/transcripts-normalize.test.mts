@@ -1,0 +1,53 @@
+// The normalization of the transcripts (docs/main-design.md §7.5): a pid of the run becomes <pid>, but a number in the
+// words of the dictionary is not a pid, even when a process of the run has the same number (main's run 49980771239).
+import { describe, expect, it } from 'vite-plus/test';
+import { createRequire } from 'node:module';
+
+const req = createRequire(import.meta.url);
+const { normalize } = req('../transcripts/normalize.cjs');
+
+const PID = 4000;
+const WORDS = { 'auto.compose.long': 'Слишком длинно: до 4000 знаков.' };
+const ipc = (n: number, ch: string, answer: unknown) => ({
+  n,
+  k: 'ipc',
+  win: 'projects',
+  ch,
+  kind: 'sync',
+  args: [],
+  answer,
+});
+const answers = (records: unknown[]) => {
+  const run = {
+    name: 'no-such-session',
+    dirs: { data: 'C:/r/data', tmp: 'C:/r/tmp', home: 'C:/r/home' },
+    projects: [],
+    appRoot: 'C:/r/app',
+    daemonFile: 'C:/r/app/dist/daemon.cjs',
+    exe: 'C:/r/electron.exe',
+    pids: [PID],
+    launches: [{ pid: 1234, code: 0, records }],
+    versions: [],
+  };
+  return normalize(run)
+    .filter((r: { k: string }) => r.k === 'ipc')
+    .map((r: { answer: unknown }) => r.answer);
+};
+
+describe('normalize: a pid and the words of the dictionary', () => {
+  it('a number in the dictionary stays, whichever channel brings it', () => {
+    const dict = { lang: 'ru', dict: WORDS };
+    const first = { look: null, dict };
+    expect(
+      answers([ipc(1, 'settings:dict', dict), ipc(2, 'pluginWin:dict', dict), ipc(3, 'settings:first', first)]),
+    ).toEqual([dict, dict, first]);
+  });
+  it('a pid elsewhere is still <pid>: a text, another field of the answer, a `dict` of another channel', () => {
+    const empty = { lang: 'ru', dict: {} };
+    expect(answers([ipc(1, 'term:text', 'process 4000 ended')])).toEqual(['process <pid> ended']);
+    expect(answers([ipc(1, 'settings:first', { note: 'pid 4000', dict: empty })])).toEqual([
+      { note: 'pid <pid>', dict: empty },
+    ]);
+    expect(answers([ipc(1, 'term:text', { dict: { a: 'pid 4000' } })])).toEqual([{ dict: { a: 'pid <pid>' } }]);
+  });
+});
