@@ -134,15 +134,16 @@ describe('the paste by the person (X5)', () => {
     'esc \x1b[201~ here',
     'esc \x1b[201~\nhere',
   ];
-  it('X5: every text by every way does what it did on the legacy page, with the paste brackets and without', async () => {
-    for (const text of texts)
-      for (const brackets of [true, false])
-        for (const yes of [true, false])
-          for (const [name, way] of WAYS) {
+  // One test for each way: a case takes the pause of the stand twice, and all of them in one came close to the limit of time.
+  for (const [name, way] of WAYS)
+    it(`X5: every text by ${name} does what it did on the legacy page, with the paste brackets and without`, async () => {
+      for (const text of texts)
+        for (const brackets of [true, false])
+          for (const yes of [true, false]) {
             const { old, now } = await both({ clip: { text }, brackets, yes }, (side) => way(side, text));
             expect(now, JSON.stringify([name, text, brackets, yes])).toEqual(old);
           }
-  });
+    });
 
   const pasted = async (scene: Scene) => {
     const { old, now } = await both(scene, ({ key }) => key({ key: 'v', code: 'KeyV', ctrlKey: true }));
