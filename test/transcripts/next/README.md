@@ -9,9 +9,8 @@ list of sessions is §7.3 of the design.
 - A step finds the page's elements by testid, from `renderer/next/src/shared/testids.ts`: `h.next.click(w, 'projects.add')`.
   A project window that a step opens is still the legacy page: there the helpers without `next` are used.
 - A difference of the new pages only is an entry of `../divergences.json` with `"pages": "next"`.
-- The new page reads the Russian dictionary (D-037), so the entry of each twin holds all of `plugins/translate/ru.json`. Who adds or
-  changes a text there writes it into every entry of D-037, at the same place
-  (the entry of `settings` names its `steps`, so one dictionary serves them all); `transcripts-second-driver.test.mts` names the key.
+- The new page reads the Russian dictionary (D-037). The entry of each twin names the file, `{ "$file": "plugins/translate/ru.json" }`,
+  and the answer is compared with all of it. Who adds or changes a text there has nothing to write into D-037.
 
 ```
 node test/transcripts/replay.cjs --pages=projects:next,project:legacy [--session start]
