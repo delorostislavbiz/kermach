@@ -31,7 +31,7 @@ process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
 // and stops only that one. Before anything of daemon/ is required.
 const guard = require('../guard.cjs');
-const { shellAnswer } = require('./shell-answer.cjs');
+const { shellAnswer, pageSize } = require('./shell-answer.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'app-smoke');
 guard.installNetGuard();
 guard.adopt(String(process.env.KERMACH_PIPE));
@@ -130,9 +130,14 @@ app.whenReady().then(async () => {
       });
       const sid = made.session && made.session.sid;
       check('shell tab created', !!sid, `pid ${made.session && made.session.pid}`);
-      await c.request('write', { sid, data: 'echo smoke-marker\r' });
-      const answer = await shellAnswer(async () => String((await c.request('read', { sid })).text || ''), sleep);
-      check('shell tab answers', answer.ok, answer.extra);
+      // The page attaches with its own size; typing before that cuts the typed line on the screen (#172).
+      const size = await pageSize(async () => (await c.request('list', {})).sessions.find((s) => s.sid === sid), sleep);
+      check('the page gave the shell tab its size', size.ok, size.extra);
+      if (size.ok) {
+        await c.request('write', { sid, data: 'echo smoke-marker\r' });
+        const answer = await shellAnswer(async () => String((await c.request('read', { sid })).text || ''), sleep);
+        check('shell tab answers', answer.ok, answer.extra);
+      } else check('shell tab answers', false, 'not typed: there is no size from the page');
       // The run-time half of the channel-set test (docs/main-design.md §1.8, Migration 04 S6): main registers its
       // channels lazily per kind of window, so the Projects window is opened too (from the project page, as its header
       // button does); then every channel of the contract is registered through the adapter, with the contract's kind.
