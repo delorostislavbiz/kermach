@@ -2024,6 +2024,20 @@ a change, and X9 and X10 stay in the list "not done" until it is connected, afte
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links/`.
 
+### Request 16a is merged
+
+#207 «m05: S6 the A/B of the terminal measure (scripts and a test)»: merge `55f015b`, main's ci run on it: 50074132644, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 16b: the new page in the terminal measure
+
+`scripts/perf-term-side.cjs` and the changes of `perf-term.cjs` and `perf-term-main.cjs`; `docs/migration-05-measure-desktop.md` §10.
+- **The sides, one build:** `--ui legacy` starts the app with `--pages=legacy`, `--ui next` with `--pages=projects:legacy,project:next`. The block of the new side in `--ab pages` is no longer refused.
+- **The window** is found by its address: `index.html` (old) or `project.html` (new), not `projects.html`. The marks wrap the `Terminal` that the new page puts on `window` at `dom-ready` (request 8).
+- **The same size:** after the tabs are on the page the script sets the content size of the window by the cell of the screen until the visible terminal is 120 x 30 (up to 8 steps); not reached is an error row and no verdict. The verdict already compares the size of every tab and the way of drawing (WebGL or DOM), and refuses to count when they differ.
+- **Test, red first** (`s6-proof/p16b/red.txt`): the switch of each side, the address of the window, the step of the window, the block of the next side; the 16a cases about the refusal of the new side were changed to the new rule.
+- **Run (not a measure):** one start of the old and one of the new side (echo of 4 keys and a pour of 1 MB, hidden offscreen windows, an own data folder and pipe): both open, both at 120x30, both drawn by WebGL, both give rows, no error row. The numbers are not written here.
+- **Not measured:** the timings of the sides; the owners run the A/B on their desktop.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips

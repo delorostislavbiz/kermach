@@ -11,7 +11,7 @@
 //   PT_KEYS   echo: the number of keys (40)
 //   PT_POURS  pour: the number of pours (3)
 //   PT_TAG    a label copied into every row
-//   PT_UI     the setting of plan §2.6 the app is started with (legacy only, until S4 brings the switch)
+//   PT_UI     the side: legacy or next (the switch --pages is on the command line, see scripts/perf-term-side.cjs)
 //
 // Clock: performance.timeOrigin + performance.now(), in this process and in the page, as scripts/perf-hops.cjs.
 // The points of the echo: t0 just before webContents.sendInputEvent (here); k keydown of «~» on the page (capture);
@@ -24,6 +24,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const side = require('./perf-term-side.cjs');
 const Module = require('node:module');
 
 const NOTES = String(process.env.PT_NOTES);
@@ -190,6 +191,15 @@ function hook() {
   };
   window.__pt = {
     list: () => [...seen.keys()].map(info),
+    // The screen of the terminal on the screen (the visible tab, else the first), in px, with its columns and rows.
+    geom: () => {
+      const ts = [...seen.keys()];
+      const t = ts.find((x) => info(x).visible) || ts[0];
+      const el = t && t.element && t.element.querySelector('.xterm-screen');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { cols: t.cols, rows: t.rows, w: r.width, h: r.height };
+    },
     page: async () => {
       const a = now();
       let n = 0;
@@ -256,7 +266,7 @@ let page = null;
 let hooked = null;
 app.on('web-contents-created', (_e, wc) => {
   wc.on('dom-ready', () => {
-    if (page || !/index\.html/.test(wc.getURL())) return;
+    if (page || !side.isProjectPage(wc.getURL())) return;
     page = wc;
     if (THROTTLE === 'off') wc.setBackgroundThrottling(false);
     hooked = wc.executeJavaScript(`(${hook.toString()})()`).then(
@@ -288,6 +298,32 @@ const cpuMs = (a, b) => ({
   cpu_gpu_ms: Math.round((b.gpu - a.gpu) * 1000),
 });
 
+/**
+ * Both sides are measured at the same cols x rows (side.WANT): the page of a side has other panels, so the window is set from outside
+ * until the visible terminal is that size. Not reached in 8 steps: an error, and the verdict then says no (it does not compare sizes).
+ */
+async function sizeTerminal() {
+  const win = BrowserWindow.fromWebContents(page);
+  if (!win) throw new Error('size: no window of the page');
+  for (let i = 0; i < 8; i++) {
+    const g = await page.executeJavaScript('__pt.geom()');
+    if (!g) throw new Error('size: no terminal on the screen');
+    const have = { cols: g.cols, rows: g.rows };
+    const cell = side.cellOf({ w: g.w, h: g.h }, have);
+    if (!cell) throw new Error('size: the screen of the terminal has no size');
+    const [w, h] = win.getContentSize();
+    const step = side.sizeStep(have, cell, { w, h });
+    if (!step) {
+      note(`size ${have.cols}x${have.rows} after ${i} steps`);
+      await sleep(500);
+      return;
+    }
+    win.setContentSize(step.w, step.h);
+    await sleep(700);
+  }
+  throw new Error(`size: not ${side.WANT.cols}x${side.WANT.rows} after 8 steps`);
+}
+
 async function measure() {
   for (let i = 0; i < 600 && !hooked; i++) await sleep(100);
   if (!hooked || (await hooked) !== 'ok') throw new Error(`no hook: ${hooked ? await hooked : 'no project page'}`);
@@ -311,6 +347,7 @@ async function measure() {
   }
   const missing = want.filter((sid) => !list.some((x) => x.sid === sid));
   if (missing.length) throw new Error(`tabs not on the page: ${missing.join(' ')}`);
+  await sizeTerminal();
   await sleep(1500);
   put({
     kind: 'page',
