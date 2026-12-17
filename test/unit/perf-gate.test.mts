@@ -1,7 +1,7 @@
 // scripts/perf-gate.cjs after Migration 05 S5 PR 15 (docs/migration-05-measure-desktop.md §8). Nothing here measures: the rows
 // are made up (test/fixtures/perf-gate-rows.cjs), and the driver is never asked to run a block.
-// - the old mode of three builds (v111, v120, main) prints what it printed before: the output of `sum` on made-up files is the one
-//   the script gave before the change (test/fixtures/perf-gate-three.expected.txt), and the order of its blocks is the same;
+// - the mode of three builds (v111, v120, main): the output of `sum` on made-up files is test/fixtures/perf-gate-three.expected.txt
+//   (its tables are those the script gave before S5), the order of its blocks, and its verdict: main against 1.2.0, +3 % a gate row;
 // - the sides come from the arguments: three builds, or one build with the two pages; both together or neither is refused;
 // - the order of the pages mode: A B A B A B, the reverse in sitting 2, throwaway sitting 0 is one block a side;
 // - the verdict of the pages mode: window_ms of legacy against data_ms of next, +10 % a row, the gap over 100 ms is a question
@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const GATE = path.join(ROOT, 'scripts', 'perf-gate.cjs');
 const gate = require('../../scripts/perf-gate.cjs');
-const { block, writeBlock, writeThree } = require('../fixtures/perf-gate-rows.cjs');
+const { block, writeBlock, writeThree, writeSides } = require('../fixtures/perf-gate-rows.cjs');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-gate-test-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -37,8 +37,8 @@ function pagesRows(legacy: (kind: string) => Row, next: (kind: string) => Row, p
 }
 const even = (kind: string): Row => ({ window_ms: 1000, three_tabs_ms: 900, data_ms: 1000, gap_ms: 40 });
 
-describe('perf-gate: the old mode of three builds', () => {
-  it('prints what it printed before', () => {
+describe('perf-gate: the mode of three builds', () => {
+  it('prints the verdict, the tables and the report of 1.1.1', () => {
     const dir = path.join(tmp, 'three');
     writeThree(dir);
     const r = spawnSync(process.execPath, [GATE, 'sum', '--dir', dir], { encoding: 'utf8' });
@@ -50,6 +50,87 @@ describe('perf-gate: the old mode of three builds', () => {
     expect(gate.order(0)).toEqual(['v111', 'v120', 'main']);
     expect(gate.order(1)).toEqual(['v111', 'v120', 'main', 'v111', 'v120', 'main', 'v111', 'v120', 'main']);
     expect(gate.order(2)).toEqual(['main', 'v120', 'v111', 'main', 'v120', 'v111', 'main', 'v120', 'v111']);
+  });
+});
+
+// answers-05-s5 §4: the gate is main against 1.2.0, +3 % a gate row, both sittings pooled (answers-05-gate §2).
+describe('perf-gate: the verdict of three builds', () => {
+  let n = 0;
+  /** `sum` on made-up sittings: the milliseconds of the first window by side, and other fields of a side. */
+  const sum = (ms: Record<string, number>, more: (side: string, kind: string) => Row = () => ({})) => {
+    const dir = path.join(tmp, `builds-${++n}`);
+    writeSides(dir, (side: string, kind: string) => ({ window_ms: ms[side], ...more(side, kind) }));
+    return spawnSync(process.execPath, [GATE, 'sum', '--dir', dir], { encoding: 'utf8' });
+  };
+  const PASSES = /^the gate PASSES: main is within \+3 % of 1\.2\.0 on every gate row$/m;
+  const FAILS = /^the gate does NOT pass: main is OVER \+3 % of 1\.2\.0: (.*)$/m;
+
+  it('the old rule was green, the new one is red: main is +3.7 % against 1.2.0 on the cold start', () => {
+    // Cold: 1.2.0 is +6 % of 1.1.1 and main +9.9 %; warm and three tabs: both +7 %. So the machine counted, and main was
+    // within +10 % of 1.1.1.
+    const r = sum({ v111: 1000, v120: 1070, main: 1070 }, (side, kind) =>
+      kind === 'cold' ? { window_ms: { v111: 1000, v120: 1060, main: 1099 }[side] } : {},
+    );
+    expect(r.stdout).toMatch(/main vs 1\.1\.1 is within \+10 % on every gate row/);
+    expect(FAILS.exec(r.stdout)?.[1]).toBe('first window ready, cold, ms +3.7 %');
+    expect(r.status).toBe(1);
+  });
+  it('the old rule was red, the new one is green: main is +13.1 % of 1.1.1, as 1.2.0 is (16.12.2026)', () => {
+    const r = sum({ v111: 1000, v120: 1129, main: 1131 });
+    expect(r.stdout).toMatch(/main vs 1\.1\.1 is OVER \+10 %/);
+    expect(r.stdout).toMatch(PASSES);
+    expect(r.status).toBe(0);
+  });
+  it('the verdict is the first thing printed, and the only one', () => {
+    for (const main of [1000, 1040]) {
+      const r = sum({ v111: 1000, v120: 1000, main });
+      expect(r.stdout.split('\n')[0]).toMatch(/^## Verdict: main vs 1\.2\.0/);
+      const at = r.stdout.search(main === 1000 ? PASSES : FAILS);
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThan(r.stdout.indexOf('## Pooled'));
+      expect(r.stdout.match(/the gate (PASSES|does NOT pass)/g)).toHaveLength(1);
+      expect(r.stdout).toMatch(/^## Report, not the gate: 1\.1\.1/m);
+    }
+  });
+  it('exactly +3 % is within, and main may be faster', () => {
+    expect(sum({ v111: 1000, v120: 1000, main: 1030 }).status).toBe(0);
+    expect(sum({ v111: 1000, v120: 1000, main: 1031 }).status).toBe(1);
+    expect(sum({ v111: 1000, v120: 1000, main: 500 }).status).toBe(0);
+  });
+  it('every gate row counts, the rows that do not gate never do', () => {
+    const same = { v111: 1000, v120: 1000, main: 1000 };
+    const onMain = (kind: string, fields: Row) => sum(same, (side, k) => (side === 'main' && k === kind ? fields : {}));
+    const rows: [string, Row, string][] = [
+      ['warm', { window_ms: 1040 }, 'first window ready, warm, ms +4.0 %'],
+      ['tabs', { window_ms: 1040 }, 'first window ready, three tabs, ms +4.0 %'],
+      ['tabs', { three_tabs_ms: 936 }, 'third tab attached, ms +4.0 %'],
+      ['cold', { app_ws_mb: 312 }, 'app memory, cold, working set, MB +4.0 %'],
+      ['tabs', { app_private_mb: 208 }, 'app memory, three tabs, private, MB +4.0 %'],
+    ];
+    for (const [kind, fields, name] of rows) {
+      const r = onMain(kind, fields);
+      expect(FAILS.exec(r.stdout)?.[1], name).toBe(name);
+      expect(r.status, name).toBe(1);
+    }
+    expect(onMain('warm', { connected_ms: 800, before_js_ms: 900 }).status).toBe(0);
+  });
+  it('the sittings are pooled: one of them over +3 % is not a verdict of its own', () => {
+    const dir = path.join(tmp, 'builds-pooled');
+    writeThree(dir);
+    const r = spawnSync(process.execPath, [GATE, 'sum', '--dir', dir], { encoding: 'utf8' });
+    // Warm: +3.3 % in sitting 1, +2.4 % pooled.
+    expect(r.stdout).toMatch(/first window ready, warm, ms .* \+3\.3 % \|/);
+    expect(r.stdout).toMatch(PASSES);
+    expect(r.status).toBe(0);
+  });
+  it('a row with fewer than 18 values of a side is not a pass', () => {
+    const r = sum({ v111: 1000, v120: 1000, main: 1000 }, (side, kind) =>
+      side === 'main' && kind === 'cold' ? { app_ws_mb: null } : {},
+    );
+    expect(r.stdout).toMatch(
+      /^the gate does NOT pass: NOT ENOUGH values \(18 a side\): app memory, cold, working set, MB 18\/0$/m,
+    );
+    expect(r.status).toBe(1);
   });
 });
 
