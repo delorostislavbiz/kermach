@@ -135,6 +135,10 @@ vi.mock('@xterm/xterm', () => ({
       (this as any).type = cb;
     }
     onRender() {}
+    registerLinkProvider() {
+      made.told.push('links');
+      return { dispose: () => void made.told.push('links off') };
+    }
     attachCustomKeyEventHandler(cb: any) {
       (this as any).key = cb;
     }
@@ -218,13 +222,30 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** A dialog over the page (shared/surface.ts); returns its end. */
+const dialog = async (doc: EventTarget) => {
+  const scope = Effect.runSync(Scope.make());
+  const node: any = { ownerDocument: doc, isConnected: true, contains: () => false, querySelector: () => null };
+  await Effect.runPromise(
+    Mount.run(Surface, { node, args: { enter: false }, send: () => Effect.void }).pipe(
+      Scope.provide(scope),
+      Effect.forkIn(scope),
+      Effect.andThen(Effect.sleep(5)),
+    ),
+  );
+  return () => Effect.runPromise(Scope.close(scope, Exit.void));
+};
+
 /** An island in a pane of 800x400, and what it sent to main. */
 const open = (
   given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME },
   clip: object = {},
   doc: EventTarget = new EventTarget(),
+  openers: object = {},
 ) => {
-  const pane = Object.assign(paneOf('800px', '400px'), { ownerDocument: doc });
+  /** The element of xterm that has the hint of a link. */
+  const screen = { title: '', removeAttribute: () => void (screen.title = ''), getBoundingClientRect: () => null };
+  const pane = Object.assign(paneOf('800px', '400px'), { ownerDocument: doc, querySelector: () => screen });
   const stream = {
     claim: (sid: string, writer: { write: (data: string) => void }) => {
       made.told.push(`claim ${sid}`);
@@ -267,14 +288,26 @@ const open = (
       made.asked = id;
       made.told.push(`ask ${lines}`);
     },
+    onMenu: ({ id, menu, x, y }) => {
+      made.asked = id;
+      made.told.push(`menu ${menu} ${x},${y}`);
+    },
+    openers: () => openers,
     system: {
+      openLink: (target) => {
+        made.told.push(`open ${target}`);
+        return Promise.resolve({});
+      },
+      linkHas: () => Promise.resolve({ has: true, dir: true }),
+      linkProject: () => Promise.resolve({}),
+      linkTerminal: () => Promise.resolve({}),
       clipRead: () => Promise.resolve(clip),
       clipWrite: (text) => void made.told.push(`clipboard ${text}`),
       filePath: (file) => `/d/${file.name}`,
     },
     log: (line) => void made.told.push(`log ${line}`),
   });
-  return { pane, island, term: made.terms[0] };
+  return { pane, island, term: made.terms.at(-1), screen };
 };
 
 describe('the size of a terminal (X1)', () => {
@@ -382,19 +415,6 @@ describe('the island (X1)', () => {
   // divergence: D-053
   describe('while a question or a menu is open', () => {
     const given = { font: 16, theme: THEME };
-    /** A dialog over the page (shared/surface.ts); returns its end. */
-    const dialog = async (doc: EventTarget) => {
-      const scope = Effect.runSync(Scope.make());
-      const node: any = { ownerDocument: doc, isConnected: true, contains: () => false, querySelector: () => null };
-      await Effect.runPromise(
-        Mount.run(Surface, { node, args: { enter: false }, send: () => Effect.void }).pipe(
-          Scope.provide(scope),
-          Effect.forkIn(scope),
-          Effect.andThen(Effect.sleep(5)),
-        ),
-      );
-      return () => Effect.runPromise(Scope.close(scope, Exit.void));
-    };
     const focused = () => made.told.filter((l) => l === 'focus').length;
 
     it('P38: a tab that main shows does not take the focus; it gets it once when the question has gone', async () => {
@@ -532,21 +552,21 @@ describe('the island (X1)', () => {
   it('X5: several lines are asked of the page; the answer comes back with what the island is given', async () => {
     for (const yes of [true, false]) {
       made.terms.length = 0;
-      const { term, island } = open(given, { text: 'a\nb' });
+      const { term, island } = open({ ...given, on: true }, { text: 'a\nb' });
       made.told.length = 0;
       expect(press(term, 'KeyV', { ctrlKey: true })).toBe(false);
       await turn();
       expect(made.told).toEqual(['ask 2']);
       const answer = { id: made.asked, yes };
-      island.change({ ...given, answer: { ...answer, id: answer.id - 1 } });
+      island.change({ ...given, on: true, answer: { ...answer, id: answer.id - 1 } });
       await turn();
       expect(made.told).toEqual(['ask 2']);
-      island.change({ ...given, answer });
+      island.change({ ...given, on: true, answer });
       await turn();
       const after = ['ask 2', 'focus', ...(yes ? ['paste "a\\nb"'] : [])];
       expect(made.told).toEqual(after);
       // Given again with something else, it is not a second answer.
-      island.change({ ...given, answer, copySelect: false });
+      island.change({ ...given, on: true, answer, copySelect: false });
       await turn();
       expect(made.told).toEqual(after);
     }
@@ -576,6 +596,96 @@ describe('the island (X1)', () => {
     expect(await drag()).toEqual([]);
     island.change({ ...given, copySelect: true });
     expect(await drag()).toEqual(['clipboard ab']);
+  });
+
+  describe('a link (X9, X10)', () => {
+    const URL = 'https://example.com/a';
+    const tab = { tab: (url: string) => void made.told.push(`browser ${url}`) };
+    const at = { button: 0, clientX: 30, clientY: 8 };
+    /** xterm tells of the link under the mouse, and it is clicked. */
+    const click = async ({ pane, term }: any, reports = false) => {
+      term.options.linkHandler.hover(null, URL);
+      made.told.length = 0;
+      pane.dispatchEvent(event('mousedown', at));
+      if (reports) term.type('\x1b[<0;1;1M');
+      pane.dispatchEvent(event('mouseup', at));
+      if (reports) term.type('\x1b[<0;1;1m');
+      await turn();
+      return [...made.told];
+    };
+
+    it('X9: a click asks main to open it; the keys go to the program as before', async () => {
+      const opened = open();
+      expect(await click(opened)).toEqual([`open ${URL}`]);
+      opened.term.type('a');
+      expect(made.told.at(-1)).toBe('key s1 a');
+    });
+
+    it('X9: where to open it is asked of the page; the choice comes back with what the island is given', async () => {
+      const opened = open(given, {}, undefined, tab);
+      expect(await click(opened)).toEqual(['menu address 30,8']);
+      const id = made.asked;
+      for (const chosen of [{ id: id - 1, pick: 'tab' }, null]) opened.island.change({ ...given, chosen });
+      await turn();
+      expect(made.told).toHaveLength(1);
+      opened.island.change({ ...given, on: true, chosen: { id, pick: 'tab' } });
+      await turn();
+      expect(made.told.slice(-2)).toEqual(['focus', `browser ${URL}`]);
+    });
+
+    it('X9: a program in mouse mode hears nothing of the click that opened a link (t892)', async () => {
+      const opened = open();
+      opened.term.modes.mouseTrackingMode = 'vt200';
+      expect(await click(opened, true)).toEqual([`open ${URL}`]);
+      opened.term.type('\x1b[<0;9;9M');
+      expect(made.told.at(-1)).toBe('key s1 \x1b[<0;9;9M');
+    });
+
+    it('X10: the hint is the one the page gives, in its language', () => {
+      const hints = { address: 'open it', path: 'open the path' };
+      const { term, screen, island } = open({ ...given, hints });
+      term.options.linkHandler.hover(null, URL);
+      expect(screen.title).toBe('open it');
+      island.change({ ...given, hints: { ...hints, address: 'відкрити' } });
+      term.options.linkHandler.hover(null, URL);
+      expect(screen.title).toBe('відкрити');
+      term.options.linkHandler.leave();
+      expect(screen.title).toBe('');
+    });
+
+    it('X9: a closed island opens nothing more', async () => {
+      const opened = open();
+      opened.island.close();
+      expect(made.told).toContain('links off');
+      expect(await click(opened)).toEqual([]);
+    });
+
+    // divergence: D-051
+    it('X9: a menu or a question that has given way to another one does not take the focus from it', async () => {
+      const doc = new EventTarget();
+      const shown = { ...given, on: true };
+      const opened = open(shown, { text: 'a\nb' }, doc, tab);
+      const end = await dialog(doc);
+      expect(await click(opened)).toEqual(['menu address 30,8']);
+      opened.island.change({ ...shown, chosen: { id: made.asked, pick: null } });
+      await turn();
+      press(opened.term, 'KeyV', { ctrlKey: true });
+      await turn();
+      opened.island.change({ ...shown, answer: { id: made.asked, yes: false } });
+      await turn();
+      expect(made.told.filter((l) => l === 'focus')).toEqual([]);
+      await end();
+      expect(made.told.filter((l) => l === 'focus')).toEqual(['focus']);
+    });
+
+    // divergence: D-051
+    it('X9: a tab that is not on the screen does not take the focus after its menu', async () => {
+      const opened = open(given, {}, undefined, tab);
+      await click(opened);
+      opened.island.change({ ...given, chosen: { id: made.asked, pick: 'tab' } });
+      await turn();
+      expect(made.told).toEqual(['menu address 30,8', `browser ${URL}`]);
+    });
   });
 
   it('X7: a dropped file goes to the program as its path; a closed island hears nothing more', () => {

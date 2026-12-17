@@ -135,6 +135,7 @@ const stage = (scene: Scene) => {
     clipWrite: (text: string) => say(`clipboard ${JSON.stringify(text)}`),
     copySelect: () => scene.copySelect !== false,
     tabKey: (key: string, shift: boolean) => say(`tab ${key} ${shift}`),
+    focus: () => say('focus'),
   };
   const ask = (lines: number): Promise<boolean> => {
     say(`ask ${lines}`);
