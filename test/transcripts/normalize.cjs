@@ -221,11 +221,18 @@ function pngSize(url) {
   return `<png ${b.readUInt32BE(16)}×${b.readUInt32BE(20)}>`;
 }
 
-/** @param {ReturnType<typeof contextOf>} cx */
-function textOf(cx) {
-  const pidRe = cx.pids.size
-    ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-])`, 'g')
-    : null;
+/**
+ * The channels that bring the dictionary, under the key `dict` of the answer. Its words name no process, so a number in
+ * them is never a pid: main's run 49980771239 had a process 4000, and "up to 4000 characters" became "up to <pid>".
+ */
+const WORDS_OF = /^(settings:(dict|first)|pluginWin:dict)$/;
+
+/** @param {ReturnType<typeof contextOf>} cx @param {boolean} [withPids] whether a pid of the run becomes <pid> */
+function textOf(cx, withPids = true) {
+  const pidRe =
+    withPids && cx.pids.size
+      ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-])`, 'g')
+      : null;
   const verRe = cx.versions.length
     ? new RegExp(`(?<![\\w.-])(${cx.versions.map(escRe).join('|')})(?![\\w-]|\\.\\d)`, 'g')
     : null;
@@ -261,16 +268,22 @@ function textOf(cx) {
 function normalize(run) {
   const cx = contextOf(run);
   const text = textOf(cx);
-  /** @param {any} v @param {string} key @param {boolean} geometry */
-  const walk = (v, key, geometry) => {
-    if (typeof v === 'string') return text(v);
+  const words = textOf(cx, false);
+  /** @param {any} v @param {string} key @param {boolean} geometry @param {string} [ch] a channel of WORDS_OF @param {boolean} [inWords] */
+  const walk = (v, key, geometry, ch = '', inWords = false) => {
+    if (typeof v === 'string') return inWords ? words(v) : text(v);
     if (typeof v === 'number') {
       if (geometry) return '<n>';
       return NUMBER_KEYS.test(key) ? `<${key}>` : v;
     }
-    if (Array.isArray(v)) return v.map((x) => walk(x, key, geometry));
+    if (Array.isArray(v)) return v.map((x) => walk(x, key, geometry, ch, inWords));
     if (v && typeof v === 'object')
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [text(k), walk(x, k, geometry || k === 'bounds')]));
+      return Object.fromEntries(
+        Object.entries(v).map(([k, x]) => [
+          text(k),
+          walk(x, k, geometry || k === 'bounds', ch, inWords || (ch !== '' && k === 'dict')),
+        ]),
+      );
     return v;
   };
   const out = [];
@@ -342,7 +355,7 @@ function normalize(run) {
         rest.args = [pngSize(rest.args[0]), ...rest.args.slice(1)];
       if (rest.k === 'ipc' && rest.ch === 'settings:version' && typeof rest.answer === 'string')
         rest.answer = '<version>';
-      out.push(walk(rest, '', false));
+      out.push(walk(rest, '', false, rest.k === 'ipc' && WORDS_OF.test(rest.ch) ? rest.ch : ''));
     }
   });
   return out;
