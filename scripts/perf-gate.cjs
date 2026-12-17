@@ -31,8 +31,9 @@
 // first-window row is the page that window loads on that side (cold and warm open the projects window, tabs the project
 // window): a new page is data_ms, a legacy page window_ms. The verdict is +10 % a row; the gap_ms of the new page
 // (ready-to-show → data-ready) is a line of its own for the kinds whose first window is new, and over 100 ms it is a
-// question for the owners. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a run whose value is not
-// the one it is given.
+// question for the owners and not a pass. Fewer than 18 values of a row or of a gap is not a pass either. `sum` ends with 0
+// when the A/B passes and with 1 when it does not. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a
+// run whose value is not the one it is given (code 2, as every refusal).
 // --leave-out names rows that stay out of the verdict (three-tabs: the two rows of the three-tab start; or first-tabs,
 // third-tab); the output names every row it did not count. Without the key every row counts; S5 does not use it.
 'use strict';
@@ -514,24 +515,27 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
   const counted = result.filter((r) => r.counted);
   const short = counted.filter((r) => !r.enough);
   const over = counted.filter((r) => r.enough && r.over);
-  if (short.length)
-    lines.push(
-      `NOT ENOUGH values (need ${PER_SIDE} a side): ${short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`).join('; ')}`,
-    );
+  const countedGaps = gaps.filter((g) => g.applies && g.counted);
+  const shortGaps = countedGaps.filter((g) => g.n < PER_SIDE);
+  const missing = [
+    ...short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`),
+    ...shortGaps.map((g) => `gap, ${KIND[g.kind]} ${g.n}`),
+  ];
+  if (missing.length) lines.push(`NOT ENOUGH values (need ${PER_SIDE} a side): ${missing.join('; ')}`);
   lines.push(
     over.length
       ? `next vs legacy is OVER +${LIMIT} %: ${over.map((r) => `${r.title} ${pct(r.change)}`).join('; ')}`
       : `next vs legacy is within +${LIMIT} % on every counted row`,
   );
-  const wide = gaps.filter((g) => g.applies && g.counted && g.m > GAP_LIMIT_MS);
+  const wide = countedGaps.filter((g) => g.m > GAP_LIMIT_MS);
   const question = wide.length > 0;
   if (question)
     lines.push(
       `QUESTION FOR THE OWNERS: the gap is over ${GAP_LIMIT_MS} ms: ${wide.map((g) => `${KIND[g.kind]} ${num(g.m)} ms`).join('; ')}`,
     );
-  else lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
-  const passes = !short.length && !over.length;
-  lines.push(passes ? 'the A/B PASSES (the gap is reported apart)' : 'the A/B does NOT pass');
+  else if (!shortGaps.length) lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
+  const passes = !missing.length && !over.length && !question;
+  lines.push(passes ? 'the A/B PASSES' : 'the A/B does NOT pass');
   return { text: lines.join('\n'), rows: result, gaps, passes, question };
 }
 
@@ -558,7 +562,9 @@ function sumPages(leaveOut, next) {
     if (r.errors || (r.kind === 'tabs' && r.tabs_attached !== 3))
       console.log(`look at sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}: ${JSON.stringify(r)}`);
   console.log('## Pooled\n');
-  console.log(pagesVerdict(all, { leaveOut, next }).text);
+  const verdict = pagesVerdict(all, { leaveOut, next });
+  console.log(verdict.text);
+  process.exitCode = verdict.passes ? 0 : 1;
 }
 
 if (MAIN) {
