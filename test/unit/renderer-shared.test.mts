@@ -7,7 +7,7 @@ import { ClientsLayer } from '../../renderer/next/src/adapter/clients.ts';
 import { EventHub } from '../../renderer/next/src/adapter/events.ts';
 import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
 import { formOf, msg, translator } from '../../renderer/next/src/shared/i18n.ts';
-import { isMac, mod, zoom } from '../../renderer/next/src/shared/keys.ts';
+import { clip, isMac, mod, tab, tabCmd, zoom } from '../../renderer/next/src/shared/keys.ts';
 import { mediaAtom } from '../../renderer/next/src/shared/media.ts';
 import { moveOldKeys } from '../../renderer/next/src/shared/moved.ts';
 import * as S from '../../renderer/next/src/shared/settings.ts';
@@ -54,6 +54,92 @@ describe('renderer/next: the keys', () => {
           expect(zoom(ev, mac), JSON.stringify({ ...ev, mac })).toBe(Keys.zoom(dom, mac));
         }
     for (const p of ['MacIntel', 'Win32', '']) expect(isMac(p)).toBe(legacyPage(p).Keys.mac);
+  });
+
+  // The keys of the tabs and of the clipboard in the terminal (X4 uses them): the answers of keys.js and of keys.ts on every set of
+  // modifiers, on both systems, by the physical key (`code`) and with the letters of a Russian layout in `key`.
+  const KEYS = [
+    ['Tab', 'Tab'],
+    ['PageUp', 'PageUp'],
+    ['PageDown', 'PageDown'],
+    ['[', 'BracketLeft'],
+    ['х', 'BracketLeft'],
+    [']', 'BracketRight'],
+    ['ъ', 'BracketRight'],
+    ['c', 'KeyC'],
+    ['с', 'KeyC'],
+    ['v', 'KeyV'],
+    ['м', 'KeyV'],
+    ['w', 'KeyW'],
+    ['ц', 'KeyW'],
+    ['W', 'KeyW'],
+    ['Insert', 'Insert'],
+    ['F2', 'F2'],
+    ['1', 'Digit1'],
+    ['Escape', 'Escape'],
+    ['a', 'KeyA'],
+  ] as const;
+  const each = (run: (ev: any, dom: any, mac: boolean, name: string) => void) => {
+    for (const mac of [true, false])
+      for (let m = 0; m < 16; m++)
+        for (const [key, code] of KEYS) {
+          const ev = { key, code, ctrl: !!(m & 1), meta: !!(m & 2), alt: !!(m & 4), shift: !!(m & 8) };
+          const dom = { key, code, ctrlKey: ev.ctrl, metaKey: ev.meta, altKey: ev.alt, shiftKey: ev.shift };
+          run(ev, dom, mac, JSON.stringify({ ...ev, mac }));
+        }
+  };
+  it('S6: tab, clip and tabCmd answer as keys.js on every set of modifiers, on both systems, with a Russian layout', () => {
+    const { Keys } = legacyPage();
+    each((ev, dom, mac, name) => {
+      expect(tab(ev, mac), name).toBe(Keys.tab(dom, mac));
+      expect(tabCmd(ev, mac), name).toBe(Keys.tabCmd(dom, mac));
+      for (const selected of [true, false])
+        expect(clip(ev, mac, selected), `${name} ${selected}`).toBe(Keys.clip(dom, mac, selected));
+    });
+  });
+  it('S6: the keys of the table of the inventory (X4): the tabs, the clipboard, F2 and Ctrl+Shift+W', () => {
+    const k = (key: string, code: string, on: string) => ({
+      key,
+      code,
+      ctrl: on.includes('c'),
+      meta: on.includes('m'),
+      alt: on.includes('a'),
+      shift: on.includes('s'),
+    });
+    // [event, mac, answers of tab, clip without a selection, clip with a selection, tabCmd]
+    const table: Array<[string, any, boolean, string, string, string, string]> = [
+      ['Ctrl+Tab', k('Tab', 'Tab', 'c'), false, 'recent', '', '', ''],
+      ['Ctrl+Tab on a Mac', k('Tab', 'Tab', 'c'), true, 'recent', '', '', ''],
+      ['Ctrl+Shift+Tab', k('Tab', 'Tab', 'cs'), false, 'recent', '', '', ''],
+      ['Ctrl+PageUp', k('PageUp', 'PageUp', 'c'), false, 'prev', '', '', ''],
+      ['Ctrl+Shift+PageUp is no tab key', k('PageUp', 'PageUp', 'cs'), false, '', '', '', ''],
+      ['Ctrl+PageDown', k('PageDown', 'PageDown', 'c'), false, 'next', '', '', ''],
+      ['Cmd+Shift+[ on a Mac, a Russian layout', k('х', 'BracketLeft', 'ms'), true, 'prev', '', '', ''],
+      ['Cmd+Shift+] on a Mac, a Russian layout', k('ъ', 'BracketRight', 'ms'), true, 'next', '', '', ''],
+      ['Cmd+Shift+[ on Windows is nothing', k('[', 'BracketLeft', 'ms'), false, '', '', '', ''],
+      ['Ctrl+C', k('c', 'KeyC', 'c'), false, '', '', 'copy', ''],
+      ['Ctrl+Shift+C', k('C', 'KeyC', 'cs'), false, '', 'copy', 'copy', ''],
+      ['Ctrl+C on a Mac goes to the program', k('c', 'KeyC', 'c'), true, '', '', '', ''],
+      ['Cmd+C on a Mac', k('c', 'KeyC', 'm'), true, '', 'copy', 'copy', ''],
+      ['Ctrl+V, a Russian layout', k('м', 'KeyV', 'c'), false, '', 'paste', 'paste', ''],
+      ['Cmd+V on a Mac', k('v', 'KeyV', 'm'), true, '', 'paste', 'paste', ''],
+      ['Ctrl+V on a Mac goes to the program', k('v', 'KeyV', 'c'), true, '', '', '', ''],
+      ['Shift+Insert', k('Insert', 'Insert', 's'), false, '', 'paste', 'paste', ''],
+      ['Alt+Ctrl+V is nothing', k('v', 'KeyV', 'ca'), false, '', '', '', ''],
+      ['F2', k('F2', 'F2', ''), false, '', '', '', 'rename'],
+      ['Shift+F2 is nothing', k('F2', 'F2', 's'), false, '', '', '', ''],
+      ['Ctrl+Shift+W, a Russian layout', k('Ц', 'KeyW', 'cs'), false, '', '', '', 'close'],
+      ['Cmd+Shift+W on a Mac', k('w', 'KeyW', 'ms'), true, '', '', '', 'close'],
+      ['Ctrl+W goes to the program', k('w', 'KeyW', 'c'), false, '', '', '', ''],
+    ];
+    for (const [name, ev, mac, tabs, clipNo, clipYes, cmd] of table) {
+      expect([tab(ev, mac), clip(ev, mac, false), clip(ev, mac, true), tabCmd(ev, mac)], name).toEqual([
+        tabs,
+        clipNo,
+        clipYes,
+        cmd,
+      ]);
+    }
   });
 });
 
