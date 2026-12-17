@@ -17,7 +17,7 @@ const ipc = (n: number, ch: string, answer: unknown) => ({
   args: [],
   answer,
 });
-const answers = (records: unknown[]) => {
+const answers = (records: unknown[], pid = PID) => {
   const run = {
     name: 'no-such-session',
     dirs: { data: 'C:/r/data', tmp: 'C:/r/tmp', home: 'C:/r/home' },
@@ -25,7 +25,7 @@ const answers = (records: unknown[]) => {
     appRoot: 'C:/r/app',
     daemonFile: 'C:/r/app/dist/daemon.cjs',
     exe: 'C:/r/electron.exe',
-    pids: [PID],
+    pids: [pid],
     launches: [{ pid: 1234, code: 0, records }],
     versions: [],
   };
@@ -33,6 +33,21 @@ const answers = (records: unknown[]) => {
     .filter((r: { k: string }) => r.k === 'ipc')
     .map((r: { answer: unknown }) => r.answer);
 };
+
+describe("normalize: a pid under 100 (main's run 49986779543: the daemon was process 8)", () => {
+  const one = (text: string) => answers([ipc(1, 'term:text', text)], 8)[0];
+  it('becomes <pid> where the text names a process', () => {
+    expect(one('[8] подключился к демону, pid 8; хуки Claude')).toBe(
+      '[<pid>] подключился к демону, pid <pid>; хуки Claude',
+    );
+    expect(one('старый демон 8 вышел')).toBe('старый демон <pid> вышел');
+    expect(one('main 8')).toBe('main <pid>');
+    expect(one('window:main 8')).toBe('window:main <pid>');
+  });
+  it('any other small number stays: it is a count far more often than a process', () => {
+    for (const s of ['проектов 8', 'a [8] b', 'pid 80', 'pid 8.5', 'the main 8 of them', '8']) expect(one(s)).toBe(s);
+  });
+});
 
 describe('normalize: a pid and the words of the dictionary', () => {
   it('a number in the dictionary stays, whichever channel brings it', () => {
