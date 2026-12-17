@@ -7,7 +7,7 @@
 # The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
 #
-# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `updater`, `scenarios`, `ported`). `checks` and `golden`
+# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `smoke`, `scenarios`, `transcripts`, `ported`). `checks` and `golden`
 # are small jobs that wait for their parts, so the required checks keep their names. A gate passes only when each part
 # succeeded, or was skipped for the reason it may be skipped (documents only; no daemon-side file); a part skipped because
 # the run was cancelled fails it. The daemon's own suites — the golden scenarios on Electron-as-Node and on the frozen
@@ -90,7 +90,7 @@ jobs:
           bash scripts/ci-changes.sh "$RUNNER_TEMP/names.txt" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
           { echo '```'; cat "$RUNNER_TEMP/names.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  # Type check, lint, unit and domain tests, the golden scenarios on Node, the guard proof, the app smoke in both channels.
+  # Type check, lint, unit and domain tests, the golden scenarios on Node, the guard proof.
   static:
     needs: changes
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
@@ -128,16 +128,6 @@ jobs:
       - name: The guard stops a scenario that lost its isolation
         run: node scripts/guard-proof.cjs
 
-      # The real app from the source tree, hidden, on its own data dir and daemon pipe.
-      - name: App smoke test
-        run: pnpm run test:smoke
-
-      # Same app in channel "next": own data dir and pipe names, updater and Task Scheduler off.
-      - name: App smoke test, channel next
-        run: node test/smoke/run.cjs
-        env:
-          KERMACH_CHANNEL: next
-
       # The journals of the daemons of the scenarios that failed (test/golden/harness.ts keeps them).
       - name: Journals of the failed scenarios
         if: failure()
@@ -153,6 +143,50 @@ jobs:
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
       # A vitest worker that ended with a code other than 0 left a line here (test/worker-exit.ts).
+      - name: How the vitest workers ended (only the ones that did not end with 0)
+        if: always()
+        run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
+
+  # The app smoke: the real app from the build, hidden, on its own data dirs and daemon pipes. The scripts of `test:smoke`, the
+  # run in channel "next" and the updater end to end (docs/answers-04-s11.md §2: check, download with its sha256, the launch of a
+  # stand-in installer, against a local fake of the GitHub list) in four legs in parallel, balanced by the times of a run of
+  # main: at most 6 min each. The legs are in test/smoke/legs.cjs. Each leg checks first that the legs together are
+  # exactly these scripts and the phases of run-pages.cjs, each once, as the groups of `transcripts` do; the matrix here is held
+  # against them by test/unit/smoke-legs.test.mts.
+  smoke:
+    needs: changes
+    # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
+      - name: App smoke test, the scripts of this leg
+        run: node test/smoke/legs.cjs ${{ matrix.leg }}
+
+      # What each script of the leg wrote: a file for each.
+      - name: Reports of the smoke
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-${{ matrix.leg }}
+          path: test-results/smoke/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
       - name: How the vitest workers ended (only the ones that did not end with 0)
         if: always()
         run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
@@ -319,35 +353,13 @@ jobs:
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
-  # The updater end to end (docs/answers-04-s11.md §2): the whole app from the build, hidden, driven through check, download
-  # (with the sha256 of the release list) and the launch of a stand-in installer against a local fake of the GitHub list
-  # (test/smoke/run-updater.mts). A separate job: inside `static` it would add its two minutes to the longest job.
-  updater:
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-
-      - name: Build dist/ (the daemon bundle and main)
-        run: pnpm run build:daemon
-
-      - name: Updater end to end
-        run: pnpm run test:updater
-
-      - name: No process of the tests is left alive
-        if: always()
-        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
-
   # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static`,
-  # `updater`, `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
+  # `smoke`, `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
   # daemon-side file. Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
-  # `scenarios` and `transcripts` are matrices: their result is `success` only when every leg succeeded, and `skipped`
+  # `smoke`, `scenarios` and `transcripts` are matrices: their result is `success` only when every leg succeeded, and `skipped`
   # only when the job's own `if:` skipped all of it (the `if:` is read before the matrix is expanded).
   checks:
-    needs: [changes, static, updater, scenarios, transcripts]
+    needs: [changes, static, smoke, scenarios, transcripts]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -359,17 +371,17 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           DAEMON: ${{ needs.changes.outputs.daemon }}
           STATIC: ${{ needs.static.result }}
-          UPDATER: ${{ needs.updater.result }}
+          SMOKE: ${{ needs.smoke.result }}
           SCENARIOS: ${{ needs.scenarios.result }}
           TRANSCRIPTS: ${{ needs.transcripts.result }}
         run: |
-          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; updater: $UPDATER; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
+          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; smoke: $SMOKE; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
           docs_only=false; no_daemon=false
           if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then docs_only=true; fi
           if [ "$CHANGES" = success ] && [ "$DAEMON" != true ]; then no_daemon=true; fi
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = true ]; }; }
           ok "$STATIC" "$docs_only" || { echo "static: $STATIC"; exit 1; }
-          ok "$UPDATER" "$docs_only" || { echo "updater: $UPDATER"; exit 1; }
+          ok "$SMOKE" "$docs_only" || { echo "smoke: $SMOKE"; exit 1; }
           ok "$SCENARIOS" "$no_daemon" || { echo "scenarios: $SCENARIOS"; exit 1; }
           ok "$TRANSCRIPTS" "$docs_only" || { echo "transcripts: $TRANSCRIPTS"; exit 1; }
 

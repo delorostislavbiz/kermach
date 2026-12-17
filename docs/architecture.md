@@ -222,8 +222,8 @@ removed `daemon/daemon.js` from the app.
 - **Channel.** `daemon/platform.js` `channelOf()` and the names derived from it: an experimental build installs and
   runs beside the stable app and shares nothing with it (`docs/channel-next.md`).
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
-  maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`). The scenarios run against both
-  daemons.
+  maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`; CI runs it in parallel legs, `smoke/legs.cjs`, and `pnpm run test:smoke` in
+  one row). The scenarios run against both daemons.
 - **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
   `daemonEntry()` in `daemon/client.js` names the file. It was built beside legacy as a second daemon and chosen per
   channel until 11.12:
