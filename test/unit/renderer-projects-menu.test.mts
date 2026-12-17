@@ -249,17 +249,66 @@ describe('the menu of a project (m05 S5, W11)', () => {
       Effect.gen(function* () {
         yield* rightClick(page, 'a');
         yield* choose(page, 'copy');
-        // The first list that has the copy has the time of its opening too.
-        page.fake.fire('projects:changed');
-        yield* page.wait();
+        // Main says it before it answers: the list is asked, then the copy opens, and the next list has the time of that.
+        for (const _ of ['made', 'opened']) {
+          page.fake.fire('projects:changed');
+          yield* page.wait(300);
+        }
+        expect(projects.find((p) => p.id === 'copy')).toMatchObject({ openedAt: '2026-01-03' });
         expect(page.ids()).toEqual(['a', 'b', 'copy']);
       }),
     );
   });
 
+  it('a copy opens after the list that has it, as in 1.3.0, whichever of the two answers comes first', async () => {
+    const made = project('a2');
+    const go = (listFirst: boolean) => {
+      let answerList: () => void = () => undefined;
+      let answerCopy: (v: unknown) => void = () => undefined;
+      let there = false;
+      return open(
+        {
+          ...GIT,
+          'projects:list': () =>
+            there
+              ? new Promise((r) => void (answerList = () => r(listOf([project('a'), project('b'), made]))))
+              : listOf([project('a'), project('b')]),
+          'projects:copy': () => new Promise((r) => void (answerCopy = r)),
+          'projects:open': () => ({ ok: true }),
+        },
+        (page) =>
+          Effect.gen(function* () {
+            const opened = () => asked(page).filter(([what]) => what === 'open');
+            yield* rightClick(page, 'a');
+            yield* choose(page, 'copy');
+            there = true;
+            page.fake.fire('projects:changed');
+            yield* page.wait(300);
+            const steps = [() => answerList(), () => answerCopy({ ok: true, project: made, copied: 0 })];
+            const [one, two] = listFirst ? steps : steps.toReversed();
+            one?.();
+            yield* page.wait();
+            expect(opened(), `list first: ${listFirst}`).toEqual([]);
+            two?.();
+            yield* page.wait();
+            expect(opened(), `list first: ${listFirst}`).toEqual([['open', 'a2']]);
+            // Once: another list does not open it again.
+            there = false;
+            page.fake.fire('projects:changed');
+            yield* page.wait(300);
+            expect(opened()).toHaveLength(1);
+          }),
+      );
+    };
+    await go(false);
+    await go(true);
+  });
+
   it('a copy opens when main has made it, even if another menu was opened meanwhile (t916)', async () => {
     let done: (v: unknown) => void = () => undefined;
+    const list = [project('a'), project('b')];
     const handlers: Handlers = {
+      'projects:list': () => listOf([...list]),
       ...GIT,
       'projects:copy': () => new Promise((r) => void (done = r)),
       'projects:open': () => ({ ok: true }),
@@ -270,8 +319,10 @@ describe('the menu of a project (m05 S5, W11)', () => {
         yield* choose(page, 'copy');
         yield* rightClick(page, 'b');
         expect(items(page).length).toBeGreaterThan(0);
+        list.push(project('a2'));
+        page.fake.fire('projects:changed');
         done({ project: project('a2'), branch: 'kermach/a' });
-        yield* page.wait();
+        yield* page.wait(300);
         expect(asked(page).at(-1)).toEqual(['open', 'a2']);
       }),
     );
@@ -561,6 +612,8 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
         yield* page.click('dialog.ok');
         const made = { name: 'Fourth', dir: 'E:\\else', preset: 'Research', git: false };
         expect(asked(page).at(-1)).toEqual(['create', made]);
+        // The order of the keys too: the transcripts compare it.
+        expect(Object.keys(asked(page).at(-1)?.[1] as object)).toEqual(['name', 'dir', 'preset', 'git']);
         yield* changed(page);
         expect([fresh(page), dialogs(page)]).toEqual([['n'], []]);
       }),
