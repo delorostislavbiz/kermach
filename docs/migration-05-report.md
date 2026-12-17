@@ -378,7 +378,6 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
   many are matched by golden checks or by the transcripts. They are the next scripted pass if the owners want it, not part of this one.
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
 
-
 ## S4. The build and the frame (15.12–16.12.2026, #139, #141, #143, #147, #149, #151, #152, #155, #156)
 
 Plan S4 and `docs/renderer-design.md`. The parts so far, each green on its own. The proof is in
@@ -1962,7 +1961,9 @@ The second half of X3 (t1225, t1687, t2132) and X12 (t1225, t1230). Both rows ar
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/webgl/`: `red-b.txt`, `red-b-window.txt`, `mutations-all.txt`, `term-b6.txt`, `term-b-mut-reset3.txt`.
 
-### Request 9 is merged
+### Requests 9 and 11b are merged
+
+#211 «m05: S6 the letter texture, the widths and the redraw»: merge `737ad8d`, main's ci run on it: 50101649653, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
 #208 «m05: S6 the minimal project page»: merge `31adbf3`, main's ci run on it: 50085714697, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
 
@@ -1977,6 +1978,9 @@ ends. The legacy page is the default as before.
 - **The background (P23, d307):** a hidden tab loses its pane, and the one open before it is shown, else its neighbour. A list
   that was on its way does not bring it back. When it returns, it is a first attach with the whole history.
 - **The end of a program (P38, t281)** is written in its tab, with its name and the code.
+- **A failed call of `term:attach`** (left after #211): main's answer `{ error }` ends the tab, as before. When the call itself fails, the reason is
+  written, the tab lives on and Ctrl+Shift+R asks again, as on the legacy page. After the first attach and a lost link the legacy page leaves an
+  empty tab without a word and drops the tabs after it; the new one does not (D-052).
 - **Found by the tests:** while the list is asked again, the query still holds the list before. The page took it for a new one,
   and after a lost link attached tabs that the daemon does not have. Such a result is no list now.
 - **The contract had a defect, main did not:** a tab of `term:list` and `term:create` has fields that `Session` did not name
@@ -1996,6 +2000,29 @@ ends. The legacy page is the default as before.
 fails, the legacy page shows a tab «Error» with the reason. The new page has no strip for it, so it writes a line in the journal.
 
 **Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/lost/`.
+
+### Request 12a is merged
+
+#210 «m05: S6 the keys, the paste and the mouse of the terminal (modules)»: merge `6772eac`, main's ci run on it: 50094632008, green in attempt 1, repeats («start N of 3» in `static`) 0, of the sessions 0.
+
+### Request 13: opening a link (modules)
+
+A click on a link of the terminal and its hint, as a module with unit tests. **The island does not call it yet**, so nobody sees
+a change, and X9 and X10 stay in the list "not done" until it is connected, after request 12b.
+
+- **`terminal/open-link.ts`**, `openLinks(pane, term, deps)`: the click, Ctrl+click (Cmd on macOS), what opens the link, the hint,
+  the reports of the mouse held during a click. `data` takes all that xterm has for the program.
+- **The menus** are the one of the program (`shared/menu.ts`); `linkMenu` gives their items, `linkHint` the hints. The page shows
+  the menu and brings the answer.
+- **The plugins** are asked for at each use: the browser may be turned off while the menu is open.
+- **`adapter/system.ts`** has the four calls of the links, and now a test of its own on the fake bridge (`renderer-system.test.mts`).
+- **Tests, red first:** `renderer-terminal-open.test.mts`. The whole `renderer/terminal.js` and the new code get the same events on
+  the same screen of `@xterm/headless`; 30 cases of "target, keys, what is on: which call", the labels of the menus in Russian, the
+  hints, t892. 26 mutations of the module: two passed at first, two cases were added, and now all are caught.
+- **No difference** that a person sees. The answers of main about a path are kept for 3 s in each terminal, not once in the window.
+- **Not checked yet:** a real window with a real xterm.
+
+**Proof:** `D:/AI-PROJECTS/Kermach/s6-proof/links/`.
 
 ## Install smoke with --pages=next (15.12.2026)
 
