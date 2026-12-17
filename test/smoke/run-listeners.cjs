@@ -1,7 +1,8 @@
 // Runner of the close-and-reopen test of main's listeners (test/smoke/listeners.cjs, docs/main-design.md §1.8): one
 // start of the app on an isolated data dir and pipe, then cleanup by PID. test/smoke/run.cjs runs it after its two
 // starts, so it runs in both channels of CI.
-// Usage: node test/smoke/run-listeners.cjs   (env: LISTENERS_CYCLES, LISTENERS_OUT — a copy of the result)
+// Usage: node test/smoke/run-listeners.cjs [--channel=next|stable]   (env: LISTENERS_CYCLES, LISTENERS_OUT — a copy of the
+// result)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -9,6 +10,10 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
+const given = process.argv.slice(2);
+const channel = (given.find((a) => a.startsWith('--channel=')) || '').slice('--channel='.length);
+if (given.length !== (channel ? 1 : 0) || !['', 'next', 'stable'].includes(channel))
+  throw new Error(`not understood: ${given.join(' ')}`);
 const electron = String(require('electron'));
 try {
   require('../app-entry.cjs').appEntry(ROOT);
@@ -26,6 +31,8 @@ const pipe = guard.mintPipe('smoke');
 guard.assertIsolated({ pipe, data }, 'listeners');
 const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
 delete env.ELECTRON_RUN_AS_NODE;
+// The channel asked for, named on purpose after the scrub (test/smoke/run.cjs says why).
+if (channel) env.KERMACH_CHANNEL = channel;
 
 const out = path.join(base, 'result.txt');
 const r = spawnSync(electron, [path.join(__dirname, 'listeners.cjs')], {

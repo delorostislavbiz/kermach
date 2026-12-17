@@ -44,6 +44,8 @@ const pipe = guard.mintPipe('smoke');
 guard.assertIsolated({ pipe, data }, 'smoke');
 const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
 delete env.ELECTRON_RUN_AS_NODE;
+// The channel asked for, named on purpose after the scrub: the scrub keeps a channel of the machine out of the run.
+if (channel) env.KERMACH_CHANNEL = channel;
 if (pages) env.SMOKE_PAGES = pages;
 else delete env.SMOKE_PAGES;
 
@@ -102,13 +104,17 @@ try {
 // The close-and-reopen test of main's listeners (docs/main-design.md §1.8), its own start on its own data dir and pipe:
 // here, so that it runs in both channels.
 {
-  const r = spawnSync(process.execPath, [path.join(__dirname, 'run-listeners.cjs')], {
-    cwd: ROOT,
-    env: { ...process.env, SMOKE_PAGES: pages },
-    stdio: 'inherit',
-    timeout: 600000,
-    windowsHide: true,
-  });
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, 'run-listeners.cjs'), ...(channel ? [`--channel=${channel}`] : [])],
+    {
+      cwd: ROOT,
+      env: { ...process.env, SMOKE_PAGES: pages },
+      stdio: 'inherit',
+      timeout: 600000,
+      windowsHide: true,
+    },
+  );
   if (r.status !== 0) failed = true;
 }
 console.log(failed ? 'SMOKE: FAILED' : 'SMOKE: ok');
