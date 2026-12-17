@@ -2231,7 +2231,7 @@ The new project page shows terminals that attach, print, take keys, paste, mouse
 | 14, part 2 | the card of a picture (the island); X11 leaves the list «not done» | #232 | `e21189c` | 50175034759 | green, attempt 1; 0 and 0 |
 
 Red runs of `main` seen during S6, with their issue: after #214, #216 (the menu smoke of the legacy Projects page, `pages-menu.cjs`); after #217, #219 (`t141-own`, ported legacy: every item passed, the process did not end within 300 s); after #220, #223; after #222, #230.
-Beside the requests, in the same days: #217 (`3744bc9`, run 50127186654, **red**, #219), #226 (`ca57bdf`, run 50166134396, green: the app smoke in four parallel legs, 12 jobs became 15; 1099 s before, 409 s on the pull request, 618 s on main), #228 (`acfb12b`, run 50172031094, green), #229 (`4b71e09`, run 50173382314, green: the check «shell tab answers» types its command after the size from the page, #172; the failure was repeated on purpose on a real daemon, 6 times of 50; no bytes are lost, ConPTY sends output for the old width; the effect itself is issue #231) and #234 (`110835d`, run 50176754100, green: the size check of the Projects window says what it saw when it fails, the first step of #230).
+Beside the requests, in the same days: #217 (`3744bc9`, run 50127186654, **red**, #219), #226 (`ca57bdf`, run 50166134396, green: the app smoke in four parallel legs, 12 jobs became 15; 1099 s before, 409 s on the pull request, 618 s on main), #228 (`acfb12b`, run 50172031094, green, fixes #227: the run in channel next now runs in next, the channel is set by the argument `--channel=next` after the scrub, each start has the line of its channel; red test first: `e89a58b`), #229 (`4b71e09`, run 50173382314, green: the check «shell tab answers» types its command after the size from the page, #172; the failure was repeated on purpose on a real daemon, 6 times of 50; no bytes are lost, ConPTY sends output for the old width; the effect itself is issue #231) #234 (`110835d`, run 50176754100, green: the size check of the Projects window says what it saw when it fails, the first step of #230), #235 (`7fda418`, run 50178319630, green, fixes #223 with the OK of the owners of 17.12: the start of PowerShell for the table of processes, `psRows` of `main/agents.ts`, is compared as a set within a launch and is known by its whole command line; no baseline is rewritten; red test first: `6f1a6b1`) and #233 (`c26f530`, run 50179599665, green: the Usage of `run-plugins-pre04.cjs` says it runs in stable only, and a `KERMACH_CHANNEL` set from outside is an error).
 
 #### The differences of S6 (`docs/divergence-register.md`)
 
@@ -2276,7 +2276,7 @@ In the inventory the cells of S6 (`project`) and S14 (the keys over a page of a 
 
 - #172 (flaky «shell tab answers») is **closed**, fixed by #229.
 - #227 («in channel next» ran in stable) is **closed**, fixed by #228.
-- #223 (the process table of plain terminals starts a step earlier on a slow runner, `project-three-tabs`): open; the owners' OK (17.12) to compare this spawn per launch is in the issue, the fix is in progress.
+- #223 (the process table of plain terminals starts a step earlier on a slow runner, `project-three-tabs`): **closed**, fixed by #235.
 - #230 (the hidden window of the legacy Projects page does not take a new width, `pages-list.cjs size`): open.
 - #231 (a width that changes while a program writes can lay the screen out wrong): open, after 05.
 - #216 and #219 (red runs after #214 and #217): open.
