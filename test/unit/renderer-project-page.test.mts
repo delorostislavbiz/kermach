@@ -34,6 +34,8 @@ type Page = {
   readonly measured: () => Effect.Effect<void>;
   /** The island of a tab is open and has claimed it. */
   readonly opened: (sid: string) => Effect.Effect<void>;
+  /** The person asks for the screen of a tab again, with Ctrl+Shift+R. */
+  readonly redraw: (sid: string) => Effect.Effect<void>;
   /** What the island of a tab is given now. */
   readonly given: (sid: string) => any;
   readonly wait: (ms?: number) => Effect.Effect<void>;
@@ -66,6 +68,11 @@ describe('renderer/next: the minimal project page', () => {
           .mounts()
           .filter((m) => m.mount.name === name && (sid === undefined || (m.mount.args as any).sid === sid))
           .at(-1);
+      const told = (sid: string, what: string) =>
+        Effect.suspend(() => {
+          mount('Xterm', sid)?.answer({ what, ...SIZE, renderer: 'dom', unicode: '11' });
+          return wait();
+        });
       return yield* use({
         fake,
         panes: () =>
@@ -79,11 +86,8 @@ describe('renderer/next: the minimal project page', () => {
             mount('TermArea')?.answer({ font: true, ...SIZE });
             return wait();
           }),
-        opened: (sid) =>
-          Effect.suspend(() => {
-            mount('Xterm', sid)?.answer({ what: 'opened', ...SIZE, renderer: 'dom', unicode: '11' });
-            return wait();
-          }),
+        opened: (sid) => told(sid, 'opened'),
+        redraw: (sid) => told(sid, 'redraw'),
         given: (sid) => mount('Xterm', sid)?.mount.args,
         wait,
       });
@@ -223,6 +227,44 @@ describe('renderer/next: the minimal project page', () => {
           ['b', false],
           ['a2', true],
         ]);
+      }),
+    );
+  });
+
+  it('X12: a redraw is one more attach of that tab; a tab that waits for its start or has ended asks for none', async () => {
+    const sessions = [tab('a'), tab('b', { connecting: true }), tab('c', { alive: false })];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        for (const sid of ['a', 'b', 'c']) yield* page.opened(sid);
+        const before = page.args('term:attach').length;
+        for (const sid of ['a', 'b', 'c']) yield* page.redraw(sid);
+        expect(page.args('term:attach').slice(before)).toEqual([['a', SIZE.cols, SIZE.rows]]);
+      }),
+    );
+  });
+
+  it('X3: a tab that main asks to show knows when it was asked; the one that came by itself does not', async () => {
+    let sessions = [tab('a'), tab('b', { connecting: true })];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.given('a').asked).toBe(0);
+        const from = performance.now();
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        const { asked } = page.given('b');
+        expect(asked).toBeGreaterThanOrEqual(from);
+        expect(asked).toBeLessThanOrEqual(performance.now());
+        // The same tab asked for again is not a switch.
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect(page.given('b').asked).toBe(asked);
+        // It did not start, and its neighbour takes its place.
+        sessions = [tab('a')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.given('a')).toMatchObject({ on: true, asked: 0 });
       }),
     );
   });
