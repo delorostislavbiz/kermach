@@ -8,9 +8,11 @@
 // - A lost context: a line of the journal, and the DOM renderer draws the whole screen. The next show tries again.
 // - The cell of WebGL is wider than the one of the DOM renderer, so every tab counts its size by the cell of WebGL of its
 //   font: otherwise each switch of the tabs would send the program a new size.
-// The letter texture, the shared widths and the time of a switch are the other half of X3.
+// The letter texture (texture.ts), the shared widths (widths.ts) and the time of a switch (switch-time.ts) are beside it.
 import type { Terminal } from '@xterm/xterm';
 import { WebglAddon } from '@xterm/addon-webgl';
+import type { SwitchTime } from './switch-time.ts';
+import type { Texture } from './texture.ts';
 
 /** A cell in px of the page. */
 export type Cell = { readonly width: number; readonly height: number };
@@ -20,7 +22,7 @@ export const GL_START = 8;
 export const GL_RELEASE_MS = 300;
 
 type Context = Pick<WebGL2RenderingContext, 'isContextLost' | 'getExtension'>;
-type Addon = Pick<WebglAddon, 'activate' | 'dispose' | 'onContextLoss'>;
+type Addon = Pick<WebglAddon, 'activate' | 'dispose' | 'onContextLoss' | 'clearTextureAtlas'>;
 const newAddon = (): Addon => new WebglAddon();
 
 /**
@@ -49,6 +51,8 @@ export type GlOfTab = {
   readonly cell: (own: Cell) => Cell;
   /** The tab came on the screen or left it. */
   readonly show: (on: boolean) => void;
+  /** Its WebGL is made anew, when it has one (the redraw, X12). */
+  readonly again: () => void;
   /** The terminal is disposed: its context goes back at once (D-049). */
   readonly closed: () => void;
 };
@@ -59,8 +63,10 @@ type Tab = {
   readonly refit: () => void;
 };
 
+type Shared = { readonly texture: Pick<Texture, 'add' | 'drop' | 'shown'>; readonly step: SwitchTime['step'] };
+
 /** WebGL of one window: the contexts and the cells are shared by its terminals. */
-export const makeGl = (make = newAddon) => {
+export const makeGl = ({ texture, step }: Shared, make = newAddon) => {
   const live = new Set<Terminal>();
   /** The cell of WebGL by the size of the font. */
   const cells = new Map<number, Cell>();
@@ -79,6 +85,7 @@ export const makeGl = (make = newAddon) => {
       if (!gl) return;
       now = null;
       live.delete(term);
+      texture.drop(term);
       try {
         gl.addon.dispose();
       } catch {
@@ -97,6 +104,7 @@ export const makeGl = (make = newAddon) => {
         const gl = turnOn(term, make);
         now = gl;
         live.add(term);
+        texture.add(term, () => gl.addon.clearTextureAtlas());
         gl.addon.onContextLoss(() => {
           if (now !== gl) return;
           tab.log('webgl потерян, перешёл на DOM');
@@ -117,8 +125,9 @@ export const makeGl = (make = newAddon) => {
       if (on === !!now) return;
       if (on) {
         shown = true;
-        turnOnHere();
-        redraw();
+        step('webgl создать', turnOnHere);
+        if (now) texture.shown();
+        step('подгонка', redraw);
       } else if (!shown) {
         turnOff();
         redraw();
@@ -126,7 +135,7 @@ export const makeGl = (make = newAddon) => {
         // After the frame of the tab that is shown instead: the person waits only for that one (t1687).
         release ??= setTimeout(() => {
           release = undefined;
-          turnOff();
+          step('webgl отдать', turnOff);
           redraw();
         }, GL_RELEASE_MS);
       }
@@ -147,10 +156,16 @@ export const makeGl = (make = newAddon) => {
         on = next;
         sync();
       },
+      again: () => {
+        if (!now) return;
+        turnOff();
+        turnOnHere();
+      },
       closed: () => {
         closed = true;
         clearTimeout(release);
         live.delete(term);
+        texture.drop(term);
         now?.lose();
         now = null;
       },
