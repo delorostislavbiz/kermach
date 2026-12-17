@@ -6,15 +6,15 @@
 //   then it is gone; it is in no log line.
 // - The group and the owner are found by "Check"; the fields only show them. The code is shown while there is no group and
 //   no owner; whoever sends it to the group becomes the owner.
-// - A field with the cursor is not drawn anew from the answer (D-047). Enter in the token does not save: the frame of the
-//   window takes it first, as in the legacy window (D-047).
+// - A field with the cursor is not drawn anew from the answer. Enter in the token does not save: the frame of the
+//   window takes it first, as in the legacy window.
 import { Layer, Schema } from 'effect';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { TelegramOp } from '../../adapter/settings.ts';
 import { Lang, translator } from '../i18n.ts';
 import { TESTID } from '../testids.ts';
-import { SectionProps, pane, whyOf } from './section.ts';
+import { SectionProps, onLeave, pane, whyOf } from './section.ts';
 
 const State = Schema.Struct({
   has: Schema.Boolean,
@@ -274,7 +274,7 @@ const TelegramView = Html.component({
             .on('input', ({ value }) => Msg.Typed({ field: 'dup', text: value }))
             .on('change', ({ value }) => Msg.ChangedMinutes({ text: value }))
             .on('focus', Msg.Focused({ field: 'dup' }))
-            .on('blur', Msg.Left({ field: 'dup' })),
+            .on('blur', onLeave(Msg.Left({ field: 'dup' }))),
           h.span.class('hint', 'tdh').children(t('dialogs.poUmolchaniyu', 'default {v}', { v: 15 })),
         ),
       ),

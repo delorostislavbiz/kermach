@@ -5,18 +5,18 @@
 //   model until main has taken it; then the field is empty and the model holds nothing of it. It is never in a log line.
 //   An answer of main with an error leaves the field as it is.
 // - A field that has the cursor is not drawn anew from main's answer (dialogs.js `akPaint`, `gnPaint`): what stands there stays.
-//   `focus` is the field the cursor is in; D-047.
+//   `focus` is the field the cursor is in, also while the whole window is left (section.ts `onLeave`).
 // - The grants are the plugin credits' own: `plugin.call('credits', 'credits:grants', op, arg)`. The fields under them are
 //   filled with the suggestion of main (the same amount, a month later) unless the amount has the cursor.
 // - Enter in a field does not save: the frame of the window takes it first (surface.ts), as in the legacy window, where the
-//   keydown of the field never runs (D-047, the question of the lead of S5 PR 13).
+//   keydown of the field never runs.
 import { Layer, Schema } from 'effect';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { ApiKeyCheck, ApiKeyGet, ApiKeySave, CreditGrants } from '../../adapter/settings.ts';
 import { Lang, translator } from '../i18n.ts';
 import { TESTID } from '../testids.ts';
-import { SELECT, SectionProps, pane, saidOf, whyOf } from './section.ts';
+import { SELECT, SectionProps, onLeave, pane, saidOf, whyOf } from './section.ts';
 
 /** The state of the key as main answers it. */
 const KeyState = Schema.Struct({
@@ -276,7 +276,7 @@ const CreditsView = Html.component({
             .value(text('cmd', state?.cmd ?? ''))
             .on('input', ({ value }) => Msg.Typed({ field: 'cmd', text: value }))
             .on('focus', Msg.Focused({ field: 'cmd' }))
-            .on('blur', Msg.Left({ field: 'cmd' })),
+            .on('blur', onLeave(Msg.Left({ field: 'cmd' }))),
           h.button
             .class('pick', 'acs')
             .attr('data-testid', TESTID.settingsApiCmdSave)
@@ -324,7 +324,7 @@ const CreditsView = Html.component({
             .on('input', ({ value }) => Msg.Typed({ field: 'bud', text: value }))
             .on('change', ({ value }) => Msg.ChangedBudget({ text: value }))
             .on('focus', Msg.Focused({ field: 'bud' }))
-            .on('blur', Msg.Left({ field: 'bud' })),
+            .on('blur', onLeave(Msg.Left({ field: 'bud' }))),
           h.span.class('hint', 'abh').children(t('dialogs.poUmolchaniyu', 'default {v}', { v: 5 })),
         ),
       ),
@@ -384,7 +384,7 @@ const CreditsView = Html.component({
             .value(text('gam', ''))
             .on('input', ({ value }) => Msg.Typed({ field: 'gam', text: value }))
             .on('focus', Msg.Focused({ field: 'gam' }))
-            .on('blur', Msg.Left({ field: 'gam' })),
+            .on('blur', onLeave(Msg.Left({ field: 'gam' }))),
           h.input
             .class('dir', 'gfr')
             .attrs({ 'data-testid': TESTID.settingsGrantFrom, type: 'date' })

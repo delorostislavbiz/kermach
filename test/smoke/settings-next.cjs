@@ -383,7 +383,7 @@ const STEPS = [
   ['the window "Settings" once more', (s) => s.open({})],
   ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],
   ['"Appearance" without the frame', (s) => s.press(nav('look'))],
-  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the legacy window shows what it does (D-047).
+  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the legacy window shows what it does.
   ['"API credits"', (s) => s.press(nav('api'))],
   ['the key: typed', (s) => s.type('.akey', 'sk-test-0000-abcd')],
   ['the key: Enter', (s) => s.key('Enter')],
@@ -669,7 +669,7 @@ const run = async () => {
         `${sent('old')} | ${sent('new')}`,
       );
     }
-    // Closing "Settings" cancels a download, in both windows (dialogs.js:1569; D-047: once, whatever the way).
+    // Closing "Settings" cancels a download, in both windows (dialogs.js:1569): once, whatever the way.
     const last = (side) => got[side].steps.at(-1).calls.slice(got[side].steps.at(-2).calls.length);
     check(
       'Esc: both ask main to cancel the update once',
