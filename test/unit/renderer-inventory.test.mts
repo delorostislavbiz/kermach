@@ -20,7 +20,7 @@ const MOVED: Record<string, string> = { S12: 'S7', S26: 'S6' };
  */
 const LEFT: Record<string, { words: string; step: string }> = {
   S4: { words: '`tilePNG`: none', step: 'S7' },
-  S6: { words: 'the rest: none', step: 'S6 and S7' },
+  S6: { words: '`project`: none', step: 'S7' },
   S14: { words: 'the terminal font: none', step: 'S6 and S7' },
   W18: { words: 'The real question and the real stop: none', step: 'a gap of S5' },
 };
@@ -44,7 +44,6 @@ const S6_NOT_DONE: Record<string, string> = {
   X11: 'request 14',
   X12: 'requests 1, 2, 11b',
   S26: 'request 4',
-  S6: 'request 5',
   S14: 'requests 8, 12',
 };
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
