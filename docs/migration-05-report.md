@@ -1755,6 +1755,17 @@ No page uses it yet, so nobody sees a change. The island and the minimal project
   when the old output was cut inside a control sequence.
 - **Not checked yet:** the same in the full xterm in a window (the redraw of S6 checks it there).
 
+### Request 16a: the A/B of the terminal measure (scripts and a test, nothing measured)
+
+`scripts/perf-term-ab.cjs`, `perf-term.cjs --ab pages` and the verdict of `perf-term-sum.cjs --ab pages --dir` (`docs/migration-05-measure-desktop.md` §10).
+Sides are one build, `legacy` and `next`; the order is that of §8 (A B A B A B, the reverse in sitting 2, 18 starts a side and a kind); the quiet wait has the same
+numbers as `perf-gate.cjs` (15 %, 9000 MB, 12 samples 5 s apart, 900 s; the test pins them, the script of the gate is not changed).
+The verdict: the pooled median of the new side within +10 % on the echo «key → drawn» and on MB/s of one and of three tabs; no verdict, with the reason, for another
+terminal size, another way of drawing, a key not drawn, a pour not parsed whole, fewer than 18 starts, an error row or a missing block. The processor time is printed, with no verdict.
+The new side is refused until request 16b (the window of the new page): the run stops before it makes a folder or waits.
+Test `test/unit/perf-term.test.mts` (28 cases, made-up rows), red first (`s6-proof/p16/red.txt`); a mutation of the +10 % border turns two of them red.
+**Nothing was measured.** The measure is for the owners, on their desktop, on the made-up strings of the first page; S8 repeats it on the full window.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
