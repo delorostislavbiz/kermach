@@ -57,7 +57,7 @@ Percentages are computed from the medians before rounding.
 
 The raw rows, the output of each block, every quiet sample and the summary are on the desktop, in
 `C:\tmp\.test\kermach-measure\raw\` (`s0` is the throwaway, `s1` and `s2` are the sittings). `node scripts/perf-gate.cjs sum
---dir <that folder>` prints the tables and the verdict again.
+--dir <that folder>` prints the tables again. The verdict it prints now is the one of §9, not the one of §6.
 
 ## 4. The quiet log
 
@@ -249,4 +249,21 @@ counted by the rules of another.
   a side prints `NOT ENOUGH` and no pass.
 - **`--leave-out`** (`three-tabs`, or rows one by one: `first-tabs,third-tab`) is still in the script. It is not used for S5: every row
   counts.
-- `sum` without `--ab pages` is the old three-build summary, unchanged.
+- `sum` without `--ab pages` is the summary of three builds (§9).
+
+## 9. The gate of main's start against 1.2.0 (the rule from 16.12.2026)
+
+The rule is `docs/answers-05-gate.md` §2: main against 1.2.0, the release users run, within +3 % on every gate row, the two sittings
+pooled, 18 values a side. §6 above is the measure of 16.12 under the older rule, +10 % against 1.1.1, and stays as it was written.
+
+`node scripts/perf-gate.cjs sum --dir <folder>` prints this verdict first, since the owners' answers to the close of S5
+(`docs/answers-05-s5.md` §4):
+
+- **The verdict:** one line for each of the ten gate rows, `ok` or `OVER`, then `the gate PASSES` or `the gate does NOT pass` with the rows
+  that are over. Exactly +3 % is within. A row with fewer than 18 values of main or of 1.2.0 is not a pass: `NOT ENOUGH values`.
+- **The exit code** is 0 when the gate passes and 1 when it does not. Before, `sum` ended with 0 whatever the verdict was.
+- **Below it,** the tables as they were, then «Report, not the gate: 1.1.1»: main and 1.2.0 against 1.1.1 (+10 %) and this machine against
+  the laptop. These lines change neither the verdict nor the exit code.
+
+The sittings are the same as in §3 and `sum` reads their files, so a folder measured before this change can be summed again. Checked by
+`test/unit/perf-gate.test.mts` on made-up rows only; nothing was measured for this section.

@@ -764,7 +764,9 @@ node scripts/perf-gate.cjs run --dir <folder B> --sitting 2 --v111 <app 1.1.1> -
 node scripts/perf-gate.cjs sum --dir <folder B>
 ```
 
-   **Look at the column «main vs 1.2.0» yourselves:** every gated row has to be within +3 %. The verdict that the script prints is the older rule, +10 % against 1.1.1.
+   **The first lines of `sum` are the verdict:** main against 1.2.0, every gate row within +3 %, the two sittings pooled. It says `the gate PASSES` (exit code 0) or
+   `the gate does NOT pass` with the rows that are over (exit code 1). The lines about 1.1.1 at the end are a report. A folder measured before this change can be summed again
+   (`migration-05-measure-desktop.md` §9).
 
 4. PR 17, the new page by default in the channel `next`, is made only after these two measures and your word.
 
