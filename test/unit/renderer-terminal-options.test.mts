@@ -132,6 +132,9 @@ vi.mock('@xterm/xterm', () => ({
       if (data) made.told.push(`write ${data}`);
       cb?.();
     }
+    focus() {
+      made.told.push('focus');
+    }
     dispose() {
       this.element = undefined;
       this._core._renderService._renderer.value = undefined;
@@ -180,7 +183,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** An island in a pane of 800x400, and what it sent to main. */
-const open = (given = { font: 16, theme: THEME }) => {
+const open = (given: Parameters<typeof openIsland>[2] = { font: 16, theme: THEME }) => {
   const pane = paneOf('800px', '400px');
   const stream = {
     claim: (sid: string, writer: { write: (data: string) => void }) => {
@@ -280,6 +283,32 @@ describe('the island (X1)', () => {
     pane.style.width = '400px';
     observers[0]?.cb();
     expect(made.told).toEqual(['clear', 'size s1 47x24']);
+  });
+
+  it('P38: a tab that is shown takes its size and the focus, once; nothing is claimed again', () => {
+    const { island, pane } = open();
+    const given = { font: 16, theme: THEME };
+    made.told.length = 0;
+    pane.style.width = '400px';
+    island.change({ ...given, on: true });
+    expect(made.told).toEqual(['clear', 'size s1 47x24', 'focus']);
+    island.change({ ...given, on: true });
+    island.change({ ...given, on: false });
+    expect(made.told).toHaveLength(3);
+    made.told.length = 0;
+    open({ ...given, on: true });
+    expect(made.told.at(-1)).toBe('focus');
+  });
+
+  it('P25: the notice of main is written once, and again when it is another one', () => {
+    const given = { font: 16, theme: THEME };
+    const { island } = open({ ...given, notice: 'waits' });
+    const said = () => made.told.filter((l) => l.includes('141;145;165')).map((l) => /m\[(.*)\]/.exec(l)?.[1]);
+    expect(said()).toEqual(['waits']);
+    island.change({ ...given, notice: 'waits' });
+    island.change({ ...given, notice: 'did not start' });
+    island.change({ ...given, notice: '' });
+    expect(said()).toEqual(['waits', 'did not start']);
   });
 
   it('X1: its end gives the tab back first, then closes the terminal and stops watching the pane', () => {

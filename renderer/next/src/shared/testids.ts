@@ -8,6 +8,8 @@ export const TESTID = {
   /** The roots of the two pages (frame.ts). */
   projectsRoot: 'projects.root',
   projectRoot: 'project.root',
+  /** The terminal of a tab, with its data-sid: main looks for it before `term:show` (project/frame.ts). */
+  projectPane: 'project.pane',
   /** An item of the menu, with its `data-id` (menu.ts). */
   menuItem: 'menu.item',
   /** A dialog with the dimmed page under it: none of it is there when no dialog is open (modal.ts). */

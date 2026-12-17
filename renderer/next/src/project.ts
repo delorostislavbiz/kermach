@@ -1,4 +1,4 @@
-// The new project page (docs/plan-migration-05.md S4): an empty frame. The project window loads it from the scheme
+// The new project page (docs/plan-migration-05.md S6): the terminals of the tabs. The project window loads it from the scheme
 // when the setting `pages` says `next` for it (docs/renderer-design.md §4).
 import { BrowserHost } from 'effect/ui/html';
 import { Terminal } from '@xterm/xterm';

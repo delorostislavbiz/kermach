@@ -1,0 +1,53 @@
+// The area of the terminals before the first tab (docs/renderer-inventory.md P37), from renderer/terminal.js
+// `loadTerminalFont` and renderer/project-page.js `size`: its size for the first list. The font comes first: xterm
+// measures a letter once, when it opens.
+import { Cause, Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
+import { measureTerminal } from './fit.ts';
+import { termOptions } from './options.ts';
+
+/** The font file has one face; the weight and the size are those of the letters of a tab. */
+const FONT = '100 17px "Kermach Mono"';
+const loadFont = Effect.promise(() =>
+  document.fonts.load(FONT).then(
+    () => document.fonts.check(FONT),
+    () => false,
+  ),
+);
+
+/** The font is loaded (or it is not there: the program works with another one), and the size of a terminal in the area. */
+export const Measured = Schema.Struct({ font: Schema.Boolean, cols: Schema.Finite, rows: Schema.Finite });
+export type Measured = typeof Measured.Type;
+
+/** The work of #panes: one `Measured`, when the font is there and `ready` says that the settings are read. */
+export const TermArea = Mount.makeStream(
+  'TermArea',
+  {
+    args: { ready: Schema.Boolean, font: Schema.Finite, theme: Schema.Record(Schema.String, Schema.String) },
+  },
+  (panes: HTMLElement, first, changes) =>
+    Stream.callback<Measured>((queue: Queue.Queue<Measured, Cause.Done>) =>
+      Effect.gen(function* () {
+        let now = first;
+        let loaded: boolean | null = null;
+        let told = false;
+        const tell = (): void => {
+          if (told || loaded === null || !now.ready) return;
+          told = true;
+          const size = measureTerminal(panes, termOptions(now.theme, now.font)) ?? { cols: 80, rows: 24 };
+          Queue.offerUnsafe(queue, { font: loaded, ...size });
+        };
+        yield* changes.pipe(
+          Stream.runForEach((args) =>
+            Effect.sync(() => {
+              now = args;
+              tell();
+            }),
+          ),
+          Effect.forkScoped,
+        );
+        loaded = yield* loadFont;
+        tell();
+      }),
+    ),
+);

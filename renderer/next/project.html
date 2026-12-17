@@ -22,6 +22,11 @@
       html:not([data-ready]) body {
         visibility: hidden;
       }
+      /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
+      #app,
+      #app > * {
+        display: contents;
+      }
     </style>
   </head>
   <body>
