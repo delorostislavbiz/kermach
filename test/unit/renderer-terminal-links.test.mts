@@ -129,12 +129,23 @@ describe('finding links in a screen row (X8)', () => {
   it('X8: "and/or" and "10/21" are not links, a folder with a forward slash is a candidate only with dirOk (t1203, t1209)', async () => {
     const t = await screen(60, 5, 'and/or 10/21 src/main src/main/ a/b.js docs\\inner');
     expect(linkFinder(false)(t, 1, true, false).map((l) => l.text)).toEqual(['src/main/', 'a/b.js', 'docs\\inner']);
-    expect(linkFinder(false)(t, 1, true, true).map((l) => [l.text, !!l.maybe])).toEqual([
+    const candidates = linkFinder(false)(t, 1, true, true);
+    expect(candidates.map((l) => [l.text, !!l.maybe])).toEqual([
+      ['and/or', true],
+      ['10/21', true],
       ['src/main', true],
       ['src/main/', false],
       ['a/b.js', false],
       ['docs\\inner', false],
     ]);
+    // The answer of main decides which candidates are links: only a path that is on the disk, and the answer is asked once in 3 s.
+    const asked: string[] = [];
+    const exists = pathExists(() => (name: string) => (asked.push(name), { has: name === 'src/main' }));
+    const kept: string[] = [];
+    for (const l of candidates) if (!l.maybe || (await exists(l.text))) kept.push(l.text);
+    for (const l of candidates) if (l.maybe) await exists(l.text);
+    expect(kept).toEqual(['src/main', 'src/main/', 'a/b.js', 'docs\\inner']);
+    expect(asked).toEqual(['and/or', '10/21', 'src/main']);
     t.dispose();
   });
   it('X8: an address of 20 rows is one link, from the first row to the last (t58)', async () => {
@@ -180,32 +191,32 @@ describe('the OSC 8 address in a cell (X8, t1203, t1232)', () => {
     expect([...found]).toEqual(['https://example.com/a', 'HTTP://X.ORG/UP']);
     t.dispose();
   });
-  it('X8: reading a cell does not spoil the empty places of the screen (t1232)', async () => {
+  /** Reads every cell and then a letter last, erases the screen and scrolls: the cells that hold a character after that, apart from the "x" written. */
+  const afterReading = async (read: (t: any, c: { x: number; y: number }) => unknown) => {
     const t = await screen(60, 6, TEXT);
-    const empties = () => {
-      const out: string[] = [];
-      const b = t.buffer.active;
-      for (let y = 0; y < t.rows; y++) {
-        const line = b.getLine(y);
-        for (let x = 0; x < t.cols; x++)
-          out.push(`${line.getCell(x).getChars()}|${line.getCell(x).getCode()}|${line.getCell(x).getWidth()}`);
+    for (const c of every(t)) read(t, c);
+    read(t, { x: 1, y: 1 });
+    await new Promise<void>((f) => t.write('\x1b[2J\x1b[H' + 'x\r\n'.repeat(12), f));
+    const b = t.buffer.active;
+    const held: string[] = [];
+    for (let y = 0; y < b.length; y++)
+      for (let x = 0; x < t.cols; x++) {
+        const ch = b.getLine(y).getCell(x).getChars();
+        if (ch && !(x === 0 && ch === 'x')) held.push(`${y},${x}:${ch}`);
       }
-      return out;
-    };
-    const before = empties();
-    for (const c of every(t)) oscAt(t, c);
-    expect(empties()).toEqual(before);
-    expect([t.buffer.active.getNullCell().getChars(), t.buffer.active.getNullCell().getCode()]).toEqual(['', 0]);
     t.dispose();
+    return held;
+  };
+  it('X8: reading a cell does not spoil the empty places that the screen makes later (t1232)', async () => {
+    expect(await afterReading((t, c) => oscAt(t, c))).toEqual([]);
   });
-  it('X8: the test sees the fault of t1232: reading into the shared empty cell changes what the screen shows', async () => {
-    const t = await screen(60, 6, TEXT);
-    const core = t._core;
-    const before = t.buffer.active.getNullCell().getChars();
-    const shared = core._bufferService.buffer.getNullCell();
-    core._bufferService.buffer.lines.get(0).loadCell(0, shared);
-    expect(shared.getChars()).not.toBe(before);
-    t.dispose();
+  it('X8: the test sees the fault of t1232: reading into the shared empty cell fills the new empty places with a letter', async () => {
+    const shared = (t: any, c: { x: number; y: number }) => {
+      const buffer = t._core._bufferService.buffer;
+      const line = buffer.lines.get(c.y - 1);
+      if (line && c.x >= 1 && c.x <= t.cols) line.loadCell(c.x - 1, buffer.getNullCell());
+    };
+    expect((await afterReading(shared)).length).toBeGreaterThan(0);
   });
 });
 
@@ -233,6 +244,7 @@ describe('the cache of "does this path exist" (X8, 3 s)', () => {
     await ask('path', 'src/main', 2999);
     await ask('path', 'src/main', 1);
     await ask('path', 'src/main', 2999);
+    await ask('path', 'src/main', 1);
     await ask('path', 'src/other');
     await ask('doc', 'REPORT.md');
     await ask('doc', 'REPORT.md', 100);
@@ -256,13 +268,13 @@ describe('the cache of "does this path exist" (X8, 3 s)', () => {
       const oldMake = (has: any) => {
         const e = oldExists({
           kermach: { linkHas: has && ((t: string) => (oldCalls.push(`p ${t}`), has(t))) },
-          KermachMarkdownHas: has && ((t: string) => (oldCalls.push(`d ${t}`), has(t) && true)),
+          KermachMarkdownHas: has && ((t: string) => (oldCalls.push(`d ${t}`), has(t))),
         });
         return { path: e.pathExists, doc: e.docExists };
       };
       const newMake = (has: any) => {
         const p = pathExists(() => has && ((t: string) => (newCalls.push(`p ${t}`), has(t))));
-        const d = docExists(() => has && ((t: string) => (newCalls.push(`d ${t}`), has(t) && true)));
+        const d = docExists(() => has && ((t: string) => (newCalls.push(`d ${t}`), has(t))));
         return { path: p, doc: d };
       };
       const a = await script(oldMake, answer);

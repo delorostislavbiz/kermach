@@ -38,7 +38,6 @@ const S6_NOT_DONE: Record<string, string> = {
   X5: 'request 12',
   X6: 'request 12',
   X7: 'requests 4, 12',
-  X8: 'request 6',
   X9: 'request 13',
   X10: 'request 13',
   X11: 'request 14',
