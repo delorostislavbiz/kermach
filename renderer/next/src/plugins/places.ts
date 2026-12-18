@@ -84,6 +84,8 @@ export const PluginTold = Schema.Union([
     color: Schema.String,
   }),
   Schema.Struct({ what: Schema.Literal('unbutton'), id: Schema.String }),
+  /** Main refused the agent of the browser's `newAgent`: the "Error" tab (t1211); the host wrote its line. */
+  Schema.Struct({ what: Schema.Literal('failed'), kind: Schema.String, text: Schema.String }),
   /** A key of a page tab of the browser (`host.tabKey`); `sid` is the tab that sent it, '' the one on the screen. */
   Schema.Struct({
     what: Schema.Literal('key'),
@@ -190,6 +192,7 @@ export const Plugins = Mount.makeStream(
                 recent: () => now.recent,
                 active: () => now.active,
                 tabKey: (kind, shift, sid) => void Queue.offerUnsafe(queue, { what: 'key', kind, shift, sid }),
+                failed: (kind, text) => void Queue.offerUnsafe(queue, { what: 'failed', kind, text }),
                 buffer: (sid) => {
                   const read = (window as { KermachTermBuffer?: (sid: string) => Promise<unknown> }).KermachTermBuffer;
                   return (read ? read(sid) : Promise.resolve(null)) as never;

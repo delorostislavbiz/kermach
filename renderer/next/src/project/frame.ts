@@ -236,7 +236,14 @@ const Msg = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   /** A new tab came, or main refused it; `first`: the one of KERMACH_AUTOSTART, after which the window is ready. */
   Created: { tab: Tab, first: Schema.Boolean },
-  CreateFailed: { kind: Schema.String, text: Schema.String, sid: Schema.String, first: Schema.Boolean },
+  CreateFailed: {
+    kind: Schema.String,
+    text: Schema.String,
+    sid: Schema.String,
+    first: Schema.Boolean,
+    /** The line «не открыл …» is written already (the browser's newAgent: the host's openTab writes it). */
+    said: Schema.optional(Schema.Boolean),
+  },
   /** "Turn on change history" of the menu "+", for this project, and its end. */
   /** `git`: main's answer the menu already has (the head of the panel); without it the dialog asks main. */
   OpenedHistory: { id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) },
@@ -513,7 +520,9 @@ const toldOf = (told: PluginTold) =>
     ? Msg.Show({ sid: told.sid, at: performance.now() })
     : told.what === 'key'
       ? keyOf(told)
-      : Msg.PluginTold({ told });
+      : told.what === 'failed'
+        ? Msg.CreateFailed({ kind: told.kind, text: told.text, sid: errorSid(), first: false, said: true })
+        : Msg.PluginTold({ told });
 /**
  * A key of a page tab of the browser (`host.tabKey`, project-page.js:2758): its close is of the tab that sent it, else of
  * the one on the screen; Ctrl+Tab walks, its release and Esc end the walk, Ctrl+PgUp and PgDn step.
@@ -843,13 +852,14 @@ const ProjectNoDeps = Html.component({
     },
     Created: ($, { tab, first }) =>
       $.evolve({ tabs: created($.model.tabs, tab), asked: 0, ready: $.model.ready || first }),
-    CreateFailed: ($, { kind, text, sid, first }) => {
+    CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
-      return $.evolve({
+      const next = $.evolve({
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
         ready: $.model.ready || first,
-      }).run(say(`не открыл ${kind}: ${text}`));
+      });
+      return said ? next : next.run(say(`не открыл ${kind}: ${text}`));
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
@@ -919,7 +929,10 @@ const ProjectNoDeps = Html.component({
         }
         case 'unbutton':
           return $.evolve({ buttons: buttons.filter((x) => x.id !== told.id) });
+        // The show, the keys and the refused agent of the browser come as their own messages (toldOf).
         case 'show':
+        case 'key':
+        case 'failed':
           return $.model;
         case 'unbackground':
           return $.evolve({

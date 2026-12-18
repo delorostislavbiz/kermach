@@ -32,6 +32,8 @@ export type BrowserWindow = {
   readonly buffer: (
     sid: string,
   ) => Promise<{ readonly ok?: boolean; readonly lines?: readonly { text: string }[] } | null>;
+  /** Main refused the agent of `newAgent`: the window shows its "Error" tab, as for the person's "+" (t1211). */
+  readonly failed: (kind: string, text: string) => void;
   /** window.Icons of the page (shared/globals.ts). */
   readonly icons: () => unknown;
 };
@@ -119,6 +121,7 @@ export const browserHost = (raw: Raw, page: HostPage, win: BrowserWindow, act: A
     newAgent: async (kind: string) => {
       if (kind !== 'claude' && kind !== 'codex') return '';
       const r = (await page.openTab(kind, { human: true }, true)) as { error?: string; session?: { sid?: unknown } };
+      if (r && r.error) win.failed(kind, String(r.error));
       const sid = r && !r.error && r.session ? String(r.session.sid) : '';
       if (!sid) return '';
       return (await agentReady(sid)) ? sid : '';
