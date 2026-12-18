@@ -1,0 +1,406 @@
+// The layouts on the new project page (docs/renderer-inventory.md P34, P35, N4, P19 inside a part; m05 S7, request 11,
+// part 2): the page's own root over the fake bridge. The model of the parts is tested against the legacy page in
+// renderer-project-layout.test.mts; here it is what the page makes of it: which panes are shown and where, the empty
+// part and its list, the dividers, the menu "Layout" with its presets, and what is read and written (`layout:get`,
+// `layout:set`, `settings:set`). The work of the elements does not run: the test answers for the area (it is measured),
+// for the islands (a terminal is open) and for a divider (`Grip`: a drag is told as the fraction it came to).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { Effect, Layer } from 'effect';
+import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
+import { ProjectFrame } from '../../renderer/next/src/frame.ts';
+import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { stubPage } from './projects-page.mts';
+
+const tab = (sid: string, more: Record<string, unknown> = {}) => ({
+  sid,
+  kind: 'shell',
+  title: sid,
+  alive: true,
+  pid: 7,
+  ...more,
+});
+const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
+const SIZE = { cols: 120, rows: 40 };
+const LIST = 'term:list';
+const GET = 'layout:get';
+const SET = 'layout:set';
+/** a, c are shells (the first and the second one), b is Claude. */
+const THREE = [tab('a'), tab('b', { kind: 'claude' }), tab('c')];
+const key = (sid: string, kind: string, n: number) => ({ sid, kind, n });
+
+type Page = {
+  readonly fake: Fake;
+  /** Each pane: its tab, whether it is shown, whether it has the focus of the layout. */
+  readonly panes: () => readonly (readonly [string | undefined, boolean, boolean])[];
+  readonly args: (ch: string) => readonly (readonly unknown[])[];
+  readonly measured: () => Effect.Effect<void>;
+  readonly click: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
+  readonly press: (id: string) => Effect.Effect<void>;
+  readonly items: () => readonly (string | undefined)[];
+  /** The element that has this class. */
+  readonly byClass: (name: string) => readonly TestHost.TestElement[];
+  /** The buttons in the empty parts, one for each tab not in view. */
+  readonly slotButtons: () => readonly TestHost.TestElement[];
+  readonly byId: (id: string) => TestHost.TestElement | undefined;
+  readonly textOf: (id: string) => string;
+  readonly item: (id: string) => TestHost.TestElement | undefined;
+  /** A divider tells where it was dragged to. */
+  readonly drag: (i: number, v: number, end?: boolean) => Effect.Effect<void>;
+  readonly type: (value: string) => Effect.Effect<void>;
+  readonly dialogs: () => readonly string[];
+  readonly wait: (ms?: number) => Effect.Effect<void>;
+};
+
+describe('renderer/next: the layouts of the project page', () => {
+  let stub: ReturnType<typeof stubPage>;
+  beforeEach(() => void (stub = stubPage()));
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
+    const fake = makeFake({
+      'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
+      'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: [] }),
+      'term:attach': () => ({ ok: true }),
+      'project:info': () => PROJECT,
+      [LIST]: () => ({ sessions: THREE }),
+      ...handlers,
+    });
+    const program = Effect.gen(function* () {
+      yield* startShell('Project');
+      const page = yield* TestHost.mount(ProjectFrame, {});
+      const { host } = yield* TestHost.TestHost;
+      const context = yield* Effect.context<TestHost.TestHost>();
+      const wait = (ms = 20) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+          yield* TestHost.settle;
+        }).pipe(Effect.orDie, Effect.provideContext(context));
+      yield* wait();
+      const { fire, testId, textOf } = Locator;
+      const all = (id: string) => page.all(testId(id)) as readonly TestHost.TestElement[];
+      const classes = (el: TestHost.TestElement) => (el.attrs['class'] ?? '').split(' ');
+      const click = (el: TestHost.TestElement | undefined) =>
+        Effect.suspend(() => {
+          if (el) fire(el, 'click', {});
+          return wait();
+        });
+      return yield* use({
+        fake,
+        panes: () =>
+          all('project.pane').map((p) => [
+            p.attrs['data-sid'],
+            classes(p).includes('on'),
+            classes(p).includes('focus'),
+          ]),
+        args: (ch) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args),
+        measured: () =>
+          Effect.suspend(() => {
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'TermArea')
+              .at(-1)
+              ?.answer({ font: true, ...SIZE });
+            return wait();
+          }),
+        click,
+        press: (id) => click(page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined),
+        items: () => all('menu.item').map((i) => i.attrs['data-id']),
+        item: (id) => all('menu.item').find((i) => i.attrs['data-id'] === id),
+        byClass: (name) => page.all(Locator.className(name)) as readonly TestHost.TestElement[],
+        slotButtons: () =>
+          page.all(Locator.and(Locator.tag('button'), Locator.attr('data-sid'))) as readonly TestHost.TestElement[],
+        byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
+        textOf: (id) => page.all(Locator.attr('id', id)).map(textOf).join(''),
+        drag: (i, v, end = true) =>
+          Effect.suspend(() => {
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'Grip' && (m.mount.args as any).i === i)
+              .at(-1)
+              ?.answer({ i, v, end });
+            return wait();
+          }),
+        type: (value) =>
+          Effect.suspend(() => {
+            for (const el of all('dialog.field').slice(0, 1)) fire(el, 'input', { value });
+            return wait();
+          }),
+        dialogs: () => all('dialog.root').map(textOf),
+        wait,
+      });
+    });
+    const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
+    return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
+  };
+
+  it('N4: the menu "Layout" has the five layouts; one of them shows two tabs, side by side, the focused one first', async () => {
+    await open({}, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.panes()).toEqual([
+          ['a', true, false],
+          ['b', false, false],
+          ['c', false, false],
+        ]);
+        expect(page.textOf('layoutBtn')).toContain('single');
+        yield* page.press('layoutBtn');
+        expect(page.items()).toEqual(['k:one', 'k:cols2', 'k:cols3', 'k:one2', 'k:grid4']);
+        yield* page.click(page.item('k:cols2'));
+        expect(page.panes()).toEqual([
+          ['a', true, true],
+          ['b', true, false],
+          ['c', false, false],
+        ]);
+        expect(page.byId('panes')?.attrs['class']).toContain('split');
+        expect(page.textOf('layoutBtn')).toContain('2 columns');
+        // Back to "Single": the tab on the screen stays, the split is gone.
+        yield* page.press('layoutBtn');
+        yield* page.click(page.item('k:one'));
+        expect(page.panes()).toEqual([
+          ['a', true, false],
+          ['b', false, false],
+          ['c', false, false],
+        ]);
+        expect(page.byId('panes')?.attrs['class'] ?? '').not.toContain('split');
+      }),
+    );
+  });
+
+  it('P35: a change is written once, 300 ms after it, with a key for each part; "Single" is written as "one"', async () => {
+    await open({}, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.press('layoutBtn');
+        yield* page.click(page.item('k:cols2'));
+        expect(page.args(SET)).toEqual([]);
+        yield* page.wait(450);
+        expect(page.args(SET)).toEqual([
+          [{ v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 }],
+        ]);
+        yield* page.press('layoutBtn');
+        yield* page.click(page.item('k:one'));
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([{ v: 1, kind: 'one' }]);
+        expect(page.args(SET)).toHaveLength(2);
+      }),
+    );
+  });
+
+  it('P35: the layout of the file is read before the first list; each key finds its tab, by its sid or by its kind and place', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.3], parts: [key('gone', 'shell', 1), key('b', 'claude', 0)], focus: 1 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const order = page.fake.calls.map((c) => c.ch);
+        expect(order.indexOf(GET)).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf(GET)).toBeLessThan(order.indexOf(LIST));
+        expect(page.panes()).toEqual([
+          ['a', false, false],
+          ['b', true, true],
+          ['c', true, false],
+        ]);
+        expect(page.textOf('layoutBtn')).toContain('2 columns');
+        // What came from the file is not written back as it is read.
+        yield* page.wait(450);
+        expect(page.args(SET)).toEqual([[{ ...saved, parts: [key('c', 'shell', 1), key('b', 'claude', 0)] }]]);
+      }),
+    );
+  });
+
+  it('P34: a part with no tab shows the tabs not in view; a choice puts the tab there and gives the part the focus', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), null], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const slot = page.byClass('lslot');
+        expect(slot).toHaveLength(1);
+        expect(slot[0]?.attrs['data-part']).toBe('1');
+        const buttons = page.slotButtons();
+        expect(buttons.map((b) => b.attrs['data-sid'])).toEqual(['b', 'c']);
+        yield* page.click(buttons[1]);
+        expect(page.panes()).toEqual([
+          ['a', true, false],
+          ['b', false, false],
+          ['c', true, true],
+        ]);
+        expect(page.byClass('lslot')).toHaveLength(0);
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([
+          { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 1 },
+        ]);
+      }),
+    );
+  });
+
+  it('P34: a divider is kept within 0.15 and 0.85; the shares are written when it is let go, not while it moves', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.byClass('lgrip')).toHaveLength(1);
+        yield* page.drag(0, 0.99, false);
+        yield* page.wait(450);
+        expect(page.args(SET)).toEqual([]);
+        yield* page.drag(0, 0.99, true);
+        yield* page.wait(450);
+        expect(page.args(SET)).toEqual([[{ ...saved, fr: [0.85] }]]);
+      }),
+    );
+  });
+
+  it('P34: in 3 columns the middle part is 0.15 wide at least, whichever divider is dragged', async () => {
+    const saved = {
+      v: 1,
+      kind: 'cols3',
+      fr: [0.3, 0.6],
+      parts: [key('a', 'shell', 0), key('b', 'claude', 0), key('c', 'shell', 1)],
+      focus: 0,
+    };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.drag(0, 0.9);
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([{ ...saved, fr: [0.45, 0.6] }]);
+      }),
+    );
+  });
+
+  it('P34: a click in a part gives it the focus; the tab there is on the screen', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.panes().map((p) => p[2])).toEqual([true, false, false]);
+        const pane = (yield* Effect.succeed(page.byClass('pane'))).find((p) => p.attrs['data-sid'] === 'b');
+        yield* page.click(pane);
+        expect(page.panes().map((p) => p[2])).toEqual([false, true, false]);
+        expect(page.textOf('curTab')).toContain('b');
+      }),
+    );
+  });
+
+  it('P34: a preset gives each part the first tab of its kind, and its shares; the preset is a choice of the menu', async () => {
+    const presets = [
+      { name: 'Two', kind: 'cols2', fr: [0.4], parts: ['claude', 'terminal'], files: { open: false, width: 350 } },
+    ];
+    await open(
+      { 'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }) },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.press('layoutBtn');
+          expect(page.items()).toEqual(['k:one', 'k:cols2', 'k:cols3', 'k:one2', 'k:grid4', 'p:0']);
+          yield* page.click(page.item('p:0'));
+          expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
+          yield* page.wait(450);
+          expect(page.args(SET)).toEqual([
+            [{ v: 1, kind: 'cols2', fr: [0.4], parts: [key('b', 'claude', 0), key('a', 'shell', 0)], focus: 1 }],
+          ]);
+        }),
+    );
+  });
+
+  it('N4: "Save as preset" asks for a name and adds the preset, with the kinds of the tabs, to the settings; the 21st is refused', async () => {
+    let list: unknown[] = [];
+    await open(
+      {
+        'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: list }),
+        'settings:set': () => ({ ok: true }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.press('layoutBtn');
+          // Not in "Single": nothing to save.
+          expect(page.items()).not.toContain('save');
+          yield* page.click(page.item('k:cols2'));
+          yield* page.press('layoutBtn');
+          expect(page.items().slice(-1)).toEqual(['save']);
+          yield* page.click(page.item('save'));
+          expect(page.dialogs()).toHaveLength(1);
+          yield* page.type('Mine');
+          yield* page.click(page.byClass('ok')[0]);
+          const sent = page.args('settings:set');
+          expect(sent).toHaveLength(1);
+          expect(sent[0]?.[0]).toMatchObject({
+            layoutPresets: [{ name: 'Mine', kind: 'cols2', fr: [0.5], parts: ['terminal', 'claude'] }],
+          });
+        }),
+    );
+    list = Array.from({ length: 20 }, (_, i) => ({
+      name: `p${i}`,
+      kind: 'cols2',
+      fr: [0.5],
+      parts: ['', ''],
+      files: { open: false, width: 350 },
+    }));
+    await open(
+      { 'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: list }) },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.press('layoutBtn');
+          yield* page.click(page.item('k:cols2'));
+          yield* page.press('layoutBtn');
+          yield* page.click(page.item('save'));
+          yield* page.type('Twenty one');
+          yield* page.click(page.byClass('ok')[0]);
+          expect(page.args('settings:set')).toEqual([]);
+          expect(page.dialogs()).toHaveLength(1);
+          expect(page.dialogs()[0]).toContain('20');
+        }),
+    );
+  });
+
+  it('N4: "Delete preset" asks which one and then whether; only a yes takes it out of the settings', async () => {
+    const presets = [
+      { name: 'One', kind: 'cols2', fr: [0.5], parts: ['', ''], files: { open: false, width: 350 } },
+      { name: 'Two', kind: 'cols3', fr: [0.3, 0.6], parts: ['', '', ''], files: { open: false, width: 350 } },
+    ];
+    await open(
+      {
+        'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }),
+        'settings:set': () => ({ ok: true }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.press('layoutBtn');
+          expect(page.items().slice(-1)).toEqual(['del']);
+          yield* page.click(page.item('del'));
+          expect(page.items()).toEqual(['0', '1']);
+          yield* page.click(page.item('1'));
+          expect(page.dialogs()).toHaveLength(1);
+          expect(page.dialogs()[0]).toContain('Two');
+          yield* page.click(page.byClass('cancel')[0]);
+          expect(page.args('settings:set')).toEqual([]);
+          yield* page.press('layoutBtn');
+          yield* page.click(page.item('del'));
+          yield* page.click(page.item('0'));
+          yield* page.click(page.byClass('ok')[0]);
+          expect(page.args('settings:set')).toEqual([[{ layoutPresets: [presets[1]] }]]);
+        }),
+    );
+  });
+
+  it('P19: a tab that goes to the background leaves its part; the focused part takes a tab that is not in view', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    let sessions: unknown[] = THREE;
+    await open({ [GET]: () => saved, [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        page.fake.fire('term:hide', { sid: 'a' });
+        sessions = [tab('a', { hidden: true }), tab('b', { kind: 'claude' }), tab('c')];
+        yield* page.wait(350);
+        expect(page.panes()).toEqual([
+          ['b', true, false],
+          ['c', true, true],
+        ]);
+      }),
+    );
+  });
+});
