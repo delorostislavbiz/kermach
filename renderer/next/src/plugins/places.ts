@@ -52,6 +52,8 @@ const Words = Schema.optional(Schema.String);
 export const PluginTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('opened'), tab: Tab, focus: Schema.Boolean }),
   Schema.Struct({ what: Schema.Literal('dropped'), sid: Schema.String }),
+  /** A tab of the background that `kermach tab close` closed (project/cli.ts): it leaves the list of the background. */
+  Schema.Struct({ what: Schema.Literal('unbackground'), sid: Schema.String }),
   /** A page tab (`host.pages.addTab`) at its place in the strip (tabs.ts `PAGE_END`: always at the end). */
   Schema.Struct({
     what: Schema.Literal('page'),

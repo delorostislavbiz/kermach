@@ -1013,6 +1013,14 @@ describe('renderer/next: the journal lines of the project window against the leg
   const NOT_A_LINE: Record<string, string> = {
     'это вкладка-страница, а не терминал: закрывает host.pages.removeTab':
       'the answer { error } to a plugin, as project-page.js:1127',
+    '«{}» (скрыта): {} ещё работает — закрыть с остановкой: --force':
+      'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1150',
+    'нет вкладки {} в окне проекта — номера печатает kermach tab list':
+      'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1157',
+    'это вкладка-страница, а не терминал — её закрывает человек':
+      'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1158',
+    '«{}»: {} ещё работает — закрыть с остановкой: --force':
+      'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1159',
     да: 'a word of the font line, the substitution of project-page.js:461',
     НЕТ: 'a word of the font line, as above',
     _дела: 'the folder of the inbox in the settings',

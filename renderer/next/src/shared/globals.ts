@@ -1,7 +1,8 @@
 // The page surface the plugins and the built-in window parts read (docs/renderer-design.md §6.3): the names of the
 // legacy page over the shared layer, put on `window` by shell.ts before the root is mounted and before any plugin.
-// Here are I18n, Theme and Icons. Dialogs, RightResize and the rest come with the project window (S7): the projects
-// window runs no plugin, so nothing there asks for them. test/unit/renderer-globals.test.mts compares the answers with the legacy files.
+// Here are I18n, Theme, Icons and the part of Dialogs the page draws: `menu` and `rename` (dialogs-host.ts). The rest of
+// Dialogs, `onSettings` and `change`, is the loader's (plugins/loader.ts), and RightResize, KermachTermTabs and
+// KermachTermClose are the project window's (project/right-mount.ts, project/cli.ts). test/unit/renderer-globals.test.mts compares the answers with the legacy files.
 import type { AtomRegistry } from 'effect/reactivity';
 import { fill, formOf, langAtom, translator, type LangValue, type Vars } from './i18n.ts';
 import {
@@ -24,6 +25,7 @@ import {
   tilePNG,
   TITLES,
 } from './icons.ts';
+import { pageDialogs, type RenameOptions } from './dialogs-host.ts';
 import { colorOf, lookAtom, modeOf, uiOf } from './look.ts';
 
 type Registry = AtomRegistry.AtomRegistry;
@@ -143,10 +145,21 @@ export const legacyIcons = (registry: Registry) => {
   };
 };
 
+/** window.Dialogs, the part the page draws. The page keeps one ask at a time; the plugins' answers are promises that never reject. */
+export const legacyDialogs = () => ({
+  menu: (x: number, y: number, items: readonly unknown[]) => pageDialogs.menu(x, y, items),
+  rename: (o: RenameOptions) => pageDialogs.rename(o),
+});
+
 /** Puts the surface on the page. */
 export const installGlobals = (registry: Registry): void => {
   const icons = legacyIcons(registry);
-  Object.assign(window, { I18n: legacyI18n(registry), Theme: legacyTheme(registry), Icons: icons });
+  Object.assign(window, {
+    I18n: legacyI18n(registry),
+    Theme: legacyTheme(registry),
+    Icons: icons,
+    Dialogs: legacyDialogs(),
+  });
   // A project picture a plugin drew as text and that cannot be read gives way to its icon (t1659). The error does not
   // bubble, so it is caught on the way down. The pages' own pictures do it themselves (icons.ts ProjectArt).
   document.addEventListener(
