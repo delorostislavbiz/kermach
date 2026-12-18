@@ -1553,13 +1553,15 @@ const run = async () => {
     await until(async () => !(await savedState()).some((p) => p.sid === started[0].sid), 40, 100);
     await sleep(300);
     const after = await savedState();
+    const keyBytes = writes.slice(before).filter((d) => d !== '\x1b[O' && d !== '\x1b[I');
     check(
       'Ctrl+Shift+W in a terminal: the program does not get the key, and the tab is closed (X4, K5)',
       !!live &&
-        writes.length === before &&
+        // The terminal that goes away reports the loss of its focus (ESC [ O) to a program that asked for it: that is not the key.
+        keyBytes.length === 0 &&
         !after.some((p) => p.sid === started[0].sid) &&
         calls.some((x) => x.ch === 'term:close' && x.wc === savedWc.id && x.args[0].sid === started[0].sid),
-      JSON.stringify({ wrote: writes.slice(before), left: after.map((p) => p.sid) }),
+      JSON.stringify({ wrote: keyBytes, left: after.map((p) => p.sid) }),
     );
   }
 
