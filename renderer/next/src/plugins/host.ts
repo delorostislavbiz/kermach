@@ -6,11 +6,12 @@
 //   watcher of this activation; the loader calls the watchers and drops them when the plugin stops.
 // - `openTab` refuses `human` and `bypass`: "no permission questions" is the person's choice only (t851). The rest goes
 //   to main as the plugin gave it, and main checks each field (launch-spec.ts `checkExtra`).
-// - `pages` (the page tabs and the plugin items of the menu "+") is the second part of request 16 of S7: until it comes
-//   `isActive` answers and the rest does nothing.
+// - `pages` (the page tabs and the plugin items of the menu "+") is the one of the page (pages.ts), shared by the plugins as
+//   the legacy `pageApi`.
 import type { BuiltInHost, WindowProject, WindowTab } from '../../../../contract/plugin.ts';
 import type { Raw } from '../adapter/raw.ts';
 import { makeCaps, type CapsPage } from './caps.ts';
+import type { makePages } from './pages.ts';
 
 /** What the window gives the hosts: the places, its tabs, and the ways to open and close one. */
 export type HostPage = CapsPage & {
@@ -18,6 +19,8 @@ export type HostPage = CapsPage & {
   readonly place: (id: 'bottom' | 'right' | 'sideFoot') => object;
   readonly terminals: () => readonly WindowTab[];
   readonly isActive: (sid: string) => boolean;
+  /** `host.pages`: the page tabs and the items of "+". */
+  readonly pages: ReturnType<typeof makePages>['api'];
   /** A tab the plugin opens: main's answer, `{ session }` or `{ error }`. */
   readonly openTab: (kind: string, options: Readonly<Record<string, unknown>>, focus: boolean) => Promise<unknown>;
   /** The words of the page in its language: the key, and the English text. */
@@ -30,8 +33,6 @@ export type Activation = {
   readonly watch: (cb: () => void) => void;
   readonly keep: (off: () => void) => () => void;
 };
-
-const nothing = (): void => undefined;
 
 /** The host of plugin `id` for one activation. */
 export const makeHost = (raw: Raw, page: HostPage, id: string, act: Activation): BuiltInHost => {
@@ -48,15 +49,7 @@ export const makeHost = (raw: Raw, page: HostPage, id: string, act: Activation):
     },
     log: (text) => raw.log(`плагин ${id}: ${text}`),
     caps: makeCaps(raw, page, act.keep),
-    pages: {
-      addTab: nothing,
-      removeTab: nothing,
-      setTab: nothing,
-      show: nothing,
-      isActive: (sid: string) => page.isActive(sid),
-      addButton: nothing,
-      removeButton: nothing,
-    },
+    pages: page.pages as unknown as BuiltInHost['pages'],
     call: (cmd, ...args) => raw.plugin.call(id, cmd, ...(args as never[])),
     openTab: async (o) => {
       const tr = page.tr();

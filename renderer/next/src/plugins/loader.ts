@@ -4,7 +4,8 @@
 // - The tags go in the order of `plugins:list`, with `async = false`: they run in that order, not in the order they
 //   load, so the rows at the bottom of the left panel keep their places (t520).
 // - `kermachPlugin` takes the plugin's id from the tag the loader put in, not from its `data-plugin`: a tag the window
-//   did not put in gets no host (t1671, D-530). So does `kermachPluginCore`, called at load whether the plugin is on.
+//   did not put in gets no host (t1671 and d530: d530 is the old decision named in project-page.js:2575, not a row of
+//   docs/divergence-register.md). So does `kermachPluginCore`, called at load whether the plugin is on.
 // - A plugin starts when it calls `kermachPlugin`, unless the list or the settings say it is off; the settings then
 //   start and stop it (t220). Its stop function, its watchers of the tabs and its subscriptions go with the stop.
 // - A user plugin (a user folder) runs in a Web Worker on the legacy page (H1, H2). That is S8: here it is not loaded,

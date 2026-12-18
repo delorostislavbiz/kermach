@@ -44,8 +44,20 @@ export const Tab = Schema.Struct({
   /** It did not start. */
   failed: Schema.Boolean,
   notice: Schema.String,
+  /** The conversations of the tab's agents, as the plugins' hosts give them (`host.terminals()`); absent: none. */
+  claudeSessionId: Schema.optional(Schema.String),
+  codexSessionId: Schema.optional(Schema.String),
 });
 export type Tab = typeof Tab.Type;
+
+/** The conversation ids a session has; none is no key, so the tabs without them stay as they were. */
+export const conversations = (s: {
+  readonly claudeSessionId?: string | undefined;
+  readonly codexSessionId?: string | undefined;
+}): { claudeSessionId?: string; codexSessionId?: string } => ({
+  ...(s.claudeSessionId ? { claudeSessionId: s.claudeSessionId } : {}),
+  ...(s.codexSessionId ? { codexSessionId: s.codexSessionId } : {}),
+});
 
 export const tabOf = (s: typeof Session.Type): Tab => ({
   sid: s.sid,
@@ -66,6 +78,7 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   connecting: !!s.connecting,
   failed: !!s.failed,
   notice: s.notice ?? '',
+  ...conversations(s),
 });
 
 /** Asks the list with what is in the context of the layer. */

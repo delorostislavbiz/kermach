@@ -22,7 +22,7 @@ import {
   placeIn,
   rects,
 } from './layout.ts';
-import type { Pane, Tabs } from './tabs.ts';
+import { inStrip, type Pane, type Tabs } from './tabs.ts';
 
 // ---- What the page keeps ----------------------------------------------------------------------------------------
 
@@ -69,14 +69,14 @@ export const LayoutUi = Schema.Struct({
 export type LayoutUi = typeof LayoutUi.Type;
 export const NO_LAYOUT_UI: LayoutUi = { menu: null, naming: false, full: false, deleting: null, deleteAsk: null };
 
-/** The tabs as the layout sees them: in the order of the strip, none is a page yet (site tabs are request 16). */
-export const stripOf = (tabs: Tabs): Strip => {
-  const order = [...tabs.order, ...tabs.panes.map((p) => p.sid).filter((sid) => !tabs.order.includes(sid))];
-  return order.flatMap((sid) => {
-    const p = tabs.panes.find((x) => x.sid === sid);
-    return p ? [{ sid, kind: p.kind, page: false }] : [];
-  });
-};
+/**
+ * The tabs as the layout sees them: in the order of the strip, a page tab of a plugin (request 16) at its place, with its
+ * address: the file keeps a page by its kind and address (`keyOf`).
+ */
+export const stripOf = (tabs: Tabs): Strip =>
+  inStrip(tabs).map((p) =>
+    p.page ? { sid: p.sid, kind: p.kind, page: true, url: p.page.url } : { sid: p.sid, kind: p.kind, page: false },
+  );
 
 /** What layout.ts works on: the layout and the tabs on the screen. */
 export const stateOf = (tabs: Tabs, lm: LayoutModel): State => ({
@@ -298,12 +298,15 @@ export const Grip = Mount.makeStream(
 
 // ---- The view ---------------------------------------------------------------------------------------------------
 
-/** The place a pane takes in its part, or nothing in "Single". A terminal keeps the margin of its theme (`--pane-pad`). */
-export const paneStyle = (lay: Layout | null, sid: string): Record<string, string> => {
+/**
+ * The place a pane takes in its part, or nothing in "Single". A terminal keeps the margin of its theme (`--pane-pad`); a
+ * page tab of a plugin has none (`0px`, the legacy `place`).
+ */
+export const paneStyle = (lay: Layout | null, sid: string, pad = 'var(--pane-pad, 16px)'): Record<string, string> => {
   if (!lay) return {};
   const j = lay.parts.indexOf(sid);
   const r = rects(lay.kind, lay.fr)[j];
-  return r ? placeIn(r, 'var(--pane-pad, 16px)') : {};
+  return r ? placeIn(r, pad) : {};
 };
 
 /** The dividers of a layout, each with the work that drags it; the horizontal one of "1 + 2" starts at the vertical one. */
