@@ -317,6 +317,32 @@ describe('renderer/next: the minimal project page', () => {
         }),
     );
   });
+  it('request 19: a list that comes while a new tab is being made does not add that tab: it comes with the answer of term:create, as the legacy `creating` holds it', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const sessions = [tab('a')];
+    await open(
+      {
+        [LIST]: () => ({ sessions }),
+        'term:create': () => new Promise((r) => (answer = r)),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.opened('a');
+          yield* page.click('project.new-tab');
+          yield* page.click('project.plus.shell');
+          sessions.push(tab('made'));
+          page.fake.fire('term:changed');
+          yield* page.wait(60);
+          expect(page.panes().map(([sid]) => sid)).toEqual(['a']);
+          answer({ session: tab('made') });
+          yield* page.wait(60);
+          expect(page.panes().map(([sid]) => sid)).toEqual(['a', 'made']);
+          yield* page.opened('made');
+          expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a']);
+        }),
+    );
+  });
   it('X12: a redraw is one more attach of that tab; a tab that waits for its start or has ended asks for none', async () => {
     const sessions = [tab('a'), tab('b', { connecting: true }), tab('c', { alive: false })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
