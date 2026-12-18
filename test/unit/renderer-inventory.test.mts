@@ -46,7 +46,10 @@ const S7_NOT_DONE: Record<string, string> = {
       L6: 13,
     }).map(([id, request]) => [id, `request ${request}`]),
   ),
-  P40: 'every request of a screen, request 19 closes it',
+  // The lines the new page has not got yet, from the journal-lines test of renderer-project-page.test.mts.
+  P40:
+    'not yet: «браузер: …», «браузер не запустился …» (request 16б); the five lines of the user Worker and of an own ' +
+    'plugin (S8); request 19 closes it',
 };
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the

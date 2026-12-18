@@ -141,7 +141,10 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
       },
     });
   });
-  afterEach(() => void vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
     const fake = makeFake({
@@ -161,7 +164,10 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
       const context = yield* Effect.context<TestHost.TestHost>();
       const wait = (ms = 20) =>
         Effect.gen(function* () {
-          yield* Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+          // Under fake timers (the click after a drag) the time moves only here, so a slow machine does not move it.
+          yield* Effect.promise(() =>
+            vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms)),
+          );
           yield* TestHost.settle;
         }).pipe(Effect.orDie, Effect.provideContext(context));
       yield* wait();
@@ -251,6 +257,8 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
         yield* page.mouse.move(210, 20);
         expect(page.marked('drag-src')).toEqual(['tab c', 'row c']);
         expect(page.marked('ins-before')).toEqual(['tab a', 'row a']);
+        // From the release on the time is fake: the click comes 20 ms after it however loaded the machine is.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         yield* page.mouse.up(210, 20);
         expect(page.args('term:reorder')).toEqual([[['c', 'a', 'b']]]);
         expect(page.strip()).toEqual(['c', 'a', 'b']);
