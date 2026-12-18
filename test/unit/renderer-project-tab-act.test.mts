@@ -12,7 +12,13 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { stubPage } from './projects-page.mts';
 
-const tab = (sid: string, more: Record<string, unknown> = {}) => ({ sid, kind: 'shell', title: sid, alive: true, ...more });
+const tab = (sid: string, more: Record<string, unknown> = {}) => ({
+  sid,
+  kind: 'shell',
+  title: sid,
+  alive: true,
+  ...more,
+});
 const SIZE = { cols: 120, rows: 40 };
 const OK = () => ({ ok: true });
 
@@ -48,7 +54,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
   let stub: ReturnType<typeof stubPage>;
   beforeEach(() => void (stub = stubPage()));
   afterEach(() => void vi.unstubAllGlobals());
-  void stub;
+  stub;
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
     const fake = makeFake({
@@ -106,7 +112,8 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
         menu: (sid, where = 'row') =>
           then(() => {
             const el = all(where === 'row' ? 'project.row' : 'project.tab').find((r) => r.attrs['data-sid'] === sid);
-            if (el) fire(el, 'contextmenu', { button: 2, x: 30, y: 40, ctrl: false, meta: false, alt: false, shift: false });
+            if (el)
+              fire(el, 'contextmenu', { button: 2, x: 30, y: 40, ctrl: false, meta: false, alt: false, shift: false });
           }),
         choose: (id) =>
           then(() => {
@@ -240,7 +247,10 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
     await open(
       {
         ...list(tab('a')),
-        'term:update': (_sid: string, fields: Record<string, unknown>) => ({ ok: true, fields: { ...fields, title: 'Shop' } }),
+        'term:update': (_sid: string, fields: Record<string, unknown>) => ({
+          ok: true,
+          fields: { ...fields, title: 'Shop' },
+        }),
       },
       (page) =>
         Effect.gen(function* () {
@@ -260,15 +270,17 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
   });
 
   it('P17: "Colour and icon" sends the colour and the icon; a refusal is written in the tab (project-page.js:1089)', async () => {
-    await open({ ...list(tab('a', { color: '#2091F6', icon: 'terminal' })), 'term:update': () => ({ error: 'gone' }) }, (page) =>
-      Effect.gen(function* () {
-        yield* page.menu('a');
-        yield* page.choose('look');
-        expect(page.questions()).toHaveLength(1);
-        yield* page.click('dialog.ok');
-        expect(page.args('term:update')).toEqual([['a', { color: '#2091F6', icon: 'terminal' }]]);
-        expect(page.given('a').notice).toBe('gone');
-      }),
+    await open(
+      { ...list(tab('a', { color: '#2091F6', icon: 'terminal' })), 'term:update': () => ({ error: 'gone' }) },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.menu('a');
+          yield* page.choose('look');
+          expect(page.questions()).toHaveLength(1);
+          yield* page.click('dialog.ok');
+          expect(page.args('term:update')).toEqual([['a', { color: '#2091F6', icon: 'terminal' }]]);
+          expect(page.given('a').notice).toBe('gone');
+        }),
     );
   });
 

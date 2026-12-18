@@ -102,7 +102,12 @@ export const CtxWin = Html.component({
           })
         : '';
     return Modal(h, {
-      props: { title: t('dialogs.ctxTitle', 'Context window — {name}', { name }), width: 560, kind: 'ctx', enter: true },
+      props: {
+        title: t('dialogs.ctxTitle', 'Context window — {name}', { name }),
+        width: 560,
+        kind: 'ctx',
+        enter: true,
+      },
       onEmit: { Cancelled: () => CtxMessage.Left(), Entered: () => CtxMessage.Agreed({ restart: false }) },
       slots: {
         body: [
@@ -121,7 +126,12 @@ export const CtxWin = Html.component({
           h.div
             .class('seg')
             .children(
-              choice('', now ? t('dialogs.ctxAllNow', 'Same as others ({n})', { n: now }) : t('dialogs.ctxAll', 'Same as others')),
+              choice(
+                '',
+                now
+                  ? t('dialogs.ctxAllNow', 'Same as others ({n})', { n: now })
+                  : t('dialogs.ctxAll', 'Same as others'),
+              ),
               choice('400000', ctxShort(t, '400000')),
               choice('1000000', ctxShort(t, '1000000')),
               choice('own', t('dialogs.ctxOwn', 'Custom…')),
@@ -147,7 +157,9 @@ export const CtxWin = Html.component({
             ),
           h.div
             .class('ctx-err')
-            .children(value === null ? t('dialogs.ctxBad', 'Enter a whole number from 100 to 1000 (thousand tokens)') : ''),
+            .children(
+              value === null ? t('dialogs.ctxBad', 'Enter a whole number from 100 to 1000 (thousand tokens)') : '',
+            ),
           h.div.class('ctx-note').children(note),
           h.div.class('btns').children(
             h.button

@@ -55,7 +55,12 @@ const mounted = (
       Effect.gen(function* () {
         const queue = yield* Queue.unbounded<{ key: string }>();
         yield* Effect.forkScoped(
-          Mount.run(mount, { node: box, args: { key: keys[0] }, changes: Stream.fromQueue(queue), send: () => Effect.void }),
+          Mount.run(mount, {
+            node: box,
+            args: { key: keys[0] },
+            changes: Stream.fromQueue(queue),
+            send: () => Effect.void,
+          }),
         );
         yield* Effect.yieldNow;
         look(0);

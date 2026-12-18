@@ -20,7 +20,7 @@
 import { type Cause, Effect, Layer, Option, Queue, Schema, Stream } from 'effect';
 import { AsyncResult, Atom } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlCommand } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
 import { TermStream } from '../adapter/term-stream.ts';
@@ -51,15 +51,48 @@ import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
-import { tabrow } from './tabrow.ts';
+import { TabAct } from './tab-act.ts';
+import { TabMore, tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
-import { exited, hidden, inStrip, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
+import {
+  changed,
+  closed,
+  closing,
+  exited,
+  hidden,
+  inStrip,
+  kept,
+  listed,
+  lost,
+  NO_TABS,
+  refused,
+  shown,
+  Tabs,
+  worded,
+} from './tabs.ts';
 
 /** What a click on a tab of the strip or a row of the list says. */
 const acts = {
   pick: (sid: string) => Msg.ClickedTab({ sid, at: performance.now() }),
   close: (sid: string) => Msg.AskedClose({ sid }),
+  menu: (sid: string, x: number, y: number) => Msg.AskedTabMenu({ sid, x, y }),
 };
+
+/** A menu of a tab or a press of its cross, until it ends (tab-act.ts); `n` tells one from the next. */
+const Acting = Schema.Struct({
+  n: Schema.Finite,
+  sid: Schema.String,
+  start: Schema.Literals(['menu', 'close']),
+  x: Schema.Finite,
+  y: Schema.Finite,
+  /** It came from "…", which stays pressed until it ends. */
+  more: Schema.Boolean,
+});
+const Fields = Schema.Struct({
+  title: Schema.optionalKey(Schema.String),
+  color: Schema.optionalKey(Schema.String),
+  icon: Schema.optionalKey(Schema.String),
+});
 
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
@@ -106,6 +139,20 @@ const Msg = UiSchema.TaggedEnum({
   /** The person clicked a tab or a row (P16), at that time; or its cross. */
   ClickedTab: { sid: Schema.String, at: Schema.Finite },
   AskedClose: { sid: Schema.String },
+  /** A right click on a tab or a row (P17); "…" was pressed, and where it is. */
+  AskedTabMenu: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  PressedMore: {},
+  MoreAt: { x: Schema.Finite, y: Schema.Finite },
+  /** What came of a menu of a tab or of its cross (tab-act.ts `TabActEvents`). */
+  ActEnded: { n: Schema.Finite, focus: Schema.Boolean },
+  ActLooked: { sid: Schema.String, fields: Fields },
+  ActWorded: { sid: Schema.String, text: Schema.String },
+  ActClosing: { sid: Schema.String },
+  ActKept: { sid: Schema.String, text: Schema.String },
+  ActDropped: { sid: Schema.String },
+  ActWarmed: { sid: Schema.String, on: Schema.Boolean },
+  ActCtxSet: { sid: Schema.String, value: Schema.String },
+  ActConnecting: { sid: Schema.String, on: Schema.Boolean },
   Hide: { sid: Schema.String },
   /** The code may be null; it is written as it came, as the legacy page does. */
   Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
@@ -183,6 +230,23 @@ const heard = (sid: string, told: Told) =>
         ? Msg.AskedMenu({ sid, id: told.id, menu: told.menu, x: told.x, y: told.y })
         : Msg.Opened({ sid, told });
 
+/** A new menu of a tab or press of its cross. A tab that is not here any more has none. */
+const act = (
+  $: {
+    readonly model: { readonly tabs: Tabs; readonly acting: ReadonlyArray<typeof Acting.Type>; readonly acts: number };
+  },
+  sid: string,
+  start: 'menu' | 'close',
+  x: number,
+  y: number,
+  more: boolean,
+) => {
+  const { tabs, acting, acts: n } = $.model;
+  return tabs.panes.some((p) => p.sid === sid)
+    ? { acting: [...acting, { n, sid, start, x, y, more }], acts: n + 1 }
+    : null;
+};
+
 const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
@@ -217,6 +281,9 @@ const ProjectNoDeps = Html.component({
     history: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
     /** Another number gives the focus back to the terminal on the screen. */
     focus: Schema.Finite,
+    /** The menus of tabs and the closes under way; the number of the next one. */
+    acting: Schema.Array(Acting),
+    acts: Schema.Finite,
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
@@ -256,6 +323,8 @@ const ProjectNoDeps = Html.component({
     failures: {},
     history: null,
     focus: 0,
+    acting: [],
+    acts: 0,
   }),
   update: {
     Measured: ($, { measured }) =>
@@ -417,8 +486,50 @@ const ProjectNoDeps = Html.component({
         ? $.evolve({ tabs, focus: $.model.focus + 1 })
         : $.evolve({ tabs, asked: at });
     },
-    // The close and its question (P18) are request 7 of S7: until then the cross does nothing, and does not show the tab.
-    AskedClose: ($) => $.model,
+    // The cross closes without showing the tab, and does not give the focus back (P18).
+    AskedClose: ($, { sid }) => {
+      const next = act($, sid, 'close', 0, 0, false);
+      return next ? $.evolve(next) : $.model;
+    },
+    AskedTabMenu: ($, { sid, x, y }) => {
+      const next = act($, sid, 'menu', x, y, false);
+      return next ? $.evolve(next) : $.model;
+    },
+    // "…" is the menu of the tab on the screen, under it (project-page.js:2165).
+    PressedMore: ($) =>
+      $.model.tabs.active
+        ? $.run(
+            HtmlCommand.measure(TabMore, (rect) =>
+              Option.isSome(rect) ? Msg.MoreAt({ x: rect.value.left, y: rect.value.bottom + 4 }) : Msg.Done(),
+            ),
+          )
+        : $.model,
+    MoreAt: ($, { x, y }) => {
+      const next = act($, $.model.tabs.active, 'menu', x, y, true);
+      return next ? $.evolve(next) : $.model;
+    },
+    ActEnded: ($, { n, focus }) =>
+      $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
+    ActLooked: ($, { sid, fields }) => $.evolve({ tabs: changed($.model.tabs, sid, fields) }),
+    ActWorded: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
+    ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }),
+    ActKept: ($, { sid, text }) => $.evolve({ tabs: kept($.model.tabs, sid, text) }),
+    ActDropped: ($, { sid }) => {
+      const { tabs: before, failures, asking, menu } = $.model;
+      const tabs = closed(before, sid);
+      const { [sid]: _gone, ...rest } = failures;
+      // Nobody asked for the one that takes its place; a question or a menu of the closed terminal goes with it.
+      return $.evolve({
+        tabs,
+        failures: rest,
+        asked: tabs.active === before.active ? $.model.asked : 0,
+        asking: asking?.sid === sid ? null : asking,
+        menu: menu?.sid === sid ? null : menu,
+      });
+    },
+    ActWarmed: ($, { sid, on }) => $.evolve({ tabs: changed($.model.tabs, sid, { warm: on }) }),
+    ActCtxSet: ($, { sid, value }) => $.evolve({ tabs: changed($.model.tabs, sid, { ctxWin: value }) }),
+    ActConnecting: ($, { sid, on }) => $.evolve({ tabs: changed($.model.tabs, sid, { connecting: on }) }),
     Hide: ($, { sid }) => {
       const tabs = hidden($.model.tabs, sid);
       // Nobody asked for the one that takes its place.
@@ -476,7 +587,7 @@ const ProjectNoDeps = Html.component({
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
     const { panes, active, background } = model.tabs;
-    const { asking, answers, menu, chosen, settings, agents, plus, failures, history } = model;
+    const { asking, answers, menu, chosen, settings, agents, plus, failures, history, acting } = model;
     const copySelect = h.reads.settings?.copySelect !== false;
     const tr = translator(h.reads.lang);
     const { t } = tr;
@@ -504,6 +615,8 @@ const ProjectNoDeps = Html.component({
               layout: 'one',
               plus: Msg.PressedPlus({ at: 'plus' }),
               plusOpen: plus === 'plus',
+              more: Msg.PressedMore(),
+              moreOpen: acting.some((a) => a.more),
               tabs: drawn,
             }),
             PlusMenu(h, {
@@ -596,6 +709,27 @@ const ProjectNoDeps = Html.component({
       history && ProjectHistory(h, { key: 'history', props: history, onEmit: { Closed: () => Msg.ClosedHistory() } }),
       agents !== null &&
         AgentsDialog(h, { key: 'agents', props: { focus: agents }, onEmit: { Closed: () => Msg.ClosedAgents() } }),
+      ...acting.map(({ n, sid, start, x, y }) => {
+        const tab = panes.find((p) => p.sid === sid);
+        return (
+          tab &&
+          TabAct(h, {
+            key: `act ${n}`,
+            props: { tab, start, x, y, cols: model.measured?.cols ?? 80, rows: model.measured?.rows ?? 24 },
+            onEmit: {
+              Ended: ({ focus }) => Msg.ActEnded({ n, focus }),
+              Looked: ({ sid: s, fields }) => Msg.ActLooked({ sid: s, fields }),
+              Worded: ({ sid: s, text }) => Msg.ActWorded({ sid: s, text }),
+              Closing: ({ sid: s }) => Msg.ActClosing({ sid: s }),
+              Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
+              Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
+              Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
+              CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
+              Connecting: ({ sid: s, on }) => Msg.ActConnecting({ sid: s, on }),
+            },
+          })
+        );
+      }),
     );
   },
 });

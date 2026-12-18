@@ -7,7 +7,8 @@
 //   the chosen tab is scrolled into view when it or the number of tabs changes. The page scrolls it itself: scrollIntoView
 //   would move the window too. Both are done within the redraw, as the legacy `render` does them.
 // Not here yet: the site tabs at their places and the sign of an agent at work in one (request 16), the star of the main
-// tab and the diamond of a companion (18), the tab menu (7), dragging (8), the tabs seen in a layout (11).
+// tab and the diamond of a companion (18), dragging (8), the tabs seen in a layout (11). A right click opens the menu of
+// the tab (P17).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -35,41 +36,44 @@ const fades = (box: HTMLElement): void => {
 };
 
 /** The wheel, the fading edges and the chosen tab in view; `key` changes with the chosen tab and the number of tabs. */
-export const StripScroll = Mount.make('StripScroll', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
-  Effect.gen(function* () {
-    const signal = yield* Effect.abortSignal;
-    box.addEventListener(
-      'wheel',
-      (ev) => {
-        if (box.scrollWidth <= box.clientWidth || ev.ctrlKey) return;
-        const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
-        if (!d) return;
-        ev.preventDefault();
-        box.scrollLeft += ev.deltaMode === 1 ? d * 40 : d;
-      },
-      { passive: false, signal },
-    );
-    box.addEventListener('scroll', () => fades(box), { passive: true, signal });
-    window.addEventListener('resize', () => fades(box), { signal });
-    let key = first.key;
-    const shown = (): void => {
-      reveal(box, true);
-      fades(box);
-    };
-    shown();
-    yield* changes.pipe(
-      Stream.runForEach((next) =>
-        Effect.sync(() => {
-          // Other redraws do not touch the person's scroll; the edges follow the tabs.
-          if (next.key !== key) {
-            key = next.key;
-            shown();
-          } else fades(box);
-        }),
-      ),
-    );
-    return Component.noop;
-  }),
+export const StripScroll = Mount.make(
+  'StripScroll',
+  { args: { key: Schema.String } },
+  (box: HTMLElement, first, changes) =>
+    Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      box.addEventListener(
+        'wheel',
+        (ev) => {
+          if (box.scrollWidth <= box.clientWidth || ev.ctrlKey) return;
+          const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+          if (!d) return;
+          ev.preventDefault();
+          box.scrollLeft += ev.deltaMode === 1 ? d * 40 : d;
+        },
+        { passive: false, signal },
+      );
+      box.addEventListener('scroll', () => fades(box), { passive: true, signal });
+      window.addEventListener('resize', () => fades(box), { signal });
+      let key = first.key;
+      const shown = (): void => {
+        reveal(box, true);
+        fades(box);
+      };
+      shown();
+      yield* changes.pipe(
+        Stream.runForEach((next) =>
+          Effect.sync(() => {
+            // Other redraws do not touch the person's scroll; the edges follow the tabs.
+            if (next.key !== key) {
+              key = next.key;
+              shown();
+            } else fades(box);
+          }),
+        ),
+      );
+      return Component.noop;
+    }),
 );
 
 /** A tab of the strip. */
@@ -86,6 +90,7 @@ const tab = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
       ...(k && { 'data-state': k, title: stateHint(look.tr, p, k) }),
     })
     .on('click', () => acts.pick(p.sid))
+    .on('contextmenu', ({ x, y }) => acts.menu(p.sid, x, y), { preventDefault: 'always' })
     .children(
       h.div
         .class('tt')

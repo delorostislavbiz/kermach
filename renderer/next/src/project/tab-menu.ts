@@ -35,7 +35,8 @@ export const NO_PLUGINS = { roadmap: false, history: false, main: '' } as const;
 export const HAND_KINDS: readonly string[] = ['claude', 'codex', 'agent:grok', 'agent:antigravity'];
 
 /** The key of "Close" (t739): Ctrl is Strg in German, from the dictionary; a Mac has its signs. */
-export const kbdClose = (t: Translator['t'], mac: boolean): string => (mac ? '⇧⌘W' : t('page.kbdClose', 'Ctrl+Shift+W'));
+export const kbdClose = (t: Translator['t'], mac: boolean): string =>
+  mac ? '⇧⌘W' : t('page.kbdClose', 'Ctrl+Shift+W');
 
 /** The items of the menu of `tab`. */
 export const tabMenuItems = (t: Translator['t'], tab: MenuTab, where: MenuWhere): MenuEntry[] => {
