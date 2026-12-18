@@ -24,8 +24,9 @@ section 13. What was not checked in the code is in section 11.
    channels. Section 2.4, Q3.
 3. **The attach needs a mark from main** to be exact on a redraw (Ctrl+Shift+R). The mark is one event in
    `main/terminals/dispatch.ts` and `contract/events.ts`, both outside the fence. Section 5, Q2.
-4. **"The first window" of the A/B is the page's ready mark,** not `ready-to-show`: the new page paints the window's
-   background first and its frame after the first read. Section 2.6, Q4.
+4. **"The first window" of the A/B** is, for a new page, the later of `ready-to-show` and the page's ready mark in each
+   start: the window is seen only from `ready-to-show`, its body only from the ready mark. Section 2.6; the owners changed
+   Q4 on 18.12.2026 (`docs/answers-05-pages-ab.md` §4).
 5. **The order of S5–S8 shifts** (section 9, Q9):
    - S5 also builds the shared layer, the Settings dialog among it (S13–S25), because the projects window has it;
    - S3's `ru.json` has to be on `main` before S5 makes the new projects page the default in channel `next`;
