@@ -1,18 +1,20 @@
-// The two preferences of the project window that main keeps for the new pages (docs/renderer-inventory.md P3, P13), from
-// renderer/project-page.js `sideOff` and `grpOff`: the left panel hidden for this project's folder, and the groups of the
-// list folded. The legacy page keeps them in its `localStorage` (`kermach.sideOff:<folder>`, `kermach.grpOff`); this page
+// The three preferences of the project window that main keeps for the new pages (docs/renderer-inventory.md P3, P7, P13),
+// from renderer/project-page.js `sideOff`, `cfg` of the section "Projects" and `grpOff`: the left panel hidden for this
+// project's folder, the settings of the section (rail.ts), and the groups of the list folded. The legacy page keeps them
+// in its `localStorage` (`kermach.sideOff:<folder>`, `kermach.rail`, `kermach.grpOff`); this page
 // asks main (`prefs:get`, `prefs:set`, D-036) and hears `prefs:changed` when another window writes. Going back to the
 // legacy page shows what its `localStorage` had before (docs/renderer-design.md §3.4).
 import { Effect, Schema } from 'effect';
 import { Command } from 'effect/ui';
 import { AdapterError } from '../adapter/errors.ts';
 import { ProjectsClient, SettingsClient } from '../adapter/clients.ts';
+import { DEFAULT_RAIL, RailCfg, railOf } from './rail.ts';
 
 /** The folded groups and the folders whose panel is hidden: a name or a folder, true. */
 export const Flags = Schema.Record(Schema.String, Schema.Boolean);
-export const WindowPrefs = Schema.Struct({ sideOff: Flags, grpOff: Flags });
+export const WindowPrefs = Schema.Struct({ sideOff: Flags, grpOff: Flags, rail: RailCfg });
 export type WindowPrefs = typeof WindowPrefs.Type;
-export const NO_PREFS: WindowPrefs = { sideOff: {}, grpOff: {} };
+export const NO_PREFS: WindowPrefs = { sideOff: {}, grpOff: {}, rail: DEFAULT_RAIL };
 
 const flags = (x: unknown): Record<string, boolean> => {
   const out: Record<string, boolean> = {};
@@ -20,10 +22,10 @@ const flags = (x: unknown): Record<string, boolean> => {
     for (const [k, v] of Object.entries(x as Record<string, unknown>)) if (v === true) out[k] = true;
   return out;
 };
-/** The two maps of main's answer or event; what is not an object is an empty map. */
+/** The two maps and the section of main's answer or event; what is not an object is an empty map, or the default. */
 export const prefsOf = (x: unknown): WindowPrefs => {
-  const o = (x && typeof x === 'object' ? x : {}) as { sideOff?: unknown; grpOff?: unknown };
-  return { sideOff: flags(o.sideOff), grpOff: flags(o.grpOff) };
+  const o = (x && typeof x === 'object' ? x : {}) as { sideOff?: unknown; grpOff?: unknown; rail?: unknown };
+  return { sideOff: flags(o.sideOff), grpOff: flags(o.grpOff), rail: railOf(o.rail) };
 };
 
 /** Whether the panel is hidden for this folder. */
@@ -63,7 +65,7 @@ export class PrefsRead extends Command.Service<PrefsRead>()('kermach/PrefsRead',
   );
 }
 
-/** A change for main: `sideOff` of one folder (false takes it off), or `grpOff` whole. */
+/** A change for main: `sideOff` of one folder (false takes it off), or `grpOff` or `rail` whole. */
 export class PrefsWrite extends Command.Service<PrefsWrite>()('kermach/PrefsWrite', {
   args: { patch: Schema.Unknown },
   success: Schema.Void,

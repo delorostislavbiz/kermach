@@ -20,6 +20,7 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { FIVE, ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { ProjectMessage } from '../../renderer/next/src/project/frame.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { cleanRail } from '../../main/window-prefs.ts';
 import { langOf, legacyPage, ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
 
@@ -101,10 +102,15 @@ function plain(nodes: readonly Node[]): unknown[] {
 }
 
 /** The legacy section: #sideProj as the legacy page draws it for these projects and this `kermach.rail`, and its menu. */
-function legacyRail(projects: readonly unknown[], current: string, rail: unknown = null) {
+function legacyRail(
+  projects: readonly unknown[],
+  current: string,
+  rail: unknown = null,
+  more: Record<string, string> = {},
+) {
   const old = legacyPage();
   old.set({ dict: langOf('en') });
-  const store: Record<string, string> = rail === null ? {} : { 'kermach.rail': JSON.stringify(rail) };
+  const store: Record<string, string> = { ...more, ...(rail === null ? {} : { 'kermach.rail': JSON.stringify(rail) }) };
   const el = () => ({ textContent: '', title: '', innerHTML: '' });
   const classes = new Set<string>();
   const context = vm.createContext({
@@ -171,8 +177,7 @@ function legacyMenu(rail: Record<string, string>) {
     I18n: old.I18n,
     cfg: rail,
     it: (id: string, label: string, on: boolean) => (on ? { id, label, icon: 'check' } : { id, label }),
-    // The new Menu draws the head of a group as `{ head }` (t2143); the legacy page gives it as a grey item.
-    head: (_id: string, label: string) => ({ head: label }),
+    head: (id: string, label: string) => ({ id, label, disabled: true }),
   });
   vm.runInContext(text, context, { filename: 'project-page.js (rail menu)' });
   return JSON.parse(JSON.stringify(items));
@@ -249,7 +254,13 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
             if (cls.includes('sep')) return '-';
             if (cls.includes('ghead')) return { head: Locator.textOf(el) };
             const icon = el.children.some((k) => k._tag === 'Element' && k.tag === 'svg');
-            return { id: el.attrs['data-id'], label: Locator.textOf(el), ...(icon && { icon: 'check' }) };
+            const off = cls.split(' ').includes('off');
+            return {
+              id: el.attrs['data-id'],
+              label: Locator.textOf(el),
+              ...(icon && { icon: 'check' }),
+              ...(off && { disabled: true }),
+            };
           }) ?? [],
         wait,
       });
@@ -291,7 +302,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     );
   });
 
-  it('P7, §7.2: "..." is the legacy menu; "Pinned only" sends one prefs:set with the whole rail', async () => {
+  it('P7, N6: "..." is the legacy menu; "Pinned only" sends one prefs:set with the whole rail', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.click(page.byId('sideProjMore'));
@@ -369,7 +380,17 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     );
   });
 
-  it('P7, D-036: the settings another window wrote come by prefs:changed', async () => {
+  it('L5: the old kermach.railOff comes by the import (main cleanRail): the section is folded as on the legacy page', async () => {
+    const rail = cleanRail(null, true);
+    await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
+      Effect.sync(() => {
+        expect(rail.height).toBe('cap');
+        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', null, { 'kermach.railOff': '1' }));
+      }),
+    );
+  });
+
+  it('P7, L4, D-036: the settings another window wrote come by prefs:changed', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
         const rail = { ...DEFAULT_RAIL, order: 'list', height: 'cap' };
@@ -384,12 +405,14 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
   it('P7: the handle sets a height of its own while it is dragged, and main gets it once, when the mouse is let go', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
-        page.mount('RailGrip')?.answer({ px: 150, done: false });
+        page.mount('RailGrip')?.answer({ phase: 'down', px: 120 });
         yield* page.wait();
-        page.mount('RailGrip')?.answer({ px: 164, done: false });
+        page.mount('RailGrip')?.answer({ phase: 'move', px: 150 });
+        yield* page.wait();
+        page.mount('RailGrip')?.answer({ phase: 'move', px: 164 });
         yield* page.wait();
         expect(page.args('prefs:set')).toEqual([]);
-        page.mount('RailGrip')?.answer({ px: 164, done: true });
+        page.mount('RailGrip')?.answer({ phase: 'up', px: 164 });
         yield* page.wait();
         const rail = { ...DEFAULT_RAIL, height: 'px', px: 164 };
         expect(page.args('prefs:set')).toEqual([[{ rail }]]);
