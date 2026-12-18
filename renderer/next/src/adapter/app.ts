@@ -41,3 +41,10 @@ export class UpdateOpen extends UiRpc.CommandService<UpdateOpen>()('kermach/Upda
   client: AppClient,
   tag: 'update:open',
 }) {}
+
+/** '' or the kind an empty project window starts by itself (KERMACH_AUTOSTART). Asked once, when the window has no tab. */
+export class AppAutostart extends UiRpc.CommandService<AppAutostart>()('kermach/AppAutostart', {
+  group: AppUi,
+  client: AppClient,
+  tag: 'app:autostart',
+}) {}

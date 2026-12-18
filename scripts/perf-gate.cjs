@@ -29,7 +29,9 @@
 // rule. The legacy side is `--pages legacy`; the next side is `--pages <v>`, where --next-pages <v> is `next` (both windows
 // new, S8) or `projects:K,project:K` (K is legacy or next), default `projects:next,project:legacy` until S7. The key of a
 // first-window row is the page that window loads on that side (cold and warm open the projects window, tabs the project
-// window): a new page is data_ms, a legacy page window_ms. The verdict is +10 % a row; the gap_ms of the new page
+// window): a new page is the later of window_ms and data_ms in each start (the window is shown at ready-to-show and
+// the page's body is hidden until data-ready, docs/answers-05-pages-ab.md §2 and §4), a legacy page window_ms; the table
+// prints the new page's window_ms and data_ms beside it. The verdict is +10 % a row; the gap_ms of the new page
 // (ready-to-show → data-ready) is a line of its own for the kinds whose first window is new, and over 100 ms it is a
 // question for the owners and not a pass. Fewer than 18 values of a row or of a gap is not a pass either. `sum` ends with 0
 // when the A/B passes and with 1 when it does not. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a
@@ -423,10 +425,14 @@ function sum() {
 // ---- The pages mode: one build, `--pages legacy` against `--pages next`.
 
 // Every row of the pages report: [id, title, kind, key of legacy, key of next]. Legacy has no data_ms, so a first window is
-// its window_ms against the next side's key for the page that window loads there: data_ms (the new page's own first data)
-// when it is new, window_ms when it is still legacy (see nextKey); the rest is the same key on both sides.
+// its window_ms against the next side's key for the page that window loads there: LATER when it is new, window_ms when it
+// is still legacy (see nextKey); the rest is the same key on both sides.
+// LATER is not a field of a row: it is the later of window_ms and data_ms of each start. Main shows the window at
+// ready-to-show and the new page's body stays hidden until data-ready, so the person sees the first frame at the later of
+// the two (docs/answers-05-pages-ab.md §2 and §4). A start without both values has no LATER.
+const LATER = 'later of window_ms and data_ms';
 const PAGE_ROWS = [
-  ...Object.keys(KIND).map((k) => [`first-${k}`, `first window ready, ${KIND[k]}, ms`, k, 'window_ms', 'data_ms']),
+  ...Object.keys(KIND).map((k) => [`first-${k}`, `first window ready, ${KIND[k]}, ms`, k, 'window_ms', LATER]),
   ['third-tab', 'third tab attached, ms', 'tabs', 'three_tabs_ms', 'three_tabs_ms'],
   ...Object.keys(KIND).flatMap((k) => [
     [`ws-${k}`, `app memory, ${KIND[k]}, working set, MB`, k, 'app_ws_mb', 'app_ws_mb'],
@@ -435,7 +441,7 @@ const PAGE_ROWS = [
 ];
 /** Whether the first window of a kind loads the new page on the next side. */
 const firstIsNew = (kind, windows) => windows[FIRST_WINDOW[kind]] === 'next';
-/** The key of the next side for a row: a first window on a legacy page is window_ms, not data_ms. */
+/** The key of the next side for a row: a first window on a legacy page is window_ms, not LATER. */
 const nextKey = (id, kind, key, windows) => (id.startsWith('first-') && !firstIsNew(kind, windows) ? 'window_ms' : key);
 const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
 const GAP_LIMIT_MS = 100;
@@ -456,14 +462,26 @@ function parseLeaveOut(text) {
 /** The verdict of the pages mode on pooled rows ({side, kind, ...}). Pure: it prints nothing. */
 function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
   const windows = parseNextPages(next);
+  const value = (r, key) =>
+    key === LATER
+      ? Number.isFinite(r.window_ms) && Number.isFinite(r.data_ms)
+        ? Math.max(r.window_ms, r.data_ms)
+        : NaN
+      : r[key];
   const at = (side, kind, key) =>
-    rows.filter((r) => r.side === side && r.kind === kind && Number.isFinite(r[key])).map((r) => r[key]);
+    rows
+      .filter((r) => r.side === side && r.kind === kind)
+      .map((r) => value(r, key))
+      .filter(Number.isFinite);
   const med = (v) => (v.length ? median(v) : NaN);
   const result = PAGE_ROWS.map(([id, title, kind, lk, nk]) => {
     const keyNext = nextKey(id, kind, nk, windows);
     const a = at('legacy', kind, lk);
     const b = at('next', kind, keyNext);
     const change = (med(b) / med(a) - 1) * 100;
+    // The two numbers of LATER, each the median of its own values (answers-05-s2 §4: both numbers reported).
+    const parts =
+      keyNext === LATER ? { mWindow: med(at('next', kind, 'window_ms')), mData: med(at('next', kind, 'data_ms')) } : {};
     const counted = !leaveOut.includes(id);
     const enough = a.length >= PER_SIDE && b.length >= PER_SIDE && Number.isFinite(change);
     return {
@@ -480,6 +498,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
       mNext: med(b),
       change,
       over: !(change <= LIMIT + EPS),
+      ...parts,
     };
   });
   // The gap is the new page's only, per kind; a kind whose first-window row is left out leaves its gap out too.
@@ -499,7 +518,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
   lines.push('|---|---|---|---|---|');
   for (const r of result)
     lines.push(
-      `| ${r.title} | ${r.counted ? 'yes' : 'NOT COUNTED'} | ${num(r.mLegacy)} (${r.nLegacy}, ${r.keyLegacy}) | ${num(r.mNext)} (${r.nNext}, ${r.keyNext}) | ${pct(r.change)} |`,
+      `| ${r.title} | ${r.counted ? 'yes' : 'NOT COUNTED'} | ${num(r.mLegacy)} (${r.nLegacy}, ${r.keyLegacy}) | ${num(r.mNext)} (${r.nNext}, ${r.keyNext}${r.keyNext === LATER ? `; window_ms ${num(r.mWindow)}, data_ms ${num(r.mData)}` : ''}) | ${pct(r.change)} |`,
     );
   lines.push('', '| Gap, ready-to-show to data-ready, next page | Counts | median ms | values |', '|---|---|---|---|');
   for (const g of gaps)

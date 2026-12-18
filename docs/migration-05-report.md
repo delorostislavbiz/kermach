@@ -649,7 +649,13 @@ harmless, left as it is.
 
 **The result.** The projects window has a new page, and in the checks it does what the old one does. The old page stays the default. Every row W1–W20 and
 S1–S26 of the inventory has a test with its number in the name, but for what is moved to S6–S7. `test/unit/renderer-inventory.test.mts` holds that.
-The code of S5 is closed. The measures of the owners are not made yet, so nothing is said here about speed.
+The code of S5 is closed. The owners measured the A/B on their desktop at `e21189c` (#243); its verdict is the next paragraph.
+
+**The first-window key of a new page, changed on 18.12.2026** (`docs/answers-05-pages-ab.md` §2 and §4). The window is shown at
+`ready-to-show`, and the new page's body stays hidden until `data-ready`, so `data_ms` alone is a moment nobody sees.
+`perf-gate.cjs sum --ab pages` now takes, for a new page, the later of `window_ms` and `data_ms` in each start, and the median
+of those; a legacy page stays `window_ms`. The table prints both of the new page's numbers beside the key. The gap line stays.
+By this key the S5 A/B of `e21189c` does not pass on cold and warm (§2.3 of the answers); the owners sum it again on their files.
 
 **The pull requests of S5, in the order of the merges.** Every run is attempt 1.
 

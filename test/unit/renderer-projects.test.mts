@@ -83,7 +83,9 @@ describe('the commands of the projects (m05 S5)', () => {
     const mine = [...COMMANDS.map(([ch]) => ch), 'projects:list', 'projects:window'];
     expect(mine.toSorted()).toEqual(channels.toSorted());
     const exported = Object.values(P).filter((v) => typeof v === 'function' && 'layer' in v);
-    expect(exported).toHaveLength(COMMANDS.length + 1);
+    // The commands, the list, and the two queries of the project window (S7: renderer-project-adapter.test.mts).
+    expect(exported).toHaveLength(COMMANDS.length + 3);
+    expect(exported).toEqual(expect.arrayContaining([P.ProjectsList, P.ProjectInfo, P.ProjectsRail]));
   });
 
   it('each command calls its channel once, with the arguments of 1.3.0', async () => {
