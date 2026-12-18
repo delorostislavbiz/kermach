@@ -4091,6 +4091,22 @@
     }
   },
   {
+    "id": "D-039",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "auto.cli.st.foreignBatch",
+      "keys": {
+        "page.failed": "Вікно не вдалося намалювати. Закрийте його й відкрийте знову; причина в журналі.",
+        "page.partFailed": "Цю частину вікна не вдалося намалювати; причина в журналі."
+      }
+    }
+  },
+  {
     "id": "D-034",
     "session": "start",
     "launch": 0,
