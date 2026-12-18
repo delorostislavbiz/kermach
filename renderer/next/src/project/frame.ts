@@ -1596,6 +1596,7 @@ const ProjectNoDeps = Html.component({
       active,
       agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
       recent: model.tabs.recent,
+      order: model.tabs.order,
       pages: panes.flatMap((p) => {
         if (!p.page) return [];
         const j = lay ? lay.parts.indexOf(p.sid) : -1;

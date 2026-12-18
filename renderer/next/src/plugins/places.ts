@@ -110,6 +110,8 @@ export const Plugins = Mount.makeStream(
       /** The live agents that understand images, in strip order, and the tabs shown, the latest last (the browser's). */
       agents: Schema.Array(Schema.Struct({ sid: Schema.String, title: Schema.String })),
       recent: Schema.Array(Schema.String),
+      /** The tabs of the strip in their order: a carried tab makes the legacy page render, and the watchers are told after each render. */
+      order: Schema.Array(Schema.String),
       /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
       pages: Schema.Array(
         Schema.Struct({
