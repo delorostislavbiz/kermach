@@ -27,6 +27,24 @@ const PROJECTS_IDS = {
   newFolder: 'projects.new-folder',
   newGit: 'projects.new-git',
 };
+/**
+ * The testids of the new project page that the helpers below and the twins of S7 use (project-three-tabs, agents,
+ * crooked-ipc). No component renders them until the requests of S7 that test/unit/renderer-testids.test.mts AWAITING names.
+ */
+const PROJECT_IDS = {
+  newTab: 'project.new-tab',
+  close: 'project.close',
+  tab: 'project.tab',
+  row: 'project.row',
+  tabClose: 'project.tab-close',
+  pane: 'project.pane',
+  plus: 'project.plus',
+  plusClaude: 'project.plus.claude',
+  plusCodex: 'project.plus.codex',
+  plusShell: 'project.plus.shell',
+  bg: 'project.bg',
+  bgItem: 'project.bg.item',
+};
 
 /** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void, nextRecord: (pred: (r: any) => boolean) => Promise<any>, inFlight: (win: string, ch: string) => number }} o */
 function helpers(o) {
@@ -266,9 +284,44 @@ function helpers(o) {
             at(document, 'mouseup', to, 0);
           })()`,
         ),
+      /** The tabs of the strip, in their order (as `sids` on the legacy page). */
+      sids: (w) =>
+        js(
+          w,
+          `[...document.querySelectorAll(${JSON.stringify(`${byId(PROJECT_IDS.tab)}[data-sid]`)})].map((e) => e.dataset.sid)`,
+        ),
+      /** The context menu of a tab and one of its items (as `tabMenu` on the legacy page). */
+      tabMenu: (w, sid, item) => h.next.menuOf(w, PROJECT_IDS.tab, `[data-sid="${sid}"]`, item),
+      /**
+       * Drags a tab by the mouse events the page listens to, from tab `sid` to the left half of tab `before` (as `drag` on
+       * the legacy page): in the strip (project.tab) or in the list on the left (project.row), whichever the theme shows.
+       * False when the two are not on the screen.
+       */
+      drag: (w, sid, before) =>
+        js(
+          w,
+          `(async () => {
+            const tab = ${JSON.stringify(byId(PROJECT_IDS.tab))};
+            const row = ${JSON.stringify(byId(PROJECT_IDS.row))};
+            const q = (s) => [...document.querySelectorAll(tab + '[data-sid="' + s + '"], ' + row + '[data-sid="' + s + '"]')].find((e) => e.offsetParent && e.getBoundingClientRect().width > 0);
+            const ea = q(${JSON.stringify(sid)});
+            const eb = q(${JSON.stringify(before)});
+            if (!ea || !eb) return false;
+            const a = ea.getBoundingClientRect();
+            const b = eb.getBoundingClientRect();
+            const across = ea.matches(tab);
+            const from = [a.left + 10, a.top + a.height / 2];
+            const to = across ? [b.left + 3, b.top + b.height / 2] : [b.left + 10, b.top + 3];
+            const at = (type, x, y, buttons) => document.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons }));
+            ea.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: from[0], clientY: from[1], button: 0, buttons: 1 }));
+            for (let i = 1; i <= 5; i++) { at('mousemove', from[0] + ((to[0] - from[0]) * i) / 5, from[1] + ((to[1] - from[1]) * i) / 5, 1); await new Promise((r) => setTimeout(r, 30)); }
+            at('mouseup', to[0], to[1], 0);
+            return true;
+          })()`,
+        ),
     },
   };
   return h;
 }
 
-module.exports = { helpers, SHARED_IDS, PROJECTS_IDS };
+module.exports = { helpers, SHARED_IDS, PROJECTS_IDS, PROJECT_IDS };
