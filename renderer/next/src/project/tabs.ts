@@ -86,7 +86,8 @@ export const NO_TABS: Tabs = {
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
 /** The tabs as the strip has them: the order of the list, then the ones with a pane that left it. */
-const strip = (now: Tabs): readonly string[] => [
+/** The order of the strip and of the list, by sid: the one `moved` counts in. */
+export const strip = (now: Tabs): readonly string[] => [
   ...now.order,
   ...now.panes.map((p) => p.sid).filter((sid) => !now.order.includes(sid)),
 ];

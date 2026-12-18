@@ -16,6 +16,7 @@ import { DEFAULT_COLOR, iconView, type Own, safeColor } from '../shared/icons.ts
 import { colorOf, type LookValue } from '../shared/look.ts';
 import { stateShapes, stateColor, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
+import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
 import type { Pane } from './tabs.ts';
 
@@ -24,6 +25,8 @@ export type TabLook = {
   readonly tr: Translator;
   readonly look: LookValue;
   readonly own: Own;
+  /** The marks of a drag (drag.ts): the tab carried, and where it lands. */
+  readonly marks?: Marks;
 };
 /** What a click on a tab says: show it; close it; its menu, at a point of the window (P17). */
 export type TabActs<M> = {
@@ -152,7 +155,7 @@ const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
   const c = colorOfTab(p);
   return h.div
     .key(p.sid)
-    .class('term', ...tabClasses(p, k, active))
+    .class('term', ...tabClasses(p, k, active), ...markClasses(look.marks, p.sid))
     .attrs({ 'data-sid': p.sid, 'data-g': 'agents', 'data-testid': TESTID.projectRow })
     .on('click', () => acts.pick(p.sid))
     .on('contextmenu', ({ x, y }) => acts.menu(p.sid, x, y), { preventDefault: 'always' })

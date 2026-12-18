@@ -26,7 +26,7 @@ import { System } from '../adapter/system.ts';
 import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
 import { ProjectInfo } from '../adapter/projects.ts';
-import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
+import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain, TermReorder } from '../adapter/terminals.ts';
 import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { Rename } from '../shared/rename.ts';
@@ -50,6 +50,7 @@ import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
 import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
 import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
+import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
 import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
@@ -73,6 +74,7 @@ import {
   closedIn,
   dataOf,
   dragged,
+  dropped,
   focused,
   placed,
   restored,
@@ -111,9 +113,12 @@ import {
   kept,
   listed,
   lost,
+  moved,
   NO_TABS,
   refused,
+  reorderOf,
   shown,
+  strip,
   Tabs,
   updated,
   worded,
@@ -239,6 +244,9 @@ const Msg = UiSchema.TaggedEnum({
   /** A part was chosen with the mouse; a tab was chosen in an empty part. */
   FocusedPart: { j: Schema.Finite },
   PickedIn: { j: Schema.Finite, sid: Schema.String },
+  /** A tab is carried with the mouse (drag.ts, P20); main answered the new order: `text` says why it is not kept. */
+  Dragged: { says: TabDragSays },
+  Reordered: { text: Schema.String },
   /** A divider moves, and `end`: it was let go. */
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
@@ -429,6 +437,8 @@ const ProjectNoDeps = Html.component({
     prefs: WindowPrefs,
     /** The window's project; null until main has told it. The plugins load when it is there. */
     project: Schema.NullOr(Project),
+    /** The tab carried with the mouse (P20), null none. */
+    drag: Schema.NullOr(Drag),
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
@@ -486,6 +496,7 @@ const ProjectNoDeps = Html.component({
     path: '',
     prefs: NO_PREFS,
     project: null,
+    drag: null,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -901,6 +912,42 @@ const ProjectNoDeps = Html.component({
       const w = writing(next.tabs, next.layout, $.model.revived, true);
       return $.evolve({ tabs: next.tabs, layout: w.layout }).run(...w.cmds);
     },
+    Dragged: ($, { says }) => {
+      const { tabs, layout, drag } = $.model;
+      const keys = strip(tabs);
+      if (says._tag === 'Began')
+        return keys.includes(says.sid)
+          ? $.evolve({ drag: { sid: says.sid, at: -1, part: -1, parted: false } })
+          : $.model;
+      if (!drag) return $.model;
+      if (says._tag === 'Aimed') {
+        const next = aimed(drag, says.spot, keys, layout.lay);
+        const same = next.at === drag.at && next.part === drag.part && next.parted === drag.parted;
+        return same ? $.model : $.evolve({ drag: next });
+      }
+      const drop = says.spot && ended(drag, says.spot, keys, layout.lay);
+      if (!drop) return $.evolve({ drag: null });
+      if (drop.drop === 'part') {
+        const d = dropped(stateOf(tabs, layout), stripOf(tabs), drag.sid, drop.j);
+        const next = merged(tabs, layout, d.state);
+        const w = writing(next.tabs, next.layout, $.model.revived, true);
+        return $.evolve({ drag: null, tabs: next.tabs, layout: w.layout }).run(
+          ...w.cmds,
+          ...(d.line ? [say(d.line)] : []),
+        );
+      }
+      const order = moved(tabs, drag.sid, drop.at);
+      if (order === tabs) return $.evolve({ drag: null });
+      return $.evolve({ drag: null, tabs: order }).run(
+        TermReorder.make({ sids: reorderOf(order) }).pipe(
+          Command.match({
+            onSuccess: () => Msg.Reordered({ text: '' }),
+            onFailure: (e) => Msg.Reordered({ text: textOf(e) }),
+          }),
+        ),
+      );
+    },
+    Reordered: ($, { text }) => (text ? $.run(say(`порядок вкладок не сохранён: ${text}`)) : $.model),
     Gripped: ($, { i, v, end }) => {
       const { tabs, layout } = $.model;
       const { lay } = layout;
@@ -968,6 +1015,7 @@ const ProjectNoDeps = Html.component({
       ),
     ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
+    Subscription.make('tabDrag', tabDrags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
   ],
   view: (h, model) => {
     const theme = themeOf(h.reads.look);
@@ -983,7 +1031,7 @@ const ProjectNoDeps = Html.component({
     const hints = linkHint(t, isMac());
     const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     const look = { tr, look: h.reads.look, own: h.reads.own };
-    const drawn = { ...look, panes: inStrip(model.tabs), active, acts };
+    const drawn = { ...look, panes: inStrip(model.tabs), active, acts, marks: marksOf(model.drag, strip(model.tabs)) };
     const plugins = Plugins({
       project: model.project,
       terminals: pluginTabs(panes),
@@ -1090,6 +1138,7 @@ const ProjectNoDeps = Html.component({
                     )
                   : []),
                 ...(lay ? grips(h, lay, ({ i, v, end }) => Msg.Gripped({ i, v, end })) : []),
+                ...ldrop(h, lay, model.drag),
               ),
           ),
           h.div.id('rightGrip'),
@@ -1211,6 +1260,7 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       TermListAgain.layer,
       TermQuiet.layer,
       TermAttach.layer,
+      TermReorder.layer,
       Journal.layer,
       LayoutGet.layer,
       LayoutWrite.layer,

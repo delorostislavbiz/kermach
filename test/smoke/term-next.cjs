@@ -120,7 +120,7 @@ ipcMain.handle = (ch, fn) =>
           ? link(ch, fn)
           : ch.startsWith('link:')
             ? link(ch, () => ({}))
-            : ch === 'term:list' || ch === 'term:attach' || ch === 'term:close'
+            : ch === 'term:list' || ch === 'term:attach' || ch === 'term:close' || ch === 'term:reorder'
               ? async (e, ...args) => {
                   const call = { ch, wc: e.sender.id, args };
                   calls.push(call);
@@ -1381,6 +1381,89 @@ const run = async () => {
   await gone(five);
   // A tab the cross did not close does not stay behind.
   for (const sid of more) await c.request('kill', { sid }).catch(() => {});
+
+  // P20: a tab carried with the mouse (real input events, as a hand), by its row in the list: the strip is not on the
+  // screen while the list is. «two» before «one» sends one term:reorder, and the strip and the list have the new order;
+  // Esc in the middle sends nothing; carried back, the order is the one of the start, which the saved tabs below are
+  // checked by.
+  {
+    const zoom = wc.getZoomFactor();
+    const at = (x, y, more = {}) => ({
+      x: Math.round(x * zoom),
+      y: Math.round(y * zoom),
+      button: 'left',
+      clickCount: 1,
+      ...more,
+    });
+    const placeOf = (sid) =>
+      wc.executeJavaScript(`(() => {
+        const r = document.querySelector('#list > [data-sid=${JSON.stringify(sid)}]')?.getBoundingClientRect();
+        return r && r.height ? { x: r.left + r.width / 2, top: r.top, height: r.height } : null;
+      })()`);
+    const order = () =>
+      wc.executeJavaScript(`[['#tabs', '.tab'], ['#list', '[data-sid]']].map(([box, sel]) =>
+        [...document.querySelectorAll(box + ' > ' + sel)].map((e) => e.dataset.sid))`);
+    const carry = async (sid, to, esc = false) => {
+      const from = await placeOf(sid);
+      const onto = await placeOf(to);
+      if (!from || !onto) return null;
+      const y0 = from.top + from.height / 2;
+      const y1 = onto.top + 4;
+      wc.sendInputEvent({ type: 'mouseMove', ...at(from.x, y0) });
+      wc.sendInputEvent({ type: 'mouseDown', ...at(from.x, y0) });
+      for (const f of [0.25, 0.5, 0.75, 1]) {
+        await sleep(60);
+        wc.sendInputEvent({ type: 'mouseMove', ...at(from.x, y0 + (y1 - y0) * f, { modifiers: ['leftButtonDown'] }) });
+      }
+      // A hidden window draws no frames, and Chromium gives the page the moves with the next event that is not one: a
+      // press of Shift, which the page and the terminal do nothing with.
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+      await sleep(150);
+      const marks = await wc.executeJavaScript(`(() => ({
+        src: [...document.querySelectorAll('.drag-src')].map((e) => e.dataset.sid),
+        before: [...document.querySelectorAll('#list > .ins-before')].map((e) => e.dataset.sid),
+        dragging: document.body.classList.contains('dragging'),
+      }))()`);
+      if (esc) {
+        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+        await sleep(150);
+      }
+      wc.sendInputEvent({ type: 'mouseUp', ...at(from.x, y1) });
+      await sleep(400);
+      return marks;
+    };
+    const reorders = () => calls.filter((x) => x.ch === 'term:reorder' && x.wc === wc.id).map((x) => x.args[0]);
+    const carried = await carry(second, first);
+    const afterCarry = { order: await order(), reorders: reorders() };
+    const escMarks = await carry(first, second, true);
+    const afterEsc = {
+      order: await order(),
+      reorders: reorders(),
+      dragging: await wc.executeJavaScript(`document.body.classList.contains('dragging')`),
+    };
+    await carry(first, second);
+    const back = { order: await order(), reorders: reorders() };
+    const both = (a, b) =>
+      JSON.stringify([
+        [a, b],
+        [a, b],
+      ]);
+    check(
+      'a tab carried with the mouse before another sends one term:reorder and the strip and the list have that order; Esc in the middle sends nothing; carried back, the order is the first one (P20)',
+      JSON.stringify(carried) === JSON.stringify({ src: [second, second], before: [first], dragging: true }) &&
+        JSON.stringify(afterCarry.order) === both(second, first) &&
+        JSON.stringify(afterCarry.reorders) === JSON.stringify([{ sids: [second, first] }]) &&
+        !!escMarks?.dragging &&
+        JSON.stringify(afterEsc.order) === both(second, first) &&
+        afterEsc.reorders.length === 1 &&
+        !afterEsc.dragging &&
+        JSON.stringify(back.order) === both(first, second) &&
+        JSON.stringify(back.reorders) === JSON.stringify([{ sids: [second, first] }, { sids: [first, second] }]),
+      JSON.stringify({ carried, afterCarry, escMarks, afterEsc, back }),
+    );
+  }
 
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });

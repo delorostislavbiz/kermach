@@ -13,7 +13,13 @@ import { indexOf, placeAt, type Row } from '../../renderer/next/src/project/drag
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { stubPage } from './projects-page.mts';
 
-const tab = (sid: string, more: Record<string, unknown> = {}) => ({ sid, kind: 'shell', title: sid, alive: true, ...more });
+const tab = (sid: string, more: Record<string, unknown> = {}) => ({
+  sid,
+  kind: 'shell',
+  title: sid,
+  alive: true,
+  ...more,
+});
 const SIZE = { cols: 120, rows: 40 };
 const OK = () => ({ ok: true });
 const key = (sid: string, kind: string, n: number) => ({ sid, kind, n });
@@ -164,7 +170,9 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
         ?.answer({ font: true, ...SIZE });
       yield* wait();
       const byId = (id: string) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
-      Object.assign(stub.doc, { getElementById: (id: string) => (byId(id) ? nodeOf(byId(id) as TestHost.TestElement) : null) });
+      Object.assign(stub.doc, {
+        getElementById: (id: string) => (byId(id) ? nodeOf(byId(id) as TestHost.TestElement) : null),
+      });
       const all = (id: string) => page.all(Locator.testId(id)) as readonly TestHost.TestElement[];
       const classOf = (el: TestHost.TestElement) => (el.attrs['class'] ?? '').split(' ');
       /** An event the window hears first; says whether it goes on to the page. */
