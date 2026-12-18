@@ -241,7 +241,13 @@ export const openPage = <A,>(
 /** The globals a page reads: its `<html>`, `document` and `window` as targets of events. */
 export const stubPage = () => {
   const root = fakeRoot();
-  const doc = Object.assign(new EventTarget(), { documentElement: root.el, title: '', hidden: false });
+  // `querySelector`: the keys of the project window (keys.ts) ask the page whether a dialog or the walk list is open.
+  const doc = Object.assign(new EventTarget(), {
+    documentElement: root.el,
+    title: '',
+    hidden: false,
+    querySelector: (_selector: string) => null,
+  });
   const query = Object.defineProperty(new EventTarget(), 'matches', { get: () => true });
   const win = Object.assign(new EventTarget(), { matchMedia: () => query });
   vi.stubGlobal('document', doc);
