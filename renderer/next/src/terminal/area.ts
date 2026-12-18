@@ -1,8 +1,10 @@
 // The area of the terminals before the first tab (docs/renderer-inventory.md P37), from renderer/terminal.js
 // `loadTerminalFont` and renderer/project-page.js `size`: its size for the first list. The font comes first: xterm
-// measures a letter once, when it opens.
+// measures a letter once, when it opens. The size is measured after the plugins' code, at most 500 ms of it (t277): their
+// rows and panels take room ("Limits" shows the bottom line at once).
 import { Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
+import { settled } from '../plugins/loader.ts';
 import { measureTerminal } from './fit.ts';
 import { termOptions } from './options.ts';
 
@@ -46,7 +48,9 @@ export const TermArea = Mount.makeStream(
           ),
           Effect.forkScoped,
         );
-        loaded = yield* loadFont;
+        const font = yield* loadFont;
+        yield* Effect.promise(settled);
+        loaded = font;
         tell();
       }),
     ),

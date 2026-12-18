@@ -5,8 +5,10 @@
 // the legacy page: its style sheets and the plugins know the panel by them.
 // Here so far: the markup, the list of the tabs (tab-list.ts) with the number of the live terminals over it, "Settings",
 // which opens the dialog of the window, "+ New tab", which opens the menu "+", and the buttons, which do what its items do
-// (request 9). Hiding the panel is request 13 of S7, the section "Projects" request 14, the rows of the plugins 16.
+// (request 9). Hiding the panel is request 13 of S7, the section "Projects" request 14. The place of the plugins' rows,
+// #sideFoot, is theirs since request 16 (plugins/places.ts).
 import type { Html } from 'effect/ui/html';
+import { PluginPlace } from '../plugins/places.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { TESTID } from '../shared/testids.ts';
 import { liveCount, tabList, type TabListProps } from './tab-list.ts';
@@ -79,7 +81,7 @@ export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: c
       .id('sideAdds')
       .children(add('addClaude', 'Claude'), add('addCodex', 'Codex'), add('addShell', t('page.shell', 'Shell'))),
     // The rows of the plugins are put at its end; "Settings" is after it, last as in the layout (t660).
-    h.div.id('sideFoot').attr('hidden', ''),
+    h.div.id('sideFoot').onMount(PluginPlace()),
     h.div
       .id('sideSet')
       .on('click', settings)

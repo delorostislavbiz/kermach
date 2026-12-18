@@ -47,11 +47,11 @@ export const optsOf = ({ agent, bypass }: Launch): Record<string, unknown> => ({
 });
 
 /** The size of a terminal in the area of the panes, or null when it cannot be measured. */
-const sizeNow = (font: number, theme: Record<string, string>) =>
-  Effect.sync(() => {
-    const panes = typeof document.getElementById === 'function' ? document.getElementById('panes') : null;
-    return panes ? measureTerminal(panes, termOptions(theme, font)) : null;
-  });
+export const measureNow = (font: number, theme: Record<string, string>) => {
+  const panes = typeof document.getElementById === 'function' ? document.getElementById('panes') : null;
+  return panes ? measureTerminal(panes, termOptions(theme, font)) : null;
+};
+const sizeNow = (font: number, theme: Record<string, string>) => Effect.sync(() => measureNow(font, theme));
 
 /** Opens the tab. `cols` and `rows` are the first measure of the area. */
 export class NewTab extends Command.Service<NewTab>()('kermach/NewTab', {
@@ -92,6 +92,16 @@ export const created = (now: Tabs, tab: Tab): Tabs =>
       : { ...now, panes: [...now.panes, paneOf(tab)], order: [...now.order, tab.sid] },
     tab.sid,
   );
+
+/**
+ * A tab a plugin opened (`host.openTab`, project-page.js `create` with `fromPlugin`): on the screen, unless the plugin
+ * said `focus: false` and a tab is there already (t706).
+ */
+export const pluginOpened = (now: Tabs, tab: Tab, focus: boolean): Tabs => {
+  if (focus || !now.active) return created(now, tab);
+  if (now.panes.some((p) => p.sid === tab.sid)) return now;
+  return { ...now, panes: [...now.panes, paneOf(tab)], order: [...now.order, tab.sid] };
+};
 
 /** The colour of the "Error" tab (project-page.js `errorTab`). */
 const ERROR_COLOR = '#F24E50';

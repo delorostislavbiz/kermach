@@ -25,6 +25,7 @@ import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
 import { TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
+import { ProjectInfo } from '../adapter/projects.ts';
 import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
 import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
@@ -47,7 +48,8 @@ import { TabKey } from '../terminal/keys.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
-import { created, errorSid, failedTab, Launch, launchOf, NewTab } from './create.ts';
+import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
+import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
 import { empty } from './empty.ts';
 import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
@@ -86,9 +88,9 @@ import {
   stateOf,
   stripOf,
 } from './layout-view.ts';
-import { layoutName, tabrow } from './tabrow.ts';
+import { layoutName, stateOf as tabState, tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
-import { exited, hidden, inStrip, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
+import { closed, exited, hidden, inStrip, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
 
 /** What a click on a tab of the strip or a row of the list says. */
 const acts = {
@@ -96,6 +98,14 @@ const acts = {
   close: (sid: string) => Msg.AskedClose({ sid }),
 };
 
+/** The window's project as the plugins' hosts give it (`host.project`). */
+const Project = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  path: Schema.String,
+  color: Schema.String,
+  icon: Schema.String,
+});
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
 
@@ -172,6 +182,9 @@ const Msg = UiSchema.TaggedEnum({
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
   Written: { sig: Schema.String, ok: Schema.Boolean, text: Schema.String },
+  /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
+  GotProject: { project: Project },
+  PluginTold: { told: PluginTold },
   Done: {},
 });
 /** The messages of the root, for the `Case`s (frame.cases.ts). */
@@ -229,6 +242,19 @@ const create = (
       onFailure: (error) => Msg.CreateFailed({ kind: launch.kind, text: textOf(error), sid: errorSid(), first }),
     }),
   );
+/** The terminals of the page as the plugins' hosts give them (`host.terminals()`); not the "Error" tabs of the page. */
+const pluginTabs = (panes: Tabs['panes']) =>
+  panes
+    .filter((p) => !p.sid.startsWith('-'))
+    .map((p) => ({
+      sid: p.sid,
+      kind: p.kind,
+      title: p.title,
+      color: p.color,
+      icon: p.icon,
+      alive: p.alive,
+      state: tabState(p),
+    }));
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
@@ -309,6 +335,8 @@ const ProjectNoDeps = Html.component({
     history: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
     /** Another number gives the focus back to the terminal on the screen. */
     focus: Schema.Finite,
+    /** The window's project; null until main has told it. The plugins load when it is there. */
+    project: Schema.NullOr(Project),
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
@@ -325,6 +353,17 @@ const ProjectNoDeps = Html.component({
         return Msg.ListFailed({
           text: Option.match(AsyncResult.error(result), { onNone: () => String(result.cause), onSome: textOf }),
         });
+      },
+    },
+    info: {
+      query: ProjectInfo,
+      args: () => ({}),
+      onChange: (result) => {
+        if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
+        const p = result.value;
+        return p && !('error' in p)
+          ? Msg.GotProject({ project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon } })
+          : undefined;
       },
     },
   },
@@ -350,6 +389,7 @@ const ProjectNoDeps = Html.component({
     failures: {},
     history: null,
     focus: 0,
+    project: null,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -437,6 +477,11 @@ const ProjectNoDeps = Html.component({
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
+    GotProject: ($, { project }) => $.evolve({ project }),
+    PluginTold: ($, { told }) =>
+      told.what === 'opened'
+        ? $.evolve({ tabs: pluginOpened($.model.tabs, told.tab, told.focus), asked: 0 })
+        : $.evolve({ tabs: closed($.model.tabs, told.sid) }),
     Changed: ($) => ($.model.listing ? $.model : $.evolve({ changed: true, listing: $.model.revived })),
     Listed: ($) => {
       const list = $.queries.list;
@@ -750,6 +795,15 @@ const ProjectNoDeps = Html.component({
     const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     const look = { tr, look: h.reads.look, own: h.reads.own };
     const drawn = { ...look, panes: inStrip(model.tabs), active, acts };
+    const plugins = Plugins({
+      project: model.project,
+      terminals: pluginTabs(panes),
+      active,
+      font,
+      theme,
+      cols: model.measured?.cols ?? 80,
+      rows: model.measured?.rows ?? 24,
+    }).pipe(Mount.map((told) => Msg.PluginTold({ told })));
     return h.div.attr('data-testid', TESTID.projectRoot).children(
       h.div
         .id('main')
@@ -846,11 +900,12 @@ const ProjectNoDeps = Html.component({
               ),
           ),
           h.div.id('rightGrip'),
-          h.div.id('right').attr('hidden', ''),
+          h.div.id('right').onMount(PluginPlace()),
         ),
-      h.div.id('bottom').attr('hidden', ''),
+      h.div.id('bottom').onMount(PluginPlace()),
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
-      h.div.id('rtabs').attr('hidden', ''),
+      // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
+      h.div.id('rtabs').attr('hidden', '').onMount(plugins),
       ProjectHeader(h, { key: 'title' }),
       asking &&
         Confirm(h, {
@@ -946,6 +1001,7 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       FilesWidth.layer,
       NewTab.layer,
       AppAutostart.layer,
+      ProjectInfo.layer,
     ).pipe(Layer.provideMerge(Layer.merge(TermStream.layer, System.layer))),
   ),
 );
