@@ -101,7 +101,7 @@ const link = (ch, answer) => async (e, target) => {
   return answer(e, target);
 };
 /** `term:image` is made up: what the pages asked [sid, number], and the answers of the next calls (none: no picture). */
-const images = { asked: [], next: [] };
+const images = { asked: [], next: [], log: [] };
 /** A picture of one pixel. */
 const PICTURE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -113,6 +113,7 @@ ipcMain.handle = (ch, fn) =>
       : ch === 'term:image'
         ? async (_e, { sid, n }) => {
             images.asked.push([sid, n]);
+            images.log.push(`ask ${n} at ${Date.now() - images.t0} ms`);
             return images.next.shift() ?? { missing: true };
           }
         : ch === 'link:has'
@@ -890,8 +891,30 @@ const run = async () => {
     const cardIs = (want) => until(async () => (await js(`!!${CARD}`)) === want, 40, 50);
     const askedNumbers = () => JSON.stringify(images.asked.splice(0).map((a) => a[1]));
     images.next = [{ url: PICTURE }];
+    images.log.length = 0;
+    images.t0 = Date.now();
+    // What takes the card off besides the pointer (scroll, resize, leaving the pane), with the time: a red run says which one it was.
+    await js(`(() => {
+      const t0 = ${images.t0};
+      const note = (what) => (window.__x11 ||= []).push(what + ' at ' + (Date.now() - t0) + ' ms');
+      window.__x11 = [];
+      window.__x11last = Date.now();
+      ${TERM}.onRender(() => {
+        window.__x11last = Date.now();
+        note('render');
+      });
+      ${TERM}.onScroll(() => note('scroll'));
+      ${TERM}.onResize(() => note('resize'));
+      document.querySelector('#panes > .pane.on').addEventListener('mouseleave', () => note('leave'));
+      new MutationObserver((list) => list.forEach((m) => m.removedNodes.forEach((n) => n.classList?.contains('img-card') && note('card removed'))))
+        .observe(document.querySelector('#panes > .pane.on'), { childList: true });
+    })()`);
     await put('\r\n[Image #7] here\r\n');
+    // The terminal draws a moment after the write. A draw that comes after the pointer made the link leave and come again, and
+    // the page asked for the picture twice (run 50185397555): the pointer comes when nothing has been drawn for 300 ms.
+    await until(async () => (await js('Date.now() - window.__x11last')) >= 300, 60, 50);
     await onRow('[Image #7]', ['mousemove']);
+    images.log.push(`move at ${Date.now() - images.t0} ms`);
     await cardIs(true);
     await until(() => js(`!!${CARD}?.querySelector('img')`), 40, 50);
     const hovered = { asked: askedNumbers(), picture: await js(`!!${CARD}?.querySelector('img')`) };
@@ -921,7 +944,14 @@ const run = async () => {
         !clicked.picture &&
         clicked.words.length > 0 &&
         afterEsc === '[]',
-      JSON.stringify({ hovered, clicked, afterEsc }),
+      JSON.stringify({
+        hovered,
+        clicked,
+        afterEsc,
+        log: images.log,
+        page: await js('window.__x11'),
+        now: Date.now() - images.t0,
+      }),
     );
 
     // The question takes the place of the menu. Its Enter is for «Cancel».
