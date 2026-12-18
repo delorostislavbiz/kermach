@@ -796,6 +796,7 @@ node scripts/perf-gate.cjs sum --dir <folder B>
    (`migration-05-measure-desktop.md` §9).
 
 4. PR 17, the new page by default in the channel `next`, is made only after these two measures and your word.
+   Made as #252 after the owners' word of 18.12 (answers-05-pages-ab §3.1).
 
 ### The contract, the adapter and the second driver (PR 1, #162; PR 5, #163)
 
@@ -2332,6 +2333,7 @@ smoke legs) and the sessions of the transcripts started again in that run, count
 | — | smoke X11 says what was asked and when, and waits for the draw (fixes #244) | #247 | `7f06886` | 50249767054 | green, attempt 1; 0 and 0 |
 | 4 | the testids of the project window and the twin helpers | #250 | `8f3a7d8` | 50251973364 | green, attempt 1; 0 and 0 |
 | 1 | the rows of the project window in the inventory test | #241 | `cd70200` | 50253055755 | green, attempt 1; 0 and 0 |
+| — | the hook-files test names the check that left a fake app-server alive (refs #248) | #253 | `362a83d` | 50255868352 | **red**, not by it: W11, issue #256 |
 
 **Request 0, #240.** Before, `importFound` put what a new page found in its localStorage over what main already had, so a width or a folded group set by
 `prefs:set` before the import came back old at the next open. Now `prefs:set` keeps in `window-prefs.json` the list of the top-level keys it wrote before the
@@ -2363,8 +2365,17 @@ pointer moves when nothing has been drawn for 300 ms. Locally 6 of 6 green after
 `renderer-testids.test.mts` names the request of S7 that renders each (5, 6, 9, 12), by the rule of `S6_NOT_DONE`. `drive.cjs` has `PROJECT_IDS` and
 `next.sids`, `next.tabMenu`, `next.drag`, tested on a window that records its scripts and on a made-up document. `READY` is unchanged.
 
-**Red runs of `main` in these days:** 50243782541, the scheduled run of 06:54 UTC on `4f51f08` (the merge of #243, only `.md` files, so the code is that of
-#242): `test/unit/infra/hook-files.test.mts`, `afterAll`, a fake codex app-server left alive. Issue #248, open. Not restarted; a quarantine only on a second red.
+**#253, the check of hook-files (refs #248).** When `afterAll` finds a fake app-server alive, the test now names the check that started it and whether a stop
+reached it. The cause of #248 is not proved; the next red will carry these names. Main's run on its merge, 50255868352, is red, but not by it: see below.
+
+**Red runs of `main` in these days:**
+- 50243782541, the scheduled run of 06:54 UTC on `4f51f08` (the merge of #243, only `.md` files, so the code is that of #242): `test/unit/infra/hook-files.test.mts`,
+  `afterAll`, a fake codex app-server left alive. Issue #248, open.
+- 50255868352, the run on `362a83d` (the merge of #253), job `static`: `test/unit/renderer-projects-menu.test.mts`, W11 (deleting a copy with unsaved files,
+  t1071), «Test timed out in 5000ms». It is the second time of this test (the first: 50025790142, a run of #198). Issue #256, open, as the owners say for a
+  second red: an issue, no quarantine.
+
+No run was restarted.
 
 ## Install smoke with --pages=next (15.12.2026)
 
