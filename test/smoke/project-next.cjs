@@ -6,8 +6,9 @@
 // renderer/project-page.js makes, in their order; the style sheets lay the frame out as on the legacy page (the menu "+"
 // is not seen, the title has its height, the terminals have a place); the title has the name of the project; the icon of
 // the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
-// with the class `rest` under "More ›", closed by a press outside and by Esc; no error in the console of the page, no
-// error dialog, no window seen.
+// with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
+// rows are in their places, the journal says each loaded and started with no error, a press on the rows of Files,
+// Roadmap and History makes no error; no error in the console of the page, no error dialog, no window seen.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -114,13 +115,21 @@ const FRAME = `(() => {
   return {
     ready: document.documentElement.hasAttribute('data-ready'),
     ui: document.documentElement.getAttribute('data-ui') || '',
-    ids: [...document.querySelectorAll('#app [id]')].map((el) => el.id),
+    // What the plugins put in their places is theirs, on both pages: the places themselves are compared. So is the
+    // drag strip of the Frame plugin, which it puts before #title on both pages.
+    ids: [...document.querySelectorAll('#app [id]')]
+      .filter((el) => !el.parentElement.closest('#bottom, #right, #sideFoot') && el.id !== 'project-frame-grip')
+      .map((el) => el.id),
+    rows: [...document.querySelectorAll('#bottom > [id], #right > [id], #sideFoot > [id]')].map(
+      (el) => el.parentElement.id + ' ' + el.id,
+    ),
     title: box('title'),
     adds: box('adds'),
     panes: box('panes'),
     center: box('center'),
     right: box('right'),
     name: (document.getElementById('pName') || {}).textContent,
+    grip: ((document.getElementById('title') || {}).previousElementSibling || {}).id || '',
     inPanes: !!document.querySelector('#main > #center > #panes'),
   };
 })()`;
@@ -176,7 +185,13 @@ const run = async () => {
   try {
     let w = null;
     let s = null;
-    for (let i = 0; i < 80 && !(s && s.ready && s.name); i++) {
+    // The plugins load one tag after another, and the first list of the terminals waits for them at most 500 ms (t277).
+    // So the frame is read once all that the checks below read is there: the rows of Roadmap, Files and History and the
+    // strip of Frame. A page whose plugins never come fails those checks after the same 20 s.
+    const theirs = (x) =>
+      x.grip === 'project-frame-grip' &&
+      ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => (x.rows || []).includes(`sideFoot ${id}`));
+    for (let i = 0; i < 80 && !(s && s.ready && s.name && theirs(s)); i++) {
       await sleep(250);
       w = wins().find((x) => x.webContents.getURL().split(/[?#]/)[0] === PAGE && !x.webContents.isLoading());
       if (w) s = await w.webContents.executeJavaScript(FRAME).catch((e) => ({ failed: String(e) }));
@@ -205,6 +220,7 @@ const run = async () => {
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
     check('#panes is in #center in #main', s.inPanes);
+    check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);
     check(
       'the menu "+" is not seen until it is open (#adds)',
       s.adds && s.adds.display === 'none',
@@ -233,7 +249,9 @@ const run = async () => {
       await sleep(150);
       return w.webContents.executeJavaScript(MENU);
     };
+    // The empty window comes after the first list, which waits for the plugins: it is waited for, at most 5 s.
     let m = await menu('0');
+    for (let i = 0; i < 25 && !(m.empty && m.buttons.length); i++) m = await menu('0');
     check(
       'the empty window shows Claude, Codex, Terminal and "More ›"',
       m.empty && m.buttons.join() === 'addClaude,addCodex,addShell,more',
@@ -276,6 +294,46 @@ const run = async () => {
       `${icons.length} sent, ${icons.map((png) => `${png.slice(0, 22)}… ${png.length}`).join(', ')}`,
     );
     await layoutProbe(w);
+    // The built-in plugins (request 16 of S7): the window loads their tags and gives them their hosts.
+    const journal = () => {
+      try {
+        return fs.readFileSync(path.join(String(process.env.SMOKE_DATA), 'logs', 'main.log'), 'utf8').split(/\r?\n/);
+      } catch {
+        return [];
+      }
+    };
+    const plugged = journal().filter((l) => /плагин |kermachPlugin|список плагинов/.test(l));
+    lines.push(
+      `info the journal of the plugins: ${plugged.map((l) => l.replace(/^.*?(плагин |kermachPlugin|список)/, '$1')).join(' | ')}`,
+    );
+    const bad = (list) => list.filter((l) => /ошибка|не загрузился|не включён|пропущен|не получен/.test(l));
+    check('the journal has no error of a plugin', bad(plugged).length === 0, bad(plugged).join(' | ').slice(0, 400));
+    check(
+      'Roadmap, Files and History loaded and started',
+      ['roadmap', 'files', 'history'].every(
+        (id) =>
+          plugged.some((l) => l.endsWith(`плагин ${id}: загружен`)) &&
+          plugged.some((l) => l.endsWith(`плагин ${id}: включён`)),
+      ),
+    );
+    check(
+      'their rows are in the bottom of the left panel',
+      ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
+      s.rows.join(','),
+    );
+    const was = journal().length;
+    for (const id of ['plugin-files', 'plugin-roadmap', 'plugin-history']) {
+      await w.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)}).click(); 0`);
+      await sleep(300);
+    }
+    const after = journal()
+      .slice(was)
+      .filter((l) => /плагин |kermachPlugin/.test(l));
+    check(
+      'a press on the rows of Files, Roadmap and History writes no error',
+      bad(after).length === 0,
+      bad(after).join(' | ').slice(0, 400),
+    );
     if (process.env.SMOKE_SAY_ERROR) await w.webContents.executeJavaScript("console.error('a made-up error'); 0");
     await sleep(100);
     check('no error or warning in the console of the page', said.length === 0, said.join(' | ').slice(0, 400));

@@ -1,0 +1,535 @@
+// The plugins of the new project page (docs/renderer-design.md §6.1, §6.2, §6.4; docs/renderer-inventory.md H3), request
+// 16 of S7, part 1: the loader of the built-in plugins, their host and caps, `kermachPluginCore`, and the places of the
+// window. The loader runs here over a fake document and a fake bridge: no tag runs in a unit test, so the test plays a
+// tag's code by setting `document.currentScript` and calling what the plugin calls. The places and the mount of the
+// plugins are checked on the page's root component over the fake bridge. The real tags of the built-in plugins in a
+// hidden window are test/smoke/project-next.cjs.
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { Effect, Layer } from 'effect';
+import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import type { BuiltInHost, CoreHook } from '../../contract/plugin.ts';
+import { makeFake, PROJECT_WINDOW_ANSWERS, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
+import type { Raw } from '../../renderer/next/src/adapter/raw.ts';
+import { ProjectFrame } from '../../renderer/next/src/frame.ts';
+import { pageLayer } from '../../renderer/next/src/mount.ts';
+import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
+import { PLUGINS_WAIT_MS, settled, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
+import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { ROOT } from './legacy-page.mts';
+import { stubPage } from './projects-page.mts';
+
+const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+const LEGACY = read('renderer/project-page.js');
+const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const sorted = (list: readonly string[]) => [...list].sort((a, b) => a.localeCompare(b));
+
+type Script = {
+  src: string;
+  async: boolean;
+  dataset: Record<string, string>;
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+};
+type Place = { hidden: boolean; children: { hidden: boolean }[] };
+
+/** A fake page and bridge for the loader: the journal, the tags put in, the calls, the settings. */
+const world = (list: unknown[], more: { settings?: unknown } = {}) => {
+  const journal: string[] = [];
+  const calls: unknown[][] = [];
+  const offs: string[] = [];
+  const tags: Script[] = [];
+  const places: Record<string, Place> = {
+    bottom: { hidden: true, children: [] },
+    right: { hidden: true, children: [] },
+    sideFoot: { hidden: true, children: [] },
+  };
+  const listeners = new Map<string, (e: unknown) => void>();
+  const doc = {
+    currentScript: null as unknown,
+    createElement: () => ({ src: '', async: true, dataset: {}, onload: null, onerror: null }) as Script,
+    getElementById: (id: string) => places[id] ?? null,
+    body: { appendChild: (s: Script) => void tags.push(s) },
+  };
+  const win: Record<string, unknown> = {
+    addEventListener: (name: string, fn: (e: unknown) => void) => void listeners.set(name, fn),
+    removeEventListener: (name: string) => void listeners.delete(name),
+  };
+  const sub = (name: string) => (cb: unknown) => {
+    calls.push([name, cb]);
+    return () => void offs.push(name);
+  };
+  const raw = {
+    log: (line: string) => void journal.push(line),
+    plugins: { list: () => Promise.resolve(list) },
+    plugin: {
+      call: (...a: unknown[]) => (calls.push(['plugin:call', ...a]), Promise.resolve({ error: 'нет такой команды' })),
+      on: (id: string, event: string) => sub(`plugin.on ${id} ${event}`)(null),
+    },
+    openLink: (...a: unknown[]) => (calls.push(['link:open', ...a]), Promise.resolve({})),
+    linkHas: (...a: unknown[]) => (calls.push(['link:has', ...a]), Promise.resolve({ has: true })),
+    clipWrite: (text: string) => void calls.push(['clip:write', text]),
+    settings: {
+      get: () => (calls.push(['settings:get']), Promise.resolve({ ui: 'kermach' })),
+      set: (patch: unknown) => (calls.push(['settings:set', patch]), Promise.resolve({ ok: true })),
+      onChanged: sub('settings.onChanged'),
+    },
+    projects: {
+      list: () => (calls.push(['projects:list']), Promise.resolve([PROJECT])),
+      open: (id: string) => void calls.push(['projects:open', id]),
+      copy: (id: string) => (calls.push(['projects:copy', id]), Promise.resolve({ error: 'не копия' })),
+      removeCopy: (id: string) => (calls.push(['projects:removeCopy', id]), Promise.resolve({ ok: true })),
+      update: (id: string, patch: unknown) => (
+        calls.push(['projects:update', id, patch]),
+        Promise.resolve({ ok: true })
+      ),
+    },
+    project: {
+      info: () => (calls.push(['project:info']), Promise.resolve(PROJECT)),
+      onChanged: sub('project.onChanged'),
+    },
+    win: { onBlur: sub('win.onBlur'), onFocus: sub('win.onFocus') },
+    agents: { list: () => (calls.push(['agents:list']), Promise.resolve([{ name: 'helper' }])) },
+    term: {
+      create: () => Promise.resolve({ error: 'нет' }),
+      close: (sid: string) => (calls.push(['term:close', sid]), Promise.resolve({ ok: true })),
+    },
+  } as unknown as Raw;
+  const opened: unknown[][] = [];
+  const page: HostPage = {
+    project: PROJECT,
+    place: (id) => places[id] as object,
+    terminals: () => [{ sid: 'a', kind: 'shell', title: 'a', color: '', icon: '', alive: true, state: '' }],
+    isActive: (sid) => sid === 'a',
+    tr: () => ({ t: (_key: string, text: string) => text }),
+    openTab: (...a) => (opened.push(a), Promise.resolve({ session: { sid: 'n' } })),
+    closeSilently: (sid) => raw.term.close(sid) as never,
+  };
+  let now = (more.settings ?? null) as { plugins?: Record<string, unknown> } | null;
+  const settingsSubs = new Set<(s: typeof now) => void>();
+  const loader = startPlugins(
+    raw,
+    page,
+    { document: doc as never, window: win as never },
+    {
+      now: () => now,
+      subscribe: (cb) => (settingsSubs.add(cb), () => void settingsSubs.delete(cb)),
+    },
+  );
+  return {
+    journal,
+    calls,
+    offs,
+    tags,
+    places,
+    opened,
+    loader,
+    win,
+    /** The tag of plugin `id` runs `code`, and then it has loaded. */
+    run: (id: string, code: () => void) => {
+      const s = tags.find((t) => t.dataset['plugin'] === id);
+      doc.currentScript = s ?? null;
+      code();
+      doc.currentScript = null;
+      s?.onload?.();
+    },
+    /** A foreign tag with this `data-plugin` runs `code`. */
+    foreign: (id: string, code: () => void) => {
+      doc.currentScript = { dataset: { plugin: id } };
+      code();
+      doc.currentScript = null;
+    },
+    plugin: (setup: (host: BuiltInHost) => unknown) => (win['kermachPlugin'] as (s: typeof setup) => void)(setup),
+    core: (setup: (core: CoreHook) => void) => (win['kermachPluginCore'] as (s: typeof setup) => void)(setup),
+    settings: (s: typeof now) => {
+      now = s;
+      for (const cb of settingsSubs) cb(s);
+    },
+    error: (filename: string, message: string, lineno: number) =>
+      listeners.get('error')?.({ filename, message, lineno }),
+  };
+};
+
+const LIST = [
+  { id: 'roadmap', name: 'Roadmap', url: 'kermach-app://app/plugins/roadmap/window.js' },
+  { id: 'limits', name: 'Limits', url: 'kermach-app://app/plugins/limits/window.js', enabled: false },
+  { id: 'mine', name: 'Mine', url: 'file:///D:/mine/window.js', own: true },
+];
+
+describe('renderer/next: the plugins of the project window, request 16 of S7', () => {
+  it('H3: the tags go in the order of the list, not async, with their plugin; a user plugin is not loaded (S8)', async () => {
+    const w = world(LIST);
+    await tick();
+    expect(w.tags.map((t) => [t.src, t.async, t.dataset['plugin']])).toEqual([
+      ['kermach-app://app/plugins/roadmap/window.js', false, 'roadmap'],
+      ['kermach-app://app/plugins/limits/window.js', false, 'limits'],
+    ]);
+    expect(w.journal).toEqual(['плагин mine: свой — на новой странице пока не загружается (S8)']);
+    w.run('roadmap', () => {});
+    w.tags[1]?.onerror?.();
+    await w.loader.loaded;
+    expect(w.journal.slice(1)).toEqual([
+      'плагин roadmap: загружен',
+      'плагин limits: не загрузился (kermach-app://app/plugins/limits/window.js)',
+    ]);
+  });
+
+  it('H3, t1671: a tag the window did not put in gets no host, under any data-plugin; nor does a call outside a tag', async () => {
+    const w = world(LIST);
+    await tick();
+    const setup = vi.fn();
+    const core = vi.fn();
+    w.foreign('roadmap', () => {
+      w.plugin(setup);
+      w.core(core);
+    });
+    w.plugin(setup);
+    expect(setup).not.toHaveBeenCalled();
+    expect(core).not.toHaveBeenCalled();
+    expect(w.journal.slice(1)).toEqual([
+      'kermachPlugin: тег roadmap вставлен не окном — пропущен',
+      'kermachPluginCore: тег roadmap вставлен не окном — пропущен',
+      'kermachPlugin вызван не из кода плагина при загрузке — пропущен',
+    ]);
+    // The old name is the same function (plugin interface v1).
+    expect(w.win['terminalusPlugin']).toBe(w.win['kermachPlugin']);
+  });
+
+  it('§6.1: the host has the members of BuiltInHost, and the caps those of the legacy makeCaps', async () => {
+    const w = world(LIST);
+    await tick();
+    let host: BuiltInHost | null = null;
+    w.run('roadmap', () => w.plugin((h) => void (host = h)));
+    expect(w.journal).toContain('плагин roadmap: включён');
+    const contract = read('contract/plugin.ts');
+    const block = contract.slice(
+      contract.indexOf('export interface BuiltInHost'),
+      contract.indexOf('export interface CoreHook'),
+    );
+    const want = sorted([...block.matchAll(/^ {2}readonly (\w+)/gm)].map((m) => m[1] ?? ''));
+    expect(sorted(Object.keys(host ?? {}))).toEqual(want);
+    const legacy = LEGACY.slice(LEGACY.indexOf('const makeCaps = '), LEGACY.indexOf('w.kermachPluginCore = '));
+    const groups = [...legacy.matchAll(/^ {6}(\w+): \{/gm)].map((m) => m[1]);
+    const members = (g: string) => {
+      const from = legacy.indexOf(`      ${g}: {`);
+      const to = legacy.indexOf('\n      },', from);
+      return [...legacy.slice(from, to).matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]);
+    };
+    const caps = host!.caps as unknown as Record<string, Record<string, unknown>>;
+    expect(Object.keys(caps)).toEqual(groups);
+    for (const g of groups) expect([g, Object.keys(caps[g] ?? {})]).toEqual([g, members(g)]);
+    expect(sorted(Object.keys(host!.pages))).toEqual(
+      sorted(['addButton', 'addTab', 'isActive', 'removeButton', 'removeTab', 'setTab', 'show']),
+    );
+    expect(host!.project).toEqual(PROJECT);
+    expect(host!.right).toBe(w.places['right']);
+    expect(host!.side).toBe(w.places['sideFoot']);
+    expect(host!.terminals()).toEqual([
+      { sid: 'a', kind: 'shell', title: 'a', color: '', icon: '', alive: true, state: '' },
+    ]);
+    expect(host!.pages['isActive']?.('a' as never)).toBe(true);
+  });
+
+  it('§6.1: the caps give the raw answers of the bridge, a failure as main gave it, and the plugin its own calls', async () => {
+    const w = world(LIST);
+    await tick();
+    let host: BuiltInHost | null = null;
+    w.run('roadmap', () => w.plugin((h) => void (host = h)));
+    expect(await host!.caps.projects.copy('p2')).toEqual({ error: 'не копия' });
+    host!.caps.clipboard.write('текст');
+    expect(await host!.caps.links.has('a.md')).toEqual({ has: true });
+    expect(await host!.call('roadmap:list', 1, 'x')).toEqual({ error: 'нет такой команды' });
+    expect(await host!.caps.tabs.closeSilently('a')).toEqual({ ok: true });
+    host!.log('слово');
+    expect(w.calls.filter((c) => typeof c[1] !== 'function')).toEqual([
+      ['projects:copy', 'p2'],
+      ['clip:write', 'текст'],
+      ['link:has', 'a.md'],
+      ['plugin:call', 'roadmap', 'roadmap:list', 1, 'x'],
+      ['term:close', 'a'],
+    ]);
+    expect(w.journal).toContain('плагин roadmap: слово');
+  });
+
+  it('§6.1: each cap of docs/renderer-inventory.md §8.2 reaches its member of the bridge, with its arguments', async () => {
+    const w = world(LIST);
+    await tick();
+    let host: BuiltInHost | null = null;
+    w.run('roadmap', () => w.plugin((h) => void (host = h)));
+    const caps = host!.caps;
+    await caps.links.open('https://example.com', 'roadmap');
+    expect(await caps.settings.get()).toEqual({ ui: 'kermach' });
+    expect(await caps.settings.set({ ui: 'termius' } as never)).toEqual({ ok: true });
+    expect(await caps.projects.list()).toEqual([PROJECT]);
+    caps.projects.open('p2');
+    expect(await caps.projects.removeCopy('p3')).toEqual({ ok: true });
+    expect(await caps.projects.update('p1', { name: 'B' } as never)).toEqual({ ok: true });
+    expect(await caps.agents.list()).toEqual([{ name: 'helper' }]);
+    expect(await caps.project.info()).toEqual(PROJECT);
+    const subs = [
+      caps.settings.onChanged(() => {}),
+      caps.project.onChanged(() => {}),
+      caps.window.onBlur(() => {}),
+      caps.window.onFocus(() => {}),
+    ];
+    expect(subs.every((off) => typeof off === 'function')).toBe(true);
+    expect(w.calls.map((c) => (typeof c[1] === 'function' ? [c[0]] : c))).toEqual([
+      ['link:open', 'https://example.com', 'roadmap'],
+      ['settings:get'],
+      ['settings:set', { ui: 'termius' }],
+      ['projects:list'],
+      ['projects:open', 'p2'],
+      ['projects:removeCopy', 'p3'],
+      ['projects:update', 'p1', { name: 'B' }],
+      ['agents:list'],
+      ['project:info'],
+      ['settings.onChanged'],
+      ['project.onChanged'],
+      ['win.onBlur'],
+      ['win.onFocus'],
+    ]);
+  });
+
+  it('§6.1: kermachPluginCore runs at load while the plugin is off, with its caps and its call', async () => {
+    const w = world(LIST);
+    await tick();
+    let core: CoreHook | null = null;
+    const setup = vi.fn();
+    w.run('limits', () => {
+      w.core((c) => void (core = c));
+      w.plugin(setup);
+    });
+    expect(setup).not.toHaveBeenCalled();
+    expect(core!.id).toBe('limits');
+    expect(Object.keys(core!.caps)).toEqual([
+      'links',
+      'settings',
+      'clipboard',
+      'projects',
+      'tabs',
+      'agents',
+      'project',
+      'window',
+    ]);
+    await core!.call('limits:get');
+    expect(w.calls.at(-1)).toEqual(['plugin:call', 'limits', 'limits:get']);
+    // Its subscriptions live with the page: a stop of the plugin does not drop them.
+    core!.caps.settings.onChanged(() => {});
+    w.settings({ plugins: { limits: true } });
+    w.settings({ plugins: { limits: false } });
+    expect(w.offs).toEqual([]);
+  });
+
+  it('t220: the settings start and stop a plugin; its stop, its subscriptions and its watchers go, the empty places hide', async () => {
+    const w = world(LIST);
+    await tick();
+    const stop = vi.fn();
+    const watch = vi.fn();
+    let starts = 0;
+    w.run('limits', () =>
+      w.plugin((host) => {
+        starts++;
+        const row = { hidden: true };
+        (host.bottom as Place).children.push(row);
+        row.hidden = false;
+        (host.bottom as Place).hidden = false;
+        host.on('used', () => {});
+        host.caps.window.onBlur(() => {});
+        host.onTerminals(watch);
+        return () => {
+          stop();
+          row.hidden = true;
+        };
+      }),
+    );
+    expect(starts).toBe(0);
+    w.settings({ plugins: { limits: true } });
+    expect(starts).toBe(1);
+    w.loader.told();
+    expect(watch).toHaveBeenCalledTimes(1);
+    // The same settings again do not start it twice.
+    w.settings({ plugins: { limits: true } });
+    expect(starts).toBe(1);
+    w.settings({ plugins: { limits: false } });
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(sorted(w.offs)).toEqual(['plugin.on limits used', 'win.onBlur']);
+    w.loader.told();
+    expect(watch).toHaveBeenCalledTimes(1);
+    expect(w.places['bottom']?.hidden).toBe(true);
+    expect(w.journal.filter((l) => l.startsWith('плагин limits:'))).toEqual([
+      'плагин limits: загружен',
+      'плагин limits: включён',
+      'плагин limits: выключен',
+    ]);
+    // With no word in the settings, the flag of plugin.json decides.
+    w.settings({ plugins: {} });
+    expect(starts).toBe(2);
+  });
+
+  it('t851: openTab refuses human and bypass and a call without an object; the rest goes to the page, focus apart', async () => {
+    const w = world(LIST);
+    await tick();
+    let host: BuiltInHost | null = null;
+    w.run('roadmap', () => w.plugin((h) => void (host = h)));
+    const open = host!.openTab as (o: unknown) => Promise<unknown>;
+    expect(await open({ kind: 'claude', human: true })).toEqual({
+      error: 'Only a person can turn on “no permission prompts” mode: the “+” menu item or the project setting',
+    });
+    expect(await open({ kind: 'claude', bypass: false })).toMatchObject({ error: expect.any(String) });
+    expect(await open('claude')).toEqual({ error: 'openTab: expected an object { kind, ... }' });
+    expect(await open({ kind: 'claude', prompt: 'привет', focus: false })).toEqual({ session: { sid: 'n' } });
+    await open({ kind: 'shell', cwd: 'src' });
+    expect(w.opened).toEqual([
+      ['claude', { prompt: 'привет' }, false],
+      ['shell', { cwd: 'src' }, true],
+    ]);
+  });
+
+  it('H3: an error in a plugin code reaches the journal with its name; an error in a watcher is written once', async () => {
+    const w = world(LIST);
+    await tick();
+    w.error('kermach-app://app/plugins/roadmap/window.js', 'Uncaught TypeError: x', 12);
+    w.error('kermach-app://app/renderer/dist/project.js', 'not a plugin', 1);
+    let calls = 0;
+    w.run('roadmap', () =>
+      w.plugin((host) =>
+        host.onTerminals(() => {
+          calls++;
+          throw new Error('сломался');
+        }),
+      ),
+    );
+    w.loader.told();
+    w.loader.told();
+    expect(calls).toBe(2);
+    expect(w.journal.filter((l) => l.startsWith('плагин roadmap:'))).toEqual([
+      'плагин roadmap: ошибка в коде: Uncaught TypeError: x (строка 12)',
+      'плагин roadmap: включён',
+      'плагин roadmap: ошибка в onTerminals: Error: сломался (дальше в журнал не пишется)',
+    ]);
+  });
+
+  it('Dialogs.onSettings, which the Frame plugin calls at its load: the settings read, then each new one', async () => {
+    const w = world(LIST, { settings: { plugins: {}, uiZoom: 100 } });
+    const seen: unknown[] = [];
+    (w.win['Dialogs'] as { onSettings: (fn: (s: unknown) => void) => void }).onSettings((s) => seen.push(s));
+    w.settings({ plugins: {}, uiZoom: 125 });
+    expect(seen).toEqual([
+      { plugins: {}, uiZoom: 100 },
+      { plugins: {}, uiZoom: 125 },
+    ]);
+  });
+
+  it('t277: the first terminal request waits for the tags at most 500 ms', async () => {
+    const at = Date.now();
+    await settled();
+    expect(Date.now() - at).toBeLessThan(PLUGINS_WAIT_MS + 200);
+  });
+});
+
+describe('renderer/next: the places of the plugins in the project window', () => {
+  beforeEach(() => void stubPage());
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const open = <A,>(
+    handlers: Record<string, FakeHandler>,
+    use: (page: {
+      readonly byId: (id: string) => TestHost.TestElement | undefined;
+      readonly mounts: (name: string) => readonly TestHost.MountRecord[];
+      readonly wait: (ms?: number) => Effect.Effect<void>;
+      readonly panes: () => readonly (string | undefined)[];
+    }) => Effect.Effect<A>,
+  ) => {
+    const fake = makeFake({
+      'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
+      'settings:get': () => ({ uiZoom: 100, termFont: 16, plugins: {}, agents: {} }),
+      'term:attach': () => ({ ok: true }),
+      'project:info': () => PROJECT,
+      'apikey:get': () => PROJECT_WINDOW_ANSWERS['apikey:get']?.(),
+      'agents:list': () => [],
+      'agents:named': () => [],
+      // No layout file: the first list is asked once it has answered (P35, #260).
+      'layout:get': () => null,
+      ...handlers,
+    });
+    const program = Effect.gen(function* () {
+      yield* startShell('Project');
+      const page = yield* TestHost.mount(ProjectFrame, {});
+      const { host } = yield* TestHost.TestHost;
+      const context = yield* Effect.context<TestHost.TestHost>();
+      const wait = (ms = 20) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+          yield* TestHost.settle;
+        }).pipe(Effect.orDie, Effect.provideContext(context));
+      yield* wait();
+      return yield* use({
+        byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
+        mounts: (name) => host.mounts().filter((m) => m.mount.name === name),
+        wait,
+        panes: () =>
+          (page.all(Locator.testId('project.pane')) as TestHost.TestElement[]).map((p) => p.attrs['data-sid']),
+      });
+    });
+    const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
+    return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
+  };
+
+  it('§6.2: #bottom, #right and #sideFoot are handed to a mount; the view puts no `hidden` back on them', async () => {
+    await open({}, (page) =>
+      Effect.sync(() => {
+        for (const id of ['bottom', 'right', 'sideFoot'])
+          expect([id, page.byId(id)?.attrs['hidden']]).toEqual([id, undefined]);
+        expect(page.mounts('PluginPlace')).toHaveLength(3);
+      }),
+    );
+  });
+
+  it('§6.1: the mount of the plugins gets the project and the tabs; a tab a plugin opens or closes comes to the page', async () => {
+    await open(
+      { 'term:list': () => ({ sessions: [{ sid: 'a', kind: 'shell', title: 'a', icon: 'star', alive: true }] }) },
+      (page) =>
+        Effect.gen(function* () {
+          page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+          yield* page.wait();
+          const plugins = () => page.mounts('Plugins').at(-1);
+          const active = () => (plugins()?.mount.args as { active?: string } | undefined)?.active;
+          expect(plugins()?.mount.args).toMatchObject({
+            project: PROJECT,
+            terminals: [{ sid: 'a', kind: 'shell', title: 'a', icon: 'star', alive: true, state: '' }],
+            active: 'a',
+          });
+          const tab = (sid: string) => ({
+            sid,
+            kind: 'claude',
+            title: sid,
+            color: '',
+            runs: '',
+            icon: '',
+            bypass: false,
+            warm: false,
+            warmLast: null,
+            state: '',
+            alive: true,
+            hidden: false,
+            connecting: false,
+            failed: false,
+            notice: '',
+          });
+          plugins()?.answer({ what: 'opened', tab: tab('b'), focus: false });
+          yield* page.wait();
+          expect(page.panes()).toEqual(['a', 'b']);
+          expect(active()).toBe('a');
+          plugins()?.answer({ what: 'opened', tab: tab('c'), focus: true });
+          yield* page.wait();
+          expect(active()).toBe('c');
+          plugins()?.answer({ what: 'dropped', sid: 'c' });
+          yield* page.wait();
+          expect(page.panes()).toEqual(['a', 'b']);
+        }),
+    );
+  });
+});

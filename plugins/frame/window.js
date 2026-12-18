@@ -87,7 +87,9 @@
     grip = document.createElement('div');
     grip.id = 'project-frame-grip';
     grip.style.cssText = 'position:fixed;top:0;left:0;right:0;-webkit-app-region:drag';
-    document.body.insertBefore(grip, document.getElementById('title'));
+    // Before the title, in its own parent: <body> on the legacy page, the root of the new page (Migration 05 S7).
+    const title = document.getElementById('title');
+    ((title && title.parentElement) || document.body).insertBefore(grip, title);
     focused = document.hasFocus() || focused;
     paint();
     return () => {

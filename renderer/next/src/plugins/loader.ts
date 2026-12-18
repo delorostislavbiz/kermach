@@ -1,0 +1,252 @@
+// The loader of the built-in plugins (docs/renderer-design.md §6.3, §6.4; docs/renderer-inventory.md H3), from
+// renderer/project-page.js `loadPlugin`, `kermachPlugin`, `kermachPluginCore`, `startPlugin`, `stopPlugin` and the
+// settings' start and stop: the plugins' code as <script> tags, and their hosts.
+// - The tags go in the order of `plugins:list`, with `async = false`: they run in that order, not in the order they
+//   load, so the rows at the bottom of the left panel keep their places (t520).
+// - `kermachPlugin` takes the plugin's id from the tag the loader put in, not from its `data-plugin`: a tag the window
+//   did not put in gets no host (t1671, D-530). So does `kermachPluginCore`, called at load whether the plugin is on.
+// - A plugin starts when it calls `kermachPlugin`, unless the list or the settings say it is off; the settings then
+//   start and stop it (t220). Its stop function, its watchers of the tabs and its subscriptions go with the stop.
+// - A user plugin (a user folder) runs in a Web Worker on the legacy page (H1, H2). That is S8: here it is not loaded,
+//   with a line in the journal.
+// - `settled()` is how long the first terminal request waits for the tags: until they ran, or 500 ms (t277).
+// - The journal lines are those of the legacy page, word for word.
+import type { CoreHook, BuiltInHost } from '../../../../contract/plugin.ts';
+import type { Raw } from '../adapter/raw.ts';
+import { makeCaps } from './caps.ts';
+import { makeHost, type HostPage } from './host.ts';
+
+/** A plugin as `plugins:list` gives it. */
+type Listed = {
+  readonly id: string;
+  readonly url: string;
+  readonly enabled?: boolean;
+  readonly defaultOn?: boolean;
+  readonly own?: boolean;
+};
+type Entry = { setup: ((host: BuiltInHost) => unknown) | null; stop: (() => void) | null; on: boolean };
+type Settings = { readonly plugins?: Readonly<Record<string, unknown>> } | null;
+/** The part of the page the loader writes in: its document and its window. */
+export type LoaderPage = {
+  readonly document: Pick<Document, 'createElement' | 'getElementById' | 'currentScript'> & {
+    readonly body: Pick<HTMLElement, 'appendChild'>;
+  };
+  readonly window: Record<string, unknown> & Pick<Window, 'addEventListener' | 'removeEventListener'>;
+};
+/** The settings of the page: the last ones read, null before, and each new one. */
+export type SettingsSource = {
+  readonly now: () => Settings;
+  readonly subscribe: (cb: (settings: Settings) => void) => () => void;
+};
+
+/** How long the first terminal request waits for the plugins' code (t277): code from disk loads in tens of ms. */
+export const PLUGINS_WAIT_MS = 500;
+
+let settledNow: Promise<void> | null = null;
+let settle: () => void = () => undefined;
+const settling = (): Promise<void> => (settledNow ??= new Promise<void>((r) => void (settle = r)));
+/** The tags ran, or failed to load, or 500 ms went by. */
+export const settled = (): Promise<void> =>
+  Promise.race([settling(), new Promise<void>((r) => setTimeout(r, PLUGINS_WAIT_MS))]);
+
+/** An error as the legacy journal writes it: its stack, else its text. */
+const why = (e: unknown): string => (e instanceof Error && e.stack) || String(e);
+const visible = (el: unknown): boolean =>
+  [...((el as HTMLElement | null)?.children ?? [])].some((c) => !(c as HTMLElement).hidden);
+
+/** Starts the loading. The answer stops what listens: the settings and the errors of the page. */
+export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings: SettingsSource) => {
+  const { document: doc, window: w } = at;
+  const log = (line: string) => raw.log(line);
+  /** A plugin's code address -> its id: an error in its code reaches the journal with its name. */
+  const urls = new Map<string, string>();
+  const plugins = new Map<string, Entry>();
+  /** Whether a plugin is on by the latest settings, and by the list while the settings have no word on it. */
+  const want = new Map<string, boolean>();
+  const defaultOn = new Map<string, boolean>();
+  const failed = new Set<string>();
+  const offs = new Map<string, (() => void)[]>();
+  const watchers: { readonly id: string; readonly cb: () => void }[] = [];
+  const watchFailed = new Set<string>();
+  /** The tags the loader put in -> the plugin's id. */
+  const ownTags = new WeakMap<object, string>();
+
+  const keep = (id: string) => (off: () => void) => {
+    const list = offs.get(id) ?? [];
+    list.push(off);
+    offs.set(id, list);
+    return off;
+  };
+  const hidePlaces = () => {
+    for (const id of ['bottom', 'right', 'sideFoot']) {
+      const el = doc.getElementById(id);
+      if (el) el.hidden = !visible(el);
+    }
+  };
+
+  const start = (id: string) => {
+    const entry = plugins.get(id);
+    if (!entry || !entry.setup || entry.on) return;
+    entry.on = true;
+    try {
+      const host = makeHost(raw, page, id, { watch: (cb) => void watchers.push({ id, cb }), keep: keep(id) });
+      const stop = entry.setup(host);
+      entry.stop = typeof stop === 'function' ? (stop as () => void) : null;
+      log(`плагин ${id}: включён`);
+    } catch (e) {
+      entry.on = false;
+      failed.add(id);
+      log(`плагин ${id}: ошибка при запуске: ${why(e)}`);
+    }
+  };
+  const stop = (id: string) => {
+    const entry = plugins.get(id);
+    if (!entry || !entry.on) return;
+    entry.on = false;
+    try {
+      entry.stop?.();
+    } catch (e) {
+      log(`плагин ${id}: ошибка при остановке: ${why(e)}`);
+    }
+    entry.stop = null;
+    for (let i = watchers.length - 1; i >= 0; i--) if (watchers[i]?.id === id) watchers.splice(i, 1);
+    for (const off of offs.get(id) ?? []) off();
+    offs.delete(id);
+    // The empty places are hidden again.
+    hidePlaces();
+    log(`плагин ${id}: выключен`);
+  };
+
+  /** The tag of the script that runs now, if the loader put it in; the line says why not otherwise. */
+  const tagOf = (name: string): string | null => {
+    const s = doc.currentScript as HTMLScriptElement | null;
+    if (!s || !s.dataset['plugin']) {
+      log(`${name} вызван не из кода плагина при загрузке — пропущен`);
+      return null;
+    }
+    const id = ownTags.get(s);
+    if (!id) log(`${name}: тег ${String(s.dataset['plugin']).slice(0, 64)} вставлен не окном — пропущен`);
+    return id ?? null;
+  };
+  const kermachPlugin = (setup: (host: BuiltInHost) => unknown) => {
+    const id = tagOf('kermachPlugin');
+    if (!id) return;
+    const entry = plugins.get(id) ?? { setup: null, stop: null, on: false };
+    plugins.set(id, entry);
+    entry.setup = setup;
+    if (want.get(id) !== false) start(id);
+  };
+  const kermachPluginCore = (setup: (core: CoreHook) => void) => {
+    const id = tagOf('kermachPluginCore');
+    if (!id) return;
+    try {
+      setup({
+        id,
+        caps: makeCaps(raw, page, (off) => off),
+        call: (cmd, ...args) => raw.plugin.call(id, cmd, ...(args as never[])),
+      });
+    } catch (e) {
+      log(`плагин ${id}: ошибка в kermachPluginCore: ${why(e)}`);
+    }
+  };
+  // The old name from before t1307 is part of plugin interface v1 (ADR 0008).
+  Object.assign(w, { kermachPlugin, terminalusPlugin: kermachPlugin, kermachPluginCore });
+
+  // Dialogs.onSettings of the legacy dialogs.js, which the Frame plugin calls at its load. The rest of Dialogs comes with
+  // the page surface (request 17 of S7).
+  const subs = new Set<(s: Settings) => void>();
+  const onSettings = (fn: (s: Settings) => void) => {
+    subs.add(fn);
+    const cur = settings.now();
+    if (cur) fn(cur);
+    return () => void subs.delete(fn);
+  };
+  w['Dialogs'] = { ...(w['Dialogs'] as object | undefined), onSettings };
+  const apply = (s: Settings) => {
+    if (!s) return;
+    for (const fn of subs) fn(s);
+    for (const id of plugins.keys()) {
+      const word = s.plugins?.[id];
+      const on = typeof word === 'boolean' ? word : defaultOn.get(id) !== false;
+      want.set(id, on);
+      if (on) start(id);
+      else stop(id);
+    }
+  };
+  const unsubscribe = settings.subscribe(apply);
+
+  const onError = (ev: Event) => {
+    const e = ev as ErrorEvent;
+    const id = urls.get(e.filename);
+    if (!id) return;
+    failed.add(id);
+    log(`плагин ${id}: ошибка в коде: ${e.message} (строка ${e.lineno})`);
+  };
+  w.addEventListener('error', onError);
+
+  const load = (pl: Listed): Promise<void> => {
+    const s = doc.createElement('script');
+    s.src = pl.url;
+    s.async = false;
+    s.dataset['plugin'] = pl.id;
+    ownTags.set(s, pl.id);
+    const ran = new Promise<void>((done) => {
+      s.onload = () => {
+        if (!failed.has(pl.id)) log(`плагин ${pl.id}: загружен`);
+        done();
+      };
+      s.onerror = () => {
+        log(`плагин ${pl.id}: не загрузился (${pl.url})`);
+        done();
+      };
+    });
+    doc.body.appendChild(s);
+    return ran;
+  };
+  const loaded = raw.plugins
+    .list()
+    .then((answer) => {
+      const list = (Array.isArray(answer) ? answer : []) as readonly Listed[];
+      const loads: Promise<void>[] = [];
+      for (const pl of list) {
+        want.set(pl.id, pl.enabled !== false);
+        defaultOn.set(pl.id, pl.defaultOn !== false);
+        urls.set(pl.url, pl.id);
+        if (pl.own) {
+          log(`плагин ${pl.id}: свой — на новой странице пока не загружается (S8)`);
+          continue;
+        }
+        loads.push(load(pl));
+      }
+      return Promise.all(loads);
+    })
+    .then(
+      () => undefined,
+      (e: unknown) => log(`список плагинов не получен: ${String(e)}`),
+    )
+    .finally(() => {
+      void settling();
+      settle();
+    });
+
+  return {
+    loaded,
+    /** The tabs of the page changed: the plugins' watchers are told. An error in one does not stop the others. */
+    told: () => {
+      // A watcher may stop its plugin: the list is copied first.
+      for (const p of watchers.slice()) {
+        try {
+          p.cb();
+        } catch (e) {
+          if (watchFailed.has(p.id)) continue;
+          watchFailed.add(p.id);
+          log(`плагин ${p.id}: ошибка в onTerminals: ${String(e)} (дальше в журнал не пишется)`);
+        }
+      }
+    },
+    dispose: () => {
+      unsubscribe();
+      w.removeEventListener('error', onError);
+    },
+  };
+};
