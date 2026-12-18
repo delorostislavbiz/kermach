@@ -2,14 +2,19 @@
 // component over the fake bridge. The work of the elements does not run here: the test answers for the area of the
 // terminals (the font is there, the place is measured) and for the islands (the terminal is open). The whole of it with a
 // live daemon is test/smoke/term-next.cjs.
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
-import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
+import { mainOf, PLUGINS, SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
 
 /** A tab as main gives it: the fields the page reads, and one it does not. */
@@ -21,6 +26,8 @@ const tab = (sid: string, more: Record<string, unknown> = {}) => ({
   pid: 7,
   ...more,
 });
+/** The project of the window, as main gives it (`project:info`). */
+const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
 const SIZE = { cols: 120, rows: 40 };
 const LIST = 'term:list';
 
@@ -48,6 +55,14 @@ type Page = {
   /** What the function for `kermach tab buffer` knows. */
   readonly offered: () => unknown;
   readonly wait: (ms?: number) => Effect.Effect<void>;
+  /** The element with this id of the legacy markup. */
+  readonly byId: (id: string) => TestHost.TestElement | undefined;
+  /** Its text. */
+  readonly textOf: (id: string) => string;
+  /** A click on it. */
+  readonly press: (id: string) => Effect.Effect<void>;
+  /** The live mount of the island of a tab: the same one while the island is not made again. */
+  readonly island: (sid: string) => unknown;
 };
 
 describe('renderer/next: the minimal project page', () => {
@@ -60,6 +75,7 @@ describe('renderer/next: the minimal project page', () => {
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
       'settings:get': () => ({ uiZoom: 125, termFont: 20, plugins: {}, agents: {} }),
       'term:attach': () => ({ ok: true }),
+      'project:info': () => PROJECT,
       ...handlers,
     });
     const program = Effect.gen(function* () {
@@ -109,6 +125,14 @@ describe('renderer/next: the minimal project page', () => {
         given: (sid) => mount('Xterm', sid)?.mount.args,
         offered: () => mount('TermBuffer')?.mount.args,
         wait,
+        byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
+        textOf: (id) => page.all(Locator.attr('id', id)).map(textOf).join(''),
+        press: (id) =>
+          Effect.suspend(() => {
+            for (const el of page.all(Locator.attr('id', id)).slice(0, 1)) fire(el, 'click', {});
+            return wait();
+          }),
+        island: (sid) => mount('Xterm', sid),
       });
     });
     const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
@@ -644,6 +668,241 @@ describe('renderer/next: the minimal project page', () => {
       Effect.sync(() => {
         expect(page.args(LIST)).toEqual([]);
         expect(page.fake.listeners('term:data')).toBe(1);
+      }),
+    );
+  });
+
+  /** The ids of the markup of the legacy page, in the order of the document (renderer/index.html, before its scripts). */
+  const LEGACY_IDS = (() => {
+    const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
+    const from = html.indexOf('<body>');
+    const body = html.slice(from, html.indexOf('<script', from));
+    return [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  })();
+  const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+
+  it('P25, P1, P2, P5, P11: the case "three tabs" draws every id of renderer/index.html, in its order', async () => {
+    expect(LEGACY_IDS).toContain('sideFoot');
+    expect(LEGACY_IDS.length).toBeGreaterThan(40);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const page = yield* HtmlPlay.fromCase(ProjectFrameCases.threeTabs);
+        yield* sleep(30);
+        yield* TestHost.settle;
+        const ids = page.root.all(Locator.attr('id')).map((el) => el.attrs['id']);
+        expect(ids).toEqual(LEGACY_IDS);
+        // The terminals of the three tabs are in #panes.
+        const panes = page.root.all(Locator.inside(Locator.attr('id', 'panes'), Locator.testId('project.pane')));
+        expect(panes.map((p) => p.attrs['data-sid'])).toEqual(['s1', 's2', 's3']);
+      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+    );
+  });
+
+  it('P25: the case "empty" draws the same frame, with no terminal', async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const page = yield* HtmlPlay.fromCase(ProjectFrameCases.empty);
+        yield* sleep(30);
+        yield* TestHost.settle;
+        expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(LEGACY_IDS);
+        expect(page.root.all(Locator.testId('project.pane'))).toHaveLength(0);
+      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+    );
+  });
+
+  it('P1: the "×" of the window sends `win:close`', async () => {
+    await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.click('project.close');
+        expect(page.args('win:close')).toEqual([[]]);
+      }),
+    );
+  });
+
+  it('P1: each button of the window its call; their titles are the words of the dictionary', async () => {
+    await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
+      Effect.gen(function* () {
+        for (const id of ['min', 'max', 'close']) yield* page.press(id);
+        expect(page.fake.calls.map((c) => c.ch).filter((ch) => ch.startsWith('win:'))).toEqual([
+          'win:min',
+          'win:max',
+          'win:close',
+        ]);
+        expect(['min', 'max', 'close'].map((id) => page.byId(id)?.attrs['title'])).toEqual([
+          'Minimize',
+          'Maximize',
+          'Close',
+        ]);
+      }),
+    );
+  });
+
+  it('P2: the title and the head of the side panel have the colour, the icon, the name and the path of the project', async () => {
+    await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
+      Effect.sync(() => {
+        expect([page.textOf('pName'), page.textOf('sideName'), page.textOf('sidePath')]).toEqual([
+          'Shop',
+          'Shop',
+          'D:/work/shop',
+        ]);
+        expect(page.byId('sidePath')?.attrs['title']).toBe('D:/work/shop');
+        for (const id of ['pColor', 'sideTint']) expect(page.byId(id)?.attrs['style'], id).toMatch(/#3366cc/i);
+        // The icon of the project, drawn in its colour, in both places.
+        for (const id of ['pIcon', 'sideIcon'])
+          expect(
+            page.byId(id)?.children.some((c) => (c as TestHost.TestElement).tag === 'svg'),
+            id,
+          ).toBe(true);
+        expect(page.textOf('title')).toContain('— Kermach');
+      }),
+    );
+  });
+
+  it('P2: the window is drawn again when its project changes (project:changed)', async () => {
+    let project = PROJECT;
+    await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => project }, (page) =>
+      Effect.gen(function* () {
+        expect(page.textOf('pName')).toBe('Shop');
+        project = { ...PROJECT, name: 'Bakery', color: '#e0883a' };
+        page.fake.fire('project:changed');
+        yield* page.wait(50);
+        expect([page.textOf('pName'), page.textOf('sideName')]).toEqual(['Bakery', 'Bakery']);
+        expect(page.byId('pColor')?.attrs['style']).toMatch(/#e0883a/i);
+      }),
+    );
+  });
+
+  it('P2: the icon of the window goes to main, and again when the project or the own icons change', async () => {
+    // No canvas here: the tile is '' (icons.ts tilePNG without a 2d context), and the page sends what it drew.
+    Object.assign(stub.doc, { createElement: () => ({ getContext: () => null }) });
+    let project = PROJECT;
+    await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => project }, (page) =>
+      Effect.gen(function* () {
+        yield* page.wait(50);
+        expect(page.args('win:icon')).toEqual([['']]);
+        project = { ...PROJECT, color: '#e0883a' };
+        page.fake.fire('project:changed');
+        yield* page.wait(50);
+        expect(page.args('win:icon')).toHaveLength(2);
+        page.fake.fire('tabIcons:changed', [
+          { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' },
+        ]);
+        yield* page.wait(50);
+        expect(page.args('win:icon')).toHaveLength(3);
+      }),
+    );
+  });
+
+  it('P2: a window that main gives no project draws an empty title and sends no icon', async () => {
+    Object.assign(stub.doc, { createElement: () => ({ getContext: () => null }) });
+    await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => null }, (page) =>
+      Effect.gen(function* () {
+        yield* page.wait(50);
+        expect([page.textOf('pName'), page.textOf('sideName')]).toEqual(['', '']);
+        expect(page.args('win:icon')).toEqual([]);
+      }),
+    );
+  });
+
+  it('P5: "Settings" at the bottom of the left panel opens the dialog of the settings', async () => {
+    const main = {
+      ...mainOf(),
+      'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
+      'settings:get': () => SETTINGS,
+      'plugins:list': () => PLUGINS,
+      [LIST]: () => ({ sessions: [] }),
+    };
+    await open(main, (page) =>
+      Effect.gen(function* () {
+        expect(page.questions()).toEqual([]);
+        expect(page.textOf('sideSet')).toBe('Settings');
+        yield* page.press('sideSet');
+        expect(page.questions()).toHaveLength(1);
+      }),
+    );
+  });
+
+  it('P11: the line above the terminal: the colour, the name and the state of the open tab, and the layout', async () => {
+    const sessions = [
+      tab('a', { title: 'Claude', kind: 'claude', color: '#2091F6', state: 'working' }),
+      tab('b', { title: 'Codex', kind: 'codex', color: '#ECA855', state: 'waiting' }),
+      tab('c', { title: 'Old', alive: false, failed: true, notice: 'no such file' }),
+    ];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        const dot = () => (page.byId('curTab')?.children[0] as TestHost.TestElement | undefined)?.attrs['style'];
+        expect(page.textOf('curTab')).toBe('');
+        yield* page.measured();
+        expect(page.textOf('curTab')).toBe('Claude· working');
+        expect(page.byId('curTab')?.children.map((c) => (c as TestHost.TestElement).tag)).toEqual(['i', 'b', 'span']);
+        expect(dot()).toMatch(/#2091F6/i);
+        // Codex with the colour of its kind is drawn in its own (project-page.js tabColor).
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect(page.textOf('curTab')).toBe('Codex· needs a reply');
+        expect(dot()).toMatch(/#9B7BEA/i);
+        page.fake.fire('term:show', 'c');
+        yield* page.wait();
+        expect(page.textOf('curTab')).toBe('Old· failed to start');
+        expect(page.textOf('layoutBtn')).toBe('Layout: single ▾');
+      }),
+    );
+  });
+
+  it('P39: another language draws the words of the frame again', async () => {
+    let first: Record<string, unknown> = { look: null, dict: null, tabIcons: [], prefs: { imported: true } };
+    const words = {
+      'common.close': 'Закрити',
+      'dialogs.nastroyki': 'Налаштування',
+      'layout.title': 'Розкладка',
+      'layout.one': 'Одна',
+      'states.rabotaet': 'працює',
+    };
+    await open(
+      { 'settings:first': () => first, [LIST]: () => ({ sessions: [tab('a', { state: 'working' })] }) },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
+            'Settings',
+            'Layout: single ▾',
+            'a· working',
+          ]);
+          first = { ...first, dict: { lang: 'uk', dict: words } };
+          page.fake.fire('settings:changed', { uiZoom: 100, termFont: 17, plugins: {}, agents: {} });
+          yield* page.wait(50);
+          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
+            'Налаштування',
+            'Розкладка: одна ▾',
+            'a· працює',
+          ]);
+          expect(page.byId('close')?.attrs['title']).toBe('Закрити');
+        }),
+    );
+  });
+
+  it('P25: the panes stay where they are: a new tab or another shown one makes no island again', async () => {
+    let sessions = [tab('a'), tab('b')];
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const [a, b] = [page.island('a'), page.island('b')];
+        expect(a).toBeDefined();
+        sessions = [tab('c'), tab('a'), tab('b')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect([page.island('a'), page.island('b')]).toEqual([a, b]);
+        expect(page.island('a') === a && page.island('b') === b).toBe(true);
+        // In the order they came, after #empty, all in #panes.
+        expect(
+          page
+            .byId('panes')
+            ?.children.map(
+              (c) => (c as TestHost.TestElement).attrs['data-sid'] ?? (c as TestHost.TestElement).attrs['id'],
+            ),
+        ).toEqual(['empty', 'a', 'b', 'c']);
       }),
     );
   });

@@ -6,7 +6,8 @@
 // Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new one against it (S5); twice more
 // for its sections, groups and drags (S5 PR 9); and pages-menu.cjs twice in the same way: the menu of a project and
 // "+ Project" (S5 PR 10). Then term-next.cjs: the terminals of the new project page, with a live
-// daemon (S6). Then cleanup by PID, as test/smoke/run.cjs does.
+// daemon (S6), and project-next.cjs: the frame of the new project page against renderer/index.html (S7). Then cleanup by
+// PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (SMOKE_ONLY=list,menu: the phases of pages-phases.cjs whose name begins so, for a leg of
 // CI, test/smoke/legs.cjs, or by hand; SMOKE_SHOTS)
 'use strict';
@@ -40,7 +41,8 @@ const guard = require('../guard.cjs');
  * An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036, `look` for
  * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs, `side-old`
  * and `side-new` for the same two pages and what a person does in the column and with the groups, `menu-old` and `menu-new` for
- * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide).
+ * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
+ * for the terminals and the frame of the new project page.
  */
 const PHASES = [
   'next',
@@ -53,6 +55,7 @@ const PHASES = [
   'menu-old',
   'menu-new',
   'term',
+  'project',
 ];
 const runs = PHASES.map((name) => {
   const data = path.join(base, `data-${name}`);
@@ -134,6 +137,7 @@ const SCRIPT = {
   'menu-old': 'pages-menu.cjs',
   'menu-new': 'pages-menu.cjs',
   term: 'term-next.cjs',
+  project: 'project-next.cjs',
 };
 const start = (run, phase, title, n = 1) => {
   // Not a throw: the cleanup below stops the daemons of the phases before.
@@ -222,6 +226,7 @@ start(runs[6], 'side-new', 'the new ones against them');
 start(runs[7], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
 start(runs[8], 'menu-new', 'the new ones against them');
 start(runs[9], 'term', 'the terminals of the new project page');
+start(runs[10], 'project', 'the frame of the new project page against renderer/index.html');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

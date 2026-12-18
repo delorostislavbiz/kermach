@@ -101,6 +101,8 @@ const tab = (sid: string): Tab => ({
   sid,
   kind: 'shell',
   title: sid,
+  color: '',
+  runs: '',
   state: '',
   alive: true,
   hidden: false,

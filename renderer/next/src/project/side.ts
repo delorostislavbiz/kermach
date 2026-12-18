@@ -1,0 +1,82 @@
+// The left panel of the project window (docs/renderer-inventory.md P5), from renderer/index.html #side: "+ New tab" and
+// "Hide sidebar" at the top, the list of the terminals, the buttons "+ Claude", "+ Codex", "+ Shell", the place of the
+// plugins' rows (#sideFoot) and "Settings" last.
+// It is seen only in the looks Kermach and Termius Dark (renderer/ui-kermach-project.css). The ids and classes are those of
+// the legacy page: its style sheets and the plugins know the panel by them.
+// Here so far: the markup, and "Settings", which opens the dialog of the window. The list is request 6 of S7, the buttons
+// and "+ New tab" request 9, hiding the panel request 13, the section "Projects" request 14, the rows of the plugins 16.
+import type { Html } from 'effect/ui/html';
+import type { Translator } from '../shared/i18n.ts';
+import { TESTID } from '../shared/testids.ts';
+
+/** An icon of the legacy markup: a 24 by 24 drawing in the colour of the text. */
+export const lineIcon = <M>(h: Html.H<M>, size: number, width: string) =>
+  h.el('svg').attrs({
+    width: String(size),
+    height: String(size),
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': width,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  });
+/** The drawing of "Hide sidebar" and "Show sidebar". */
+export const panelIcon = <M>(h: Html.H<M>) =>
+  lineIcon(h, 16, '1.8').children(
+    h.el('rect').attrs({ x: '3.5', y: '4.5', width: '17', height: '15', rx: '3' }),
+    h.el('path').attrs({ d: 'M9.5 4.5v15' }),
+  );
+/** The plus of "+ Claude" and of the "+" of the strip. */
+export const plusIcon = <M>(h: Html.H<M>, size: number) =>
+  h
+    .el('svg')
+    .attrs({
+      width: String(size),
+      height: String(size),
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+    })
+    .children(h.el('path').attrs({ d: 'M12 5v14M5 12h14' }));
+
+export type SideProps<M> = {
+  readonly tr: Translator;
+  /** "Settings" was pressed. */
+  readonly settings: M;
+};
+
+export const side = <M>(h: Html.H<M>, { tr, settings }: SideProps<M>) => {
+  const { t } = tr;
+  const add = (forId: string, label: string) => h.div.attr('data-for', forId).children(plusIcon(h, 13), label);
+  return h.div.id('side').children(
+    h.div.id('sideTop').children(
+      h.div
+        .id('newTab')
+        .attrs({ title: t('page.novayaVkladka', 'New tab'), 'data-testid': TESTID.projectNewTab })
+        .children(h.span.id('newTabTx').children(t('page.newTabBtn', '+ New tab')), h.span.class('dd').children('▾')),
+      h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).children(panelIcon(h)),
+    ),
+    h.div.class('cap').children(t('page.terminaly', 'Terminals'), h.span.id('termCount')),
+    h.div.id('list'),
+    h.div
+      .id('sideAdds')
+      .children(add('addClaude', 'Claude'), add('addCodex', 'Codex'), add('addShell', t('page.shell', 'Shell'))),
+    // The rows of the plugins are put at its end; "Settings" is after it, last as in the layout (t660).
+    h.div.id('sideFoot').attr('hidden', ''),
+    h.div
+      .id('sideSet')
+      .on('click', settings)
+      .children(
+        lineIcon(h, 16, '1.8').children(
+          h.el('circle').attrs({ cx: '12', cy: '12', r: '3' }),
+          h.el('path').attrs({
+            d: 'M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+          }),
+        ),
+        t('dialogs.nastroyki', 'Settings'),
+      ),
+  );
+};

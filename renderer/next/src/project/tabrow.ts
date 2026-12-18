@@ -1,0 +1,101 @@
+// The row above the terminals (docs/renderer-inventory.md P11), from renderer/index.html #tabrow and
+// renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
+// the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
+// Here so far: the markup and the line of the open tab. The strip is request 6 of S7, "+" request 9, "…" (the menu of the
+// tab, as a right click) request 7, "Layout" request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
+import type { Html } from 'effect/ui/html';
+import type { Translator } from '../shared/i18n.ts';
+import { isState, stateWord, type StateName } from '../shared/states.ts';
+import { lineIcon, panelIcon, plusIcon } from './side.ts';
+import type { Pane } from './tabs.ts';
+
+/** The state of a tab as its words say it (project-page.js `stateOf`); '' none. */
+export const stateOf = (p: Pane): StateName | '' =>
+  p.failed
+    ? 'failed'
+    : p.lost
+      ? 'lost'
+      : p.connecting
+        ? ''
+        : !p.alive
+          ? p.state === 'error'
+            ? 'error'
+            : 'exited'
+          : isState(p.state)
+            ? p.state
+            : '';
+
+/** The colour of a tab: Codex keeps its own colour when it has the one of Claude's kind (project-page.js `tabColor`). */
+export const tabColor = (p: Pane): string =>
+  (p.kind === 'codex' || p.runs === 'codex') && p.color.toUpperCase() === '#ECA855' ? '#9B7BEA' : p.color;
+
+/** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
+const layoutName = ({ t }: Translator, kind: string): string =>
+  ({
+    one: t('layout.one', 'Single'),
+    cols2: t('layout.cols2', '2 columns'),
+    cols3: t('layout.cols3', '3 columns'),
+    one2: t('layout.one2', '1 + 2'),
+    grid4: t('layout.grid4', '2×2'),
+  })[kind] ?? '';
+
+export type TabRowProps = {
+  readonly tr: Translator;
+  /** The tab on the screen. */
+  readonly open: Pane | undefined;
+  /** The kind of the layout; `one` until the layouts are here. */
+  readonly layout: string;
+};
+
+export const tabrow = <M>(h: Html.H<M>, { tr, open, layout }: TabRowProps) => {
+  const { t } = tr;
+  const state = open ? stateOf(open) : '';
+  return h.div.id('tabrow').children(
+    h.div.id('sideShow').attr('title', t('page.pokazatPanel', 'Show sidebar')).children(panelIcon(h)),
+    h.div
+      .id('curTab')
+      .children(
+        ...(open
+          ? [
+              h.i.style({ background: tabColor(open) }),
+              h.b.children(open.title),
+              ...(state ? [h.span.children(`· ${stateWord(tr, state)}`)] : []),
+            ]
+          : []),
+      ),
+    h.div.id('tabs'),
+    h.div.id('plus').attr('title', t('page.novayaVkladka', 'New tab')).children(plusIcon(h, 14)),
+    h.div
+      .id('layoutBtn')
+      .attr('title', t('layout.title', 'Layout'))
+      .children(
+        h
+          .el('svg')
+          .attrs({
+            width: '15',
+            height: '15',
+            viewBox: '0 0 24 24',
+            fill: 'none',
+            stroke: 'currentColor',
+            'stroke-width': '2',
+            'stroke-linejoin': 'round',
+          })
+          .children(
+            h.el('rect').attrs({ x: '3', y: '4', width: '18', height: '16', rx: '2' }),
+            h.el('path').attrs({ d: 'M12 4v16' }),
+          ),
+        h.span.class('lt').children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()} ▾`),
+      ),
+    h.div.id('rightShow').attr('hidden', ''),
+    h.div.id('tabMore').attr('title', t('page.more', 'More')).children('⋯'),
+    h.div
+      .id('tbBrowser')
+      .attrs({ title: t('browser.brauzer', 'Browser'), hidden: '' })
+      .children(
+        lineIcon(h, 17, '1.8').children(
+          h.el('circle').attrs({ cx: '12', cy: '12', r: '9' }),
+          h.el('path').attrs({ d: 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18' }),
+        ),
+      ),
+  );
+};

@@ -1,0 +1,168 @@
+// The frame of the new project page in the app (Migration 05 S7, request 5): started with `--pages=next` as pages-next.cjs,
+// on its own data dir and daemon pipe, on a project without tabs; no window is ever shown.
+// Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
+// the page writes an error in its console, and the check of the console must fail)
+// Checked: the ids of the page are those of the markup of renderer/index.html, in its order; the style sheets lay the
+// frame out as on the legacy page (the menu "+" is not seen, the title has its height, the terminals have a place); the
+// title has the name of the project; the icon of the window goes to main as a PNG; no error in the console of the page, no error dialog, no window seen.
+'use strict';
+const electron = require('electron');
+electron.dialog.showErrorBox = () => {};
+const fs = require('fs');
+const path = require('path');
+const OUT = String(process.env.SMOKE_OUT);
+const lines = [];
+let ok = true;
+const check = (name, cond, extra = '') => {
+  lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
+  if (!cond) ok = false;
+};
+const done = () => {
+  lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
+  try {
+    fs.writeFileSync(OUT, lines.join('\n') + '\n');
+  } catch {}
+  electron.app.exit(ok ? 0 : 1);
+};
+process.on('uncaughtException', (e) => {
+  lines.push(`uncaught: ${(e && e.stack) || e}`);
+  ok = false;
+  done();
+});
+
+const ROOT = path.join(__dirname, '..', '..');
+process.env.KERMACH_DATA = process.env.SMOKE_DATA;
+process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
+// The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
+const guard = require('../guard.cjs');
+guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'project-next');
+guard.installNetGuard();
+guard.adopt(String(process.env.KERMACH_PIPE));
+process.env.KERMACH_CODEX_LIMITS = '0';
+process.env.KERMACH_AGENT_LIMITS = '0';
+for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
+  delete process.env[k];
+
+const { app, BrowserWindow, ipcMain } = electron;
+/** What the page sent as the icon of its window (P2): a PNG drawn by its canvas, with the CSP of the page. */
+const icons = [];
+ipcMain.on('win:icon', (_e, png) => icons.push(String(png)));
+for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
+const errors = [];
+electron.dialog.showErrorBox = (_t, m) => {
+  errors.push(String(m));
+};
+const PAGE = 'kermach-app://app/renderer/dist/project.html';
+/** The errors and warnings in the console of the new project page. */
+const said = [];
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('console-message', (ev) => {
+    if (wc.getURL().split(/[?#]/)[0] === PAGE && ['error', 'warning'].includes(String(ev.level)))
+      said.push(`${ev.level}: ${ev.message}`);
+  });
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+
+/** The ids of the markup of the legacy page, in the order of the document: its <body> before the scripts. */
+const legacyIds = () => {
+  const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
+  const from = html.indexOf('<body>');
+  const body = html.slice(from, html.indexOf('<script', from)).replace(/<!--[\s\S]*?-->/g, '');
+  return [...body.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+};
+
+/** What the page has: its ids under #app, and the places of the parts of the frame. */
+const FRAME = `(() => {
+  const box = (id) => {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height), display: getComputedStyle(el).display };
+  };
+  return {
+    ready: document.documentElement.hasAttribute('data-ready'),
+    ui: document.documentElement.getAttribute('data-ui') || '',
+    ids: [...document.querySelectorAll('#app [id]')].map((el) => el.id),
+    title: box('title'),
+    adds: box('adds'),
+    panes: box('panes'),
+    center: box('center'),
+    right: box('right'),
+    name: (document.getElementById('pName') || {}).textContent,
+    inPanes: !!document.querySelector('#main > #center > #panes'),
+  };
+})()`;
+
+const run = async () => {
+  try {
+    let w = null;
+    let s = null;
+    for (let i = 0; i < 80 && !(s && s.ready && s.name); i++) {
+      await sleep(250);
+      w = wins().find((x) => x.webContents.getURL().split(/[?#]/)[0] === PAGE && !x.webContents.isLoading());
+      if (w) s = await w.webContents.executeJavaScript(FRAME).catch((e) => ({ failed: String(e) }));
+    }
+    check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
+    if (!s || !s.ready) return done();
+    const want = legacyIds();
+    check(
+      'renderer/index.html has the ids of the frame',
+      want.length > 40 && want.includes('sideFoot'),
+      `${want.length}`,
+    );
+    const missing = want.filter((id) => !s.ids.includes(id));
+    const extra = s.ids.filter((id) => !want.includes(id));
+    check(
+      'the ids of the page are those of renderer/index.html, in its order',
+      JSON.stringify(s.ids) === JSON.stringify(want),
+      `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
+    );
+    check('#panes is in #center in #main', s.inPanes);
+    check(
+      'the menu "+" is not seen until it is open (#adds)',
+      s.adds && s.adds.display === 'none',
+      JSON.stringify(s.adds),
+    );
+    // index.html gives it 36 px; Kermach and Termius Dark 46 (ui-kermach-project.css, the window with #tabrow).
+    const high = ['kermach', 'termius'].includes(s.ui) ? 46 : 36;
+    check(
+      `the title has the height of its look (${s.ui || 'none'}): ${high} px`,
+      s.title && s.title.h === high,
+      JSON.stringify(s.title),
+    );
+    check(
+      'the terminals have a place, the right panel is hidden',
+      s.panes && s.panes.w > 200 && s.panes.h > 100 && s.right && s.right.display === 'none',
+      JSON.stringify({ panes: s.panes, right: s.right }),
+    );
+    check(
+      'the title has the name of the project',
+      s.name === path.basename(String(process.env.SMOKE_PROJECT)),
+      JSON.stringify(s.name),
+    );
+    for (let i = 0; i < 20 && !icons.length; i++) await sleep(250);
+    check(
+      'the icon of the window goes to main as a PNG (win:icon)',
+      icons.length >= 1 && icons.every((png) => png.startsWith('data:image/png;base64,') && png.length > 200),
+      `${icons.length} sent, ${icons.map((png) => `${png.slice(0, 22)}… ${png.length}`).join(', ')}`,
+    );
+    if (process.env.SMOKE_SAY_ERROR) await w.webContents.executeJavaScript("console.error('a made-up error'); 0");
+    await sleep(100);
+    check('no error or warning in the console of the page', said.length === 0, said.join(' | ').slice(0, 400));
+    check(
+      'no window is visible',
+      wins().every((x) => !x.isVisible()),
+    );
+    check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
+  } catch (e) {
+    lines.push(`error: ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  done();
+};
+
+app.whenReady().then(run);
+process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+// The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
+require(require('../app-entry.cjs').appEntry(ROOT).entry);

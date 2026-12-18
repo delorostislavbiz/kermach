@@ -17,6 +17,7 @@ const PHASES = [
   { name: 'menu-old' },
   { name: 'menu-new', after: 'menu-old' },
   { name: 'term' },
+  { name: 'project' },
 ];
 
 /**

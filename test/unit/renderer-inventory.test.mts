@@ -41,17 +41,13 @@ const S6_NOT_DONE: Record<string, string> = {};
 const S7_NOT_DONE: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries({
-      P1: 5,
-      P2: 5,
       P3: 13,
       P4: 7,
-      P5: 5,
       P6: 9,
       P7: 14,
       P8: 16,
       P9: 15,
       P10: 15,
-      P11: 5,
       P12: 16,
       P13: 6,
       P14: 6,
@@ -63,7 +59,6 @@ const S7_NOT_DONE: Record<string, string> = {
       P21: 7,
       P22: 6,
       P23: 12,
-      P25: 5,
       P26: 9,
       P27: 9,
       P28: 9,
@@ -76,7 +71,6 @@ const S7_NOT_DONE: Record<string, string> = {
       P35: 11,
       P36: 10,
       P38: 6,
-      P39: 5,
       K1: 10,
       K2: 10,
       K3: 10,
@@ -329,8 +323,11 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
-    const { P1: _p1, ...withoutP1 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutP1)).toEqual([expect.stringMatching(/^P1: a row without a test/)]);
+    const { P3: _p3, ...withoutP3 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutP3)).toEqual([expect.stringMatching(/^P3: a row without a test/)]);
+    expect(s7Wrong(read, { ...S7_NOT_DONE, P1: 'request 5' })).toEqual([
+      expect.stringMatching(/^P1: has a test of its number/),
+    ]);
     const { K1: _k1, ...withoutK1 } = S7_NOT_DONE;
     expect(s7Wrong(read, withoutK1)).toEqual([expect.stringMatching(/^K1: a row without a test/)]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P99: 'request 99' })).toEqual(['P99: not a row of S7']);
