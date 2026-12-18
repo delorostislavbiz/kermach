@@ -770,10 +770,16 @@ const run = async () => {
       for (const width of WIDTHS)
         for (const name of STATES) {
           const state = `${look.ui} ${look.appearance}, ${name}, ${width} px`;
-          const ready = (await size(width)) && (await give(name));
+          const sized = await size(width);
+          const ready = sized.ok && (await give(name));
           // The second list has ended the coming in of the cards.
           const { settled, seen } = await settle(ALL);
-          if (!ready || !settled) check(`${state}: the list is drawn`, false, `ready ${!!ready}, settled ${!!settled}`);
+          if (!ready || !settled)
+            check(
+              `${state}: the list is drawn`,
+              false,
+              `ready ${!!ready}${sized.ok ? '' : ` (${sized.extra})`}, settled ${!!settled}`,
+            );
           hold(state, seen);
           await shot(state);
           if (name === 'notice') {
