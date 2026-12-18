@@ -497,6 +497,18 @@ const run = async () => {
     );
     const bad = (list) => list.filter((l) => /ошибка|не загрузился|не включён|пропущен|не получен/.test(l));
     check('the journal has no error of a plugin', bad(plugged).length === 0, bad(plugged).join(' | ').slice(0, 400));
+    // The browser's window part (request 16б of S7): its tag first, and KermachBrowser started with its host.
+    const br = await w.webContents.executeJavaScript(`(() => ({
+      first: (document.querySelector('script[src*="/plugins/"]') || {}).src || '',
+      tabs: typeof window.KermachBrowserTabs,
+    }))()`);
+    check(
+      "§6.4: the browser's tag goes in first and the browser starts (its KermachBrowserTabs is on the page)",
+      br.first.endsWith('/plugins/browser/window.js') &&
+        br.tabs === 'function' &&
+        plugged.some((l) => l.endsWith('плагин browser: включён')),
+      JSON.stringify(br),
+    );
     check(
       'Roadmap, Files and History loaded and started',
       ['roadmap', 'files', 'history'].every(

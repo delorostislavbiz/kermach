@@ -13,7 +13,7 @@ export type Raw = Pick<
   'openLink' | 'linkHas' | 'clipWrite' | 'log' | 'settings' | 'projects' | 'project' | 'win' | 'agents' | 'plugin'
 > & {
   readonly plugins: Pick<KermachBridge['plugins'], 'list'>;
-  readonly term: Pick<KermachBridge['term'], 'create' | 'close'>;
+  readonly term: Pick<KermachBridge['term'], 'create' | 'close' | 'paste'>;
 };
 
 /** The page's bridge, for the plugins. */

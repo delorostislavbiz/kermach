@@ -46,6 +46,8 @@ export const Tab = Schema.Struct({
   /** It did not start. */
   failed: Schema.Boolean,
   notice: Schema.String,
+  /** Its agent understands images (main's `pics`): the browser sends a snapshot to it (t1474); absent: no. */
+  pics: Schema.optional(Schema.Boolean),
   /** The conversations of the tab's agents, as the plugins' hosts give them (`host.terminals()`); absent: none. */
   claudeSessionId: Schema.optional(Schema.String),
   codexSessionId: Schema.optional(Schema.String),
@@ -81,6 +83,7 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   connecting: !!s.connecting,
   failed: !!s.failed,
   notice: s.notice ?? '',
+  ...(s.pics ? { pics: true } : {}),
   ...conversations(s),
 });
 

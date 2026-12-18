@@ -17,7 +17,7 @@ import { langAtom, translator, type LangValue } from './i18n.ts';
 import { acceptOwn, ownAtom } from './icons.ts';
 import { lookAtom, lookWriter, type LookValue } from './look.ts';
 import { moveOldKeys } from './moved.ts';
-import { settingsAtom, settingsReadAtom } from './settings.ts';
+import { settingsAtom, settingsFailAtom, settingsReadAtom } from './settings.ts';
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -92,6 +92,9 @@ export const startShell = (page: Page) =>
         Effect.sync(() => {
           if (registry.get(settingsAtom) === null) registry.set(settingsAtom, settings);
         }),
+      ),
+      Effect.tapError((e) =>
+        Effect.sync(() => registry.set(settingsFailAtom, e._tag === 'IpcError' ? e.message : `${e._tag} ${e.channel}`)),
       ),
       Effect.ignore,
       Effect.ensuring(Effect.sync(() => registry.set(settingsReadAtom, true))),

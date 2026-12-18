@@ -17,6 +17,8 @@ export type SettingsPatch = Readonly<Record<string, unknown>>;
 
 /** null until the first `settings:get` answers. */
 export const settingsAtom = Atom.make<SettingsValue | null>(null).pipe(Atom.keepAlive);
+/** The error of the first `settings:get`, null while there is none (the browser's legacy line, plugins/loader.ts). */
+export const settingsFailAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive);
 /** The first `settings:get` has answered, also with a refusal: what waits for the settings does not wait for good. */
 export const settingsReadAtom = Atom.make(false).pipe(Atom.keepAlive);
 export const SettingsRead = UiAtom.share(settingsReadAtom, { name: 'SettingsRead', schema: Schema.Boolean });

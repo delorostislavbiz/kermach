@@ -95,6 +95,10 @@ describe('the size check of the Projects pages', () => {
     expect(src).not.toMatch(/w\.setContentSize\(width, HEIGHT\)/);
     expect(src).toMatch(/check\(of\('sized'\), false, sized\.extra\)/);
     expect(src).toMatch(/not sized \(\$\{sized\.extra\}\)/);
+    // A size is an object, always true: each use reads its `ok`, and a failed size is said with what it saw.
+    expect(src).not.toMatch(/\(await size\(width\)\)\s*&&/);
+    expect(src).toMatch(/const ready = sized\.ok && \(await give\(name\)\);/);
+    expect(src).toMatch(/`ready \$\{!!ready\}\$\{sized\.ok \? '' : ` \(\$\{sized\.extra\}\)`\}, settled/);
     // The renderer of the hidden window draws as a shown one's does, before the first size of run() (#230).
     const keep = src.indexOf('w.webContents.setBackgroundThrottling(false);');
     expect(keep).toBeGreaterThan(src.indexOf('const size = (width) => sizeTo('));

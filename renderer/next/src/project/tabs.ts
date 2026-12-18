@@ -52,6 +52,8 @@ export const Pane = Schema.Struct({
   warmSentAt: Schema.optional(Schema.Finite),
   claudeSessionId: Schema.optional(Schema.String),
   codexSessionId: Schema.optional(Schema.String),
+  /** Its agent understands images (the browser's agents, t1474); absent: no. */
+  pics: Schema.optional(Schema.Boolean),
 });
 export type Pane = typeof Pane.Type;
 /** A page tab of a plugin, not a terminal. */
@@ -156,8 +158,8 @@ const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
   const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
-  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, ...rest } = p;
-  p = { ...rest, ...conversations(tab), ...cacheTimes(tab, before ?? 0) };
+  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, pics: _p, ...rest } = p;
+  p = { ...rest, ...conversations(tab), ...cacheTimes(tab, before ?? 0), ...(tab.pics ? { pics: true } : {}) };
   const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
@@ -208,6 +210,7 @@ export const paneOf = ({
   link: 0,
   ...cacheTimes({ warmLast, ...ids } as Tab, 0),
   ...conversations(ids),
+  ...(ids.pics ? { pics: true } : {}),
 });
 
 /** A new list. It came, so the link is there. */

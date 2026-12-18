@@ -236,7 +236,14 @@ const Msg = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   /** A new tab came, or main refused it; `first`: the one of KERMACH_AUTOSTART, after which the window is ready. */
   Created: { tab: Tab, first: Schema.Boolean },
-  CreateFailed: { kind: Schema.String, text: Schema.String, sid: Schema.String, first: Schema.Boolean },
+  CreateFailed: {
+    kind: Schema.String,
+    text: Schema.String,
+    sid: Schema.String,
+    first: Schema.Boolean,
+    /** The line «не открыл …» is written already (the browser's newAgent: the host's openTab writes it). */
+    said: Schema.optional(Schema.Boolean),
+  },
   /** "Turn on change history" of the menu "+", for this project, and its end. */
   /** `git`: main's answer the menu already has (the head of the panel); without it the dialog asks main. */
   OpenedHistory: { id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) },
@@ -511,11 +518,25 @@ const gone = <
 const toldOf = (told: PluginTold) =>
   told.what === 'show'
     ? Msg.Show({ sid: told.sid, at: performance.now() })
-    : told.what === 'closing'
-      ? Msg.ActClosing({ sid: told.sid })
-      : told.what === 'kept'
-        ? Msg.ActKept({ sid: told.sid, text: told.text })
-        : Msg.PluginTold({ told });
+    : told.what === 'key'
+      ? keyOf(told)
+      : told.what === 'failed'
+        ? Msg.CreateFailed({ kind: told.kind, text: told.text, sid: errorSid(), first: false, said: true })
+        : told.what === 'closing'
+          ? Msg.ActClosing({ sid: told.sid })
+          : told.what === 'kept'
+            ? Msg.ActKept({ sid: told.sid, text: told.text })
+            : Msg.PluginTold({ told });
+/**
+ * A key of a page tab of the browser (`host.tabKey`, project-page.js:2758): its close is of the tab that sent it, else of
+ * the one on the screen; Ctrl+Tab walks, its release and Esc end the walk, Ctrl+PgUp and PgDn step.
+ */
+const keyOf = (told: Extract<PluginTold, { what: 'key' }>) =>
+  told.kind === 'up'
+    ? Msg.WalkEnded()
+    : told.kind === 'cancel'
+      ? Msg.WalkCancelled()
+      : Msg.PressedTab({ sid: told.sid, key: told.kind, shift: told.shift });
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
@@ -850,14 +871,15 @@ const ProjectNoDeps = Html.component({
         asked: 0,
         ready: $.model.ready || first,
       }),
-    CreateFailed: ($, { kind, text, sid, first }) => {
+    CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
-      return $.evolve({
+      const next = $.evolve({
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
         making: Math.max(0, $.model.making - 1),
         ready: $.model.ready || first,
-      }).run(say(`не открыл ${kind}: ${text}`));
+      });
+      return said ? next : next.run(say(`не открыл ${kind}: ${text}`));
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
@@ -931,7 +953,10 @@ const ProjectNoDeps = Html.component({
         }
         case 'unbutton':
           return $.evolve({ buttons: buttons.filter((x) => x.id !== told.id) });
+        // The show, the keys and the refused agent of the browser come as their own messages (toldOf).
         case 'show':
+        case 'key':
+        case 'failed':
           return $.model;
         case 'unbackground':
           return $.evolve({
@@ -1015,9 +1040,11 @@ const ProjectNoDeps = Html.component({
           : []),
       );
     },
-    // A key of a terminal does what the same key does outside it (keys.ts); its close is of the tab that sent it.
-    PressedTab: ($, { sid, key, shift }) => {
+    // A key of a terminal does what the same key does outside it (keys.ts); its close is of the tab that sent it. A page
+    // tab of the browser that names none closes the one on the screen (project-page.js:2758).
+    PressedTab: ($, { sid: from, key, shift }) => {
       if (key === 'close') {
+        const sid = from || $.model.tabs.active;
         const next = $.model.tabs.panes.some((p) => p.sid === sid) ? act($, sid, 'shut', 0, 0, false) : null;
         return next ? $.evolve(next) : $.model;
       }
@@ -1546,6 +1573,8 @@ const ProjectNoDeps = Html.component({
       project: model.project,
       terminals: pluginTabs(panes),
       active,
+      agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
+      recent: model.tabs.recent,
       pages: panes.flatMap((p) => {
         if (!p.page) return [];
         const j = lay ? lay.parts.indexOf(p.sid) : -1;

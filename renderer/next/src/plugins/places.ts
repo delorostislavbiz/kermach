@@ -6,6 +6,8 @@
 //   the window: the tabs of the page as its arguments say them, the tab on the screen, a tab a plugin opens or closes.
 //   What changes the tabs goes back to the page as a message: a new tab, a closed one, a page tab of a plugin and the items
 //   of "+" (pages.ts); the page tells the mount the places of its page tabs and which item of "+" was pressed.
+// - The browser's window part (browser-host.ts) also gets the agents of the strip, the recent tabs, the screen of a tab
+//   and the keys of its page tabs, which come back to the page as a message.
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Component, Mount } from 'effect/ui';
@@ -14,7 +16,7 @@ import { Bridge } from '../adapter/bridge.ts';
 import { RawBridge } from '../adapter/raw.ts';
 import { Tab, tabOf } from '../adapter/terminals.ts';
 import { langAtom, translator } from '../shared/i18n.ts';
-import { settingsAtom } from '../shared/settings.ts';
+import { settingsAtom, settingsFailAtom } from '../shared/settings.ts';
 import { measureNow } from '../project/create.ts';
 import type { HostPage } from './host.ts';
 import { startPlugins } from './loader.ts';
@@ -86,6 +88,15 @@ export const PluginTold = Schema.Union([
     color: Schema.String,
   }),
   Schema.Struct({ what: Schema.Literal('unbutton'), id: Schema.String }),
+  /** Main refused the agent of the browser's `newAgent`: the "Error" tab (t1211); the host wrote its line. */
+  Schema.Struct({ what: Schema.Literal('failed'), kind: Schema.String, text: Schema.String }),
+  /** A key of a page tab of the browser (`host.tabKey`); `sid` is the tab that sent it, '' the one on the screen. */
+  Schema.Struct({
+    what: Schema.Literal('key'),
+    kind: Schema.Literals(['close', 'recent', 'up', 'cancel', 'next', 'prev']),
+    shift: Schema.Boolean,
+    sid: Schema.String,
+  }),
 ]);
 export type PluginTold = typeof PluginTold.Type;
 
@@ -96,6 +107,9 @@ export const Plugins = Mount.makeStream(
       project: Schema.NullOr(Project),
       terminals: Schema.Array(PluginTab),
       active: Schema.String,
+      /** The live agents that understand images, in strip order, and the tabs shown, the latest last (the browser's). */
+      agents: Schema.Array(Schema.Struct({ sid: Schema.String, title: Schema.String })),
+      recent: Schema.Array(Schema.String),
       /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
       pages: Schema.Array(
         Schema.Struct({
@@ -173,6 +187,25 @@ export const Plugins = Mount.makeStream(
               {
                 now: () => registry.get(settingsAtom),
                 subscribe: (cb) => registry.subscribe(settingsAtom, cb),
+                failure: (cb) => {
+                  const failed = registry.get(settingsFailAtom);
+                  if (failed !== null) cb(failed);
+                  return registry.subscribe(settingsFailAtom, (why) => {
+                    if (why !== null) cb(why);
+                  });
+                },
+              },
+              {
+                agents: () => now.agents,
+                recent: () => now.recent,
+                active: () => now.active,
+                tabKey: (kind, shift, sid) => void Queue.offerUnsafe(queue, { what: 'key', kind, shift, sid }),
+                failed: (kind, text) => void Queue.offerUnsafe(queue, { what: 'failed', kind, text }),
+                buffer: (sid) => {
+                  const read = (window as { KermachTermBuffer?: (sid: string) => Promise<unknown> }).KermachTermBuffer;
+                  return (read ? read(sid) : Promise.resolve(null)) as never;
+                },
+                icons: () => (window as { Icons?: unknown }).Icons,
               },
             );
           };
