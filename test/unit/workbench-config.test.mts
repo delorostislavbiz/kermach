@@ -95,6 +95,20 @@ describe('the look of the workbench: the sheets of the built pages', () => {
     );
   });
 
+  it("each workbench page has its page's own rules and <body> as they are: the sheets lay out the children of <body>", () => {
+    /** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
+    const own = (html: string) => [
+      ...[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+        .map((m) => (m[1] ?? '').trim())
+        .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
+      /<body\b[^>]*>/.exec(html)?.[0],
+    ];
+    expect(own(read('projects.html'))[0]).toMatch(/#app > \*/);
+    expect(own(read('workbench.html'))).toEqual(own(read('projects.html')));
+    expect(fs.existsSync(path.join(NEXT, 'workbench-project.html'))).toBe(true);
+    expect(own(read('workbench-project.html'))).toEqual(own(read('project.html')));
+  });
+
   it('every Case at /__workbench/<Component>/<key> has the sheets of its page, in the same order', async () => {
     const { Case } = await import('effect/ui/testing');
     const dev = (await import(DEV_SHEETS)) as { casesPage(html: string, url: string): string };
