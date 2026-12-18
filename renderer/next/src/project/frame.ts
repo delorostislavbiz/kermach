@@ -68,6 +68,9 @@ import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
 import { NO_ROWS, NavRows, SideRows } from './nav.ts';
+import { asked, NO_PANEL, Panel, RightTold, shownWidth, told as rightTold, withWidth } from './right.ts';
+import { RightPanel } from './right-mount.ts';
+import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
@@ -287,6 +290,13 @@ const Msg = UiSchema.TaggedEnum({
   /** The rows of the plugins for the header came (P8, nav.ts); a section of a plugin was pressed (the id of its row). */
   NavRowsGot: NavRows.fields,
   NavPressed: { id: Schema.String },
+  /** The right panel (P9, P10, right.ts): what its mount told; a tab, "Expand", "Close", the button "Panel", the icon "N waiting" were pressed; "..." and its item. */
+  Righted: { told: RightTold },
+  PressedRtab: { op: Schema.String },
+  PressedRight: { what: Schema.Literals(['wide', 'close', 'last', 'badge']) },
+  PressedRightMore: {},
+  AskedRightMore: { x: Schema.Finite, y: Schema.Finite },
+  ChoseRightMore: { id: Schema.NullOr(Schema.String) },
   ClosedSettings: {},
   OpenedAgents: { focus: Schema.String },
   ClosedAgents: {},
@@ -580,6 +590,8 @@ const ProjectNoDeps = Html.component({
     /** The rows of the plugins for the sections of the header, and the row pressed last with how many presses (P8). */
     nav: NavRows,
     navPress: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
+    /** The right panel: its tabs, its width and the squeeze of its strip (right.ts). */
+    panel: Panel,
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -670,6 +682,7 @@ const ProjectNoDeps = Html.component({
     closing: { sid: '', n: 0 },
     nav: NO_ROWS,
     navPress: { id: '', n: 0 },
+    panel: NO_PANEL,
     ready: false,
     failures: {},
     history: null,
@@ -1067,6 +1080,35 @@ const ProjectNoDeps = Html.component({
     OpenedSettings: ($) => $.evolve({ settings: true }),
     NavRowsGot: ($, nav) => $.evolve({ nav: { tasks: nav.tasks, automations: nav.automations } }),
     NavPressed: ($, { id }) => $.evolve({ navPress: { id, n: $.model.navPress.n + 1 } }),
+    // The width is written once, when the drag ends; the preferences keep it, and the other windows hear it (P10).
+    Righted: ($, { told }) => {
+      const { panel, write } = rightTold($.model.panel, told);
+      const next = $.evolve({
+        panel,
+        ...(write === null ? {} : { prefs: { ...$.model.prefs, rightWidth: write } }),
+      });
+      return write === null
+        ? next
+        : next.run(PrefsWrite.make({ patch: { rightWidth: write } }).pipe(Command.match(done)));
+    },
+    PressedRtab: ($, { op }) => $.evolve({ panel: asked($.model.panel, 'show', op) }),
+    PressedRight: ($, { what }) => {
+      const p = $.model.panel;
+      if (what === 'wide') return $.evolve({ panel: { ...p, wide: !p.wide } });
+      return $.evolve({ panel: { ...asked(p, what), wide: what === 'close' ? false : p.wide } });
+    },
+    PressedRightMore: ($) =>
+      $.run(
+        HtmlCommand.measure(RightMore, (rect) =>
+          Option.isSome(rect) ? Msg.AskedRightMore({ x: rect.value.left, y: rect.value.bottom + 4 }) : Msg.Done(),
+        ),
+      ),
+    AskedRightMore: ($, { x, y }) =>
+      $.model.panel.rows.more.length ? $.evolve({ panel: { ...$.model.panel, more: { x, y } } }) : $.model,
+    ChoseRightMore: ($, { id }) => {
+      const p = { ...$.model.panel, more: null };
+      return $.evolve({ panel: id ? asked(p, 'row', id) : p });
+    },
     ClosedSettings: ($) => $.evolve({ settings: false }),
     OpenedAgents: ($, { focus }) => $.evolve({ settings: false, agents: focus, plus: null }),
     ClosedAgents: ($) => $.evolve({ agents: null }),
@@ -1239,9 +1281,13 @@ const ProjectNoDeps = Html.component({
       );
     },
     PrefsLoaded: ($, { path, prefs }) =>
-      $.evolve({ path, prefs }).run(SideClass.make({ off: sideHidden(prefs, path) }).pipe(Command.match(done))),
+      $.evolve({ path, prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
+        SideClass.make({ off: sideHidden(prefs, path) }).pipe(Command.match(done)),
+      ),
     PrefsChanged: ($, { prefs }) =>
-      $.evolve({ prefs }).run(SideClass.make({ off: sideHidden(prefs, $.model.path) }).pipe(Command.match(done))),
+      $.evolve({ prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
+        SideClass.make({ off: sideHidden(prefs, $.model.path) }).pipe(Command.match(done)),
+      ),
     // The class and the screen change at once; main answers with `prefs:changed`, which says the same (P3).
     HidSide: ($, { off }) => {
       const { path } = $.model;
@@ -1411,6 +1457,10 @@ const ProjectNoDeps = Html.component({
                 more: Msg.PressedMore(),
                 moreOpen: acting.some((a) => a.more),
                 showSide: Msg.HidSide({ off: false }),
+                rightShow: model.panel.rows.tabs.length > 0 && !model.panel.rows.shown,
+                rightBadge: model.panel.rows.badge,
+                onRightShow: Msg.PressedRight({ what: 'last' }),
+                onBadge: Msg.PressedRight({ what: 'badge' }),
                 tabs: drawn,
                 bg: { rows: background, open: model.bgOpen, press: Msg.PressedBg() },
               }),
@@ -1487,14 +1537,50 @@ const ProjectNoDeps = Html.component({
                   ...ldrop(h, lay, model.drag),
                 ),
             ),
-          h.div.id('rightGrip'),
+          h.div.id('rightGrip').onMount(
+            RightPanel({
+              width: shownWidth(model.panel.right),
+              wide: model.panel.wide,
+              sig: stripSig(tr, model.panel.rows, model.panel.wide),
+              act: model.panel.act,
+            }).pipe(Mount.map((told) => Msg.Righted({ told }))),
+          ),
           h.div.id('right').onMount(PluginPlace()),
         ),
       // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
       h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr))),
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
       // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
-      h.div.id('rtabs').attr('hidden', '').onMount(plugins),
+      h.div
+        .id('rtabs')
+        .attr('hidden', model.panel.rows.shown && model.panel.rows.tabs.length ? undefined : '')
+        .class(model.panel.right.step.pad < 8 && 'rt-pad', model.panel.right.step.ellipsis && 'rt-ell')
+        .style({ '--rt-pad': `${model.panel.right.step.pad}px` })
+        .onMount(plugins)
+        .children(
+          ...rightStrip(h, {
+            tr,
+            rows: model.panel.rows,
+            wide: model.panel.wide,
+            step: model.panel.right.step,
+            tab: (op) => Msg.PressedRtab({ op }),
+            more: Msg.PressedRightMore(),
+            toggle: Msg.PressedRight({ what: 'wide' }),
+            close: Msg.PressedRight({ what: 'close' }),
+            badge: Msg.PressedRight({ what: 'badge' }),
+          }),
+        ),
+      model.panel.more &&
+        Menu(h, {
+          key: 'right more',
+          ...guard('right more'),
+          props: {
+            x: model.panel.more.x,
+            y: model.panel.more.y,
+            items: model.panel.rows.more.map((r) => ({ id: r.id, label: r.label, icon: 'grid' })),
+          },
+          onEmit: { Closed: ({ id }) => Msg.ChoseRightMore({ id }) },
+        }),
       switcher(h, h.reads.own, model.tabs.walk, panes),
       ProjectHeader(h, {
         key: 'title',

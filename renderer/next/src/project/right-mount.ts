@@ -1,0 +1,258 @@
+// The work of the right panel on the page (docs/renderer-inventory.md P9, P10), from renderer/project-page.js:2021-2160 and
+// renderer/right-resize.js. The model is right.ts; here is what touches the page's DOM, as the other places of the plugins do
+// (nav.ts, bottom.ts): #right and #sideFoot belong to the plugins, so the page reads their rows and presses them.
+import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
+import { PANEL_ROWS, RightAct, type RightTold, unsqueezed } from './right.ts';
+import './right.css';
+
+/** Rows of #sideFoot that are sections of the header, not panels (nav.ts). */
+const NAV_ROWS = new Set(['plugin-tasks', 'plugin-automations']);
+
+type El = HTMLElement;
+const text = (e: Element | null) => (e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : '');
+/** The caption of a panel row: its text without the counters; Git is named by the page. */
+const captionOf = (op: string, row: Element | null) =>
+  op === 'plugin-git' ? '' : (text(row).split(' · ')[0] ?? '').replace(/[\s●\d]+$/, '');
+
+/**
+ * #rightGrip: the edge of the panel and the work behind it. It reads the rows of the plugins (#right, #sideFoot) and tells
+ * the page what they are, drags the edge by the pointer, puts the width on #right and the class `rwide` on <html>, places
+ * #rtabs over the panel and measures its strip not squeezed. What the person chose and the squeeze are the page's.
+ */
+export const RightPanel = Mount.makeStream(
+  'RightPanel',
+  { args: { width: Schema.Finite, wide: Schema.Boolean, sig: Schema.String, act: RightAct } },
+  (grip: El, first, changes) =>
+    Stream.callback<RightTold>((queue: Queue.Queue<RightTold, Cause.Done>) =>
+      Effect.gen(function* () {
+        const doc = grip.ownerDocument;
+        const win = doc.defaultView as Window & typeof globalThis;
+        const $ = (id: string) => doc.getElementById(id) as El | null;
+        const tell = (t: RightTold) => void Queue.offerUnsafe(queue, t);
+        let now = first;
+        let lastOp = 'plugin-roadmap';
+        const cleanup: Array<() => void> = [];
+
+        const openPanels = () =>
+          [...($('right')?.children ?? [])].filter((c) => !(c as El).hidden && c.id.endsWith('-panel')) as El[];
+        const clickRow = (id: string) => $(id)?.click();
+        const showPanel = (op: string) => {
+          lastOp = op;
+          for (const pn of openPanels()) if (pn.id !== `${op}-panel`) clickRow(pn.id.slice(0, -6));
+          const pn = $(`${op}-panel`);
+          if (!pn || pn.hidden || !pn.parentElement || pn.parentElement.id !== 'right') clickRow(op);
+        };
+        const closePanels = () => {
+          doc.documentElement.classList.remove('rwide');
+          for (const pn of openPanels()) clickRow(pn.id.slice(0, -6));
+        };
+
+        // The rows: told when they change, on a timer and not on a frame (a hidden window has no frames, t2113).
+        let toldRows = '';
+        const readRows = () => {
+          const right = $('right');
+          const open = new Set(openPanels().map((x) => x.id));
+          const tabs = PANEL_ROWS.filter((op) => $(op)).map((op) => ({
+            op,
+            text: captionOf(op, $(op)),
+            on: open.has(`${op}-panel`),
+          }));
+          const foot = [...($('sideFoot')?.children ?? [])] as El[];
+          const more = foot
+            .filter(
+              (r) => r.id && !r.hidden && !NAV_ROWS.has(r.id) && !(PANEL_ROWS as readonly string[]).includes(r.id),
+            )
+            .map((r) => ({ id: r.id, label: text(r) }));
+          const hb = doc.querySelector('#plugin-history .wn') as El | null;
+          const badge = hb && !hb.hidden && hb.textContent ? { text: hb.textContent, title: hb.title } : null;
+          const rows = { shown: !!right && !right.hidden, tabs, more, badge };
+          const key = JSON.stringify(rows);
+          if (key === toldRows) return;
+          toldRows = key;
+          tell({ what: 'rows', rows });
+        };
+        let rowsTimer: ReturnType<typeof setTimeout> | 0 = 0;
+        const rowsSoon = () => {
+          if (!rowsTimer)
+            rowsTimer = setTimeout(() => {
+              rowsTimer = 0;
+              readRows();
+            }, 0);
+        };
+        const watch = (el: Element | null, o: MutationObserverInit, f: () => void) => {
+          if (!el || typeof MutationObserver !== 'function') return;
+          const m = new MutationObserver(f);
+          m.observe(el, o);
+          cleanup.push(() => m.disconnect());
+        };
+        watch($('right'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }, rowsSoon);
+        watch(
+          $('sideFoot'),
+          { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] },
+          rowsSoon,
+        );
+
+        // The room of the window.
+        let toldSize = '';
+        const readSize = () => {
+          const main = $('main');
+          const side = $('side');
+          let sideW = 0;
+          if (side && side.offsetWidth) {
+            const cs = win.getComputedStyle(side);
+            sideW = side.offsetWidth + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+          }
+          const ui = doc.documentElement.dataset.ui || '';
+          const mainW = main ? main.clientWidth : 0;
+          const key = `${mainW},${sideW},${ui}`;
+          if (key === toldSize) return;
+          toldSize = key;
+          tell({ what: 'sized', mainW, sideW, ui });
+        };
+
+        // The strip: placed over the panel, measured not squeezed.
+        const place = () => {
+          const rtabs = $('rtabs');
+          const right = $('right');
+          if (!rtabs || !right || rtabs.hidden) return;
+          const r = right.getBoundingClientRect();
+          rtabs.style.left = `${Math.round(r.left) + 1}px`;
+          rtabs.style.top = `${Math.round(r.top)}px`;
+          rtabs.style.width = `${Math.max(0, Math.round(r.width) - 1)}px`;
+          const ui = doc.documentElement.dataset.ui || '';
+          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}`;
+          const strip = unsqueezed(rtabs, () => {
+            const tabs = [...rtabs.querySelectorAll(':scope > [data-op]')] as El[];
+            const kids = ([...rtabs.children] as El[]).filter((k) => !k.classList.contains('sp'));
+            const cs = win.getComputedStyle(rtabs);
+            const widths = tabs.map((t) => t.getBoundingClientRect().width);
+            const all = kids.reduce((s, k) => s + k.getBoundingClientRect().width, 0);
+            const rest =
+              all -
+              widths.reduce((s, w) => s + w, 0) +
+              (parseFloat(cs.columnGap) || 0) * rtabs.children.length +
+              (parseFloat(cs.paddingLeft) || 0) +
+              (parseFloat(cs.paddingRight) || 0);
+            return { widths, rest };
+          });
+          tell({ what: 'placed', room: rtabs.clientWidth, widths: strip.widths, rest: strip.rest, key });
+        };
+        let placeTimer: ReturnType<typeof setTimeout> | 0 = 0;
+        const placeSoon = () => {
+          if (!placeTimer)
+            placeTimer = setTimeout(() => {
+              placeTimer = 0;
+              place();
+            }, 0);
+        };
+        watch($('rtabs'), { childList: true, attributes: true, attributeFilter: ['hidden'] }, placeSoon);
+        if (typeof ResizeObserver === 'function') {
+          const sizes = new ResizeObserver(() => {
+            readSize();
+            place();
+          });
+          for (const id of ['main', 'right']) {
+            const el = $(id);
+            if (el) sizes.observe(el);
+          }
+          cleanup.push(() => sizes.disconnect());
+        }
+        // The left panel hidden or shown (class side-off) or a new look: #main keeps its width, so its observer stays silent.
+        watch(doc.documentElement, { attributes: true, attributeFilter: ['class', 'data-ui'] }, () => {
+          readSize();
+          placeSoon();
+        });
+        const onResize = () => {
+          readSize();
+          place();
+        };
+        win.addEventListener('resize', onResize);
+        cleanup.push(() => win.removeEventListener('resize', onResize));
+        // The font finished loading: the captions are another width at the same place (t2130).
+        const fonts = (doc as Document & { fonts?: EventTarget }).fonts;
+        const onFonts = () => placeSoon();
+        fonts?.addEventListener('loadingdone', onFonts);
+        cleanup.push(() => fonts?.removeEventListener('loadingdone', onFonts));
+
+        // The edge: the pointer drags it; the page keeps the width.
+        const onDown = (ev: PointerEvent) => {
+          // A second finger on the edge does not start a second drag (t430).
+          if (ev.button !== 0 || grip.classList.contains('drag')) return;
+          ev.preventDefault();
+          const right = $('right');
+          tell({ what: 'dragStart', x0: ev.clientX, w0: right ? right.getBoundingClientRect().width : 0 });
+          grip.setPointerCapture(ev.pointerId);
+          grip.classList.add('drag');
+          doc.body.classList.add('rdrag');
+          const move = (e: PointerEvent) => {
+            if (e.pointerId === ev.pointerId) tell({ what: 'dragMove', x: e.clientX });
+          };
+          // The end: let go, lost capture, or the window lost focus (Alt+Tab with the button held, t430).
+          const end = () => {
+            grip.removeEventListener('pointermove', move);
+            grip.removeEventListener('pointerup', up);
+            grip.removeEventListener('lostpointercapture', up);
+            win.removeEventListener('blur', end);
+            grip.classList.remove('drag');
+            try {
+              grip.releasePointerCapture(ev.pointerId);
+            } catch {
+              // the capture is gone already
+            }
+            // A second finger may still be dragging a divider of a layout.
+            if (!doc.querySelector('.lgrip.v.drag')) doc.body.classList.remove('rdrag');
+            tell({ what: 'dragEnd' });
+          };
+          const up = (e: PointerEvent) => {
+            if (e.pointerId === ev.pointerId) end();
+          };
+          grip.addEventListener('pointermove', move);
+          grip.addEventListener('pointerup', up);
+          grip.addEventListener('lostpointercapture', up);
+          win.addEventListener('blur', end);
+        };
+        grip.addEventListener('pointerdown', onDown);
+        cleanup.push(() => grip.removeEventListener('pointerdown', onDown));
+
+        // What the page decided: the width and the class on the screen, and a press on a row.
+        const apply = (a: typeof first) => {
+          const right = $('right');
+          if (right) right.style.width = `${a.width}px`;
+          doc.documentElement.classList.toggle('rwide', a.wide);
+        };
+        apply(first);
+        readSize();
+        readRows();
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            for (const f of cleanup) f();
+            if (rowsTimer) clearTimeout(rowsTimer);
+            if (placeTimer) clearTimeout(placeTimer);
+          }),
+        );
+        let acted = first.act.n;
+        yield* changes.pipe(
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              now = next;
+              apply(next);
+              if (next.act.n !== acted) {
+                acted = next.act.n;
+                const { what, id } = next.act;
+                if (what === 'show') showPanel(id);
+                else if (what === 'close') closePanels();
+                else if (what === 'row') clickRow(id);
+                else if (what === 'badge') (doc.querySelector('#plugin-history .wn') as El | null)?.click();
+                else if (what === 'last')
+                  showPanel($(lastOp) ? lastOp : (PANEL_ROWS.find((op) => $(op)) ?? PANEL_ROWS[0]));
+              }
+              readSize();
+              placeSoon();
+            }),
+          ),
+          Effect.forkScoped,
+        );
+      }),
+    ),
+);

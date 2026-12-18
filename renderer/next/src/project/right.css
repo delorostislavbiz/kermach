@@ -1,0 +1,12 @@
+/* The squeeze of the tab strip of the right panel (docs/renderer-inventory.md P9): the page puts the classes by the step of `fit`
+   (project/right.ts). The rules are the more specific than those of the look, which pad the tabs by 8 px. */
+html #rtabs.rt-pad > [data-op] {
+  padding: 0 var(--rt-pad, 8px);
+}
+html #rtabs.rt-ell > [data-op] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  line-height: 26px;
+}
