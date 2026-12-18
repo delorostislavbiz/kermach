@@ -5,7 +5,7 @@
 // the legacy page: its style sheets and the plugins know the panel by them.
 // Here so far: the markup, the list of the tabs (tab-list.ts) with the number of the live terminals over it, "Settings",
 // which opens the dialog of the window, "+ New tab", which opens the menu "+", and the buttons, which do what its items do
-// (request 9). Hiding the panel is request 13 of S7, the section "Projects" request 14. The place of the plugins' rows,
+// (request 9). Hiding the panel is side-prefs.ts, the section "Projects" request 14. The place of the plugins' rows,
 // #sideFoot, is theirs since request 16 (plugins/places.ts).
 import type { Html } from 'effect/ui/html';
 import { PluginPlace } from '../plugins/places.ts';
@@ -55,11 +55,13 @@ export type SideProps<M> = {
   readonly newTabOpen: boolean;
   /** "+ Claude", "+ Codex", "+ Shell": the item of the menu with this id (t677). */
   readonly add: (id: string) => M;
+  /** "Hide sidebar" was pressed (P3). */
+  readonly hide: M;
   /** The tabs of #list. */
   readonly tabs: TabListProps<M>;
 };
 
-export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: choose, tabs }: SideProps<M>) => {
+export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: choose, hide, tabs }: SideProps<M>) => {
   const { t } = tr;
   const add = (forId: string, label: string) =>
     h.div.attr('data-for', forId).on('click', choose(forId)).children(plusIcon(h, 13), label);
@@ -71,7 +73,7 @@ export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: c
         .on('click', newTab)
         .attrs({ title: t('page.novayaVkladka', 'New tab'), 'data-testid': TESTID.projectNewTab })
         .children(h.span.id('newTabTx').children(t('page.newTabBtn', '+ New tab')), h.span.class('dd').children('▾')),
-      h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).children(panelIcon(h)),
+      h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).on('click', hide).children(panelIcon(h)),
     ),
     h.div
       .class('cap')
