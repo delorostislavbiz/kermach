@@ -8,6 +8,8 @@
 //   place and a markup (`placed`, t2130): the same key is the same model, so there is no flicker.
 // - The width of the panel is the model's: the drag changes `want` by the pointer, and the end of it writes `rightWidth`
 //   once. The default belongs to the look and is never written (t2143). `RightResize.fit` of Git is request 17.
+import { Schema } from 'effect';
+
 export const PANEL_MIN = 150;
 export const TAB_MIN = 400;
 /** The padding of a tab not squeezed, and the least it goes to. */
@@ -116,3 +118,109 @@ export const dragEnd = (r: Right): { right: Right; write: number | null } => {
   const want = r.want ? Math.round(r.want) : 0;
   return { right: { ...r, drag: null, want }, write: want || null };
 };
+
+/** A tab of the panel: the id of the row of its plugin, its caption (the row's text without counters; '' when the page names it), and whether its panel is open. */
+export const PanelTab = Schema.Struct({ op: Schema.String, text: Schema.String, on: Schema.Boolean });
+/** A row of "...": the other plugin rows. */
+export const MoreRow = Schema.Struct({ id: Schema.String, label: Schema.String });
+/** The copy of the "N waiting" icon of the "History" row (t1117, t2113). */
+export const Badge = Schema.Struct({ text: Schema.String, title: Schema.String });
+export type Badge = typeof Badge.Type;
+export const Rows = Schema.Struct({
+  /** The panel is on the screen (#right is not hidden). */
+  shown: Schema.Boolean,
+  tabs: Schema.Array(PanelTab),
+  more: Schema.Array(MoreRow),
+  badge: Schema.NullOr(Badge),
+});
+export type Rows = typeof Rows.Type;
+export const NO_ROWS: Rows = { shown: false, tabs: [], more: [], badge: null };
+/** The rows of the four panels: the tabs, in this order. Their captions are the page's words (right-view.ts). */
+export const PANEL_ROWS = ['plugin-roadmap', 'plugin-files', 'plugin-history', 'plugin-git'] as const;
+/** What the mount tells the page. */
+export const RightTold = Schema.Union([
+  Schema.Struct({ what: Schema.Literal('rows'), rows: Rows }),
+  /** The room of the window: #main and the left panel with its margins, and the look. */
+  Schema.Struct({ what: Schema.Literal('sized'), mainW: Schema.Finite, sideW: Schema.Finite, ui: Schema.String }),
+  /** The strip measured not squeezed: the room, the widths of the tabs, the rest of the width, and the key of the place and the markup. */
+  Schema.Struct({
+    what: Schema.Literal('placed'),
+    room: Schema.Finite,
+    widths: Schema.Array(Schema.Finite),
+    rest: Schema.Finite,
+    key: Schema.String,
+  }),
+  Schema.Struct({ what: Schema.Literal('dragStart'), x0: Schema.Finite, w0: Schema.Finite }),
+  Schema.Struct({ what: Schema.Literal('dragMove'), x: Schema.Finite }),
+  Schema.Struct({ what: Schema.Literal('dragEnd') }),
+]);
+export type RightTold = typeof RightTold.Type;
+
+/**
+ * What the page asks the mount to do with the rows of the plugins: `show` a panel, `close` all, press a `row`, press the
+ * `badge`, open the `last` panel. `n` grows with each ask.
+ */
+export const RightAct = Schema.Struct({ n: Schema.Finite, what: Schema.String, id: Schema.String });
+export type RightAct = typeof RightAct.Type;
+export const NO_ACT: RightAct = { n: 0, what: '', id: '' };
+
+/** The model of the panel as the page keeps it: Right, the rows of the plugins, "Expand", the last ask of the mount, the menu "...". */
+export const RightModel = Schema.Struct({
+  want: Schema.Finite,
+  drag: Schema.NullOr(Schema.Struct({ x0: Schema.Finite, w0: Schema.Finite })),
+  ui: Schema.String,
+  mainW: Schema.Finite,
+  sideW: Schema.Finite,
+  fit: Schema.NullOr(Schema.Finite),
+  placed: Schema.String,
+  need: Schema.Finite,
+  step: Schema.Struct({ pad: Schema.Finite, ellipsis: Schema.Boolean }),
+});
+export const Panel = Schema.Struct({
+  right: RightModel,
+  rows: Rows,
+  wide: Schema.Boolean,
+  act: RightAct,
+  /** Where the menu "..." is open, null closed. */
+  more: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+});
+export type Panel = typeof Panel.Type;
+export const NO_PANEL: Panel = { right: NO_RIGHT, rows: NO_ROWS, wide: false, act: NO_ACT, more: null };
+
+/** The width the person chose, as the preferences have it (0: none), while no drag is going on. */
+export const withWidth = (p: Panel, want: number): Panel =>
+  p.right.drag || p.right.want === want ? p : { ...p, right: { ...p.right, want } };
+
+/** What the mount told: the new model, and the width to write to the preferences (null: nothing). */
+export const told = (p: Panel, t: RightTold): { panel: Panel; write: number | null } => {
+  switch (t.what) {
+    case 'rows':
+      // A closed panel is not expanded (legacy paintR), and its strip is measured again when it opens (t2136).
+      return {
+        panel: {
+          ...p,
+          rows: t.rows,
+          wide: t.rows.shown && p.wide,
+          right: t.rows.shown ? p.right : { ...p.right, placed: '', need: 0, step: NO_SQUEEZE },
+          more: t.rows.shown ? p.more : null,
+        },
+        write: null,
+      };
+    case 'sized':
+      return { panel: { ...p, right: { ...p.right, mainW: t.mainW, sideW: t.sideW, ui: t.ui } }, write: null };
+    case 'placed': {
+      const right = placed(p.right, t);
+      return { panel: right === p.right ? p : { ...p, right }, write: null };
+    }
+    case 'dragStart':
+      return { panel: { ...p, right: dragStart(p.right, t.x0, t.w0) }, write: null };
+    case 'dragMove':
+      return { panel: { ...p, right: dragMove(p.right, t.x) }, write: null };
+    case 'dragEnd': {
+      const e = dragEnd(p.right);
+      return { panel: { ...p, right: e.right }, write: e.write };
+    }
+  }
+};
+/** A press on the panel: the same ask with a new number, so the mount does it once. */
+export const asked = (p: Panel, what: string, id = ''): Panel => ({ ...p, act: { n: p.act.n + 1, what, id } });

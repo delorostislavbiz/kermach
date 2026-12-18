@@ -10,7 +10,12 @@ import { ProjectsClient, SettingsClient } from '../adapter/clients.ts';
 
 /** The folded groups and the folders whose panel is hidden: a name or a folder, true. */
 export const Flags = Schema.Record(Schema.String, Schema.Boolean);
-export const WindowPrefs = Schema.Struct({ sideOff: Flags, grpOff: Flags });
+export const WindowPrefs = Schema.Struct({
+  sideOff: Flags,
+  grpOff: Flags,
+  /** The width of the right panel the person chose (P10); missing: the default of the look. */
+  rightWidth: Schema.optionalKey(Schema.Finite),
+});
 export type WindowPrefs = typeof WindowPrefs.Type;
 export const NO_PREFS: WindowPrefs = { sideOff: {}, grpOff: {} };
 
@@ -22,8 +27,9 @@ const flags = (x: unknown): Record<string, boolean> => {
 };
 /** The two maps of main's answer or event; what is not an object is an empty map. */
 export const prefsOf = (x: unknown): WindowPrefs => {
-  const o = (x && typeof x === 'object' ? x : {}) as { sideOff?: unknown; grpOff?: unknown };
-  return { sideOff: flags(o.sideOff), grpOff: flags(o.grpOff) };
+  const o = (x && typeof x === 'object' ? x : {}) as { sideOff?: unknown; grpOff?: unknown; rightWidth?: unknown };
+  const w = typeof o.rightWidth === 'number' && Number.isFinite(o.rightWidth) && o.rightWidth > 0 ? o.rightWidth : 0;
+  return { sideOff: flags(o.sideOff), grpOff: flags(o.grpOff), ...(w ? { rightWidth: w } : {}) };
 };
 
 /** Whether the panel is hidden for this folder. */

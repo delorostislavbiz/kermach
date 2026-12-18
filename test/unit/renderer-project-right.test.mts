@@ -5,6 +5,7 @@
 // - The widths are measured with the strip not squeezed, else the squeeze would feed itself (`unsqueezed`).
 // - The width of the panel: the drag writes `rightWidth` once, at its end; the default of the look is not written.
 import { describe, expect, it } from 'vite-plus/test';
+import { prefsOf } from '../../renderer/next/src/project/side-prefs.ts';
 import {
   PANEL_MIN,
   TAB_MIN,
@@ -14,10 +15,14 @@ import {
   dragStart,
   fit,
   most,
+  NO_PANEL,
   NO_RIGHT,
+  asked,
   placed,
   shownWidth,
+  told,
   unsqueezed,
+  withWidth,
   type Right,
 } from '../../renderer/next/src/project/right.ts';
 
@@ -157,5 +162,89 @@ describe('renderer/next: the width of the right panel (P10)', () => {
     let r = dragStart({ ...base, mainW: 1000 }, 1000, 380);
     r = dragMove(r, 0);
     expect(shownWidth(r)).toBe(most(1000, 252));
+  });
+});
+
+describe('renderer/next: what the mount tells the model (P9, N7, L7)', () => {
+  const rows = (shown: boolean, more: Array<{ id: string; label: string }> = []) => ({
+    shown,
+    tabs: [
+      { op: 'plugin-roadmap', text: 'Roadmap', on: true },
+      { op: 'plugin-git', text: '', on: false },
+    ],
+    more,
+    badge: null,
+  });
+  it('P9 the rows of the plugins are kept as they come', () => {
+    const got = told(NO_PANEL, { what: 'rows', rows: rows(true) });
+    expect(got.panel.rows.tabs.map((x) => x.op)).toEqual(['plugin-roadmap', 'plugin-git']);
+    expect(got.write).toBeNull();
+  });
+  it('P9 "Expand" stays while the panel is on the screen, and goes when it is closed', () => {
+    const open = told({ ...NO_PANEL, wide: true }, { what: 'rows', rows: rows(true) }).panel;
+    expect(open.wide).toBe(true);
+    expect(told(open, { what: 'rows', rows: rows(false) }).panel.wide).toBe(false);
+  });
+  it('P9 a closed panel forgets its measure: the strip is measured again when it opens (t2136)', () => {
+    const measured = told(NO_PANEL, { what: 'placed', room: 351, widths: [60, 60, 60, 60], rest: 144, key: 'k' }).panel;
+    expect(measured.right.step).toEqual({ pad: 4, ellipsis: true });
+    const closed = told(measured, { what: 'rows', rows: rows(false) }).panel;
+    expect(closed.right.placed).toBe('');
+    expect(closed.right.step).toEqual({ pad: 8, ellipsis: false });
+  });
+  it('P9 two measures in a row with the same key are one step', () => {
+    const m = { what: 'placed', room: 360, widths: [60, 60, 60, 60], rest: 144, key: 'k' } as const;
+    const a = told(NO_PANEL, m).panel;
+    expect(told(a, m).panel).toBe(a);
+  });
+  it('P9 a press is an ask with a new number, so the mount does it once', () => {
+    const a = asked(NO_PANEL, 'show', 'plugin-files');
+    const b = asked(a, 'show', 'plugin-files');
+    expect([a.act.n, b.act.n]).toEqual([1, 2]);
+    expect(b.act).toEqual({ n: 2, what: 'show', id: 'plugin-files' });
+  });
+  it('N7 the menu "..." has the plugin rows that are not tabs; its item is an ask to press that row', () => {
+    const p = told(NO_PANEL, { what: 'rows', rows: rows(true, [{ id: 'plugin-credits', label: 'Credits' }]) }).panel;
+    expect(p.rows.more).toEqual([{ id: 'plugin-credits', label: 'Credits' }]);
+    expect(asked({ ...p, more: { x: 1, y: 2 } }, 'row', 'plugin-credits').act).toEqual({
+      n: 1,
+      what: 'row',
+      id: 'plugin-credits',
+    });
+  });
+  it('N7 a closed panel closes its menu "..." too', () => {
+    const open = { ...NO_PANEL, more: { x: 1, y: 2 } };
+    expect(told(open, { what: 'rows', rows: rows(false) }).panel.more).toBeNull();
+  });
+  it('L7 the width of the preferences is what the panel has chosen, and a drag in progress is not overwritten', () => {
+    expect(prefsOf({ rightWidth: 420 }).rightWidth).toBe(420);
+    expect(prefsOf({}).rightWidth).toBeUndefined();
+    expect(prefsOf({ rightWidth: 0 }).rightWidth).toBeUndefined();
+    expect(prefsOf({ rightWidth: 'x' }).rightWidth).toBeUndefined();
+    expect(withWidth(NO_PANEL, 420).right.want).toBe(420);
+    const dragging = told(NO_PANEL, { what: 'dragStart', x0: 100, w0: 380 }).panel;
+    expect(withWidth(dragging, 500)).toBe(dragging);
+  });
+  it('L7 a drag writes the width once, at its end; the default of the look is never written', () => {
+    let p = told(
+      { ...NO_PANEL, right: { ...NO_RIGHT, ui: 'kermach', mainW: 1400, sideW: 252 } },
+      {
+        what: 'dragStart',
+        x0: 1000,
+        w0: 380,
+      },
+    ).panel;
+    const writes: Array<number | null> = [];
+    for (const x of [990, 950, 900])
+      (writes.push(told(p, { what: 'dragMove', x }).write), (p = told(p, { what: 'dragMove', x }).panel));
+    expect(writes).toEqual([null, null, null]);
+    const end = told(p, { what: 'dragEnd' });
+    expect(end.write).toBe(480);
+    // A click on the edge only: nothing is chosen, nothing is written.
+    const click = told(
+      { ...NO_PANEL, right: { ...NO_RIGHT, ui: 'kermach', mainW: 1400, sideW: 252 } },
+      { what: 'dragStart', x0: 1000, w0: 380 },
+    ).panel;
+    expect(told(click, { what: 'dragEnd' }).write).toBeNull();
   });
 });
