@@ -1,11 +1,19 @@
 // What the project page has of its tabs (docs/renderer-inventory.md P19, P20, P22, P23, P24, P25, P36, P37, P38), from
 // renderer/project-page.js `sync`, `show`, `dropTab`, `walkRecent`, `stepTab`, `moveTab`, `markSeen` and the events of a
 // tab: which tabs have a pane, which one is shown, the walk of Ctrl+Tab, and what is written in them.
-// The layout (P19 inside a part, P36 inside a part as the walk of request 10) is layout.ts; the site tabs with their places are request 16.
+// The layout (P19 inside a part, P36 inside a part as the walk of request 10) is layout.ts.
+// A page tab (`host.pages.addTab`, request 16) is a pane with `page`: main does not have it, so a list keeps it, a lost
+// link does not end it, and main's order does not hold it. It stands in the strip at its place `pos` (`ordered`).
 // The panes stay in the order they came and are never moved: an xterm is not made again by a new order of the tabs
 // (docs/renderer-design.md §5.5). The order of the tabs themselves is that of the list.
 import { Schema } from 'effect';
-import { type Tab, WarmLast } from '../adapter/terminals.ts';
+import { conversations, type Tab, WarmLast } from '../adapter/terminals.ts';
+
+/** What a page tab has that a terminal has not: its place in the strip, its address, and an agent at work in it (t1961). */
+export const PageOf = Schema.Struct({ pos: Schema.Finite, url: Schema.String, busy: Schema.Boolean });
+/** The place "always at the end" (`pos: Infinity` of a plugin): larger than any strip. */
+export const PAGE_END = Number.MAX_SAFE_INTEGER;
+export type PageOf = typeof PageOf.Type;
 
 export const Pane = Schema.Struct({
   sid: Schema.String,
@@ -34,8 +42,14 @@ export const Pane = Schema.Struct({
   lost: Schema.Boolean,
   /** How many times the link came back for it: with each the tab is attached again. */
   link: Schema.Finite,
+  /** A page tab of a plugin; absent: a terminal. */
+  page: Schema.optional(PageOf),
+  claudeSessionId: Schema.optional(Schema.String),
+  codexSessionId: Schema.optional(Schema.String),
 });
 export type Pane = typeof Pane.Type;
+/** A page tab of a plugin, not a terminal. */
+export const isPage = (p: Pane | undefined): boolean => !!p?.page;
 
 /** The Ctrl+Tab walk while Ctrl is held: the tabs in the order it goes, the one chosen, and the one it began on. */
 export const Walk = Schema.Struct({
@@ -85,11 +99,20 @@ export const NO_TABS: Tabs = {
 
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
-/** The tabs as the strip has them: the order of the list, then the ones with a pane that left it. */
-const strip = (now: Tabs): readonly string[] => [
-  ...now.order,
-  ...now.panes.map((p) => p.sid).filter((sid) => !now.order.includes(sid)),
-];
+/**
+ * The tabs as the strip has them (`ordered`, t133): the terminals in the order of the list, then the ones with a pane that
+ * left it; each page tab at its place, or at the end when there are fewer tabs than its place.
+ */
+const strip = (now: Tabs): readonly string[] => {
+  const terms = now.panes.filter((p) => !p.page);
+  const out = [
+    ...now.order.filter((sid) => terms.some((p) => p.sid === sid)),
+    ...terms.map((p) => p.sid).filter((sid) => !now.order.includes(sid)),
+  ];
+  const pages = now.panes.filter((p) => p.page).sort((a, b) => (a.page?.pos ?? 0) - (b.page?.pos ?? 0) || 0);
+  for (const p of pages) out.splice(Math.min(p.page?.pos ?? out.length, out.length), 0, p.sid);
+  return out;
+};
 /** The panes in the order of the strip and of the list. */
 export const inStrip = (now: Tabs): readonly Pane[] =>
   strip(now).flatMap((sid) => now.panes.filter((p) => p.sid === sid));
@@ -110,6 +133,8 @@ const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
   const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
+  const { claudeSessionId: _c, codexSessionId: _x, ...rest } = p;
+  p = { ...rest, ...conversations(tab) };
   const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
@@ -137,6 +162,7 @@ export const paneOf = ({
   connecting,
   failed,
   notice,
+  ...ids
 }: Tab): Pane => ({
   sid,
   kind,
@@ -157,6 +183,7 @@ export const paneOf = ({
   notice: alive ? '' : notice,
   lost: false,
   link: 0,
+  ...conversations(ids),
 });
 
 /** A new list. It came, so the link is there. */
@@ -233,7 +260,7 @@ export const updated = (
 /** The link to the daemon is lost; the terminals may live on, so the next list decides. */
 export const lost = (now: Tabs, notice: string): Tabs => ({
   ...now,
-  panes: now.panes.map((p) => (p.alive ? { ...p, lost: true, notice } : p)),
+  panes: now.panes.map((p) => (p.alive && !p.page ? { ...p, lost: true, notice } : p)),
 });
 
 /** A tab is closed (P19, `dropTab`): if it was on the screen, the one open before it takes its place, else the next, else the one before (t76). */
@@ -243,7 +270,12 @@ export const closed = (now: Tabs, sid: string): Tabs => {
   const i = keys.indexOf(sid);
   const next: Tabs = {
     ...now,
-    panes: now.panes.filter((p) => p.sid !== sid),
+    // The page tabs after it move one place to the left (`dropTab`).
+    panes: now.panes
+      .filter((p) => p.sid !== sid)
+      .map((p) =>
+        p.page && p.page.pos !== PAGE_END && p.page.pos > i ? { ...p, page: { ...p.page, pos: p.page.pos - 1 } } : p,
+      ),
     order: without(now.order, sid),
     recent: without(now.recent, sid),
     walk: null,
@@ -301,11 +333,93 @@ export const moved = (now: Tabs, sid: string, at: number): Tabs => {
   if (from < 0) return now;
   keys.splice(from, 1);
   keys.splice(at > from ? at - 1 : at, 0, sid);
-  return keys.every((k, i) => k === strip(now)[i]) ? now : { ...now, order: keys };
+  if (keys.every((k, i) => k === strip(now)[i])) return now;
+  // A page tab keeps its new place as `pos`; main's order has the terminals only (the legacy `moveTab`).
+  const pos = new Map(keys.map((k, i) => [k, i]));
+  return {
+    ...now,
+    order: keys.filter((k) => !isPage(now.panes.find((p) => p.sid === k))),
+    panes: now.panes.map((p) => (p.page ? { ...p, page: { ...p.page, pos: pos.get(p.sid) ?? p.page.pos } } : p)),
+  };
 };
 
+/**
+ * A plugin adds a page tab (`host.pages.addTab`). Its place is the one the plugin gave, else the end of the strip; a tab
+ * with this sid is already there: nothing changes.
+ */
+export const pageAdded = (
+  now: Tabs,
+  tab: {
+    readonly sid: string;
+    readonly kind: string;
+    readonly title: string;
+    readonly color: string;
+    readonly icon: string;
+  },
+  pos: number | undefined,
+): Tabs => {
+  if (has(now.panes, tab.sid)) return now;
+  const at =
+    pos === Infinity
+      ? PAGE_END
+      : typeof pos === 'number' && Number.isInteger(pos) && pos >= 0
+        ? Math.min(pos, PAGE_END)
+        : strip(now).length;
+  const pane: Pane = {
+    ...tab,
+    runs: '',
+    bypass: false,
+    warm: false,
+    warmLast: null,
+    ctxWin: '',
+    ctxRun: '',
+    card: false,
+    state: '',
+    alive: true,
+    connecting: false,
+    failed: false,
+    notice: '',
+    lost: false,
+    link: 0,
+    page: { pos: at, url: '', busy: false },
+  };
+  return { ...now, panes: [...now.panes, pane] };
+};
+
+/** The place `pageAdded` gives a tab without one: the end of the strip. */
+export const stripLength = (now: Tabs): number => strip(now).length;
+
+/** A plugin changes its page tab (`host.pages.setTab`): the title, the address, the colour, the icon, the sign of work. */
+export const pageChanged = (
+  now: Tabs,
+  sid: string,
+  f: {
+    readonly title?: string | undefined;
+    readonly url?: string | undefined;
+    readonly color?: string | undefined;
+    readonly icon?: string | undefined;
+    readonly busy?: boolean | undefined;
+  },
+): Tabs =>
+  changePane(now, sid, (p) =>
+    p.page
+      ? {
+          ...p,
+          ...(f.title && { title: f.title }),
+          ...(f.color && { color: f.color }),
+          ...(f.icon && { icon: f.icon }),
+          page: {
+            ...p.page,
+            ...(typeof f.url === 'string' && { url: f.url }),
+            ...(typeof f.busy === 'boolean' && { busy: f.busy }),
+          },
+        }
+      : p,
+  );
+
 /** The order main keeps (`term:reorder`): the tabs of terminals, not the error tabs of the page, whose sid starts with '-'. */
-export const reorderOf = (now: Tabs): readonly string[] => now.order.filter((sid) => !sid.startsWith('-'));
+export const reorderOf = (now: Tabs): readonly string[] =>
+  now.order.filter((sid) => !sid.startsWith('-') && !isPage(now.panes.find((p) => p.sid === sid)));
 
 /**
  * After a change (P24, the line of `render` and `markSeen`): a tab that came on the screen is told to the daemon as looked

@@ -11,7 +11,8 @@
 //   (the root's measure), not the size of the tab's own terminal as on the legacy page.
 // - "Main tab" and "Hand over" come with the plugins "Roadmap" and "History" (requests 16 and 18): until then the menu
 //   does not have them (tab-menu.ts), and here they only end it.
-// - A page tab (request 16) has its own close and look.
+// - A page tab (request 16): its close goes to its plugin (`PageClose`), which may keep it (t220); main is not asked.
+//   Its menu has "Close tab" only: "Colour and icon" of a page (`look` of the plugin) is not here yet.
 // After the menu or a dialog the terminal on the screen gets the focus back, as the legacy `refocus`; after the cross
 // it does not, as on the legacy page.
 import { Layer, Schema } from 'effect';
@@ -100,6 +101,8 @@ export const TabActEvents = UiSchema.TaggedEnum({
   Closing: { sid: Schema.String },
   Kept: { sid: Schema.String, text: Schema.String },
   Dropped: { sid: Schema.String },
+  /** The close of a page tab, for its plugin. */
+  PageClose: { sid: Schema.String },
   Warmed: { sid: Schema.String, on: Schema.Boolean },
   CtxSet: { sid: Schema.String, value: Schema.String },
   Connecting: { sid: Schema.String, on: Schema.Boolean },
@@ -113,19 +116,26 @@ const waiting = { stage: Stage.cases.Waiting.make({}) };
 
 /** The close after its question, or without one: the "Error" tab only leaves the page, any other goes to main. */
 const closing = (tab: Pane, start: typeof Start.Type) =>
-  onlyHere(tab.sid)
-    ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
-    : {
-        events: [Say.Closing({ sid: tab.sid })],
-        commands: [
-          TermClose.make({ sid: tab.sid }).pipe(
-            Command.match({
-              onSuccess: () => Msg.Closed(),
-              onFailure: (error) => Msg.CloseRefused({ text: textOf(error) }),
-            }),
-          ),
-        ],
-      };
+  tab.page
+    ? { events: [Say.PageClose({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
+    : onlyHere(tab.sid)
+      ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
+      : {
+          events: [Say.Closing({ sid: tab.sid })],
+          commands: [
+            TermClose.make({ sid: tab.sid }).pipe(
+              Command.match({
+                onSuccess: () => Msg.Closed(),
+                onFailure: (error) => Msg.CloseRefused({ text: textOf(error) }),
+              }),
+            ),
+          ],
+        };
+/** The tab as its menu sees it. */
+const menuTab = (tab: Pane) => {
+  const { page, ...rest } = tab;
+  return page ? { ...rest, page: { look: false } } : rest;
+};
 /** `term:update` with these fields: the ones main took come back. */
 const updating = (sid: string, fields: typeof Fields.Type) =>
   TermUpdate.make({ sid, fields }).pipe(
@@ -169,7 +179,7 @@ const TabActNoDeps = Html.component({
   init: ($) => {
     if ($.props.start === 'menu') return $.set({ stage: Stage.cases.Menu.make({}) });
     if ($.props.start === 'rename') return $.set({ stage: Stage.cases.Rename.make({}) });
-    if (asks($.props.tab)) return $.set({ stage: Stage.cases.Close.make({}) });
+    if (!$.props.tab.page && asks($.props.tab)) return $.set({ stage: Stage.cases.Close.make({}) });
     const { events, commands } = closing($.props.tab, $.props.start);
     return $.set(waiting)
       .emit(...events)
@@ -184,7 +194,7 @@ const TabActNoDeps = Html.component({
         case 'rename':
           return $.evolve({ stage: Stage.cases.Rename.make({}) });
         case 'close': {
-          if (asks(tab)) return $.evolve({ stage: Stage.cases.Close.make({}) });
+          if (!tab.page && asks(tab)) return $.evolve({ stage: Stage.cases.Close.make({}) });
           const { events, commands } = closing(tab, start);
           return $.evolve(waiting)
             .emit(...events)
@@ -315,7 +325,8 @@ const TabActNoDeps = Html.component({
       Menu: () =>
         Menu(h, {
           key: 'menu',
-          props: { x, y, items: tabMenuItems(t, tab, { ...NO_PLUGINS, mac: isMac() }) },
+          // The look of a page is its plugin's, which this menu does not reach yet: no "Colour and icon" for it.
+          props: { x, y, items: tabMenuItems(t, menuTab(tab), { ...NO_PLUGINS, mac: isMac() }) },
           onEmit: { Closed: ({ id }) => Msg.Chose({ id }) },
         }),
       Look: () => {
