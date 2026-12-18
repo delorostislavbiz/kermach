@@ -62,6 +62,11 @@ export type TabRowProps<M> = {
   readonly layoutOpen: boolean;
   /** "Show sidebar" was pressed (P3). */
   readonly showSide: M;
+  /** The button "Panel" (P9): shown while the panel is closed and has tabs; the copy of the "N waiting" icon on it; their presses. */
+  readonly rightShow: boolean;
+  readonly rightBadge: { readonly text: string; readonly title: string } | null;
+  readonly onRightShow: M;
+  readonly onBadge: M;
   /** The tabs of #tabs. */
   readonly tabs: StripProps<M>;
   /** "in background: N" (background.ts), after "Layout"; absent: none. */
@@ -70,7 +75,24 @@ export type TabRowProps<M> = {
 
 export const tabrow = <M>(
   h: Html.H<M>,
-  { tr, open, layout, plus, plusOpen, onLayout, layoutOpen, more, moreOpen, showSide, tabs, bg }: TabRowProps<M>,
+  {
+    tr,
+    open,
+    layout,
+    plus,
+    plusOpen,
+    onLayout,
+    layoutOpen,
+    more,
+    moreOpen,
+    showSide,
+    rightShow,
+    rightBadge,
+    onRightShow,
+    onBadge,
+    tabs,
+    bg,
+  }: TabRowProps<M>,
 ) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
@@ -122,7 +144,36 @@ export const tabrow = <M>(
         h.span.class('lt').children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()} ▾`),
       ),
     ...(bg ? [bgButton(h, { tr, ...bg })] : []),
-    h.div.id('rightShow').attr('hidden', ''),
+    h.div
+      .id('rightShow')
+      .attr('hidden', rightShow ? undefined : '')
+      .attr('title', t('page.rightShowTitle', 'Open the right panel: Roadmap, Files, History, Git'))
+      .on('click', onRightShow)
+      .children(
+        t('page.rightShow', 'Panel'),
+        rightBadge
+          ? h.span
+              .class('wn')
+              .attr('title', rightBadge.title)
+              .style({
+                marginLeft: '6px',
+                minWidth: '16px',
+                height: '16px',
+                padding: '0 5px',
+                boxSizing: 'border-box',
+                borderRadius: '8px',
+                background: 'var(--wait-badge)',
+                color: '#111',
+                fontSize: '10.5px',
+                fontWeight: '600',
+                lineHeight: '16px',
+                textAlign: 'center',
+                cursor: 'pointer',
+              })
+              .on('click', onBadge)
+              .children(rightBadge.text)
+          : null,
+      ),
     h.div
       .id('tabMore')
       .class(moreOpen && 'open')

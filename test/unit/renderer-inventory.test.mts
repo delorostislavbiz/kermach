@@ -39,17 +39,13 @@ const S7_NOT_DONE: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries({
       P7: 14,
-      P9: 15,
-      P10: 15,
       P30: 18,
       P31: 18,
       N6: 14,
-      N7: 15,
       L3: 13,
       L4: 14,
       L5: 14,
       L6: 13,
-      L7: 15,
     }).map(([id, request]) => [id, `request ${request}`]),
   ),
   P40: 'every request of a screen, request 19 closes it',
