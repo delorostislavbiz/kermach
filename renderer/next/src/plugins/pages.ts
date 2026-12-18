@@ -5,9 +5,11 @@
 //   tabs has the tab as data (tabs.ts `pageAdded`), and the closures of the plugin (`focus`, `close`, `look`) stay here.
 // - The returned tab is the one the plugin keeps: its `pos` follows the place the page gives it (a move, a close on its
 //   left), as the legacy tab object does; Infinity is "always at the end".
-// - `seen` is what the page told after a change: the places of the page tabs and the tab on the screen. The shown page
-//   has the class `on` and gets the focus after the plugin's own work (`setTimeout`, t408); a page the page closed
-//   another way loses its element.
+// - `seen` is what the page told after a change: the places of the page tabs, the tab on the screen, and in a layout
+//   (P34) which pages are in a part, the focused one, and the place of each in its part. A page on the screen has the
+//   class `on` and gets the focus after the plugin's own work (`setTimeout`, t408); a page the page closed another way
+//   loses its element.
+// - Not here: a press in a page in a layout does not move the focus of the layout to its part yet.
 // - The items of "+" are data in the page; their actions stay here, and the page tells which one was pressed.
 // - Not here: the cross of a page tab and its menu "Colour and icon" (`look`), P18 of request 7 of S7.
 import { PAGE_END } from '../project/tabs.ts';
@@ -59,7 +61,16 @@ type PaneEl = {
   className: string;
   dataset: Record<string, string | undefined>;
   classList: { toggle: (name: string, on: boolean) => unknown };
+  style?: { setProperty: (name: string, value: string) => void; removeProperty: (name: string) => unknown };
   remove: () => void;
+};
+/** A page tab as the page tells it: its place in the strip; in a layout whether it is in a part, the focused one, and where. */
+export type PageSeen = {
+  readonly sid: string;
+  readonly pos: number;
+  readonly on?: boolean;
+  readonly focus?: boolean;
+  readonly style?: Readonly<Record<string, string>>;
 };
 /** The tab a plugin gets and keeps. */
 export type PageTab = {
@@ -77,7 +88,7 @@ type DocLike = {
   readonly createElement: (tag: 'div') => PaneEl;
   readonly getElementById: (id: string) => { appendChild: (el: PaneEl) => unknown } | null;
 };
-type Held = { readonly tab: PageTab; readonly ask: PageAsk; seen: boolean };
+type Held = { readonly tab: PageTab; readonly ask: PageAsk; seen: boolean; style: readonly string[] };
 
 const GREY = '#8D91A5';
 const ownPos = (pos: unknown): number | null =>
@@ -128,7 +139,7 @@ export const makePages = (
         pane,
         pos: pos === PAGE_END ? Infinity : pos,
       };
-      held.set(o.sid, { tab, ask: o, seen: false });
+      held.set(o.sid, { tab, ask: o, seen: false, style: [] });
       tell({ what: 'page', sid: o.sid, kind: o.kind, title: o.title, color: o.color, icon: o.icon, pos });
       return tab;
     },
@@ -179,20 +190,24 @@ export const makePages = (
   return {
     api,
     /** The page told its page tabs with their places, the tab on the screen, and its count of asks for the focus. */
-    seen: (
-      pages: ReadonlyArray<{ readonly sid: string; readonly pos: number }>,
-      active: string,
-      focus: number,
-    ): void => {
-      const now = new Set(pages.map((p) => p.sid));
+    seen: (pages: readonly PageSeen[], active: string, focus: number): void => {
+      const now = new Map(pages.map((p) => [p.sid, p]));
       for (const [sid, h] of held) if (h.seen && !now.has(sid)) drop(sid);
-      for (const p of pages) {
-        const h = held.get(p.sid);
-        if (!h) continue;
-        h.seen = true;
-        h.tab.pos = p.pos === PAGE_END ? Infinity : p.pos;
+      for (const [sid, h] of held) {
+        const p = now.get(sid);
+        const pane = h.tab.pane;
+        if (p) {
+          h.seen = true;
+          h.tab.pos = p.pos === PAGE_END ? Infinity : p.pos;
+        }
+        pane.classList.toggle('on', p?.on ?? sid === active);
+        pane.classList.toggle('focus', !!p?.focus);
+        // The place in a part is written on the element; out of a layout it is taken off.
+        const style = p?.style ?? {};
+        for (const k of h.style) if (!(k in style)) pane.style?.removeProperty(k);
+        for (const [k, v] of Object.entries(style)) pane.style?.setProperty(k, v);
+        h.style = Object.keys(style);
       }
-      for (const [sid, h] of held) h.tab.pane.classList.toggle('on', sid === active);
       const again = focus !== focused && active === shown;
       focused = focus;
       if (active !== shown || again) {

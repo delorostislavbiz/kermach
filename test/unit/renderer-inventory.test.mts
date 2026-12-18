@@ -70,7 +70,8 @@ const S7_NOT_DONE: Record<string, string> = {
 };
 // Not a row of the list: the menus of the plugins have no row of their own, and S7 (`Dialogs.menu`) is done on the new
 // page. Until request 17 gives the plugins `Dialogs.menu`, the "…" of the History search and the menu of a History row
-// throw on the new project page (plugins/history/window.js:682, :693); request 17 tests both presses.
+// throw on the new project page (plugins/history/window.js:693 and :768, both through `showGroups` at :682); request 17
+// tests both presses.
 /** The keys K1–K16 (§7.1), the menus N1–N14 (§7.2) and the storage keys L1–L9 (§7.3) that are not asked of S7, and whose they are. */
 const NOT_S7: Record<string, string> = {
   K7: 'the terminal (X rows of S6)',

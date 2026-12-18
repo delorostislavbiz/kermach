@@ -328,6 +328,26 @@ const pluginTabs = (panes: Tabs['panes']) =>
       ...(p.claudeSessionId && { claudeSessionId: p.claudeSessionId }),
       ...(p.codexSessionId && { codexSessionId: p.codexSessionId }),
     }));
+/**
+ * A tab leaves the page (hidden, or closed by a plugin): in a layout the tab that takes its place is one that is not in
+ * view in another part (P19), and the file is written when its keys changed.
+ */
+const leaving = (before: Tabs, out: Tabs, sid: string, lm: LayoutModel, revived: boolean) => {
+  let next = { tabs: out, layout: lm };
+  if (lm.lay) {
+    const after = stripOf(out);
+    const r = closedIn(
+      stateOf(before, lm),
+      after,
+      stripOf(before).map((x) => x.sid),
+      sid,
+    );
+    next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+    next = settled(next.tabs, next.layout, revived);
+  }
+  const w = writing(next.tabs, next.layout, revived, false);
+  return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
+};
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
   told.what === 'show' ? Msg.Show({ sid: told.sid, at: performance.now() }) : Msg.PluginTold({ told });
@@ -614,8 +634,12 @@ const ProjectNoDeps = Html.component({
           return $.evolve({ buttons: buttons.filter((x) => x.id !== told.id) });
         case 'show':
           return $.model;
-        default:
-          return $.evolve({ tabs: closed(tabs, told.sid) });
+        default: {
+          const out = closed(tabs, told.sid);
+          if (out === tabs) return $.model;
+          const next = leaving(tabs, out, told.sid, $.model.layout, $.model.revived);
+          return $.evolve({ tabs: next.tabs, layout: next.layout }).run(...next.cmds);
+        }
       }
     },
     Changed: ($) => ($.model.listing ? $.model : $.evolve({ changed: true, listing: $.model.revived })),
@@ -795,24 +819,10 @@ const ProjectNoDeps = Html.component({
       const before = $.model.tabs;
       const out = hidden(before, sid);
       if (out === before) return $.model;
-      // In a layout the tab that takes its place is one that is not in view in another part (P19).
-      const lm = $.model.layout;
-      let next = { tabs: out, layout: lm };
-      if (lm.lay) {
-        const after = stripOf(out);
-        const r = closedIn(
-          stateOf(before, lm),
-          after,
-          stripOf(before).map((x) => x.sid),
-          sid,
-        );
-        next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
-        next = settled(next.tabs, next.layout, $.model.revived);
-      }
-      const w = writing(next.tabs, next.layout, $.model.revived, false);
+      const next = leaving(before, out, sid, $.model.layout, $.model.revived);
       // Nobody asked for the one that takes its place.
       const asked = next.tabs.active === before.active ? $.model.asked : 0;
-      return $.evolve({ tabs: next.tabs, layout: w.layout, asked }).run(TermListAgain.make(), ...w.cmds);
+      return $.evolve({ tabs: next.tabs, layout: next.layout, asked }).run(TermListAgain.make(), ...next.cmds);
     },
     Exited: ($, { sid, code, state }) => {
       const { t } = translator($.reads.lang);
@@ -1023,7 +1033,19 @@ const ProjectNoDeps = Html.component({
       project: model.project,
       terminals: pluginTabs(panes),
       active,
-      pages: panes.flatMap((p) => (p.page ? [{ sid: p.sid, pos: p.page.pos }] : [])),
+      pages: panes.flatMap((p) => {
+        if (!p.page) return [];
+        const j = lay ? lay.parts.indexOf(p.sid) : -1;
+        return [
+          {
+            sid: p.sid,
+            pos: p.page.pos,
+            on: lay ? j >= 0 : p.sid === active,
+            focus: !!lay && j >= 0 && j === lay.focus,
+            style: paneStyle(lay, p.sid, '0px'),
+          },
+        ];
+      }),
       strip: strip.length,
       focus: model.focus,
       pressed: model.pressed,

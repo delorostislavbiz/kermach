@@ -213,6 +213,10 @@ const PAGE_TAB = `(() => {
     group: (q('#list .term[data-sid="SID"]') || {}).dataset?.g || '',
     pagesHead: !!document.querySelector('#list .grp[data-grp="pages"]'),
     xterm: !!(pane && pane.querySelector('.xterm')),
+    // The layout of layoutProbe is on: the page has its place in a part, and an empty part shows its list.
+    split: document.getElementById('panes').classList.contains('split'),
+    width: pane ? pane.style.width : '',
+    slots: document.querySelectorAll('#panes > .lslot').length,
   };
 })()`;
 
@@ -236,6 +240,11 @@ const pageProbe = async (w) => {
   check(
     'the board of Roadmap is in a page tab: .pane.page in #panes, shown, without a terminal',
     p.sid !== '' && p.on && p.shown && p.board && !p.xterm,
+    JSON.stringify(p),
+  );
+  check(
+    'in the layout "2 columns" the page has its place in the focused part, and the other part stays empty',
+    p.split && p.width.startsWith('calc(50%') && p.slots === 1,
     JSON.stringify(p),
   );
   check(
@@ -297,8 +306,8 @@ const pageProbe = async (w) => {
     "!!document.querySelector('#right > #plugin-roadmap-panel, #right #plugin-roadmap-panel')",
   );
   check(
-    'the page tab is gone: no .pane.page, no tab, the board back in the right column',
-    gone.sid === '' && column,
+    'the page tab is gone: no .pane.page, no tab, the board back in the right column, both parts of the layout empty',
+    gone.sid === '' && column && gone.split && gone.slots === 2,
     JSON.stringify({ gone, column }),
   );
 };

@@ -91,7 +91,15 @@ export const Plugins = Mount.makeStream(
       terminals: Schema.Array(PluginTab),
       active: Schema.String,
       /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
-      pages: Schema.Array(Schema.Struct({ sid: Schema.String, pos: Schema.Finite })),
+      pages: Schema.Array(
+        Schema.Struct({
+          sid: Schema.String,
+          pos: Schema.Finite,
+          on: Schema.Boolean,
+          focus: Schema.Boolean,
+          style: Schema.Record(Schema.String, Schema.String),
+        }),
+      ),
       strip: Schema.Finite,
       focus: Schema.Finite,
       /** The item of a plugin in "+" pressed last, and how many presses there were. */
