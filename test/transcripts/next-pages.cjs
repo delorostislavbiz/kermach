@@ -9,12 +9,8 @@ const path = require('path');
 const HERE = __dirname;
 const TWINS = path.join(HERE, 'next');
 
-/**
- * The windows whose new page a session can drive. The new project page is an empty frame until S7 (no `#close`, no tabs),
- * so the steps that open a project window (`create` and `copy` of projects-window) drive the legacy one. S7 adds
- * 'project' here.
- */
-const READY = new Set(['projects']);
+/** The windows whose new page a session can drive: both, since S7 (project-three-tabs). */
+const READY = new Set(['projects', 'project']);
 
 /**
  * The pages of a run, from the value of replay.cjs `--pages`. It goes to the app as it is (main/pages.ts parseSwitch), and

@@ -10,7 +10,6 @@ const marker = (i) => `kermach-transcript-mark-${i}`;
 async function projectWindow(h) {
   const w = await h.win(/^project:/);
   await h.next.wait(w, 'project.new-tab', '', 20000);
-  await h.next.wait(w, 'project.plus', '', 20000);
   return w;
 }
 const strip = (h, w) => h.next.sids(w);
