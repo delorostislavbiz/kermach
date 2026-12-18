@@ -143,6 +143,8 @@ const Msg = UiSchema.TaggedEnum({
   AskedTabMenu: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
   PressedMore: {},
   MoreAt: { x: Schema.Finite, y: Schema.Finite },
+  /** A menu was left: the terminal on the screen gets the focus back. */
+  Refocus: {},
   /** What came of a menu of a tab or of its cross (tab-act.ts `TabActEvents`). */
   ActEnded: { n: Schema.Finite, focus: Schema.Boolean },
   ActLooked: { sid: Schema.String, fields: Fields },
@@ -508,6 +510,7 @@ const ProjectNoDeps = Html.component({
       const next = act($, $.model.tabs.active, 'menu', x, y, true);
       return next ? $.evolve(next) : $.model;
     },
+    Refocus: ($) => $.evolve({ focus: $.model.focus + 1 }),
     ActEnded: ($, { n, focus }) =>
       $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
     ActLooked: ($, { sid, fields }) => $.evolve({ tabs: changed($.model.tabs, sid, fields) }),
@@ -681,7 +684,10 @@ const ProjectNoDeps = Html.component({
       h.div.id('bottom').attr('hidden', ''),
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
       h.div.id('rtabs').attr('hidden', ''),
-      ProjectHeader(h, { key: 'title' }),
+      ProjectHeader(h, {
+        key: 'title',
+        onEmit: { History: (project) => Msg.OpenedHistory(project), Left: () => Msg.Refocus() },
+      }),
       asking &&
         Confirm(h, {
           props: {
