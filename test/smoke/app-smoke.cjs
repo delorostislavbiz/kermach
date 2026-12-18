@@ -26,6 +26,11 @@ process.on('uncaughtException', (e) => {
 const ROOT = path.join(__dirname, '..', '..');
 const PHASE = process.env.SMOKE_PHASE || '1';
 const PAGES = process.env.SMOKE_PAGES || '';
+/**
+ * Whether the Projects window of this run is on its new page: the switch, or else the default of the channel. Channel next
+ * opens the new page, stable the legacy one (main/pages.ts DEFAULTS, docs/answers-05-pages-ab.md §3.1 and §3.2).
+ */
+const PROJECTS_NEW = PAGES ? /projects:next/.test(PAGES) : process.env.KERMACH_CHANNEL === 'next';
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
@@ -166,8 +171,8 @@ app.whenReady().then(async () => {
         .find((u) => /projects\.html/.test(u));
       const isNew = /\/dist\/projects\.html/.test(String(url));
       check(
-        `the Projects window is on its ${PAGES ? 'new' : 'legacy'} page`,
-        !!url && isNew === /projects:next/.test(PAGES),
+        `the Projects window is on its ${PROJECTS_NEW ? 'new' : 'legacy'} page`,
+        !!url && isNew === PROJECTS_NEW,
         String(url).split('/').slice(-3).join('/'),
       );
       fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);

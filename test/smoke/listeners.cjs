@@ -62,8 +62,12 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
   delete process.env[k];
 
 const PAGES = process.env.SMOKE_PAGES || '';
-/** The Projects window's page of this run: the new one is /dist/projects.html. */
-const PROJECTS_PAGE = /projects:next/.test(PAGES) ? /\/dist\/projects\.html/ : /renderer\/projects\.html/;
+/**
+ * The Projects window's page of this run: the new one is /dist/projects.html. Without the switch it is the default of the
+ * channel: new in channel next, legacy in stable (main/pages.ts DEFAULTS, docs/answers-05-pages-ab.md §3.1 and §3.2).
+ */
+const PROJECTS_NEW = PAGES ? /projects:next/.test(PAGES) : process.env.KERMACH_CHANNEL === 'next';
+const PROJECTS_PAGE = PROJECTS_NEW ? /\/dist\/projects\.html/ : /renderer\/projects\.html/;
 const CYCLES = Math.max(3, Number(process.env.LISTENERS_CYCLES) || 5);
 const SAMPLES = 3;
 const MAX_READS = 20;
