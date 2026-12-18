@@ -21,7 +21,18 @@ const en: Record<string, string | string[]> = read(path.join(DIR, 'en.json'));
 const ru: Record<string, string | string[]> = read(path.join(DIR, 'ru.json'));
 const CYR = /[А-Яа-яЁёІіЇїЄєҐґ]/;
 /** Russian texts with no Cyrillic letter in them: names that Russian writes as they are. */
-const NO_CYRILLIC = ['dialogs.codexHook', 'dialogs.secTg', 'dialogs.uiTermius', 'icons.wifi', 'projects.menuGit'];
+const NO_CYRILLIC = [
+  'dialogs.codexHook',
+  'dialogs.secTg',
+  'dialogs.uiTermius',
+  'icons.wifi',
+  'layout.grid4',
+  'layout.one2',
+  'page.kbdClose',
+  'page.rtGit',
+  'page.shell',
+  'projects.menuGit',
+];
 const holes = (s: string | string[]) =>
   (Array.isArray(s) ? s : [s]).map((x) =>
     [...x.matchAll(/\{(\w+)\}/g)]
@@ -72,7 +83,19 @@ describe('the Russian texts of the project window (Migration 05 S7, request 18b)
   const legacy = pageTexts(ROOT, PROJECT_FILES, (k) => en[k] !== undefined);
 
   it('every key of the legacy project window is read with its text', () => {
-    expect(legacy.unread).toEqual([]);
+    // A key written twice (data-i18n beside the call that gives the text) is read by the call. The markup of
+    // page.shell has no text of its own (an icon first): its word is the name Shell.
+    const read = new Set(legacy.texts.map((t) => t.key));
+    expect(legacy.unread.filter((u) => !read.has(u.split(' ')[1] as string))).toEqual([
+      'renderer/index.html:172 page.shell',
+    ]);
+    expect(ru['page.shell']).toBe('Shell');
+    // The count under the strip: the key is built at run time (`page.tabCount.${form}`), so the parser does not see it.
+    expect([ru['page.tabCount.one'], ru['page.tabCount.few'], ru['page.tabCount.many']]).toEqual([
+      '{n} терминал',
+      '{n} терминала',
+      '{n} терминалов',
+    ]);
     expect(new Set(legacy.texts.filter((t) => t.key.startsWith('page.')).map((t) => t.key)).size).toBeGreaterThan(70);
   });
 

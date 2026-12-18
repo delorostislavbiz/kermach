@@ -3499,5 +3499,7 @@
  "auto.rev.warnForeign": "This batch came with the project folder; nobody has confirmed it on this computer. It is paid with your API key. Below is what it will send and what it costs. After \"Allow and turn on\" it will run on schedule.",
  "auto.rev.cardForeign": "This batch came with the project folder. It will not run until you review what it will send and what it costs, and turn it on.",
  "auto.why.agentForeign": "the batch came with the project folder and nobody has confirmed it on this computer — review what it will send and what it costs and click \"Allow and turn on\" in the \"Automations\" window",
- "auto.cli.st.foreignBatch": "not running: the batch came with the project folder, waiting for a person"
+ "auto.cli.st.foreignBatch": "not running: the batch came with the project folder, waiting for a person",
+ "page.failed": "This window could not be drawn. Close it and open it again; the cause is in the journal.",
+ "page.partFailed": "This part of the window could not be drawn; the cause is in the journal."
 }
