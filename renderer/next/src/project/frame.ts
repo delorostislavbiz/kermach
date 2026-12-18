@@ -402,7 +402,9 @@ const ProjectNoDeps = Html.component({
     Unheard: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     Show: ($, { sid, at }) => {
       const tabs = shown($.model.tabs, sid);
-      if (!tabs.wanted) return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : at });
+      // The one on the screen gets the focus again, as the legacy `show` gives it each time (project-page.js:596).
+      if (!tabs.wanted && tabs.active === $.model.tabs.active) return $.evolve({ tabs, focus: $.model.focus + 1 });
+      if (!tabs.wanted) return $.evolve({ tabs, asked: at });
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
       return $.model.listing
         ? $.evolve({ tabs }).run(TermListAgain.make())
