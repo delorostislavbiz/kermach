@@ -493,3 +493,44 @@ describe('second driver: the helpers by testid (drive.cjs)', () => {
     expect(did).toEqual(['name gamma', 'folder D:/gamma', 'git', 'ok']);
   });
 });
+
+describe('the step "open" of start waits for the start calls by name (#284)', () => {
+  const START = req('../transcripts/sessions/start.cjs');
+  it('START_CALLS are the invokes of the projects window in the step "open" of the baseline', () => {
+    const lines = fs
+      .readFileSync(path.join(TRANSCRIPTS, 'main', 'start.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+    const open = lines.slice(
+      0,
+      lines.findIndex((r) => r.k === 'step' && r.name === 'quit'),
+    );
+    const invokes = open.filter((r) => r.k === 'ipc' && r.win === 'projects' && r.kind === 'invoke').map((r) => r.ch);
+    expect([...START.START_CALLS].sort()).toEqual([...invokes].sort());
+    expect(invokes).toContain('history:waits');
+  });
+  it('answered: done once every name has its answer, a plugin:call by the plugin channel; else it says what it waited for', async () => {
+    const watchers = new Set<(r: any) => void>();
+    const nextRecord = (pred: (r: any) => boolean) =>
+      new Promise((resolve) => {
+        const w = (r: any) => pred(r) && (watchers.delete(w), resolve(r));
+        watchers.add(w);
+      });
+    const write = (r: object) => {
+      for (const w of watchers) w(r);
+    };
+    const h = helpers({ sleep: async () => {}, nextRecord });
+    let done = false;
+    const calls = h.answered('projects', ['projects:list', 'history:waits']).then(() => (done = true));
+    write(ipc('projects', 'projects:list', [], {}));
+    write(ipc('project', 'plugin:call', ['history', 'history:waits', [false]], {}));
+    write(ipc('projects', 'plugin:call', ['tasks', 'tasks:summary', []], {}));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    write(ipc('projects', 'plugin:call', ['history', 'history:waits', [false]], { counts: {} }));
+    await calls;
+    expect(done).toBe(true);
+    await expect(h.answered('projects', ['history:waits'], 20)).rejects.toThrow(/history:waits in projects/);
+  });
+});

@@ -13,8 +13,10 @@ module.exports = {
         {
           name: 'open',
           run: async (h) => {
+            const calls = h.answered('projects', session.START_CALLS);
             const w = await h.win(/^projects$/);
             await h.next.wait(w, 'projects.close');
+            await calls;
           },
         },
         {

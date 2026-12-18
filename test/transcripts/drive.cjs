@@ -194,6 +194,25 @@ function helpers(o) {
       ]).finally(() => clearTimeout(t));
     },
     /**
+     * Until every call named in `names` from window `win`, written from now on, has its answer (or its error) in the
+     * records: the step waits on the calls by name, not on the quiet (#284). The name of a call is its channel, or for
+     * `plugin:call` the plugin's own channel (`history:waits`). An invoke is written with its answer (record.cjs), so
+     * this begins before the page can ask: at the start of the step's run.
+     * @param {string} win @param {readonly string[]} names
+     */
+    answered: (win, names, ms = 30000) => {
+      const left = new Set(names);
+      const nameOf = (r) => (r.ch === 'plugin:call' && Array.isArray(r.args) ? String(r.args[1]) : r.ch);
+      return h.nextRecord(
+        (r) => {
+          if (r.k === 'ipc' && r.win === win && r.kind === 'invoke') left.delete(nameOf(r));
+          return left.size === 0;
+        },
+        ms,
+        `the answers of ${names.join(', ')} in ${win}`,
+      );
+    },
+    /**
      * The same for a window on its new page: the elements by testid (the twins of test/transcripts/next/). `more` narrows
      * the element by its own attribute, as `[data-id="<id>"]` (docs/renderer-design.md §7.1).
      */
