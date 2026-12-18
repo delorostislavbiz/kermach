@@ -617,6 +617,8 @@ const ProjectNoDeps = Html.component({
     tabs: Tabs,
     /** Tabs main attached to this window at `term:create`: their first claim asks for no attach (design §5.2 item 5). */
     made: Schema.Array(Schema.String),
+    /** How many `term:create` calls wait for their answer: a list meanwhile adds no new tab (the legacy `creating`). */
+    making: Schema.Finite,
     /** When the page was asked for the tab on the screen; 0: it came there by itself. For the time of a switch (X3). */
     asked: Schema.Finite,
     /** The measured place; null until then. The first list is asked when it comes, so once. */
@@ -749,6 +751,7 @@ const ProjectNoDeps = Html.component({
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
     made: [],
+    making: 0,
     nav: NO_ROWS,
     navPress: { id: '', n: 0 },
     panel: NO_PANEL,
@@ -831,7 +834,10 @@ const ProjectNoDeps = Html.component({
             ),
           );
     },
-    Autostarted: ($, { kind }) => (kind ? $.run(create(pageOf($), { kind }, true)) : $.evolve({ ready: true })),
+    Autostarted: ($, { kind }) =>
+      kind
+        ? $.evolve({ making: $.model.making + 1 }).run(create(pageOf($), { kind }, true))
+        : $.evolve({ ready: true }),
     FirstFailed: ($, { text, sid }) => {
       const { t } = translator($.reads.lang);
       return $.evolve({
@@ -855,12 +861,13 @@ const ProjectNoDeps = Html.component({
           ),
         );
       const launch = launchOf(id);
-      return launch ? closed.run(create(pageOf($), launch, false)) : closed;
+      return launch ? closed.evolve({ making: $.model.making + 1 }).run(create(pageOf($), launch, false)) : closed;
     },
     Created: ($, { tab, first }) =>
       $.evolve({
         tabs: created($.model.tabs, tab),
         made: [...$.model.made, tab.sid],
+        making: Math.max(0, $.model.making - 1),
         asked: 0,
         ready: $.model.ready || first,
       }),
@@ -869,6 +876,7 @@ const ProjectNoDeps = Html.component({
       const next = $.evolve({
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
+        making: Math.max(0, $.model.making - 1),
         ready: $.model.ready || first,
       });
       return said ? next : next.run(say(`не открыл ${kind}: ${text}`));
@@ -965,7 +973,10 @@ const ProjectNoDeps = Html.component({
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
-      const next = settled(listed($.model.tabs, list.value), $.model.layout, true);
+      // While a tab is being made the list does not add it: its answer brings it (project-page.js `creating`).
+      const known =
+        $.model.making > 0 ? list.value.filter((t) => $.model.tabs.panes.some((p) => p.sid === t.sid)) : list.value;
+      const next = settled(listed($.model.tabs, known), $.model.layout, true);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
       // The plugin "Roadmap" is asked once, when the tabs are there (the companions are named by their tabs).
