@@ -961,10 +961,20 @@ const run = async () => {
       const note = (what) => (window.__x11 ||= []).push(what + ' at ' + (Date.now() - t0) + ' ms');
       window.__x11 = [];
       window.__x11last = Date.now();
-      ${TERM}.onRender(() => {
+      ${TERM}.onRender((e) => {
         window.__x11last = Date.now();
-        note('render');
+        note('render rows ' + e.start + '-' + e.end);
       });
+      // What may make xterm draw all rows again (a render from row 0 clears the link, and the page asks again): a change of
+      // focus or visibility, a font that has come, a new device pixel ratio, a lost drawing context, a new size of the pane.
+      window.addEventListener('focus', () => note('window focus'));
+      window.addEventListener('blur', () => note('window blur'));
+      document.addEventListener('visibilitychange', () => note('visibility ' + document.visibilityState));
+      document.fonts?.addEventListener('loadingdone', () => note('fonts loaded'));
+      document.addEventListener('focusin', (ev) => note('focusin ' + (ev.target?.className || ev.target?.tagName)), true);
+      document.addEventListener('focusout', (ev) => note('focusout ' + (ev.target?.className || ev.target?.tagName)), true);
+      document.addEventListener('webglcontextlost', () => note('webgl context lost'), true);
+      new ResizeObserver(() => note('pane box')).observe(document.querySelector('#panes > .pane.on'));
       ${TERM}.onScroll(() => note('scroll'));
       ${TERM}.onResize(() => note('resize'));
       document.querySelector('#panes > .pane.on').addEventListener('mouseleave', () => note('leave'));

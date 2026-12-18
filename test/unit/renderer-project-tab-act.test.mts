@@ -67,6 +67,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
       'apikey:get': () => PROJECT_WINDOW_ANSWERS['apikey:get']?.(),
       'agents:list': () => [],
       'agents:named': () => [],
+      'layout:get': () => null,
       ...handlers,
     });
     const program = Effect.gen(function* () {

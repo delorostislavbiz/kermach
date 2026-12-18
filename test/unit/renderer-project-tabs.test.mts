@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Tab } from '../../renderer/next/src/adapter/terminals.ts';
 import {
-  changed,
   closed,
   closing,
   exited,
@@ -16,6 +15,7 @@ import {
   refused,
   shown,
   type Tabs,
+  updated,
 } from '../../renderer/next/src/project/tabs.ts';
 
 const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
@@ -195,21 +195,21 @@ describe('the tabs of the project page', () => {
 
   it('P17: what main took of a new name, colour, icon, warm-up, window and restart goes on the tab at once (project-page.js:1087)', () => {
     const one = after([tab('a', { kind: 'claude', color: '#111111', icon: 'bot' })]);
-    expect(changed(one, 'a', { title: 'Name' }).panes[0]).toMatchObject({
+    expect(updated(one, 'a', { title: 'Name' }).panes[0]).toMatchObject({
       title: 'Name',
       color: '#111111',
       icon: 'bot',
     });
-    expect(changed(one, 'a', { color: '#222222', icon: 'pen' }).panes[0]).toMatchObject({
+    expect(updated(one, 'a', { color: '#222222', icon: 'pen' }).panes[0]).toMatchObject({
       title: 'a',
       color: '#222222',
       icon: 'pen',
     });
-    expect(changed(one, 'a', { warm: true, ctxWin: '400000', connecting: true }).panes[0]).toMatchObject({
+    expect(updated(one, 'a', { warm: true, ctxWin: '400000', connecting: true }).panes[0]).toMatchObject({
       warm: true,
       ctxWin: '400000',
       connecting: true,
     });
-    expect(changed(one, 'x', { title: 'Name' })).toEqual(one);
+    expect(updated(one, 'x', { title: 'Name' })).toEqual(one);
   });
 });

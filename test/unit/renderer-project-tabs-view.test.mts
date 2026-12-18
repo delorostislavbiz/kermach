@@ -187,6 +187,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
       'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {} }),
       'term:attach': () => ({ ok: true }),
       'project:info': () => ({ id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' }),
+      'layout:get': () => null,
       ...handlers,
     });
     const program = Effect.gen(function* () {

@@ -35,7 +35,7 @@ export const tabColor = (p: Pane): string =>
 export const TabMore = Html.ref('ProjectTabMore', 'div');
 
 /** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
-const layoutName = ({ t }: Translator, kind: string): string =>
+export const layoutName = ({ t }: Translator, kind: string): string =>
   ({
     one: t('layout.one', 'Single'),
     cols2: t('layout.cols2', '2 columns'),
@@ -56,11 +56,17 @@ export type TabRowProps<M> = {
   /** "…" was pressed; the menu of the tab is open from it. */
   readonly more: M;
   readonly moreOpen: boolean;
+  /** The button "Layout" is pressed, and whether its menu is open. */
+  readonly onLayout: M;
+  readonly layoutOpen: boolean;
   /** The tabs of #tabs. */
   readonly tabs: StripProps<M>;
 };
 
-export const tabrow = <M>(h: Html.H<M>, { tr, open, layout, plus, plusOpen, more, moreOpen, tabs }: TabRowProps<M>) => {
+export const tabrow = <M>(
+  h: Html.H<M>,
+  { tr, open, layout, plus, plusOpen, onLayout, layoutOpen, more, moreOpen, tabs }: TabRowProps<M>,
+) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
   return h.div.id('tabrow').children(
@@ -85,7 +91,9 @@ export const tabrow = <M>(h: Html.H<M>, { tr, open, layout, plus, plusOpen, more
       .children(plusIcon(h, 14)),
     h.div
       .id('layoutBtn')
+      .class(layoutOpen && 'open')
       .attr('title', t('layout.title', 'Layout'))
+      .on('click', onLayout)
       .children(
         h
           .el('svg')
