@@ -594,6 +594,8 @@ const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
     tabs: Tabs,
+    /** Tabs main attached to this window at `term:create`: their first claim asks for no attach (design §5.2 item 5). */
+    made: Schema.Array(Schema.String),
     /** When the page was asked for the tab on the screen; 0: it came there by itself. For the time of a switch (X3). */
     asked: Schema.Finite,
     /** The measured place; null until then. The first list is asked when it comes, so once. */
@@ -725,6 +727,7 @@ const ProjectNoDeps = Html.component({
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
+    made: [],
     nav: NO_ROWS,
     navPress: { id: '', n: 0 },
     panel: NO_PANEL,
@@ -834,7 +837,12 @@ const ProjectNoDeps = Html.component({
       return launch ? closed.run(create(pageOf($), launch, false)) : closed;
     },
     Created: ($, { tab, first }) =>
-      $.evolve({ tabs: created($.model.tabs, tab), asked: 0, ready: $.model.ready || first }),
+      $.evolve({
+        tabs: created($.model.tabs, tab),
+        made: [...$.model.made, tab.sid],
+        asked: 0,
+        ready: $.model.ready || first,
+      }),
     CreateFailed: ($, { kind, text, sid, first }) => {
       const { t } = translator($.reads.lang);
       return $.evolve({
@@ -897,7 +905,11 @@ const ProjectNoDeps = Html.component({
       const { tabs, buttons } = $.model;
       switch (told.what) {
         case 'opened':
-          return $.evolve({ tabs: pluginOpened(tabs, told.tab, told.focus), asked: 0 });
+          return $.evolve({
+            tabs: pluginOpened(tabs, told.tab, told.focus),
+            made: [...$.model.made, told.tab.sid],
+            asked: 0,
+          });
         case 'page':
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
         case 'pageSet':
@@ -961,12 +973,15 @@ const ProjectNoDeps = Html.component({
         ready: $.model.ready || $.model.revived,
       }).run(say(`список терминалов не получен: ${text}`)),
     Opened: ($, { sid, told }) => {
-      const { tabs, measured, said } = $.model;
+      const { tabs, measured, said, made } = $.model;
+      // Main attached the window to a tab it made at `term:create`; only a redraw asks again.
+      const byCreate = told.what === 'opened' && made.includes(sid);
       const { cols, rows } = told;
       const font = measured?.font ? 'да' : 'НЕТ';
       const pane = tabs.panes.find((p) => p.sid === sid);
       return $.evolve({
         said: true,
+        ...(byCreate && { made: made.filter((m) => m !== sid) }),
         ...(told.what === 'redraw' && pane?.alive && { tabs: worded(tabs, sid, '') }),
       }).run(
         ...(said
@@ -977,7 +992,7 @@ const ProjectNoDeps = Html.component({
               ),
             ]),
         // A redraw (X12) is another attach, but not of a tab that waits for its start.
-        ...(pane?.alive && !(told.what === 'redraw' && pane.connecting)
+        ...(pane?.alive && !byCreate && !(told.what === 'redraw' && pane.connecting)
           ? [
               TermAttach.make({ sid, cols, rows }).pipe(
                 Command.match({
