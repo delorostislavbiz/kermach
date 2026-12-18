@@ -1,13 +1,20 @@
 // The Electron entry of scripts/perf-baseline.cjs: a staged app (out/stage/app of build/stage.mts) is run as it is,
-// with nothing of it on the screen. Windows are not shown (show, focus and the like do nothing; a hidden window still
-// loads and attaches its tabs), the tray icon is a stub, a dialog is a line in the notes. Every event the measurement
-// needs is one line in PB_NOTES: `<ms since epoch> <pid> <event>`.
+// with as little of it on the screen as the measure allows. By default windows are not shown (show, focus and the like
+// do nothing; a hidden window still loads and attaches its tabs); with PB_SHOW=1 they are, each at its own
+// ready-to-show as the app does (a window never shown has no paint entries, docs/answers-05-fcp.md §1, §2.1). The tray
+// icon is always a stub, a dialog always a line in the notes. Every event the measurement needs is one line in
+// PB_NOTES: `<ms since epoch> <pid> <event>`.
 //
 //   PB_APP    the staged app folder (its package.json `main` is run: main/main.js up to 1.1.1, dist/main/main.js from S4)
 //   PB_NOTES  the notes file
 //   PB_HOLD   ms after the first window is ready before the app quits by itself (the sample of memory falls in it)
-//   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts), and the moment
-//             each window's page sets `data-ready` on <html> (a new page, docs/renderer-design.md §2.6) is a note
+//   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts)
+//   PB_SHOW   optional, 1: the window methods below are left alone (perf-gate.cjs --ab pages, answers-05-fcp §2.2)
+//   PB_DIAG   optional, a file: JSON lines of the visibility, paint entries and frames of each page (see below)
+// Every page's first contentful paint is a note (`fcp <ms> <title>`), and a new page's mark `data-ready` (set where
+// renderer/next/src/mount.ts sets the attribute, docs/renderer-design.md §2.6) is a note too (`data-ready <ms> <title>`).
+// Both are read from the page's own performance buffer, so the time of the injection does not matter
+// (docs/answers-05-s7.md §5).
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,8 +39,9 @@ dialog.showMessageBox = async () => {
   note('showMessageBox refused');
   return { response: 1, checkboxChecked: false };
 };
-for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop', 'flashFrame'])
-  BrowserWindow.prototype[k] = function () {};
+if (process.env.PB_SHOW !== '1')
+  for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop', 'flashFrame'])
+    BrowserWindow.prototype[k] = function () {};
 // The tray icon would appear beside the clock of the owner: every call of it does nothing.
 function FakeTray() {
   const self = new Proxy(
@@ -61,28 +69,61 @@ app.on('browser-window-created', (_e, w) => {
     setTimeout(
       () => {
         note('hold over, quit');
-        app.quit();
+        if (!DIAG) return app.quit();
+        Promise.all(BrowserWindow.getAllWindows().map((x) => diag(x, 'hold over', FRAMES))).then(() => app.quit());
       },
       Number(process.env.PB_HOLD || 10000),
     );
   });
 });
-// The new pages show their frame when `data-ready` is set (docs/renderer-design.md §2.6): the page reports the moment
-// itself, in epoch ms, so the note does not carry the IPC of the answer. A legacy page never sets it: no note.
-const DATA_READY = `new Promise((done) => {
-  const at = () => document.documentElement.hasAttribute('data-ready');
-  if (at()) return done(Date.now());
-  new MutationObserver((_m, o) => { if (at()) { o.disconnect(); done(Date.now()); } })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-ready'] });
+// The first entry of a kind in the page's performance buffer, in epoch ms (performance.timeOrigin + startTime). The
+// observer is `buffered`, so an entry made before the injection is read with its own time, not the time of the injection.
+// The page reports the moment itself, so the note does not carry the IPC of the answer.
+const FIRST_ENTRY = (type, name) => `new Promise((done) => {
+  new PerformanceObserver((list, o) => {
+    const e = list.getEntries().find((x) => x.name === ${JSON.stringify(name)});
+    if (e) { o.disconnect(); done(performance.timeOrigin + e.startTime); }
+  }).observe({ type: ${JSON.stringify(type)}, buffered: true });
 })`;
-if (process.env.PB_PAGES) {
-  process.argv.push(`--pages=${process.env.PB_PAGES}`);
+// A body with visibility: hidden paints no content, so on a new page the first contentful paint is the first frame
+// with content. A legacy page never makes the mark data-ready: no note of it.
+const ENTRIES = [
+  ['fcp', FIRST_ENTRY('paint', 'first-contentful-paint')],
+  ['data-ready', FIRST_ENTRY('mark', 'data-ready')],
+];
+if (process.env.PB_PAGES) process.argv.push(`--pages=${process.env.PB_PAGES}`);
+app.on('browser-window-created', (_e, w) => {
+  w.webContents.once('dom-ready', () => {
+    for (const [name, script] of ENTRIES)
+      w.webContents
+        .executeJavaScript(script)
+        .then((ms) => note(`${name} ${Math.round(ms)} ${w.getTitle()}`))
+        .catch(() => {});
+  });
+});
+// PB_DIAG=<file>: why a page has no first contentful paint. One JSON line per read: whether the page is hidden to
+// itself (document.visibilityState, document.hidden), the names of its paint entries, and whether main sees the window
+// visible; read at the injection, at the mark data-ready (new pages) and when the hold is over.
+const DIAG = process.env.PB_DIAG;
+const STATE = `({ state: document.visibilityState, hidden: document.hidden, focus: document.hasFocus(),
+  paints: performance.getEntriesByType('paint').map((e) => e.name + ' ' + Math.round(e.startTime)),
+  marks: performance.getEntriesByType('mark').map((e) => e.name) })`;
+// And how many animation frames the page gets in one second: none means the compositor makes no frame for it.
+const FRAMES = `new Promise((done) => { let n = 0; const tick = () => { n++; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); setTimeout(() => done({ ...${STATE}, frames_in_1s: n }), 1000); })`;
+const diag = (w, at, script = STATE) =>
+  w.webContents
+    .executeJavaScript(script)
+    .then((s) => {
+      const line = { at, title: w.getTitle(), visible: w.isVisible(), minimized: w.isMinimized(), ...s };
+      fs.appendFileSync(String(DIAG), `${JSON.stringify(line)}\n`);
+    })
+    .catch((e) => fs.appendFileSync(String(DIAG), `${JSON.stringify({ at, error: String(e) })}\n`));
+if (DIAG) {
   app.on('browser-window-created', (_e, w) => {
     w.webContents.once('dom-ready', () => {
-      w.webContents
-        .executeJavaScript(DATA_READY)
-        .then((ms) => note(`data-ready ${ms} ${w.getTitle()}`))
-        .catch(() => {});
+      diag(w, 'inject');
+      diag(w, 'data-ready', `${FIRST_ENTRY('mark', 'data-ready')}.then(() => ${STATE})`);
     });
   });
 }

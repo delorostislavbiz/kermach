@@ -1,6 +1,6 @@
 // A measurement, not a check: the baseline of Migration 04 (docs/answers-03-r42.md §2, docs/migration-04-baseline.md).
 // A staged app of channel next (build/stage.mts --channel next --stage-only, out/stage/app) is started again and again
-// under the Electron binary of node_modules, with its own data folder, pipe and APPDATA, and nothing on the screen
+// under the Electron binary of node_modules, with its own data folder, pipe and APPDATA, and nothing on the screen unless --show
 // (scripts/perf-baseline-main.cjs). Three kinds of start, one of each a round, in this order:
 //
 //   cold  no daemon: the app starts it          — program start → first window ready, → connected to the daemon
@@ -11,11 +11,15 @@
 // After each start the memory of the app's processes and of the daemon is taken (working set and private bytes),
 // PB_SAMPLE ms after the first window is ready. "Program start" is the moment the script spawns the process.
 //
-//   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl] [--first-only] [--pages v]
+//   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl] [--first-only] [--pages v] [--show]
 //
-// --pages v (Migration 05 S4): the app is started with --pages=v (main/pages.ts); a row then has `data_ms`, program
-// start → the first window's page set `data-ready` (a new page only, docs/renderer-design.md §2.6), and `gap_ms`,
-// its ready-to-show → data-ready.
+// --pages v (Migration 05 S4): the app is started with --pages=v (main/pages.ts).
+// --show (answers-05-fcp §2.1): the windows are shown at their ready-to-show, as the app does (PB_SHOW=1 of
+// perf-baseline-main.cjs); without it they stay hidden and have no first contentful paint.
+// Every row has `fcp_ms`, program start → the first window's page made its first contentful paint, and a row whose first
+// window is a new page has `data_ms`, program start → its mark `data-ready` (docs/renderer-design.md §2.6). Both are read
+// from the page's performance buffer (docs/answers-05-s7.md §5). The gap of perf-gate.cjs, fcp_ms − window_ms, is not a
+// field of the row.
 //
 // --first-only: one cold start and nothing else — no warm-up start, no warm and tabs starts (docs/main-design.md §10:
 // the start after a reboot, files not in the disk cache; scripts/perf-reboot.cjs runs it once per reboot).
@@ -38,6 +42,7 @@ const FIRST_ONLY = argv.includes('--first-only');
 const rounds = FIRST_ONLY ? 1 : Number(opt('rounds', '7'));
 const OUT = opt('out', '');
 const PAGES = opt('pages', '');
+const SHOW = argv.includes('--show');
 const SAMPLE_MS = Number(process.env.PB_SAMPLE || 8000);
 // The app's entry is its package.json `main`: main/main.js up to 1.1.1, dist/main/main.js from Migration 04 S4.
 const entryOf = (dir) => {
@@ -81,6 +86,7 @@ const env = (notes) => ({
   PB_NOTES: notes,
   PB_HOLD: String(SAMPLE_MS + 1500),
   ...(PAGES ? { PB_PAGES: PAGES } : {}),
+  ...(SHOW ? { PB_SHOW: '1' } : {}),
 });
 // The client of this script reads its pipe and data folder from the environment when it is loaded, as the app does.
 process.env.KERMACH_DATA = DATA;
@@ -188,7 +194,10 @@ async function start(kind) {
   const args = [path.join(__dirname, 'perf-baseline-main.cjs')];
   if (kind === 'tabs') args.push('--project', PROJECT);
   const t0 = Date.now();
-  const p = spawn(ELECTRON, args, { env: env(notes), stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
+  // windowsHide puts SW_HIDE into the STARTUPINFO of the process, and Windows may apply it to the first ShowWindow of
+  // the app, the first window that is measured: with --show it is off (answers-05-fcp §2.1). Electron is a GUI program,
+  // so no console window comes of it.
+  const p = spawn(ELECTRON, args, { env: env(notes), stdio: 'ignore', windowsHide: !SHOW, cwd: os.homedir() });
   let exited = false;
   p.on('exit', () => (exited = true));
   const row = { kind, id, free_mb_before: freeMb() };
@@ -207,12 +216,11 @@ async function start(kind) {
       row.window_ms = Number(ready[1]) - t0;
       if (born) row.before_js_ms = Number(born[1]) - t0;
     }
-    // The first window's page: the first data-ready note after its ready-to-show.
+    // The first window's page: the first note of each mark after its ready-to-show.
     const dataReady = ready && /^\d+ \d+ data-ready (\d+)/m.exec(text);
-    if (dataReady && row.data_ms === undefined) {
-      row.data_ms = Number(dataReady[1]) - t0;
-      row.gap_ms = Number(dataReady[1]) - Number(ready[1]);
-    }
+    if (dataReady && row.data_ms === undefined) row.data_ms = Number(dataReady[1]) - t0;
+    const fcp = ready && /^\d+ \d+ fcp (\d+)/m.exec(text);
+    if (fcp && row.fcp_ms === undefined) row.fcp_ms = Number(fcp[1]) - t0;
     if (ready && !sampled && Date.now() - Number(ready[1]) >= SAMPLE_MS) {
       sampled = true;
       const all = processes();

@@ -36,12 +36,6 @@ const S6_NOT_DONE: Record<string, string> = {};
  * test is red too: the list says what is not done.
  */
 const S7_NOT_DONE: Record<string, string> = {
-  ...Object.fromEntries(
-    Object.entries({
-      P30: 18,
-      P31: 18,
-    }).map(([id, request]) => [id, `request ${request}`]),
-  ),
   P40: 'every request of a screen, request 19 closes it',
 };
 // Not a row of the list: the menus of the plugins have no row of their own, and S7 (`Dialogs.menu`) is done on the new
@@ -273,8 +267,8 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
-    const { P30: _p30, ...withoutP30 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutP30)).toEqual([expect.stringMatching(/^P30: a row without a test/)]);
+    const { P40: _p40, ...withoutP40 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutP40)).toEqual([expect.stringMatching(/^P40: a row without a test/)]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P1: 'request 5' })).toEqual([
       expect.stringMatching(/^P1: has a test of its number/),
     ]);

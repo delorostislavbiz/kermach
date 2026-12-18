@@ -26,6 +26,7 @@ import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
 import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
+import { PluginCall } from '../adapter/plugins.ts';
 import { ProjectInfo, ProjectsRail } from '../adapter/projects.ts';
 import {
   Journal,
@@ -37,6 +38,7 @@ import {
   TermReorder,
   TermSeen,
   TermUnhide,
+  TermUpdate,
 } from '../adapter/terminals.ts';
 import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
@@ -141,7 +143,19 @@ import {
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
 import { Looked } from './looked.ts';
-import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
+import { layoutName, PlusRef, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
+import {
+  Companion,
+  mainSidOf,
+  Mate,
+  NO_MATE,
+  pluginTags,
+  ROADMAP,
+  withComps,
+  withMain,
+  withNaming,
+  withTags,
+} from './companions.ts';
 import { frameColor } from './tab-list.ts';
 import {
   closed,
@@ -342,6 +356,18 @@ const Msg = UiSchema.TaggedEnum({
   FoldedGroup: { g: Schema.String },
   /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
   GotProject: { project: Project },
+  /** Which plugins are on (companions.ts); what "Roadmap" told: the main tab, the companions (its answer or its event). */
+  MateTags: { roadmap: Schema.Boolean, history: Schema.Boolean },
+  MateMain: { payload: Schema.Unknown },
+  MateComps: { payload: Schema.Unknown },
+  /** A companion got its topic as its name; the plugin is told next. Then the naming is over. */
+  MateTitled: { sid: Schema.String, title: Schema.String },
+  MateNamed: { sid: Schema.String },
+  /** The menu of a tab changed the main tab. */
+  ActMained: { sid: Schema.String },
+  /** "Companion session…" of the menu "+": the place under the button; the end of its dialog. */
+  CompanionAt: { x: Schema.Finite, y: Schema.Finite },
+  ClosedCompanion: {},
   PluginTold: { told: PluginTold },
   /** A part of the window failed (#262): its fallback is in its place. */
   PartFailed: { part: Schema.String, text: Schema.String },
@@ -592,6 +618,10 @@ const ProjectNoDeps = Html.component({
     navPress: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The right panel: its tabs, its width and the squeeze of its strip (right.ts). */
     panel: Panel,
+    /** The main tab, the companions and the plugins "Roadmap" and "History" on the page (P30, companions.ts). */
+    mate: Mate,
+    /** "Companion session…" is being asked: the place of its menu. */
+    companion: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -683,6 +713,8 @@ const ProjectNoDeps = Html.component({
     nav: NO_ROWS,
     navPress: { id: '', n: 0 },
     panel: NO_PANEL,
+    mate: NO_MATE,
+    companion: null,
     ready: false,
     failures: {},
     history: null,
@@ -775,8 +807,14 @@ const ProjectNoDeps = Html.component({
     Picked: ($, { id }) => {
       if ($.model.buttons.some((b) => b.id === id))
         return $.evolve({ plus: null, pressed: { id, n: $.model.pressed.n + 1 } });
-      const launch = launchOf(id);
       const closed = $.evolve({ plus: null });
+      if (id === 'addCompanion')
+        return closed.run(
+          HtmlCommand.measure(PlusRef, (rect) =>
+            Option.isSome(rect) ? Msg.CompanionAt({ x: rect.value.left, y: rect.value.bottom + 4 }) : Msg.Done(),
+          ),
+        );
+      const launch = launchOf(id);
       return launch ? closed.run(create(pageOf($), launch, false)) : closed;
     },
     Created: ($, { tab, first }) =>
@@ -792,6 +830,48 @@ const ProjectNoDeps = Html.component({
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
     GotProject: ($, { project }) => $.evolve({ project }),
+    MateTags: ($, on) => {
+      const mate = withTags($.model.mate, on);
+      return mate === $.model.mate ? $.model : $.evolve({ mate });
+    },
+    MateMain: ($, { payload }) => {
+      const mate = withMain($.model.mate, mainSidOf(payload));
+      return mate === $.model.mate ? $.model : $.evolve({ mate });
+    },
+    // The topic of a companion without a name of its own becomes the name of its tab, once; then the plugin is told.
+    MateComps: ($, { payload }) => {
+      const got = withComps($.model.mate, payload);
+      const todo = got.todo.filter((c) => {
+        const tab = $.model.tabs.panes.find((p) => p.sid === c.sid);
+        return tab !== undefined && !tab.page;
+      });
+      const mate = todo.reduce((m, c) => withNaming(m, c.sid, true), got.mate);
+      const next = mate === $.model.mate ? $.model : { ...$.model, mate };
+      return todo.length === 0
+        ? next === $.model
+          ? $.model
+          : $.evolve({ mate })
+        : $.evolve({ mate }).run(
+            ...todo.map((c) =>
+              TermUpdate.make({ sid: c.sid, fields: { title: c.topic } }).pipe(
+                Command.match({
+                  onSuccess: () => Msg.MateTitled({ sid: c.sid, title: c.topic }),
+                  onFailure: () => Msg.MateNamed({ sid: c.sid }),
+                }),
+              ),
+            ),
+          );
+    },
+    MateTitled: ($, { sid, title }) =>
+      $.evolve({ tabs: updated($.model.tabs, sid, { title }) }).run(
+        PluginCall.make({ id: ROADMAP, cmd: 'companionNamed', args: [sid] }).pipe(
+          Command.match({ onSuccess: () => Msg.MateNamed({ sid }), onFailure: () => Msg.MateNamed({ sid }) }),
+        ),
+      ),
+    MateNamed: ($, { sid }) => $.evolve({ mate: withNaming($.model.mate, sid, false) }),
+    ActMained: ($, { sid }) => $.evolve({ mate: withMain($.model.mate, sid) }),
+    CompanionAt: ($, { x, y }) => $.evolve({ companion: { x, y } }),
+    ClosedCompanion: ($) => $.evolve({ companion: null, focus: $.model.focus + 1 }),
     PluginTold: ($, { told }) => {
       const { tabs, buttons } = $.model;
       switch (told.what) {
@@ -826,12 +906,27 @@ const ProjectNoDeps = Html.component({
       const next = settled(listed($.model.tabs, list.value), $.model.layout, true);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
+      // The plugin "Roadmap" is asked once, when the tabs are there (the companions are named by their tabs).
+      const mate = $.model.mate.asked ? $.model.mate : { ...$.model.mate, asked: true };
       return $.evolve({
         tabs,
         layout: w.layout,
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
-      }).run(...w.cmds);
+        mate,
+      }).run(
+        ...w.cmds,
+        ...($.model.mate.asked
+          ? []
+          : [
+              PluginCall.make({ id: ROADMAP, cmd: 'mainGet', args: [] }).pipe(
+                Command.match({ onSuccess: (payload) => Msg.MateMain({ payload }), onFailure: () => Msg.Done() }),
+              ),
+              PluginCall.make({ id: ROADMAP, cmd: 'companions', args: [] }).pipe(
+                Command.match({ onSuccess: (payload) => Msg.MateComps({ payload }), onFailure: () => Msg.Done() }),
+              ),
+            ]),
+      );
     },
     // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
@@ -1359,6 +1454,19 @@ const ProjectNoDeps = Html.component({
         }),
       ),
     ),
+    Subscription.make('pluginTags', pluginTags.pipe(Stream.map((on) => Msg.MateTags(on)))),
+    Subscription.make(
+      'mateMain',
+      Stream.unwrap(EventHub.useSync((hub) => hub.plugin(ROADMAP, 'main'))).pipe(
+        Stream.map((payload) => Msg.MateMain({ payload })),
+      ),
+    ),
+    Subscription.make(
+      'mateComps',
+      Stream.unwrap(EventHub.useSync((hub) => hub.plugin(ROADMAP, 'companions'))).pipe(
+        Stream.map((payload) => Msg.MateComps({ payload })),
+      ),
+    ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
     Subscription.make('tabDrag', tabDrags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
   ],
@@ -1380,7 +1488,7 @@ const ProjectNoDeps = Html.component({
     const terms = panes.filter((p) => !p.page);
     const tabs = terms.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     const strip = inStrip(model.tabs);
-    const look = { tr, look: h.reads.look, own: h.reads.own };
+    const look = { tr, look: h.reads.look, own: h.reads.own, mate: model.mate };
     const drawn = { ...look, panes: strip, active, acts, marks: marksOf(model.drag, stripKeys(model.tabs)) };
     const plugins = Plugins({
       project: model.project,
@@ -1467,7 +1575,7 @@ const ProjectNoDeps = Html.component({
               PlusMenu(h, {
                 key: 'adds',
                 ...guard('adds'),
-                props: { at: plus, roadmap: false, buttons: model.buttons },
+                props: { at: plus, roadmap: model.mate.roadmap, buttons: model.buttons },
                 onEmit: {
                   Chose: ({ id }) => Msg.Picked({ id }),
                   Left: ({ esc }) => Msg.LeftPlus({ esc }),
@@ -1693,6 +1801,13 @@ const ProjectNoDeps = Html.component({
           props: { focus: agents },
           onEmit: { Closed: () => Msg.ClosedAgents() },
         }),
+      model.companion &&
+        Companion(h, {
+          key: 'companion',
+          ...guard('companion'),
+          props: { x: model.companion.x, y: model.companion.y },
+          onEmit: { Ended: () => Msg.ClosedCompanion() },
+        }),
       ...acting.map(({ n, sid, start, x, y }) => {
         const tab = panes.find((p) => p.sid === sid);
         return (
@@ -1700,7 +1815,17 @@ const ProjectNoDeps = Html.component({
           TabAct(h, {
             key: `act ${n}`,
             ...guard(`act ${n}`),
-            props: { tab, start, x, y, cols: model.measured?.cols ?? 80, rows: model.measured?.rows ?? 24 },
+            props: {
+              tab,
+              start,
+              x,
+              y,
+              cols: model.measured?.cols ?? 80,
+              rows: model.measured?.rows ?? 24,
+              roadmap: model.mate.roadmap,
+              history: model.mate.history,
+              main: model.mate.main,
+            },
             onEmit: {
               Ended: ({ focus }) => Msg.ActEnded({ n, focus }),
               Looked: ({ sid: s, fields }) => Msg.ActLooked({ sid: s, fields }),
@@ -1710,6 +1835,7 @@ const ProjectNoDeps = Html.component({
               Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
               PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
               Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
+              Mained: ({ sid: s }) => Msg.ActMained({ sid: s }),
               CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
               Connecting: ({ sid: s, on }) => Msg.ActConnecting({ sid: s, on }),
             },
@@ -1741,6 +1867,8 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       TermUnhide.layer,
       TermSeen.layer,
       Journal.layer,
+      PluginCall.layer,
+      TermUpdate.layer,
       LayoutGet.layer,
       LayoutWrite.layer,
       LayoutWait.layer,
