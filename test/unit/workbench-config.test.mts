@@ -44,12 +44,15 @@ describe('the workbench (plan §2.10)', () => {
 
 // The look of the workbench: the sheets of the built pages, in their order, and the files they reference. The order is
 // read from the built pages' own heads here, not from the dev config, so that the two cannot drift together.
+/** The page without its comments: a comment may name a tag (projects.html names a `<style>`). */
+const uncommented = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
 /** The sheets of a page in their order: the `<link rel="stylesheet">`s and the `@import`s of its `<style>`s. */
 const sheetsOf = (html: string): string[] =>
-  [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].flatMap((m) =>
-    m[0].startsWith('<link')
-      ? [/\bhref="([^"]*)"/.exec(m[0])?.[1] ?? '?']
-      : [...(m[1] ?? '').matchAll(/@import\s+(?:url\()?['"]([^'"]+)['"]\)?/g)].map((i) => i[1] as string),
+  [...uncommented(html).matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].flatMap(
+    (m) =>
+      m[0].startsWith('<link')
+        ? [/\bhref="([^"]*)"/.exec(m[0])?.[1] ?? '?']
+        : [...(m[1] ?? '').matchAll(/@import\s+(?:url\()?['"]([^'"]+)['"]\)?/g)].map((i) => i[1] as string),
   );
 /** A sheet as the address the browser asks for from a page at `at`; a bare name (a package) stays as it is. */
 const addressOf = (spec: string, at: string) =>
@@ -98,7 +101,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
   it("each workbench page has its page's own rules and <body> as they are: the sheets lay out the children of <body>", () => {
     /** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
     const own = (html: string) => [
-      ...[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+      ...[...uncommented(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
         .map((m) => (m[1] ?? '').trim())
         .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
       /<body\b[^>]*>/.exec(html)?.[0],
@@ -109,43 +112,48 @@ describe('the look of the workbench: the sheets of the built pages', () => {
     expect(own(read('workbench-project.html'))).toEqual(own(read('project.html')));
   });
 
-  it('every Case at /__workbench/<Component>/<key> has the sheets of its page, in the same order', async () => {
-    const { Case } = await import('effect/ui/testing');
-    const dev = (await import(DEV_SHEETS)) as { casesPage(html: string, url: string): string };
-    // The page the plugin of @effect/ui-devtools serves for a Case: no sheet of its own.
-    const bare =
-      '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Workbench</title></head>\n<body></body>\n</html>\n';
-    let count = 0;
-    for (const file of casesFiles()) {
-      const folder = path.relative(path.join(NEXT, 'src'), file).split(path.sep)[0] as string;
-      const page = PAGE_OF_FOLDER[folder];
-      expect(page, file).toBeDefined();
-      const want = sheetsOf(read(BUILT[page as keyof typeof BUILT])).map((s) => addressOf(s, '/x.html'));
-      const names = new Set<string>();
-      const collect = (v: unknown, depth: number): void => {
-        if (Case.isCase(v)) names.add((v as { name: string }).name);
-        else if (depth > 0 && v && typeof v === 'object')
-          for (const inner of Object.values(v)) collect(inner, depth - 1);
-      };
-      collect(await import(file), 2);
-      expect(names.size, file).toBeGreaterThan(0);
-      for (const name of names) {
-        const url = `/__workbench/${name.split('/').map(encodeURIComponent).join('/')}`;
-        expect(
-          sheetsOf(dev.casesPage(bare, url)).map((s) => addressOf(s, url)),
-          name,
-        ).toEqual(want);
-        count++;
+  // It loads every module of Cases: under the load of the whole suite that takes more than the 5 s of a test.
+  it(
+    'every Case at /__workbench/<Component>/<key> has the sheets of its page, in the same order',
+    { timeout: 60000 },
+    async () => {
+      const { Case } = await import('effect/ui/testing');
+      const dev = (await import(DEV_SHEETS)) as { casesPage(html: string, url: string): string };
+      // The page the plugin of @effect/ui-devtools serves for a Case: no sheet of its own.
+      const bare =
+        '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Workbench</title></head>\n<body></body>\n</html>\n';
+      let count = 0;
+      for (const file of casesFiles()) {
+        const folder = path.relative(path.join(NEXT, 'src'), file).split(path.sep)[0] as string;
+        const page = PAGE_OF_FOLDER[folder];
+        expect(page, file).toBeDefined();
+        const want = sheetsOf(read(BUILT[page as keyof typeof BUILT])).map((s) => addressOf(s, '/x.html'));
+        const names = new Set<string>();
+        const collect = (v: unknown, depth: number): void => {
+          if (Case.isCase(v)) names.add((v as { name: string }).name);
+          else if (depth > 0 && v && typeof v === 'object')
+            for (const inner of Object.values(v)) collect(inner, depth - 1);
+        };
+        collect(await import(file), 2);
+        expect(names.size, file).toBeGreaterThan(0);
+        for (const name of names) {
+          const url = `/__workbench/${name.split('/').map(encodeURIComponent).join('/')}`;
+          expect(
+            sheetsOf(dev.casesPage(bare, url)).map((s) => addressOf(s, url)),
+            name,
+          ).toEqual(want);
+          count++;
+        }
       }
-    }
-    expect(count).toBeGreaterThan(10);
-    // `?page=` draws a shared component as on the other page.
-    const projects = sheetsOf(read('projects.html')).map((s) => addressOf(s, '/x.html'));
-    const url = '/__workbench/Menu/all';
-    expect(sheetsOf(dev.casesPage(bare, `${url}?page=projects`)).map((s) => addressOf(s, url))).toEqual(projects);
-    // Any other page is left as it is.
-    expect(dev.casesPage(bare, '/workbench.html')).toBe(bare);
-  });
+      expect(count).toBeGreaterThan(10);
+      // `?page=` draws a shared component as on the other page.
+      const projects = sheetsOf(read('projects.html')).map((s) => addressOf(s, '/x.html'));
+      const url = '/__workbench/Menu/all';
+      expect(sheetsOf(dev.casesPage(bare, `${url}?page=projects`)).map((s) => addressOf(s, url))).toEqual(projects);
+      // Any other page is left as it is.
+      expect(dev.casesPage(bare, '/workbench.html')).toBe(bare);
+    },
+  );
 
   it('the dev server serves the legacy sheets from renderer/ and the fonts they reference from fonts/', async () => {
     const dev = (await import(DEV_SHEETS)) as {
@@ -189,7 +197,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
           set statusCode(s: number) {
             got.status = s;
           },
-          end: (b?: Buffer | string) => resolve({ ...got, body: String(b ?? '') }),
+          end: (b?: Uint8Array) => resolve({ ...got, body: new TextDecoder().decode(b) }),
         };
         serve({ method: 'GET', url }, res, () => resolve({ ...got, passed: true }));
       });
