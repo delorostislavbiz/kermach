@@ -166,8 +166,10 @@ async function main() {
     const t = Date.now();
     const child = spawn(NODE, [WRAPPER, path.join(DATA, 'w-limits.json')], { env: { ...process.env, ...homeEnv, ...env }, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     let o = '';
-    child.stdout.on('data', (d) => { o += d; });
-    child.on('close', (code) => resolve({ code, out: o, ms: Date.now() - t }));
+    let line = 0;
+    child.stdout.on('data', (d) => { if (!line) line = Date.now() - t; o += d; });
+    // ms: from the spawn to the exit; tail: from the user's line to the exit, the part the wrapper's post can add.
+    child.on('close', (code) => resolve({ code, out: o, ms: Date.now() - t, tail: Date.now() - t - (line || 0) }));
     child.stdin.end(JSON.stringify({ session_id: id1 }));
   });
   for (const k of ['KERMACH_HOOK_TOKEN', 'KERMACH_TAB_KEY', 'KERMACH_HOOK_PORT', 'KERMACH_STATUSLINE']) delete process.env[k];
@@ -185,14 +187,22 @@ async function main() {
   r = await run({ KERMACH_HOOK_TOKEN: full.KERMACH_HOOK_TOKEN, KERMACH_HOOK_PORT: port });
   await sleep(300);
   ok(reqs.length === 0 && r.out === 'USER-LINE ✓', `вне вкладки (нет ключа вкладки): запросов ${reqs.length}, строка «${r.out}»`);
+  // "Fast" with a silent or absent daemon (#288). The wrapper waits for its post at most 300 ms after the user's line
+  // (runUser's finish); the rest of a run is the start of two node processes and a shell, which on a CI runner took up
+  // to 2.6 s (main 50325886059) while the post added nothing. So the limits are the wrapper's own: the exit comes at
+  // most 800 ms after the line (300 ms of the wait, the rest the exit of the process), and the whole run is at most
+  // 1000 ms longer than the same wrapper and line outside a tab, measured just above, which sends no post.
+  const outside = r;
+  const fast = (x) => x.tail < 800 && x.ms < outside.ms + 1000;
+  const took = (x) => `выход за ${x.ms} мс, после строки ${x.tail} мс (вне вкладки ${outside.ms} мс)`;
   mode = 'hang';
   r = await run(full);
-  ok(r.out === 'USER-LINE ✓' && r.ms < 2500, `демон молчит: строка «${r.out}», выход за ${r.ms} мс (меньше 2,5 с)`);
+  ok(r.out === 'USER-LINE ✓' && fast(r), `демон молчит: строка «${r.out}», ${took(r)}`);
   const closed = new Promise((res) => srv.close(() => res()));
   srv.closeAllConnections();
   await closed;
   r = await run(full);
-  ok(r.out === 'USER-LINE ✓' && r.ms < 2500, `демона нет (порт закрыт): строка «${r.out}», выход за ${r.ms} мс`);
+  ok(r.out === 'USER-LINE ✓' && fast(r), `демона нет (порт закрыт): строка «${r.out}», ${took(r)}`);
 
   await c.request('shutdown').catch(() => {});
   await waitFor(() => daemon.exitCode !== null, 8000);
