@@ -104,7 +104,13 @@ export const readLayout = (saved: unknown): LayoutModel => {
 
 // ---- The commands ------------------------------------------------------------------------------------------------
 
-/** The file of the layout, in a while: a change that comes after another within the pause is written with it. A failed write waits 5 s (t399). */
+/** The pause after a failed write, before the next change may write again (t399). */
+export const RETRY_PAUSE_MS = 5000;
+/**
+ * The file of the layout, 300 ms after the change: a change that comes within the pause takes the place of the one waiting
+ * (`saveLayout`). When the window is closed (`beforeunload`) the one that waits goes at once (`writeLayout`). A failed write
+ * waits 5 s before it tells, so that a permanent error does not write on every redraw (t399).
+ */
 export class LayoutWrite extends Command.Service<LayoutWrite>()('kermach/LayoutWrite', {
   args: { data: Schema.Unknown },
   success: Schema.Struct({ ok: Schema.Boolean, text: Schema.String }),
@@ -113,16 +119,43 @@ export class LayoutWrite extends Command.Service<LayoutWrite>()('kermach/LayoutW
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* ProjectsClient;
-      return ({ data }) =>
-        Effect.sleep(300).pipe(
-          Effect.andThen(client('layout:set', [data as never])),
+      /** The data that waits for its 300 ms; undefined when none does. */
+      let waiting: { readonly data: unknown } | undefined;
+      const send = (data: unknown) =>
+        client('layout:set', [data as never]).pipe(
           Effect.map((r) => {
             const text = r && typeof r === 'object' && 'error' in r ? String((r as { error: unknown }).error) : '';
             return { ok: !text, text };
           }),
           Effect.catch((e) => Effect.succeed({ ok: false, text: String(e) })),
-          Effect.tap((r) => (r.ok ? Effect.void : Effect.sleep(5000))),
         );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const unload = (): void => {
+            if (!waiting) return;
+            const { data } = waiting;
+            waiting = undefined;
+            void Effect.runPromise(send(data));
+          };
+          window.addEventListener('beforeunload', unload);
+          return unload;
+        }),
+        (unload) => Effect.sync(() => window.removeEventListener('beforeunload', unload)),
+      );
+      return ({ data }) => {
+        const mine = { data };
+        waiting = mine;
+        return Effect.sleep(300).pipe(
+          Effect.andThen(
+            Effect.suspend(() => {
+              // Another change came, or the window is closing: this one is not written here.
+              if (waiting !== mine) return Effect.succeed({ ok: true, text: '' });
+              waiting = undefined;
+              return send(data).pipe(Effect.tap((r) => (r.ok ? Effect.void : Effect.sleep(RETRY_PAUSE_MS))));
+            }),
+          ),
+        );
+      };
     }),
   );
 }

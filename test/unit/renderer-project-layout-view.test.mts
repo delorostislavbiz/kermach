@@ -12,6 +12,7 @@ import { makeFake, PROJECT_WINDOW_ANSWERS, type Fake, type FakeHandler } from '.
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { RETRY_PAUSE_MS } from '../../renderer/next/src/project/layout-view.ts';
 import { stubPage } from './projects-page.mts';
 
 const tab = (sid: string, more: Record<string, unknown> = {}) => ({
@@ -57,8 +58,7 @@ type Page = {
 };
 
 describe('renderer/next: the layouts of the project page', () => {
-  let stub: ReturnType<typeof stubPage>;
-  beforeEach(() => void (stub = stubPage()));
+  beforeEach(() => void stubPage());
   afterEach(() => void vi.unstubAllGlobals());
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
@@ -198,6 +198,54 @@ describe('renderer/next: the layouts of the project page', () => {
       }),
     );
   });
+
+  it('P35: a write that waits for its 300 ms goes at once when the window is closed (beforeunload), and only once', async () => {
+    await open({}, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.press('layoutBtn');
+        yield* page.click(page.item('k:cols2'));
+        expect(page.args(SET)).toEqual([]);
+        window.dispatchEvent(new Event('beforeunload'));
+        yield* page.wait(20);
+        expect(page.args(SET)).toEqual([
+          [{ v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 }],
+        ]);
+        // The one that was waiting does not write again, and a close with nothing waiting writes nothing.
+        yield* page.wait(450);
+        window.dispatchEvent(new Event('beforeunload'));
+        yield* page.wait(20);
+        expect(page.args(SET)).toHaveLength(1);
+      }),
+    );
+  });
+
+  it('P35: after a failed write the same layout is not written again for 5 s, then it is (t399)', async () => {
+    let answer: unknown = { error: 'disk full' };
+    await open({ [SET]: () => answer }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.press('layoutBtn');
+        yield* page.click(page.item('k:cols2'));
+        yield* page.wait(450);
+        expect(page.args(SET)).toHaveLength(1);
+        // Main shows the tab again: nothing changed, so nothing is written while the pause lasts.
+        page.fake.fire('term:show', 'a');
+        yield* page.wait(450);
+        expect(page.args(SET)).toHaveLength(1);
+        yield* page.wait(RETRY_PAUSE_MS);
+        answer = { ok: true };
+        page.fake.fire('term:show', 'a');
+        yield* page.wait(450);
+        expect(page.args(SET)).toHaveLength(2);
+        expect(page.args(SET)[1]).toEqual(page.args(SET)[0]);
+        // And a good write is not repeated.
+        page.fake.fire('term:show', 'a');
+        yield* page.wait(450);
+        expect(page.args(SET)).toHaveLength(2);
+      }),
+    );
+  }, 20000);
 
   it('P35: the layout of the file is read before the first list; each key finds its tab, by its sid or by its kind and place', async () => {
     const saved = { v: 1, kind: 'cols2', fr: [0.3], parts: [key('gone', 'shell', 1), key('b', 'claude', 0)], focus: 1 };
