@@ -75,6 +75,23 @@ const casesFiles = (dir = path.join(NEXT, 'src')): string[] =>
           : [],
     );
 const DEV_SHEETS = '../../renderer/next/vite.dev.sheets.ts';
+/** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
+const own = (html: string) => [
+  ...[...uncommented(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+    .map((m) => (m[1] ?? '').trim())
+    .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
+  /<body\b[^>]*>/.exec(html)?.[0],
+];
+/**
+ * The own rules and `<body>` of a page as a Case needs them: a Case is mounted into #root, not #app, and its page is never
+ * marked ready, so the rule that hides the page until then is left out.
+ */
+const ownOfCase = (html: string) =>
+  own(html).map((s) =>
+    s?.startsWith('<body')
+      ? s
+      : s?.replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '').replace(/#app\b/g, '#root'),
+  );
 
 describe('the look of the workbench: the sheets of the built pages', () => {
   it('workbench.html has the sheets of projects.html, in the same order', () => {
@@ -99,13 +116,6 @@ describe('the look of the workbench: the sheets of the built pages', () => {
   });
 
   it("each workbench page has its page's own rules and <body> as they are: the sheets lay out the children of <body>", () => {
-    /** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
-    const own = (html: string) => [
-      ...[...uncommented(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
-        .map((m) => (m[1] ?? '').trim())
-        .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
-      /<body\b[^>]*>/.exec(html)?.[0],
-    ];
     expect(own(read('projects.html'))[0]).toMatch(/#app > \*/);
     expect(own(read('workbench.html'))).toEqual(own(read('projects.html')));
     expect(fs.existsSync(path.join(NEXT, 'workbench-project.html'))).toBe(true);
@@ -114,7 +124,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
 
   // It loads every module of Cases: under the load of the whole suite that takes more than the 5 s of a test.
   it(
-    'every Case at /__workbench/<Component>/<key> has the sheets of its page, in the same order',
+    "every Case at /__workbench/<Component>/<key> has the sheets of its page in the same order, and the page's own rules and <body>",
     { timeout: 60000 },
     async () => {
       const { Case } = await import('effect/ui/testing');
@@ -142,6 +152,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
             sheetsOf(dev.casesPage(bare, url)).map((s) => addressOf(s, url)),
             name,
           ).toEqual(want);
+          expect(own(dev.casesPage(bare, url)), name).toEqual(ownOfCase(read(BUILT[page as keyof typeof BUILT])));
           count++;
         }
       }
