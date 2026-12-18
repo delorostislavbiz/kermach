@@ -399,4 +399,16 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
         }),
     );
   });
+  it('P33: from the head of the panel main is asked once; the question takes the answer of the menu (project-page.js:1361)', async () => {
+    const answers: unknown[] = [{ git: true }, { git: false }];
+    await open({ ...list(tab('a')), 'projects:canHistory': () => answers.shift() ?? false }, (page) =>
+      Effect.gen(function* () {
+        yield* page.right('sideHead');
+        yield* page.choose('history');
+        expect(page.args('projects:canHistory')).toEqual([['p1']]);
+        const [words] = page.questions();
+        expect(words).toContain('The project has its own git.');
+      }),
+    );
+  });
 });
