@@ -159,7 +159,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
   };
   const list = (...sessions: unknown[]) => ({ 'term:list': () => ({ sessions }) });
 
-  it('P17: a right click on a row or a tab, and "…" over the terminal, open the menu of that tab; Esc gives the focus back', async () => {
+  it('P17, N1, P11: a right click on a row or a tab, and "…" over the terminal, open the menu of that tab; Esc gives the focus back', async () => {
     await open(list(tab('a'), tab('b', { kind: 'claude' })), (page) =>
       Effect.gen(function* () {
         yield* page.menu('a');
@@ -353,7 +353,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
     );
   });
 
-  it('P4: a right click on the head of the left panel has "Turn on change history" while it can be turned on (project-page.js:1359)', async () => {
+  it('P4, N8: a right click on the head of the left panel has "Turn on change history" while it can be turned on (project-page.js:1359)', async () => {
     let can: unknown = false;
     await open({ ...list(tab('a')), 'projects:canHistory': () => can }, (page) =>
       Effect.gen(function* () {
@@ -376,6 +376,26 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
         expect(page.items()).toEqual([]);
         expect(page.given('a').focus).toBe(focus + 3);
       }),
+    );
+  });
+
+  it('P33: the question from the head of the panel is the one of the Projects window, and turns the history on', async () => {
+    await open(
+      {
+        ...list(tab('a')),
+        'projects:canHistory': () => ({ git: false }),
+        'projects:enableHistory': () => ({ ok: true, files: 3, n: 1, own: false }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.right('sideHead');
+          yield* page.choose('history');
+          const [words] = page.questions();
+          expect(words).toContain('Keep change history in “Shop”?');
+          yield* page.click('dialog.ok');
+          expect(page.args('projects:enableHistory')).toEqual([['p1']]);
+          expect(page.args('term:log')).toContainEqual(['история изменений включена из окна проекта']);
+        }),
     );
   });
 });

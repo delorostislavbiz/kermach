@@ -12,8 +12,8 @@ const range = (letter: string, last: number) => Array.from({ length: last }, (_,
 
 /** The rows of S5: the shared layer (§2) and the projects window (§5). */
 const S5 = [...range('S', 26), ...range('W', 20)];
-/** Moved out of S5 whole (16.12.2026): the projects window has no tabs and no terminal. Row -> the step that takes it. S26 was moved to S6 and is done there. */
-const MOVED: Record<string, string> = { S12: 'S7' };
+/** Moved out of S5 whole (16.12.2026): the projects window has no tabs and no terminal. Row -> the step that takes it. S26 was moved to S6 and is done there, S12 to S7 and is done there. */
+const MOVED: Record<string, string> = {};
 /**
  * A row of S5 whose cell still has a `none`: the words the cell says it with, and the step that takes it (or that none does).
  * A new `none` in a cell is red until it is named here.
@@ -41,21 +41,15 @@ const S7_NOT_DONE: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries({
       P3: 13,
-      P4: 7,
       P7: 14,
       P8: 16,
       P9: 15,
       P10: 15,
       P12: 16,
-      P17: 7,
-      P18: 7,
       P20: 8,
-      P21: 7,
       P23: 12,
       P30: 18,
       P31: 18,
-      P32: 7,
-      P33: 7,
       P34: 11,
       P35: 11,
       P36: 10,
@@ -65,18 +59,15 @@ const S7_NOT_DONE: Record<string, string> = {
       K4: 10,
       K5: 10,
       K6: 10,
-      N1: 7,
       N4: 11,
       N5: 12,
       N6: 14,
       N7: 15,
-      N8: 7,
       L3: 13,
       L4: 14,
       L5: 14,
       L6: 13,
       L7: 15,
-      S12: 7,
       S6: 10,
       S14: 16,
     }).map(([id, request]) => [id, `request ${request}`]),
@@ -317,8 +308,8 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     expect(s7Wrong(read, withoutK1)).toEqual([expect.stringMatching(/^K1: a row without a test/)]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P99: 'request 99' })).toEqual(['P99: not a row of S7']);
     expect(s7Wrong(read, { ...S7_NOT_DONE, K7: 'request 10' })).toEqual(['K7: not a row of S7']);
-    const { S12: _s12, ...withoutS12 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutS12)).toEqual([expect.stringMatching(/^S12: /)]);
+    const { S6: _s6, ...withoutS6 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutS6)).toEqual([expect.stringMatching(/^S6: /)]);
   });
 
   it('S7: every key, menu and key of storage is a row of S7 or is named with whose it is', () => {
