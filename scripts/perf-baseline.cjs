@@ -194,7 +194,10 @@ async function start(kind) {
   const args = [path.join(__dirname, 'perf-baseline-main.cjs')];
   if (kind === 'tabs') args.push('--project', PROJECT);
   const t0 = Date.now();
-  const p = spawn(ELECTRON, args, { env: env(notes), stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
+  // windowsHide puts SW_HIDE into the STARTUPINFO of the process, and Windows may apply it to the first ShowWindow of
+  // the app, the first window that is measured: with --show it is off (answers-05-fcp §2.1). Electron is a GUI program,
+  // so no console window comes of it.
+  const p = spawn(ELECTRON, args, { env: env(notes), stdio: 'ignore', windowsHide: !SHOW, cwd: os.homedir() });
   let exited = false;
   p.on('exit', () => (exited = true));
   const row = { kind, id, free_mb_before: freeMb() };
