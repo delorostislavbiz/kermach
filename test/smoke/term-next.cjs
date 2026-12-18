@@ -973,8 +973,16 @@ const run = async () => {
       window.__x11 = [];
       window.__x11last = Date.now();
       window.__x11n = 0;
-      ${TERM}.onRender((e) => {
-        window.__x11n++;
+      // A render is counted only once the buffer holds the line: the cursor blinks, and a blink between this install and
+      // the write would end the wait before the line is drawn (answers-05-fcp section 5.3).
+      const term = ${TERM};
+      const hasLine = () => {
+        const b = term.buffer.active;
+        for (let i = 0; i < b.length; i++) if (b.getLine(i)?.translateToString(true).includes('[Image #7]')) return true;
+        return false;
+      };
+      term.onRender((e) => {
+        if (hasLine()) window.__x11n++;
         window.__x11last = Date.now();
         note('render rows ' + e.start + '-' + e.end);
       });
