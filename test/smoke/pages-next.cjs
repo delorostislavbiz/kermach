@@ -472,7 +472,7 @@ const afterRun = async () => {
     if (!project) return done(false);
     // What the first launch left in the scheme's store reached the disk (else the check below says nothing).
     const width = await project.webContents.executeJavaScript("localStorage.getItem('kermach.rightWidth')");
-    if (width !== '433') {
+    if (width !== '433' || process.env.SMOKE_DIAG === '1') {
       const seen = await project.webContents
         .executeJavaScript(
           'JSON.stringify({ origin: location.origin, length: localStorage.length, keys: Object.keys(localStorage) })',
@@ -482,6 +482,11 @@ const afterRun = async () => {
       lines.push(`info after: the store at the start of this launch: ${atStart}`);
       lines.push(`info after: the store when the value was read: ${storeNote()}`);
       lines.push(`info after: the LOG of the store: ${storeLog()}`);
+      // The hidden window of the carry-over (main/legacy-storage.ts) opens only while legacy-storage.done is missing.
+      const marked = fs.existsSync(path.join(String(process.env.KERMACH_DATA), 'legacy-storage.done'));
+      lines.push(
+        `info after: legacy-storage.done exists: ${marked}; carry-over lines of this launch: ${carryOver().length}`,
+      );
     }
     check('after: the store has the value changed on the legacy page', width === '433', JSON.stringify(width));
     await sleep(1000);
