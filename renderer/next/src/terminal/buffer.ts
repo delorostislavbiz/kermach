@@ -77,6 +77,13 @@ export const answerOf = async (known: Known, screens: Screens, sid: unknown): Pr
 
 /** The terminals of the page. */
 const screens = new Map<string, () => Promise<Screen>>();
+/** The size of the tab's terminal on the page; null when it has none (a tab not drawn yet). */
+export const sizeOf = async (sid: string): Promise<{ readonly cols: number; readonly rows: number } | null> => {
+  const read = screens.get(sid);
+  if (!read) return null;
+  const { cols, rows } = await read();
+  return { cols, rows };
+};
 /** The terminal of a tab is open; the returned function takes it away. */
 export const offerScreen = (sid: string, read: () => Promise<Screen>): (() => void) => {
   screens.set(sid, read);
