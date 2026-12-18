@@ -654,6 +654,11 @@ const run = async () => {
     // The wait and what it says when it fails: test/smoke/window-size.cjs (#230).
     const size = (width) => sizeTo(width, HEIGHT, { js, win: w, until });
 
+    // The window stays hidden, but its renderer draws as the renderer of a shown window does. Chromium can hold the renderer
+    // of a hidden window hidden: a `hide` of the window does it, and on CI something does it too, not known what. Then the
+    // page has no frame: it gets no `resize`, keeps its old width and hears no mouse (#230). A shown window is not held so.
+    w.webContents.setBackgroundThrottling(false);
+
     // The width at which "New group" goes from the column into the line of counts (t2171), before any picture is taken: a picture makes a frame, and with a
     // frame the change event of matchMedia comes even in a hidden window (shared/media.ts, t2171).
     if (NEW) {
