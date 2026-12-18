@@ -31,6 +31,7 @@ import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { Rename } from '../shared/rename.ts';
 import { errorText } from '../shared/error-text.ts';
+import { guarded } from '../shared/failed.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { OwnIcons } from '../shared/icons.ts';
@@ -255,6 +256,8 @@ const Msg = UiSchema.TaggedEnum({
   /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
   GotProject: { project: Project },
   PluginTold: { told: PluginTold },
+  /** A part of the window failed (#262): its fallback is in its place. */
+  PartFailed: { part: Schema.String, text: Schema.String },
   Done: {},
 });
 /** The messages of the root, for the `Case`s (frame.cases.ts). */
@@ -989,6 +992,7 @@ const ProjectNoDeps = Html.component({
       const prefs = withGroup($.model.prefs, g);
       return $.evolve({ prefs }).run(PrefsWrite.make({ patch: { grpOff: prefs.grpOff } }).pipe(Command.match(done)));
     },
+    PartFailed: ($, { part, text }) => $.run(say(`часть окна ${part} не нарисована: ${text}`)),
     Done: ($) => $.model,
   },
   subscriptions: () => [
@@ -1035,6 +1039,8 @@ const ProjectNoDeps = Html.component({
     const tr = translator(h.reads.lang);
     const { t } = tr;
     const hints = linkHint(t, isMac());
+    // A failed part shows a text in its place and tells the journal (#262, shared/failed.ts); the rest of the window stays.
+    const guard = (part: string) => guarded(h, tr, (text) => Msg.PartFailed({ part, text }));
     // The page tabs of the plugins have no terminal: no buffer, no xterm (plugins/pages.ts draws them).
     const terms = panes.filter((p) => !p.page);
     const tabs = terms.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
@@ -1097,6 +1103,7 @@ const ProjectNoDeps = Html.component({
             }),
             PlusMenu(h, {
               key: 'adds',
+              ...guard('adds'),
               props: { at: plus, roadmap: false, buttons: model.buttons },
               onEmit: {
                 Chose: ({ id }) => Msg.Picked({ id }),
@@ -1175,10 +1182,12 @@ const ProjectNoDeps = Html.component({
       h.div.id('rtabs').attr('hidden', '').onMount(plugins),
       ProjectHeader(h, {
         key: 'title',
+        ...guard('title'),
         onEmit: { History: (project) => Msg.OpenedHistory(project), Left: () => Msg.Refocus() },
       }),
       asking &&
         Confirm(h, {
+          ...guard('paste'),
           props: {
             title: t('paste.multiTitle', 'Paste several lines?'),
             text: t(
@@ -1193,12 +1202,14 @@ const ProjectNoDeps = Html.component({
       menu &&
         Menu(h, {
           key: `menu ${menu.id}`,
+          ...guard(`menu ${menu.id}`),
           props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
           onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
         }),
       layoutUi.menu &&
         Menu(h, {
           key: 'layout menu',
+          ...guard('layout menu'),
           props: {
             x: layoutUi.menu.x,
             y: layoutUi.menu.y,
@@ -1209,6 +1220,7 @@ const ProjectNoDeps = Html.component({
       layoutUi.deleting &&
         Menu(h, {
           key: 'layout delete menu',
+          ...guard('layout delete menu'),
           props: {
             x: layoutUi.deleting.x,
             y: layoutUi.deleting.y,
@@ -1219,12 +1231,14 @@ const ProjectNoDeps = Html.component({
       layoutUi.naming &&
         Rename(h, {
           key: 'layout name',
+          ...guard('layout name'),
           props: { value: '', title: t('layout.name', 'Preset name') },
           onEmit: { Closed: ({ name }) => Msg.Named({ name }) },
         }),
       layoutUi.full &&
         Confirm(h, {
           key: 'layout full',
+          ...guard('layout full'),
           props: {
             title: t('layout.name', 'Preset name'),
             text: t('layout.full', 'There are already 20 presets. Delete one you do not need and save again.'),
@@ -1235,6 +1249,7 @@ const ProjectNoDeps = Html.component({
       layoutUi.deleteAsk !== null &&
         Confirm(h, {
           key: 'layout delete ask',
+          ...guard('layout delete ask'),
           props: {
             title: t('layout.delTitle', 'Delete preset'),
             text: t('layout.delAsk', 'Delete preset “{name}”?', { name: layoutUi.deleteAsk }),
@@ -1246,17 +1261,30 @@ const ProjectNoDeps = Html.component({
       settings &&
         SettingsWindow(h, {
           key: 'settings',
+          ...guard('settings'),
           onEmit: { Closed: () => Msg.ClosedSettings(), OpenAgents: ({ focus }) => Msg.OpenedAgents({ focus }) },
         }),
-      history && ProjectHistory(h, { key: 'history', props: history, onEmit: { Closed: () => Msg.ClosedHistory() } }),
+      history &&
+        ProjectHistory(h, {
+          key: 'history',
+          ...guard('history'),
+          props: history,
+          onEmit: { Closed: () => Msg.ClosedHistory() },
+        }),
       agents !== null &&
-        AgentsDialog(h, { key: 'agents', props: { focus: agents }, onEmit: { Closed: () => Msg.ClosedAgents() } }),
+        AgentsDialog(h, {
+          key: 'agents',
+          ...guard('agents'),
+          props: { focus: agents },
+          onEmit: { Closed: () => Msg.ClosedAgents() },
+        }),
       ...acting.map(({ n, sid, start, x, y }) => {
         const tab = panes.find((p) => p.sid === sid);
         return (
           tab &&
           TabAct(h, {
             key: `act ${n}`,
+            ...guard(`act ${n}`),
             props: { tab, start, x, y, cols: model.measured?.cols ?? 80, rows: model.measured?.rows ?? 24 },
             onEmit: {
               Ended: ({ focus }) => Msg.ActEnded({ n, focus }),

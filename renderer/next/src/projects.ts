@@ -4,4 +4,4 @@ import { BrowserHost } from 'effect/ui/html';
 import { start } from './mount.ts';
 import { ProjectsFrame } from './projects/frame.ts';
 
-start('Projects', (root) => BrowserHost.mountEffect(ProjectsFrame, {}, root));
+start('Projects', (root, fallback) => BrowserHost.mountEffect(ProjectsFrame, {}, root, { fallback }));
