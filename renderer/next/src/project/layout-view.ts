@@ -119,6 +119,7 @@ export class LayoutWrite extends Command.Service<LayoutWrite>()('kermach/LayoutW
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* ProjectsClient;
+      const context = yield* Effect.context<never>();
       /** The data that waits for its 300 ms; undefined when none does. */
       let waiting: { readonly data: unknown } | undefined;
       const send = (data: unknown) =>
@@ -135,7 +136,7 @@ export class LayoutWrite extends Command.Service<LayoutWrite>()('kermach/LayoutW
             if (!waiting) return;
             const { data } = waiting;
             waiting = undefined;
-            void Effect.runPromise(send(data));
+            void Effect.runPromiseWith(context)(send(data));
           };
           window.addEventListener('beforeunload', unload);
           return unload;
@@ -279,7 +280,10 @@ export const Grip = Mount.makeStream(
               if (grip.isConnected && last >= 0) Queue.offerUnsafe(queue, { i, v: last, end: true });
             };
             const up = (e: PointerEvent): void => {
-              if (e.pointerId === ev.pointerId) end();
+              if (e.pointerId !== ev.pointerId) return;
+              // The place where it is let go counts, whether or not a move came after the last one told.
+              if (e.type === 'pointerup') last = at(e);
+              end();
             };
             grip.addEventListener('pointermove', move);
             window.addEventListener('pointerup', up, true);
