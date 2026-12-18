@@ -864,6 +864,9 @@ const run = async () => {
     const menuGone = () => until(async () => !(await js(ITEMS)), 40, 50);
     links.asked.length = 0;
 
+    // With no "Browser" an address goes straight to main (terminal.js:798). Since request 16б the browser's window part
+    // is on the page and puts KermachBrowserOpen there: the test sets it aside for this check and gives it back after.
+    await js('window.__browserOpen = window.KermachBrowserOpen; delete window.KermachBrowserOpen;');
     await onRow(URL, CLICK);
     const plain = await opened(1);
     await onRow(URL, CLICK, main);
@@ -871,6 +874,9 @@ const run = async () => {
     await onRow('plain words', CLICK);
     const beside = await opened(1);
     const quiet = await got();
+    await js(
+      'if (window.__browserOpen) window.KermachBrowserOpen = window.__browserOpen; delete window.__browserOpen;',
+    );
     check(
       'a click on an address and one with Ctrl ask main to open it, once each; a click beside asks nothing; the program gets nothing (X9)',
       plain === JSON.stringify([['link:open', URL]]) && withCtrl === plain && beside === '[]' && quiet === '[]',
