@@ -252,9 +252,10 @@ Main's channel table `main/ipc/channels.ts` gets a row for each new channel, as 
 6. It runs the import of the preferences, if the first read says it is not done (3.3).
 7. It installs the page surface of section 6.3 (`window.I18n`, `window.Dialogs` and the others), before any plugin tag.
 8. It mounts the root (`BrowserHost.mountEffect`) and sets `data-ready` on `<html>`. The root has the `fallback` of
-   `shared/failed.ts` (#262, `docs/answers-05-s7.md` §4): a root whose view throws shows a short text of the dictionary
+   `shared/failed.ts` (#262, `docs/answers-05-s7.md` §4): a root whose view throws shows a short text (`t('page.failed', …)`)
    and writes one line with the cause in the journal (`bridge.log`); each child component of the project frame shows its
-   own text in its place and the frame writes the line.
+   own text in its place (`t('page.partFailed', …)`) and the frame writes the line. Until request 18b the dictionaries
+   have no such keys and the English fallback of `t()` is shown.
 
 If the first read fails or is refused, the page mounts with the defaults: no look (`theme.css`), no dictionary, no own
 icons. A refused sync read gives the legacy page the same (`null`, `[]`). No journal line is added for it.

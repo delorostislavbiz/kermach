@@ -3499,7 +3499,5 @@
  "auto.rev.warnForeign": "Dieser Stapel kam mit dem Projektordner; auf diesem Computer hat ihn niemand bestätigt. Er wird mit Ihrem API-Schlüssel bezahlt. Unten steht, was er sendet und was er kostet. Nach „Erlauben und einschalten“ läuft er nach Zeitplan.",
  "auto.rev.cardForeign": "Dieser Stapel kam mit dem Projektordner. Er läuft nicht, bis Sie prüfen, was er sendet und was er kostet, und ihn einschalten.",
  "auto.why.agentForeign": "der Stapel kam mit dem Projektordner, auf diesem Computer hat ihn niemand bestätigt — prüfen Sie, was er sendet und was er kostet, und klicken Sie „Erlauben und einschalten“ im Fenster „Automationen“",
- "auto.cli.st.foreignBatch": "läuft nicht: der Stapel kam mit dem Projektordner, wartet auf einen Menschen",
- "page.failed": "Dieses Fenster konnte nicht gezeichnet werden. Schließen Sie es und öffnen Sie es erneut; die Ursache steht im Protokoll.",
- "page.partFailed": "Dieser Teil des Fensters konnte nicht gezeichnet werden; die Ursache steht im Protokoll."
+ "auto.cli.st.foreignBatch": "läuft nicht: der Stapel kam mit dem Projektordner, wartet auf einen Menschen"
 }
