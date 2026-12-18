@@ -41,13 +41,14 @@ const Msg = UiSchema.TaggedEnum({
   ClickedClose: {},
   /** A right click on the head of the side panel; whether main can turn the history on; the item of its menu. */
   AskedMenu: { x: Schema.Finite, y: Schema.Finite },
-  Knows: { can: Schema.Boolean, x: Schema.Finite, y: Schema.Finite },
+  /** `can`: null when it cannot; else whether the project has a git of its own. */
+  Knows: { can: Schema.NullOr(Schema.Struct({ git: Schema.Boolean })), x: Schema.Finite, y: Schema.Finite },
   Chose: { id: Schema.NullOr(Schema.String) },
   Done: {},
 });
 /** "Turn on change history" for this project; the menu is left. */
 export const HeaderEvents = UiSchema.TaggedEnum({
-  History: { id: Schema.String, name: Schema.String },
+  History: { id: Schema.String, name: Schema.String, git: Schema.Boolean },
   Left: {},
 });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
@@ -84,12 +85,20 @@ const svgOf = <M>(h: Html.H<M>, shape: 'path' | 'rect', attrs: Readonly<Record<s
     .attrs({ width: '10', height: '10', viewBox: '0 0 10 10' })
     .children(h.el(shape).attrs({ ...attrs, stroke: 'currentColor', 'stroke-width': '1' }));
 
+/** main's answer to canHistory: any answer but an error is a yes, as the legacy `if (!hist)`; `git` as `hist.git`. */
+const canOf = (can: unknown): { git: boolean } | null =>
+  !can || (typeof can === 'object' && 'error' in can)
+    ? null
+    : { git: typeof can === 'object' && 'git' in can && can.git === true };
+
 const HeaderNoDeps = Html.component({
   name: 'ProjectHeader',
   model: Schema.Struct({
     project: Schema.NullOr(Project),
     /** Where the menu of the head is open, null closed. */
     menu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+    /** The answer of main the menu was opened with: the project has a git of its own; the question takes it (P33). */
+    git: Schema.Boolean,
   }),
   message: Msg,
   events: HeaderEvents,
@@ -108,7 +117,7 @@ const HeaderNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ project: null, menu: null }),
+  init: () => ({ project: null, menu: null, git: false }),
   update: {
     Got: ($, { project }) => $.evolve({ project }).run(paint(project)),
     OwnChanged: ($) => ($.model.project ? $.run(paint($.model.project)) : $.model),
@@ -122,18 +131,18 @@ const HeaderNoDeps = Html.component({
       return $.run(
         ProjectCanHistory.make({ payload: [p.id] }).pipe(
           Command.match({
-            onSuccess: (can) => Msg.Knows({ can: !!can && !(typeof can === 'object' && 'error' in can), x, y }),
-            onFailure: () => Msg.Knows({ can: false, x, y }),
+            onSuccess: (can) => Msg.Knows({ can: canOf(can), x, y }),
+            onFailure: () => Msg.Knows({ can: null, x, y }),
           }),
         ),
       );
     },
-    Knows: ($, { can, x, y }) => (can ? $.evolve({ menu: { x, y } }) : $.emit(HeaderEvents.Left())),
+    Knows: ($, { can, x, y }) => (can ? $.evolve({ menu: { x, y }, git: can.git }) : $.emit(HeaderEvents.Left())),
     Chose: ($, { id }) => {
       const p = $.model.project;
       const closed = $.evolve({ menu: null });
       return id === 'history' && p
-        ? closed.emit(HeaderEvents.History({ id: p.id, name: p.name }))
+        ? closed.emit(HeaderEvents.History({ id: p.id, name: p.name, git: $.model.git }))
         : closed.emit(HeaderEvents.Left());
     },
     Done: ($) => $.model,

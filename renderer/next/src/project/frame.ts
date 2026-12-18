@@ -174,7 +174,8 @@ const Msg = UiSchema.TaggedEnum({
   Created: { tab: Tab, first: Schema.Boolean },
   CreateFailed: { kind: Schema.String, text: Schema.String, sid: Schema.String, first: Schema.Boolean },
   /** "Turn on change history" of the menu "+", for this project, and its end. */
-  OpenedHistory: { id: Schema.String, name: Schema.String },
+  /** `git`: main's answer the menu already has (the head of the panel); without it the dialog asks main. */
+  OpenedHistory: { id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) },
   ClosedHistory: {},
   Opened: { sid: Schema.String, told: Claimed },
   /** A key of the tabs, pressed in a terminal. */
@@ -415,7 +416,9 @@ const ProjectNoDeps = Html.component({
     /** The words of each "Error" tab, written in red in its terminal. */
     failures: Schema.Record(Schema.String, Schema.String),
     /** "Turn on change history" is under way. */
-    history: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+    history: Schema.NullOr(
+      Schema.Struct({ id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) }),
+    ),
     /** Another number gives the focus back to the terminal on the screen. */
     focus: Schema.Finite,
     /** The menus of tabs and the closes under way; the number of the next one. */
