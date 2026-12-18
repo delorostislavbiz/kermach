@@ -667,7 +667,7 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
       body,
       doc: {
         createElement: () => node(),
-        body: { classList: { toggle: (c: string, on: boolean) => void (on ? body.add(c) : body.delete(c)) } },
+        body: { classList: { toggle: (c: string, on: boolean) => (on ? body.add(c) : body.delete(c)) } },
       },
     };
   };

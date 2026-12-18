@@ -7,7 +7,8 @@
 // is not seen, the title has its height, the terminals have a place); the title has the name of the project; the icon of
 // the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
 // with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
-// rows are in their places, the journal says each loaded and started with no error, a press on the rows of Files,
+// rows are in their places, the journal says each loaded and started with no error, the bottom line has its own items around
+// theirs (P12), a press on the rows of Files,
 // Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
 // the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
@@ -471,6 +472,27 @@ const run = async () => {
       'their rows are in the bottom of the left panel',
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
       s.rows.join(','),
+    );
+    // P12: the own items of the bottom line among those of the plugins (Git puts its item first, Limits after the
+    // counter, as on the legacy page); the style sheet puts the counter last on the screen. No terminal and no tab: both
+    // hidden.
+    const line = await w.webContents.executeJavaScript(`(() => {
+      const b = document.getElementById('bottom');
+      const kids = [...b.children];
+      const one = (id) => { const e = document.getElementById(id); return e && { at: kids.indexOf(e), hidden: e.hidden, order: getComputedStyle(e).order }; };
+      return { ids: kids.map((c) => c.id), cache: one('cacheLeft'), count: one('tabCount'), shown: kids.some((c) => !c.hidden), hidden: b.hidden, waiting: document.body.classList.contains('waiting') };
+    })()`);
+    check(
+      'P12: #bottom has #cacheLeft before #tabCount, both hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
+      !!line.cache &&
+        !!line.count &&
+        line.cache.at < line.count.at &&
+        line.cache.hidden &&
+        line.count.hidden &&
+        (!['kermach', 'termius'].includes(s.ui) || line.count.order === '9') &&
+        line.hidden === !line.shown &&
+        line.waiting === false,
+      JSON.stringify(line),
     );
     const was = journal().length;
     for (const id of ['plugin-files', 'plugin-roadmap', 'plugin-history']) {

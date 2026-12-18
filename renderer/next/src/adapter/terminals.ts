@@ -35,6 +35,8 @@ export const Tab = Schema.Struct({
   card: Schema.Boolean,
   /** The code of the state, '' none. */
   state: Schema.String,
+  /** When the last turn of its agent ended (ISO), for the cache countdown of the bottom line (P12, t2131); absent: none. */
+  stateAt: Schema.optional(Schema.String),
   /** False: there is no terminal, and `notice` says why. */
   alive: Schema.Boolean,
   /** In the background: it has no pane until it is shown. */
@@ -73,6 +75,7 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   ctxRun: String(s.ctxRun ?? ''),
   card: !!s.card,
   state: s.state || '',
+  ...(s.stateAt ? { stateAt: s.stateAt } : {}),
   alive: s.alive,
   hidden: !!s.hidden,
   connecting: !!s.connecting,

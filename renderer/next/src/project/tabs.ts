@@ -44,6 +44,12 @@ export const Pane = Schema.Struct({
   link: Schema.Finite,
   /** A page tab of a plugin; absent: a terminal. */
   page: Schema.optional(PageOf),
+  /**
+   * For the cache countdown of the bottom line (P12, t2131): when the last turn ended (ISO), and the latest warm-up sent
+   * (ms), which a later `warmLast` of another kind does not take away (project-page.js:2230); absent: none.
+   */
+  stateAt: Schema.optional(Schema.String),
+  warmSentAt: Schema.optional(Schema.Finite),
   claudeSessionId: Schema.optional(Schema.String),
   codexSessionId: Schema.optional(Schema.String),
 });
@@ -128,13 +134,21 @@ const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => 
   panes: now.panes.map((p) => (p.sid === sid ? change(p) : p)),
 });
 
+/** When the warm-up of `last` was sent; 0 when it was not. */
+const sentAt = (last: Tab['warmLast']): number => (last && last.how === 'sent' ? Number(last.at) || 0 : 0);
+/** The two times of the cache countdown a tab of the list gives; none is no key. */
+const cacheTimes = (tab: Tab, before: number) => {
+  const warmSentAt = Math.max(before, sentAt(tab.warmLast));
+  return { ...(tab.stateAt ? { stateAt: tab.stateAt } : {}), ...(warmSentAt ? { warmSentAt } : {}) };
+};
+
 /** A pane after a new list in which its tab is `tab`. */
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
   const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
-  const { claudeSessionId: _c, codexSessionId: _x, ...rest } = p;
-  p = { ...rest, ...conversations(tab) };
+  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, ...rest } = p;
+  p = { ...rest, ...conversations(tab), ...cacheTimes(tab, before ?? 0) };
   const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
@@ -183,6 +197,7 @@ export const paneOf = ({
   notice: alive ? '' : notice,
   lost: false,
   link: 0,
+  ...cacheTimes({ warmLast, ...ids } as Tab, 0),
   ...conversations(ids),
 });
 
