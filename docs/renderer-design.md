@@ -284,14 +284,21 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
   page the event could come before `data-ready`, with the blank background on screen. The desktop measure of 18.12.2026
   showed the opposite: on the new projects page `data-ready` comes before `ready-to-show` in every start, about 40 ms
   (`docs/answers-05-pages-ab.md` §2).
-- **So "the first window" of the A/B** is:
-  - for the legacy page, `ready-to-show`: its first paint already has the look and the frame, from the sync reads;
-  - for the new page, the later of `ready-to-show` and `data-ready`, in each start. The window can be seen only from
-    `ready-to-show`, and its body only from `data-ready`. The perf script waits for `data-ready` with `executeJavaScript`
-    and a `MutationObserver` on `<html>`.
+- **So "the first window" of the A/B** is, from the sitting after `e21189c` on (`docs/answers-05-s7.md` §5), on both
+  pages, legacy too: the later of `ready-to-show` and the page's first contentful paint, in each start. The window can be
+  seen only from `ready-to-show`, and its content only from that paint: a body with `visibility: hidden` paints no
+  content, so on the new page it is the first frame with content, which can come a frame after `data-ready` (#251: the
+  font work of that frame is covered neither by `ready-to-show` nor by `data-ready`).
+  - The perf script reads both moments from the page's performance buffer, with a `PerformanceObserver` and
+    `buffered: true`, so the time of its injection does not matter: the `first-contentful-paint` entry, and the mark
+    `performance.mark('data-ready')` that `mount.ts` makes where it sets the attribute. Until then it waited for the
+    attribute with a `MutationObserver` and noted a `data-ready` set before the injection at the time of the injection.
+  - The table prints `ready-to-show`, `data-ready` and the paint beside the key; the gap is paint − `ready-to-show`, the
+    time the window shows only its background.
 
-  Both numbers of the new page are reported beside the key. Q4 compared legacy `ready-to-show` with new `data-ready`
-  alone; the owners changed the key on 18.12.2026 (`docs/answers-05-pages-ab.md` §4).
+  History: Q4 compared legacy `ready-to-show` with new `data-ready` alone; on 18.12.2026 the key of the new page became
+  the later of `ready-to-show` and `data-ready` (`docs/answers-05-pages-ab.md` §4), and §8.1 of the measure doc holds for
+  `e21189c` by that key; then the paint (`docs/answers-05-s7.md` §5).
 - **A window check proves t257 and t258** on a light theme and a Ukrainian dictionary: when the body becomes visible, the
   variables and the translated labels are already there.
 

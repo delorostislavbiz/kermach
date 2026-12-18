@@ -13,9 +13,11 @@
 //
 //   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl] [--first-only] [--pages v]
 //
-// --pages v (Migration 05 S4): the app is started with --pages=v (main/pages.ts); a row then has `data_ms`, program
-// start → the first window's page set `data-ready` (a new page only, docs/renderer-design.md §2.6), and `gap_ms`,
-// its ready-to-show → data-ready.
+// --pages v (Migration 05 S4): the app is started with --pages=v (main/pages.ts).
+// Every row has `fcp_ms`, program start → the first window's page made its first contentful paint, and a row whose first
+// window is a new page has `data_ms`, program start → its mark `data-ready` (docs/renderer-design.md §2.6). Both are read
+// from the page's performance buffer (docs/answers-05-s7.md §5). The gap of perf-gate.cjs, fcp_ms − window_ms, is not a
+// field of the row.
 //
 // --first-only: one cold start and nothing else — no warm-up start, no warm and tabs starts (docs/main-design.md §10:
 // the start after a reboot, files not in the disk cache; scripts/perf-reboot.cjs runs it once per reboot).
@@ -207,12 +209,11 @@ async function start(kind) {
       row.window_ms = Number(ready[1]) - t0;
       if (born) row.before_js_ms = Number(born[1]) - t0;
     }
-    // The first window's page: the first data-ready note after its ready-to-show.
+    // The first window's page: the first note of each mark after its ready-to-show.
     const dataReady = ready && /^\d+ \d+ data-ready (\d+)/m.exec(text);
-    if (dataReady && row.data_ms === undefined) {
-      row.data_ms = Number(dataReady[1]) - t0;
-      row.gap_ms = Number(dataReady[1]) - Number(ready[1]);
-    }
+    if (dataReady && row.data_ms === undefined) row.data_ms = Number(dataReady[1]) - t0;
+    const fcp = ready && /^\d+ \d+ fcp (\d+)/m.exec(text);
+    if (fcp && row.fcp_ms === undefined) row.fcp_ms = Number(fcp[1]) - t0;
     if (ready && !sampled && Date.now() - Number(ready[1]) >= SAMPLE_MS) {
       sampled = true;
       const all = processes();

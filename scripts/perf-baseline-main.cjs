@@ -6,8 +6,11 @@
 //   PB_APP    the staged app folder (its package.json `main` is run: main/main.js up to 1.1.1, dist/main/main.js from S4)
 //   PB_NOTES  the notes file
 //   PB_HOLD   ms after the first window is ready before the app quits by itself (the sample of memory falls in it)
-//   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts), and the moment
-//             each window's page sets `data-ready` on <html> (a new page, docs/renderer-design.md §2.6) is a note
+//   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts)
+// Every page's first contentful paint is a note (`fcp <ms> <title>`), and a new page's mark `data-ready` (set where
+// renderer/next/src/mount.ts sets the attribute, docs/renderer-design.md §2.6) is a note too (`data-ready <ms> <title>`).
+// Both are read from the page's own performance buffer, so the time of the injection does not matter
+// (docs/answers-05-s7.md §5).
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -67,25 +70,31 @@ app.on('browser-window-created', (_e, w) => {
     );
   });
 });
-// The new pages show their frame when `data-ready` is set (docs/renderer-design.md §2.6): the page reports the moment
-// itself, in epoch ms, so the note does not carry the IPC of the answer. A legacy page never sets it: no note.
-const DATA_READY = `new Promise((done) => {
-  const at = () => document.documentElement.hasAttribute('data-ready');
-  if (at()) return done(Date.now());
-  new MutationObserver((_m, o) => { if (at()) { o.disconnect(); done(Date.now()); } })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-ready'] });
+// The first entry of a kind in the page's performance buffer, in epoch ms (performance.timeOrigin + startTime). The
+// observer is `buffered`, so an entry made before the injection is read with its own time, not the time of the injection.
+// The page reports the moment itself, so the note does not carry the IPC of the answer.
+const FIRST_ENTRY = (type, name) => `new Promise((done) => {
+  new PerformanceObserver((list, o) => {
+    const e = list.getEntries().find((x) => x.name === ${JSON.stringify(name)});
+    if (e) { o.disconnect(); done(performance.timeOrigin + e.startTime); }
+  }).observe({ type: ${JSON.stringify(type)}, buffered: true });
 })`;
-if (process.env.PB_PAGES) {
-  process.argv.push(`--pages=${process.env.PB_PAGES}`);
-  app.on('browser-window-created', (_e, w) => {
-    w.webContents.once('dom-ready', () => {
+// A body with visibility: hidden paints no content, so on a new page the first contentful paint is the first frame
+// with content. A legacy page never makes the mark data-ready: no note of it.
+const ENTRIES = [
+  ['fcp', FIRST_ENTRY('paint', 'first-contentful-paint')],
+  ['data-ready', FIRST_ENTRY('mark', 'data-ready')],
+];
+if (process.env.PB_PAGES) process.argv.push(`--pages=${process.env.PB_PAGES}`);
+app.on('browser-window-created', (_e, w) => {
+  w.webContents.once('dom-ready', () => {
+    for (const [name, script] of ENTRIES)
       w.webContents
-        .executeJavaScript(DATA_READY)
-        .then((ms) => note(`data-ready ${ms} ${w.getTitle()}`))
+        .executeJavaScript(script)
+        .then((ms) => note(`${name} ${Math.round(ms)} ${w.getTitle()}`))
         .catch(() => {});
-    });
   });
-}
+});
 app.on('quit', () => note('quit'));
 setTimeout(() => {
   note('not done in 60 s');

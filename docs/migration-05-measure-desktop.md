@@ -232,23 +232,30 @@ node scripts/perf-gate.cjs sum --ab pages --dir <folder>
 `<folder>/s<sitting>/pages.json`; `sum` refuses a run whose record is missing or differs from the value it is given, so a run is never
 counted by the rules of another.
 
-- **The key of a first-window row** is the page that window loads on that side. Cold and warm open the projects window, tabs opens the
-  project window. A new page has `data_ms`, a legacy page only `window_ms`. For a new page the value of each start is the later of
-  `window_ms` and `data_ms`, and the median is taken of those values. Main shows the window at `ready-to-show`, and the new page's
-  body stays hidden until `data-ready`, so the person sees the first frame at the later of the two. The table prints the new page's
-  `window_ms` and `data_ms` beside the key (`docs/answers-05-pages-ab.md` §2 and §4, 18.12.2026; until then the key of a new page
-  was `data_ms` alone, and §8.1 was summed by it). This holds for every first window on a new page, in S7, S8 and S9 too. In S5:
+- **The key of a first-window row, from the next sitting on** (`docs/answers-05-s7.md` §5): on both sides and for every page, legacy
+  too, the value of each start is the later of `window_ms` and `fcp_ms`, and the median is taken of those values. `fcp_ms` is program
+  start → the first window's page made its first contentful paint. Main shows the window at `ready-to-show`, and the person sees its
+  content at that paint; a body with `visibility: hidden` paints no content, so on a new page it is the first frame with content,
+  which can come a frame after `data-ready` (#251). `perf-baseline-main.cjs` reads the paint and the mark `data-ready` that
+  `mount.ts` makes from the page's performance buffer (`buffered: true`), so the time of the injection does not matter. The table
+  prints `window_ms`, `data_ms` and `fcp_ms` of each side beside the key (a legacy page has no `data_ms`). This holds in S7, S8 and S9.
 
   | Row | legacy side | next side |
   |---|---|---|
-  | first window, cold | `window_ms` | the later of `window_ms` and `data_ms` |
-  | first window, warm | `window_ms` | the later of `window_ms` and `data_ms` |
-  | first window, three tabs | `window_ms` | `window_ms` (the project window is legacy on both sides) |
+  | first window, cold | the later of `window_ms` and `fcp_ms` | the later of `window_ms` and `fcp_ms` |
+  | first window, warm | the later of `window_ms` and `fcp_ms` | the later of `window_ms` and `fcp_ms` |
+  | first window, three tabs | the later of `window_ms` and `fcp_ms` | the later of `window_ms` and `fcp_ms` |
+
+  Before (`docs/answers-05-pages-ab.md` §2 and §4, 18.12.2026): a legacy page was `window_ms`, a new page the later of `window_ms` and
+  `data_ms`, and a first window on a legacy page `window_ms` on both sides; until then the key of a new page was `data_ms` alone.
+  §8.1 holds for `e21189c` by that key. `e21189c` has no `fcp_ms`, so it is not summed again by the new key: a run without `fcp_ms`
+  has no value of a first-window row, and `NOT ENOUGH values` is not a pass.
 
   The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. Every pooled
   median of the next side must be within +10 % of the legacy one.
-- **The gap** `gap_ms` (ready-to-show to data-ready) exists only for a new page, so its table has cold and warm; the three-tab line says
-  «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`, and the A/B does not pass (`docs/answers-05-s5.md` §7); the
+- **The gap** is `fcp_ms − window_ms` of each start, the time the window shows only its background (Q4 of answers-05-s2; from the
+  next sitting on, `docs/answers-05-s7.md` §5; before it was `gap_ms`, ready-to-show to data-ready). It is for the kinds whose first
+  window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`, and the A/B does not pass (`docs/answers-05-s5.md` §7); the
   line of the +10 % rule is apart and says only what the rows are. Exactly 100 ms is within.
 - **Fewer than 18 values** of a row on a side, or of a gap, prints `NOT ENOUGH values` and is not a pass.
 - **The exit code** is 0 when the last line is `the A/B PASSES` and 1 when it is `the A/B does NOT pass`; 2 is a refusal, with no
