@@ -2,14 +2,18 @@
 // component over the fake bridge. The work of the elements does not run here: the test answers for the area of the
 // terminals (the font is there, the place is measured) and for the islands (the terminal is open). The whole of it with a
 // live daemon is test/smoke/term-next.cjs.
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
-import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
 
 /** A tab as main gives it: the fields the page reads, and one it does not. */
@@ -644,6 +648,41 @@ describe('renderer/next: the minimal project page', () => {
       Effect.sync(() => {
         expect(page.args(LIST)).toEqual([]);
         expect(page.fake.listeners('term:data')).toBe(1);
+      }),
+    );
+  });
+
+  /** The ids of the markup of the legacy page, in the order of the document (renderer/index.html, before its scripts). */
+  const LEGACY_IDS = (() => {
+    const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
+    const from = html.indexOf('<body>');
+    const body = html.slice(from, html.indexOf('<script', from));
+    return [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  })();
+  const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+
+  it('P25, P1, P2, P5, P11: the case "three tabs" draws every id of renderer/index.html, in its order', async () => {
+    expect(LEGACY_IDS).toContain('sideFoot');
+    expect(LEGACY_IDS.length).toBeGreaterThan(40);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const page = yield* HtmlPlay.fromCase(ProjectFrameCases.threeTabs);
+        yield* sleep(30);
+        yield* TestHost.settle;
+        const ids = page.root.all(Locator.attr('id')).map((el) => el.attrs['id']);
+        expect(ids).toEqual(LEGACY_IDS);
+        // The terminals of the three tabs are in #panes.
+        const panes = page.root.all(Locator.inside(Locator.attr('id', 'panes'), Locator.testId('project.pane')));
+        expect(panes.map((p) => p.attrs['data-sid'])).toEqual(['s1', 's2', 's3']);
+      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+    );
+  });
+
+  it('P1: the "×" of the window sends `win:close`', async () => {
+    await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.click('project.close');
+        expect(page.args('win:close')).toEqual([[]]);
       }),
     );
   });

@@ -68,6 +68,8 @@ const Msg = UiSchema.TaggedEnum({
   Lost: {},
   Done: {},
 });
+/** The messages of the root, for the `Case`s (frame.cases.ts). */
+export const ProjectMessage = Msg;
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 /** The text of main's answer; for a call that never reached main, what failed. */
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || String(error);
