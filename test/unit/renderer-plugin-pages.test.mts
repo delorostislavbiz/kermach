@@ -245,6 +245,22 @@ describe('renderer/next: host.pages of the plugins, request 16 of S7', () => {
     pages.seen([{ sid: 'm', pos: 1 }], 'm', 1);
     await new Promise((r) => setTimeout(r, 0));
     expect(focus).toHaveBeenCalledTimes(3);
+    // In a layout the page says which page is in a part, the focused one, and its place; out of it the place goes.
+    const set: Record<string, string> = {};
+    Object.assign(tab.pane, {
+      style: {
+        setProperty: (k: string, v: string) => void (set[k] = v),
+        removeProperty: (k: string) => delete set[k],
+      },
+    });
+    pages.seen([{ sid: 'm', pos: 1, on: true, focus: true, style: { left: '0%', width: '50%' } }], 'a', 1);
+    expect([tab.pane.classList.contains('on'), tab.pane.classList.contains('focus'), set]).toEqual([
+      true,
+      true,
+      { left: '0%', width: '50%' },
+    ]);
+    pages.seen([{ sid: 'm', pos: 1, on: false, focus: false, style: {} }], 'a', 1);
+    expect([tab.pane.classList.contains('on'), tab.pane.classList.contains('focus'), set]).toEqual([false, false, {}]);
     // The page closed it another way: the element goes, the plugin's close is not called again.
     pages.seen([], 'a', 1);
     expect(panes.children).toHaveLength(0);
@@ -382,7 +398,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         const buffer = page.mounts('TermBuffer').at(-1)?.mount.args as { tabs: { sid: string }[] };
         expect(buffer.tabs.map((t) => t.sid)).toEqual(['a', 'b']);
         expect((args()['terminals'] as { sid: string }[]).map((t) => t.sid)).toEqual(['a', 'b']);
-        expect(args()['pages']).toEqual([{ sid: 'md:1', pos: 1 }]);
+        expect(args()['pages']).toEqual([{ sid: 'md:1', pos: 1, on: false, focus: false, style: {} }]);
         expect(args()['strip']).toBe(3);
         // The plugin shows it; the plugin removes it.
         plugins()?.answer({ what: 'show', sid: 'md:1' });
@@ -428,5 +444,109 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         expect(page.byId('addMarkdownNew')).toBeUndefined();
       }),
     );
+  });
+});
+
+describe('renderer/next: a page tab in a layout, request 16 of S7', () => {
+  beforeEach(() => void stubPage());
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('P34, P35, t398: a page shown in a layout takes the focused part with its place, the file keeps it by kind and address; closed, its part goes back to a terminal', async () => {
+    const saved = {
+      v: 1,
+      kind: 'cols2',
+      fr: [0.5],
+      parts: [
+        { sid: 'a', kind: 'claude', n: 0 },
+        { sid: 'b', kind: 'shell', n: 0 },
+      ],
+      focus: 0,
+    };
+    const fake = makeFake({
+      'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
+      'settings:get': () => ({ uiZoom: 100, termFont: 16, plugins: {}, agents: {} }),
+      'term:attach': () => ({ ok: true }),
+      'project:info': () => PROJECT,
+      'apikey:get': () => PROJECT_WINDOW_ANSWERS['apikey:get']?.(),
+      'agents:list': () => [],
+      'agents:named': () => [],
+      'layout:get': () => saved,
+      'layout:set': () => ({ ok: true }),
+      'term:list': () => ({ sessions: [session('a', { color: '' }), session('b', { kind: 'shell', color: '' })] }),
+    });
+    const program = Effect.gen(function* () {
+      yield* startShell('Project');
+      const root = yield* TestHost.mount(ProjectFrame, {});
+      const { host } = yield* TestHost.TestHost;
+      const context = yield* Effect.context<TestHost.TestHost>();
+      const wait = (ms = 20) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+          yield* TestHost.settle;
+        }).pipe(Effect.orDie, Effect.provideContext(context));
+      // The write of the layout waits 300 ms after its change.
+      const written = Effect.gen(function* () {
+        yield* wait(350);
+        yield* wait(50);
+        return fake.calls.filter((c) => c.ch === 'layout:set').map((c) => c.args[0]);
+      });
+      yield* wait();
+      host
+        .mounts()
+        .filter((m) => m.mount.name === 'TermArea')
+        .at(-1)
+        ?.answer({ font: true, cols: 80, rows: 24 });
+      yield* wait(50);
+      const plugins = () =>
+        host
+          .mounts()
+          .filter((m) => m.mount.name === 'Plugins')
+          .at(-1);
+      const pages = () => (plugins()?.mount.args as { pages?: unknown } | undefined)?.pages;
+      const terms = () =>
+        (root.all(Locator.testId('project.pane')) as TestHost.TestElement[]).map((e) => [
+          e.attrs['data-sid'],
+          (e.attrs['class'] ?? '').split(' ').includes('on'),
+        ]);
+      plugins()?.answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 2 });
+      yield* wait();
+      plugins()?.answer({ what: 'pageSet', sid: 'md:1', url: 'docs/a.md' });
+      yield* wait();
+      // Out of view: no place, not on.
+      expect(pages()).toEqual([{ sid: 'md:1', pos: 2, on: false, focus: false, style: {} }]);
+      plugins()?.answer({ what: 'show', sid: 'md:1' });
+      yield* wait();
+      expect(pages()).toEqual([
+        {
+          sid: 'md:1',
+          pos: 2,
+          on: true,
+          focus: true,
+          style: {
+            left: 'calc(0% + 0px)',
+            top: 'calc(0% + 0px)',
+            width: 'calc(50% - 2 * 0px)',
+            height: 'calc(100% - 2 * 0px)',
+          },
+        },
+      ]);
+      expect(terms()).toEqual([
+        ['a', false],
+        ['b', true],
+      ]);
+      expect((yield* written).at(-1)).toEqual({
+        ...saved,
+        parts: [{ sid: 'md:1', kind: 'md', url: 'docs/a.md' }, saved.parts[1]],
+      });
+      plugins()?.answer({ what: 'dropped', sid: 'md:1' });
+      yield* wait();
+      expect(terms()).toEqual([
+        ['a', true],
+        ['b', true],
+      ]);
+      expect((yield* written).at(-1)).toEqual(saved);
+    });
+    const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
+    await Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   });
 });
