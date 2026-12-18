@@ -298,6 +298,25 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('request 19: a tab the page made (term:create) or a plugin opened is attached by main already: its first claim asks for no attach; a redraw does', async () => {
+    await open(
+      {
+        [LIST]: () => ({ sessions: [tab('a')] }),
+        'term:create': () => ({ session: tab('made') }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.opened('a');
+          yield* page.click('project.new-tab');
+          yield* page.click('project.plus.shell');
+          yield* page.opened('made');
+          expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a']);
+          yield* page.redraw('made');
+          expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a', 'made']);
+        }),
+    );
+  });
   it('X12: a redraw is one more attach of that tab; a tab that waits for its start or has ended asks for none', async () => {
     const sessions = [tab('a'), tab('b', { connecting: true }), tab('c', { alive: false })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
