@@ -207,9 +207,8 @@ No cause was looked for, nothing was tuned and no third sitting was run. What to
 
 ## 8. The A/B of the new pages (S5, one build)
 
-Added in Migration 05 S5 (PR 15, #165) and changed by the owners' decision of 16.12.2026 (below). **It was never run**: it is checked by
-`test/unit/perf-gate.test.mts` and by `sum` on made-up files only. The owners run it at the end of S5, on this desktop, with the same
-quiet rule as §3.
+Added in Migration 05 S5 (PR 15, #165) and changed by the owners' decision of 16.12.2026 (below). It was first run on 17–18.12.2026,
+at `e21189c`, on this desktop, with the quiet rule of §3; the result is §8.1.
 
 **The decision of the owners, 16.12.2026:** measure what S5 ships, not all-next. The S5 sides are `--pages legacy` against
 `--pages projects:next,project:legacy`. The pages of the next side are a parameter, default `projects:next,project:legacy` until S7;
@@ -254,6 +253,50 @@ counted by the rules of another.
   counts.
 - `sum` without `--ab pages` is the summary of three builds (§9).
 
+### 8.1 Measured 17–18.12.2026, at `e21189c`: the A/B passes
+
+**Every row of the next side is within +10 % of the legacy side (−0.9 % to +5.8 %), and the gap is negative on both kinds.**
+`sum --ab pages` ends with `the A/B PASSES`, exit 0.
+
+**The run.**
+
+- **The build** is a clean clone at `e21189c` (the merge of #232), built as in §2 with `pnpm run build`. It ran under Node 24.22.1 and
+  pnpm 12.29.0, on Electron 45.7.0.
+- **The pages:** the next side is `projects:next,project:legacy`, the default, and every row counts.
+- **The run's times** are 23:03–23:48 UTC on 17.12.
+- **The waits:** every block of sittings 1 and 2 waited 71–72 s, the shortest possible, with a mean load of 2.0–5.4 % and 0 Kermach
+  processes.
+- **Sitting 0** had a mean load of 13.2 % and 13.7 %, under the limit of 15 %, and is not counted.
+- **The machine:** available memory was about 37,500 MB, against 56,500 MB on 16.12, with the owner's browser open. The
+  `daemon-next` of the owner's working checkout, started on 16.12, ran the whole time and was not touched.
+- **Every block** gave 9 rows.
+
+| Row | legacy | next | next vs legacy |
+|---|---|---|---|
+| first window ready, cold, ms | 333 (`window_ms`) | 335 (`data_ms`) | +0.6 % |
+| first window ready, warm, ms | 319 (`window_ms`) | 322 (`data_ms`) | +0.9 % |
+| first window ready, three tabs, ms | 392.5 (`window_ms`) | 396 (`window_ms`) | +0.9 % |
+| third tab attached, ms | 619.5 | 630.5 | +1.8 % |
+| app memory, cold, working set, MB | 379.9 | 392.9 | +3.4 % |
+| app memory, cold, private, MB | 277 | 288.7 | +4.2 % |
+| app memory, warm, working set, MB | 416.2 | 426.3 | +2.4 % |
+| app memory, warm, private, MB | 271.1 | 286.9 | +5.8 % |
+| app memory, three tabs, working set, MB | 590.4 | 585 | −0.9 % |
+| app memory, three tabs, private, MB | 480.8 | 481.1 | +0.1 % |
+
+Pooled medians, 18 values a side on every row.
+
+| Gap, ready-to-show to data-ready, next page | median ms | values |
+|---|---|---|
+| cold | −40 | 18 |
+| warm | −36.5 | 18 |
+| three tabs | not applicable: the first window is the legacy page | – |
+
+**The gap is negative.** On the new projects page, `data_ms` comes about 40 ms before `ready-to-show`. The rule is "over 100 ms is a
+question", so the gap is within. That the data is ready before the window is shown was not looked into.
+
+The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-pages\` on the desktop.
+
 ## 9. The gate of main's start against 1.2.0 (the rule from 16.12.2026)
 
 The rule is `docs/answers-05-gate.md` §2: main against 1.2.0, the release users run, within +3 % on every gate row, the two sittings
@@ -269,13 +312,60 @@ pooled, 18 values a side. §6 above is the measure of 16.12 under the older rule
   the laptop. These lines change neither the verdict nor the exit code.
 
 The sittings are the same as in §3 and `sum` reads their files, so a folder measured before this change can be summed again. Checked by
-`test/unit/perf-gate.test.mts` on made-up rows only; nothing was measured for this section.
+`test/unit/perf-gate.test.mts` on made-up rows; first measured on 17–18.12.2026 (§9.1).
+
+### 9.1 Measured 17–18.12.2026, main at `e21189c`: the gate passes
+
+**Main is within +3 % of 1.2.0 on every gate row (−0.8 % to +2.1 %).** `sum` ends with `the gate PASSES`, exit 0.
+
+**The run.**
+
+- **The sides:** 1.1.1 is `1504980` and 1.2.0 is `46f748a`, each with `vp pack`, as in §2. Main is the build of §8.1, `e21189c`
+  with `pnpm run build`, run with its default pages.
+- **Electron:** all three ran on the Electron 45.7.0 of main's clone, with the same `electron.exe` in every side.
+- **The run's times** are 23:48 UTC on 17.12 to 00:53 UTC on 18.12, right after §8.
+- **The waits:** every block of sittings 1 and 2 waited 71–72 s, with a mean load of 1.6–5.8 %, about 37,500 MB available and 0
+  Kermach processes.
+- **Every block** gave 9 rows: 18 values a side a row.
+
+| Gate row | 1.1.1 | 1.2.0 | main | main vs 1.2.0 | verdict |
+|---|---|---|---|---|---|
+| first window ready, cold, ms | 300.5 [295..321] | 328 [323..335] | 325.5 [321..364] | −0.8 % | ok |
+| first window ready, warm, ms | 290 [283..481] | 317 [313..345] | 317 [310..392] | +0.0 % | ok |
+| first window ready, three tabs, ms | 360.5 [345..441] | 389 [378..488] | 397 [374..458] | +2.1 % | ok |
+| third tab attached, ms | 598.5 [564..691] | 617 [603..792] | 629.5 [594..707] | +2.0 % | ok |
+| app memory, cold, working set, MB | 363.2 | 378.9 | 379.6 | +0.2 % | ok |
+| app memory, cold, private, MB | 271.2 | 277.1 | 278 | +0.3 % | ok |
+| app memory, warm, working set, MB | 411.7 | 411.5 | 409.6 | −0.4 % | ok |
+| app memory, warm, private, MB | 265.6 | 271.6 | 272.6 | +0.3 % | ok |
+| app memory, three tabs, working set, MB | 589.5 | 588.3 | 584.9 | −0.6 % | ok |
+| app memory, three tabs, private, MB | 476.9 | 479.7 | 479.4 | −0.1 % | ok |
+
+Pooled medians, with the range for the timing rows.
+
+**The sittings.**
+
+- The three-tab first window is +3.5 % in sitting 1 and +0.0 % in sitting 2.
+- The third tab is +1.1 % in sitting 1 and +0.5 % in sitting 2.
+- The verdict is on the pooled values only.
+- The full tables are in `sum`'s output.
+
+**Report, not the gate: 1.1.1.** These lines change neither the verdict nor the exit code.
+
+- **1.2.0 itself is within +10 %** of 1.1.1 on every gate row: +9.2 % cold, +9.3 % warm, +7.9 % three tabs.
+- **The laptop rule:** this machine is not more lenient than the laptop by more than 3 points.
+- **Main against 1.1.1 is over +10 % on one row:** the three-tab first window, +10.1 %.
+- **The warm first window**, the row over on 16.12 (+13.1 %), is +9.3 % here.
+- **The other machine counters** are higher than on 16.12 for all three sides alike. For example, 1.1.1's cold first window is 300.5
+  against 284 ms.
+
+The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-gate\` on the desktop.
 
 ## 10. The A/B of the terminal (S6, request 16a)
 
-Added in Migration 05 S6 (request 16a). **It was never run**: it is checked by `test/unit/perf-term.test.mts` on made-up rows only.
-The owners run it on this desktop, with the same quiet rule as §3, with the two sides of request 16b (below). The verdict below is that of
-the made-up strings of the first terminal page; the repeat on the full window is S8.
+Added in Migration 05 S6 (request 16a). It is checked by `test/unit/perf-term.test.mts` on made-up rows, and was first run on
+17–18.12.2026, at `e21189c`, on this desktop, with the quiet rule of §3; the result is §10.1. The verdict below is that of the made-up
+strings of the first terminal page; the repeat on the full window is S8.
 
 - **The sides** are one staged build (§2, with `pnpm run build`): `legacy` is the old terminal of the project page, `next` the new
   one. `perf-term.cjs --ui legacy` starts the app with `--pages=legacy`; `--ui next` with `--pages=projects:legacy,project:next`,
@@ -308,3 +398,35 @@ node scripts/perf-term-sum.cjs --ab pages --dir <folder>
   (cols × rows) on the two sides, or two sizes on one; the sides draw another way (the renderer of xterm, e.g. webgl against dom) or
   run in another render mode; a side has an `error` row; a block of the two sittings is missing.
 - **Not measured:** the throughput and the echo of the window with the real project page; S8 repeats it on the full window.
+
+### 10.1 Measured 18.12.2026, at `e21189c`: within +10 % on every row
+
+**The new terminal is as fast as the old one or faster on all three rows.** `perf-term-sum.cjs --ab pages` ends with `verdict: within +10 %
+on every row`, exit 0.
+
+**The run.**
+
+- **The build** is that of §8.1.
+- **The run's times** are 00:53–01:37 UTC, right after §9.
+- **The waits:** every block of sittings 1 and 2 waited 71–72 s, with a mean load of 0.9–4.3 %.
+- **Every block** ended with exit 0.
+- **The starts:** each side has 18 starts of each kind, pooled. That is 720 keys drawn and 54 pours of each of `pour1` and `pour3`.
+- **The terminal** was 120 × 30 on both sides, drawn by xterm's `webgl` renderer, in render mode `osr`.
+- **No `error` row.**
+
+| Row | legacy | next | next vs legacy | limit | verdict |
+|---|---|---|---|---|---|
+| echo, key → drawn, ms | 2.17 | 1.87 | −14 % | +10 % | within |
+| pour1, MB/s | 42.37 | 44.97 | +6 % | −10 % | within |
+| pour3, MB/s | 42.11 | 43.7 | +4 % | −10 % | within |
+| pour1, renderer CPU ms per MB (no verdict) | 28.25 | 25.25 | | | |
+| pour3, renderer CPU ms per MB (no verdict) | 26.21 | 25.5 | | | |
+
+Each sitting points the same way:
+
+| Sitting | echo, ms (legacy → next) | pour1, MB/s | pour3, MB/s |
+|---|---|---|---|
+| 1 (legacy first) | 2.12 → 1.96 | 42.37 → 44.94 | 42.05 → 43.4 |
+| 2 (next first) | 2.21 → 1.78 | 42.37 → 45.05 | 42.16 → 43.75 |
+
+The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-term\` on the desktop.
