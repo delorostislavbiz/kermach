@@ -44,13 +44,14 @@ type Host = Record<string, (...a: any[]) => any> & { caps: any; icons: unknown }
 const tab = (sid: string, alive = true) => ({ sid, kind: 'claude', title: sid, color: '', icon: '', alive, state: '' });
 
 /** A fake page and bridge: the tags put in, the journal, the calls, the settings, the window's side of the browser. */
-const world = (more: { settings?: Settings; fail?: string } = {}) => {
+const world = (more: { settings?: Settings; fail?: string; refuse?: string } = {}) => {
   const journal: string[] = [];
   const calls: unknown[][] = [];
   const offs: string[] = [];
   const tags: Script[] = [];
   const keys: unknown[][] = [];
   const opened: unknown[][] = [];
+  const failed: unknown[][] = [];
   const win: Record<string, unknown> = { addEventListener: () => undefined, removeEventListener: () => undefined };
   const doc = {
     currentScript: null as unknown,
@@ -96,7 +97,10 @@ const world = (more: { settings?: Settings; fail?: string } = {}) => {
     isActive: (sid) => sid === active,
     pages: pages.api,
     tr: () => ({ t: (_key: string, text: string) => text }),
-    openTab: (...a) => (opened.push(a), Promise.resolve({ session: { sid: 'n' } })),
+    openTab: (...a) => (
+      opened.push(a),
+      Promise.resolve(more.refuse ? { error: more.refuse } : { session: { sid: 'n' } })
+    ),
     closeSilently: () => Promise.resolve({ ok: true }),
   };
   let now: Settings = more.settings ?? null;
@@ -120,6 +124,7 @@ const world = (more: { settings?: Settings; fail?: string } = {}) => {
       recent: () => recent,
       active: () => active,
       tabKey: (...a) => void keys.push(a),
+      failed: (...a) => void failed.push(a),
       buffer: () => Promise.resolve({ ok: true, lines: [{ text: '> ' }] }),
       icons: () => win['Icons'],
     },
@@ -133,6 +138,7 @@ const world = (more: { settings?: Settings; fail?: string } = {}) => {
     tags,
     keys,
     opened,
+    failed,
     loader,
     hosts,
     stops,
@@ -305,6 +311,14 @@ describe("renderer/next: the browser's window part, request 16б of S7", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('t1211: main refusing the agent of newAgent is the "Error" tab of the window, as for the "+" of the person; the answer is ""', async () => {
+    const w = world({ settings: { plugins: {} }, refuse: 'нет связи с демоном' });
+    w.load();
+    expect(await w.hosts[0]!.newAgent('codex')).toBe('');
+    expect(w.opened).toEqual([['codex', { human: true }, true]]);
+    expect(w.failed).toEqual([['codex', 'нет связи с демоном']]);
   });
 
   it('onChange: the browser hears each change of the tabs until it is turned off', async () => {

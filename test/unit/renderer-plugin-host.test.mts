@@ -561,6 +561,23 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         }),
     );
   });
+  it('t1211: an agent of the browser that main refused is the "Error" tab, and its line is written once, by the host', async () => {
+    await open({ 'term:list': () => ({ sessions: [] }) }, (page) =>
+      Effect.gen(function* () {
+        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+        yield* page.wait();
+        page.mounts('Plugins').at(-1)?.answer({ what: 'failed', kind: 'claude', text: 'нет связи' });
+        yield* page.wait();
+        const panes = page.panes();
+        expect(panes).toHaveLength(1);
+        expect(String(panes[0])).toMatch(/^-\d+$/);
+        // The host wrote «не открыл …» with main's answer (plugins/places.ts); the page does not write it again.
+        expect(page.fake.calls.filter((c) => c.ch === 'term:log' && String(c.args[0]).startsWith('не открыл'))).toEqual(
+          [],
+        );
+      }),
+    );
+  });
   it('P8, t2108: the header sections are Projects, Dashboard, the rows of Tasks and Automations, and Settings', async () => {
     await open({ 'term:list': () => ({ sessions: [] }) }, (page) =>
       Effect.gen(function* () {
