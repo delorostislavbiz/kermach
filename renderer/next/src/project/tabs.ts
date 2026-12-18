@@ -19,6 +19,10 @@ export const Pane = Schema.Struct({
   bypass: Schema.Boolean,
   warm: Schema.Boolean,
   warmLast: Schema.NullOr(WarmLast),
+  /** For the item "Context window" of its menu (P17, P32). */
+  ctxWin: Schema.String,
+  ctxRun: Schema.String,
+  card: Schema.Boolean,
   state: Schema.String,
   alive: Schema.Boolean,
   connecting: Schema.Boolean,
@@ -99,8 +103,8 @@ const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => 
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
-  const { title, color, runs, icon, bypass, warm, warmLast, state, connecting } = tab;
-  const look = { title, color, runs, icon, bypass, warm, warmLast };
+  const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
+  const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
     return { ...p, ...look, state, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
@@ -119,6 +123,9 @@ export const paneOf = ({
   bypass,
   warm,
   warmLast,
+  ctxWin,
+  ctxRun,
+  card,
   state,
   alive,
   connecting,
@@ -134,6 +141,9 @@ export const paneOf = ({
   bypass,
   warm,
   warmLast,
+  ctxWin,
+  ctxRun,
+  card,
   state,
   alive,
   connecting,

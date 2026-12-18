@@ -30,6 +30,9 @@ const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
   connecting: false,
   failed: false,
   notice: '',
+  ctxWin: '',
+  ctxRun: '',
+  card: false,
   ...more,
 });
 const after = (...lists: readonly Tab[][]): Tabs => lists.reduce<Tabs>(listed, NO_TABS);
@@ -82,6 +85,9 @@ describe('the tabs of the project page', () => {
       bypass: false,
       warm: false,
       warmLast: null,
+      ctxWin: '',
+      ctxRun: '',
+      card: false,
       state: '',
       alive: false,
       connecting: true,
