@@ -24,9 +24,11 @@ section 13. What was not checked in the code is in section 11.
    channels. Section 2.4, Q3.
 3. **The attach needs a mark from main** to be exact on a redraw (Ctrl+Shift+R). The mark is one event in
    `main/terminals/dispatch.ts` and `contract/events.ts`, both outside the fence. Section 5, Q2.
-4. **"The first window" of the A/B** is, for a new page, the later of `ready-to-show` and the page's ready mark in each
-   start: the window is seen only from `ready-to-show`, its body only from the ready mark. Section 2.6; the owners changed
-   Q4 on 18.12.2026 (`docs/answers-05-pages-ab.md` §4).
+4. **"The first window" of the A/B** is, on both pages, the later of `ready-to-show` and the page's first contentful
+   paint in each start: the window is seen only from `ready-to-show`, its content only from that paint. The order of
+   `ready-to-show` and `data-ready` is not the same on every computer: on the owners' desktop `data-ready` came first in
+   every start, on a laptop (#251) `ready-to-show` came first in 11 of 13. Section 2.6; the owners changed Q4 on
+   18.12.2026 (`docs/answers-05-pages-ab.md` §4), then the key became the paint (`docs/answers-05-s7.md` §5).
 5. **The order of S5–S8 shifts** (section 9, Q9):
    - S5 also builds the shared layer, the Settings dialog among it (S13–S25), because the projects window has it;
    - S3's `ru.json` has to be on `main` before S5 makes the new projects page the default in channel `next`;
@@ -285,17 +287,31 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
   step 8. So the first frame the person can see is that background, and then the frame drawn in the look's colours.
 - **No untranslated frame (t258):** the text is drawn only after the dictionary is set.
 - **The window is shown at `ready-to-show`,** as today (no change to main's start). This design expected that on the new
-  page the event could come before `data-ready`, with the blank background on screen. The desktop measure of 18.12.2026
-  showed the opposite: on the new projects page `data-ready` comes before `ready-to-show` in every start, about 40 ms
-  (`docs/answers-05-pages-ab.md` §2).
-- **So "the first window" of the A/B** is:
-  - for the legacy page, `ready-to-show`: its first paint already has the look and the frame, from the sync reads;
-  - for the new page, the later of `ready-to-show` and `data-ready`, in each start. The window can be seen only from
-    `ready-to-show`, and its body only from `data-ready`. The perf script waits for `data-ready` with `executeJavaScript`
-    and a `MutationObserver` on `<html>`.
+  page the event could come before `data-ready`, with the blank background on screen. The order depends on the
+  computer, so neither is assumed:
+  - on the owners' desktop (18.12.2026) `data-ready` came before `ready-to-show` in every start of the new projects
+    page, about 40 ms (`docs/answers-05-pages-ab.md` §2);
+  - on a laptop (#251) `ready-to-show` came before `data-ready` in 11 of 13 starts.
+- **So "the first window" of the A/B** is, from the sitting after `e21189c` on (`docs/answers-05-s7.md` §5), on both
+  pages, legacy too: the later of `ready-to-show` and the page's first contentful paint, in each start. The window can be
+  seen only from `ready-to-show`, and its content only from that paint: a body with `visibility: hidden` paints no
+  content, so on the new page it is the first frame with content, which can come a frame after `data-ready` (#251: the
+  font work of that frame is covered neither by `ready-to-show` nor by `data-ready`).
+  - The perf script reads both moments from the page's performance buffer, with a `PerformanceObserver` and
+    `buffered: true`, so the time of its injection does not matter: the `first-contentful-paint` entry, and the mark
+    `performance.mark('data-ready')` that `mount.ts` makes where it sets the attribute. Until then it waited for the
+    attribute with a `MutationObserver` and noted a `data-ready` set before the injection at the time of the injection.
+  - The table prints `ready-to-show`, `data-ready` and the paint beside the key; the gap is paint − `ready-to-show`, the
+    time the window shows only its background.
 
-  Both numbers of the new page are reported beside the key. Q4 compared legacy `ready-to-show` with new `data-ready`
-  alone; the owners changed the key on 18.12.2026 (`docs/answers-05-pages-ab.md` §4).
+  - A window that is never shown (the perf script stubs `show`) gets no paint entry at all, `first-paint` neither,
+    though the page reports itself visible (`document.visibilityState` "visible", `document.hidden` false) and main
+    reports the window not visible (`isVisible()` false). Seen on a laptop, 18.12.2026, on both pages
+    (`PB_DIAG` of `scripts/perf-baseline-main.cjs`). So `fcp_ms` is measured only where the window is shown.
+
+  History: Q4 compared legacy `ready-to-show` with new `data-ready` alone; on 18.12.2026 the key of the new page became
+  the later of `ready-to-show` and `data-ready` (`docs/answers-05-pages-ab.md` §4), and §8.1 of the measure doc holds for
+  `e21189c` by that key; then the paint (`docs/answers-05-s7.md` §5).
 - **A window check proves t257 and t258** on a light theme and a Ukrainian dictionary: when the body becomes visible, the
   variables and the translated labels are already there.
 
@@ -828,9 +844,12 @@ the typecheck, as the spike's was.
 1. Whether Electron delivers an event that main sent before it answered an invoke to the page before that answer
    (fact 4 of 5.1). The legacy page relies on it. The design of 5.2 does not: the inbox takes the snapshot either way.
 2. Whether Chromium fires `ready-to-show` for a page whose body is `visibility: hidden` at its first paint, and how long
-   after that `data-ready` comes (2.6). Now measured (desktop, 18.12.2026, `docs/answers-05-pages-ab.md` §2):
-   `ready-to-show` waits for the visible body. On the new projects page `data-ready` comes first, about 40 ms before
-   `ready-to-show`, so the first-window key is the later of the two (2.6).
+   after that `data-ready` comes (2.6). Measured, but the answer depends on the computer: on the owners' desktop
+   (18.12.2026, `docs/answers-05-pages-ab.md` §2) `data-ready` came first, about 40 ms before `ready-to-show`, in every
+   start; on a laptop (#251) `ready-to-show` came first in 11 of 13 starts. Neither order holds in general, so the
+   first-window key is the later of `ready-to-show` and the first contentful paint (2.6, `docs/answers-05-s7.md` §5).
+   Not verified: the paint in a window that is shown, since every measure here keeps the windows off the screen and
+   such a window has no paint entry (2.6).
 3. How Vite+ leaves the `<link>`s of 8.2 unbundled. S4 tries it; the fallback is written there.
 4. Whether the query cache encodes or decodes a value with the success schema at run time (for devtools, persistence or
    the cache key). If it does, an answer that does not fit the contract fails in the page. Section 12 has one such case.

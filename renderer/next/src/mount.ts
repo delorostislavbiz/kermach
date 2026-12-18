@@ -49,6 +49,8 @@ export const start = (
       yield* startShell(name);
       yield* mount(root, yield* pageFallback(name));
       document.documentElement.setAttribute('data-ready', '');
+      // The moment for scripts/perf-baseline-main.cjs, read from the performance buffer (docs/answers-05-s7.md §5).
+      performance.mark('data-ready');
     }),
   ).pipe(Layer.provide(pageLayer(bridge)));
   Effect.runFork(Layer.launch(App));
