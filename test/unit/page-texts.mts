@@ -31,6 +31,9 @@ export const PROJECTS_WINDOW = [
   'renderer/icons.js',
 ];
 
+/** The legacy project window itself (Migration 05 S7, request 18b): its code and its markup. */
+export const PROJECT_FILES = ['renderer/project-page.js', 'renderer/index.html'];
+
 /**
  * The terminal of the legacy project window (Migration 05 S6): terminal.js whole, and the two lines that project-page.js
  * writes into a terminal. The rest of project-page.js comes with the project window (S7).
