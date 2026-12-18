@@ -40,8 +40,8 @@ const linked = (spec: string): boolean => spec.endsWith('.css') && spec.startsWi
 
 /**
  * The page of a Case with the sheets of its page added at the end of the head, as that page has them: a legacy sheet as a
- * `<link>`, a sheet of the build as an `@import` of a `<style>`. `?page=project|projects` picks the page. Any other
- * page comes back as it is.
+ * `<link>`, a sheet of the build as an `@import` of a `<style>`; then the page's own rules and its `<body>`.
+ * `?page=project|projects` picks the page. Any other page comes back as it is.
  */
 export const casesPage = (html: string, url: string): string => {
   const at = new URL(url, 'http://h');
@@ -61,7 +61,21 @@ export const casesPage = (html: string, url: string): string => {
         : `<style>\n@import '${fromRoot(spec)}';\n</style>`,
     )
     .join('\n');
-  return html.replace(/<\/head>/i, `${tags}\n</head>`);
+  const source = uncommented(fs.readFileSync(path.join(NEXT, PAGE_FILE[page]), 'utf8'));
+  // The page's own rules after its sheets, as there. A Case is mounted into #root, not #app; its page is never marked
+  // ready, so the rule that hides a page until then is left out.
+  const rules = [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+    .map((m) => (m[1] ?? '').trim())
+    .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s))
+    .map((s) =>
+      s.replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '').replace(/#app\b/g, '#root'),
+    )
+    .filter(Boolean)
+    .map((s) => `<style>\n${s}\n</style>`)
+    .join('\n');
+  // Its <body> as the page's: the sheets ask for its class (projwin on the projects page).
+  const body = /<body\b[^>]*>/i.exec(source)?.[0] ?? '<body>';
+  return html.replace(/<\/head>/i, `${tags}\n${rules}\n</head>`).replace(/<body\b[^>]*>/i, body);
 };
 
 /** The addresses a sheet asks for: `@import`s and `url()`s, not data, not another host, not a fragment. */
