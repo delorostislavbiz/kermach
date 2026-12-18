@@ -741,6 +741,7 @@ the folders of the two runs have different names, the cursor of a field blinks, 
 - The speed of the new page and the start of main: no measure was run in S5.
 - macOS, and the theme Glass, which main offers there only.
 - `tilePNG`, the picture for the taskbar (part of S4). Only the project window calls it, so S7 has to bring its test.
+  *Later (18.12):* the test came with #261 (request 6); the line above stays as it was written.
 - «Stop all» with the real question of the system and a real stop, pressed on the new page (part of W18). The owners accept it as it is: both are main's handler, the same for both pages,
   and 05 does not change it.
 - The system's own windows for a file, a folder and a colour; the real services behind the key, Telegram and the update.
@@ -947,6 +948,8 @@ then draws) was red on five faults put into `shell.ts` one at a time, and the `k
 
 **Not proven:** `tilePNG` (the picture for the taskbar) has no test; no page calls it yet. `mediaAtom` has only a unit test with a played `resize`. The twins
 of the transcripts with the new page start with PR 6.
+
+*Later (18.12):* `tilePNG` has its test since #261 (request 6); the paragraph above stays as it was written.
 
 **Put off to S6–S7 (decided on 16.12.2026, see PR 9):** the rest of S6 (`tab`, `clip`, `tabCmd`, `project`) and the part of S14
 about the terminal font. The projects window does not use them. The zoom keys of the window come with its keys (PR 8).
@@ -2334,6 +2337,15 @@ smoke legs) and the sessions of the transcripts started again in that run, count
 | 4 | the testids of the project window and the twin helpers | #250 | `8f3a7d8` | 50251973364 | green, attempt 1; 0 and 0 |
 | 1 | the rows of the project window in the inventory test | #241 | `cd70200` | 50253055755 | green, attempt 1; 0 and 0 |
 | — | the hook-files test names the check that left a fake app-server alive (refs #248) | #253 | `362a83d` | 50255868352 | **red**, not by it: W11, issue #256 |
+| — | W11 says on which step it is stuck (refs #256) | #257 | `1c5a91f` | 50259620449 | green, attempt 1; 0 and 0 |
+| 5 | the frame of the project window | #254 | `dd59284` | 50260819697 | green, attempt 1; 0 and 0 |
+| 11 (part 1) | the layouts: the model | #258 | `28d4771` | 50264829128 | green, attempt 1; 0 and 0 |
+| 9 | the "+" menu, the empty window and a new tab | #259 | `35a4039` | 50271157007 | green, attempt 1; 0 and 0 |
+| 6 | the tab list and the strip | #261 | `6393504` | 50274364178 | green, attempt 1; 0 and 0 |
+| 11 (part 2) | the layouts: the dividers, the "Layout" menu and "Files" | #260 | `723b1ca` | 50277913552 | **red**, not by it: X11, issue #244 reopened; 0 and 0 |
+| — | smoke X11 names what redraws the page of the terminal (refs #244) | #264 | `1501028` | 50280556052 | green, attempt 1; 0 and 0 |
+| 16 (part 1) | the plugin places and caps | #263 | `abd5160` | 50283573769 | green, attempt 1; 0 and 0 |
+| 13 | hiding the left panel and folding the groups | #266 | `c96b7e4` | 50285273800 | green, attempt 1; 0 and 0 |
 
 **Request 0, #240.** Before, `importFound` put what a new page found in its localStorage over what main already had, so a width or a folded group set by
 `prefs:set` before the import came back old at the next open. Now `prefs:set` keeps in `window-prefs.json` the list of the top-level keys it wrote before the
@@ -2368,12 +2380,70 @@ pointer moves when nothing has been drawn for 300 ms. Locally 6 of 6 green after
 **#253, the check of hook-files (refs #248).** When `afterAll` finds a fake app-server alive, the test now names the check that started it and whether a stop
 reached it. The cause of #248 is not proved; the next red will carry these names. Main's run on its merge, 50255868352, is red, but not by it: see below.
 
+**#257, W11 (refs #256).** Diagnostics only, in `renderer-projects-menu.test.mts`: the case writes each step with its time, and a watchdog at 4800 ms fails
+it with `W11 is stuck after N ms; the steps so far: …`. The limit is not raised and no check is changed. The reading: the case waits for no outside event, so the
+7.5 s of the red run is a stall of the runner; the failed run did not log steps, so this is not proved. Six runs of the file beside 24 busy node processes were
+green. The issue stays open.
+
+**Request 5, #254.** The new project page draws the frame of `renderer/index.html` with its ids, classes and order (`#side`, `#center`, `#tabrow`, `#adds`, `#panes`,
+`#empty`, `#rightGrip`, `#right`, `#bottom`, `#rtabs`, `#title`): the window buttons (P1), the project's colour, icon, name and path with the window icon sent by
+`win:icon` (P2), "Settings" (P5), the line of the open tab (P11), every pane in `#panes` (P25) and the words in another language (P39). `frame.ts` keeps the root; the
+parts are `header.ts`, `side.ts`, `tabrow.ts` and `plus.ts` (markup only), so requests 6–18 work in their own files. A new phase `project` in `test/smoke/project-next.cjs`
+compares the ids of the page in the app with those of `index.html`. No `prefs:set`, `ru.json` and the legacy pages untouched.
+
+**Request 11, part 1, #258.** The model of the layouts only, not yet in the frame: `layout.ts` has the geometry of `renderer/layout.js` and the pure functions of
+`project-page.js` for the parts and the focus. `renderer-project-layout.test.mts` (red first) runs the old functions, cut out as text, and the model on the same steps
+(fixed cases and seeds): the layout, the tab on the screen, the recent tabs, the waiting keys, the focus, what `layout:set` is given and the log lines are equal after
+each step. The preset "Files" is left to part 2.
+
+**Request 9, #259.** The "+" menu as a component (`plus.ts`), the empty window (`empty.ts`) and a new tab (`create.ts`, the only place that builds `human: true`
+and `bypass`; `bypass` comes only from "Claude without permission prompts", t851). A tab that main refuses gets the page's own "Error" tab, shown, with the words
+in red, and the journal says so. The agents are read at the start, at each opening and on `settings:changed`, one read at a time. P6, P26, P27, P28, P29, N2 and N3 leave
+`S7_NOT_DONE`; the testids `project.plus*` leave `AWAITING`. **Found here:** an exception in a view takes the whole window down (`tabrow.ts:28`, `tabColor` on a tab
+without `color`); the legacy expression is the same, so it is no divergence of the port. Issue #262, open, not fixed in #259.
+
+**Request 6, #261.** The tab list on the left (P13, without folding) and the strip (P15): the row and the tab of the strip as the legacy `render` draws them (P14, with the
+tile in the tab colour, the state drawing and word, the reason of a tab that did not start, the lightning, the warm-up sign), a click shows the tab and a click on the
+cross does not (P16), "no connection" is drawn in the list and in the strip (P22), `data-sid` on each (P38). **The cross does not close yet:** it sends `AskedClose`,
+which does nothing; the close and its question for a live agent are request 7. `tilePNG` has its test now (S4).
+
+**Request 11, part 2, #260.** The dividers (`Grip`, a drag is the fraction the divider came to; the write of the layout 300 ms after a change and at once on
+`beforeunload`; 5 s of pause after a failed write), the "Layout" menu with the five layouts, the presets, "Save" and "Delete", the empty parts and "Files" (its
+width is `rightWidth` of main's preferences, read and written by `prefs:get` and `prefs:set`; opening the panel is request 15). P34, P35, N4 and P19 leave
+`S7_NOT_DONE`. The live check of the divider is in `project-next.cjs` (a drag to 70 %, `layout:get` says 0.7003). Red first, and a test that fails without the
+`beforeunload` listener. Main's run on the merge, 50277913552, is red, not by this request: see below.
+
+**#264, the check X11 (refs #244).** The check writes the rows of each render and what can make xterm draw all rows again: the focus and the blur of the window, the
+visibility, a font that came, `focusin` and `focusout`, a lost webgl context and a new box of the pane. **The cause of #244 is still not proved.** What is known from
+run 50277913552: the page asked `term:image` for the number 7 twice (at 559 and 826 ms); a render at 574 ms took the card off (a render over the row of a link makes xterm
+let the link go and ask again; the card goes away on `leave`); the made-up main of the check has one answer, so the second ask got «image not found». It is not
+#260: the term page does not use the frame, and the same sign was red in run 50185397555, before #260. What drew the rows at 574 ms, 570 ms after the write, is
+not known; locally a render of rows 0–28 and a new box of the pane came in the same millisecond, and the guess is that on CI the pane changes its size late.
+
+**Request 16, part 1, #263.** The new project page loads the built-in plugins: their tags in the order of `plugins:list`, `kermachPlugin`, `terminalusPlugin`,
+`kermachPluginCore`, the host, `makeCaps` of the legacy page and the places `#bottom`, `#right` and `#sideFoot` (`plugins/loader.ts`, `caps.ts`, `host.ts`,
+`places.ts`, `adapter/raw.ts`). `openTab` refuses `human` and `bypass` (t851); a press on a plugin row works on the new page. Part 2 is the page tabs, the plugin
+items of "+", the bottom line (P12), the header sections (P8), the zoom keys over a page tab (S14) and the conversation ids; P8, P12 and S14 stay in `S7_NOT_DONE`.
+
+**Request 13, #266.** Hiding the left panel (P3) and folding the groups of the list (P13): the first `prefs:set` of the new page. «Hide sidebar» writes
+`{ sideOff: { <folder>: true } }`, «Show sidebar» the same with `false`, and the head of a group writes `grpOff` whole; the class `side-off` of `<html>` follows at once and
+at the start. `prefs:changed` is a stream of the hub as well as a key now, so a change from another window hides the panel and folds the group here too.
+No D-054: going back to the legacy page shows the values it had before, `docs/renderer-design.md` §3.4. In the same days the check X4 of `renderer-project-page.test.mts`
+waited 300 ms for the reads of the start; the cause of the late calls is that the stand had no answer for `prefs:get` and `call.ts` asks a refused read again every
+100 ms (#268).
+
+**For the decision of the lead before request 17:** the item «Turn on change history» of the "+" menu (`history.ts`, #259), asked by request 7 too (P4, P33).
+
 **Red runs of `main` in these days:**
 - 50243782541, the scheduled run of 06:54 UTC on `4f51f08` (the merge of #243, only `.md` files, so the code is that of #242): `test/unit/infra/hook-files.test.mts`,
   `afterAll`, a fake codex app-server left alive. Issue #248, open.
 - 50255868352, the run on `362a83d` (the merge of #253), job `static`: `test/unit/renderer-projects-menu.test.mts`, W11 (deleting a copy with unsaved files,
   t1071), «Test timed out in 5000ms». It is the second time of this test (the first: 50025790142, a run of #198). Issue #256, open, as the owners say for a
   second red: an issue, no quarantine.
+- 50277913552, the run on `723b1ca` (the merge of #260), job `smoke (3)`, `SMOKE_ONLY=settings,side,term`: the check X11 of `term-next.cjs`
+  («a hover shows the card with the picture of its number …»), `"hovered":{"asked":"[7,7]","picture":false}`, `"clicked":{"asked":"[7]","words":"image not found"}`,
+  a render at 574 ms and «card removed at 575 ms». Not a file of #260. Issue #244 is open again; this is the first red run of `main` for it, so no quarantine.
+  Repeats 0, of the sessions 0.
 
 No run was restarted.
 
