@@ -104,6 +104,8 @@ export const Plugins = Mount.makeStream(
       focus: Schema.Finite,
       /** The item of a plugin in "+" pressed last, and how many presses there were. */
       pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
+      /** The page tab whose close came last, and how many there were. */
+      closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
       /** For the size of a tab a plugin opens: the font and colours of the page, and the first measure of the area. */
       font: Schema.Finite,
       theme: Schema.Record(Schema.String, Schema.String),
@@ -143,6 +145,9 @@ export const Plugins = Mount.makeStream(
               return r;
             },
             closeSilently: async (sid) => {
+              // The daemon does not know a page tab and would answer ok (project-page.js:1124).
+              if (pages.has(sid))
+                return { error: 'это вкладка-страница, а не терминал: закрывает host.pages.removeTab' };
               const r = (await raw.term.close(sid)) as { ok: true } | { error: string };
               if ('error' in r) return r;
               Queue.offerUnsafe(queue, { what: 'dropped', sid });
@@ -173,10 +178,12 @@ export const Plugins = Mount.makeStream(
             Stream.runForEach((next) =>
               Effect.sync(() => {
                 const press = next.pressed.n !== now.pressed.n && next.pressed.id;
+                const shut = next.closing.n !== now.closing.n && next.closing.sid;
                 now = next;
                 begin();
                 pages.seen(next.pages, next.active, next.focus);
                 if (press) pages.pressed(press);
+                if (shut) void pages.close(shut);
                 // After each change of the page, as the legacy page tells them after each render.
                 loader?.told();
               }),

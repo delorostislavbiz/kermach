@@ -11,7 +11,9 @@
 //   loses its element.
 // - Not here: a press in a page in a layout does not move the focus of the layout to its part yet.
 // - The items of "+" are data in the page; their actions stay here, and the page tells which one was pressed.
-// - Not here: the cross of a page tab and its menu "Colour and icon" (`look`), P18 of request 7 of S7.
+// - `close` is the cross of a page tab or "Close tab": the plugin's own close may keep it, by false or a promise of
+//   false (t220, project-page.js:1100); a page without its own close closes at once.
+// - Not here: the menu "Colour and icon" of a page tab (`look`).
 import { PAGE_END } from '../project/tabs.ts';
 
 /** What the work of the pages tells the page. */
@@ -189,6 +191,21 @@ export const makePages = (
   };
   return {
     api,
+    has: (sid: string): boolean => held.has(sid),
+    /** The page asks to close a page tab. */
+    close: async (sid: string): Promise<void> => {
+      const h = held.get(sid);
+      if (!h) return;
+      let ok: unknown;
+      try {
+        ok = await h.ask.close?.();
+      } catch {
+        return;
+      }
+      if (ok === false || held.get(sid) !== h) return;
+      drop(sid);
+      tell({ what: 'dropped', sid });
+    },
     /** The page told its page tabs with their places, the tab on the screen, and its count of asks for the focus. */
     seen: (pages: readonly PageSeen[], active: string, focus: number): void => {
       const now = new Map(pages.map((p) => [p.sid, p]));

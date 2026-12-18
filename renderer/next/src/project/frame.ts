@@ -210,6 +210,8 @@ const Msg = UiSchema.TaggedEnum({
   ActClosing: { sid: Schema.String },
   ActKept: { sid: Schema.String, text: Schema.String },
   ActDropped: { sid: Schema.String },
+  /** The close of a page tab: its plugin decides (t220). */
+  ActPageClose: { sid: Schema.String },
   ActWarmed: { sid: Schema.String, on: Schema.Boolean },
   ActCtxSet: { sid: Schema.String, value: Schema.String },
   ActConnecting: { sid: Schema.String, on: Schema.Boolean },
@@ -348,6 +350,38 @@ const leaving = (before: Tabs, out: Tabs, sid: string, lm: LayoutModel, revived:
   const w = writing(next.tabs, next.layout, revived, false);
   return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
 };
+/** A tab closed, by main or by its plugin: what the model takes, and the write of the layout. */
+const gone = <
+  M extends {
+    readonly tabs: Tabs;
+    readonly layout: LayoutModel;
+    readonly revived: boolean;
+    readonly asked: number;
+    readonly failures: { readonly [sid: string]: unknown };
+    readonly asking: { readonly sid: string } | null;
+    readonly menu: { readonly sid: string } | null;
+  },
+>(
+  model: M,
+  sid: string,
+) => {
+  const { tabs: before, failures, asking, menu } = model;
+  // In a layout the closed tab leaves its part; in the focused part a tab not in view takes its place (P19).
+  const next = leaving(before, closed(before, sid), sid, model.layout, model.revived);
+  const { [sid]: _gone, ...rest } = failures;
+  // Nobody asked for the one that takes its place; a question or a menu of the closed tab goes with it.
+  return {
+    fields: {
+      tabs: next.tabs,
+      layout: next.layout,
+      failures: rest as M['failures'],
+      asked: next.tabs.active === before.active ? model.asked : 0,
+      asking: (asking?.sid === sid ? null : asking) as M['asking'],
+      menu: (menu?.sid === sid ? null : menu) as M['menu'],
+    },
+    cmds: next.cmds,
+  };
+};
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
   told.what === 'show' ? Msg.Show({ sid: told.sid, at: performance.now() }) : Msg.PluginTold({ told });
@@ -443,6 +477,8 @@ const ProjectNoDeps = Html.component({
     /** The items of the plugins in "+" (`host.pages.addButton`), and the one pressed last with the count of presses. */
     buttons: Schema.Array(PlusButton),
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
+    /** The page tab whose close went to its plugin last, with the count of them. */
+    closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -509,6 +545,7 @@ const ProjectNoDeps = Html.component({
     plus: null,
     buttons: [],
     pressed: { id: '', n: 0 },
+    closing: { sid: '', n: 0 },
     ready: false,
     failures: {},
     history: null,
@@ -635,10 +672,9 @@ const ProjectNoDeps = Html.component({
         case 'show':
           return $.model;
         default: {
-          const out = closed(tabs, told.sid);
-          if (out === tabs) return $.model;
-          const next = leaving(tabs, out, told.sid, $.model.layout, $.model.revived);
-          return $.evolve({ tabs: next.tabs, layout: next.layout }).run(...next.cmds);
+          if (closed(tabs, told.sid) === tabs) return $.model;
+          const { fields, cmds } = gone($.model, told.sid);
+          return $.evolve(fields).run(...cmds);
         }
       }
     },
@@ -784,34 +820,10 @@ const ProjectNoDeps = Html.component({
     ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }),
     ActKept: ($, { sid, text }) => $.evolve({ tabs: kept($.model.tabs, sid, text) }),
     ActDropped: ($, { sid }) => {
-      const { tabs: before, failures, asking, menu } = $.model;
-      const out = closed(before, sid);
-      // In a layout the closed tab leaves its part; in the focused part a tab not in view takes its place (P19).
-      const lm = $.model.layout;
-      let next = { tabs: out, layout: lm };
-      if (lm.lay) {
-        const after = stripOf(out);
-        const r = closedIn(
-          stateOf(before, lm),
-          after,
-          stripOf(before).map((x) => x.sid),
-          sid,
-        );
-        next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
-        next = settled(next.tabs, next.layout, $.model.revived);
-      }
-      const w = writing(next.tabs, next.layout, $.model.revived, false);
-      const { [sid]: _gone, ...rest } = failures;
-      // Nobody asked for the one that takes its place; a question or a menu of the closed terminal goes with it.
-      return $.evolve({
-        tabs: next.tabs,
-        layout: w.layout,
-        failures: rest,
-        asked: next.tabs.active === before.active ? $.model.asked : 0,
-        asking: asking?.sid === sid ? null : asking,
-        menu: menu?.sid === sid ? null : menu,
-      }).run(...w.cmds);
+      const { fields, cmds } = gone($.model, sid);
+      return $.evolve(fields).run(...cmds);
     },
+    ActPageClose: ($, { sid }) => $.evolve({ closing: { sid, n: $.model.closing.n + 1 } }),
     ActWarmed: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { warm: on }) }),
     ActCtxSet: ($, { sid, value }) => $.evolve({ tabs: updated($.model.tabs, sid, { ctxWin: value }) }),
     ActConnecting: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { connecting: on }) }),
@@ -1049,6 +1061,7 @@ const ProjectNoDeps = Html.component({
       strip: strip.length,
       focus: model.focus,
       pressed: model.pressed,
+      closing: model.closing,
       font,
       theme,
       cols: model.measured?.cols ?? 80,
@@ -1252,6 +1265,7 @@ const ProjectNoDeps = Html.component({
               Closing: ({ sid: s }) => Msg.ActClosing({ sid: s }),
               Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
               Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
+              PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
               Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
               CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
               Connecting: ({ sid: s, on }) => Msg.ActConnecting({ sid: s, on }),
