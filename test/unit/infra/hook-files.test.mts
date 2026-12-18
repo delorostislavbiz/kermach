@@ -17,7 +17,13 @@ process.env.KERMACH_FAKE_CODEX_STARTS = STARTS;
 
 const FAKE = [
   "const fs = require('fs');",
-  "fs.appendFileSync(process.env.KERMACH_FAKE_CODEX_STARTS, process.pid + '\\n');",
+  'const at = Date.now();',
+  "fs.appendFileSync(process.env.KERMACH_FAKE_CODEX_STARTS, [process.pid, process.env.KERMACH_FAKE_TEST || '', at].join('\\t') + '\\n');",
+  // A stop that reaches the fake is written down, with the time: a left one that has no line was never asked to stop.
+  "process.on('SIGTERM', () => {",
+  "  fs.appendFileSync(process.env.KERMACH_FAKE_CODEX_STARTS + '.term', process.pid + '\\t' + Date.now() + '\\n');",
+  '  process.exit(0);',
+  '});',
   "let buf = '';",
   "process.stdin.setEncoding('utf8');",
   "process.stdin.on('data', (d) => {",
@@ -40,8 +46,25 @@ const CWD = path.join(DIR, 'cwd');
 fs.mkdirSync(CWD);
 fs.writeFileSync(path.join(CWD, 'app-server'), FAKE);
 
-const starts = (): number[] =>
-  fs.existsSync(STARTS) ? fs.readFileSync(STARTS, 'utf8').split('\n').filter(Boolean).map(Number) : [];
+const lines = (file: string): string[][] =>
+  fs.existsSync(file)
+    ? fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => l.split('\t'))
+    : [];
+const starts = (): number[] => lines(STARTS).map((l) => Number(l[0]));
+/** What the system says of a process that is left (Linux: the state and the parent from /proc; elsewhere nothing). */
+const procState = (pid: number): string => {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return `state ${rest[0]} (Z is a zombie: it exited, nobody has taken its end), parent ${rest[1]}`;
+  } catch {
+    return 'no /proc entry';
+  }
+};
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -54,7 +77,20 @@ const alive = (pid: number): boolean => {
 afterAll(async () => {
   // Every fake the checks started is stopped by them (the tree, by the number of a process that is alive).
   for (let i = 0; i < 100 && starts().some(alive); i++) await new Promise((r) => setTimeout(r, 100));
-  expect(starts().filter(alive)).toEqual([]);
+  // A left process is named with the check that started it, when, whether a stop reached it, and what the system says of it.
+  const stops = new Map(lines(`${STARTS}.term`).map((l) => [Number(l[0]), Number(l[1])]));
+  const left = lines(STARTS)
+    .filter((l) => alive(Number(l[0])))
+    .map((l) => {
+      const pid = Number(l[0]);
+      const stop = stops.get(pid);
+      return (
+        `${pid}: started by "${l[1]}", ${Date.now() - Number(l[2])} ms ago; ` +
+        (stop === undefined ? 'no stop reached it' : `a stop reached it ${Date.now() - stop} ms ago`) +
+        `; ${procState(pid)}`
+      );
+    });
+  expect(left).toEqual([]);
   delete process.env.KERMACH_FAKE_CODEX_STARTS;
   fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
@@ -62,6 +98,8 @@ afterAll(async () => {
 let n = 0;
 const world = (saved?: string, dataDir = path.join(DIR, `data-${++n}`)) => {
   fs.mkdirSync(dataDir, { recursive: true });
+  // The fakes it starts carry the name of the check, so a left one can be named.
+  process.env.KERMACH_FAKE_TEST = expect.getState().currentTestName ?? '';
   const file = path.join(dataDir, 'codex-hook.json');
   if (saved !== undefined) fs.writeFileSync(file, saved);
   const logs: string[] = [];
