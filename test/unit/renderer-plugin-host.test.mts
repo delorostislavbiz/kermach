@@ -104,7 +104,7 @@ const world = (list: unknown[], more: { settings?: unknown } = {}) => {
     place: (id) => places[id] as object,
     terminals: () => [{ sid: 'a', kind: 'shell', title: 'a', color: '', icon: '', alive: true, state: '' }],
     isActive: (sid) => sid === 'a',
-    say: (_key, text) => text,
+    tr: () => ({ t: (_key: string, text: string) => text }),
     openTab: (...a) => (opened.push(a), Promise.resolve({ session: { sid: 'n' } })),
     closeSilently: (sid) => raw.term.close(sid) as never,
   };

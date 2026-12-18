@@ -21,7 +21,8 @@ export type HostPage = CapsPage & {
   /** A tab the plugin opens: main's answer, `{ session }` or `{ error }`. */
   readonly openTab: (kind: string, options: Readonly<Record<string, unknown>>, focus: boolean) => Promise<unknown>;
   /** The words of the page in its language: the key, and the English text. */
-  readonly say: (key: string, text: string) => string;
+  /** The translator of the page in its language now; its `t` is called with the key itself (i18n-keys.test.mts). */
+  readonly tr: () => { readonly t: (key: string, text: string) => string };
 };
 
 /** One activation's own: its watchers of the tabs and its unsubscribes, both dropped when the plugin stops. */
@@ -58,12 +59,13 @@ export const makeHost = (raw: Raw, page: HostPage, id: string, act: Activation):
     },
     call: (cmd, ...args) => raw.plugin.call(id, cmd, ...(args as never[])),
     openTab: async (o) => {
+      const tr = page.tr();
       if (!o || typeof o !== 'object')
-        return { error: page.say('page.opentabZhdalObektKind', 'openTab: expected an object { kind, ... }') };
+        return { error: tr.t('page.opentabZhdalObektKind', 'openTab: expected an object { kind, ... }') };
       const { kind, focus, ...rest } = o;
       if ('human' in rest || 'bypass' in rest)
         return {
-          error: page.say(
+          error: tr.t(
             'page.bypassHuman',
             'Only a person can turn on “no permission prompts” mode: the “+” menu item or the project setting',
           ),

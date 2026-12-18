@@ -77,7 +77,7 @@ export const Plugins = Mount.makeStream(
             place: (id) => document.getElementById(id) as HTMLElement,
             terminals: () => now.terminals,
             isActive: (sid) => now.active === sid,
-            say: (key, text) => translator(registry.get(langAtom)).t(key, text),
+            tr: () => translator(registry.get(langAtom)),
             openTab: async (kind, options, focus) => {
               const size = measureNow(now.font, now.theme) ?? { cols: now.cols, rows: now.rows };
               const r = (await raw.term
