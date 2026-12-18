@@ -20,6 +20,21 @@
       html:not([data-ready]) body {
         visibility: hidden;
       }
+      /* The warm-up of the fonts (answers-05-s7 §6, fix 1 of the trace of #251): the faces of the first frame and the
+         two characters that no font of the list has are laid out while the page waits for its first read, so the frame
+         after data-ready does not load them. The family is --font-ui of ui-kermach.css, which the look sets only later.
+         mount.ts takes it out at data-ready; it is never seen. */
+      .font-warm {
+        position: fixed;
+        top: 0;
+        left: -10000px;
+        visibility: hidden;
+        pointer-events: none;
+        white-space: nowrap;
+        font-family:
+          'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui,
+          sans-serif;
+      }
       /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
       #app,
       #app > * {
@@ -42,6 +57,10 @@
     </style>
   </head>
   <body class="projwin">
+    <div class="font-warm" aria-hidden="true">
+      <span style="font-weight: 400">Aa ⋯ ▾</span><span style="font-weight: 600">Aa ⋯ ▾</span
+      ><span style="font-weight: 700">Aa</span>
+    </div>
     <div id="app"></div>
     <script type="module" src="./src/projects.ts"></script>
   </body>

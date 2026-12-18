@@ -3,6 +3,8 @@
 // page's one AtomRegistry, then the shared layer (shared/shell.ts: the first read, the look, the language, the icons, the
 // settings, the surface for the plugins), the root, `data-ready`. The screens replace the frame (frame.ts) in S5–S8. A
 // failed or refused first read mounts with the defaults, as a refused sync read gives the legacy page; no journal line.
+// A page whose first frame needs fonts the system loads slowly lays them out while it waits for the first read, in a
+// hidden `.font-warm` of its HTML (projects.html); it goes at `data-ready`.
 import { Effect, Layer, type Scope } from 'effect';
 import { AtomRegistry, Reactivity } from 'effect/reactivity';
 import { Bridge } from './adapter/bridge.ts';
@@ -46,6 +48,8 @@ export const start = (
       yield* startShell(name);
       yield* mount(root);
       document.documentElement.setAttribute('data-ready', '');
+      // The warm-up of the fonts of the page's HTML, if it has one, has done its work (answers-05-s7 §6).
+      document.querySelector('.font-warm')?.remove();
     }),
   ).pipe(Layer.provide(pageLayer(bridge)));
   Effect.runFork(Layer.launch(App));
