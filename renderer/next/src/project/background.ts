@@ -9,7 +9,7 @@
 // - A press of the mouse outside the list and its button closes the list; so does the last tab coming back.
 // The group "In background" of the list on the left is tab-list.ts; its click sends the same (`unhide`). Whether the list
 // is open is the model of the root (frame.ts). "Hide to background" is the menu of a tab (tab-menu.ts, tab-act.ts).
-// What the CLI sees of them is request 17.
+// What the CLI sees of them is cli.ts.
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { Command, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';

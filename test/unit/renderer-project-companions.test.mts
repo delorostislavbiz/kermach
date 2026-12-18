@@ -49,6 +49,8 @@ type Page = {
   readonly leave: () => Effect.Effect<void>;
   readonly type: (value: string) => Effect.Effect<void>;
   readonly given: (sid: string) => any;
+  /** The arguments of the mount with this name, as the page gave them last. */
+  readonly mountArgs: (name: string) => any;
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   /** The elements with this class, in the order of the page. */
   readonly byClass: (name: string) => readonly TestHost.TestElement[];
@@ -162,6 +164,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             if (el) fire(el, 'input', { value });
           }),
         given: (sid) => mount('Xterm', sid)?.mount.args,
+        mountArgs: (name) => mount(name)?.mount.args,
         byClass: (name) => page.all(Locator.className(name)) as readonly TestHost.TestElement[],
         byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
         wait,
@@ -398,6 +401,54 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           expect(page.rows()).toEqual(['a★', 'Docs◇']);
           // The same list again names nothing a second time while `named` is not set, only once per answer in flight.
         }),
+    );
+  });
+  it('request 17: a menu a plugin asks for with Dialogs.menu is drawn, and the answer is the id chosen; Esc gives null', async () => {
+    const { pageDialogs } = await import('../../renderer/next/src/shared/dialogs-host.ts');
+    await open(list(tab('a')), (page) =>
+      Effect.gen(function* () {
+        let chosen: string | null | undefined;
+        void pageDialogs
+          .menu(10, 20, [{ id: 'x', label: 'X' }, '-', { id: 'y', label: 'Y', disabled: true }])
+          .then((id) => (chosen = id));
+        yield* page.wait();
+        expect(page.items()).toEqual(['x', 'y']);
+        yield* page.choose('x');
+        expect(chosen).toBe('x');
+        expect(page.items()).toEqual([]);
+        let second: string | null | undefined;
+        void pageDialogs.menu(1, 2, [{ id: 'z', label: 'Z' }]).then((id) => (second = id));
+        yield* page.wait();
+        yield* page.leave();
+        expect(second).toBeNull();
+      }),
+    );
+  });
+
+  it('request 17: a dialog a plugin asks for with Dialogs.rename gives the new name, and null for the same name', async () => {
+    const { pageDialogs } = await import('../../renderer/next/src/shared/dialogs-host.ts');
+    await open(list(tab('a')), (page) =>
+      Effect.gen(function* () {
+        let name: string | null | undefined;
+        void pageDialogs.rename({ value: 'old', title: 'Folder name', max: 100 }).then((v) => (name = v));
+        yield* page.wait();
+        expect(page.questions()).toHaveLength(1);
+        yield* page.type('new name');
+        yield* page.pressClass('ok');
+        expect(name).toBe('new name');
+        expect(page.questions()).toEqual([]);
+      }),
+    );
+  });
+
+  it('request 17: the mount of kermach tab list and kermach tab close gets the strip and the background of the page', async () => {
+    await open(list(claude('a'), tab('b', { hidden: true })), (page) =>
+      Effect.gen(function* () {
+        expect(page.mountArgs('TermCli')).toEqual({
+          tabs: [{ sid: 'a', kind: 'claude', title: 'a', alive: true, page: false }],
+          hidden: [{ sid: 'b', kind: 'shell', title: 'b' }],
+        });
+      }),
     );
   });
 });

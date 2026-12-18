@@ -2,7 +2,7 @@
 // P29 and §7.2 N2, N3; m05 S7, request 9), over the fake bridge. The items of the menu are read from the legacy markup
 // (renderer/index.html #adds) and from the items renderer/project-page.js makes and where it puts them, not typed here.
 // Not here: the items of the plugins (`host.pages.addButton`, request 16); "Companion session…" is shown only while the
-// "Roadmap" plugin is on the page (`roadmapOn`), so it stays hidden until the plugins come (requests 16 and 18).
+// "Roadmap" plugin is on the page (`roadmapOn`), so it stays hidden while the plugin is off (what it opens: renderer-project-companions.test.mts).
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';

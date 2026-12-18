@@ -3,7 +3,7 @@
 // (nav.ts, bottom.ts): #right and #sideFoot belong to the plugins, so the page reads their rows and presses them.
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
-import { PANEL_ROWS, RightAct, type RightTold, unsqueezed } from './right.ts';
+import { PANEL_ROWS, RightAct, resizeSurface, rtabsChanged, type RightTold, unsqueezed } from './right.ts';
 import './right.css';
 
 /** Rows of #sideFoot that are sections of the header, not panels (nav.ts). */
@@ -22,7 +22,16 @@ const captionOf = (op: string, row: Element | null) =>
  */
 export const RightPanel = Mount.makeStream(
   'RightPanel',
-  { args: { width: Schema.Finite, wide: Schema.Boolean, sig: Schema.String, act: RightAct } },
+  {
+    args: {
+      width: Schema.Finite,
+      /** The width asked for, which `RightResize.get` tells. */
+      wanted: Schema.Finite,
+      wide: Schema.Boolean,
+      sig: Schema.String,
+      act: RightAct,
+    },
+  },
   (grip: El, first, changes) =>
     Stream.callback<RightTold>((queue: Queue.Queue<RightTold, Cause.Done>) =>
       Effect.gen(function* () {
@@ -112,10 +121,15 @@ export const RightPanel = Mount.makeStream(
         };
 
         // The strip: placed over the panel, measured not squeezed.
+        let need = 0;
         const place = () => {
           const rtabs = $('rtabs');
           const right = $('right');
-          if (!rtabs || !right || rtabs.hidden) return;
+          if (!rtabs || !right || rtabs.hidden) {
+            // A closed panel starts again: the strip is measured when it opens (project-page.js `rtNeed`).
+            need = 0;
+            return;
+          }
           const r = right.getBoundingClientRect();
           rtabs.style.left = `${Math.round(r.left) + 1}px`;
           rtabs.style.top = `${Math.round(r.top)}px`;
@@ -136,6 +150,12 @@ export const RightPanel = Mount.makeStream(
               (parseFloat(cs.paddingRight) || 0);
             return { widths, rest };
           });
+          // The plugins hear that the strip needs another width: Git changes the panel on it at once (t2136).
+          const needs = Math.ceil(strip.widths.reduce((s, w) => s + w, 0) + strip.rest);
+          if (rtabsChanged(need, needs)) {
+            need = needs;
+            win.dispatchEvent(new Event('kermach:rtabs'));
+          }
           tell({ what: 'placed', room: rtabs.clientWidth, widths: strip.widths, rest: strip.rest, key });
         };
         let placeTimer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -174,6 +194,14 @@ export const RightPanel = Mount.makeStream(
         const onFonts = () => placeSoon();
         fonts?.addEventListener('loadingdone', onFonts);
         cleanup.push(() => fonts?.removeEventListener('loadingdone', onFonts));
+
+        // window.RightResize of the plugins (renderer/right-resize.js): the page keeps the width, they ask it.
+        const surface = resizeSurface(tell, () => now.wanted);
+        const holder = win as Window & { RightResize?: typeof surface };
+        holder.RightResize = surface;
+        cleanup.push(() => {
+          if (holder.RightResize === surface) delete holder.RightResize;
+        });
 
         // The edge: the pointer drags it; the page keeps the width.
         const onDown = (ev: PointerEvent) => {

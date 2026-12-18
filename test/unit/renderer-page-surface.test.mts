@@ -253,13 +253,13 @@ describe('S7 request 17: Dialogs.change (renderer/dialogs.js change)', () => {
       { settings: { set: (p: unknown) => (setsOld.push(p), Promise.resolve('set-answer')) } },
       patch,
     );
-    // The legacy `change` takes the object with `set` itself (markdown: D.change(host.settings, patch)).
+    // The legacy `change` takes the object whose `settings.set` saves (markdown: D.change({ settings: caps.settings }, patch)).
     const { win, said } = loaderWith(START);
     const seen: any[] = [];
     (win['Dialogs'] as any).onSettings((s: any) => seen.push(JSON.parse(JSON.stringify(s))));
     const sets: unknown[] = [];
     const got = await (win['Dialogs'] as any).change(
-      { set: (p: unknown) => (sets.push(p), Promise.resolve('set-answer')) },
+      { settings: { set: (p: unknown) => (sets.push(p), Promise.resolve('set-answer')) } },
       patch,
     );
     expect(got).toBe('set-answer');
@@ -350,5 +350,121 @@ describe('S7 request 17: RightResize (renderer/right-resize.js)', () => {
     const { rtabsChanged } = await import('../../renderer/next/src/project/right.ts');
     expect(rtabsChanged(0, 120)).toBe(true);
     expect(rtabsChanged(120, 120)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The two presses of History that went through `Dialogs.menu` (plugins/history/window.js:693 and :768, both `showGroups`)
+
+describe('S7 request 17: the menus of History through Dialogs.menu', () => {
+  /** `showGroups` as the plugin has it, cut out and run on the page's `Dialogs`. */
+  const showGroups = async () => {
+    const src = read('plugins', 'history', 'window.js');
+    const from = src.indexOf('  const showGroups = async (at, list, pick) => {');
+    const to = src.indexOf('\n  const paintCtx', from);
+    if (from < 0 || to < 0) throw new Error('showGroups is not where it was in plugins/history/window.js');
+    const { legacyDialogs } = await import('../../renderer/next/src/shared/globals.ts');
+    const found: string[] = [];
+    const w: Record<string, unknown> = { Dialogs: legacyDialogs() };
+    // The page draws the menu a little after the call, so the lookup of the items by `[data-id]` right after it finds none
+    // (the plugin guards for that: `e && ...`); the test says only that nothing throws then.
+    const document = { querySelector: (q: string) => (found.push(q), null) };
+    const out: Record<string, any> = {};
+    vm.runInContext(
+      `${src.slice(from, to)}\n out.showGroups = showGroups;`,
+      vm.createContext({ w, document, closeMenu: () => undefined, stopped: false, out, Promise }),
+    );
+    return {
+      run: out['showGroups'] as (at: unknown, list: unknown[], pick: (id: string) => void) => Promise<void>,
+      found,
+    };
+  };
+  const AT = { getBoundingClientRect: () => ({ right: 300, bottom: 40 }) };
+  const LIST = [
+    { head: 'Actions' },
+    { id: 'resume', label: 'Resume', off: true, tip: 'The conversation is running' },
+    '-',
+    { head: 'Copy' },
+    { id: 'copyId', label: 'Copy id' },
+    '-',
+    { id: 'trash', label: 'Trash', red: true },
+  ];
+
+  it('the press draws the menu under the button and gives the chosen id to pick; the plugin looks for its unavailable item', async () => {
+    const { pageDialogs } = await import('../../renderer/next/src/shared/dialogs-host.ts');
+    const s = await showGroups();
+    const picked: string[] = [];
+    const done = s.run(AT, LIST, (id) => void picked.push(id));
+    const ask = pageDialogs.now();
+    expect(ask).toMatchObject({ kind: 'menu', x: 300, y: 42 });
+    expect((ask as any).items).toEqual([
+      { head: 'Actions' },
+      { id: 'resume', label: 'Resume', danger: false, disabled: true },
+      '-',
+      { head: 'Copy' },
+      { id: 'copyId', label: 'Copy id', danger: false, disabled: false },
+      '-',
+      { id: 'trash', label: 'Trash', danger: true, disabled: false },
+    ]);
+    expect(s.found).toEqual(['.dlg-menu [data-id="resume"]']);
+    pageDialogs.answer(ask!.n, 'copyId');
+    await done;
+    expect(picked).toEqual(['copyId']);
+  });
+
+  it('Esc, a press outside or another menu gives null, and pick is not called', async () => {
+    const { pageDialogs } = await import('../../renderer/next/src/shared/dialogs-host.ts');
+    const s = await showGroups();
+    const picked: string[] = [];
+    const done = s.run(AT, LIST, (id) => void picked.push(id));
+    pageDialogs.answer(pageDialogs.now()!.n, null);
+    await done;
+    expect(picked).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The tags of the plugins that come after the start (companions.ts `pluginTags`, #302)
+
+describe('S7 request 17: a plugin tag that comes after the start', () => {
+  it('the page tells the plugins that are on again when the observer sees a tag put in the body', async () => {
+    const { Effect, Stream } = await import('effect');
+    const { pluginTags } = await import('../../renderer/next/src/project/companions.ts');
+    const tags = new Set<string>();
+    let seen: (() => void) | null = null;
+    const g = globalThis as any;
+    const before = { document: g.document, MutationObserver: g.MutationObserver };
+    g.document = { body: {}, querySelector: (q: string) => (tags.has(q) ? {} : null) };
+    g.MutationObserver = class {
+      constructor(cb: () => void) {
+        seen = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      let fired = false;
+      const told = await Effect.runPromise(
+        pluginTags.pipe(
+          Stream.take(2),
+          Stream.tap(() =>
+            Effect.sync(() => {
+              if (fired) return;
+              fired = true;
+              tags.add('[data-plugin="roadmap"]');
+              seen?.();
+            }),
+          ),
+          Stream.runCollect,
+        ),
+      );
+      expect(told).toEqual([
+        { roadmap: false, history: false },
+        { roadmap: true, history: false },
+      ]);
+    } finally {
+      g.document = before.document;
+      g.MutationObserver = before.MutationObserver;
+    }
   });
 });

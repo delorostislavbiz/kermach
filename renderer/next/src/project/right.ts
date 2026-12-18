@@ -7,7 +7,8 @@
 //   measured with those classes taken off (`unsqueezed`), else the squeeze would feed itself. They are measured once for a
 //   place and a markup (`placed`, t2130): the same key is the same model, so there is no flicker.
 // - The width of the panel is the model's: the drag changes `want` by the pointer, and the end of it writes `rightWidth`
-//   once. The default belongs to the look and is never written (t2143). `RightResize.fit` of Git is request 17.
+//   once. The default belongs to the look and is never written (t2143). `window.RightResize` of the plugins (`fit` of Git, `get`,
+//   `set`) is `resizeSurface`: it tells the model, and `fitted` keeps the rule that a fit is dropped after a drag.
 import { Schema } from 'effect';
 
 export const PANEL_MIN = 150;
@@ -61,8 +62,10 @@ export type Right = {
   /** The width of #main and the width the left panel takes (with its margins). */
   readonly mainW: number;
   readonly sideW: number;
-  /** The width the plugin asked the panel to fit its content (Git, request 17); null none. */
+  /** The width the plugin asked the panel to fit its content (Git, `RightResize.fit`); null none. */
   readonly fit: number | null;
+  /** The person dragged the edge: a fit does not come back until the plugin clears it with `fit(null)` (right-resize.js `manual`). */
+  readonly manual: boolean;
   /** The key of the last measure of the strip: the place and the markup. */
   readonly placed: string;
   /** The width the strip needs not squeezed, 0 if there is no strip. */
@@ -76,6 +79,7 @@ export const NO_RIGHT: Right = {
   mainW: 0,
   sideW: 0,
   fit: null,
+  manual: false,
   placed: '',
   need: 0,
   step: NO_SQUEEZE,
@@ -103,7 +107,14 @@ export const placed = (r: Right, m: { room: number; widths: readonly number[]; r
 };
 
 /** The pointer went down on the edge. `w0` is the width of the panel then. */
-export const dragStart = (r: Right, x0: number, w0: number): Right => ({ ...r, drag: { x0, w0 }, fit: null });
+export const dragStart = (r: Right, x0: number, w0: number): Right => ({
+  ...r,
+  drag: { x0, w0 },
+  // A fit on the screen becomes the width chosen, so the panel does not jump (right-resize.js pointerdown).
+  want: r.fit === null ? r.want : Math.round(w0),
+  fit: null,
+  manual: true,
+});
 /** The pointer moved: the panel is as much wider as the pointer went to the left. */
 export const dragMove = (r: Right, x: number): Right =>
   r.drag
@@ -153,8 +164,26 @@ export const RightTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('dragStart'), x0: Schema.Finite, w0: Schema.Finite }),
   Schema.Struct({ what: Schema.Literal('dragMove'), x: Schema.Finite }),
   Schema.Struct({ what: Schema.Literal('dragEnd') }),
+  /** A plugin called `RightResize.fit`: the width that fits its content, or null to take it back. */
+  Schema.Struct({ what: Schema.Literal('fit'), px: Schema.NullOr(Schema.Finite) }),
+  /** A plugin called `RightResize.set`: the width the person chose, as after a drag. */
+  Schema.Struct({ what: Schema.Literal('set'), px: Schema.Finite }),
 ]);
 export type RightTold = typeof RightTold.Type;
+
+/** The width asked for, as `RightResize.get` tells it: the person's, else the one of the look. */
+export const wantedWidth = (r: Right): number => Math.round(r.want || defaultWidth(r.ui));
+/** `RightResize.fit`: the width that fits the content of the plugin, or null to take it back. Dropped after a drag until null comes. */
+export const fitted = (r: Right, px: number | null): Right =>
+  px === null ? { ...r, fit: null, manual: false } : r.manual ? r : { ...r, fit: Math.max(PANEL_MIN, Math.round(px)) };
+/** The width the strip needs changed: the plugins hear `kermach:rtabs` (project-page.js:2078). */
+export const rtabsChanged = (before: number, now: number): boolean => before !== now;
+/** `window.RightResize`: what the plugins call; `tell` carries it to the model, `get` reads the width asked for. */
+export const resizeSurface = (tell: (t: RightTold) => void, get: () => number) => ({
+  fit: (px: number | null) => tell({ what: 'fit', px }),
+  get,
+  set: (px: number) => tell({ what: 'set', px }),
+});
 
 /**
  * What the page asks the mount to do with the rows of the plugins: `show` a panel, `close` all, press a `row`, press the
@@ -172,6 +201,7 @@ export const RightModel = Schema.Struct({
   mainW: Schema.Finite,
   sideW: Schema.Finite,
   fit: Schema.NullOr(Schema.Finite),
+  manual: Schema.Boolean,
   placed: Schema.String,
   need: Schema.Finite,
   step: Schema.Struct({ pad: Schema.Finite, ellipsis: Schema.Boolean }),
@@ -219,6 +249,14 @@ export const told = (p: Panel, t: RightTold): { panel: Panel; write: number | nu
     case 'dragEnd': {
       const e = dragEnd(p.right);
       return { panel: { ...p, right: e.right }, write: e.write };
+    }
+    case 'fit': {
+      const right = fitted(p.right, t.px);
+      return { panel: right === p.right ? p : { ...p, right }, write: null };
+    }
+    case 'set': {
+      const want = Math.max(PANEL_MIN, Math.round(t.px));
+      return { panel: { ...p, right: { ...p.right, want } }, write: want };
     }
   }
 };
