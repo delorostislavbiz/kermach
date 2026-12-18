@@ -88,6 +88,11 @@ const legacyIds = () => {
   // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
   const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1]);
   ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
+  // And "in background: N" after "Layout", its list at the end of the body (P23, `paintBg`).
+  if (!legacy.includes("$('layoutBtn').after(bgBtn);") || !legacy.includes('document.body.append(bgList);'))
+    throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the check knows');
+  ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
+  ids.push('bgList');
   return { ids, made: made.map((m) => m[1]), nav };
 };
 /** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
