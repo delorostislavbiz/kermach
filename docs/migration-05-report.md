@@ -2319,7 +2319,7 @@ S6 closed when the owners' A/B of the terminal was in (#243, within +10 %).
   writes it into the register.
 - **Request 18b is allowed:** the Russian texts of the project window in `plugins/translate/ru.json`, the words of the legacy page as they are, with a trace
   (main reads the dictionaries at its start), as request 17 did in S6.
-- **Rostislav's answer of 18.12: `makeCaps`, `kermachPluginCore` and the start of the browser with its host move from S8 to S7.** The first two are request 16,
+- **The lead's proposal, accepted by the owners on 18.12 (answers-05-s7 §1.4): `makeCaps`, `kermachPluginCore` and the start of the browser with its host move from S8 to S7.** The first two are request 16,
   the start of `KermachBrowser` with its host is request 16b; the code of the browser does not change. The twins 19–21 stay in S7. In S8 stay B1–B13, the Worker
   (H1–H3), the twins `plugins` and T6, and the measure of the window.
 
@@ -2424,6 +2424,7 @@ not known; locally a render of rows 0–28 and a new box of the pane came in the
 `kermachPluginCore`, the host, `makeCaps` of the legacy page and the places `#bottom`, `#right` and `#sideFoot` (`plugins/loader.ts`, `caps.ts`, `host.ts`,
 `places.ts`, `adapter/raw.ts`). `openTab` refuses `human` and `bypass` (t851); a press on a plugin row works on the new page. Part 2 is the page tabs, the plugin
 items of "+", the bottom line (P12), the header sections (P8), the zoom keys over a page tab (S14) and the conversation ids; P8, P12 and S14 stay in `S7_NOT_DONE`.
+The first PR run of #263, 50280498401, was red on `i18n-keys` and was fixed in `15d5c70`. Its change to `plugins/frame/window.js` does the same on the legacy page (the parent of `#title` there is `<body>`, and a missing title still appends, as before), so it ships on the legacy page and in stable too (answers-05-s7 §1.5).
 
 **Request 13, #266.** Hiding the left panel (P3) and folding the groups of the list (P13): the first `prefs:set` of the new page. «Hide sidebar» writes
 `{ sideOff: { <folder>: true } }`, «Show sidebar» the same with `false`, and the head of a group writes `grpOff` whole; the class `side-off` of `<html>` follows at once and
@@ -2438,11 +2439,10 @@ waited 300 ms for the reads of the start; the cause of the late calls is that th
 - 50243782541, the scheduled run of 06:54 UTC on `4f51f08` (the merge of #243, only `.md` files, so the code is that of #242): `test/unit/infra/hook-files.test.mts`,
   `afterAll`, a fake codex app-server left alive. Issue #248, open.
 - 50255868352, the run on `362a83d` (the merge of #253), job `static`: `test/unit/renderer-projects-menu.test.mts`, W11 (deleting a copy with unsaved files,
-  t1071), «Test timed out in 5000ms». It is the second time of this test (the first: 50025790142, a run of #198). Issue #256, open, as the owners say for a
-  second red: an issue, no quarantine.
+  t1071), «Test timed out in 5000ms». It is the second time of this test (the first: 50025790142, a run of #198). Issue #256, open. A unit check cannot be put in quarantine (`test/quarantine.json` lists only scenarios and ported checks), so a second red means: fix it now, the cause or the check (ADR 0006, answers-05-s7 §3); for W11 the owners' word of 17.12 was «open an issue». The next red carries the step names of #257: a step that waits for something that never comes is a bug; if every step moves and only the sum passes 5 s, W11 gets its own timeout with the reason beside it.
 - 50277913552, the run on `723b1ca` (the merge of #260), job `smoke (3)`, `SMOKE_ONLY=settings,side,term`: the check X11 of `term-next.cjs`
   («a hover shows the card with the picture of its number …»), `"hovered":{"asked":"[7,7]","picture":false}`, `"clicked":{"asked":"[7]","words":"image not found"}`,
-  a render at 574 ms and «card removed at 575 ms». Not a file of #260. Issue #244 is open again; this is the first red run of `main` for it, so no quarantine.
+  a render at 574 ms and «card removed at 575 ms». Not a file of #260. Issue #244 is open again; this is the first red run of `main` for it, so no quarantine. The reading of the comment of 10:46 on #244 («main had no picture for 7») is wrong (answers-05-s7 §2): `term:image` is a fake of the check with one answer, its first ask took it, the second ask found the queue empty. The cause is in the check: its quiet of 300 ms began when the observers were put on the page and passed at 304 ms, before the written line was drawn once; the first draw came at 574 ms. The fix is #278 (Fixes #244).
   Repeats 0, of the sessions 0.
 
 No run was restarted.
