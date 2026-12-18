@@ -676,6 +676,12 @@ function pageName(wc, url0) {
 {
   const handle0 = ipcMain.handle.bind(ipcMain);
   const handleOnce0 = ipcMain.handleOnce.bind(ipcMain);
+  // By hand only, to see what a slow plugin gives (#284): TRANSCRIPT_SLOW_CALL=<name>:<ms> answers the first call of that
+  // name (a channel, or the plugin's channel of plugin:call) that much later, once in a launch.
+  const slowCall = String(process.env.TRANSCRIPT_SLOW_CALL || '');
+  const slowName = slowCall.slice(0, slowCall.lastIndexOf(':'));
+  const slowMs = slowCall.slice(slowCall.lastIndexOf(':') + 1);
+  let slowLeft = slowName ? 1 : 0;
   const wrapHandle = (ch, fn) =>
     async function (e, ...args) {
       const r = { n: nextN(), k: 'ipc', win: winName(e.sender), ch, kind: 'invoke', args: clone(args) };
@@ -687,6 +693,11 @@ function pageName(wc, url0) {
         else inFlight.delete(key);
       };
       try {
+        if (slowLeft && (ch === 'plugin:call' ? String(args[1]) : ch) === slowName) {
+          slowLeft = 0;
+          diag(`by hand: the answer of ${slowName} comes ${slowMs} ms later`);
+          await new Promise((res) => setTimeout(res, Number(slowMs)));
+        }
         const answer = await fn.call(this, e, ...args);
         r.answer = clone(answer);
         done();
