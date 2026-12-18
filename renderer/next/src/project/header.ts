@@ -8,18 +8,25 @@
 // - A right click on the head of the side panel has "Turn on change history" while main says it can be turned on
 //   (P4, project-page.js:1359); the root asks the question (history.ts). Without it, or when the menu is left, the
 //   terminal on the screen gets the focus back.
+// - The sections of the header (P8, project-page.js:1980-2010): "Projects" opens the projects window (a refusal is a
+//   line of the journal), "Dashboard" is the command of its plugin, "Tasks" and "Automations" are the rows of their
+//   plugins (nav.ts, the props), "Settings" the dialog of the window; a press on a row and "Settings" go to the page.
 // - The markup is last in the page, as on the legacy page (t761): Chromium takes the drag regions in the order of the
 //   document, so the no-drag of these buttons is not covered by the strip of the tabs and the right panel.
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { AsyncResult, Atom, AtomRegistry } from 'effect/reactivity';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import { PluginCall } from '../adapter/plugins.ts';
 import { ProjectCanHistory, ProjectInfo } from '../adapter/projects.ts';
-import { WindowClose, WindowIcon, WindowMaximize, WindowMinimize } from '../adapter/windows.ts';
+import { Journal } from '../adapter/terminals.ts';
+import { ProjectsWindow, WindowClose, WindowIcon, WindowMaximize, WindowMinimize } from '../adapter/windows.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { ownAtom, ProjectArt, safeColor, tilePNG } from '../shared/icons.ts';
+import { errorText } from '../shared/error-text.ts';
 import { Menu } from '../shared/menu.ts';
 import { TESTID } from '../shared/testids.ts';
+import { NAV_ROW, NavRows } from './nav.ts';
 
 const Project = Schema.Struct({
   id: Schema.String,
@@ -44,12 +51,19 @@ const Msg = UiSchema.TaggedEnum({
   /** `can`: null when it cannot; else whether the project has a git of its own. */
   Knows: { can: Schema.NullOr(Schema.Struct({ git: Schema.Boolean })), x: Schema.Finite, y: Schema.Finite },
   Chose: { id: Schema.NullOr(Schema.String) },
+  /** A section of the header: projects, dash, tasks, automations, settings. */
+  Nav: { id: Schema.String },
+  /** The answer of `projects:window`: '' it opened, else why not. */
+  ProjectsSaid: { error: Schema.String },
   Done: {},
 });
 /** "Turn on change history" for this project; the menu is left. */
 export const HeaderEvents = UiSchema.TaggedEnum({
   History: { id: Schema.String, name: Schema.String, git: Schema.Boolean },
   Left: {},
+  /** "Settings" of the header; a press on the section of a plugin, which is a press on its row (by its id). */
+  Settings: {},
+  Row: { id: Schema.String },
 });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 
@@ -93,6 +107,8 @@ const canOf = (can: unknown): { git: boolean } | null =>
 
 const HeaderNoDeps = Html.component({
   name: 'ProjectHeader',
+  /** The rows of the plugins for the sections "Tasks" and "Automations". */
+  props: Schema.Struct({ nav: NavRows }),
   model: Schema.Struct({
     project: Schema.NullOr(Project),
     /** Where the menu of the head is open, null closed. */
@@ -145,6 +161,25 @@ const HeaderNoDeps = Html.component({
         ? closed.emit(HeaderEvents.History({ id: p.id, name: p.name, git: $.model.git }))
         : closed.emit(HeaderEvents.Left());
     },
+    Nav: ($, { id }) =>
+      id === 'projects'
+        ? $.run(
+            ProjectsWindow.make().pipe(
+              Command.match({
+                onSuccess: (r) => Msg.ProjectsSaid({ error: r && 'error' in r ? String(r.error) : '' }),
+                onFailure: (e) => Msg.ProjectsSaid({ error: errorText(e) || String(e) }),
+              }),
+            ),
+          )
+        : id === 'dash'
+          ? $.run(PluginCall.make({ id: 'dashboard', cmd: 'dashboard:open', args: [] }).pipe(Command.match(done)))
+          : id === 'settings'
+            ? $.emit(HeaderEvents.Settings())
+            : id === 'tasks' || id === 'automations'
+              ? $.emit(HeaderEvents.Row({ id: NAV_ROW[id] }))
+              : $.model,
+    ProjectsSaid: ($, { error }) =>
+      error ? $.run(Journal.make({ line: `окно «Проекты» не открыто: ${error}` })) : $.model,
     Done: ($) => $.model,
   },
   subscriptions: () => [Subscription.make('own', owns.pipe(Stream.map(() => Msg.OwnChanged())))],
@@ -181,8 +216,41 @@ const HeaderNoDeps = Html.component({
         ),
       // The place of the command line of Ctrl K (t2108: not in the first screen).
       h.div.id('hdrCmd'),
-      // The sections of the header: the plugins draw them (request 16 of S7).
-      h.div.id('hdrNav'),
+      // The sections of the header (P8): ids and order of project-page.js:1990-1995.
+      h.div.id('hdrNav').children(
+        h.div
+          .id('hdrProjects')
+          .on('click', Msg.Nav({ id: 'projects' }))
+          .children(t('page.hdrProjects', 'Projects')),
+        h.div
+          .id('hdrDash')
+          .on('click', Msg.Nav({ id: 'dash' }))
+          .children(t('projects.dash', 'Dashboard')),
+        ...(['tasks', 'automations'] as const).map((id) => {
+          const row = h.props.nav[id];
+          return h.div
+            .id(id === 'tasks' ? 'hdrTasks' : 'hdrAuto')
+            .attrs(row ? {} : { hidden: '' })
+            .on('click', Msg.Nav({ id }))
+            .children(
+              row?.text ?? '',
+              row?.dot &&
+                h.span.class('dot').attr('title', t('page.navNew', 'new result')).style({
+                  display: 'inline-block',
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '3px',
+                  background: 'var(--accent)',
+                  marginLeft: '6px',
+                  verticalAlign: 'middle',
+                }),
+            );
+        }),
+        h.div
+          .id('hdrSet')
+          .on('click', Msg.Nav({ id: 'settings' }))
+          .children(t('dialogs.nastroyki', 'Settings')),
+      ),
       h.div
         .class('name')
         .children(
@@ -232,6 +300,9 @@ export const ProjectHeader = HeaderNoDeps.pipe(
       WindowMaximize.layer,
       WindowClose.layer,
       WindowIcon.layer,
+      ProjectsWindow.layer,
+      PluginCall.layer,
+      Journal.layer,
     ),
   ),
 );

@@ -714,6 +714,11 @@ describe('renderer/next: the minimal project page', () => {
     if (made.map((m) => m[1]).join() !== 'addClaudeBypass,addCredits,addCompanion,addHistory')
       throw new Error('the items that renderer/project-page.js makes are not the four the test knows');
     for (const [, id, after] of made) ids.splice(ids.indexOf(after ?? 'addAgentsDlg') + 1, 0, id);
+    // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
+    const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1] as string);
+    if (nav.join() !== 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet')
+      throw new Error('the sections that renderer/project-page.js makes are not the five the test knows');
+    ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
     return ids;
   })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));

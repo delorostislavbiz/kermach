@@ -8,7 +8,7 @@
 // the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
 // with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
 // rows are in their places, the journal says each loaded and started with no error, the bottom line has its own items around
-// theirs (P12), a press on the rows of Files,
+// theirs (P12), the sections of the header follow the rows of Tasks and Automations (P8), a press on the rows of Files,
 // Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
 // the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
@@ -85,7 +85,10 @@ const legacyIds = () => {
   const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
   const made = [...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g)];
   for (const [, id, after] of made) ids.splice(ids.indexOf(after || 'addAgentsDlg') + 1, 0, id);
-  return { ids, made: made.map((m) => m[1]) };
+  // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
+  const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1]);
+  ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
+  return { ids, made: made.map((m) => m[1]), nav };
 };
 /** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
 const pluginItems = () => {
@@ -339,7 +342,7 @@ const run = async () => {
     }
     check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
     if (!s || !s.ready) return done();
-    const { ids: want, made } = legacyIds();
+    const { ids: want, made, nav: sections } = legacyIds();
     check(
       'renderer/index.html has the ids of the frame',
       want.length > 40 && want.includes('sideFoot'),
@@ -349,6 +352,11 @@ const run = async () => {
       'renderer/project-page.js makes the four items of the menu "+" the check knows',
       made.join() === 'addClaudeBypass,addCredits,addCompanion,addHistory',
       made.join(),
+    );
+    check(
+      'renderer/project-page.js makes the five sections of the header the check knows',
+      sections.join() === 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet',
+      sections.join(),
     );
     // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
     // they are not compared, on either page. The items of the plugins are checked by their place just below.
@@ -493,6 +501,74 @@ const run = async () => {
         line.hidden === !line.shown &&
         line.waiting === false,
       JSON.stringify(line),
+    );
+    // P8: the sections of the header in their order; Tasks and Automations follow the rows of their plugins in the
+    // hidden #sideFoot. With no row of Tasks, a row is put there as its plugin does: the section gets its text and dot,
+    // and a press on the section is a press on the row.
+    const nav = () =>
+      w.webContents.executeJavaScript(`(() => {
+        const n = document.getElementById('hdrNav');
+        const at = (id) => { const e = document.getElementById(id); return e && { text: e.textContent.replace(/\\s+/g, ' ').trim(), hidden: e.hidden, seen: e.offsetWidth > 0, dot: !!e.querySelector('.dot') }; };
+        return { ids: [...n.children].map((c) => c.id), foot: document.getElementById('sideFoot').offsetWidth === 0, row: !!document.getElementById('plugin-tasks'),
+          projects: at('hdrProjects'), dash: at('hdrDash'), tasks: at('hdrTasks'), auto: at('hdrAuto'), set: at('hdrSet') };
+      })()`);
+    const head = await nav();
+    check(
+      'P8: #hdrNav has Projects, Dashboard, Tasks, Automations, Settings in this order; in the frame (Kermach, Termius) #sideFoot is not seen and Projects, Dashboard and Settings are',
+      head.ids.join(',') === 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet' &&
+        (!['kermach', 'termius'].includes(s.ui) ||
+          (head.foot && head.projects.seen && head.dash.seen && head.set.seen)) &&
+        (head.row || head.tasks.hidden),
+      JSON.stringify(head),
+    );
+    // The row of Tasks: that of its plugin, or one put there as the plugin does when it is off. A dot of a new result is
+    // added to it; a press on the section is counted on the row before its plugin gets it (and the plugin does not).
+    const put = !head.row;
+    const rowText = await w.webContents.executeJavaScript(`(() => {
+      let r = document.getElementById('plugin-tasks');
+      if (!r) {
+        r = document.createElement('div');
+        r.id = 'plugin-tasks';
+        r.innerHTML = 'Tasks <b>3</b>';
+        document.getElementById('sideFoot').appendChild(r);
+      }
+      const d = document.createElement('span');
+      d.className = 'dot';
+      d.id = 'p8dot';
+      r.appendChild(d);
+      window.__p8 = 0;
+      window.__p8on = (e) => { window.__p8++; e.stopImmediatePropagation(); };
+      r.addEventListener('click', window.__p8on, true);
+      return r.textContent.replace(/\\s+/g, ' ').trim();
+    })()`);
+    await sleep(300);
+    const got = await nav();
+    await w.webContents.executeJavaScript(`document.getElementById('hdrTasks').click(); 0`);
+    await sleep(200);
+    const pressed = await w.webContents.executeJavaScript(`window.__p8`);
+    await w.webContents.executeJavaScript(`(() => {
+      const r = document.getElementById('plugin-tasks');
+      r.removeEventListener('click', window.__p8on, true);
+      document.getElementById('p8dot').remove();
+      r.hidden = true;
+      return 0;
+    })()`);
+    await sleep(300);
+    const gone = await nav();
+    await w.webContents.executeJavaScript(
+      put
+        ? `document.getElementById('plugin-tasks').remove(); 0`
+        : `document.getElementById('plugin-tasks').hidden = false; 0`,
+    );
+    check(
+      `P8: the row of Tasks in #sideFoot (${put ? 'put by the check' : 'of its plugin'}) makes the section with its text and dot, a press on the section presses the row, and the section is hidden with the row`,
+      !!rowText &&
+        got.tasks.text === rowText &&
+        got.tasks.dot &&
+        !got.tasks.hidden &&
+        pressed === 1 &&
+        gone.tasks.hidden,
+      JSON.stringify({ rowText, got: got.tasks, pressed, gone: gone.tasks }),
     );
     const was = journal().length;
     for (const id of ['plugin-files', 'plugin-roadmap', 'plugin-history']) {

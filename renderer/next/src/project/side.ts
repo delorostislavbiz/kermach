@@ -7,8 +7,8 @@
 // which opens the dialog of the window, "+ New tab", which opens the menu "+", and the buttons, which do what its items do
 // (request 9). Hiding the panel is side-prefs.ts, the section "Projects" request 14. The place of the plugins' rows,
 // #sideFoot, is theirs since request 16 (plugins/places.ts).
+import type { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { PluginPlace } from '../plugins/places.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { TESTID } from '../shared/testids.ts';
 import { liveCount, tabList, type TabListProps } from './tab-list.ts';
@@ -59,9 +59,14 @@ export type SideProps<M> = {
   readonly hide: M;
   /** The tabs of #list. */
   readonly tabs: TabListProps<M>;
+  /** The mount of #sideFoot, the place of the plugins' rows (nav.ts `SideRows`). */
+  readonly foot: Mount.Issued<M, never, HTMLElement, any>;
 };
 
-export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: choose, hide, tabs }: SideProps<M>) => {
+export const side = <M>(
+  h: Html.H<M>,
+  { tr, settings, newTab, newTabOpen, add: choose, hide, tabs, foot }: SideProps<M>,
+) => {
   const { t } = tr;
   const add = (forId: string, label: string) =>
     h.div.attr('data-for', forId).on('click', choose(forId)).children(plusIcon(h, 13), label);
@@ -83,7 +88,7 @@ export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: c
       .id('sideAdds')
       .children(add('addClaude', 'Claude'), add('addCodex', 'Codex'), add('addShell', t('page.shell', 'Shell'))),
     // The rows of the plugins are put at its end; "Settings" is after it, last as in the layout (t660).
-    h.div.id('sideFoot').onMount(PluginPlace()),
+    h.div.id('sideFoot').onMount(foot),
     h.div
       .id('sideSet')
       .on('click', settings)

@@ -55,6 +55,7 @@ import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './dra
 import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
+import { NO_ROWS, NavRows, SideRows } from './nav.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
@@ -244,6 +245,9 @@ const Msg = UiSchema.TaggedEnum({
   Lost: {},
   /** "Settings" at the bottom of the left panel (P5), and the window of the agents it leads to. */
   OpenedSettings: {},
+  /** The rows of the plugins for the header came (P8, nav.ts); a section of a plugin was pressed (the id of its row). */
+  NavRowsGot: NavRows.fields,
+  NavPressed: { id: Schema.String },
   ClosedSettings: {},
   OpenedAgents: { focus: Schema.String },
   ClosedAgents: {},
@@ -520,6 +524,9 @@ const ProjectNoDeps = Html.component({
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The page tab whose close went to its plugin last, with the count of them. */
     closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+    /** The rows of the plugins for the sections of the header, and the row pressed last with how many presses (P8). */
+    nav: NavRows,
+    navPress: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -591,6 +598,8 @@ const ProjectNoDeps = Html.component({
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
+    nav: NO_ROWS,
+    navPress: { id: '', n: 0 },
     ready: false,
     failures: {},
     history: null,
@@ -937,6 +946,8 @@ const ProjectNoDeps = Html.component({
     },
     // As the legacy dialogs: the window of the agents takes the place of "Settings" (shared/settings/dialog.ts).
     OpenedSettings: ($) => $.evolve({ settings: true }),
+    NavRowsGot: ($, nav) => $.evolve({ nav: { tasks: nav.tasks, automations: nav.automations } }),
+    NavPressed: ($, { id }) => $.evolve({ navPress: { id, n: $.model.navPress.n + 1 } }),
     ClosedSettings: ($) => $.evolve({ settings: false }),
     OpenedAgents: ($, { focus }) => $.evolve({ settings: false, agents: focus, plus: null }),
     ClosedAgents: ($) => $.evolve({ agents: null }),
@@ -1226,6 +1237,7 @@ const ProjectNoDeps = Html.component({
             add: (id) => Msg.Picked({ id }),
             hide: Msg.HidSide({ off: true }),
             tabs: { ...drawn, folded: model.prefs.grpOff, fold: (g) => Msg.FoldedGroup({ g }) },
+            foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
           }),
           h.div.id('center').children(
             tabrow(h, {
@@ -1326,7 +1338,13 @@ const ProjectNoDeps = Html.component({
       ProjectHeader(h, {
         key: 'title',
         ...guard('title'),
-        onEmit: { History: (project) => Msg.OpenedHistory(project), Left: () => Msg.Refocus() },
+        props: { nav: model.nav },
+        onEmit: {
+          History: (project) => Msg.OpenedHistory(project),
+          Left: () => Msg.Refocus(),
+          Settings: () => Msg.OpenedSettings(),
+          Row: ({ id }) => Msg.NavPressed({ id }),
+        },
       }),
       asking &&
         Confirm(h, {
