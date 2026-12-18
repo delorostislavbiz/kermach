@@ -44,6 +44,7 @@ const entryOf = (it: Raw): MenuEntry => {
     ...(o['danger'] === undefined ? {} : { danger: !!o['danger'] }),
     ...(o['kbd'] ? { kbd: word(o['kbd']) } : {}),
     ...(o['disabled'] === undefined ? {} : { disabled: !!o['disabled'] }),
+    ...(o['title'] ? { title: word(o['title']) } : {}),
   };
 };
 /** The items of a menu ask. */

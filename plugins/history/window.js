@@ -679,7 +679,7 @@ function historySetup(host) {
   const showGroups = async (at, list, pick) => {
     closeMenu();
     const r = at.getBoundingClientRect();
-    const p = w.Dialogs.menu(r.right, r.bottom + 2, list.map((x) => (x === '-' || x.head ? x : { id: x.id, label: x.label, danger: !!x.red, disabled: !!x.off })));
+    const p = w.Dialogs.menu(r.right, r.bottom + 2, list.map((x) => (x === '-' || x.head ? x : { id: x.id, label: x.label, danger: !!x.red, disabled: !!x.off, title: x.tip || undefined })));
     for (const x of list) {
       const e = x.id && (x.tip || x.off) ? document.querySelector(`.dlg-menu [data-id="${x.id}"]`) : null;
       if (e && x.tip) e.setAttribute('title', x.tip);

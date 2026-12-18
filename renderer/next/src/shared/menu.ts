@@ -20,6 +20,8 @@ const MenuItem = Schema.Struct({
   kbd: Schema.optionalKey(Schema.String),
   /** Grey, cannot be chosen (t2081). */
   disabled: Schema.optionalKey(Schema.Boolean),
+  /** The tooltip of the item: a plugin says why an item is not available (History). */
+  title: Schema.optionalKey(Schema.String),
 });
 /** An item, the label of a group (t2143), or a line between items. */
 export const MenuEntry = Schema.Union([MenuItem, Schema.Struct({ head: Schema.String }), Schema.Literal('-')]);
@@ -82,7 +84,9 @@ export const Menu = Html.component({
         .key(it.id)
         .class('item', it.danger && 'danger', it.disabled && 'off')
         .attrs({ 'data-testid': TESTID.menuItem, 'data-id': it.id })
-        .attr('data-kbd', it.kbd || undefined);
+        .attr('data-kbd', it.kbd || undefined)
+        .attr('title', it.title || undefined)
+        .attr('aria-disabled', it.disabled ? 'true' : undefined);
       return (it.disabled ? row : row.on('click', MenuMessage.Chose({ id: it.id }))).children(
         it.icon ? iconView(h, own, it.icon, { color, size: 14 }) : null,
         h.span(it.label),

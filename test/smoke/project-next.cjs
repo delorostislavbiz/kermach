@@ -613,6 +613,23 @@ const run = async () => {
       bad(after).join(' | ').slice(0, 400),
     );
     await pageProbe(w);
+    // kermach tab list and kermach tab close, as main calls them through executeJavaScript (plugins/browser/cli.js:1063,
+    // :1070, :1112): the window has no tab, so the list is empty and a sid it has not got is refused with code 4, as on the
+    // legacy page (project-page.js:1157).
+    const cliTabs = await w.webContents.executeJavaScript('window.KermachTermTabs()');
+    check(
+      'KermachTermTabs() of a window without tabs is an empty list',
+      Array.isArray(cliTabs) && cliTabs.length === 0,
+      JSON.stringify(cliTabs),
+    );
+    const cliClose = await w.webContents.executeJavaScript("window.KermachTermClose('nope', false)");
+    check(
+      'KermachTermClose of a tab the window has not got is the error with code 4',
+      cliClose &&
+        cliClose.code === 4 &&
+        cliClose.error === 'нет вкладки nope в окне проекта — номера печатает kermach tab list',
+      JSON.stringify(cliClose),
+    );
     if (process.env.SMOKE_SAY_ERROR) await w.webContents.executeJavaScript("console.error('a made-up error'); 0");
     await sleep(100);
     check('no error or warning in the console of the page', said.length === 0, said.join(' | ').slice(0, 400));
