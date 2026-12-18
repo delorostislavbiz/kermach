@@ -95,6 +95,7 @@ const BASE: Record<string, FakeHandler> = {
   'agents:named': () => [],
   'projects:canHistory': () => false,
   'app:autostart': () => '',
+  'layout:get': () => null,
   'term:create': (kind: string) => ({ session: tab(`new-${kind}`, { kind }) }),
 };
 

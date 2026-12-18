@@ -809,12 +809,8 @@ const ProjectNoDeps = Html.component({
                   const pn = h.div
                     .key(sid)
                     .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
-                    .attrs({
-                      'data-sid': sid,
-                      'data-testid': TESTID.projectPane,
-                      ...(own && { style: `--tab-c:${own}` }),
-                    })
-                    .style(paneStyle(lay, sid))
+                    .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
+                    .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own }) })
                     .onMount(
                       Xterm({
                         sid,
