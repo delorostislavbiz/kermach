@@ -16,7 +16,8 @@
 // - A lost link: main connects again by itself and then says `term:changed`. Each tab of the new list is attached again;
 //   the page does not ask for the link.
 // - A tab that goes to the background leaves the page with its terminal. Coming back is a first attach: the snapshot has
-//   all its history.
+//   all its history. Its question about a paste goes with it, unanswered: nothing is pasted into a program nobody sees
+//   (D-055). "in background: N" and its list are background.ts.
 import { type Cause, Effect, Layer, Option, Queue, Schema, Stream } from 'effect';
 import { AsyncResult, Atom } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
@@ -26,7 +27,17 @@ import { System } from '../adapter/system.ts';
 import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
 import { ProjectInfo } from '../adapter/projects.ts';
-import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain, TermReorder } from '../adapter/terminals.ts';
+import {
+  Journal,
+  Revive,
+  Tab,
+  TermAttach,
+  TermList,
+  TermListAgain,
+  TermReorder,
+  TermSeen,
+  TermUnhide,
+} from '../adapter/terminals.ts';
 import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { Rename } from '../shared/rename.ts';
@@ -51,6 +62,7 @@ import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
 import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
 import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
+import { bgList, unhide, unhideRefused } from './background.ts';
 import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
@@ -110,6 +122,7 @@ import {
   walkEndedIn,
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
+import { Looked } from './looked.ts';
 import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
 import {
@@ -120,6 +133,7 @@ import {
   inStrip,
   kept,
   listed,
+  looked,
   lost,
   moved,
   NO_TABS,
@@ -271,6 +285,16 @@ const Msg = UiSchema.TaggedEnum({
   /** A tab is carried with the mouse (drag.ts, P20); main answered the new order: `text` says why it is not kept. */
   Dragged: { says: TabDragSays },
   Reordered: { text: Schema.String },
+  /**
+   * "in background: N" was pressed, its list closes (P23); "show" in it or a click on a row of "In background" on the
+   * left, and main's answer: `text` says why it is not shown.
+   */
+  PressedBg: {},
+  ClosedBg: {},
+  Unhid: { sid: Schema.String, from: Schema.Literals(['list', 'group']) },
+  Unhidden: { sid: Schema.String, from: Schema.Literals(['list', 'group']), text: Schema.String },
+  /** The tab on the screen changed, or the window got the focus (P24, looked.ts). */
+  Glanced: { focused: Schema.Boolean, refocus: Schema.Boolean },
   /** A divider moves, and `end`: it was let go. */
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
@@ -519,6 +543,8 @@ const ProjectNoDeps = Html.component({
     layoutUi: LayoutUi,
     /** Where the menu "+" is open from, null closed. */
     plus: PlusAt,
+    /** The list of "in background: N" is open (P23). */
+    bgOpen: Schema.Boolean,
     /** The items of the plugins in "+" (`host.pages.addButton`), and the one pressed last with the count of presses. */
     buttons: Schema.Array(PlusButton),
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
@@ -595,6 +621,7 @@ const ProjectNoDeps = Html.component({
     layout: NO_LAYOUT_MODEL,
     layoutUi: NO_LAYOUT_UI,
     plus: null,
+    bgOpen: false,
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
@@ -928,7 +955,15 @@ const ProjectNoDeps = Html.component({
       const next = leaving(before, out, sid, $.model.layout, $.model.revived);
       // Nobody asked for the one that takes its place.
       const asked = next.tabs.active === before.active ? $.model.asked : 0;
-      return $.evolve({ tabs: next.tabs, layout: next.layout, asked }).run(TermListAgain.make(), ...next.cmds);
+      // Its question about a paste goes with its terminal, and nothing is pasted (D-055); its menu of a link too.
+      const { asking, menu } = $.model;
+      return $.evolve({
+        tabs: next.tabs,
+        layout: next.layout,
+        asked,
+        asking: asking?.sid === sid ? null : asking,
+        menu: menu?.sid === sid ? null : menu,
+      }).run(TermListAgain.make(), ...next.cmds);
     },
     Exited: ($, { sid, code, state }) => {
       const { t } = translator($.reads.lang);
@@ -1087,6 +1122,21 @@ const ProjectNoDeps = Html.component({
       );
     },
     Reordered: ($, { text }) => (text ? $.run(say(`порядок вкладок не сохранён: ${text}`)) : $.model),
+    Glanced: ($, { focused, refocus }) => {
+      const { tabs } = $.model;
+      // The window's focus tells the open tab whether or not it was told before (project-page.js:87).
+      const out = refocus ? { tabs, tell: tabs.active } : looked(tabs, focused);
+      const p = out.tell ? tabs.panes.find((x) => x.sid === out.tell) : undefined;
+      const tell = p && !p.page ? [TermSeen.make({ sid: p.sid }).pipe(Command.match(done))] : [];
+      if (out.tabs !== tabs) return $.evolve({ tabs: out.tabs }).run(...tell);
+      return tell.length ? $.run(...tell) : $.model;
+    },
+    PressedBg: ($) => $.evolve({ bgOpen: !$.model.bgOpen }),
+    ClosedBg: ($) => ($.model.bgOpen ? $.evolve({ bgOpen: false }) : $.model),
+    // "show" closes the list at once, before main answers (project-page.js:1969-1971).
+    Unhid: ($, { sid, from }) =>
+      $.evolve({ bgOpen: false }).run(unhide(sid, (text) => Msg.Unhidden({ sid, from, text }))),
+    Unhidden: ($, { sid, from, text }) => (text ? $.run(say(unhideRefused(sid, from, text))) : $.model),
     Gripped: ($, { i, v, end }) => {
       const { tabs, layout } = $.model;
       const { lay } = layout;
@@ -1227,7 +1277,7 @@ const ProjectNoDeps = Html.component({
     return h.div.attr('data-testid', TESTID.projectRoot).children(
       h.div
         .id('main')
-        .onMount(TermBuffer({ tabs, hidden: background }))
+        .onMount(TermBuffer({ tabs, hidden: background.map((b) => b.sid) }))
         .children(
           side(h, {
             tr,
@@ -1236,96 +1286,107 @@ const ProjectNoDeps = Html.component({
             newTabOpen: plus === 'newTab',
             add: (id) => Msg.Picked({ id }),
             hide: Msg.HidSide({ off: true }),
-            tabs: { ...drawn, folded: model.prefs.grpOff, fold: (g) => Msg.FoldedGroup({ g }) },
+            tabs: {
+              ...drawn,
+              folded: model.prefs.grpOff,
+              fold: (g) => Msg.FoldedGroup({ g }),
+              bg: background,
+              unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
+            },
             foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
           }),
-          h.div.id('center').children(
-            tabrow(h, {
-              tr,
-              open: panes.find((p) => p.sid === active),
-              layout: lay?.kind ?? 'one',
-              plus: Msg.PressedPlus({ at: 'plus' }),
-              plusOpen: plus === 'plus',
-              onLayout: Msg.OpenedLayout(),
-              layoutOpen: layoutUi.menu !== null,
-              more: Msg.PressedMore(),
-              moreOpen: acting.some((a) => a.more),
-              showSide: Msg.HidSide({ off: false }),
-              tabs: drawn,
-            }),
-            PlusMenu(h, {
-              key: 'adds',
-              ...guard('adds'),
-              props: { at: plus, roadmap: false, buttons: model.buttons },
-              onEmit: {
-                Chose: ({ id }) => Msg.Picked({ id }),
-                Left: ({ esc }) => Msg.LeftPlus({ esc }),
-                History: (project) => Msg.OpenedHistory(project),
-                Agents: () => Msg.OpenedAgents({ focus: '' }),
-              },
-            }),
-            h.div
-              .id('panes')
-              .class(lay && 'split')
-              .onMount(
-                TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
-                  Mount.map((measured) => Msg.Measured({ measured })),
+          // One mount for an element: #main has the buffer, #center says the moments of "looked at" (P24).
+          h.div
+            .id('center')
+            .onMount(Looked({ active }).pipe(Mount.map((look) => Msg.Glanced(look))))
+            .children(
+              tabrow(h, {
+                tr,
+                open: panes.find((p) => p.sid === active),
+                layout: lay?.kind ?? 'one',
+                plus: Msg.PressedPlus({ at: 'plus' }),
+                plusOpen: plus === 'plus',
+                onLayout: Msg.OpenedLayout(),
+                layoutOpen: layoutUi.menu !== null,
+                more: Msg.PressedMore(),
+                moreOpen: acting.some((a) => a.more),
+                showSide: Msg.HidSide({ off: false }),
+                tabs: drawn,
+                bg: { rows: background, open: model.bgOpen, press: Msg.PressedBg() },
+              }),
+              PlusMenu(h, {
+                key: 'adds',
+                ...guard('adds'),
+                props: { at: plus, roadmap: false, buttons: model.buttons },
+                onEmit: {
+                  Chose: ({ id }) => Msg.Picked({ id }),
+                  Left: ({ esc }) => Msg.LeftPlus({ esc }),
+                  History: (project) => Msg.OpenedHistory(project),
+                  Agents: () => Msg.OpenedAgents({ focus: '' }),
+                },
+              }),
+              h.div
+                .id('panes')
+                .class(lay && 'split')
+                .onMount(
+                  TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
+                    Mount.map((measured) => Msg.Measured({ measured })),
+                  ),
+                )
+                .children(
+                  empty(h, {
+                    tr,
+                    shown: model.ready && panes.length === 0,
+                    choose: (id) => Msg.Picked({ id }),
+                    more: Msg.PressedPlus({ at: 'more' }),
+                  }).key('#empty'),
+                  ...terms.map((pane) => {
+                    const { sid, notice, link } = pane;
+                    // In a layout every tab in a part is shown, in its place; the one in the focused part has the line (P34).
+                    const j = lay ? lay.parts.indexOf(sid) : -1;
+                    const shownNow = lay ? j >= 0 : sid === active;
+                    // A frame in the colour of the tab, when it is not the one its kind gives (t1053).
+                    const own = frameColor(pane);
+                    const pn = h.div
+                      .key(sid)
+                      .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
+                      .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
+                      .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own }) })
+                      .onMount(
+                        Xterm({
+                          sid,
+                          font,
+                          theme,
+                          on: shownNow,
+                          asked: sid === active ? model.asked : 0,
+                          notice,
+                          copySelect,
+                          answer: answers[sid] ?? null,
+                          chosen: chosen[sid] ?? null,
+                          hints,
+                          failure: failures[sid] ?? '',
+                          focus: sid === active ? model.focus : 0,
+                          link,
+                        }).pipe(Mount.map((told) => heard(sid, told))),
+                      );
+                    return j >= 0 ? pn.on('mousedown', Msg.FocusedPart({ j })) : pn;
+                  }),
+                  ...(lay
+                    ? lay.parts.flatMap((sid, j) =>
+                        sid || !panes.length
+                          ? []
+                          : [
+                              slot(h, tr, lay, j, panes, stripOf(model.tabs), {
+                                pick: (at, pick) => Msg.PickedIn({ j: at, sid: pick }),
+                                focus: (at) => Msg.FocusedPart({ j: at }),
+                              }),
+                            ],
+                      )
+                    : []),
+                  ...(lay ? grips(h, lay, ({ i, v, end }) => Msg.Gripped({ i, v, end })) : []),
+                  ...ldrop(h, lay, model.drag),
                 ),
-              )
-              .children(
-                empty(h, {
-                  tr,
-                  shown: model.ready && panes.length === 0,
-                  choose: (id) => Msg.Picked({ id }),
-                  more: Msg.PressedPlus({ at: 'more' }),
-                }).key('#empty'),
-                ...terms.map((pane) => {
-                  const { sid, notice, link } = pane;
-                  // In a layout every tab in a part is shown, in its place; the one in the focused part has the line (P34).
-                  const j = lay ? lay.parts.indexOf(sid) : -1;
-                  const shownNow = lay ? j >= 0 : sid === active;
-                  // A frame in the colour of the tab, when it is not the one its kind gives (t1053).
-                  const own = frameColor(pane);
-                  const pn = h.div
-                    .key(sid)
-                    .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
-                    .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
-                    .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own }) })
-                    .onMount(
-                      Xterm({
-                        sid,
-                        font,
-                        theme,
-                        on: shownNow,
-                        asked: sid === active ? model.asked : 0,
-                        notice,
-                        copySelect,
-                        answer: answers[sid] ?? null,
-                        chosen: chosen[sid] ?? null,
-                        hints,
-                        failure: failures[sid] ?? '',
-                        focus: sid === active ? model.focus : 0,
-                        link,
-                      }).pipe(Mount.map((told) => heard(sid, told))),
-                    );
-                  return j >= 0 ? pn.on('mousedown', Msg.FocusedPart({ j })) : pn;
-                }),
-                ...(lay
-                  ? lay.parts.flatMap((sid, j) =>
-                      sid || !panes.length
-                        ? []
-                        : [
-                            slot(h, tr, lay, j, panes, stripOf(model.tabs), {
-                              pick: (at, pick) => Msg.PickedIn({ j: at, sid: pick }),
-                              focus: (at) => Msg.FocusedPart({ j: at }),
-                            }),
-                          ],
-                    )
-                  : []),
-                ...(lay ? grips(h, lay, ({ i, v, end }) => Msg.Gripped({ i, v, end })) : []),
-                ...ldrop(h, lay, model.drag),
-              ),
-          ),
+            ),
           h.div.id('rightGrip'),
           h.div.id('right').onMount(PluginPlace()),
         ),
@@ -1462,6 +1523,14 @@ const ProjectNoDeps = Html.component({
           })
         );
       }),
+      // The legacy page appends it to the body (project-page.js:1948): the last element of the page.
+      bgList(h, {
+        tr,
+        rows: background,
+        open: model.bgOpen,
+        show: (sid) => Msg.Unhid({ sid, from: 'list' }),
+        close: Msg.ClosedBg(),
+      }),
     );
   },
 });
@@ -1476,6 +1545,8 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       TermQuiet.layer,
       TermAttach.layer,
       TermReorder.layer,
+      TermUnhide.layer,
+      TermSeen.layer,
       Journal.layer,
       LayoutGet.layer,
       LayoutWrite.layer,
