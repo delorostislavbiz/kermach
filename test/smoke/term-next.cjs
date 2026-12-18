@@ -1282,9 +1282,10 @@ const run = async () => {
     await until(async () => !(await state()).some((p) => p.sid === sid), 40);
     return (await state()).map((p) => [p.sid, p.on, p.focus]);
   };
-  await clicks(`#tabs .tab[data-sid="${more[0]}"] [data-close]`);
+  // Right after the click, before main has answered: the closed tab is not shown.
+  const atCross = await clicks(`#tabs .tab[data-sid="${more[0]}"] [data-close]`);
   const byCross = await gone(more[0]);
-  await clicks(`#tabs .tab[data-sid="${more[1]}"] [data-close] svg`);
+  const atDrawing = await clicks(`#tabs .tab[data-sid="${more[1]}"] [data-close] svg`);
   const byDrawing = await gone(more[1]);
   const closes = calls.filter((x) => x.ch === 'term:close' && x.wc === wc.id).map((x) => x.args[0]);
   const byTab = await clicks(`#tabs .tab[data-sid="${second}"]`);
@@ -1296,6 +1297,8 @@ const run = async () => {
     'a click on the cross of a tab or on its drawing closes it and does not show it; a click on a tab or a row shows it; a click on the shown tab gives the focus back (P16, P18)',
     madeFour === 4 &&
       more.length === 2 &&
+      onIs(atCross, first) &&
+      onIs(atDrawing, first) &&
       onIs(byCross, first) &&
       !byCross.some(([s]) => s === more[0]) &&
       onIs(byDrawing, first) &&
@@ -1305,7 +1308,7 @@ const run = async () => {
       onIs(byRow, first) &&
       !blurred &&
       JSON.stringify(refocused.find(([s]) => s === first)) === JSON.stringify([first, true, true]),
-    JSON.stringify({ madeFour, byCross, byDrawing, closes, byTab, byRow, blurred, refocused }),
+    JSON.stringify({ madeFour, atCross, byCross, atDrawing, byDrawing, closes, byTab, byRow, blurred, refocused }),
   );
   const ITEMS = `[...document.querySelectorAll('[data-testid="menu.item"]')].map((e) => e.dataset.id)`;
   const esc = () =>
