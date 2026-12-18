@@ -451,7 +451,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       }),
     );
   });
-  it('request 17b: an item of a plugin menu has its title, and an unavailable one has aria-disabled (History, showGroups)', async () => {
+  it('request 17b (divergence: D-054): an item of a plugin menu has its title, and an unavailable one has aria-disabled (History, showGroups)', async () => {
     const { pageDialogs } = await import('../../renderer/next/src/shared/dialogs-host.ts');
     await open(list(tab('a')), (page) =>
       Effect.gen(function* () {
