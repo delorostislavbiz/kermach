@@ -63,12 +63,28 @@ describe('the menu of a project (m05 S5, W11)', () => {
           : { error: 'The copy has unsaved changes', dirty: files },
     };
     const removals = (page: Page) => asked(page).filter(([ch]) => ch === 'removeCopy');
-    await open(handlers, (page) =>
+    // The steps with their times: the case has 5000 ms, and a run that is stuck says where (#256) before the limit does.
+    const t0 = Date.now();
+    const steps: string[] = [];
+    const note = (name: string): void => void steps.push(`${name} at ${Date.now() - t0} ms`);
+    const mark = (name: string) => Effect.sync(() => note(name));
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const stuck = new Promise<never>((_, fail) => {
+      watchdog = setTimeout(
+        () => fail(new Error(`W11 is stuck after ${Date.now() - t0} ms; the steps so far: ${steps.join('; ')}`)),
+        4800,
+      );
+    });
+    const run = open(handlers, (page) =>
       Effect.gen(function* () {
+        yield* mark('opened');
         const toSecond = Effect.gen(function* () {
+          yield* mark('toSecond starts');
           yield* rightClick(page, 'a');
+          yield* mark('right click done');
           expect(items(page).map((i) => i.attrs['data-id'])).toContain('removeCopy');
           yield* choose(page, 'removeCopy');
+          yield* mark('removeCopy chosen');
           expect(question(page)).toEqual([
             'Delete copy',
             'Delete the copy «Name a» from disk?' +
@@ -76,6 +92,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
             'Delete',
           ]);
           yield* page.click('dialog.ok');
+          yield* mark('first Delete clicked');
           expect(question(page)).toEqual([
             'Delete copy',
             `The copy has unsaved changes${files.slice(0, 20).join('\n')}\n… 3`,
@@ -83,10 +100,13 @@ describe('the menu of a project (m05 S5, W11)', () => {
           ]);
         });
         yield* toSecond;
+        yield* mark('second question seen');
         yield* page.click('dialog.cancel');
+        yield* mark('cancelled');
         expect(removals(page)).toEqual([['removeCopy', 'a', false]]);
         yield* toSecond;
         yield* page.click('dialog.ok');
+        yield* mark('Delete anyway clicked');
         expect(removals(page).slice(1)).toEqual([
           ['removeCopy', 'a', false],
           ['removeCopy', 'a', true],
@@ -98,6 +118,11 @@ describe('the menu of a project (m05 S5, W11)', () => {
         ]);
       }),
     );
+    try {
+      await Promise.race([run, stuck]);
+    } finally {
+      clearTimeout(watchdog);
+    }
   });
 
   const old: Handlers = { 'settings:first': () => ({ look: LOOK, dict: null, tabIcons: [] }) };
