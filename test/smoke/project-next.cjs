@@ -246,8 +246,13 @@ const pageProbe = async (w) => {
   const shown = await wc.executeJavaScript('window.kermach.layout.get()');
   const keyOf = (l) => ((l && l.parts) || []).find((k) => k && k.sid === p.sid);
   check(
-    'in the layout "2 columns" (70% after layoutProbe) the page has the place of its part, and the file keeps it by kind and address',
-    p.split && p.width.startsWith('calc(70%') && !!keyOf(shown) && 'url' in keyOf(shown) && !('n' in keyOf(shown)),
+    'in the layout "2 columns" the page has the width its part has in the file, and the file keeps it by kind and address',
+    p.split &&
+      !!shown &&
+      Math.abs(parseFloat(p.width.slice('calc('.length)) - shown.fr[0] * 100) < 0.01 &&
+      !!keyOf(shown) &&
+      'url' in keyOf(shown) &&
+      !('n' in keyOf(shown)),
     JSON.stringify({ width: p.width, shown }),
   );
   check(
