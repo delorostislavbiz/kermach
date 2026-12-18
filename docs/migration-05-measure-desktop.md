@@ -258,6 +258,8 @@ counted by the rules of another.
 **Every row of the next side is within +10 % of the legacy side (−0.9 % to +5.8 %), and the gap is negative on both kinds.**
 `sum --ab pages` ends with `the A/B PASSES`, exit 0.
 
+By the moment the window can be seen, cold and warm are over +10 %; see docs/answers-05-pages-ab.md.
+
 **The run.**
 
 - **The build** is a clean clone at `e21189c` (the merge of #232), built as in §2 with `pnpm run build`. It ran under Node 24.22.1 and
