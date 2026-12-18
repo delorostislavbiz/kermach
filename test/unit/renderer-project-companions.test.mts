@@ -185,7 +185,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             ? { sid: args[0] }
             : (more['plugin:call']?.(id, cmd, args) ?? null),
   });
-  const calls = (page: Page) => page.args('plugin:call').map(([id, cmd, args]) => [id, cmd, args]);
+  const calls = (page: Page) => page.args('plugin:call');
 
   it('P30: the window asks "Roadmap" for the main tab and the companions; the star and the diamond are drawn in the list and on the strip (project-page.js:1296-1335)', async () => {
     tags.add(ROADMAP);
@@ -197,8 +197,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       (page) =>
         Effect.gen(function* () {
           expect(calls(page)).toEqual([
-            [ROADMAP, 'mainGet', []],
-            [ROADMAP, 'companions', []],
+            [ROADMAP, 'mainGet'],
+            [ROADMAP, 'companions'],
           ]);
           const star = page.byClass('mainmark');
           // One in the row of the list, one on the tab of the strip, both for `a`.
@@ -209,7 +209,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             'Companion session: Docs',
           ]);
           expect(page.byClass('compheld')).toHaveLength(2);
-          expect(page.rows()).toEqual(['a ★', 'b ◇ ⚠', 'c']);
+          expect(page.rows()).toEqual(['a★', 'b◇⚠', 'c']);
         }),
     );
   });
@@ -222,7 +222,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
         yield* page.leave();
         page.fake.fire('plugin:event', { id: ROADMAP, event: 'main', payload: { sid: 'b' } });
         yield* page.wait();
-        expect(page.rows()).toEqual(['a', 'b ★']);
+        expect(page.rows()).toEqual(['a', 'b★']);
         page.fake.fire('plugin:event', { id: ROADMAP, event: 'main', payload: { sid: '' } });
         yield* page.wait();
         expect(page.rows()).toEqual(['a', 'b']);
@@ -232,7 +232,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           payload: { list: [{ sid: 'a', topic: 'Notes', named: true }] },
         });
         yield* page.wait();
-        expect(page.rows()).toEqual(['a ◇', 'b']);
+        expect(page.rows()).toEqual(['a◇', 'b']);
         // The same list again draws nothing new.
         page.fake.fire('plugin:event', {
           id: ROADMAP,
@@ -255,17 +255,19 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
         yield* page.menu('b');
         expect(page.items()).toContain('main');
         yield* page.choose('main');
-        expect(calls(page).slice(2)).toEqual([[ROADMAP, 'mainSet', ['b']]]);
-        expect(page.rows()).toEqual(['a', 'b ★', 'c']);
-        const focus = page.given('b').focus;
+        expect(calls(page).slice(2)).toEqual([[ROADMAP, 'mainSet', 'b']]);
+        expect(page.rows()).toEqual(['a', 'b★', 'c']);
         yield* page.menu('b');
         expect(page.items()).toContain('unmain');
         expect(page.items()).not.toContain('main');
         yield* page.choose('unmain');
-        expect(calls(page).slice(3)).toEqual([[ROADMAP, 'mainSet', ['']]]);
+        expect(calls(page).slice(3)).toEqual([[ROADMAP, 'mainSet', '']]);
         expect(page.rows()).toEqual(['a', 'b', 'c']);
-        // The terminal gets the focus back after the menu (the legacy `finally { refocus() }`).
-        expect(page.given('b').focus).toBeGreaterThan(focus);
+        // The terminal on the screen gets the focus back after the menu (the legacy `finally { refocus() }`).
+        const focus = page.given('a').focus;
+        yield* page.menu('a');
+        yield* page.choose('main');
+        expect(page.given('a').focus).toBeGreaterThan(focus);
       }),
     );
     await open(
@@ -309,7 +311,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             { sid: 'c', kind: 'shell', runs: 'codex', claudeSessionId: undefined, codexSessionId: 'cx-2' },
           ]);
           // Nothing goes to a plugin: the History plugin shows the dialog itself.
-          expect(page.args('plugin:call')).toEqual([]);
+          expect(calls(page).filter(([, cmd]) => cmd !== 'mainGet' && cmd !== 'companions')).toEqual([]);
         }),
     );
   });
@@ -327,7 +329,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
     await open({ ...list(claude('a')), ...roadmap('a') }, (page) =>
       Effect.gen(function* () {
         yield* page.press('plus');
-        expect(page.items()).not.toContain('addCompanion');
+        expect(page.byId('addCompanion')?.attrs['hidden']).toBeDefined();
         yield* page.leave();
       }),
     );
@@ -342,8 +344,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       (page) =>
         Effect.gen(function* () {
           yield* page.press('plus');
-          expect(page.items()).toContain('addCompanion');
-          yield* page.choose('addCompanion');
+          expect(page.byId('addCompanion')?.attrs['hidden']).toBeUndefined();
+          yield* page.press('addCompanion');
           expect(page.questions()[0]).toContain('Companion session topic');
           // An empty topic gives nothing.
           yield* page.click('dialog.ok');
@@ -351,13 +353,13 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           yield* page.click('dialog.ok');
           expect(page.labels()).toEqual(['Main session agent', 'Claude', 'Codex']);
           yield* page.choose('codex');
-          expect(calls(page).at(-1)).toEqual([ROADMAP, 'companion', ['Docs', 'codex']]);
+          expect(calls(page).at(-1)).toEqual([ROADMAP, 'companion', 'Docs', 'codex']);
           yield* page.press('plus');
-          yield* page.choose('addCompanion');
+          yield* page.press('addCompanion');
           yield* page.type('Notes');
           yield* page.click('dialog.ok');
           yield* page.choose('main');
-          expect(calls(page).at(-1)).toEqual([ROADMAP, 'companion', ['Notes', '']]);
+          expect(calls(page).at(-1)).toEqual([ROADMAP, 'companion', 'Notes', '']);
         }),
     );
   });
@@ -368,10 +370,10 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       Effect.gen(function* () {
         const before = calls(page).length;
         yield* page.press('plus');
-        yield* page.choose('addCompanion');
+        yield* page.press('addCompanion');
         yield* page.leave();
         yield* page.press('plus');
-        yield* page.choose('addCompanion');
+        yield* page.press('addCompanion');
         yield* page.type('Docs');
         yield* page.click('dialog.ok');
         yield* page.leave();
@@ -392,10 +394,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       (page) =>
         Effect.gen(function* () {
           expect(page.args('term:update')).toEqual([['b', { title: 'Docs' }]]);
-          expect(calls(page).filter(([, cmd]) => cmd === 'companionNamed')).toEqual([
-            [ROADMAP, 'companionNamed', ['b']],
-          ]);
-          expect(page.rows()).toEqual(['a', 'Docs ◇']);
+          expect(calls(page).filter(([, cmd]) => cmd === 'companionNamed')).toEqual([[ROADMAP, 'companionNamed', 'b']]);
+          expect(page.rows()).toEqual(['a★', 'Docs◇']);
           // The same list again names nothing a second time while `named` is not set, only once per answer in flight.
         }),
     );

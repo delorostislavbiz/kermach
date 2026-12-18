@@ -34,6 +34,8 @@ export const tabColor = (p: Pane): string =>
 
 /** "…": the root measures it, for the place of the menu. */
 export const TabMore = Html.ref('ProjectTabMore', 'div');
+/** "+": the root measures it, for the place of the menu of a companion's agent (P30). */
+export const PlusRef = Html.ref('ProjectPlusRef', 'div');
 
 /** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
 export const layoutName = ({ t }: Translator, kind: string): string =>
@@ -116,6 +118,7 @@ export const tabrow = <M>(
     strip(h, tabs),
     h.div
       .id('plus')
+      .ref(PlusRef)
       .class(plusOpen && 'open')
       .attr('title', t('page.novayaVkladka', 'New tab'))
       .on('click', plus)
