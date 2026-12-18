@@ -27,7 +27,7 @@ import { System } from '../adapter/system.ts';
 import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
 import { PluginCall } from '../adapter/plugins.ts';
-import { ProjectInfo } from '../adapter/projects.ts';
+import { ProjectInfo, ProjectsRail } from '../adapter/projects.ts';
 import {
   Journal,
   Revive,
@@ -79,6 +79,21 @@ import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
+import {
+  chosen,
+  folded,
+  Grab,
+  NO_RAIL,
+  Rail,
+  RailAgain,
+  type RailCfg,
+  RailMore,
+  RailOpen,
+  RailRow,
+  railMenu,
+  railRows,
+  railView,
+} from './rail.ts';
 import { TabAct } from './tab-act.ts';
 import {
   NO_PREFS,
@@ -236,8 +251,18 @@ const Msg = UiSchema.TaggedEnum({
   Stepped: { dir: Schema.Literals([1, -1]) },
   /** F2 and Ctrl+Shift+W, on the tab on the screen. */
   KeyedTab: { start: Schema.Literals(['rename', 'shut']) },
-  /** Ctrl+1...9: the row of "Projects" is the work of request 14. */
+  /** Ctrl+1...9: the row of "Projects" with this number (P7, rail.ts). */
   PressedProject: { n: Schema.Finite },
+  /** The section "Projects" (P7, rail.ts): main's list; the heading, "..." and its place, its menu, a row, the handle. */
+  RailListed: { current: Schema.String, projects: Schema.Array(RailRow) },
+  PressedRailCap: {},
+  PressedRailMore: {},
+  RailMoreAt: { x: Schema.Finite, y: Schema.Finite },
+  ChoseRail: { id: Schema.NullOr(Schema.String) },
+  PressedRailRow: { id: Schema.String },
+  RailGripped: { grab: Grab },
+  /** The window got the focus: the section is asked again. */
+  RailFocused: {},
   /** A terminal asks whether to paste this many lines, and the person's answer. */
   Asked: { sid: Schema.String, id: Schema.Finite, lines: Schema.Finite },
   Answered: { yes: Schema.Boolean },
@@ -326,7 +351,7 @@ const Msg = UiSchema.TaggedEnum({
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
   Written: { sig: Schema.String, ok: Schema.Boolean, text: Schema.String },
-  /** The first read of the folder and the two preferences (P3, P13); and what `prefs:changed` brings from a window. */
+  /** The first read of the folder and the preferences (P3, P7, P13); and what `prefs:changed` brings from a window. */
   PrefsLoaded: { path: Schema.String, prefs: WindowPrefs },
   PrefsChanged: { prefs: WindowPrefs },
   /** "Hide sidebar", "Show sidebar" (P3); the head of a group (P13). */
@@ -384,6 +409,8 @@ const losses = Stream.callback<void, never, TermStream>((queue: Queue.Queue<void
   }),
 );
 const say = (line: string) => Journal.make({ line });
+/** The settings of the section "Projects" to main, whole (P7, D-036); `prefs:changed` answers with the same. */
+const writeRail = (rail: RailCfg) => PrefsWrite.make({ patch: { rail } }).pipe(Command.match(done));
 /** What a new tab is made with: the font and the colours of the page, and the first measure of the area. */
 const pageOf = ($: {
   readonly reads: { readonly look: Parameters<typeof themeOf>[0]; readonly settings: Parameters<typeof fontPx>[0] };
@@ -624,6 +651,10 @@ const ProjectNoDeps = Html.component({
     project: Schema.NullOr(Project),
     /** The tab carried with the mouse (P20), null none. */
     drag: Schema.NullOr(Drag),
+    /** The section "Projects" (P7): main's list, where its menu is open, the handle held. */
+    rail: Rail,
+    railMenu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+    railDrag: Schema.Boolean,
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
@@ -650,6 +681,18 @@ const ProjectNoDeps = Html.component({
         const p = result.value;
         return p && !('error' in p)
           ? Msg.GotProject({ project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon } })
+          : undefined;
+      },
+    },
+    // The list of the section "Projects" (P7): asked again on `projects:railChanged` and on the focus of the window.
+    rail: {
+      query: ProjectsRail,
+      args: () => ({}),
+      onChange: (result) => {
+        if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
+        const r = result.value;
+        return r && !('error' in r) && Array.isArray(r.projects)
+          ? Msg.RailListed({ current: r.current ?? '', projects: r.projects })
           : undefined;
       },
     },
@@ -692,6 +735,9 @@ const ProjectNoDeps = Html.component({
     prefs: NO_PREFS,
     project: null,
     drag: null,
+    rail: NO_RAIL,
+    railMenu: null,
+    railDrag: false,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -975,7 +1021,45 @@ const ProjectNoDeps = Html.component({
       const next = act($, sid, start, 0, 0, false);
       return next ? $.evolve(next) : $.model;
     },
-    PressedProject: ($) => $.model,
+    PressedProject: ($, { n }) => {
+      const r = railRows($.model.rail, $.model.prefs.rail)[n - 1];
+      return r && r.id !== $.model.rail.me ? $.run(RailOpen.make({ id: r.id }).pipe(Command.match(done))) : $.model;
+    },
+    // Before the list has a `current`, this window's project is the one main told (the legacy `r.current || p.id`).
+    RailListed: ($, { current, projects }) =>
+      $.evolve({ rail: { all: projects, me: current || ($.model.project?.id ?? '') } }),
+    PressedRailRow: ($, { id }) =>
+      id === $.model.rail.me ? $.model : $.run(RailOpen.make({ id }).pipe(Command.match(done))),
+    PressedRailCap: ($) => {
+      const cfg = folded($.model.prefs.rail);
+      return $.evolve({ prefs: { ...$.model.prefs, rail: cfg } }).run(writeRail(cfg));
+    },
+    PressedRailMore: ($) =>
+      $.run(
+        HtmlCommand.measure(RailMore, (rect) =>
+          Option.isSome(rect) ? Msg.RailMoreAt({ x: rect.value.left, y: rect.value.bottom }) : Msg.Done(),
+        ),
+      ),
+    RailMoreAt: ($, at) => $.evolve({ railMenu: at }),
+    // The menu left or chosen: the terminal on the screen gets the focus back, as the legacy `refocus()`.
+    ChoseRail: ($, { id }) => {
+      const next = id === null ? null : chosen($.model.prefs.rail, id);
+      const closed = { railMenu: null, focus: $.model.focus + 1 };
+      return next
+        ? $.evolve({ ...closed, prefs: { ...$.model.prefs, rail: next } }).run(writeRail(next))
+        : $.evolve(closed);
+    },
+    // The height is drawn while the handle moves and written to main once, when it is let go.
+    RailGripped: ($, { grab }) => {
+      const { prefs } = $.model;
+      if (grab.phase === 'down') return $.evolve({ railDrag: true });
+      if (grab.phase === 'move')
+        return $.evolve({ prefs: { ...prefs, rail: { ...prefs.rail, height: 'px', px: grab.px } } });
+      return prefs.rail.height === 'px'
+        ? $.evolve({ railDrag: false }).run(writeRail(prefs.rail))
+        : $.evolve({ railDrag: false });
+    },
+    RailFocused: ($) => $.run(RailAgain.make()),
     Asked: ($, asking) => {
       const { asking: before, answers } = $.model;
       // It takes the place of the one before, whose terminal must not wait for good, nor take the focus (D-050).
@@ -1359,6 +1443,10 @@ const ProjectNoDeps = Html.component({
       ),
     ),
     Subscription.make(
+      'focus',
+      Stream.unwrap(EventHub.useSync((hub) => hub.stream('win:focus'))).pipe(Stream.map(() => Msg.RailFocused())),
+    ),
+    Subscription.make(
       'prefs',
       Stream.unwrap(EventHub.useSync((hub) => hub.stream('prefs:changed'))).pipe(
         Stream.map((prefs) => Msg.PrefsChanged({ prefs: prefsOf(prefs) })),
@@ -1476,6 +1564,18 @@ const ProjectNoDeps = Html.component({
                 unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
               },
               foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
+              projects: railView(h, {
+                tr,
+                look: h.reads.look,
+                rail: model.rail,
+                cfg: model.prefs.rail,
+                dragging: model.railDrag,
+                mac: isMac(),
+                fold: Msg.PressedRailCap(),
+                more: Msg.PressedRailMore(),
+                open: (id) => Msg.PressedRailRow({ id }),
+                grip: (grab) => Msg.RailGripped({ grab }),
+              }),
             }),
             // One mount for an element: #main has the buffer, #center says the moments of "looked at" (P24).
             h.div
@@ -1651,6 +1751,13 @@ const ProjectNoDeps = Html.component({
             props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
             onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
           }),
+        model.railMenu &&
+          Menu(h, {
+            key: 'rail menu',
+            ...guard('rail menu'),
+            props: { x: model.railMenu.x, y: model.railMenu.y, items: railMenu(tr, model.prefs.rail) },
+            onEmit: { Closed: ({ id }) => Msg.ChoseRail({ id }) },
+          }),
         layoutUi.menu &&
           Menu(h, {
             key: 'layout menu',
@@ -1823,6 +1930,9 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       SideClass.layer,
       AppAutostart.layer,
       ProjectInfo.layer,
+      ProjectsRail.layer,
+      RailOpen.layer,
+      RailAgain.layer,
     ).pipe(Layer.provideMerge(Layer.merge(TermStream.layer, System.layer))),
   ),
 );

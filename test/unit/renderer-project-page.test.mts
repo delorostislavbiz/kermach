@@ -725,6 +725,13 @@ describe('renderer/next: the minimal project page', () => {
       throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the test knows');
     ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
     ids.push('bgList');
+    // And the section "Projects" before "Settings" of the panel (P7, `box.id = 'sideProj'`), with the ids of its markup.
+    const rail =
+      /box\.id = 'sideProj';\n\s*box\.innerHTML = ([^;]+);\n\s*\$\('side'\)\.insertBefore\(box, \$\('sideSet'\)\);/.exec(
+        legacy.replaceAll('\r\n', '\n'),
+      );
+    if (!rail) throw new Error('renderer/project-page.js does not put #sideProj where the test knows');
+    ids.splice(ids.indexOf('sideSet'), 0, 'sideProj', ...[...rail[1]!.matchAll(/id="(\w+)"/g)].map((m) => m[1]!));
     return ids;
   })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));

@@ -5,12 +5,13 @@
 // the legacy page: its style sheets and the plugins know the panel by them.
 // Here so far: the markup, the list of the tabs (tab-list.ts) with the number of the live terminals over it, "Settings",
 // which opens the dialog of the window, "+ New tab", which opens the menu "+", and the buttons, which do what its items do
-// (request 9). Hiding the panel is side-prefs.ts, the section "Projects" request 14. The place of the plugins' rows,
-// #sideFoot, is theirs since request 16 (plugins/places.ts).
+// (request 9). Hiding the panel is side-prefs.ts, the section "Projects" (#sideProj, before "Settings" as the legacy
+// `insertBefore`) rail.ts. The place of the plugins' rows, #sideFoot, is theirs since request 16 (plugins/places.ts).
 import type { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { TESTID } from '../shared/testids.ts';
+import type { railView } from './rail.ts';
 import { liveCount, tabList, type TabListProps } from './tab-list.ts';
 
 /** An icon of the legacy markup: a 24 by 24 drawing in the colour of the text. */
@@ -61,11 +62,13 @@ export type SideProps<M> = {
   readonly tabs: TabListProps<M>;
   /** The mount of #sideFoot, the place of the plugins' rows (nav.ts `SideRows`). */
   readonly foot: Mount.Issued<M, never, HTMLElement, any>;
+  /** The section "Projects" (rail.ts). */
+  readonly projects: ReturnType<typeof railView<M>>;
 };
 
 export const side = <M>(
   h: Html.H<M>,
-  { tr, settings, newTab, newTabOpen, add: choose, hide, tabs, foot }: SideProps<M>,
+  { tr, settings, newTab, newTabOpen, add: choose, hide, tabs, foot, projects }: SideProps<M>,
 ) => {
   const { t } = tr;
   const add = (forId: string, label: string) =>
@@ -89,6 +92,7 @@ export const side = <M>(
       .children(add('addClaude', 'Claude'), add('addCodex', 'Codex'), add('addShell', t('page.shell', 'Shell'))),
     // The rows of the plugins are put at its end; "Settings" is after it, last as in the layout (t660).
     h.div.id('sideFoot').onMount(foot),
+    projects,
     h.div
       .id('sideSet')
       .on('click', settings)
