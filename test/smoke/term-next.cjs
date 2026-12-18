@@ -1533,6 +1533,36 @@ const run = async () => {
     JSON.stringify({ started: started.map((x) => x.title), panes: saved.map((p) => p.sid), two: saidIn(why) }),
   );
 
+  // 13. X4, Ctrl+Shift+W (K5): in a terminal the program does not get it, and the page closes the tab. Last, because the tab goes.
+  // (The check was in section 7 with the other keys of the tabs until #272, when the key began to close the tab; it came back here.)
+  {
+    const live = saved.find((p) => p.sid === started[0].sid);
+    const shutKey = JSON.stringify({
+      code: 'KeyW',
+      key: 'W',
+      keyCode: 87,
+      ctrlKey: !mac,
+      metaKey: mac,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await savedWc.executeJavaScript("document.querySelector('#panes > .pane.on textarea').focus()");
+    const before = writes.length;
+    await savedWc.executeJavaScript(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', ${shutKey}))`);
+    await until(async () => !(await savedState()).some((p) => p.sid === started[0].sid), 40, 100);
+    await sleep(300);
+    const after = await savedState();
+    check(
+      'Ctrl+Shift+W in a terminal: the program does not get the key, and the tab is closed (X4, K5)',
+      !!live &&
+        writes.length === before &&
+        !after.some((p) => p.sid === started[0].sid) &&
+        calls.some((x) => x.ch === 'term:close' && x.wc === savedWc.id && x.args[0].sid === started[0].sid),
+      JSON.stringify({ wrote: writes.slice(before), left: after.map((p) => p.sid) }),
+    );
+  }
+
   check('no CSP violation in the consoles', violations.length === 0, violations.join(' | ').slice(0, 300));
   check(
     'no window is visible',
