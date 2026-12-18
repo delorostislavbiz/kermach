@@ -314,6 +314,39 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
     expect(wideCold.text).toMatch(/cold 150 ms/);
     expect(wideCold.text).not.toMatch(/three tabs 150/);
   });
+  // docs/answers-05-pages-ab.md §2 and §4: the window is shown at ready-to-show, and the new page's body is hidden until
+  // data-ready, so the person sees the first frame at the later of the two.
+  const shownLate = (k: string): Row =>
+    k === 'tabs' ? { window_ms: 1000, three_tabs_ms: 900 } : { window_ms: 1120, data_ms: 1080, gap_ms: -40 };
+  it('data_ms 40 ms before a window_ms 12 % over legacy is not a pass (§4.4)', () => {
+    const v = verdict(pagesRows(legacy, shownLate));
+    expect(v.passes).toBe(false);
+    expect(at(v, 'first-cold').over).toBe(true);
+    expect(at(v, 'first-cold').change).toBeCloseTo(12, 5);
+    expect(at(v, 'first-warm').over).toBe(true);
+    expect(v.text).toMatch(/OVER \+10 %.*first window ready, cold/);
+  });
+  it('the later of the two is taken per start, and the median of those', () => {
+    // Half the starts show the window later, half the data: per start the later is always 1200, each median is 1100.
+    const n: Record<string, number> = { cold: 0, warm: 0 };
+    const v = verdict(
+      pagesRows(legacy, (k) =>
+        k === 'tabs'
+          ? mixedNext(k)
+          : n[k]++ % 2
+            ? { window_ms: 1200, data_ms: 1000 }
+            : { window_ms: 1000, data_ms: 1200 },
+      ),
+    );
+    expect(at(v, 'first-cold').mNext).toBe(1200);
+    expect(at(v, 'first-cold').over).toBe(true);
+  });
+  it('the table prints both numbers of the new page beside the key (§4.2)', () => {
+    const v = verdict(pagesRows(legacy, shownLate));
+    const line = v.text.split('\n').find((l: string) => l.startsWith('| first window ready, cold'));
+    expect(line).toMatch(/window_ms 1120/);
+    expect(line).toMatch(/data_ms 1080/);
+  });
   it('every row counts and nothing is left out', () => {
     const v = verdict(pagesRows(legacy, mixedNext));
     expect(v.rows.every((r: any) => r.counted)).toBe(true);
