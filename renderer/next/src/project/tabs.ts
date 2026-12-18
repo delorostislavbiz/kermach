@@ -101,9 +101,9 @@ const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => 
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
 /**
  * The tabs as the strip has them (`ordered`, t133): the terminals in the order of the list, then the ones with a pane that
- * left it; each page tab at its place, or at the end when there are fewer tabs than its place.
+ * left it; each page tab at its place, or at the end when there are fewer tabs than its place. `moved` counts in it.
  */
-const strip = (now: Tabs): readonly string[] => {
+export const strip = (now: Tabs): readonly string[] => {
   const terms = now.panes.filter((p) => !p.page);
   const out = [
     ...now.order.filter((sid) => terms.some((p) => p.sid === sid)),

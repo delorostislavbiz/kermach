@@ -323,6 +323,27 @@ describe('TermStream (§5.2)', () => {
     expect(seen).toEqual(['', 'B', 'C']);
   });
 
+  it('P18: the output of a tab that is being closed is neither written nor kept; after a refusal it is written again (project-page.js:2325)', () => {
+    const fake = makeFake();
+    const stream = makeTermStream(fake.bridge);
+    const t = tab();
+    stream.claim(S, t.term);
+    fake.fire('term:data', S, 'A');
+    const kept = stream.closing(S);
+    fake.fire('term:data', S, 'B');
+    fake.fire('term:data', 'other', 'C');
+    // Nothing waits for it either: a later claim of the tab gets nothing of that time.
+    fake.fire('term:data', 'shut', 'D');
+    stream.closing('shut');
+    fake.fire('term:data', 'shut', 'E');
+    const late = tab();
+    stream.claim('shut', late.term);
+    kept();
+    fake.fire('term:data', S, 'F');
+    expect(t.seen()).toBe('AF');
+    expect(late.seen()).toBe('');
+  });
+
   it('while main creates a tab nothing is dropped: the list does not have it yet', async () => {
     const at = async (when: 'question' | 'answer') => {
       let created = (_v: unknown) => {};
