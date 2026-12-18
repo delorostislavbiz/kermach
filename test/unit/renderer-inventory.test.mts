@@ -20,7 +20,6 @@ const MOVED: Record<string, string> = {};
  */
 const LEFT: Record<string, { words: string; step: string }> = {
   S6: { words: '`project`: none', step: 'S7' },
-  S14: { words: 'the keys over a page of a plugin in a tab: none', step: 'S7' },
   W18: { words: 'The real question and the real stop: none', step: "main's side, unchanged (owners, 17.12.2026)" },
 };
 /**
@@ -65,11 +64,14 @@ const S7_NOT_DONE: Record<string, string> = {
       L6: 13,
       L7: 15,
       S6: 10,
-      S14: 16,
     }).map(([id, request]) => [id, `request ${request}`]),
   ),
   P40: 'every request of a screen, request 19 closes it',
 };
+// Not a row of the list: the menus of the plugins have no row of their own, and S7 (`Dialogs.menu`) is done on the new
+// page. Until request 17 gives the plugins `Dialogs.menu`, the "…" of the History search and the menu of a History row
+// throw on the new project page (plugins/history/window.js:693 and :768, both through `showGroups` at :682); request 17
+// tests both presses.
 /** The keys K1–K16 (§7.1), the menus N1–N14 (§7.2) and the storage keys L1–L9 (§7.3) that are not asked of S7, and whose they are. */
 const NOT_S7: Record<string, string> = {
   K7: 'the terminal (X rows of S6)',
