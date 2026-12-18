@@ -137,7 +137,7 @@ export const lineAt = (l: Pick<Line, 'dir' | 'at' | 'from' | 'to'>) =>
 export interface Key {
   readonly sid: string;
   readonly kind: string;
-  readonly url?: string;
+  readonly url?: string | undefined;
   readonly n?: number;
 }
 /** What the layout asks of a tab. */
@@ -147,7 +147,7 @@ export interface TabInfo {
   readonly kind: string;
   /** A page (a site tab or a Markdown page), not a terminal. */
   readonly page: boolean;
-  readonly url?: string;
+  readonly url?: string | undefined;
 }
 /** The tabs the layout looks at: in the order of the strip. */
 export type Strip = readonly TabInfo[];
