@@ -190,6 +190,25 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
   });
   const calls = (page: Page) => page.args('plugin:call');
 
+  it('request 19: the window asks "Roadmap" also when the first read found no tab and the autostart made one (project-page.js:2811)', async () => {
+    tags.add(ROADMAP);
+    await open(
+      {
+        ...list(),
+        'app:autostart': () => 'shell',
+        'term:create': () => ({ session: tab('made') }),
+        ...roadmap(''),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          expect(calls(page)).toEqual([
+            [ROADMAP, 'mainGet'],
+            [ROADMAP, 'companions'],
+          ]);
+        }),
+    );
+  });
+
   it('P30: the window asks "Roadmap" for the main tab and the companions; the star and the diamond are drawn in the list and on the strip (project-page.js:1296-1335)', async () => {
     tags.add(ROADMAP);
     await open(
