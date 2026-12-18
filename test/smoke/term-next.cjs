@@ -1248,8 +1248,34 @@ const run = async () => {
     JSON.stringify(refusals),
   );
   await printOn(20);
-  await bridge(`unhide(${JSON.stringify(sidOf('one'))})`);
+  // P23, N5 (m05 S7, request 12): "in background: 1" after "Layout" opens its list, and its "show" brings the tab back.
+  const bgOf = () =>
+    wc.executeJavaScript(`(() => {
+      const b = document.getElementById('bgBtn'), l = document.getElementById('bgList');
+      return b && l && { text: b.textContent, after: b.previousElementSibling?.id, btn: !b.hidden, list: !l.hidden,
+        items: [...l.querySelectorAll('.item button[data-sid]')].map((x) => x.dataset.sid) };
+    })()`);
+  const bgBefore = await bgOf();
+  await wc.executeJavaScript(`document.getElementById('bgBtn')?.click()`);
+  await until(async () => (await bgOf())?.list, 20);
+  const bgOpen = await bgOf();
+  await wc.executeJavaScript(`document.querySelector('#bgList .item button[data-sid]')?.click()`);
   await until(async () => (await paneOf('one'))?.on, 40);
+  const bgAfter = await bgOf();
+  check(
+    'P23: "in background: 1" stands after "Layout"; its list has the tab, and "show" brings it back and closes the list',
+    !!bgBefore &&
+      bgBefore.text.endsWith(': 1') &&
+      bgBefore.after === 'layoutBtn' &&
+      bgBefore.btn &&
+      !bgBefore.list &&
+      JSON.stringify(bgOpen?.items) === JSON.stringify([sidOf('one')]) &&
+      !!(await paneOf('one'))?.on &&
+      !bgAfter?.list,
+    JSON.stringify({ bgBefore, bgOpen, bgAfter }),
+  );
+  await until(async () => !(await bgOf())?.btn, 40);
+  check('P23: with no tab in the background the button is hidden', !(await bgOf())?.btn, JSON.stringify(await bgOf()));
   await eachOnce('after the background');
   check(
     'the tab that came back is shown, and only it is attached again',

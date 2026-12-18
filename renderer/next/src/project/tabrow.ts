@@ -3,13 +3,14 @@
 // the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
 // Here so far: the markup, the line of the open tab, the strip (strip.ts) and "+", which opens the menu "+" (request 9).
 // "…" opens the menu of the tab on the screen under it, as a right click (P17); it stays pressed while the menu or its
-// dialog is open. "Layout" is request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
+// dialog is open. "in background: N" stands after "Layout" (P23, background.ts). "Layout" is request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isState, stateWord, type StateName } from '../shared/states.ts';
+import { bgButton } from './background.ts';
 import { lineIcon, panelIcon, plusIcon } from './side.ts';
 import { strip, type StripProps } from './strip.ts';
-import type { Pane } from './tabs.ts';
+import type { Bg, Pane } from './tabs.ts';
 
 /** The state of a tab as its words say it (project-page.js `stateOf`); '' none. */
 export const stateOf = (p: Pane): StateName | '' =>
@@ -68,6 +69,8 @@ export type TabRowProps<M> = {
   readonly onBadge: M;
   /** The tabs of #tabs. */
   readonly tabs: StripProps<M>;
+  /** "in background: N" (background.ts), after "Layout"; absent: none. */
+  readonly bg?: { readonly rows: readonly Bg[]; readonly open: boolean; readonly press: M };
 };
 
 export const tabrow = <M>(
@@ -88,6 +91,7 @@ export const tabrow = <M>(
     onRightShow,
     onBadge,
     tabs,
+    bg,
   }: TabRowProps<M>,
 ) => {
   const { t } = tr;
@@ -139,6 +143,7 @@ export const tabrow = <M>(
           ),
         h.span.class('lt').children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()} ▾`),
       ),
+    ...(bg ? [bgButton(h, { tr, ...bg })] : []),
     h.div
       .id('rightShow')
       .attr('hidden', rightShow ? undefined : '')

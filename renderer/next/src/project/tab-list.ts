@@ -8,8 +8,10 @@
 // - The chosen row is scrolled into view when it or the number of tabs changes, with the head of its group (t2108).
 // - The page tabs of the plugins are the group "Pages" after "Agents" (t2108): the row has the class `site` and the address
 //   as its second line, not a state; a page where an agent is at work has `busy` (t1961), here and in the strip.
-// Folding the groups is here (P13, side-prefs.ts). Not here yet: "In background" (12), the star of the main tab and the
-// diamond of a companion (18), dragging (8), a part of a layout (11).
+// - The live tabs in the background are the group "In background" last (P23, project-page.js:896-898): a row `bgrow` with the
+//   name, the state and "show"; a click on it sends `term:unhide` (:2187-2190). The themes of the frame show it.
+// Folding the groups is here (P13, side-prefs.ts). Not here yet: the star of the main tab and the diamond of a companion
+// (18), dragging (8), a part of a layout (11).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -20,7 +22,7 @@ import { stateShapes, stateColor, stateWord, type StateName } from '../shared/st
 import { TESTID } from '../shared/testids.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
-import type { Pane } from './tabs.ts';
+import type { Bg, Pane } from './tabs.ts';
 
 /** What the parts of a tab draw with. */
 export type TabLook = {
@@ -253,10 +255,41 @@ export type TabListProps<M> = TabLook & {
   /** The groups folded (P13), and a click on the head of one. */
   readonly folded: Readonly<Record<string, boolean>>;
   readonly fold: (g: string) => M;
+  /** The live tabs in the background, and a click on the row of one (P23). */
+  readonly bg?: readonly Bg[];
+  readonly unhide?: (sid: string) => M;
+};
+
+/** The states a row of "In background" draws (project-page.js:897). */
+const BG_STATES = new Set<string>(['waiting', 'error', 'working', 'done']);
+
+/** A row of the group "In background". */
+const bgRow = <M>(h: Html.H<M>, { tr, look }: TabLook, x: Bg, unhide: ((sid: string) => M) | undefined) => {
+  const k = BG_STATES.has(x.state) ? (x.state as StateName) : '';
+  const row = h.div
+    .key(`bg ${x.sid}`)
+    .class('term', 'bgrow', k === 'waiting' && 'need')
+    .attrs({ 'data-bgsid': x.sid, 'data-g': 'bg' })
+    .children(
+      h.div.class('text').children(
+        h.div.class('n').children(x.title),
+        k
+          ? h.div
+              .class('st')
+              .attr('style', `color:${stateColor(look, k)}`)
+              .children(glyph(h, look, k), stateWord(tr, k))
+          : h.div.class('st'),
+      ),
+      h.span.class('show').attr('data-bgsid', x.sid).children(tr.t('page.bgShow', 'show')),
+    );
+  return unhide ? row.on('click', unhide(x.sid)) : row;
 };
 
 /** #list: the group "Agents" and its rows, in the order of the tabs, then the group "Pages" when there are pages. */
-export const tabList = <M>(h: Html.H<M>, { panes, active, acts, folded, fold, ...look }: TabListProps<M>) => {
+export const tabList = <M>(
+  h: Html.H<M>,
+  { panes, active, acts, folded, fold, bg = [], unhide, ...look }: TabListProps<M>,
+) => {
   const agents = panes.filter((p) => !p.page);
   const pages = panes.filter((p) => p.page);
   const wait = agents.filter((p) => stateOf(p) === 'waiting').length;
@@ -289,6 +322,21 @@ export const tabList = <M>(h: Html.H<M>, { panes, active, acts, folded, fold, ..
               () => fold('pages'),
             ),
             ...pages.map((p) => row(h, look, p, active, acts)),
+          ]
+        : []),
+      ...(bg.length
+        ? [
+            group(
+              h,
+              look.tr,
+              'bg',
+              look.tr.t('page.grpBg', 'In background'),
+              bg.length,
+              bg.filter((x) => x.state === 'waiting').length,
+              folded['bg'] === true,
+              () => fold('bg'),
+            ),
+            ...bg.map((x) => bgRow(h, look, x, unhide)),
           ]
         : []),
     );

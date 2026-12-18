@@ -27,5 +27,5 @@
       }
     ]
   },
-  "include": ["src/**/*.ts", "vite.config.ts", "vite.dev.config.ts", "vite.probe.config.ts"]
+  "include": ["src/**/*.ts", "vite.config.ts", "vite.dev.config.ts", "vite.dev.sheets.ts", "vite.probe.config.ts"]
 }
