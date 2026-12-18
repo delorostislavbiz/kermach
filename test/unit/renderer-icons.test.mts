@@ -1,6 +1,6 @@
 // The icons of the new pages against renderer/icons.js (docs/renderer-inventory.md S4; t1659, t2117): the same drawings,
 // palette and captions, the same text of an icon, the same answer of cleanSvg, and the same drawing once it is a view.
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Locator, TestHost } from 'effect/ui/testing';
@@ -97,6 +97,72 @@ describe('renderer/next: the icons', () => {
     const old = legacyPage().Icons;
     const all = [PNG, 'data:image/svg+xml;base64,AAAA', 'http://x/a.png', `${PNG}"`, 1, null, undefined];
     for (const s of [...all, PNG + 'A'.repeat(3e5)]) expect(I.isImage(s)).toBe(old.isImage(s));
+  });
+});
+
+/** A canvas and a picture that write down what is drawn: the tile is the list of the calls. */
+const drawing = () => {
+  const calls: unknown[] = [];
+  class Picture {
+    src = '';
+    naturalWidth = 300;
+    naturalHeight = 150;
+    decode() {
+      calls.push(['decode', this.src.slice(0, 40)]);
+      return this.src.includes('broken') ? Promise.reject(new Error('broken')) : Promise.resolve();
+    }
+  }
+  const g = new Proxy({} as Record<string, unknown>, {
+    get:
+      (_, k) =>
+      (...args: unknown[]) =>
+        calls.push([k, ...args.map((a) => (a instanceof Picture ? a.src : a))]),
+    set: (_, k, v) => (calls.push([`${String(k)}=`, v]), true),
+  });
+  const canvas = {
+    set width(v: number) {
+      calls.push(['width=', v]);
+    },
+    set height(v: number) {
+      calls.push(['height=', v]);
+    },
+    getContext: (kind: string) => (calls.push(['getContext', kind]), g),
+    toDataURL: (type: string) => (calls.push(['toDataURL', type]), `data:${type};drawn`),
+  };
+  const document = { createElement: (tag: string) => (calls.push(['createElement', tag]), canvas) };
+  return { calls, document, Image: Picture };
+};
+
+describe('renderer/next: the tile of the window (S4, tilePNG)', () => {
+  const TILES: readonly (readonly [string, string, number?, string?])[] = [
+    ['cpu', '#2091F6'],
+    ['folder', 'red', 64],
+    ['my-0bac85e62bad', '#123456', 32],
+    ['my-0bac85e62bae', '#ECA855'],
+    ['no such icon', '#20A98C', 16],
+    ['cpu', '#2091F6', 256, PNG],
+    ['cpu', '#2091F6', 48, `${PNG}broken`],
+    ['cpu', '#2091F6', 256, 'http://x/a.png'],
+  ];
+  it('S4: the same calls on the canvas as icons.js, for an icon, an own one, a picture and a broken picture', async () => {
+    const old = legacyPage();
+    old.Icons.setOwn(OWN_LIST);
+    const own = I.acceptOwn(OWN_LIST);
+    for (const [name, color, size, image] of TILES) {
+      const was = drawing();
+      Object.assign(old.globals, { document: was.document, Image: was.Image });
+      const before = await old.Icons.tilePNG(name, color, size, image);
+      const now = drawing();
+      vi.stubGlobal('document', now.document);
+      vi.stubGlobal('Image', now.Image);
+      try {
+        expect(await I.tilePNG(own, name, color, size, image)).toBe(before);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(now.calls, `${name} ${color} ${size} ${image}`).toEqual(plain(was.calls));
+      expect(now.calls.length).toBeGreaterThan(5);
+    }
   });
 });
 

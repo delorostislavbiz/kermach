@@ -77,6 +77,10 @@ describe('renderer/next: the minimal project page', () => {
       'settings:get': () => ({ uiZoom: 125, termFont: 20, plugins: {}, agents: {} }),
       'term:attach': () => ({ ok: true }),
       'project:info': () => PROJECT,
+      // The menu "+" reads the agents as the page starts (request 9 of S7): none, and no key.
+      'apikey:get': () => PROJECT_WINDOW_ANSWERS['apikey:get']?.(),
+      'agents:list': () => [],
+      'agents:named': () => [],
       ...handlers,
     });
     const program = Effect.gen(function* () {
@@ -678,7 +682,17 @@ describe('renderer/next: the minimal project page', () => {
     const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
     const from = html.indexOf('<body>');
     const body = html.slice(from, html.indexOf('<script', from));
-    return [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    const ids = [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    // And the items of the menu "+" that renderer/project-page.js makes as it starts, each where it puts it: after an
+    // item, or at the end of #adds.
+    const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
+    const made = [
+      ...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g),
+    ];
+    if (made.map((m) => m[1]).join() !== 'addClaudeBypass,addCredits,addCompanion,addHistory')
+      throw new Error('the items that renderer/project-page.js makes are not the four the test knows');
+    for (const [, id, after] of made) ids.splice(ids.indexOf(after ?? 'addAgentsDlg') + 1, 0, id);
+    return ids;
   })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
 

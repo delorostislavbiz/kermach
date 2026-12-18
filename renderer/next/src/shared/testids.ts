@@ -13,8 +13,8 @@ export const TESTID = {
   projectPane: 'project.pane',
   /**
    * The project window, for the steps of project-three-tabs, agents and crooked-ipc (§7.2, §7.3). The legacy element each
-   * one stands for is named: no component renders them yet, test/unit/renderer-testids.test.mts AWAITING says which
-   * request of S7 does. "+ New tab" at the top of the left panel (#newTab) and the window's "×" (#close).
+   * one stands for is named; those no component renders yet are in test/unit/renderer-testids.test.mts AWAITING, with the
+   * request of S7 that does. "+ New tab" at the top of the left panel (#newTab) and the window's "×" (#close).
    */
   projectNewTab: 'project.new-tab',
   projectClose: 'project.close',

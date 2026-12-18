@@ -2,9 +2,12 @@
 // on its own data dir and daemon pipe, on a project without tabs; no window is ever shown.
 // Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
 // the page writes an error in its console, and the check of the console must fail)
-// Checked: the ids of the page are those of the markup of renderer/index.html, in its order; the style sheets lay the
-// frame out as on the legacy page (the menu "+" is not seen, the title has its height, the terminals have a place); the
-// title has the name of the project; the icon of the window goes to main as a PNG; no error in the console of the page, no error dialog, no window seen.
+// Checked: the ids of the page are those of the markup of renderer/index.html and of the items of the menu "+" that
+// renderer/project-page.js makes, in their order; the style sheets lay the frame out as on the legacy page (the menu "+"
+// is not seen, the title has its height, the terminals have a place); the title has the name of the project; the icon of
+// the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
+// with the class `rest` under "More ›", closed by a press outside and by Esc; no error in the console of the page, no
+// error dialog, no window seen.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -64,13 +67,41 @@ app.on('web-contents-created', (_e, wc) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
-/** The ids of the markup of the legacy page, in the order of the document: its <body> before the scripts. */
+/**
+ * The ids of the markup of the legacy page, in the order of the document: its <body> before the scripts; and the items of
+ * the menu "+" that renderer/project-page.js makes as it starts, each where it puts it (after an item, or at the end).
+ */
 const legacyIds = () => {
   const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
   const from = html.indexOf('<body>');
   const body = html.slice(from, html.indexOf('<script', from)).replace(/<!--[\s\S]*?-->/g, '');
-  return [...body.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
+  const made = [...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g)];
+  for (const [, id, after] of made) ids.splice(ids.indexOf(after || 'addAgentsDlg') + 1, 0, id);
+  return { ids, made: made.map((m) => m[1]) };
 };
+/** The menu "+" and the empty window now: what is seen of them, and where. */
+const MENU = `(() => {
+  const rect = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), w: Math.round(r.width) };
+  };
+  const adds = document.getElementById('adds');
+  return {
+    cls: adds.className,
+    testid: adds.getAttribute('data-testid'),
+    display: getComputedStyle(adds).display,
+    menu: rect(adds),
+    plus: rect(document.getElementById('plus')),
+    newTab: rect(document.getElementById('newTab')),
+    more: rect(document.querySelector('#emptyBtns [data-for="more"]')),
+    claude: getComputedStyle(document.getElementById('addClaude')).display,
+    empty: !document.getElementById('empty').hidden,
+    buttons: [...document.querySelectorAll('#emptyBtns > *')].map((b) => b.dataset.for),
+  };
+})()`;
 
 /** What the page has: its ids under #app, and the places of the parts of the frame. */
 const FRAME = `(() => {
@@ -152,17 +183,25 @@ const run = async () => {
     }
     check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
     if (!s || !s.ready) return done();
-    const want = legacyIds();
+    const { ids: want, made } = legacyIds();
     check(
       'renderer/index.html has the ids of the frame',
       want.length > 40 && want.includes('sideFoot'),
       `${want.length}`,
     );
-    const missing = want.filter((id) => !s.ids.includes(id));
-    const extra = s.ids.filter((id) => !want.includes(id));
+    check(
+      'renderer/project-page.js makes the four items of the menu "+" the check knows',
+      made.join() === 'addClaudeBypass,addCredits,addCompanion,addHistory',
+      made.join(),
+    );
+    // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
+    // they are not compared, on either page.
+    const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id));
+    const missing = want.filter((id) => !ids.includes(id));
+    const extra = ids.filter((id) => !want.includes(id));
     check(
       'the ids of the page are those of renderer/index.html, in its order',
-      JSON.stringify(s.ids) === JSON.stringify(want),
+      JSON.stringify(ids) === JSON.stringify(want),
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
     check('#panes is in #center in #main', s.inPanes);
@@ -188,6 +227,48 @@ const run = async () => {
       s.name === path.basename(String(process.env.SMOKE_PROJECT)),
       JSON.stringify(s.name),
     );
+    // The empty window and the menu "+" (request 9 of S7): the presses are events made in the page.
+    const menu = async (js) => {
+      await w.webContents.executeJavaScript(`${js}; 0`);
+      await sleep(150);
+      return w.webContents.executeJavaScript(MENU);
+    };
+    let m = await menu('0');
+    check(
+      'the empty window shows Claude, Codex, Terminal and "More ›"',
+      m.empty && m.buttons.join() === 'addClaude,addCodex,addShell,more',
+      JSON.stringify(m.buttons),
+    );
+    m = await menu("document.getElementById('plus').click()");
+    check(
+      '"+" opens the menu 4 px under it, with every item',
+      m.cls === 'open' &&
+        m.testid === 'project.plus' &&
+        m.display !== 'none' &&
+        m.claude !== 'none' &&
+        m.menu.top === m.plus.bottom + 4 &&
+        m.menu.w > 0,
+      JSON.stringify(m),
+    );
+    m = await menu("document.getElementById('plus').click()");
+    check('a second press on "+" closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
+    // In the looks Kermach and Termius Dark "+" of the strip is hidden: "+ New tab" of the left panel is the one seen.
+    m = await menu("document.getElementById('newTab').click()");
+    check(
+      '"+ New tab" opens the same menu 4 px under it',
+      m.cls === 'open' && m.claude !== 'none' && m.menu.top === m.newTab.bottom + 4 && m.newTab.w > 0,
+      JSON.stringify(m),
+    );
+    m = await menu("document.getElementById('panes').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
+    check('a press outside closes it', m.cls === '' && m.display === 'none' && m.testid === null, JSON.stringify(m));
+    m = await menu("document.querySelector('#emptyBtns [data-for=more]').click()");
+    check(
+      '"More ›" opens it under itself, without Claude, Codex and Terminal (rest)',
+      m.cls.split(' ').sort().join() === 'open,rest' && m.claude === 'none' && m.menu.top === m.more.bottom + 4,
+      JSON.stringify(m),
+    );
+    m = await menu("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    check('Esc closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
     for (let i = 0; i < 20 && !icons.length; i++) await sleep(250);
     check(
       'the icon of the window goes to main as a PNG (win:icon)',

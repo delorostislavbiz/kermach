@@ -117,6 +117,68 @@ svg {
   gap: 2px;
   padding: 0 6px;
 }
+.term {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 10px 0 6px;
+  border-radius: 4px;
+  cursor: default;
+}
+.term:hover,
+.term.on {
+  background: var(--selected);
+}
+.term .strip {
+  width: 3px;
+  height: 28px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.term .text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.term .n {
+  font-size: 13px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The mark of the state of an agent (t14): a sign and a word; an empty line keeps the height. */
+.term .st.url {
+  display: block;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.term .st:empty {
+  display: none;
+}
+.term .st {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 13px;
+  min-height: 13px;
+}
+/* "Needs a reply": an orange background and a line on the left. */
+.term.need,
+.term.need:hover {
+  background: rgba(var(--need-rgb), 0.08);
+  box-shadow: inset 2px 0 0 var(--need);
+}
+.term.need.on {
+  background: rgba(var(--need-rgb), 0.14);
+}
 /* The menu "+" at the end of the strip (t199). */
 #plus {
   width: 30px;
@@ -247,6 +309,70 @@ svg {
 }
 #tabs::-webkit-scrollbar {
   height: 0;
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--tab-fg);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: default;
+}
+.tab:hover,
+.tab.on {
+  background: var(--tab-active);
+}
+.tab.on {
+  color: var(--tab-active-fg);
+}
+.tab i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+}
+.tab .sg {
+  margin-left: -2px;
+}
+/* The cross that closes (t171): its place is always taken, it is seen on the open tab and under the mouse, so the width of the tab does not jump. */
+.tab .x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 -6px 0 2px;
+  border-radius: 4px;
+  opacity: 0;
+  color: inherit;
+}
+.tab .x svg {
+  stroke: currentColor;
+  opacity: 0.7;
+}
+.tab.on .x,
+.tab:hover .x {
+  opacity: 1;
+}
+.tab .x:hover {
+  background: rgba(var(--muted-rgb), 0.2);
+}
+.tab .x:hover svg {
+  opacity: 1;
+  stroke: #fff;
+}
+.tab.need,
+.tab.need:hover {
+  background: rgba(var(--need-rgb), 0.1);
+  color: var(--need);
+}
+.tab.need.on {
+  background: rgba(var(--need-rgb), 0.16);
 }
 /* The terminals of all tabs lie on each other, all of one size. The hidden ones by `visibility`, not `display: none`: that would
    measure zero, and a hidden tab would get another size. */

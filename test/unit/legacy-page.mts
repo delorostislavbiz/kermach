@@ -67,6 +67,8 @@ export const legacyPage = (platform = 'Win32') => {
     States: context.States,
     Icons: context.Icons,
     Keys: context.Keys,
+    /** The globals of the page: a test may put what the scripts look for at the time of a call (a canvas). */
+    globals: context,
   };
 };
 

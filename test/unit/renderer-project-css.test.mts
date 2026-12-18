@@ -25,6 +25,14 @@ describe('the styles of the new project page', () => {
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
+  it('have every rule of a row of the list and of a tab of the strip, but those of dragging (request 8) and of a layout (11)', () => {
+    const later = /\.ins-(before|after)\b|\.vis\b/;
+    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule) && !later.test(rule));
+    const old = asked(styleOf(read('renderer/index.html')));
+    expect(old).toHaveLength(22);
+    expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
+  });
+
   it('the font is the file of fonts/, seen from the page of the build', () => {
     expect(read('renderer/next/src/project/page.css')).toContain(`url('../../${FONT}')`);
     expect(fs.existsSync(path.join(ROOT, 'renderer', 'dist', '..', '..', FONT))).toBe(true);
