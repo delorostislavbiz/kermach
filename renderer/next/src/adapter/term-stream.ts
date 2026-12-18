@@ -8,7 +8,10 @@
 // - The mark `term:attached` (D-047): what came before it is old, and the snapshot after it holds it all. The inbox is
 //   emptied, or the island's terminal gets RESET.
 // - The keys and the sizes go to main by plain calls, for the same reason (the echo).
-import { Context, Effect, Layer } from 'effect';
+// - A tab being closed (P18, `closing` of project-page.js:2325): its output is dropped, written nowhere and kept for
+//   nobody, until main refuses the close.
+import { Context, Effect, Layer, Schema } from 'effect';
+import { Command } from 'effect/ui';
 import type { KermachBridge } from '../../../../contract/bridge.ts';
 import { Bridge } from './bridge.ts';
 import { pending } from './call.ts';
@@ -46,6 +49,8 @@ export type TermStreamShape = {
   readonly listing: () => (sids: Iterable<string>) => void;
   /** The link to the daemon is lost. A plain listener: main owns the reconnect, and the page never asks again by itself. */
   readonly onLost: (cb: () => void) => () => void;
+  /** The tab is being closed: its output is dropped, and what waited for it too. Returns the end of it (main refused). */
+  readonly closing: (sid: string) => () => void;
 };
 
 /** The stream over a bridge, and its end: every listener removed. */
@@ -53,9 +58,11 @@ export const makeTermStream = (bridge: KermachBridge): TermStreamShape & { reado
   const inboxes = new Map<string, string[]>();
   const writers = new Map<string, Writer>();
   const lost = new Set<() => void>();
+  const shut = new Set<string>();
   const creating = (): boolean => pending(bridge, 'term:create') > 0;
   const offs = [
     bridge.term.onData((sid, data) => {
+      if (shut.has(sid)) return;
       const w = writers.get(sid);
       if (w) return w.write(data);
       const inbox = inboxes.get(sid);
@@ -96,6 +103,11 @@ export const makeTermStream = (bridge: KermachBridge): TermStreamShape & { reado
       lost.add(cb);
       return () => void lost.delete(cb);
     },
+    closing: (sid) => {
+      shut.add(sid);
+      inboxes.delete(sid);
+      return () => void shut.delete(sid);
+    },
     close: () => {
       for (const off of offs.splice(0)) off();
     },
@@ -112,6 +124,27 @@ export class TermStream extends Context.Service<TermStream, TermStreamShape>()('
         Effect.sync(() => makeTermStream(bridge)),
         (stream) => Effect.sync(stream.close),
       );
+    }),
+  );
+}
+
+/** The output of a tab while main closes it (P18): `on` from the call, off again when main refuses it. */
+export class TermQuiet extends Command.Service<TermQuiet>()('kermach/TermQuiet', {
+  args: { sid: Schema.String, on: Schema.Boolean },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const stream = yield* TermStream;
+      const ends = new Map<string, () => void>();
+      return ({ sid, on }) =>
+        Effect.sync(() => {
+          if (on) {
+            if (!ends.has(sid)) ends.set(sid, stream.closing(sid));
+            return;
+          }
+          ends.get(sid)?.();
+          ends.delete(sid);
+        });
     }),
   );
 }

@@ -23,7 +23,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
-import { TermStream } from '../adapter/term-stream.ts';
+import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
 import { ProjectInfo } from '../adapter/projects.ts';
 import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
@@ -723,8 +723,10 @@ const ProjectNoDeps = Html.component({
       $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
     ActLooked: ($, { sid, fields }) => $.evolve({ tabs: updated($.model.tabs, sid, fields) }),
     ActWorded: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
-    ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }),
-    ActKept: ($, { sid, text }) => $.evolve({ tabs: kept($.model.tabs, sid, text) }),
+    // Its output is dropped meanwhile, as the legacy `onData` drops it (project-page.js:2325).
+    ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }).run(TermQuiet.make({ sid, on: true })),
+    ActKept: ($, { sid, text }) =>
+      $.evolve({ tabs: kept($.model.tabs, sid, text) }).run(TermQuiet.make({ sid, on: false })),
     ActDropped: ($, { sid }) => {
       const { tabs: before, failures, asking, menu } = $.model;
       const out = closed(before, sid);
@@ -1207,6 +1209,7 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       Revive.layer,
       TermList.layer,
       TermListAgain.layer,
+      TermQuiet.layer,
       TermAttach.layer,
       Journal.layer,
       LayoutGet.layer,
