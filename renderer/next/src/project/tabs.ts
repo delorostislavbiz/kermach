@@ -109,7 +109,7 @@ const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   const failed = p.failed || (!tab.alive && tab.failed);
   return { ...p, ...look, state, connecting, alive: p.alive && tab.alive, failed, lost: false, notice };
 };
-const paneOf = ({
+export const paneOf = ({
   sid,
   kind,
   title,

@@ -426,17 +426,6 @@ describe('the island (X1)', () => {
     expect(made.told.at(-1)).toBe('focus');
   });
 
-  it('P16: a tab on the screen asked again (a click on it) gives its terminal the focus again, nothing else', () => {
-    const given = { font: 16, theme: THEME, on: true, asked: 5 };
-    const { island } = open(given);
-    made.told.length = 0;
-    island.change({ ...given, asked: 9 });
-    expect(made.told.filter((l) => !/^(webgl|count)/.test(l))).toEqual(['focus']);
-    island.change({ ...given, asked: 9 });
-    island.change({ ...given, asked: 0, on: false });
-    expect(made.told.filter((l) => l === 'focus')).toHaveLength(1);
-  });
-
   // divergence: D-053
   describe('while a question or a menu is open', () => {
     const given = { font: 16, theme: THEME };

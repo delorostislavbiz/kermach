@@ -296,11 +296,11 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* page.click(page.all('project.tab')[2]);
         expect(page.shown()).toBe('c');
         expect(page.all('project.tab').map((el) => el.attrs['class'])).toEqual(['tab', 'tab', 'tab on']);
-        // A click on the tab on the screen asks its terminal again: it takes the focus back (the legacy `show`).
-        const asked = page.mount('Xterm', 'c')?.mount.args.asked;
-        expect(asked).toBeGreaterThan(0);
+        // A click on the tab on the screen gives its terminal the focus back (the legacy `show`): another `focus`.
+        const focus = page.mount('Xterm', 'c')?.mount.args.focus;
         yield* page.click(page.all('project.tab')[2]);
-        expect(page.mount('Xterm', 'c')?.mount.args.asked).toBeGreaterThan(asked);
+        expect(page.mount('Xterm', 'c')?.mount.args.focus).toBe(focus + 1);
+        expect(page.shown()).toBe('c');
         yield* page.click(page.all('project.row')[1]);
         expect(page.shown()).toBe('b');
         expect(page.all('project.row').map((el) => el.attrs['class'])).toEqual(['term', 'term on', 'term']);

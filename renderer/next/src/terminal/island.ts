@@ -43,7 +43,9 @@ import { shareWidths } from './widths.ts';
  * `on`: the tab is on the screen; `asked`: when the page was asked to show it (`performance.now()`), 0 for nobody asked.
  * `notice`: main's word on the tab, written in the terminal when it changes. `copySelect`: the setting, on when there is none.
  * `answer`: the one to the last question of this terminal about a paste; `chosen`: the one to its last menu of a link.
- * `hints`: the ones of a link under the mouse, in the language of the page.
+ * `hints`: the ones of a link under the mouse, in the language of the page. `failure`: why the tab of an "Error" has no
+ * terminal (P26), written in red once, when it opens. `focus`: another number gives the focus back to the terminal on the
+ * screen (the legacy `refocus`, after the "+" menu is closed with Esc).
  */
 type Given = {
   readonly font: number;
@@ -55,6 +57,8 @@ type Given = {
   readonly answer?: Answer | null;
   readonly chosen?: Chosen | null;
   readonly hints?: Hints;
+  readonly failure?: string;
+  readonly focus?: number;
 };
 /** The menu of a link, at a point of the window. */
 type MenuAt = { readonly id: number; readonly menu: LinkMenu; readonly x: number; readonly y: number };
@@ -159,6 +163,8 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   sizes.observe(pane);
   const release = stream.claim(sid, term);
   say(given.notice);
+  // As the legacy `errorTab`: red, without the brackets of a word of main.
+  if (given.failure) term.write(`\x1b[31m${given.failure.replace(/\n/g, '\r\n')}\x1b[0m\r\n`);
   const focus = (): void => focusBy(() => time.step('фокус', () => term.focus()));
   if (given.on) {
     time.begin(log, given.asked);
@@ -182,14 +188,13 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
       }
       if (next.notice !== now.notice) say(next.notice);
       if (next.on && !now.on) time.begin(log, next.asked);
+      if (next.on && now.on && next.focus !== now.focus) refocus();
       gl.show(!!next.on);
       // Its pane has the class `on` by now: a hidden element takes no focus.
       if (next.on && !now.on) {
         time.step('подгонка', refit);
         focus();
       } else if (!next.on) noFocus();
-      // Asked again while on the screen: a click on its tab gives the terminal the focus back, as the legacy `show`.
-      else if (next.asked && next.asked !== now.asked) focus();
       now = next;
       if (next.answer) answer(next.answer);
       if (next.chosen) menus.answer(next.chosen.id, next.chosen.pick);
@@ -259,6 +264,8 @@ export const Xterm = Mount.makeStream(
       answer: Schema.NullOr(Answer),
       chosen: Schema.NullOr(Chosen),
       hints: Hints,
+      failure: Schema.String,
+      focus: Schema.Finite,
       /** Another number: the link was lost and is back, and the page needs the size for a new attach. */
       link: Schema.Finite,
     },

@@ -43,7 +43,7 @@ export const Tab = Schema.Struct({
 });
 export type Tab = typeof Tab.Type;
 
-const tabOf = (s: typeof Session.Type): Tab => ({
+export const tabOf = (s: typeof Session.Type): Tab => ({
   sid: s.sid,
   kind: s.kind,
   title: s.title,

@@ -352,12 +352,19 @@ const run = async () => {
     box.style.setProperty('display', 'flex', 'important');
     box.style.maxWidth = '60px';
     await until(() => box.clientWidth <= 60 && box.scrollWidth > box.clientWidth);
+    // The page brings the chosen tab into view a frame after the tab or the number of tabs changes (reveal in strip.ts):
+    // one still waiting for its frame would scroll the strip back after the wheel (the red of PR #261, run 50269471667).
+    await frame();
+    await frame();
     const was = box.scrollLeft;
     const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
     box.dispatchEvent(wheel);
+    // Read before any frame: what the wheel did, apart from what may come after it.
+    const sync = box.scrollLeft;
     await until(() => box.classList.contains('fade-s'));
-    Object.assign(out, { was, now: box.scrollLeft, stopped: wheel.defaultPrevented, fades: box.className });
+    Object.assign(out, { was, sync, now: box.scrollLeft, stopped: wheel.defaultPrevented, fades: box.className });
     Object.assign(out, { width: box.clientWidth, inside: box.scrollWidth });
+    Object.assign(out, { overflow: getComputedStyle(box).overflowX, ui: document.documentElement.dataset.ui ?? '' });
     box.style.maxWidth = '';
     box.scrollLeft = 0;
     await until(() => !box.classList.contains('fade-s'));

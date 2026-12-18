@@ -1,8 +1,11 @@
 // The project window (docs/renderer-inventory.md P25, P37, P38, P39): the frame of renderer/index.html and a pane with a
 // terminal for each tab, one of them shown. The parts of the frame are in their own files: the title (header.ts), the left
 // panel (side.ts) with the list of the tabs (tab-list.ts), the row above the terminals (tabrow.ts) with the strip
-// (strip.ts), the menu "+" and the empty window (plus.ts). What they do comes with the requests of S7; the root holds the
-// terminals, the dialogs and what the parts tell it.
+// (strip.ts), the menu "+" (plus.ts) and the empty window (empty.ts). What they do comes with the requests of S7; the root
+// holds the terminals, the dialogs and what the parts tell it.
+// - A new tab (P29, create.ts) is on the screen at once. One that main refuses, and a first list that main refuses, get
+//   an "Error" tab of the page (P26). A first list without tabs asks main for KERMACH_AUTOSTART, then the empty window
+//   shows (P27).
 // - The ids, the classes and the order of the markup are those of the legacy page: its style sheets, the plugins and main
 //   (`#bottom`, `#right`, `#sideFoot`, `[data-sid]`) know the window by them. All the panes stay in #panes and are never
 //   moved (P25): #empty, which is there too, has a key of its own.
@@ -21,7 +24,8 @@ import { Html } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
 import { TermStream } from '../adapter/term-stream.ts';
-import { Journal, Revive, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
+import { AppAutostart } from '../adapter/app.ts';
+import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
 import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { errorText } from '../shared/error-text.ts';
@@ -41,8 +45,11 @@ import { TabKey } from '../terminal/keys.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
+import { created, errorSid, failedTab, Launch, launchOf, NewTab } from './create.ts';
+import { empty } from './empty.ts';
 import { ProjectHeader } from './header.ts';
-import { adds, empty } from './plus.ts';
+import { ProjectHistory } from './history.ts';
+import { PlusAt, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
 import { tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
@@ -50,7 +57,7 @@ import { exited, hidden, inStrip, listed, lost, NO_TABS, refused, shown, Tabs, w
 
 /** What a click on a tab of the strip or a row of the list says. */
 const acts = {
-  pick: (sid: string) => Msg.Picked({ sid, at: performance.now() }),
+  pick: (sid: string) => Msg.ClickedTab({ sid, at: performance.now() }),
   close: (sid: string) => Msg.AskedClose({ sid }),
 };
 
@@ -65,6 +72,21 @@ const Msg = UiSchema.TaggedEnum({
   Changed: {},
   Listed: {},
   ListFailed: { text: Schema.String },
+  /** The first list failed: the window has an "Error" tab with this sid (P26). */
+  FirstFailed: { text: Schema.String, sid: Schema.String },
+  /** What KERMACH_AUTOSTART opens in a window without tabs; '' nothing. */
+  Autostarted: { kind: Schema.String },
+  /** "+", "+ New tab" or "More ›" was pressed; the menu "+" is left, with Esc or not. */
+  PressedPlus: { at: Schema.Literals(['plus', 'newTab', 'more']) },
+  LeftPlus: { esc: Schema.Boolean },
+  /** An item of the menu "+", a button of the empty window or of the left panel. */
+  Picked: { id: Schema.String },
+  /** A new tab came, or main refused it; `first`: the one of KERMACH_AUTOSTART, after which the window is ready. */
+  Created: { tab: Tab, first: Schema.Boolean },
+  CreateFailed: { kind: Schema.String, text: Schema.String, sid: Schema.String, first: Schema.Boolean },
+  /** "Turn on change history" of the menu "+", for this project, and its end. */
+  OpenedHistory: { id: Schema.String, name: Schema.String },
+  ClosedHistory: {},
   Opened: { sid: Schema.String, told: Claimed },
   /** A key of the tabs, pressed in a terminal. */
   PressedTab: { sid: Schema.String, key: TabKey, shift: Schema.Boolean },
@@ -82,7 +104,7 @@ const Msg = UiSchema.TaggedEnum({
   /** `at`: when main asked (`performance.now()`). */
   Show: { sid: Schema.String, at: Schema.Finite },
   /** The person clicked a tab or a row (P16), at that time; or its cross. */
-  Picked: { sid: Schema.String, at: Schema.Finite },
+  ClickedTab: { sid: Schema.String, at: Schema.Finite },
   AskedClose: { sid: Schema.String },
   Hide: { sid: Schema.String },
   /** The code may be null; it is written as it came, as the legacy page does. */
@@ -125,6 +147,32 @@ const losses = Stream.callback<void, never, TermStream>((queue: Queue.Queue<void
   }),
 );
 const say = (line: string) => Journal.make({ line });
+/** What a new tab is made with: the font and the colours of the page, and the first measure of the area. */
+const pageOf = ($: {
+  readonly reads: { readonly look: Parameters<typeof themeOf>[0]; readonly settings: Parameters<typeof fontPx>[0] };
+  readonly model: { readonly measured: Measured | null };
+}) => ({ font: fontPx($.reads.settings), theme: themeOf($.reads.look), measured: $.model.measured });
+/**
+ * A new tab of the kind of `launch`, with the font and the colours of the page and the first measure of the area. The
+ * sid of an "Error" tab is made where the refusal is heard.
+ */
+const create = (
+  page: { readonly font: number; readonly theme: Record<string, string>; readonly measured: Measured | null },
+  launch: Launch,
+  first: boolean,
+) =>
+  NewTab.make({
+    launch,
+    font: page.font,
+    theme: page.theme,
+    cols: page.measured?.cols ?? 80,
+    rows: page.measured?.rows ?? 24,
+  }).pipe(
+    Command.match({
+      onSuccess: (tab) => Msg.Created({ tab, first }),
+      onFailure: (error) => Msg.CreateFailed({ kind: launch.kind, text: textOf(error), sid: errorSid(), first }),
+    }),
+  );
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
@@ -159,6 +207,16 @@ const ProjectNoDeps = Html.component({
     /** The dialog "Settings" is open; the window of the agents is open, with what it shows first. */
     settings: Schema.Boolean,
     agents: Schema.NullOr(Schema.String),
+    /** Where the menu "+" is open from, null closed. */
+    plus: PlusAt,
+    /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
+    ready: Schema.Boolean,
+    /** The words of each "Error" tab, written in red in its terminal. */
+    failures: Schema.Record(Schema.String, Schema.String),
+    /** "Turn on change history" is under way. */
+    history: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+    /** Another number gives the focus back to the terminal on the screen. */
+    focus: Schema.Finite,
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
@@ -193,6 +251,11 @@ const ProjectNoDeps = Html.component({
     chosen: {},
     settings: false,
     agents: null,
+    plus: null,
+    ready: false,
+    failures: {},
+    history: null,
+    focus: 0,
   }),
   update: {
     Measured: ($, { measured }) =>
@@ -202,22 +265,75 @@ const ProjectNoDeps = Html.component({
             Revive.make({ cols: measured.cols, rows: measured.rows }).pipe(
               Command.match({
                 onSuccess: (tabs) => Msg.Revived({ some: tabs.length > 0 }),
-                onFailure: (error) => Msg.ListFailed({ text: textOf(error) }),
+                // Main's answer `{ error }` gets an "Error" tab; a call that failed is told in the journal, as a later
+                // list (the legacy page has no `try` there and draws nothing). The sid is made where the failure is
+                // heard: `update` makes no time.
+                onFailure: (error) =>
+                  errorText(error)
+                    ? Msg.FirstFailed({ text: errorText(error), sid: errorSid() })
+                    : Msg.ListFailed({ text: textOf(error) }),
               }),
             ),
           ),
-    Revived: ($, { some }) => $.evolve({ revived: true, listing: some || $.model.changed }),
+    Revived: ($, { some }) => {
+      // With tabs the window is ready when their list has come (the legacy `await sync()` before `listed`).
+      const next = $.evolve({ revived: true, listing: some || $.model.changed });
+      // A call that fails opens nothing, as the legacy `.catch(() => '')`.
+      return some
+        ? next
+        : next.run(
+            AppAutostart.make().pipe(
+              Command.match({
+                onSuccess: (kind) => Msg.Autostarted({ kind: typeof kind === 'string' ? kind : '' }),
+                onFailure: () => Msg.Autostarted({ kind: '' }),
+              }),
+            ),
+          );
+    },
+    Autostarted: ($, { kind }) => (kind ? $.run(create(pageOf($), { kind }, true)) : $.evolve({ ready: true })),
+    FirstFailed: ($, { text, sid }) => {
+      const { t } = translator($.reads.lang);
+      return $.evolve({
+        revived: true,
+        listing: $.model.listing || $.model.changed,
+        ready: true,
+        tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        failures: { ...$.model.failures, [sid]: text },
+      });
+    },
+    PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
+    LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
+    Picked: ($, { id }) => {
+      const launch = launchOf(id);
+      const closed = $.evolve({ plus: null });
+      return launch ? closed.run(create(pageOf($), launch, false)) : closed;
+    },
+    Created: ($, { tab, first }) =>
+      $.evolve({ tabs: created($.model.tabs, tab), asked: 0, ready: $.model.ready || first }),
+    CreateFailed: ($, { kind, text, sid, first }) => {
+      const { t } = translator($.reads.lang);
+      return $.evolve({
+        tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        failures: { ...$.model.failures, [sid]: text },
+        ready: $.model.ready || first,
+      }).run(say(`не открыл ${kind}: ${text}`));
+    },
+    OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
+    ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
     Changed: ($) => ($.model.listing ? $.model : $.evolve({ changed: true, listing: $.model.revived })),
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
       const tabs = listed($.model.tabs, list.value);
-      return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : 0 });
+      return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : 0, ready: true });
     },
+    // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
-      $.evolve({ revived: true, listing: $.model.listing || $.model.changed }).run(
-        say(`список терминалов не получен: ${text}`),
-      ),
+      $.evolve({
+        revived: true,
+        listing: $.model.listing || $.model.changed,
+        ready: $.model.ready || $.model.revived,
+      }).run(say(`список терминалов не получен: ${text}`)),
     Opened: ($, { sid, told }) => {
       const { tabs, measured, said } = $.model;
       const { cols, rows } = told;
@@ -292,8 +408,13 @@ const ProjectNoDeps = Html.component({
         ? $.evolve({ tabs }).run(TermListAgain.make())
         : $.evolve({ tabs, changed: true, listing: $.model.revived });
     },
-    // A click on the tab on the screen too: the legacy `show` gives its terminal the focus again.
-    Picked: ($, { sid, at }) => $.evolve({ tabs: shown($.model.tabs, sid), asked: at }),
+    // A click on the tab on the screen gives its terminal the focus again, as the legacy `show`.
+    ClickedTab: ($, { sid, at }) => {
+      const tabs = shown($.model.tabs, sid);
+      return tabs.active === $.model.tabs.active
+        ? $.evolve({ tabs, focus: $.model.focus + 1 })
+        : $.evolve({ tabs, asked: at });
+    },
     // The close and its question (P18) are request 7 of S7: until then the cross does nothing, and does not show the tab.
     AskedClose: ($) => $.model,
     Hide: ($, { sid }) => {
@@ -319,7 +440,7 @@ const ProjectNoDeps = Html.component({
     // As the legacy dialogs: the window of the agents takes the place of "Settings" (shared/settings/dialog.ts).
     OpenedSettings: ($) => $.evolve({ settings: true }),
     ClosedSettings: ($) => $.evolve({ settings: false }),
-    OpenedAgents: ($, { focus }) => $.evolve({ settings: false, agents: focus }),
+    OpenedAgents: ($, { focus }) => $.evolve({ settings: false, agents: focus, plus: null }),
     ClosedAgents: ($) => $.evolve({ agents: null }),
     Done: ($) => $.model,
   },
@@ -353,7 +474,7 @@ const ProjectNoDeps = Html.component({
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
     const { panes, active, background } = model.tabs;
-    const { asking, answers, menu, chosen, settings, agents } = model;
+    const { asking, answers, menu, chosen, settings, agents, plus, failures, history } = model;
     const copySelect = h.reads.settings?.copySelect !== false;
     const tr = translator(h.reads.lang);
     const { t } = tr;
@@ -366,10 +487,33 @@ const ProjectNoDeps = Html.component({
         .id('main')
         .onMount(TermBuffer({ tabs, hidden: background }))
         .children(
-          side(h, { tr, settings: Msg.OpenedSettings(), tabs: drawn }),
+          side(h, {
+            tr,
+            settings: Msg.OpenedSettings(),
+            newTab: Msg.PressedPlus({ at: 'newTab' }),
+            newTabOpen: plus === 'newTab',
+            add: (id) => Msg.Picked({ id }),
+            tabs: drawn,
+          }),
           h.div.id('center').children(
-            tabrow(h, { tr, open: panes.find((p) => p.sid === active), layout: 'one', tabs: drawn }),
-            adds(h, tr),
+            tabrow(h, {
+              tr,
+              open: panes.find((p) => p.sid === active),
+              layout: 'one',
+              plus: Msg.PressedPlus({ at: 'plus' }),
+              plusOpen: plus === 'plus',
+              tabs: drawn,
+            }),
+            PlusMenu(h, {
+              key: 'adds',
+              props: { at: plus, roadmap: false },
+              onEmit: {
+                Chose: ({ id }) => Msg.Picked({ id }),
+                Left: ({ esc }) => Msg.LeftPlus({ esc }),
+                History: (project) => Msg.OpenedHistory(project),
+                Agents: () => Msg.OpenedAgents({ focus: '' }),
+              },
+            }),
             h.div
               .id('panes')
               .onMount(
@@ -378,7 +522,12 @@ const ProjectNoDeps = Html.component({
                 ),
               )
               .children(
-                empty(h, tr).key('#empty'),
+                empty(h, {
+                  tr,
+                  shown: model.ready && panes.length === 0,
+                  choose: (id) => Msg.Picked({ id }),
+                  more: Msg.PressedPlus({ at: 'more' }),
+                }).key('#empty'),
                 ...panes.map((pane) => {
                   const { sid, notice, link } = pane;
                   // A frame in the colour of the tab, when it is not the one its kind gives (t1053).
@@ -403,6 +552,8 @@ const ProjectNoDeps = Html.component({
                         answer: answers[sid] ?? null,
                         chosen: chosen[sid] ?? null,
                         hints,
+                        failure: failures[sid] ?? '',
+                        focus: sid === active ? model.focus : 0,
                         link,
                       }).pipe(Mount.map((told) => heard(sid, told))),
                     );
@@ -440,6 +591,7 @@ const ProjectNoDeps = Html.component({
           key: 'settings',
           onEmit: { Closed: () => Msg.ClosedSettings(), OpenAgents: ({ focus }) => Msg.OpenedAgents({ focus }) },
         }),
+      history && ProjectHistory(h, { key: 'history', props: history, onEmit: { Closed: () => Msg.ClosedHistory() } }),
       agents !== null &&
         AgentsDialog(h, { key: 'agents', props: { focus: agents }, onEmit: { Closed: () => Msg.ClosedAgents() } }),
     );
@@ -449,8 +601,14 @@ const ProjectNoDeps = Html.component({
 /** The root of the project window. The stream of the terminals lives as long as the page, from before the first list. */
 export const ProjectFrame = ProjectNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(Revive.layer, TermList.layer, TermListAgain.layer, TermAttach.layer, Journal.layer).pipe(
-      Layer.provideMerge(Layer.merge(TermStream.layer, System.layer)),
-    ),
+    Layer.mergeAll(
+      Revive.layer,
+      TermList.layer,
+      TermListAgain.layer,
+      TermAttach.layer,
+      Journal.layer,
+      NewTab.layer,
+      AppAutostart.layer,
+    ).pipe(Layer.provideMerge(Layer.merge(TermStream.layer, System.layer))),
   ),
 );
