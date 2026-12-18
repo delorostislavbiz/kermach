@@ -556,9 +556,14 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
 - **Each place is handed to the host by a `Mount`.** The view gives the element no children and controls none of the
   attributes the plugins change, `hidden` first: BrowserHost "puts controlled properties back" on a render
   (`BrowserHost.test.ts:1376`), and a plugin removes `hidden` itself.
-- **The shell reads the places** with a `MutationObserver` in the mount, turned into messages:
-  - whether the bottom line has a visible child (P12);
-  - the plugin rows that make the right-panel tabs and the header sections (P8, P9, `kermach:rtabs`).
+- **The shell reads the places** with a `MutationObserver` in the mount, turned into messages: the plugin rows that
+  make the right-panel tabs and the header sections (P8, P9, `kermach:rtabs`).
+- **The bottom line (P12, request 16 of S7)** is not read back into the model: its mount (`project/bottom.ts`) puts the
+  two own items of the legacy page into `#bottom` by hand, `#cacheLeft` first and `#tabCount` last, as
+  `project-page.js:189-217` and `:917-929` do, because the view may give the place no children. It draws them with each
+  change of the page and every 15 s for the cache countdown, hides the line when it has no visible child (the loader's
+  rule), and toggles the class `waiting` of the body. The terminal area measures itself (`terminal/fit.ts`), so whether
+  the line is seen is not a message: nothing in the model reads it.
 - **`host.pages.addTab`, `removeTab`, `setTab`, `show` and `isActive`** are messages into the shell's tab model. A page
   tab gets a `.pane` element from the shell, in the panes list of 5.5, and the plugin gets it as `tab.pane`: the browser,
   credits and git write into it.

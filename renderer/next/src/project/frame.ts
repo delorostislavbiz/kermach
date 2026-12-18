@@ -52,6 +52,7 @@ import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
 import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
 import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
+import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
@@ -1309,7 +1310,8 @@ const ProjectNoDeps = Html.component({
           h.div.id('rightGrip'),
           h.div.id('right').onMount(PluginPlace()),
         ),
-      h.div.id('bottom').onMount(PluginPlace()),
+      // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
+      h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr))),
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
       // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
       h.div.id('rtabs').attr('hidden', '').onMount(plugins),
