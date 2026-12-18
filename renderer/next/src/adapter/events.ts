@@ -42,6 +42,7 @@ export const STREAMS = [
   'projects:changed',
   'settings:changed',
   'tabIcons:changed',
+  'prefs:changed',
 ] as const satisfies readonly EventName[];
 export type StreamName = (typeof STREAMS)[number];
 /** What a stream of the hub carries: the event's payload, `undefined` for a signal. */

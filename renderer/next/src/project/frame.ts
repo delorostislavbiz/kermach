@@ -57,6 +57,17 @@ import { PlusAt, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
 import { TabAct } from './tab-act.ts';
 import {
+  NO_PREFS,
+  PrefsRead,
+  PrefsWrite,
+  prefsOf,
+  SideClass,
+  sideHidden,
+  WindowPrefs,
+  withGroup,
+  withSide,
+} from './side-prefs.ts';
+import {
   changed,
   chosenInSlot,
   closedIn,
@@ -231,6 +242,12 @@ const Msg = UiSchema.TaggedEnum({
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
   Written: { sig: Schema.String, ok: Schema.Boolean, text: Schema.String },
+  /** The first read of the folder and the two preferences (P3, P13); and what `prefs:changed` brings from a window. */
+  PrefsLoaded: { path: Schema.String, prefs: WindowPrefs },
+  PrefsChanged: { prefs: WindowPrefs },
+  /** "Hide sidebar", "Show sidebar" (P3); the head of a group (P13). */
+  HidSide: { off: Schema.Boolean },
+  FoldedGroup: { g: Schema.String },
   /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
   GotProject: { project: Project },
   PluginTold: { told: PluginTold },
@@ -404,6 +421,9 @@ const ProjectNoDeps = Html.component({
     /** The menus of tabs and the closes under way; the number of the next one. */
     acting: Schema.Array(Acting),
     acts: Schema.Finite,
+    /** The folder of the project, and the panel hidden for it and the groups folded, as main keeps them. */
+    path: Schema.String,
+    prefs: WindowPrefs,
     /** The window's project; null until main has told it. The plugins load when it is there. */
     project: Schema.NullOr(Project),
   }),
@@ -460,6 +480,8 @@ const ProjectNoDeps = Html.component({
     focus: 0,
     acting: [],
     acts: 0,
+    path: '',
+    prefs: NO_PREFS,
     project: null,
   }),
   update: {
@@ -472,6 +494,12 @@ const ProjectNoDeps = Html.component({
               Command.match({
                 onSuccess: (saved) => Msg.LayoutRead({ saved }),
                 onFailure: () => Msg.LayoutRead({ saved: null }),
+              }),
+            ),
+            PrefsRead.make().pipe(
+              Command.match({
+                onSuccess: ({ path, prefs }) => Msg.PrefsLoaded({ path, prefs }),
+                onFailure: () => Msg.Done(),
               }),
             ),
           ),
@@ -885,6 +913,23 @@ const ProjectNoDeps = Html.component({
         say(`раскладка не сохранена: ${text}`),
       );
     },
+    PrefsLoaded: ($, { path, prefs }) =>
+      $.evolve({ path, prefs }).run(SideClass.make({ off: sideHidden(prefs, path) }).pipe(Command.match(done))),
+    PrefsChanged: ($, { prefs }) =>
+      $.evolve({ prefs }).run(SideClass.make({ off: sideHidden(prefs, $.model.path) }).pipe(Command.match(done))),
+    // The class and the screen change at once; main answers with `prefs:changed`, which says the same (P3).
+    HidSide: ($, { off }) => {
+      const { path } = $.model;
+      if (path === '') return $.model;
+      return $.evolve({ prefs: withSide($.model.prefs, path, off) }).run(
+        SideClass.make({ off }).pipe(Command.match(done)),
+        PrefsWrite.make({ patch: { sideOff: { [path]: off } } }).pipe(Command.match(done)),
+      );
+    },
+    FoldedGroup: ($, { g }) => {
+      const prefs = withGroup($.model.prefs, g);
+      return $.evolve({ prefs }).run(PrefsWrite.make({ patch: { grpOff: prefs.grpOff } }).pipe(Command.match(done)));
+    },
     Done: ($) => $.model,
   },
   subscriptions: () => [
@@ -909,6 +954,12 @@ const ProjectNoDeps = Html.component({
       'exit',
       Stream.unwrap(EventHub.useSync((hub) => hub.stream('term:exit'))).pipe(
         Stream.map(({ sid, code, state }) => Msg.Exited({ sid, code, state })),
+      ),
+    ),
+    Subscription.make(
+      'prefs',
+      Stream.unwrap(EventHub.useSync((hub) => hub.stream('prefs:changed'))).pipe(
+        Stream.map((prefs) => Msg.PrefsChanged({ prefs: prefsOf(prefs) })),
       ),
     ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
@@ -948,7 +999,8 @@ const ProjectNoDeps = Html.component({
             newTab: Msg.PressedPlus({ at: 'newTab' }),
             newTabOpen: plus === 'newTab',
             add: (id) => Msg.Picked({ id }),
-            tabs: drawn,
+            hide: Msg.HidSide({ off: true }),
+            tabs: { ...drawn, folded: model.prefs.grpOff, fold: (g) => Msg.FoldedGroup({ g }) },
           }),
           h.div.id('center').children(
             tabrow(h, {
@@ -961,6 +1013,7 @@ const ProjectNoDeps = Html.component({
               layoutOpen: layoutUi.menu !== null,
               more: Msg.PressedMore(),
               moreOpen: acting.some((a) => a.more),
+              showSide: Msg.HidSide({ off: false }),
               tabs: drawn,
             }),
             PlusMenu(h, {
@@ -1159,6 +1212,9 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       LayoutSpot.layer,
       FilesWidth.layer,
       NewTab.layer,
+      PrefsRead.layer,
+      PrefsWrite.layer,
+      SideClass.layer,
       AppAutostart.layer,
       ProjectInfo.layer,
     ).pipe(Layer.provideMerge(Layer.merge(TermStream.layer, System.layer))),

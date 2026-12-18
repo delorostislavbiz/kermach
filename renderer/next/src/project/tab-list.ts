@@ -6,8 +6,8 @@
 // - A click shows the tab; a click on its cross closes it without showing it (P16, P18). The cross is the innermost
 //   element with a handler, so the row does not get its click. A right click opens the menu of the tab (P17).
 // - The chosen row is scrolled into view when it or the number of tabs changes, with the head of its group (t2108).
-// Not here yet: folding the groups (request 13), "In background" (12), "Pages" and the site tabs (16), the star of the
-// main tab and the diamond of a companion (18), dragging (8), a part of a layout (11).
+// Folding the groups is here (P13, side-prefs.ts). Not here yet: "In background" (12), "Pages" and the site tabs (16),
+// the star of the main tab and the diamond of a companion (18), dragging (8), a part of a layout (11).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -169,13 +169,23 @@ const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
 };
 
 /** The head of a group: its name, the count, and how many wait for a reply. */
-const group = <M>(h: Html.H<M>, { t }: Translator, g: string, name: string, n: number, wait: number) =>
+const group = <M>(
+  h: Html.H<M>,
+  { t }: Translator,
+  g: string,
+  name: string,
+  n: number,
+  wait: number,
+  off: boolean,
+  fold: () => M,
+) =>
   h.div
     .key(`grp ${g}`)
-    .class('grp')
+    .class('grp', off && 'off')
     .attr('data-grp', g)
+    .on('click', fold)
     .children(
-      h.span.class('ch').children('▾'),
+      h.span.class('ch').children(off ? '▸' : '▾'),
       name,
       h.span.class('k').children(`${n}${wait ? ` · ${t('page.grpWait', '{n} waiting', { n: wait })}` : ''}`),
     );
@@ -225,16 +235,29 @@ export type TabListProps<M> = TabLook & {
   readonly panes: readonly Pane[];
   readonly active: string;
   readonly acts: TabActs<M>;
+  /** The groups folded (P13), and a click on the head of one. */
+  readonly folded: Readonly<Record<string, boolean>>;
+  readonly fold: (g: string) => M;
 };
 
 /** #list: the group "Agents" and its rows, in the order of the tabs. */
-export const tabList = <M>(h: Html.H<M>, { panes, active, acts, ...look }: TabListProps<M>) => {
+export const tabList = <M>(h: Html.H<M>, { panes, active, acts, folded, fold, ...look }: TabListProps<M>) => {
   const wait = panes.filter((p) => stateOf(p) === 'waiting').length;
   return h.div
     .id('list')
+    .class(...['agents', 'pages', 'bg'].map((g) => folded[g] && `g-${g}`))
     .onMount(ListReveal({ key: `${active}|${panes.length}` }))
     .children(
-      group(h, look.tr, 'agents', look.tr.t('page.agenty', 'Agents'), panes.length, wait),
+      group(
+        h,
+        look.tr,
+        'agents',
+        look.tr.t('page.agenty', 'Agents'),
+        panes.length,
+        wait,
+        folded['agents'] === true,
+        () => fold('agents'),
+      ),
       ...panes.map((p) => row(h, look, p, active, acts)),
     );
 };

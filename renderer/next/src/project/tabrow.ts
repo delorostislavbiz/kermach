@@ -59,18 +59,24 @@ export type TabRowProps<M> = {
   /** The button "Layout" is pressed, and whether its menu is open. */
   readonly onLayout: M;
   readonly layoutOpen: boolean;
+  /** "Show sidebar" was pressed (P3). */
+  readonly showSide: M;
   /** The tabs of #tabs. */
   readonly tabs: StripProps<M>;
 };
 
 export const tabrow = <M>(
   h: Html.H<M>,
-  { tr, open, layout, plus, plusOpen, onLayout, layoutOpen, more, moreOpen, tabs }: TabRowProps<M>,
+  { tr, open, layout, plus, plusOpen, onLayout, layoutOpen, more, moreOpen, showSide, tabs }: TabRowProps<M>,
 ) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
   return h.div.id('tabrow').children(
-    h.div.id('sideShow').attr('title', t('page.pokazatPanel', 'Show sidebar')).children(panelIcon(h)),
+    h.div
+      .id('sideShow')
+      .attr('title', t('page.pokazatPanel', 'Show sidebar'))
+      .on('click', showSide)
+      .children(panelIcon(h)),
     h.div
       .id('curTab')
       .children(
