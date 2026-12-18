@@ -21,6 +21,7 @@ import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { tabOf } from '../../renderer/next/src/adapter/terminals.ts';
 import { cacheLabel, paintBottom } from '../../renderer/next/src/project/bottom.ts';
+import { navRows } from '../../renderer/next/src/project/nav.ts';
 import { listed, NO_TABS } from '../../renderer/next/src/project/tabs.ts';
 import { ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
@@ -451,6 +452,11 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       readonly mounts: (name: string) => readonly TestHost.MountRecord[];
       readonly wait: (ms?: number) => Effect.Effect<void>;
       readonly panes: () => readonly (string | undefined)[];
+      readonly fake: ReturnType<typeof makeFake>;
+      /** A click on the first element of this id; the text of one; how many elements have this test id. */
+      readonly fire: (id: string) => void;
+      readonly textOf: (id: string) => string;
+      readonly count: (testId: string) => number;
     }) => Effect.Effect<A>,
   ) => {
     const fake = makeFake({
@@ -482,6 +488,15 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         wait,
         panes: () =>
           (page.all(Locator.testId('project.pane')) as TestHost.TestElement[]).map((p) => p.attrs['data-sid']),
+        fake,
+        fire: (id) => {
+          for (const el of page.all(Locator.attr('id', id)).slice(0, 1)) Locator.fire(el, 'click', {});
+        },
+        textOf: (id) => {
+          const el = page.all(Locator.attr('id', id))[0];
+          return el ? Locator.textOf(el) : '';
+        },
+        count: (testId) => page.all(Locator.testId(testId)).length,
       });
     });
     const layer = Layer.mergeAll(pageLayer(fake.layer), TestHost.layer(), TestGlobalEvents.layer, TestHtmlHost.layer());
@@ -493,9 +508,11 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       Effect.sync(() => {
         for (const id of ['bottom', 'right', 'sideFoot'])
           expect([id, page.byId(id)?.attrs['hidden']]).toEqual([id, undefined]);
-        // #bottom is the mount of the bottom line (P12), which leaves the attribute to its own paint and to the plugins.
-        expect(page.mounts('PluginPlace')).toHaveLength(2);
+        // #bottom is the mount of the bottom line (P12) and #sideFoot the mount of its rows (P8): both leave the
+        // attribute to the plugins.
+        expect(page.mounts('PluginPlace')).toHaveLength(1);
         expect(page.mounts('BottomLine')).toHaveLength(1);
+        expect(page.mounts('SideRows')).toHaveLength(1);
       }),
     );
   });
@@ -544,6 +561,79 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         }),
     );
   });
+  it('P8, t2108: the header sections are Projects, Dashboard, the rows of Tasks and Automations, and Settings', async () => {
+    await open({ 'term:list': () => ({ sessions: [] }) }, (page) =>
+      Effect.gen(function* () {
+        expect(page.mounts('PluginPlace')).toHaveLength(1);
+        const rows = () => page.mounts('SideRows').at(-1);
+        expect(rows()?.mount.args).toEqual({ press: { id: '', n: 0 } });
+        const nav = () => (page.byId('hdrNav')?.children ?? []) as TestHost.TestElement[];
+        const shown = () => nav().map((c) => [c.attrs['id'], c.attrs['hidden'] === undefined]);
+        // No row of the plugins yet: no section of theirs.
+        expect(shown()).toEqual([
+          ['hdrProjects', true],
+          ['hdrDash', true],
+          ['hdrTasks', false],
+          ['hdrAuto', false],
+          ['hdrSet', true],
+        ]);
+        expect([page.textOf('hdrProjects'), page.textOf('hdrDash'), page.textOf('hdrSet')]).toEqual([
+          'Projects',
+          'Dashboard',
+          'Settings',
+        ]);
+        // The rows came (the mount read #sideFoot): Tasks with its counter and the dot of a new result, no Automations.
+        rows()?.answer({ tasks: { text: 'Tasks · 3', dot: true }, automations: null });
+        yield* page.wait();
+        expect(shown().map(([, on]) => on)).toEqual([true, true, true, false, true]);
+        expect(page.textOf('hdrTasks')).toBe('Tasks · 3');
+        const dot = page
+          .byId('hdrTasks')
+          ?.children.find((c) => (c as TestHost.TestElement).attrs?.['class'] === 'dot') as
+          | TestHost.TestElement
+          | undefined;
+        expect(dot?.attrs['title']).toBe('new result');
+        // A press on a section of a plugin is a press on its row, by the mount.
+        page.fire('hdrTasks');
+        yield* page.wait();
+        expect(rows()?.mount.args).toEqual({ press: { id: 'plugin-tasks', n: 1 } });
+        rows()?.answer({
+          tasks: { text: 'Tasks · 3', dot: false },
+          automations: { text: 'Automations · 2', dot: false },
+        });
+        yield* page.wait();
+        page.fire('hdrAuto');
+        yield* page.wait();
+        expect(rows()?.mount.args).toEqual({ press: { id: 'plugin-automations', n: 2 } });
+        expect(
+          page.byId('hdrTasks')?.children.some((c) => (c as TestHost.TestElement).attrs?.['class'] === 'dot'),
+        ).toBe(false);
+        // Projects opens the projects window, Dashboard is the command of its plugin, Settings the dialog of the window.
+        page.fire('hdrProjects');
+        page.fire('hdrDash');
+        yield* page.wait();
+        expect(page.fake.calls.filter((c) => c.ch === 'projects:window')).toHaveLength(1);
+        expect(page.fake.calls.filter((c) => c.ch === 'plugin:call').map((c) => c.args)).toEqual([
+          ['dashboard', 'dashboard:open', []],
+        ]);
+        expect(page.count('dialog.root')).toBe(0);
+        page.fire('hdrSet');
+        yield* page.wait();
+        expect(page.count('dialog.root')).toBe(1);
+      }),
+    );
+  });
+  it('P8: the projects window that does not open is a line of the journal', async () => {
+    await open({ 'term:list': () => ({ sessions: [] }), 'projects:window': () => ({ error: 'no window' }) }, (page) =>
+      Effect.gen(function* () {
+        page.fire('hdrProjects');
+        yield* page.wait();
+        expect(page.fake.calls.filter((c) => c.ch === 'term:log').map((c) => String(c.args[0]))).toContain(
+          'окно «Проекты» не открыто: no window',
+        );
+      }),
+    );
+  });
   it('P12: #bottom is the mount of the bottom line, with the count of the strip, its waiting and the tab on the screen', async () => {
     const at = '2026-12-18T10:00:00.000Z';
     await open(
@@ -560,7 +650,6 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         Effect.gen(function* () {
           page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
           yield* page.wait();
-          expect(page.mounts('PluginPlace')).toHaveLength(2);
           const line = page.mounts('BottomLine').at(-1)?.mount.args as Record<string, unknown> | undefined;
           // Two live terminals (the ended one is not counted, d407), one of them waits.
           expect(line).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true });
@@ -726,5 +815,33 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
     limits.hidden = false;
     paintBottom(bottom as never, d as never, args({ count: '0 terminals', terms: 0, tab: null }), NOW);
     expect(bottom.hidden).toBe(false);
+  });
+});
+
+describe('renderer/next: the rows of the plugins for the header (P8), request 16 of S7', () => {
+  type Row = { id: string; hidden: boolean; textContent: string; dot: boolean };
+  const doc = (...rows: Row[]) => ({
+    getElementById: (id: string) => {
+      const r = rows.find((x) => x.id === id);
+      return r
+        ? {
+            hidden: r.hidden,
+            textContent: r.textContent,
+            querySelector: (s: string) => (s === '.dot' && r.dot ? {} : null),
+          }
+        : null;
+    },
+  });
+
+  it('P8, t2113: a row gives its text on one line and its dot; a hidden row or none gives no section', () => {
+    expect(
+      navRows(
+        doc(
+          { id: 'plugin-tasks', hidden: false, textContent: '  Tasks\n   · 3 ', dot: true },
+          { id: 'plugin-automations', hidden: true, textContent: 'Automations', dot: false },
+        ) as never,
+      ),
+    ).toEqual({ tasks: { text: 'Tasks · 3', dot: true }, automations: null });
+    expect(navRows(doc() as never)).toEqual({ tasks: null, automations: null });
   });
 });
