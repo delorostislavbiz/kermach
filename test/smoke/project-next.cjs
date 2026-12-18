@@ -134,6 +134,53 @@ const FRAME = `(() => {
   };
 })()`;
 
+/** Presses a thing of the page by its selector. */
+const press = (w, selector) =>
+  w.webContents.executeJavaScript(
+    `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`,
+  );
+
+/**
+ * The layout (S7, request 11): "2 columns" from the menu, the divider dragged with the mouse (real input events, so the
+ * pointer is taken as by a hand), and what the page writes (`layout:get` answers with what `layout:set` stored). A hidden
+ * window draws no frames: the divider tells where it is when it is let go, and that is what is checked.
+ */
+const layoutProbe = async (w) => {
+  const wc = w.webContents;
+  check('the button "Layout" opens the menu', await press(w, '#layoutBtn'));
+  await sleep(300);
+  check('the menu has "2 columns"', await press(w, '.dlg-menu .item[data-id="k:cols2"]'));
+  await sleep(500);
+  const grip = await wc.executeJavaScript(`(() => {
+    const g = document.querySelector('#panes > .lgrip.v'); const b = document.getElementById('panes').getBoundingClientRect();
+    if (!g) return null; const r = g.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: b.left, width: b.width, split: document.getElementById('panes').classList.contains('split') };
+  })()`);
+  check('"2 columns": #panes is split and has one vertical divider', !!(grip && grip.split), JSON.stringify(grip));
+  if (!grip) return;
+  const zoom = wc.getZoomFactor();
+  const at = (x, y) => ({ x: Math.round(x * zoom), y: Math.round(y * zoom), button: 'left', clickCount: 1 });
+  const to = grip.left + grip.width * 0.7;
+  wc.sendInputEvent({ type: 'mouseMove', ...at(grip.x, grip.y) });
+  wc.sendInputEvent({ type: 'mouseDown', ...at(grip.x, grip.y) });
+  for (const f of [0.55, 0.6, 0.65, 0.7]) {
+    await sleep(60);
+    wc.sendInputEvent({ type: 'mouseMove', ...at(grip.left + grip.width * f, grip.y), buttons: ['leftButtonDown'] });
+  }
+  wc.sendInputEvent({ type: 'mouseUp', ...at(to, grip.y) });
+  await sleep(900);
+  const saved = await wc.executeJavaScript('window.kermach.layout.get()');
+  check(
+    'the divider dragged to 70% is written: kind cols2, the share 0.7 (within 0.03)',
+    !!saved && saved.kind === 'cols2' && Math.abs(saved.fr[0] - 0.7) < 0.03,
+    JSON.stringify(saved),
+  );
+  const now = await wc.executeJavaScript(
+    `(() => { const g = document.querySelector('#panes > .lgrip.v'); return g ? g.style.left : ''; })()`,
+  );
+  check('the divider stands where it was let go', Math.abs(parseFloat(now) - saved.fr[0] * 100) < 0.5, String(now));
+};
+
 const run = async () => {
   try {
     let w = null;
@@ -246,6 +293,7 @@ const run = async () => {
       icons.length >= 1 && icons.every((png) => png.startsWith('data:image/png;base64,') && png.length > 200),
       `${icons.length} sent, ${icons.map((png) => `${png.slice(0, 22)}… ${png.length}`).join(', ')}`,
     );
+    await layoutProbe(w);
     // The built-in plugins (request 16 of S7): the window loads their tags and gives them their hosts.
     const journal = () => {
       try {

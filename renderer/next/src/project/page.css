@@ -412,6 +412,96 @@ svg {
   right: -16px;
   top: -16px;
 }
+/* The dividers between the parts, an empty part with its list of tabs, the place of a new terminal (t397, t422). touch-action: none: a finger would otherwise scroll and send pointercancel (t1214). */
+.lgrip {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+.lgrip.v {
+  width: 7px;
+  margin-left: -3px;
+  cursor: col-resize;
+  background: linear-gradient(
+    to right,
+    transparent 3px,
+    var(--line, rgba(141, 145, 165, 0.14)) 3px,
+    var(--line, rgba(141, 145, 165, 0.14)) 4px,
+    transparent 4px
+  );
+}
+.lgrip.h {
+  height: 7px;
+  margin-top: -3px;
+  cursor: row-resize;
+  background: linear-gradient(
+    to bottom,
+    transparent 3px,
+    var(--line, rgba(141, 145, 165, 0.14)) 3px,
+    var(--line, rgba(141, 145, 165, 0.14)) 4px,
+    transparent 4px
+  );
+}
+.lgrip:hover,
+.lgrip.drag {
+  background: rgba(var(--muted-rgb), 0.25);
+}
+.lslot {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lslot.focus {
+  box-shadow: inset 0 2px 0 var(--accent, #2091f6);
+}
+.lslot .ask {
+  color: var(--text);
+  font-size: 14px;
+}
+.lslot .btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+  max-width: 100%;
+}
+.lslot button {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 6px;
+  background: var(--menu);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lslot button:hover {
+  background: var(--hover);
+}
+.ldrop {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--accent, #2091f6);
+  background: rgba(32, 145, 246, 0.12);
+}
+.lmeasure {
+  position: absolute;
+  visibility: hidden;
+}
 #empty {
   position: absolute;
   inset: 0;

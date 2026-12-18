@@ -451,6 +451,8 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       'apikey:get': () => PROJECT_WINDOW_ANSWERS['apikey:get']?.(),
       'agents:list': () => [],
       'agents:named': () => [],
+      // No layout file: the first list is asked once it has answered (P35, #260).
+      'layout:get': () => null,
       ...handlers,
     });
     const program = Effect.gen(function* () {

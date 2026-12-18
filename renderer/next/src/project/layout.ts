@@ -118,7 +118,14 @@ export const partAt = (kind: string, fr: readonly number[], fx: number, fy: numb
 };
 
 const pct = (v: number): string => `${Math.round(v * 1e6) / 1e4}%`;
-/** The inline place of a pane in a part; `pad` is the inset of a terminal inside its part (0 for a page). */
+/** The inline place of a pane in a part; `pad` is the inset in CSS (`16px`, `var(--pane-pad)`), `0px` for a page. */
+export const placeIn = (r: Rect, pad: string) => ({
+  left: `calc(${pct(r.x)} + ${pad})`,
+  top: `calc(${pct(r.y)} + ${pad})`,
+  width: `calc(${pct(r.w)} - 2 * ${pad})`,
+  height: `calc(${pct(r.h)} - 2 * ${pad})`,
+});
+/** The same with the inset in pixels, as `layout.js` `put` writes it. */
 export const placeOf = (r: Rect, pad: number) => ({
   left: `calc(${pct(r.x)} + ${pad}px)`,
   top: `calc(${pct(r.y)} + ${pad}px)`,
@@ -138,7 +145,7 @@ export interface Key {
   readonly sid: string;
   readonly kind: string;
   readonly url?: string | undefined;
-  readonly n?: number;
+  readonly n?: number | undefined;
 }
 /** What the layout asks of a tab. */
 export interface TabInfo {
