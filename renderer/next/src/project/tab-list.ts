@@ -197,7 +197,7 @@ export const reveal = (box: HTMLElement, across: boolean): void =>
   });
 
 /** The list brings its chosen row into view when it or the number of tabs changes, not on other redraws. */
-const ListReveal = Mount.make('ListReveal', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
+export const ListReveal = Mount.make('ListReveal', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
   Effect.gen(function* () {
     let key = first.key;
     reveal(box, false);

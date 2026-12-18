@@ -35,7 +35,7 @@ const fades = (box: HTMLElement): void => {
 };
 
 /** The wheel, the fading edges and the chosen tab in view; `key` changes with the chosen tab and the number of tabs. */
-const StripScroll = Mount.make('StripScroll', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
+export const StripScroll = Mount.make('StripScroll', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
     box.addEventListener(
