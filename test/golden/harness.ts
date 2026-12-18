@@ -211,6 +211,11 @@ export const alive = (pid: number): boolean => {
 };
 
 const started: ChildProcess[] = [];
+/**
+ * The daemon this file started last, where the journal stood then, and whether it writes its journal in DATA (a test
+ * that gives the daemon another data folder reads its own). `connect` waits for its «слушаю» (issue #291).
+ */
+let latest: { child: ChildProcess; from: number; here: boolean } | null = null;
 
 export interface DaemonHandle {
   pid: number;
@@ -238,13 +243,28 @@ export function startDaemon(
   else delete env.ELECTRON_RUN_AS_NODE;
   if (o.entry) env.GOLDEN_REAL_ENTRY = file;
   assertIsolated(env);
+  const from = daemonLog().length;
   const child = spawn(exe, [o.entry ?? file], { env, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   started.push(child);
+  latest = { child, from, here: env.KERMACH_DATA === DATA };
   const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
   return { pid: child.pid ?? 0, child, exited };
 }
 
-/** Connect with the real client; waits until the daemon listens. */
+/**
+ * Whether the daemon this file started last may be asked: it said «слушаю», or it is gone, or its journal is not in DATA.
+ * Both daemons take the pipe first and write daemon.key after it, by a rename over the file of the daemon before; they
+ * say «слушаю» once the key is on disk. The client opens daemon.key on every try, and on Windows a rename over a file
+ * another process holds open fails with EPERM: the legacy daemon then serves on with a key that is not on disk and
+ * refuses every client (issue #291). So no try goes to a daemon before it has said «слушаю».
+ */
+const mayAsk = (): boolean => {
+  const d = latest;
+  if (!d || !d.here || d.child.exitCode !== null || d.child.signalCode !== null) return true;
+  return new RegExp(`\\[${d.child.pid}\\] слушаю`).test(daemonLog().slice(d.from));
+};
+
+/** Connect with the real client; waits until the daemon listens (and, if this file started it, until it said so). */
 export async function connect(o: object = {}, ms = 15000): Promise<Client> {
   let c: Client | null = null;
   assertIsolated(process.env);
@@ -254,6 +274,7 @@ export async function connect(o: object = {}, ms = 15000): Promise<Client> {
   // A test stops only what it started: `shutdown` and `kill` go only to the pipe this file made.
   await waitFor(
     async () =>
+      mayAsk() &&
       (c = await client.connect(o).then(
         (made: Client) => guard.guardClient(made, PIPE),
         () => null,
@@ -266,8 +287,9 @@ export async function connect(o: object = {}, ms = 15000): Promise<Client> {
     // started ones are still alive — a daemon that left because the pipe was busy says so in its last line.
     const tail = daemonLog().trimEnd().split('\n').slice(-8).join('\n      ');
     const state = started.map((p) => `${p.pid}:${p.exitCode === null ? 'alive' : `exit ${p.exitCode}`}`).join(' ');
+    const waited = mayAsk() ? '' : `\n    no try was made: ${latest?.child.pid} has not said «слушаю»`;
     throw new Error(
-      `daemon did not answer on the isolated pipe\n    started: ${state}\n    daemon.log:\n      ${tail}`,
+      `daemon did not answer on the isolated pipe${waited}\n    started: ${state}\n    daemon.log:\n      ${tail}`,
     );
   }
   return c;
