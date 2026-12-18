@@ -647,7 +647,9 @@ harmless, left as it is.
 
 ### The close of S5 (PR 16)
 
-**The result.** The projects window has a new page, and in the checks it does what the old one does. The old page stays the default. Every row W1–W20 and
+**The result.** The projects window has a new page, and in the checks it does what the old one does. The old page stays the default.
+Since #252 (18.12) that holds in channel stable only: in channel next the projects window opens the new page when no `--pages` is given.
+Every row W1–W20 and
 S1–S26 of the inventory has a test with its number in the name, but for what is moved to S6–S7. `test/unit/renderer-inventory.test.mts` holds that.
 The code of S5 is closed. The owners measured the A/B on their desktop at `e21189c` (#243); its verdict is the next paragraph.
 
@@ -658,6 +660,15 @@ of those; a legacy page stays `window_ms`. The table prints both of the new page
 By this key the S5 A/B of `e21189c` does not pass on cold and warm (§2.3 of the answers); the owners sum it again on their files.
 #245 «m05: the first-window mark of a new page is the later of window_ms and data_ms»: merge `e1f4126`, main's ci run on it:
 50248669929, green in attempt 1, repeats 0, of the sessions 0.
+
+**The projects window defaults to the new page in channel next** (PR 17, `docs/answers-05-pages-ab.md` §3.1).
+#252 «m05: S5 the projects window defaults to the new page in channel next»: merge `cf11706`, main's ci run on it: 50254548329,
+green in attempt 1, repeats 0, of the sessions 0. `DEFAULTS.next.projects` in `main/pages.ts` is `next`; channel stable stays
+legacy until S9 (§3.2). A shared check changed: the page check of the smoke (`app-smoke.cjs`, `listeners.cjs`) without
+`--pages` expected the legacy page in every channel and now expects the channel's default. The transcripts keep `--pages=legacy`.
+The trace of one warm start against 1.2.0: 118 modules against 120; only `pages.js` and `ipc/links.js` are not in 1.2.0, the two
+of S4; none is new.
+The trace of a cold start of the new page that §3.3 asks for (where the time between `data-ready` and `ready-to-show` goes) is issue #251: a report only, nothing is tuned in S7.
 
 **The pull requests of S5, in the order of the merges.** Every run is attempt 1.
 
@@ -785,6 +796,7 @@ node scripts/perf-gate.cjs sum --dir <folder B>
    (`migration-05-measure-desktop.md` §9).
 
 4. PR 17, the new page by default in the channel `next`, is made only after these two measures and your word.
+   Made as #252 after the owners' word of 18.12 (answers-05-pages-ab §3.1).
 
 ### The contract, the adapter and the second driver (PR 1, #162; PR 5, #163)
 
@@ -2286,6 +2298,84 @@ In the inventory the cells of S6 (`project`) and S14 (the keys over a page of a 
 - #190 (see S7, item 2): open.
 
 The helpers wrote down two suspicions in their journals and nobody has examined them: `attach.test.mts` and `crooked-hooks.test.mts` each failed once on a laptop in a full run.
+
+## S7. The project window (from 18.12.2026)
+
+The breakdown of S7 into requests is the lead's (`S7-РАЗБОР.md`, outside the repository). The owners accepted #208–#232 in chat, so S7 started;
+S6 closed when the owners' A/B of the terminal was in (#243, within +10 %).
+
+### The decisions of S7 (18.12)
+
+- **The IDs K, N and L are the lead's decision.** Request 1 gives the rows of `docs/renderer-inventory.md` §7.1 (keys), §7.2 (menus) and §7.3 (storage keys)
+  the numbers K1–K16, N1–N14 and L1–L9. The words of the cells are not changed.
+- **T4 and T5 are S7.** The twins of `app-smoke` and `listeners` with `--pages=next` are request 22. T6 stays in S8.
+- **Items 3, 4 and 5 of the close of S6 stay as in the legacy window:** a question that gives way to another one is answered «no» without a word; with a menu open
+  the keys but Esc go to the program; «Paste» goes to the tab where Ctrl+V was pressed. Request 10 holds them with tests. Mending them is a separate issue after 05,
+  and only with the owners' word.
+- **D-055 is the lead's decision of 17.12:** the new page pastes nothing into a tab that went to the background with its question about a paste open. Request 12
+  writes it into the register.
+- **Request 18b is allowed:** the Russian texts of the project window in `plugins/translate/ru.json`, the words of the legacy page as they are, with a trace
+  (main reads the dictionaries at its start), as request 17 did in S6.
+- **Rostislav's answer of 18.12: `makeCaps`, `kermachPluginCore` and the start of the browser with its host move from S8 to S7.** The first two are request 16,
+  the start of `KermachBrowser` with its host is request 16b; the code of the browser does not change. The twins 19–21 stay in S7. In S8 stay B1–B13, the Worker
+  (H1–H3), the twins `plugins` and T6, and the measure of the window.
+
+### The requests merged (17.12–18.12, UTC)
+
+The numbers are from `gh pr view` and `gh run list --branch main` (the run of `main` on the merge commit). «Repeats» are the pages («start N of 3» in the
+smoke legs) and the sessions of the transcripts started again in that run, counted in its log.
+
+| Request | What it did | PR | Merge commit | Main run | Colour, repeats |
+|---|---|---|---|---|---|
+| 0 | the import leaves alone what `prefs:set` wrote (fixes #190, D-036) | #240 | `11c0fa1` | 50185982123 | green, attempt 1; 0 and 0 |
+| 2 | the commands of the project window in the adapter | #242 | `bb9d5a0` | 50189809078 | green, attempt 1; 0 and 0 |
+| 3 | the tab model: order, recent, close and walk | #246 | `e1c85c8` | 50247557435 | green, attempt 1; 0 and 0 |
+| — | smoke X11 says what was asked and when, and waits for the draw (fixes #244) | #247 | `7f06886` | 50249767054 | green, attempt 1; 0 and 0 |
+| 4 | the testids of the project window and the twin helpers | #250 | `8f3a7d8` | 50251973364 | green, attempt 1; 0 and 0 |
+| 1 | the rows of the project window in the inventory test | #241 | `cd70200` | 50253055755 | green, attempt 1; 0 and 0 |
+| — | the hook-files test names the check that left a fake app-server alive (refs #248) | #253 | `362a83d` | 50255868352 | **red**, not by it: W11, issue #256 |
+
+**Request 0, #240.** Before, `importFound` put what a new page found in its localStorage over what main already had, so a width or a folded group set by
+`prefs:set` before the import came back old at the next open. Now `prefs:set` keeps in `window-prefs.json` the list of the top-level keys it wrote before the
+import (`kept`), the import leaves those keys alone and fills in the rest, and the list is dropped. The trade, as the owners wrote: `sideOff` and `grpOff` are whole
+maps, so an old entry of a map the person changed first is not brought in. A shared check changed: «a write is the whole file, with v: 1» expects `kept` in the file
+before the import, and still compares the whole file. Main's start is not touched: `window-prefs.ts` is loaded at the first `prefs:*` call
+(`window-prefs-lazy.test.mts`).
+
+**Request 1, #241.** The inventory test gets `S7_NOT_DONE` with the rule of `S6_NOT_DONE`: P1–P40, S12, S4, S6, S14, K1–K6, N1–N8 and L3–L7 stand in it with the
+request that takes each; the rows that are not S7's are named in `NOT_S7` with whose they are. After #246, P19, P24 and P37 are out of the list. The first run of
+the pull request (50185397555) was red in `smoke (3)`: the check X11 of `term-next.cjs`, not #230; issue #244, not restarted. One unit file failed once in the
+helper's first full run; it could not be found (the output of that run was not kept), and the next two runs were green.
+
+**Request 2, #242.** The commands and queries of the adapter over the members of `contract/bridge.ts` that the project window uses, each with a made-up answer
+in `adapter/fake.ts` (`PROJECT_WINDOW_ANSWERS`, bound to the contract's answer types). Main's `{ error }` is an `IpcError`, a refusal is `Denied`, a rejected
+invoke is not retried. No row is done whole, so `S7_NOT_DONE` does not change.
+
+**Request 3, #246.** The tab model of the new project page (`renderer/next/src/project/tabs.ts`) does what the legacy page does with its tabs, without a screen:
+the close (P19), the walk over the recent tabs and the step to a neighbour (P36), one new order for `term:reorder` (P20), the «looked at» mark (P24). The test cuts the
+legacy functions out of `project-page.js` and runs them and the model on the same steps (fixed cases and 40 drawn runs). P37, the pause of 250 ms, is compared
+with the legacy `syncSoon` under a fake clock. The page does not call the model yet: requests 7, 8, 10, 11, 12 and 16 do.
+
+**#247, the check X11 (fixes #244).** On one hover the page asked `term:image` twice and showed no picture; locally it failed 1 run in 4. The legacy page has the
+same hides of the card, so it is not a difference of the new page. **The cause is not proved:** the reading is that a late draw made the link of xterm leave and
+come again, and the run that failed logged no draws. Only the check changed: a red X11 prints the asks with their times and the events of the page, and the
+pointer moves when nothing has been drawn for 300 ms. Locally 6 of 6 green after the change; that is little evidence for a flake of 1 in 4.
+
+**Request 4, #250.** The table has eleven `project.*` testids for the steps of `project-three-tabs`, `agents` and `crooked-ipc`; `AWAITING` in
+`renderer-testids.test.mts` names the request of S7 that renders each (5, 6, 9, 12), by the rule of `S6_NOT_DONE`. `drive.cjs` has `PROJECT_IDS` and
+`next.sids`, `next.tabMenu`, `next.drag`, tested on a window that records its scripts and on a made-up document. `READY` is unchanged.
+
+**#253, the check of hook-files (refs #248).** When `afterAll` finds a fake app-server alive, the test now names the check that started it and whether a stop
+reached it. The cause of #248 is not proved; the next red will carry these names. Main's run on its merge, 50255868352, is red, but not by it: see below.
+
+**Red runs of `main` in these days:**
+- 50243782541, the scheduled run of 06:54 UTC on `4f51f08` (the merge of #243, only `.md` files, so the code is that of #242): `test/unit/infra/hook-files.test.mts`,
+  `afterAll`, a fake codex app-server left alive. Issue #248, open.
+- 50255868352, the run on `362a83d` (the merge of #253), job `static`: `test/unit/renderer-projects-menu.test.mts`, W11 (deleting a copy with unsaved files,
+  t1071), «Test timed out in 5000ms». It is the second time of this test (the first: 50025790142, a run of #198). Issue #256, open, as the owners say for a
+  second red: an issue, no quarantine.
+
+No run was restarted.
 
 ## Install smoke with --pages=next (15.12.2026)
 
