@@ -68,6 +68,7 @@ const tab = (sid: string, more: Record<string, unknown> = {}) => ({
   sid,
   kind: 'shell',
   title: sid,
+  color: '',
   alive: true,
   ...more,
 });

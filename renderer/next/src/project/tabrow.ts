@@ -1,7 +1,8 @@
 // The row above the terminals (docs/renderer-inventory.md P11), from renderer/index.html #tabrow and
 // renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
 // the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
-// Here so far: the markup and the line of the open tab. The strip is request 6 of S7, "+" request 9, "…" (the menu of the
+// Here so far: the markup, the line of the open tab and "+", which opens the menu "+" (request 9). The strip is request 6
+// of S7, "…" (the menu of the
 // tab, as a right click) request 7, "Layout" request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
 import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
@@ -39,15 +40,18 @@ const layoutName = ({ t }: Translator, kind: string): string =>
     grid4: t('layout.grid4', '2×2'),
   })[kind] ?? '';
 
-export type TabRowProps = {
+export type TabRowProps<M> = {
   readonly tr: Translator;
   /** The tab on the screen. */
   readonly open: Pane | undefined;
   /** The kind of the layout; `one` until the layouts are here. */
   readonly layout: string;
+  /** "+" was pressed; the menu "+" is open from it. */
+  readonly plus: M;
+  readonly plusOpen: boolean;
 };
 
-export const tabrow = <M>(h: Html.H<M>, { tr, open, layout }: TabRowProps) => {
+export const tabrow = <M>(h: Html.H<M>, { tr, open, layout, plus, plusOpen }: TabRowProps<M>) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
   return h.div.id('tabrow').children(
@@ -64,7 +68,12 @@ export const tabrow = <M>(h: Html.H<M>, { tr, open, layout }: TabRowProps) => {
           : []),
       ),
     h.div.id('tabs'),
-    h.div.id('plus').attr('title', t('page.novayaVkladka', 'New tab')).children(plusIcon(h, 14)),
+    h.div
+      .id('plus')
+      .class(plusOpen && 'open')
+      .attr('title', t('page.novayaVkladka', 'New tab'))
+      .on('click', plus)
+      .children(plusIcon(h, 14)),
     h.div
       .id('layoutBtn')
       .attr('title', t('layout.title', 'Layout'))

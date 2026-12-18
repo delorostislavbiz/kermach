@@ -42,10 +42,6 @@ const AWAITING: Readonly<Record<string, string>> = {
   projectTab: 'request 6',
   projectRow: 'request 6',
   projectTabClose: 'request 6',
-  projectPlus: 'request 9',
-  projectPlusClaude: 'request 9',
-  projectPlusCodex: 'request 9',
-  projectPlusShell: 'request 9',
   projectBg: 'request 12',
   projectBgItem: 'request 12',
 };
