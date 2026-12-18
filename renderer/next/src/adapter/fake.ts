@@ -137,6 +137,8 @@ const answers = {
   'agents:list': () => [],
   'layout:get': () => null,
   'layout:set': () => ({ ok: true }),
+  // The window's preferences (P3, P13): none changed yet.
+  'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {} }),
   'projects:window': () => ({ ok: true }),
   'projects:canHistory': () => ({ git: true }),
   'projects:enableHistory': () => ({ ok: true, files: 0, n: 0, own: true }),
