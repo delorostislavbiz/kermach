@@ -107,13 +107,14 @@ export const TabActEvents = UiSchema.TaggedEnum({
 const Say = TabActEvents;
 const say = (line: string) => Journal.make({ line });
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || error.message || String(error);
-const Start = Schema.Literals(['menu', 'close']);
+/** A menu, the cross, and the keys: F2 renames at once, Ctrl+Shift+W closes (with its question) and gives the focus back. */
+const Start = Schema.Literals(['menu', 'close', 'rename', 'shut']);
 const waiting = { stage: Stage.cases.Waiting.make({}) };
 
 /** The close after its question, or without one: the "Error" tab only leaves the page, any other goes to main. */
 const closing = (tab: Pane, start: typeof Start.Type) =>
   onlyHere(tab.sid)
-    ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start === 'menu' })], commands: [] }
+    ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
     : {
         events: [Say.Closing({ sid: tab.sid })],
         commands: [
@@ -167,8 +168,9 @@ const TabActNoDeps = Html.component({
 }).make({
   init: ($) => {
     if ($.props.start === 'menu') return $.set({ stage: Stage.cases.Menu.make({}) });
+    if ($.props.start === 'rename') return $.set({ stage: Stage.cases.Rename.make({}) });
     if (asks($.props.tab)) return $.set({ stage: Stage.cases.Close.make({}) });
-    const { events, commands } = closing($.props.tab, 'close');
+    const { events, commands } = closing($.props.tab, $.props.start);
     return $.set(waiting)
       .emit(...events)
       .run(...commands);
@@ -234,16 +236,16 @@ const TabActNoDeps = Html.component({
     Worded: ($, { text }) => $.emit(Say.Worded({ sid: $.props.tab.sid, text }), Say.Ended({ focus: true })),
     Answered: ($, { yes }) => {
       const { tab, start } = $.props;
-      if (!yes) return $.emit(Say.Ended({ focus: start === 'menu' }));
+      if (!yes) return $.emit(Say.Ended({ focus: start !== 'close' }));
       const { events, commands } = closing(tab, start);
       return $.evolve(waiting)
         .emit(...events)
         .run(...commands);
     },
-    Closed: ($) => $.emit(Say.Dropped({ sid: $.props.tab.sid }), Say.Ended({ focus: $.props.start === 'menu' })),
+    Closed: ($) => $.emit(Say.Dropped({ sid: $.props.tab.sid }), Say.Ended({ focus: $.props.start !== 'close' })),
     // Main refused the close: the tab stays, with its words (project-page.js:1115).
     CloseRefused: ($, { text }) =>
-      $.emit(Say.Kept({ sid: $.props.tab.sid, text }), Say.Ended({ focus: $.props.start === 'menu' })),
+      $.emit(Say.Kept({ sid: $.props.tab.sid, text }), Say.Ended({ focus: $.props.start !== 'close' })),
     Refused: ($, { text }) => $.run(say(text).pipe(Command.map(() => Msg.Seen()))),
     Seen: ($) => $.emit(Say.Ended({ focus: true })),
     Warmed: ($, { on }) => $.emit(Say.Warmed({ sid: $.props.tab.sid, on }), Say.Ended({ focus: true })),

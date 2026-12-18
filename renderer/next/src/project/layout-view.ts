@@ -15,14 +15,16 @@ import {
   type State,
   type Strip,
   fromSaved,
+  inOther,
   kindOf,
   lineAt,
   lines,
   NO_LAYOUT,
   placeIn,
   rects,
+  shownIn,
 } from './layout.ts';
-import type { Pane, Tabs } from './tabs.ts';
+import { type Pane, stepped, type Tabs, walkCancelled, walkEnded, walked } from './tabs.ts';
 
 // ---- What the page keeps ----------------------------------------------------------------------------------------
 
@@ -95,6 +97,64 @@ export const merged = (tabs: Tabs, lm: LayoutModel, st: State): { tabs: Tabs; la
   layout: { ...lm, lay: st.lay, restoring: st.restoring, prevFocus: st.prevFocus },
 });
 export { NO_LAYOUT };
+
+// ---- The keys of the tabs inside a layout (P36) -------------------------------------------------------------------
+
+/**
+ * Ctrl+Tab (`walkRecent`): inside a layout the walk is over the tabs not seen in another part. In an empty focused part the
+ * first press puts the first tab of the list into it. Without a layout it is `walked` of tabs.ts.
+ */
+export const walkedIn = (tabs: Tabs, lm: LayoutModel, dir: 1 | -1): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs: walked(tabs, dir), layout: lm };
+  const st = stateOf(tabs, lm);
+  const strip = stripOf(tabs);
+  const has = (sid: string): boolean => tabs.panes.some((p) => p.sid === sid);
+  let walk = tabs.walk;
+  if (!walk) {
+    const list = [...st.recent].reverse().filter((sid) => has(sid) && !inOther(st, sid));
+    for (const { sid } of strip) if (!list.includes(sid) && !inOther(st, sid)) list.push(sid);
+    const empty = !st.active;
+    if (list.length < (empty ? 1 : 2)) return { tabs, layout: lm };
+    walk = { list, i: empty ? (dir > 0 ? -1 : 0) : Math.max(0, list.indexOf(st.active)), from: st.active };
+  }
+  const i = (walk.i + dir + walk.list.length) % walk.list.length;
+  const out = merged(tabs, lm, shownIn(st, strip, walk.list[i] ?? '', true));
+  return { tabs: { ...out.tabs, walk: { ...walk, i } }, layout: out.layout };
+};
+
+/** Ctrl is released (`walkCommit`): the chosen tab becomes the recent one, and it is placed. */
+export const walkEndedIn = (tabs: Tabs, lm: LayoutModel): { tabs: Tabs; layout: LayoutModel } => {
+  if (!tabs.walk) return { tabs, layout: lm };
+  if (!lm.lay) return { tabs: walkEnded(tabs), layout: lm };
+  return merged({ ...tabs, walk: null }, lm, shownIn(stateOf(tabs, lm), stripOf(tabs), tabs.active));
+};
+
+/** Esc or a blur (`walkCancel`): back to where the walk began; a part that was empty is empty again (t398). */
+export const walkCancelledIn = (tabs: Tabs, lm: LayoutModel): { tabs: Tabs; layout: LayoutModel } => {
+  if (!tabs.walk) return { tabs, layout: lm };
+  if (!lm.lay) return { tabs: walkCancelled(tabs), layout: lm };
+  const { from } = tabs.walk;
+  const base: Tabs = { ...tabs, walk: null };
+  if (!from) {
+    const lay = { ...lm.lay, parts: lm.lay.parts.map((s, j) => (j === lm.lay?.focus ? '' : s)) };
+    return { tabs: { ...base, active: '' }, layout: { ...lm, lay } };
+  }
+  const sid = tabs.panes.some((p) => p.sid === from) ? from : tabs.active;
+  return merged(base, lm, shownIn(stateOf(base, lm), stripOf(base), sid));
+};
+
+/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour in the strip among the tabs not seen in another part. */
+export const steppedIn = (tabs: Tabs, lm: LayoutModel, dir: 1 | -1): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs: stepped(tabs, dir), layout: lm };
+  const st = stateOf(tabs, lm);
+  const keys = stripOf(tabs)
+    .map((t) => t.sid)
+    .filter((sid) => !inOther(st, sid));
+  if (keys.length < (!st.active ? 1 : 2)) return { tabs, layout: lm };
+  const i = keys.indexOf(st.active);
+  const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;
+  return merged(tabs, lm, shownIn(st, stripOf(tabs), keys[(at + keys.length) % keys.length] ?? ''));
+};
 
 /** The layout of the file (`layout:get`), read before the first tabs. */
 export const readLayout = (saved: unknown): LayoutModel => {

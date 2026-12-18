@@ -19,7 +19,6 @@ const MOVED: Record<string, string> = {};
  * A new `none` in a cell is red until it is named here.
  */
 const LEFT: Record<string, { words: string; step: string }> = {
-  S6: { words: '`project`: none', step: 'S7' },
   S14: { words: 'the keys over a page of a plugin in a tab: none', step: 'S7' },
   W18: { words: 'The real question and the real stop: none', step: "main's side, unchanged (owners, 17.12.2026)" },
 };
@@ -49,13 +48,6 @@ const S7_NOT_DONE: Record<string, string> = {
       P23: 12,
       P30: 18,
       P31: 18,
-      P36: 10,
-      K1: 10,
-      K2: 10,
-      K3: 10,
-      K4: 10,
-      K5: 10,
-      K6: 10,
       N5: 12,
       N6: 14,
       N7: 15,
@@ -64,7 +56,6 @@ const S7_NOT_DONE: Record<string, string> = {
       L5: 14,
       L6: 13,
       L7: 15,
-      S6: 10,
       S14: 16,
     }).map(([id, request]) => [id, `request ${request}`]),
   ),
@@ -300,12 +291,10 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     expect(s7Wrong(read, { ...S7_NOT_DONE, P1: 'request 5' })).toEqual([
       expect.stringMatching(/^P1: has a test of its number/),
     ]);
-    const { K1: _k1, ...withoutK1 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutK1)).toEqual([expect.stringMatching(/^K1: a row without a test/)]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P99: 'request 99' })).toEqual(['P99: not a row of S7']);
     expect(s7Wrong(read, { ...S7_NOT_DONE, K7: 'request 10' })).toEqual(['K7: not a row of S7']);
-    const { S6: _s6, ...withoutS6 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutS6)).toEqual([expect.stringMatching(/^S6: /)]);
+    const { S14: _s14, ...withoutS14 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutS14)).toEqual([expect.stringMatching(/^S14: /)]);
   });
 
   it('S7: every key, menu and key of storage is a row of S7 or is named with whose it is', () => {

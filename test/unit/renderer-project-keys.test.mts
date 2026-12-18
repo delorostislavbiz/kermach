@@ -263,6 +263,7 @@ describe('renderer/next: the keys of the project window, on the page', () => {
         expect(p.switcher()).toEqual(['c', 'a*', 'b']);
         yield* p.key('keyup', 'Tab', 'Tab');
         expect(p.panes()).toEqual(['a*', 'b', 'c']);
+        expect(p.fake.unanswered).toEqual([]);
       }),
     );
   });
