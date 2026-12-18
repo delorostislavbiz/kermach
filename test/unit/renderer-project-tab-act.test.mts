@@ -42,6 +42,8 @@ type Page = {
   /** A click on the element with this id, or with this class inside the dialog. */
   readonly press: (id: string) => Effect.Effect<void>;
   readonly pressClass: (name: string) => Effect.Effect<void>;
+  /** A right click on the element with this id. */
+  readonly right: (id: string) => Effect.Effect<void>;
   /** Esc or a press outside the menu or the dialog. */
   readonly leave: () => Effect.Effect<void>;
   readonly type: (value: string) => Effect.Effect<void>;
@@ -129,6 +131,12 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
           then(() => {
             const el = page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
             if (el) fire(el, 'click', {});
+          }),
+        right: (id) =>
+          then(() => {
+            const el = page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
+            if (el)
+              fire(el, 'contextmenu', { button: 2, x: 12, y: 20, ctrl: false, meta: false, alt: false, shift: false });
           }),
         pressClass: (name) =>
           then(() => {
@@ -342,6 +350,32 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
           expect(page.labels()).toContain('Context window: 400K…');
           yield* page.leave();
         }),
+    );
+  });
+
+  it('P4: a right click on the head of the left panel has "Turn on change history" while it can be turned on (project-page.js:1359)', async () => {
+    let can: unknown = false;
+    await open({ ...list(tab('a')), 'projects:canHistory': () => can }, (page) =>
+      Effect.gen(function* () {
+        const focus = page.given('a').focus;
+        yield* page.right('sideHead');
+        expect(page.args('projects:canHistory')).toEqual([['p1']]);
+        expect(page.items()).toEqual([]);
+        expect(page.given('a').focus).toBe(focus + 1);
+        can = { git: true };
+        yield* page.right('sideHead');
+        expect(page.items()).toEqual(['history']);
+        expect(page.labels()).toEqual(['Turn on change history']);
+        yield* page.choose('history');
+        expect(page.items()).toEqual([]);
+        expect(page.questions()[0]).toContain('Turn on change history');
+        yield* page.click('dialog.cancel');
+        expect(page.questions()).toEqual([]);
+        yield* page.right('sideHead');
+        yield* page.leave();
+        expect(page.items()).toEqual([]);
+        expect(page.given('a').focus).toBe(focus + 3);
+      }),
     );
   });
 });
