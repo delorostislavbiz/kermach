@@ -4,7 +4,7 @@
 // missing handler rejects, as an invoke without a handler does in Electron), and can fire every event. No user data:
 // a test or a workbench case gives its own fixtures.
 import { Layer } from 'effect';
-import { BRIDGE, type KermachBridge } from '../../../../contract/bridge.ts';
+import { type AnswerOf, BRIDGE, type KermachBridge, type Tag } from '../../../../contract/bridge.ts';
 import type { EventName } from '../../../../contract/index.ts';
 import { Bridge } from './bridge.ts';
 
@@ -90,3 +90,64 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
     layer: Layer.succeed(Bridge, bridge),
   };
 };
+
+/** A tab of the made-up project, as `term:create` answers it. */
+const SESSION = {
+  sid: 's1',
+  kind: 'claude',
+  title: 'Claude',
+  ownTitle: '',
+  color: '',
+  icon: '',
+  state: 'idle',
+  alive: true,
+  pics: false,
+};
+/**
+ * A made-up answer for every channel of the project window (docs/renderer-inventory.md P17–P35), in the contract's shapes
+ * and with no user data: the start of a test's or a workbench case's handlers, `makeFake({ ...PROJECT_WINDOW_ANSWERS })`.
+ * Each call makes a new answer, so a case may change one without touching the next. The types hold the shapes: the
+ * bridge does not decode an answer, so a wrong one would reach the page as it is.
+ */
+const answers = {
+  'term:create': () => ({ session: { ...SESSION } }),
+  'term:close': () => ({ ok: true }),
+  'term:reorder': () => ({ ok: true, changed: true }),
+  'term:hide': () => ({ ok: true }),
+  'term:unhide': () => ({ ok: true }),
+  'term:update': () => ({ ok: true, fields: { title: 'New' } }),
+  'term:seen': () => undefined,
+  'term:warm': () => ({ ok: true }),
+  'term:ctxWin': () => ({ ok: true, ctxWin: '', ctxRun: '' }),
+  'term:ctxDefault': () => ({ value: '' }),
+  'term:restart': () => ({ ok: true }),
+  'agents:named': () => [],
+  'layout:get': () => null,
+  'layout:set': () => ({ ok: true }),
+  'projects:window': () => ({ ok: true }),
+  'projects:canHistory': () => ({ git: true }),
+  'projects:enableHistory': () => ({ ok: true, files: 0, n: 0, own: true }),
+  'project:info': () => ({ id: 'p1', name: 'Project', path: 'C:/project', color: '#888888', icon: '' }),
+  'projects:rail': () => ({
+    current: 'p1',
+    projects: [
+      {
+        id: 'p1',
+        name: 'Project',
+        color: '#888888',
+        icon: '',
+        open: true,
+        openedAt: '',
+        pinned: false,
+        place: 0,
+        tabs: 1,
+        waiting: 0,
+        working: 0,
+      },
+    ],
+  }),
+  'app:autostart': () => '',
+  'plugins:list': () => [],
+  'plugin:call': () => null,
+} satisfies { readonly [K in Tag]?: () => AnswerOf<K> };
+export const PROJECT_WINDOW_ANSWERS: Readonly<Record<string, FakeHandler>> = answers;

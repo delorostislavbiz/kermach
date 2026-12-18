@@ -104,3 +104,70 @@ export class Journal extends Command.Service<Journal>()('kermach/Journal', { arg
     ),
   );
 }
+
+// The commands of the project window on its tabs (docs/renderer-inventory.md P17–P35). None has `invalidates`: main tells
+// the window of a change of its tabs with `term:changed` (from the daemon's `updated`, `state` and `exit`,
+// main/terminals/handlers.ts), and the EventHub asks the list again (as for `prefs:set`, §3.2). `term:ctxDefault` and
+// `agents:named` are reads made when a dialog or a menu opens: commands, asked anew each time, as in 1.3.0.
+const terminals = { group: TerminalsUi, client: TerminalsClient } as const;
+
+/** A new tab of a kind, with the size its pane has. `opts` goes to the launch as it is; main cleans it. */
+export class TermCreate extends UiRpc.CommandService<TermCreate>()('kermach/TermCreate', {
+  ...terminals,
+  tag: 'term:create',
+}) {}
+/** Ends the tab: its terminal, and its line in the file. */
+export class TermClose extends UiRpc.CommandService<TermClose>()('kermach/TermClose', {
+  ...terminals,
+  tag: 'term:close',
+}) {}
+/** The order of the tabs; `changed` is false when it was that already. */
+export class TermReorder extends UiRpc.CommandService<TermReorder>()('kermach/TermReorder', {
+  ...terminals,
+  tag: 'term:reorder',
+}) {}
+/** Puts the tab in the background: it keeps its terminal, the window has no pane for it. */
+export class TermHide extends UiRpc.CommandService<TermHide>()('kermach/TermHide', {
+  ...terminals,
+  tag: 'term:hide',
+}) {}
+/** Brings a tab back from the background. */
+export class TermUnhide extends UiRpc.CommandService<TermUnhide>()('kermach/TermUnhide', {
+  ...terminals,
+  tag: 'term:unhide',
+}) {}
+/** Changes fields of the tab (its title, colour, icon): main answers with the fields it took. */
+export class TermUpdate extends UiRpc.CommandService<TermUpdate>()('kermach/TermUpdate', {
+  ...terminals,
+  tag: 'term:update',
+}) {}
+/** The person has looked at the tab: its "new" mark goes. Sent without an answer. */
+export class TermSeen extends UiRpc.CommandService<TermSeen>()('kermach/TermSeen', {
+  ...terminals,
+  tag: 'term:seen',
+}) {}
+/** Keeps the agent of the tab awake, or lets it sleep again. */
+export class TermWarm extends UiRpc.CommandService<TermWarm>()('kermach/TermWarm', {
+  ...terminals,
+  tag: 'term:warm',
+}) {}
+/** The window of the context of the tab's Claude ('' — as for all); the answer has the one the running tab started with. */
+export class TermCtxWin extends UiRpc.CommandService<TermCtxWin>()('kermach/TermCtxWin', {
+  ...terminals,
+  tag: 'term:ctxWin',
+}) {}
+/** The window of the context in Claude's own settings, '' when there is none. Asked each time the dialog opens. */
+export class TermCtxDefault extends UiRpc.CommandService<TermCtxDefault>()('kermach/TermCtxDefault', {
+  ...terminals,
+  tag: 'term:ctxDefault',
+}) {}
+/** Starts the tab's program again, with the size its pane has. */
+export class TermRestart extends UiRpc.CommandService<TermRestart>()('kermach/TermRestart', {
+  ...terminals,
+  tag: 'term:restart',
+}) {}
+/** The person's named agents, for the plus menu: asked each time it opens, as in 1.3.0. */
+export class AgentsNamed extends UiRpc.CommandService<AgentsNamed>()('kermach/AgentsNamed', {
+  ...terminals,
+  tag: 'agents:named',
+}) {}

@@ -18,3 +18,9 @@ export class WindowClose extends UiRpc.CommandService<WindowClose>()('kermach/Wi
   ...windows,
   tag: 'win:close',
 }) {}
+
+/** Opens the projects window, or shows it: the button "Projects" of the project window. */
+export class ProjectsWindow extends UiRpc.CommandService<ProjectsWindow>()('kermach/ProjectsWindow', {
+  ...windows,
+  tag: 'projects:window',
+}) {}

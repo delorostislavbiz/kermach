@@ -4,9 +4,10 @@
 // main's text, its refusal is `Denied`; adapter/fake.ts has an answer for each. The two queries run through the real
 // cache, under a component on Effect's TestHost, and are asked again on their events.
 import { describe, expect, it } from 'vite-plus/test';
-import { Effect, Exit, Layer, Schema } from 'effect';
+import { Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect';
 import { AsyncResult, Reactivity } from 'effect/reactivity';
 import { Html } from 'effect/ui/html';
+import { UiSchema } from 'effect/ui';
 import { TestHost } from 'effect/ui/testing';
 import { BRIDGE } from '../../contract/bridge.ts';
 import * as A from '../../renderer/next/src/adapter/app.ts';
@@ -133,6 +134,25 @@ describe('the commands of the project window in the adapter (m05 S7, the base of
     expect(await run(null)).toEqual(Exit.succeed(null));
   });
 
+  it('a plugin’s events reach the stream of that plugin and that event only; the listener goes when the stream ends', async () => {
+    const fake = makeFake();
+    const got = await Effect.runPromise(
+      Effect.gen(function* () {
+        const stream = yield* PL.pluginEvents('git', 'status');
+        const fiber = yield* stream.pipe(Stream.take(2), Stream.runCollect, Effect.forkChild);
+        yield* Effect.sleep(10);
+        expect(fake.listeners('plugin:event')).toBe(1);
+        fake.fire('plugin:event', { id: 'other', event: 'status', payload: 'no' });
+        fake.fire('plugin:event', { id: 'git', event: 'other', payload: 'no' });
+        fake.fire('plugin:event', { id: 'git', event: 'status', payload: 1 });
+        fake.fire('plugin:event', { id: 'git', event: 'status', payload: { branch: 'main' } });
+        return yield* Fiber.join(fiber);
+      }).pipe(Effect.provide(EventHub.layer.pipe(Layer.provide(Layer.mergeAll(fake.layer, Reactivity.layer))))),
+    );
+    expect(Array.from(got)).toEqual([1, { branch: 'main' }]);
+    expect(fake.listeners('plugin:event')).toBe(0);
+  });
+
   it('a rejected command is not tried again', async () => {
     const off = makeFake();
     expect(failure(await work(off, T.TermClose, { sid: 's1' }))).toMatchObject({ reason: 'rejected' });
@@ -149,17 +169,19 @@ describe('the commands of the project window in the adapter (m05 S7, the base of
   });
 });
 
+const Msg = UiSchema.TaggedEnum({ Again: {} });
 /** A page that shows the project and the rail. */
 const Page = Html.component({
   name: 'Page',
   model: Schema.Null,
+  message: Msg,
   queries: {
     info: { query: P.ProjectInfo, args: () => ({}) },
     rail: { query: P.ProjectsRail, args: () => ({}) },
   },
 }).make({
   init: () => null,
-  update: () => undefined,
+  update: ($, message) => Msg.match(message, { Again: () => $.evolve(null) }),
   view: (h) => {
     const of = (r: AsyncResult.AsyncResult<unknown, unknown>) =>
       AsyncResult.isSuccess(r) ? r.value : AsyncResult.isFailure(r) ? 'failed' : r._tag;
