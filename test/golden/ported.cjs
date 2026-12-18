@@ -17,7 +17,8 @@ const { idOf, argsOf } = require('./ported-args.cjs');
 /**
  * name, runtime, entry, needs ('ru'), screen ('wide'), pages (the app's switch `--pages`). One line per entry point; a
  * check may have several. The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
- * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5).
+ * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5). The twins
+ * with 'projects:next,project:next' (S7) drive the new project page too: their selectors come from _lib/projects-row.js.
  */
 const CHECKS = [
   ['t85-daemon', 'node', 'check.js'],
@@ -41,6 +42,9 @@ const CHECKS = [
   // the project window on the old one. The row is found by its testid (_lib/projects-row.js), which only the new page has.
   ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:legacy'],
   ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:legacy'],
+  // The twins on both new pages (S7 request 22): the project window on its new page too.
+  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:next'],
+  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:next'],
   ['t2099-utf8', 'electron', 'probe.js'],
   ['t2059-safe', 'node', 'settings-probe.js'],
   ['t2059-safe', 'node', 'counter-probe.js'],

@@ -22,8 +22,9 @@ process.on('uncaughtException', (e) => {
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-// The row of a project: `.row[data-id]` on the legacy page, its testid on the new one (--pages, ported.cjs).
-const { rowOf } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
+// The row of a project, the tab, the menu item and "+ Codex": ids and classes on the legacy pages, the testids on the new ones
+// (--pages, ported.cjs).
+const { rowOf, tabOf, menuItemOf, plusCodexOf } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
 const os = require('os');
 const { execFileSync } = require('child_process');
 
@@ -126,7 +127,7 @@ async function openProject(pw, p) {
     const msg = e && e.message !== undefined ? e.message : message;
     if (lvl === 'warning' || lvl === 'error' || lvl === 2 || lvl === 3) pageMsgs.push(`${lvl}: ${msg}`);
   });
-  await waitFor(() => js(w, "!!document.getElementById('addCodex')"), 20000);
+  await waitFor(() => js(w, `!!document.querySelector('${plusCodexOf()}')`), 20000);
   await sleep(1500);
   return w;
 }
@@ -194,10 +195,10 @@ function keepModel(where) {
 }
 
 async function menuPick(w, sid, id) {
-  await js(w, `(() => { const el = document.querySelector('#tabs .tab[data-sid="${sid}"]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); })()`);
-  await waitFor(() => js(w, "!!document.querySelector('.dlg-menu .item')"), 3000);
-  const items = await js(w, "[...document.querySelectorAll('.dlg-menu .item')].map((e) => ({ id: e.dataset.id, text: e.textContent.trim() }))");
-  await js(w, `(() => { const el = document.querySelector('.dlg-menu .item[data-id="${id}"]'); if (el) el.click(); else document.querySelector('.dlg-menu-back').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); })()`);
+  await js(w, `(() => { const el = document.querySelector('${tabOf(sid)}'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); })()`);
+  await waitFor(() => js(w, `!!document.querySelector('${menuItemOf('')}')`), 3000);
+  const items = await js(w, `[...document.querySelectorAll('${menuItemOf('')}')].map((e) => ({ id: e.dataset.id, text: e.textContent.trim() }))`);
+  await js(w, `(() => { const el = document.querySelector('${menuItemOf(id)}'); if (el) el.click(); else document.querySelector('.dlg-menu-back').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); })()`);
   await sleep(600);
   return items;
 }
@@ -219,7 +220,7 @@ async function run() {
   const r = await terminals.openFromPlugin(pA, { kind: 'claude' }, { core: true });
   const H = r && r.session && r.session.sid;
   if (!ok(!!H, `открыта вкладка Claude ${H || JSON.stringify(r)}`)) return;
-  await waitFor(() => js(w, `!!document.querySelector('#tabs .tab[data-sid="${H}"]')`), 10000);
+  await waitFor(() => js(w, `!!document.querySelector('${tabOf(H)}')`), 10000);
   const conv = String((await one(H))?.meta?.claudeSessionId || '');
   const up = await waitFor(async () => boxOn(await screen(H)), REAL ? 60000 : 20000, 500);
   ok(up, `H: claude поднялся, внизу поле ввода; разговор ${conv}, вид ${(await one(H))?.agent}`);
