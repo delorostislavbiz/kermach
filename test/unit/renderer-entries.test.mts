@@ -69,10 +69,10 @@ describe('renderer/next: which entry imports the preferences (D-036)', () => {
   // divergence: D-036
   it('each entry starts as its page: project.ts as Project, projects.ts as Projects', () => {
     expect(fs.readFileSync(path.join(SRC, 'project.ts'), 'utf8')).toMatch(
-      /\bstart\('Project', \(root\) => BrowserHost\.mountEffect\(ProjectFrame, /,
+      /\bstart\('Project', \(root, fallback\) => BrowserHost\.mountEffect\(ProjectFrame, /,
     );
     expect(fs.readFileSync(path.join(SRC, 'projects.ts'), 'utf8')).toMatch(
-      /\bstart\('Projects', \(root\) => BrowserHost\.mountEffect\(ProjectsFrame, /,
+      /\bstart\('Projects', \(root, fallback\) => BrowserHost\.mountEffect\(ProjectsFrame, /,
     );
   });
 });
