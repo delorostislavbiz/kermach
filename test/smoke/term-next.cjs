@@ -873,8 +873,12 @@ const run = async () => {
       JSON.stringify({ plain, withCtrl, beside, quiet }),
     );
 
-    // The plugins come in S8: what they put on the window is put here by the test.
+    // What the plugins put on the window is put here by the test, in place of what the built-in plugins put there since
+    // request 16 of S7 (Markdown on, its document check: a document of the test is not on disk); theirs comes back after.
     await js(`(() => { window.__opened = [];
+      const keep = {};
+      for (const k of ['KermachBrowserOpen', 'KermachMarkdownOpen', 'KermachMarkdownOff', 'KermachMarkdownHas']) { keep[k] = window[k]; delete window[k]; }
+      window.__theirs = keep;
       window.KermachBrowserOpen = (url) => { window.__opened.push('browser ' + url); return {}; };
       window.KermachMarkdownOff = (file) => { window.__opened.push('document ' + file); return Promise.resolve({ ok: true }); }; })()`);
     await onRow(URL, CLICK);
@@ -886,7 +890,8 @@ const run = async () => {
     await onRow('notes/a.md', CLICK);
     await until(async () => (await js('window.__opened.length')) >= 2, 20, 100);
     const byPlugins = await js('window.__opened.join()');
-    await js('delete window.KermachBrowserOpen; delete window.KermachMarkdownOff');
+    await js(`(() => { delete window.KermachBrowserOpen; delete window.KermachMarkdownOff;
+      for (const [k, v] of Object.entries(window.__theirs)) if (v) window[k] = v; })()`);
     const past = await opened(0);
     check(
       'with the plugins an address asks where to open it, and a document goes to its plugin; main opens neither (X9)',
