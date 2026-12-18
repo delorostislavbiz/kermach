@@ -130,6 +130,8 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
     Object.assign(stub.win, W, { setInterval, clearInterval });
     const classes = new Set<string>();
     Object.assign(stub.doc, {
+      // The keys of the window (project/keys.ts) ask it for an open switcher of tabs on Esc.
+      querySelector: () => null,
       body: {
         classList: {
           add: (c: string) => classes.add(c),
