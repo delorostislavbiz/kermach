@@ -35,7 +35,7 @@ describe('the workbench (plan §2.10)', () => {
 
   it('runs over the fake bridge, and the pages never import the workbench or the fake', () => {
     expect(read('src/workbench.ts')).toContain(
-      "start('Projects', (root) => BrowserHost.mountEffect(ProjectsFrame, {}, root), fake.layer);",
+      "start('Projects', (root, fallback) => BrowserHost.mountEffect(ProjectsFrame, {}, root, { fallback }), fake.layer);",
     );
     for (const f of ['src/project.ts', 'src/projects.ts', 'src/mount.ts', 'src/frame.ts', 'src/first-read.ts'])
       expect(read(f), f).not.toMatch(/from '[^']*(workbench|fake|ui-devtools)[^']*'/);
