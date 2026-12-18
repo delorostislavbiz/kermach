@@ -119,9 +119,12 @@ export const TermCli = Mount.makeStream('TermCli', { args: Known.fields }, (_nod
           {
             // The tab leaves the strip as with the close of a plugin (t705): without it the end of the program would only write "exited".
             close: async (s) => {
+              const mine = now.tabs.some((t) => t.sid === s);
+              if (mine) Queue.offerUnsafe(queue, { what: 'closing', sid: s });
               const r = await raw.term.close(s);
-              if (!errorOf(r) && now.tabs.some((t) => t.sid === s))
-                Queue.offerUnsafe(queue, { what: 'dropped', sid: s });
+              const failed = errorOf(r);
+              if (mine)
+                Queue.offerUnsafe(queue, failed ? { what: 'kept', sid: s, text: failed } : { what: 'dropped', sid: s });
               return r;
             },
             left: (s) => void Queue.offerUnsafe(queue, { what: 'unbackground', sid: s }),

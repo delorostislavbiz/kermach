@@ -522,7 +522,11 @@ const toldOf = (told: PluginTold) =>
       ? keyOf(told)
       : told.what === 'failed'
         ? Msg.CreateFailed({ kind: told.kind, text: told.text, sid: errorSid(), first: false, said: true })
-        : Msg.PluginTold({ told });
+        : told.what === 'closing'
+          ? Msg.ActClosing({ sid: told.sid })
+          : told.what === 'kept'
+            ? Msg.ActKept({ sid: told.sid, text: told.text })
+            : Msg.PluginTold({ told });
 /**
  * A key of a page tab of the browser (`host.tabKey`, project-page.js:2758): its close is of the tab that sent it, else of
  * the one on the screen; Ctrl+Tab walks, its release and Esc end the walk, Ctrl+PgUp and PgDn step.

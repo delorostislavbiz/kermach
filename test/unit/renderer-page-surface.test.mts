@@ -399,7 +399,7 @@ describe('S7 request 17: the menus of History through Dialogs.menu', () => {
     expect(ask).toMatchObject({ kind: 'menu', x: 300, y: 42 });
     expect((ask as any).items).toEqual([
       { head: 'Actions' },
-      { id: 'resume', label: 'Resume', danger: false, disabled: true },
+      { id: 'resume', label: 'Resume', danger: false, disabled: true, title: 'The conversation is running' },
       '-',
       { head: 'Copy' },
       { id: 'copyId', label: 'Copy id', danger: false, disabled: false },
@@ -407,6 +407,8 @@ describe('S7 request 17: the menus of History through Dialogs.menu', () => {
       { id: 'trash', label: 'Trash', danger: true, disabled: false },
     ]);
     expect(s.found).toEqual(['.dlg-menu [data-id="resume"]']);
+    // (divergence: D-054) The page draws the menu a little later, so the plugin hands the tooltip over with the item (`title`).
+    expect((ask as any).items[1]).toMatchObject({ id: 'resume', title: 'The conversation is running' });
     pageDialogs.answer(ask!.n, 'copyId');
     await done;
     expect(picked).toEqual(['copyId']);
