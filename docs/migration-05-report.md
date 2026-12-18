@@ -2300,7 +2300,7 @@ The helpers wrote down two suspicions in their journals and nobody has examined 
 
 ## S7. The project window (from 18.12.2026)
 
-The breakdown of S7 into requests is the lead's (`S7-РАЗБОР.md`, outside the repository). The owners accepted #208–#232 in chat on 18.12, so S7 started then;
+The breakdown of S7 into requests is the lead's (`S7-РАЗБОР.md`, outside the repository). The owners accepted #208–#232 in chat, so S7 started;
 S6 closed when the owners' A/B of the terminal was in (#243, within +10 %).
 
 ### The decisions of S7 (18.12)
@@ -2319,7 +2319,7 @@ S6 closed when the owners' A/B of the terminal was in (#243, within +10 %).
   the start of `KermachBrowser` with its host is request 16b; the code of the browser does not change. The twins 19–21 stay in S7. In S8 stay B1–B13, the Worker
   (H1–H3), the twins `plugins` and T6, and the measure of the window.
 
-### The requests merged on 18.12
+### The requests merged (17.12–18.12, UTC)
 
 The numbers are from `gh pr view` and `gh run list --branch main` (the run of `main` on the merge commit). «Repeats» are the pages («start N of 3» in the
 smoke legs) and the sessions of the transcripts started again in that run, counted in its log.
@@ -2342,8 +2342,8 @@ before the import, and still compares the whole file. Main's start is not touche
 
 **Request 1, #241.** The inventory test gets `S7_NOT_DONE` with the rule of `S6_NOT_DONE`: P1–P40, S12, S4, S6, S14, K1–K6, N1–N8 and L3–L7 stand in it with the
 request that takes each; the rows that are not S7's are named in `NOT_S7` with whose they are. After #246, P19, P24 and P37 are out of the list. The first run of
-the pull request (50185397555) was red in `smoke (3)`: the check X11 of `term-next.cjs`, not #230; issue #244, not restarted. One unit file failed once in a
-full run on the laptop; it could not be found (the output of that run was not kept), and the next two runs were green.
+the pull request (50185397555) was red in `smoke (3)`: the check X11 of `term-next.cjs`, not #230; issue #244, not restarted. One unit file failed once in the
+helper's first full run; it could not be found (the output of that run was not kept), and the next two runs were green.
 
 **Request 2, #242.** The commands and queries of the adapter over the members of `contract/bridge.ts` that the project window uses, each with a made-up answer
 in `adapter/fake.ts` (`PROJECT_WINDOW_ANSWERS`, bound to the contract's answer types). Main's `{ error }` is an `IpcError`, a refusal is `Denied`, a rejected
