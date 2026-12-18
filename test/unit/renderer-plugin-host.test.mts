@@ -461,7 +461,7 @@ describe('renderer/next: the places of the plugins in the project window', () =>
   ) => {
     const fake = makeFake({
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
-      'settings:get': () => ({ uiZoom: 100, termFont: 16, plugins: {}, agents: {} }),
+      'settings:get': () => ({ uiZoom: 100, termFont: 16, plugins: {}, pluginSettings: {}, agents: {} }),
       'term:attach': () => ({ ok: true }),
       'project:info': () => PROJECT,
       'apikey:get': () => PROJECT_WINDOW_ANSWERS['apikey:get']?.(),
@@ -614,7 +614,7 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         yield* page.wait();
         expect(page.fake.calls.filter((c) => c.ch === 'projects:window')).toHaveLength(1);
         expect(page.fake.calls.filter((c) => c.ch === 'plugin:call').map((c) => c.args)).toEqual([
-          ['dashboard', 'dashboard:open', []],
+          ['dashboard', 'dashboard:open'],
         ]);
         expect(page.count('dialog.root')).toBe(0);
         page.fire('hdrSet');

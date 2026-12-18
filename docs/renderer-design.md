@@ -564,6 +564,12 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
   change of the page and every 15 s for the cache countdown, hides the line when it has no visible child (the loader's
   rule), and toggles the class `waiting` of the body. The terminal area measures itself (`terminal/fit.ts`), so whether
   the line is seen is not a message: nothing in the model reads it.
+- **The header sections (P8, request 16 of S7)** come from `#sideFoot`: its mount (`project/nav.ts` `SideRows`) hides
+  the place once, reads the rows `#plugin-tasks` and `#plugin-automations` (their text on one line, the dot `.dot` of a
+  new result, none when the row is hidden or not there) after each change of the place, and tells them to the frame. It
+  waits for a timer, not a frame (t2113): a hidden window has no frames. A press on "Tasks" or "Automations" goes back to
+  the mount as `press`, which clicks the row. "Projects" is `projects:window` (a refusal is a line of the journal),
+  "Dashboard" the command `dashboard:open` of its plugin, "Settings" the dialog of the window.
 - **`host.pages.addTab`, `removeTab`, `setTab`, `show` and `isActive`** are messages into the shell's tab model. A page
   tab gets a `.pane` element from the shell, in the panes list of 5.5, and the plugin gets it as `tab.pane`: the browser,
   credits and git write into it.
