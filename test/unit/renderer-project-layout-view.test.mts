@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect, Layer } from 'effect';
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
+import { makeFake, PROJECT_WINDOW_ANSWERS, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
@@ -39,6 +39,8 @@ type Page = {
   readonly measured: () => Effect.Effect<void>;
   readonly click: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
   readonly press: (id: string) => Effect.Effect<void>;
+  /** A press of the mouse on an element. */
+  readonly down: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
   readonly items: () => readonly (string | undefined)[];
   /** The element that has this class. */
   readonly byClass: (name: string) => readonly TestHost.TestElement[];
@@ -61,9 +63,12 @@ describe('renderer/next: the layouts of the project page', () => {
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
     const fake = makeFake({
+      ...PROJECT_WINDOW_ANSWERS,
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
       'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: [] }),
       'term:attach': () => ({ ok: true }),
+      'prefs:get': () => ({ imported: true, rightWidth: 410, sideOff: {}, grpOff: {} }),
+      'prefs:set': () => ({ imported: true, sideOff: {}, grpOff: {} }),
       'project:info': () => PROJECT,
       [LIST]: () => ({ sessions: THREE }),
       ...handlers,
@@ -106,6 +111,11 @@ describe('renderer/next: the layouts of the project page', () => {
             return wait();
           }),
         click,
+        down: (el) =>
+          Effect.suspend(() => {
+            if (el) fire(el, 'mousedown', { button: 0 });
+            return wait();
+          }),
         press: (id) => click(page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined),
         items: () => all('menu.item').map((i) => i.attrs['data-id']),
         item: (id) => all('menu.item').find((i) => i.attrs['data-id'] === id),
@@ -241,12 +251,15 @@ describe('renderer/next: the layouts of the project page', () => {
       Effect.gen(function* () {
         yield* page.measured();
         expect(page.byClass('lgrip')).toHaveLength(1);
+        // The first list brings the keys of the tabs: that is written once, as the legacy page does.
+        yield* page.wait(450);
+        expect(page.args(SET)).toEqual([[saved]]);
         yield* page.drag(0, 0.99, false);
         yield* page.wait(450);
-        expect(page.args(SET)).toEqual([]);
+        expect(page.args(SET)).toHaveLength(1);
         yield* page.drag(0, 0.99, true);
         yield* page.wait(450);
-        expect(page.args(SET)).toEqual([[{ ...saved, fr: [0.85] }]]);
+        expect(page.args(SET)).toEqual([[saved], [{ ...saved, fr: [0.85] }]]);
       }),
     );
   });
@@ -262,6 +275,7 @@ describe('renderer/next: the layouts of the project page', () => {
     await open({ [GET]: () => saved }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
+        yield* page.wait(450);
         yield* page.drag(0, 0.9);
         yield* page.wait(450);
         expect(page.args(SET).at(-1)).toEqual([{ ...saved, fr: [0.45, 0.6] }]);
@@ -276,7 +290,7 @@ describe('renderer/next: the layouts of the project page', () => {
         yield* page.measured();
         expect(page.panes().map((p) => p[2])).toEqual([true, false, false]);
         const pane = (yield* Effect.succeed(page.byClass('pane'))).find((p) => p.attrs['data-sid'] === 'b');
-        yield* page.click(pane);
+        yield* page.down(pane);
         expect(page.panes().map((p) => p[2])).toEqual([false, true, false]);
         expect(page.textOf('curTab')).toContain('b');
       }),
@@ -285,7 +299,7 @@ describe('renderer/next: the layouts of the project page', () => {
 
   it('P34: a preset gives each part the first tab of its kind, and its shares; the preset is a choice of the menu', async () => {
     const presets = [
-      { name: 'Two', kind: 'cols2', fr: [0.4], parts: ['claude', 'terminal'], files: { open: false, width: 350 } },
+      { name: 'Two', kind: 'cols2', fr: [0.4], parts: ['claude', 'terminal'], files: { open: true, width: 520 } },
     ];
     await open(
       { 'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }) },
@@ -293,9 +307,11 @@ describe('renderer/next: the layouts of the project page', () => {
         Effect.gen(function* () {
           yield* page.measured();
           yield* page.press('layoutBtn');
-          expect(page.items()).toEqual(['k:one', 'k:cols2', 'k:cols3', 'k:one2', 'k:grid4', 'p:0']);
+          expect(page.items()).toEqual(['k:one', 'k:cols2', 'k:cols3', 'k:one2', 'k:grid4', 'p:0', 'del']);
           yield* page.click(page.item('p:0'));
           expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
+          // "Files": the width of the right panel is the preset's; opening the panel is request 15 of S7.
+          expect(page.args('prefs:set')).toEqual([[{ rightWidth: 520 }]]);
           yield* page.wait(450);
           expect(page.args(SET)).toEqual([
             [{ v: 1, kind: 'cols2', fr: [0.4], parts: [key('b', 'claude', 0), key('a', 'shell', 0)], focus: 1 }],
@@ -327,7 +343,15 @@ describe('renderer/next: the layouts of the project page', () => {
           const sent = page.args('settings:set');
           expect(sent).toHaveLength(1);
           expect(sent[0]?.[0]).toMatchObject({
-            layoutPresets: [{ name: 'Mine', kind: 'cols2', fr: [0.5], parts: ['terminal', 'claude'] }],
+            layoutPresets: [
+              {
+                name: 'Mine',
+                kind: 'cols2',
+                fr: [0.5],
+                parts: ['terminal', 'claude'],
+                files: { open: false, width: 410 },
+              },
+            ],
           });
         }),
     );
@@ -381,7 +405,7 @@ describe('renderer/next: the layouts of the project page', () => {
           yield* page.press('layoutBtn');
           yield* page.click(page.item('del'));
           yield* page.click(page.item('0'));
-          yield* page.click(page.byClass('ok')[0]);
+          yield* page.click(page.byClass('yes')[0]);
           expect(page.args('settings:set')).toEqual([[{ layoutPresets: [presets[1]] }]]);
         }),
     );
@@ -393,7 +417,7 @@ describe('renderer/next: the layouts of the project page', () => {
     await open({ [GET]: () => saved, [LIST]: () => ({ sessions }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        page.fake.fire('term:hide', { sid: 'a' });
+        page.fake.fire('term:hide', 'a');
         sessions = [tab('a', { hidden: true }), tab('b', { kind: 'claude' }), tab('c')];
         yield* page.wait(350);
         expect(page.panes()).toEqual([

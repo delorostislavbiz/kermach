@@ -30,7 +30,7 @@ export const tabColor = (p: Pane): string =>
   (p.kind === 'codex' || p.runs === 'codex') && p.color.toUpperCase() === '#ECA855' ? '#9B7BEA' : p.color;
 
 /** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
-const layoutName = ({ t }: Translator, kind: string): string =>
+export const layoutName = ({ t }: Translator, kind: string): string =>
   ({
     one: t('layout.one', 'Single'),
     cols2: t('layout.cols2', '2 columns'),
@@ -39,15 +39,18 @@ const layoutName = ({ t }: Translator, kind: string): string =>
     grid4: t('layout.grid4', '2×2'),
   })[kind] ?? '';
 
-export type TabRowProps = {
+export type TabRowProps<M> = {
   readonly tr: Translator;
   /** The tab on the screen. */
   readonly open: Pane | undefined;
   /** The kind of the layout; `one` until the layouts are here. */
   readonly layout: string;
+  /** The button "Layout" is pressed, and whether its menu is open. */
+  readonly onLayout: M;
+  readonly layoutOpen: boolean;
 };
 
-export const tabrow = <M>(h: Html.H<M>, { tr, open, layout }: TabRowProps) => {
+export const tabrow = <M>(h: Html.H<M>, { tr, open, layout, onLayout, layoutOpen }: TabRowProps<M>) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
   return h.div.id('tabrow').children(
@@ -67,7 +70,9 @@ export const tabrow = <M>(h: Html.H<M>, { tr, open, layout }: TabRowProps) => {
     h.div.id('plus').attr('title', t('page.novayaVkladka', 'New tab')).children(plusIcon(h, 14)),
     h.div
       .id('layoutBtn')
+      .class(layoutOpen && 'open')
       .attr('title', t('layout.title', 'Layout'))
+      .on('click', onLayout)
       .children(
         h
           .el('svg')

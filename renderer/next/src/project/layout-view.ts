@@ -1,0 +1,360 @@
+// The layouts of the project window as the page draws them (docs/renderer-inventory.md P34, P35, N4), from
+// renderer/project-page.js (`paint`, `slots`, the menu "Layout", `saveLayout`) and renderer/layout.js (`grips`): the
+// Schema of what the page keeps, the divider that is dragged, the empty part with its list, the items of the menu, and the
+// commands that touch what is outside the page (the file of the layout, the width of "Files", the place of the button).
+// The model itself — the parts, the focus, the shares — is layout.ts, tested against the legacy page.
+import { Effect, Queue, Schema, Stream, type Cause } from 'effect';
+import { Command, Mount } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
+import { ProjectsClient, SettingsClient } from '../adapter/clients.ts';
+import { AdapterError } from '../adapter/errors.ts';
+import type { Translator } from '../shared/i18n.ts';
+import type { MenuEntry } from '../shared/menu.ts';
+import {
+  type Layout,
+  type State,
+  type Strip,
+  fromSaved,
+  kindOf,
+  lineAt,
+  lines,
+  NO_LAYOUT,
+  placeIn,
+  rects,
+} from './layout.ts';
+import type { Pane, Tabs } from './tabs.ts';
+
+// ---- What the page keeps ----------------------------------------------------------------------------------------
+
+const KeyS = Schema.Struct({
+  sid: Schema.String,
+  kind: Schema.String,
+  url: Schema.optional(Schema.String),
+  n: Schema.optional(Schema.Finite),
+});
+/** The layout in the Model: null is "Single". */
+export const LayoutModel = Schema.Struct({
+  lay: Schema.NullOr(
+    Schema.Struct({
+      kind: Schema.String,
+      fr: Schema.Array(Schema.Finite),
+      parts: Schema.Array(Schema.String),
+      focus: Schema.Finite,
+    }),
+  ),
+  /** The keys from the file whose tabs have not come, by part. */
+  restoring: Schema.NullOr(Schema.Array(Schema.NullOr(KeyS))),
+  /** The part where the focus was before this one, -1 none. */
+  prevFocus: Schema.Finite,
+  /** The waiting is over (5 s after the first list): tabs that come later do not go into their parts by the file. */
+  late: Schema.Boolean,
+  /** What was given to be written last, as text; '' nothing yet. */
+  written: Schema.String,
+});
+export type LayoutModel = typeof LayoutModel.Type;
+export const NO_LAYOUT_MODEL: LayoutModel = { lay: null, restoring: null, prevFocus: -1, late: false, written: '' };
+
+/** The dialogs and menus of the layout that are on the page. */
+export const LayoutUi = Schema.Struct({
+  /** The menu "Layout", at the button. */
+  menu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+  /** The name of a preset is being asked. */
+  naming: Schema.Boolean,
+  /** "There are already 20 presets". */
+  full: Schema.Boolean,
+  /** The list of the presets to delete from, and the preset a yes would delete. */
+  deleting: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+  deleteAsk: Schema.NullOr(Schema.String),
+});
+export type LayoutUi = typeof LayoutUi.Type;
+export const NO_LAYOUT_UI: LayoutUi = { menu: null, naming: false, full: false, deleting: null, deleteAsk: null };
+
+/** The tabs as the layout sees them: in the order of the strip, none is a page yet (site tabs are request 16). */
+export const stripOf = (tabs: Tabs): Strip => {
+  const order = [...tabs.order, ...tabs.panes.map((p) => p.sid).filter((sid) => !tabs.order.includes(sid))];
+  return order.flatMap((sid) => {
+    const p = tabs.panes.find((x) => x.sid === sid);
+    return p ? [{ sid, kind: p.kind, page: false }] : [];
+  });
+};
+
+/** What layout.ts works on: the layout and the tabs on the screen. */
+export const stateOf = (tabs: Tabs, lm: LayoutModel): State => ({
+  lay: lm.lay,
+  restoring: lm.restoring,
+  prevFocus: lm.prevFocus,
+  active: tabs.active,
+  recent: tabs.recent,
+});
+/** What a layout.ts function made, put back. A walk of Ctrl+Tab ends with a choice. */
+export const merged = (tabs: Tabs, lm: LayoutModel, st: State): { tabs: Tabs; layout: LayoutModel } => ({
+  tabs:
+    st.active === tabs.active && st.recent === tabs.recent
+      ? tabs
+      : { ...tabs, active: st.active, recent: [...st.recent], walk: null },
+  layout: { ...lm, lay: st.lay, restoring: st.restoring, prevFocus: st.prevFocus },
+});
+export { NO_LAYOUT };
+
+/** The layout of the file (`layout:get`), read before the first tabs. */
+export const readLayout = (saved: unknown): LayoutModel => {
+  const st = fromSaved(saved);
+  return { ...NO_LAYOUT_MODEL, lay: st.lay, restoring: st.restoring };
+};
+
+// ---- The commands ------------------------------------------------------------------------------------------------
+
+/** The file of the layout, in a while: a change that comes after another within the pause is written with it. A failed write waits 5 s (t399). */
+export class LayoutWrite extends Command.Service<LayoutWrite>()('kermach/LayoutWrite', {
+  args: { data: Schema.Unknown },
+  success: Schema.Struct({ ok: Schema.Boolean, text: Schema.String }),
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* ProjectsClient;
+      return ({ data }) =>
+        Effect.sleep(300).pipe(
+          Effect.andThen(client('layout:set', [data as never])),
+          Effect.map((r) => {
+            const text = r && typeof r === 'object' && 'error' in r ? String((r as { error: unknown }).error) : '';
+            return { ok: !text, text };
+          }),
+          Effect.catch((e) => Effect.succeed({ ok: false, text: String(e) })),
+          Effect.tap((r) => (r.ok ? Effect.void : Effect.sleep(5000))),
+        );
+    }),
+  );
+}
+
+/** A pause, for the waiting that ends. */
+export class LayoutWait extends Command.Service<LayoutWait>()('kermach/LayoutWait', {
+  args: { ms: Schema.Finite },
+  success: Schema.Void,
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(Effect.succeed(({ ms }) => Effect.sleep(ms)));
+}
+
+/** Where the menu opens: under the button "Layout". */
+export class LayoutSpot extends Command.Service<LayoutSpot>()('kermach/LayoutSpot', {
+  success: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      Effect.sync(() => {
+        const r =
+          typeof document?.getElementById === 'function'
+            ? document.getElementById('layoutBtn')?.getBoundingClientRect()
+            : undefined;
+        return r ? { x: r.left, y: r.bottom + 4 } : { x: 0, y: 0 };
+      }),
+    ),
+  );
+}
+
+/** The width of "Files" is the right panel's `rightWidth` in main's preferences (L7): a preset keeps it and sets it. */
+const WIDTH_DEFAULT = 350;
+export class FilesWidth extends Command.Service<FilesWidth>()('kermach/FilesWidth', {
+  args: { set: Schema.optional(Schema.Finite) },
+  success: Schema.Finite,
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* SettingsClient;
+      return ({ set }) => {
+        const width = (p: { readonly rightWidth?: number | undefined } | null | undefined): number =>
+          typeof p?.rightWidth === 'number' && p.rightWidth > 0 ? Math.round(p.rightWidth) : WIDTH_DEFAULT;
+        return (
+          set !== undefined && set > 0
+            ? client('prefs:set', [{ rightWidth: Math.round(set) }])
+            : client('prefs:get', [] as never)
+        ).pipe(
+          Effect.map((p) => width(p as { rightWidth?: number })),
+          Effect.catchCause(() => Effect.succeed(WIDTH_DEFAULT)),
+        );
+      };
+    }),
+  );
+}
+
+// ---- The divider ------------------------------------------------------------------------------------------------
+
+/** A divider dragged: `v` is where the pointer is, as a fraction of the area; `end` when it is let go. */
+export type Dragged = { readonly i: number; readonly v: number; readonly end: boolean };
+
+/**
+ * The work of a divider (layout.js `grips`): a press takes the pointer, a move tells where it is (once a frame), a release,
+ * a lost pointer or a lost focus of the window ends it (t430). Site pages ignore the mouse while a divider is dragged: the
+ * body has `rdrag` (a vertical divider) or `rdragh` (a horizontal one), as the legacy page.
+ */
+export const Grip = Mount.makeStream(
+  'Grip',
+  { args: { i: Schema.Finite, dir: Schema.Literals(['v', 'h']) } },
+  (grip: HTMLElement, first, changes) =>
+    Stream.callback<Dragged>((queue: Queue.Queue<Dragged, Cause.Done>) =>
+      Effect.gen(function* () {
+        let now = first;
+        yield* changes.pipe(
+          Stream.runForEach((args) => Effect.sync(() => void (now = args))),
+          Effect.forkScoped,
+        );
+        const signal = yield* Effect.abortSignal;
+        grip.addEventListener(
+          'pointerdown',
+          (ev) => {
+            const box = grip.parentElement;
+            if (!box || ev.button !== 0) return;
+            ev.preventDefault();
+            const r = box.getBoundingClientRect();
+            const { i, dir } = now;
+            const cls = dir === 'v' ? 'rdrag' : 'rdragh';
+            let last = -1;
+            let frame = 0;
+            const at = (e: PointerEvent): number =>
+              dir === 'v' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
+            grip.setPointerCapture(ev.pointerId);
+            grip.classList.add('drag');
+            document.body.classList.add(cls);
+            const move = (e: PointerEvent): void => {
+              if (e.pointerId !== ev.pointerId) return;
+              last = at(e);
+              if (!frame)
+                frame = requestAnimationFrame(() => {
+                  frame = 0;
+                  if (grip.isConnected) Queue.offerUnsafe(queue, { i, v: last, end: false });
+                });
+            };
+            const end = (): void => {
+              grip.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up, true);
+              window.removeEventListener('lostpointercapture', up, true);
+              window.removeEventListener('blur', end);
+              if (frame) cancelAnimationFrame(frame);
+              frame = 0;
+              grip.classList.remove('drag');
+              try {
+                grip.releasePointerCapture(ev.pointerId);
+              } catch {
+                /* the pointer is gone */
+              }
+              // The last drag takes the class off: a second finger may still be dragging another divider.
+              if (!document.querySelector(cls === 'rdrag' ? '.lgrip.v.drag, #rightGrip.drag' : '.lgrip.h.drag'))
+                document.body.classList.remove(cls);
+              if (grip.isConnected && last >= 0) Queue.offerUnsafe(queue, { i, v: last, end: true });
+            };
+            const up = (e: PointerEvent): void => {
+              if (e.pointerId === ev.pointerId) end();
+            };
+            grip.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up, true);
+            window.addEventListener('lostpointercapture', up, true);
+            window.addEventListener('blur', end);
+          },
+          { signal },
+        );
+      }),
+    ),
+);
+
+// ---- The view ---------------------------------------------------------------------------------------------------
+
+/** The place a pane takes in its part, or nothing in "Single". A terminal keeps the margin of its theme (`--pane-pad`). */
+export const paneStyle = (lay: Layout | null, sid: string): Record<string, string> => {
+  if (!lay) return {};
+  const j = lay.parts.indexOf(sid);
+  const r = rects(lay.kind, lay.fr)[j];
+  return r ? placeIn(r, 'var(--pane-pad, 16px)') : {};
+};
+
+/** The dividers of a layout, each with the work that drags it; the horizontal one of "1 + 2" starts at the vertical one. */
+export const grips = <M>(h: Html.H<M>, lay: Layout, onDrag: (d: Dragged) => M) =>
+  lines(lay.kind, lay.fr).map((l) =>
+    h.div
+      .key(`grip ${lay.kind} ${l.i}`)
+      .class('lgrip', l.dir)
+      .style(lineAt(l))
+      .onMount(Grip({ i: l.i, dir: l.dir }).pipe(Mount.map(onDrag))),
+  );
+
+/** An empty part: a question and the tabs that are not in view; a choice puts the tab into this part. */
+export const slot = <M>(
+  h: Html.H<M>,
+  { t }: Translator,
+  lay: Layout,
+  j: number,
+  panes: readonly Pane[],
+  strip: Strip,
+  on: { readonly pick: (j: number, sid: string) => M; readonly focus: (j: number) => M },
+) => {
+  const r = rects(lay.kind, lay.fr)[j];
+  const free = strip.filter((x) => !lay.parts.includes(x.sid));
+  return h.div
+    .key(`slot ${j}`)
+    .class('lslot', j === lay.focus && 'focus')
+    .attr('data-part', String(j))
+    .style(r ? placeIn(r, '0px') : {})
+    .on('mousedown', on.focus(j))
+    .children(
+      ...(free.length
+        ? [
+            h.div.class('ask').children(t('layout.slotAsk', 'What to show here?')),
+            h.div.class('btns').children(
+              ...free.map((x) => {
+                const p = panes.find((q) => q.sid === x.sid);
+                return h.button
+                  .key(x.sid)
+                  .attr('data-sid', x.sid)
+                  .on('click', on.pick(j, x.sid))
+                  .children(h.span.children(p?.title ?? x.sid));
+              }),
+            ),
+          ]
+        : [h.div.children(t('layout.slotNone', 'All tabs are already shown. Open a new one with “+”.'))]),
+    );
+};
+
+// ---- The menu "Layout" and its presets ------------------------------------------------------------------------------
+
+export const KINDS = ['one', 'cols2', 'cols3', 'one2', 'grid4'] as const;
+/** The most presets there are (t397). */
+export const MAX_PRESETS = 20;
+
+/** A preset: the kind, the shares, the kind of tab in each part, the state of "Files" (right panel, request 15). */
+export type Preset = {
+  readonly name: string;
+  readonly kind: string;
+  readonly fr: readonly number[];
+  readonly parts: readonly string[];
+  readonly files?: { readonly open?: boolean; readonly width?: number };
+};
+/** The presets of the settings; what is not a preset is left out, as the legacy page takes only an array. */
+export const presetsOf = (value: unknown): readonly Preset[] =>
+  Array.isArray(value) ? (value as Preset[]).filter((p) => p && typeof p.name === 'string') : [];
+
+export const layoutMenuItems = (
+  names: (kind: string) => string,
+  { t }: Translator,
+  lay: Layout | null,
+  presets: readonly Preset[],
+): MenuEntry[] => {
+  const cur = lay ? lay.kind : 'one';
+  const items: MenuEntry[] = KINDS.map((k) => ({ id: `k:${k}`, label: names(k), icon: k === cur ? 'check' : 'grid' }));
+  if (presets.length) items.push('-', ...presets.map((p, i) => ({ id: `p:${i}`, label: p.name, icon: 'bookmark' })));
+  items.push('-');
+  if (lay) items.push({ id: 'save', label: t('layout.save', 'Save as preset…'), icon: 'plus' });
+  if (presets.length) items.push({ id: 'del', label: t('layout.del', 'Delete preset…'), icon: 'trash', danger: true });
+  if (items[items.length - 1] === '-') items.pop();
+  return items;
+};
+
+/** The preset of the layout now: the kind of the tab in each part, as `kindOf` gives it. */
+export const presetOf = (name: string, lay: Layout, strip: Strip, width: number): Preset => ({
+  name,
+  kind: lay.kind,
+  fr: [...lay.fr],
+  parts: lay.parts.map((s) => kindOf(strip.find((x) => x.sid === s))),
+  files: { open: false, width },
+});

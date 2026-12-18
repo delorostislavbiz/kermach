@@ -1,7 +1,7 @@
 // What the project page has of its tabs (docs/renderer-inventory.md P19, P20, P22, P23, P24, P25, P36, P37, P38), from
 // renderer/project-page.js `sync`, `show`, `dropTab`, `walkRecent`, `stepTab`, `moveTab`, `markSeen` and the events of a
 // tab: which tabs have a pane, which one is shown, the walk of Ctrl+Tab, and what is written in them.
-// Not here yet: the layout (P19 and P36 inside a part, request 11 of S7) and the site tabs with their places (request 16).
+// The layout (P19 inside a part, P36 inside a part as the walk of request 10) is layout.ts; the site tabs with their places are request 16.
 // The panes stay in the order they came and are never moved: an xterm is not made again by a new order of the tabs
 // (docs/renderer-design.md §5.5). The order of the tabs themselves is that of the list.
 import { Schema } from 'effect';

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect, Layer } from 'effect';
 import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
+import { makeFake, PROJECT_WINDOW_ANSWERS, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
@@ -72,6 +72,7 @@ describe('renderer/next: the minimal project page', () => {
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
     const fake = makeFake({
+      ...PROJECT_WINDOW_ANSWERS,
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
       'settings:get': () => ({ uiZoom: 125, termFont: 20, plugins: {}, agents: {} }),
       'term:attach': () => ({ ok: true }),
