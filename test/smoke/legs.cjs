@@ -32,8 +32,8 @@ const LEGS = [
     `SMOKE_ONLY=next,mixed,after,look,dialogs ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
-  // 199 s
-  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu ${PAGES}`],
+  // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet)
+  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project ${PAGES}`],
   // 215 s
   [CHANNEL_NEXT, `SMOKE_ONLY=list ${PAGES}`],
   // 219 s

@@ -1,0 +1,175 @@
+// The title of the project window (docs/renderer-inventory.md P1, P2), from renderer/index.html #title and
+// renderer/project-page.js `paintProject`: the head of the side panel, the places of the command line and of the header
+// sections, the project's colour, icon and name, and the window's own buttons.
+// - The window's icon for the taskbar and Alt-Tab is a tile in the project's colour with its picture, drawn here as a PNG
+//   (shared/icons.ts `tilePNG`) and sent to main. It is drawn again when the project changes (`project:changed` asks
+//   the query again) and when the own icons change: the project's icon may be one of them (t2117).
+// - On macOS the buttons are the system's: the class `mac` of <html> (shared/shell.ts) hides these by the style sheet.
+// - The markup is last in the page, as on the legacy page (t761): Chromium takes the drag regions in the order of the
+//   document, so the no-drag of these buttons is not covered by the strip of the tabs and the right panel.
+import { Effect, Layer, Schema, Stream } from 'effect';
+import { AsyncResult, Atom, AtomRegistry } from 'effect/reactivity';
+import { Command, Component, Subscription, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { ProjectInfo } from '../adapter/projects.ts';
+import { WindowClose, WindowIcon, WindowMaximize, WindowMinimize } from '../adapter/windows.ts';
+import { Lang, translator } from '../shared/i18n.ts';
+import { ownAtom, ProjectArt, safeColor, tilePNG } from '../shared/icons.ts';
+import { TESTID } from '../shared/testids.ts';
+
+const Project = Schema.Struct({
+  name: Schema.String,
+  path: Schema.String,
+  color: Schema.String,
+  icon: Schema.String,
+  image: Schema.optional(Schema.String),
+});
+type Project = typeof Project.Type;
+
+const Msg = UiSchema.TaggedEnum({
+  Got: { project: Project },
+  /** The own icons changed. */
+  OwnChanged: {},
+  Painted: { png: Schema.String },
+  ClickedMinimize: {},
+  ClickedMaximize: {},
+  ClickedClose: {},
+  Done: {},
+});
+const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
+
+/** The PNG of the window's icon, with the own icons of the page; null: it could not be drawn. */
+export class WindowIconPaint extends Command.Service<WindowIconPaint>()('kermach/WindowIconPaint', {
+  args: { icon: Schema.String, color: Schema.String, image: Schema.String },
+  success: Schema.NullOr(Schema.String),
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      AtomRegistry.AtomRegistry,
+      (registry) =>
+        ({ icon, color, image }) =>
+          Effect.promise(() =>
+            tilePNG(registry.get(ownAtom), icon, color, 256, image).catch((): string | null => null),
+          ),
+    ),
+  );
+}
+/** A tile that cannot be drawn sends nothing, as the legacy promise that fails does. */
+const paint = (p: Project) =>
+  WindowIconPaint.make({ icon: p.icon, color: p.color, image: p.image ?? '' }).pipe(
+    Command.map((png) => (png === null ? Msg.Done() : Msg.Painted({ png }))),
+  );
+
+/** A change of the own icons after the first list of them. */
+const owns = Atom.toStream(ownAtom).pipe(Stream.drop(1));
+
+const svgOf = <M>(h: Html.H<M>, shape: 'path' | 'rect', attrs: Readonly<Record<string, string>>) =>
+  h
+    .el('svg')
+    .attrs({ width: '10', height: '10', viewBox: '0 0 10 10' })
+    .children(h.el(shape).attrs({ ...attrs, stroke: 'currentColor', 'stroke-width': '1' }));
+
+const HeaderNoDeps = Html.component({
+  name: 'ProjectHeader',
+  model: Schema.Struct({ project: Schema.NullOr(Project) }),
+  message: Msg,
+  reads: { lang: Lang },
+  queries: {
+    info: {
+      query: ProjectInfo,
+      args: () => ({}),
+      onChange: (result) => {
+        // While it is asked again the result is still the one before.
+        if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
+        const p = result.value;
+        // A window that is not a project's draws nothing, as the legacy page returns before its first paint.
+        return p && !('error' in p) ? Msg.Got({ project: p }) : undefined;
+      },
+    },
+  },
+}).make({
+  init: () => ({ project: null }),
+  update: {
+    Got: ($, { project }) => $.evolve({ project }).run(paint(project)),
+    OwnChanged: ($) => ($.model.project ? $.run(paint($.model.project)) : $.model),
+    Painted: ($, { png }) => $.run(WindowIcon.make({ payload: png }).pipe(Command.match(done))),
+    ClickedMinimize: ($) => $.run(WindowMinimize.make().pipe(Command.match(done))),
+    ClickedMaximize: ($) => $.run(WindowMaximize.make().pipe(Command.match(done))),
+    ClickedClose: ($) => $.run(WindowClose.make().pipe(Command.match(done))),
+    Done: ($) => $.model,
+  },
+  subscriptions: () => [Subscription.make('own', owns.pipe(Stream.map(() => Msg.OwnChanged())))],
+  view: (h, model) => {
+    const { t } = translator(h.reads.lang);
+    const p = model.project;
+    const color = safeColor(p?.color);
+    const art = (key: string, size: number) =>
+      p ? [ProjectArt(h, { key, props: { icon: p.icon, image: p.image, color, size } })] : [];
+    const button = (
+      id: string,
+      title: string,
+      press: typeof Msg.Type,
+      svg: ReturnType<typeof svgOf<typeof Msg.Type>>,
+    ) => h.div.id(id).attr('title', title).on('click', press).children(svg);
+    return h.div.id('title').children(
+      h.div.id('sideHead').children(
+        h.div
+          .class('tile')
+          .children(
+            h.i.id('sideTint').style(p ? { background: color } : {}),
+            h.span.id('sideIcon').children(...art('side', 17)),
+          ),
+        h.div.class('pt').children(
+          h.div.id('sideName').children(p?.name ?? ''),
+          h.div
+            .id('sidePath')
+            .attrs(p ? { title: p.path } : {})
+            .children(p?.path ?? ''),
+        ),
+      ),
+      // The place of the command line of Ctrl K (t2108: not in the first screen).
+      h.div.id('hdrCmd'),
+      // The sections of the header: the plugins draw them (request 16 of S7).
+      h.div.id('hdrNav'),
+      h.div
+        .class('name')
+        .children(
+          h.span.id('pColor').style(p ? { background: color } : {}),
+          h.span.id('pIcon').children(...art('title', 14)),
+          h.span.id('pName').children(p?.name ?? ''),
+          h.span.class('muted').children('— Kermach'),
+        ),
+      h.div
+        .class('btns')
+        .children(
+          button('min', t('common.minimize', 'Minimize'), Msg.ClickedMinimize(), svgOf(h, 'path', { d: 'M0 5h10' })),
+          button(
+            'max',
+            t('common.maximize', 'Maximize'),
+            Msg.ClickedMaximize(),
+            svgOf(h, 'rect', { x: '.5', y: '.5', width: '9', height: '9', fill: 'none' }),
+          ),
+          button(
+            'close',
+            t('common.close', 'Close'),
+            Msg.ClickedClose(),
+            svgOf(h, 'path', { d: 'M0 0l10 10M10 0L0 10' }),
+          ).attr('data-testid', TESTID.projectClose),
+        ),
+    );
+  },
+});
+
+export const ProjectHeader = HeaderNoDeps.pipe(
+  Component.provide(
+    Layer.mergeAll(
+      ProjectInfo.layer,
+      WindowIconPaint.layer,
+      WindowMinimize.layer,
+      WindowMaximize.layer,
+      WindowClose.layer,
+      WindowIcon.layer,
+    ),
+  ),
+);

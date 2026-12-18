@@ -1,5 +1,10 @@
-// The project window (docs/renderer-inventory.md P25, P37, P38), as far as S6 needs it: a pane with a terminal for each tab,
-// one of them shown. The strip of the tabs, the menus and the columns come in S7.
+// The project window (docs/renderer-inventory.md P25, P37, P38, P39): the frame of renderer/index.html and a pane with a
+// terminal for each tab, one of them shown. The parts of the frame are in their own files: the title (header.ts), the left
+// panel (side.ts), the row above the terminals (tabrow.ts), the menu "+" and the empty window (plus.ts). What they do
+// comes with the requests of S7; the root holds the terminals, the dialogs and what the parts tell it.
+// - The ids, the classes and the order of the markup are those of the legacy page: its style sheets, the plugins and main
+//   (`#bottom`, `#right`, `#sideFoot`, `[data-sid]`) know the window by them. All the panes stay in #panes and are never
+//   moved (P25): #empty, which is there too, has a key of its own.
 // - The order of the start: the font, the settings, the measured place, the first list with `open` (once), then the list
 //   as a query. A project without tabs asks no second list until something changes, as the legacy page.
 // - A tab is attached when its terminal is open and has claimed the output (terminal/island.ts), whether it is shown or
@@ -16,6 +21,7 @@ import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
 import { TermStream } from '../adapter/term-stream.ts';
 import { Journal, Revive, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
+import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
@@ -23,6 +29,7 @@ import { isMac } from '../shared/keys.ts';
 import { Look } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
+import { SettingsWindow } from '../shared/settings/dialog.ts';
 import { TESTID } from '../shared/testids.ts';
 import { zoomKeys } from '../shared/zoom-keys.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
@@ -32,6 +39,10 @@ import { TabKey } from '../terminal/keys.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
+import { ProjectHeader } from './header.ts';
+import { adds, empty } from './plus.ts';
+import { side } from './side.ts';
+import { tabrow } from './tabrow.ts';
 import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
 
 /** The menu of a link in the terminal `sid`, at a point of the window. */
@@ -66,6 +77,11 @@ const Msg = UiSchema.TaggedEnum({
   Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
   /** The link to the daemon is lost. */
   Lost: {},
+  /** "Settings" at the bottom of the left panel (P5), and the window of the agents it leads to. */
+  OpenedSettings: {},
+  ClosedSettings: {},
+  OpenedAgents: { focus: Schema.String },
+  ClosedAgents: {},
   Done: {},
 });
 /** The messages of the root, for the `Case`s (frame.cases.ts). */
@@ -128,6 +144,9 @@ const ProjectNoDeps = Html.component({
     /** The menu of a link that is on the page, and the last choice for each terminal. */
     menu: Schema.NullOr(Schema.Struct(MenuOf)),
     chosen: Schema.Record(Schema.String, Chosen),
+    /** The dialog "Settings" is open; the window of the agents is open, with what it shows first. */
+    settings: Schema.Boolean,
+    agents: Schema.NullOr(Schema.String),
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead },
@@ -160,6 +179,8 @@ const ProjectNoDeps = Html.component({
     answers: {},
     menu: null,
     chosen: {},
+    settings: false,
+    agents: null,
   }),
   update: {
     Measured: ($, { measured }) =>
@@ -279,6 +300,11 @@ const ProjectNoDeps = Html.component({
       );
       return $.evolve({ tabs: lost($.model.tabs, notice) });
     },
+    // As the legacy dialogs: the window of the agents takes the place of "Settings" (shared/settings/dialog.ts).
+    OpenedSettings: ($) => $.evolve({ settings: true }),
+    ClosedSettings: ($) => $.evolve({ settings: false }),
+    OpenedAgents: ($, { focus }) => $.evolve({ settings: false, agents: focus }),
+    ClosedAgents: ($) => $.evolve({ agents: null }),
     Done: ($) => $.model,
   },
   subscriptions: () => [
@@ -311,9 +337,10 @@ const ProjectNoDeps = Html.component({
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
     const { panes, active, background } = model.tabs;
-    const { asking, answers, menu, chosen } = model;
+    const { asking, answers, menu, chosen, settings, agents } = model;
     const copySelect = h.reads.settings?.copySelect !== false;
-    const { t } = translator(h.reads.lang);
+    const tr = translator(h.reads.lang);
+    const { t } = tr;
     const hints = linkHint(t, isMac());
     const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     return h.div.attr('data-testid', TESTID.projectRoot).children(
@@ -321,7 +348,10 @@ const ProjectNoDeps = Html.component({
         .id('main')
         .onMount(TermBuffer({ tabs, hidden: background }))
         .children(
+          side(h, { tr, settings: Msg.OpenedSettings() }),
           h.div.id('center').children(
+            tabrow(h, { tr, open: panes.find((p) => p.sid === active), layout: 'one' }),
+            adds(h, tr),
             h.div
               .id('panes')
               .onMount(
@@ -330,6 +360,7 @@ const ProjectNoDeps = Html.component({
                 ),
               )
               .children(
+                empty(h, tr).key('#empty'),
                 ...panes.map(({ sid, notice, link }) =>
                   h.div
                     .key(sid)
@@ -353,7 +384,13 @@ const ProjectNoDeps = Html.component({
                 ),
               ),
           ),
+          h.div.id('rightGrip'),
+          h.div.id('right').attr('hidden', ''),
         ),
+      h.div.id('bottom').attr('hidden', ''),
+      // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
+      h.div.id('rtabs').attr('hidden', ''),
+      ProjectHeader(h, { key: 'title' }),
       asking &&
         Confirm(h, {
           props: {
@@ -373,6 +410,13 @@ const ProjectNoDeps = Html.component({
           props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
           onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
         }),
+      settings &&
+        SettingsWindow(h, {
+          key: 'settings',
+          onEmit: { Closed: () => Msg.ClosedSettings(), OpenAgents: ({ focus }) => Msg.OpenedAgents({ focus }) },
+        }),
+      agents !== null &&
+        AgentsDialog(h, { key: 'agents', props: { focus: agents }, onEmit: { Closed: () => Msg.ClosedAgents() } }),
     );
   },
 });

@@ -11,9 +11,14 @@ export const Pane = Schema.Struct({
   sid: Schema.String,
   kind: Schema.String,
   title: Schema.String,
+  /** The colour and the agent run by hand, for the colour of the tab (P11). */
+  color: Schema.String,
+  runs: Schema.String,
   state: Schema.String,
   alive: Schema.Boolean,
   connecting: Schema.Boolean,
+  /** It did not start (t349): its state is `failed`, not the end of a program. */
+  failed: Schema.Boolean,
   /** Written in the terminal when it changes; '' is nothing. */
   notice: Schema.String,
   /** The link to the daemon broke while the tab was attached. */
@@ -86,21 +91,25 @@ const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => 
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
-  const { title, state, connecting } = tab;
+  const { title, color, runs, state, connecting } = tab;
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
-    return { ...p, title, state, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
+    return { ...p, title, color, runs, state, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
   // The end of a program is told by its own event; the list tells only why a tab did not start.
   const notice = !tab.alive && tab.failed ? tab.notice : p.notice;
-  return { ...p, title, state, connecting, alive: p.alive && tab.alive, lost: false, notice };
+  const failed = p.failed || (!tab.alive && tab.failed);
+  return { ...p, title, color, runs, state, connecting, alive: p.alive && tab.alive, failed, lost: false, notice };
 };
-const paneOf = ({ sid, kind, title, state, alive, connecting, notice }: Tab): Pane => ({
+const paneOf = ({ sid, kind, title, color, runs, state, alive, connecting, failed, notice }: Tab): Pane => ({
   sid,
   kind,
   title,
+  color,
+  runs,
   state,
   alive,
   connecting,
+  failed: !alive && failed,
   notice: alive ? '' : notice,
   lost: false,
   link: 0,

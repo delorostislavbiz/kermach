@@ -1,7 +1,7 @@
-/* The rules of the <style> of the legacy project page (renderer/index.html) that the terminals of the new page need, in the
-   same order (docs/renderer-design.md §8.2); the rest comes with the screens of S7. test/unit/renderer-project-css.test.mts
-   compares them. One thing is different: the address of the font. This sheet is a part of renderer/dist/project.html, a folder
-   deeper than renderer/index.html. */
+/* The rules of the <style> of the legacy project page (renderer/index.html) that the frame and the terminals of the new page
+   need, in the same order (docs/renderer-design.md §8.2); each request of S7 brings the rules of its part.
+   test/unit/renderer-project-css.test.mts compares them. One thing is different: the address of the font. This sheet is a
+   part of renderer/dist/project.html, a folder deeper than renderer/index.html. */
 @font-face {
   font-family: 'Kermach Mono';
   src: url('../../fonts/JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf');
@@ -34,16 +34,219 @@ svg {
 [hidden] {
   display: none !important;
 }
+/* The title of the window: the window is dragged by it, not by its buttons. */
+#title {
+  order: -1;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+}
+#title .name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#title .name .muted {
+  color: var(--muted);
+}
+#pColor {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+#title .btns {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+#title .btns div {
+  width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+}
+#title .btns div:hover {
+  background: rgba(var(--muted-rgb), 0.14);
+}
+#title .btns #close:hover {
+  background: var(--danger);
+  color: #fff;
+}
+/* macOS (t233): the three buttons of the system are on the left, the own ones are not needed. The class mac is set by shared/shell.ts. */
+.mac #title {
+  padding-left: 84px;
+}
+.mac #title .btns {
+  display: none;
+}
 #main {
   flex: 1;
   display: flex;
   min-height: 0;
 }
+/* On the left, the terminals of the project. In a narrow window (under ~800 css px) the panel narrows to 140, so that the tab keeps its place (t1214, d160); the themes change only the width. */
+#side {
+  width: 236px;
+  max-width: max(140px, calc(100vw - 560px));
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line, rgba(141, 145, 165, 0.14));
+  padding: 6px 0 8px;
+}
+#side .cap {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 4px 14px 6px;
+}
+#list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px;
+}
+/* The menu "+" at the end of the strip (t199). */
+#plus {
+  width: 30px;
+  height: 26px;
+  align-self: center;
+  margin: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: default;
+}
+#plus:hover,
+#plus.open {
+  background: var(--hover);
+  color: var(--text);
+}
+/* The menu "Layout" (t397), after "+". */
+#layoutBtn {
+  width: 30px;
+  height: 26px;
+  align-self: center;
+  margin: 0 6px 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: default;
+}
+#layoutBtn:hover,
+#layoutBtn.open {
+  background: var(--hover);
+  color: var(--text);
+}
+#adds {
+  position: fixed;
+  z-index: 50;
+  display: none;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 6px;
+  background: var(--menu);
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+#adds.open {
+  display: flex;
+}
+#adds .item {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: default;
+}
+#adds .item:hover {
+  background: var(--hover);
+}
+#adds .sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: rgba(var(--muted-rgb), 0.14);
+}
+/* The agents of Claude (t291): the item "Agents ›", the list beside it on a click. */
+#addAgents::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 16px;
+  color: var(--muted);
+}
+#addAgents.open {
+  background: var(--hover);
+}
+#addsAgents {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--menu);
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+#adds [hidden] {
+  display: none;
+}
+#adds.rest > #addClaude,
+#adds.rest > #addClaudeBypass,
+#adds.rest > #addCredits,
+#adds.rest > #addCodex,
+#adds.rest > #addShell,
+#adds.rest > #addsSep {
+  display: none;
+}
+/* In the middle, the tabs and the terminals. */
 #center {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+#tabrow {
+  height: 38px;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line, rgba(141, 145, 165, 0.14));
+  flex-shrink: 0;
+  min-width: 0;
+}
+#tabs {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+#tabs::-webkit-scrollbar {
+  height: 0;
 }
 /* The terminals of all tabs lie on each other, all of one size. The hidden ones by `visibility`, not `display: none`: that would
    measure zero, and a hidden tab would get another size. */
@@ -60,11 +263,13 @@ svg {
 .pane.on {
   visibility: visible;
 }
+/* A site tab takes the whole place of the tab, without the margin of a terminal. */
 .pane.page {
   inset: 0;
   display: flex;
   flex-direction: column;
 }
+/* A layout (t397): the focused part has a line at its top. */
 #panes.split .pane.focus::after {
   content: '';
   position: absolute;
@@ -80,4 +285,81 @@ svg {
   left: -16px;
   right: -16px;
   top: -16px;
+}
+#empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* The empty window (t360): the question and the buttons, the items of the menu "+". */
+#empty .ask {
+  font-size: 15px;
+  color: var(--text);
+}
+#empty .btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+}
+#empty button {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 8px;
+  background: var(--menu);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+#empty button:hover {
+  background: var(--hover);
+}
+/* The places of the plugins (main/plugins.ts): the right panel and its grip. Hidden until a plugin takes hidden away; the width is set by the right panel (request 15 of S7). */
+#right {
+  width: 350px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line, rgba(141, 145, 165, 0.14));
+}
+#rightGrip {
+  flex: 0 0 6px;
+  margin: 0 -3px;
+  position: relative;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+#rightGrip:hover,
+#rightGrip.drag {
+  background: rgba(var(--muted-rgb), 0.25);
+}
+#main:has(> #right[hidden]) > #rightGrip {
+  display: none;
+}
+/* The bottom line of the plugins. */
+#bottom {
+  height: 26px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  font-size: 11.5px;
+  color: var(--status-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  border-top: 1px solid var(--line, rgba(141, 145, 165, 0.14));
 }

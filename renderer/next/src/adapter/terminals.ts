@@ -17,6 +17,10 @@ export const Tab = Schema.Struct({
   sid: Schema.String,
   kind: Schema.String,
   title: Schema.String,
+  /** The colour of the tab, as main gives it; '' none. */
+  color: Schema.String,
+  /** The agent started by hand in a plain terminal (t406), '' none. */
+  runs: Schema.String,
   /** The code of the state, '' none. */
   state: Schema.String,
   /** False: there is no terminal, and `notice` says why. */
@@ -35,6 +39,8 @@ const tabOf = (s: typeof Session.Type): Tab => ({
   sid: s.sid,
   kind: s.kind,
   title: s.title,
+  color: s.color,
+  runs: s.runs ?? '',
   state: s.state || '',
   alive: s.alive,
   hidden: !!s.hidden,
