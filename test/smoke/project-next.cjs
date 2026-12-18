@@ -1,9 +1,10 @@
 // The frame of the new project page in the app (Migration 05 S7, request 5): started with `--pages=next` as pages-next.cjs,
 // on its own data dir and daemon pipe, on a project without tabs; no window is ever shown.
-// Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT)
+// Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
+// the page writes an error in its console, and the check of the console must fail)
 // Checked: the ids of the page are those of the markup of renderer/index.html, in its order; the style sheets lay the
 // frame out as on the legacy page (the menu "+" is not seen, the title has its height, the terminals have a place); the
-// title has the name of the project; no error in the console of the page, no error dialog, no window seen.
+// title has the name of the project; the icon of the window goes to main as a PNG; no error in the console of the page, no error dialog, no window seen.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -42,7 +43,10 @@ process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
 
-const { app, BrowserWindow } = electron;
+const { app, BrowserWindow, ipcMain } = electron;
+/** What the page sent as the icon of its window (P2): a PNG drawn by its canvas, with the CSP of the page. */
+const icons = [];
+ipcMain.on('win:icon', (_e, png) => icons.push(String(png)));
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 const errors = [];
 electron.dialog.showErrorBox = (_t, m) => {
@@ -137,6 +141,14 @@ const run = async () => {
       s.name === path.basename(String(process.env.SMOKE_PROJECT)),
       JSON.stringify(s.name),
     );
+    for (let i = 0; i < 20 && !icons.length; i++) await sleep(250);
+    check(
+      'the icon of the window goes to main as a PNG (win:icon)',
+      icons.length >= 1 && icons.every((png) => png.startsWith('data:image/png;base64,') && png.length > 200),
+      `${icons.length} sent, ${icons.map((png) => `${png.slice(0, 22)}… ${png.length}`).join(', ')}`,
+    );
+    if (process.env.SMOKE_SAY_ERROR) await w.webContents.executeJavaScript("console.error('a made-up error'); 0");
+    await sleep(100);
     check('no error or warning in the console of the page', said.length === 0, said.join(' | ').slice(0, 400));
     check(
       'no window is visible',

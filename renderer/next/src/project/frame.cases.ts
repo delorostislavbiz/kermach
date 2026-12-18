@@ -42,6 +42,6 @@ export const projectPage = (sessions: readonly unknown[], handlers: Record<strin
 const measured = [ProjectMessage.Measured({ measured: { font: true, cols: 120, rows: 40 } })];
 
 export const ProjectFrameCases = Case.make(ProjectFrame, {
-  empty: { props: {} },
+  empty: { props: {}, layer: projectPage([]).layer },
   threeTabs: { props: {}, layer: projectPage(THREE).layer, messages: measured },
 });

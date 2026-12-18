@@ -698,6 +698,18 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('P25: the case "empty" draws the same frame, with no terminal', async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const page = yield* HtmlPlay.fromCase(ProjectFrameCases.empty);
+        yield* sleep(30);
+        yield* TestHost.settle;
+        expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(LEGACY_IDS);
+        expect(page.root.all(Locator.testId('project.pane'))).toHaveLength(0);
+      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+    );
+  });
+
   it('P1: the "×" of the window sends `win:close`', async () => {
     await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
       Effect.gen(function* () {
