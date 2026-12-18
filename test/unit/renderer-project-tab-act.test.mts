@@ -10,6 +10,7 @@ import { makeFake, PROJECT_WINDOW_ANSWERS, type Fake, type FakeHandler } from '.
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { offerScreen } from '../../renderer/next/src/terminal/buffer.ts';
 import { stubPage } from './projects-page.mts';
 
 const tab = (sid: string, more: Record<string, unknown> = {}) => ({
@@ -343,7 +344,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
           expect(page.questions()[0]).toContain('Becomes 400K after the tab restarts.');
           yield* page.pressClass('restart');
           expect(page.args('term:ctxWin')).toEqual([['a', '400000']]);
-          // The size of a terminal in the area of the panes (the legacy page takes the one of the tab's terminal).
+          // The tab has no terminal open on the page here: the size of a terminal in the area of the panes.
           expect(page.args('term:restart')).toEqual([['a', 120, 40]]);
           expect(page.args('term:log').at(-1)).toEqual(['вкладка a перезапущена с окном контекста 400000']);
           expect(page.questions()).toEqual([]);
@@ -352,6 +353,40 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
           yield* page.leave();
         }),
     );
+  });
+
+  it('P32: "Save and restart" restarts the tab at the size of its own terminal (project-page.js:1291)', async () => {
+    const off = offerScreen('a', async () => ({
+      cols: 101,
+      rows: 33,
+      type: 'normal',
+      baseY: 0,
+      viewportY: 0,
+      length: 0,
+      cursor: [0, 0],
+      lines: [],
+    }));
+    try {
+      await open(
+        {
+          ...list(tab('a', { kind: 'claude', title: 'Fix', ctxWin: '', ctxRun: '' })),
+          'term:ctxDefault': () => ({ value: 200000 }),
+          'term:ctxWin': (_sid: string, value: string) => ({ ok: true, ctxWin: value, ctxRun: '' }),
+          'term:restart': OK,
+        },
+        (page) =>
+          Effect.gen(function* () {
+            yield* page.menu('a');
+            yield* page.choose('ctx');
+            yield* page.pick('400000');
+            yield* page.pressClass('restart');
+            yield* page.wait();
+            expect(page.args('term:restart')).toEqual([['a', 101, 33]]);
+          }),
+      );
+    } finally {
+      off();
+    }
   });
 
   it('P4, N8: a right click on the head of the left panel has "Turn on change history" while it can be turned on (project-page.js:1359)', async () => {
@@ -397,6 +432,18 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
           expect(page.args('projects:enableHistory')).toEqual([['p1']]);
           expect(page.args('term:log')).toContainEqual(['история изменений включена из окна проекта']);
         }),
+    );
+  });
+  it('P33: from the head of the panel main is asked once; the question takes the answer of the menu (project-page.js:1361)', async () => {
+    const answers: unknown[] = [{ git: true }, { git: false }];
+    await open({ ...list(tab('a')), 'projects:canHistory': () => answers.shift() ?? false }, (page) =>
+      Effect.gen(function* () {
+        yield* page.right('sideHead');
+        yield* page.choose('history');
+        expect(page.args('projects:canHistory')).toEqual([['p1']]);
+        const [words] = page.questions();
+        expect(words).toContain('The project has its own git.');
+      }),
     );
   });
 });

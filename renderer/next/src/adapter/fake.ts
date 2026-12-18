@@ -16,6 +16,8 @@ export type FakeHandler = (...args: never[]) => unknown;
 export type Fake = {
   readonly bridge: KermachBridge;
   readonly calls: FakeCall[];
+  /** The channels that were asked and had no handler, in order: a test of a page checks that its start has none (call.ts asks again every 100 ms). */
+  readonly unanswered: string[];
   /**
    * Calls the listeners of an event with the member's callback arguments (`fields` in order, or the payload). For
    * `plugin:event` the argument is the message `{ id, event, payload }`: it reaches the listeners of that plugin and
@@ -30,6 +32,7 @@ export type Fake = {
 
 export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): Fake => {
   const calls: FakeCall[] = [];
+  const unanswered: string[] = [];
   const subs = new Map<string, Set<(...a: unknown[]) => void>>();
   const member = (e: Record<string, unknown>): unknown => {
     const kind = e.kind as string;
@@ -38,6 +41,7 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
       return (...args: unknown[]) => {
         calls.push({ ch, args });
         const h = handlers[ch] as ((...a: unknown[]) => unknown) | undefined;
+        if (!h) unanswered.push(ch);
         if (!h) return Promise.reject(new Error(`Error invoking remote method '${ch}': No handler registered`));
         try {
           return Promise.resolve(h(...args));
@@ -82,6 +86,7 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
   return {
     bridge,
     calls,
+    unanswered,
     fire: (ev, ...args) => {
       // A copy: a listener may unsubscribe itself or subscribe another one.
       for (const cb of Array.from(subs.get(ev) ?? [])) cb(...args);

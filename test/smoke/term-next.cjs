@@ -120,16 +120,22 @@ ipcMain.handle = (ch, fn) =>
           ? link(ch, fn)
           : ch.startsWith('link:')
             ? link(ch, () => ({}))
-            : ch === 'term:list' || ch === 'term:attach' || ch === 'term:close'
+            : ch === 'term:list' || ch === 'term:attach' || ch === 'term:close' || ch === 'term:reorder'
               ? async (e, ...args) => {
                   const call = { ch, wc: e.sender.id, args };
                   calls.push(call);
-                  call.answer = await fn(e, ...args);
+                  // A held close waits for the probe and is refused (P18): main has not closed anything.
+                  if (ch === 'term:close' && closeHold.on) {
+                    await new Promise((r) => (closeHold.release = r));
+                    call.answer = { error: 'held by the probe' };
+                  } else call.answer = await fn(e, ...args);
                   return call.answer;
                 }
               : fn,
   );
 
+/** `on`: the next `term:close` waits until `release` is called, and main refuses it. */
+const closeHold = { on: false, release: () => {} };
 const PAGE = {
   project: 'kermach-app://app/renderer/dist/project.html',
   projects: 'kermach-app://app/renderer/dist/projects.html',
@@ -630,7 +636,7 @@ const run = async () => {
       ['Tab', 9, { ctrlKey: true, shiftKey: true }],
       ['PageUp', 33, { ctrlKey: true }],
       ['PageDown', 34, { ctrlKey: true }],
-      ['KeyW', 87, { ...main, shiftKey: true }],
+      // Ctrl+Shift+W closes the tab since request 10 of S7 (the page does it, as the legacy page); the only tab of this run is needed below.
     ];
     for (const [code, keyCode, more] of tabs4) await js(pressed(code, keyCode, more));
     const noTabKeys = await got();
@@ -1345,8 +1351,119 @@ const run = async () => {
       moreAfter === '',
     JSON.stringify({ rowMenu, afterEsc, moreMenu, moreAfter }),
   );
+  // P18: while main has not answered a close, the output of the tab is not written in it (project-page.js:2325); after a
+  // refusal the tab stays, and what comes then is written. The close is held in main, and main refuses it.
+  const five = (await wc.executeJavaScript(`window.kermach.term.create('shell', 100, 30, { title: 'five' })`))?.session
+    ?.sid;
+  if (five) more.push(five);
+  await until(async () => (await state()).some((p) => p.sid === five), 100, 50);
+  closeHold.on = true;
+  await clicks(`#tabs .tab[data-sid="${five}"] [data-close]`);
+  await until(async () => calls.some((x) => x.ch === 'term:close' && x.args[0]?.sid === five), 40);
+  wc.send('term:data', { sid: five, data: '\r\nHELD-OUT-1\r\n' });
+  await sleep(300);
+  closeHold.on = false;
+  closeHold.release();
+  await sleep(300);
+  wc.send('term:data', { sid: five, data: '\r\nAFTER-OUT-2\r\n' });
+  await until(
+    async () => (await state()).some((p) => p.sid === five && p.text.some((l) => l.includes('AFTER-OUT-2'))),
+    40,
+  );
+  const heldText = ((await state()).find((p) => p.sid === five)?.text ?? []).filter((l) => /-OUT-/.test(l));
+  check(
+    'the output of a tab whose close main has not answered is not written in it; refused, the tab stays and writes again (P18)',
+    !!five && JSON.stringify(heldText.map((l) => l.trim())) === JSON.stringify(['AFTER-OUT-2']),
+    JSON.stringify({ five, heldText }),
+  );
+  // Now closed for real: the window has its two tabs again.
+  await clicks(`#tabs .tab[data-sid="${five}"] [data-close]`);
+  await gone(five);
   // A tab the cross did not close does not stay behind.
   for (const sid of more) await c.request('kill', { sid }).catch(() => {});
+
+  // P20: a tab carried with the mouse (real input events, as a hand), by its row in the list: the strip is not on the
+  // screen while the list is. «two» before «one» sends one term:reorder, and the strip and the list have the new order;
+  // Esc in the middle sends nothing; carried back, the order is the one of the start, which the saved tabs below are
+  // checked by.
+  {
+    const zoom = wc.getZoomFactor();
+    const at = (x, y, more = {}) => ({
+      x: Math.round(x * zoom),
+      y: Math.round(y * zoom),
+      button: 'left',
+      clickCount: 1,
+      ...more,
+    });
+    const placeOf = (sid) =>
+      wc.executeJavaScript(`(() => {
+        const r = document.querySelector('#list > [data-sid=${JSON.stringify(sid)}]')?.getBoundingClientRect();
+        return r && r.height ? { x: r.left + r.width / 2, top: r.top, height: r.height } : null;
+      })()`);
+    const order = () =>
+      wc.executeJavaScript(`[['#tabs', '.tab'], ['#list', '[data-sid]']].map(([box, sel]) =>
+        [...document.querySelectorAll(box + ' > ' + sel)].map((e) => e.dataset.sid))`);
+    const carry = async (sid, to, esc = false) => {
+      const from = await placeOf(sid);
+      const onto = await placeOf(to);
+      if (!from || !onto) return null;
+      const y0 = from.top + from.height / 2;
+      const y1 = onto.top + 4;
+      wc.sendInputEvent({ type: 'mouseMove', ...at(from.x, y0) });
+      wc.sendInputEvent({ type: 'mouseDown', ...at(from.x, y0) });
+      for (const f of [0.25, 0.5, 0.75, 1]) {
+        await sleep(60);
+        wc.sendInputEvent({ type: 'mouseMove', ...at(from.x, y0 + (y1 - y0) * f, { modifiers: ['leftButtonDown'] }) });
+      }
+      // A hidden window draws no frames, and Chromium gives the page the moves with the next event that is not one: a
+      // press of Shift, which the page and the terminal do nothing with.
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+      await sleep(150);
+      const marks = await wc.executeJavaScript(`(() => ({
+        src: [...document.querySelectorAll('.drag-src')].map((e) => e.dataset.sid),
+        before: [...document.querySelectorAll('#list > .ins-before')].map((e) => e.dataset.sid),
+        dragging: document.body.classList.contains('dragging'),
+      }))()`);
+      if (esc) {
+        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+        await sleep(150);
+      }
+      wc.sendInputEvent({ type: 'mouseUp', ...at(from.x, y1) });
+      await sleep(400);
+      return marks;
+    };
+    const reorders = () => calls.filter((x) => x.ch === 'term:reorder' && x.wc === wc.id).map((x) => x.args[0]);
+    const carried = await carry(second, first);
+    const afterCarry = { order: await order(), reorders: reorders() };
+    const escMarks = await carry(first, second, true);
+    const afterEsc = {
+      order: await order(),
+      reorders: reorders(),
+      dragging: await wc.executeJavaScript(`document.body.classList.contains('dragging')`),
+    };
+    await carry(first, second);
+    const back = { order: await order(), reorders: reorders() };
+    const both = (a, b) =>
+      JSON.stringify([
+        [a, b],
+        [a, b],
+      ]);
+    check(
+      'a tab carried with the mouse before another sends one term:reorder and the strip and the list have that order; Esc in the middle sends nothing; carried back, the order is the first one (P20)',
+      JSON.stringify(carried) === JSON.stringify({ src: [second, second], before: [first], dragging: true }) &&
+        JSON.stringify(afterCarry.order) === both(second, first) &&
+        JSON.stringify(afterCarry.reorders) === JSON.stringify([{ sids: [second, first] }]) &&
+        !!escMarks?.dragging &&
+        JSON.stringify(afterEsc.order) === both(second, first) &&
+        afterEsc.reorders.length === 1 &&
+        !afterEsc.dragging &&
+        JSON.stringify(back.order) === both(first, second) &&
+        JSON.stringify(back.reorders) === JSON.stringify([{ sids: [second, first] }, { sids: [first, second] }]),
+      JSON.stringify({ carried, afterCarry, escMarks, afterEsc, back }),
+    );
+  }
 
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });

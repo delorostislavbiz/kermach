@@ -1,6 +1,6 @@
 // "Turn on change history" of the project window (docs/renderer-inventory.md P28; t1678, d374), from
 // renderer/project-page.js `historyAsk` and the item of the menu "+": main is asked again whether the history can be
-// turned on, then the person, in the words of the window "Projects"; a refusal of main is written in the journal and
+// turned on (from the head of the panel its menu has asked, and that answer is given here), then the person, in the words of the window "Projects"; a refusal of main is written in the journal and
 // shown. One instance is one press, until it is closed; the terminal gets the focus back then.
 import { Layer, Schema } from 'effect';
 import { Command, Component, UiSchema } from 'effect/ui';
@@ -32,25 +32,29 @@ const say = (line: string) => Journal.make({ line });
 
 const HistoryNoDeps = Html.component({
   name: 'ProjectHistory',
-  props: Schema.Struct({ id: Schema.String, name: Schema.String }),
+  /** `git`: the answer of main is known already (the menu of the head asked it); then main is not asked again (P33). */
+  props: Schema.Struct({ id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) }),
   model: Schema.Struct({ stage: Stage }),
   message: Msg,
   events: HistoryEvents,
   reads: { lang: Lang },
 }).make({
   init: ($) =>
-    $.set({ stage: Stage.cases.Waiting.make({}) }).run(
-      ProjectCanHistory.make({ payload: [$.props.id] }).pipe(
-        Command.match({
-          // `true` is a folder without a git of its own; an answer with an error, as a failed call, is "no".
-          onSuccess: (can) =>
-            Msg.Knows({
-              can: can === true ? { git: false } : typeof can === 'object' && 'git' in can ? { git: can.git } : null,
+    $.props.git !== undefined
+      ? $.set({ stage: Stage.cases.Ask.make({ git: $.props.git }) })
+      : $.set({ stage: Stage.cases.Waiting.make({}) }).run(
+          ProjectCanHistory.make({ payload: [$.props.id] }).pipe(
+            Command.match({
+              // `true` is a folder without a git of its own; an answer with an error, as a failed call, is "no".
+              onSuccess: (can) =>
+                Msg.Knows({
+                  can:
+                    can === true ? { git: false } : typeof can === 'object' && 'git' in can ? { git: can.git } : null,
+                }),
+              onFailure: () => Msg.Knows({ can: null }),
             }),
-          onFailure: () => Msg.Knows({ can: null }),
-        }),
-      ),
-    ),
+          ),
+        ),
   update: {
     Knows: ($, { can }) => (can ? $.evolve({ stage: Stage.cases.Ask.make(can) }) : $.emit(HistoryEvents.Closed())),
     Answered: ($, { yes }) =>

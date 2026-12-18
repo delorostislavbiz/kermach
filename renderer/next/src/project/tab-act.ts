@@ -15,7 +15,7 @@
 //   Its menu has "Close tab" only: "Colour and icon" of a page (`look` of the plugin) is not here yet.
 // After the menu or a dialog the terminal on the screen gets the focus back, as the legacy `refocus`; after the cross
 // it does not, as on the legacy page.
-import { Layer, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
@@ -42,6 +42,7 @@ import { stateColor, stateWord } from '../shared/states.ts';
 import { asks, closeQuestion, onlyHere } from './close.ts';
 import { NO_PLUGINS, tabMenuItems } from './tab-menu.ts';
 import { stateOf } from './tabrow.ts';
+import { sizeOf } from '../terminal/buffer.ts';
 import { Pane } from './tabs.ts';
 
 const Stage = Schema.TaggedUnion({
@@ -84,6 +85,8 @@ const Msg = UiSchema.TaggedEnum({
   CtxSaved: { value: Schema.String, restart: Schema.Boolean },
   CtxRefused: { text: Schema.String },
   AnsweredBusy: { yes: Schema.Boolean },
+  /** The size to restart at: the tab's terminal, else the one of the area. */
+  Sized: { cols: Schema.Finite, rows: Schema.Finite, value: Schema.String },
   Restarted: { value: Schema.String },
   RestartRefused: { text: Schema.String },
   /** All is done: the instance may go. */
@@ -110,15 +113,16 @@ export const TabActEvents = UiSchema.TaggedEnum({
 const Say = TabActEvents;
 const say = (line: string) => Journal.make({ line });
 const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(error) || error.message || String(error);
-const Start = Schema.Literals(['menu', 'close']);
+/** A menu, the cross, and the keys: F2 renames at once, Ctrl+Shift+W closes (with its question) and gives the focus back. */
+const Start = Schema.Literals(['menu', 'close', 'rename', 'shut']);
 const waiting = { stage: Stage.cases.Waiting.make({}) };
 
 /** The close after its question, or without one: the "Error" tab only leaves the page, any other goes to main. */
 const closing = (tab: Pane, start: typeof Start.Type) =>
   tab.page
-    ? { events: [Say.PageClose({ sid: tab.sid }), Say.Ended({ focus: start === 'menu' })], commands: [] }
+    ? { events: [Say.PageClose({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
     : onlyHere(tab.sid)
-      ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start === 'menu' })], commands: [] }
+      ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
       : {
           events: [Say.Closing({ sid: tab.sid })],
           commands: [
@@ -148,13 +152,20 @@ const updating = (sid: string, fields: typeof Fields.Type) =>
       onFailure: (error) => Msg.Worded({ text: textOf(error) }),
     }),
   );
-/** `term:restart` with the size of the area; the started tab comes under another sid and takes its place (t192). */
+/** The size of the tab's terminal on the page, as the legacy `tab.x.term.cols` and `rows`; null: it has none. */
+export class TabSize extends Command.Service<TabSize>()('kermach/TabSize', {
+  args: { sid: Schema.String },
+  success: Schema.NullOr(Schema.Struct({ cols: Schema.Finite, rows: Schema.Finite })),
+}) {
+  static readonly layer = this.toLayer(({ sid }) => Effect.promise(() => sizeOf(sid)));
+}
+/**
+ * `term:restart` at the size of the tab's terminal (project-page.js:1291), else of a terminal in the area; the started tab
+ * comes under another sid and takes its place (t192).
+ */
 const restarting = (sid: string, cols: number, rows: number, value: string) =>
-  TermRestart.make({ sid, cols, rows }).pipe(
-    Command.match({
-      onSuccess: () => Msg.Restarted({ value }),
-      onFailure: (error) => Msg.RestartRefused({ text: textOf(error) }),
-    }),
+  TabSize.make({ sid }).pipe(
+    Command.map((size) => Msg.Sized({ cols: size?.cols ?? cols, rows: size?.rows ?? rows, value })),
   );
 
 const TabActNoDeps = Html.component({
@@ -177,8 +188,9 @@ const TabActNoDeps = Html.component({
 }).make({
   init: ($) => {
     if ($.props.start === 'menu') return $.set({ stage: Stage.cases.Menu.make({}) });
+    if ($.props.start === 'rename') return $.set({ stage: Stage.cases.Rename.make({}) });
     if (!$.props.tab.page && asks($.props.tab)) return $.set({ stage: Stage.cases.Close.make({}) });
-    const { events, commands } = closing($.props.tab, 'close');
+    const { events, commands } = closing($.props.tab, $.props.start);
     return $.set(waiting)
       .emit(...events)
       .run(...commands);
@@ -244,16 +256,16 @@ const TabActNoDeps = Html.component({
     Worded: ($, { text }) => $.emit(Say.Worded({ sid: $.props.tab.sid, text }), Say.Ended({ focus: true })),
     Answered: ($, { yes }) => {
       const { tab, start } = $.props;
-      if (!yes) return $.emit(Say.Ended({ focus: start === 'menu' }));
+      if (!yes) return $.emit(Say.Ended({ focus: start !== 'close' }));
       const { events, commands } = closing(tab, start);
       return $.evolve(waiting)
         .emit(...events)
         .run(...commands);
     },
-    Closed: ($) => $.emit(Say.Dropped({ sid: $.props.tab.sid }), Say.Ended({ focus: $.props.start === 'menu' })),
+    Closed: ($) => $.emit(Say.Dropped({ sid: $.props.tab.sid }), Say.Ended({ focus: $.props.start !== 'close' })),
     // Main refused the close: the tab stays, with its words (project-page.js:1115).
     CloseRefused: ($, { text }) =>
-      $.emit(Say.Kept({ sid: $.props.tab.sid, text }), Say.Ended({ focus: $.props.start === 'menu' })),
+      $.emit(Say.Kept({ sid: $.props.tab.sid, text }), Say.Ended({ focus: $.props.start !== 'close' })),
     Refused: ($, { text }) => $.run(say(text).pipe(Command.map(() => Msg.Seen()))),
     Seen: ($) => $.emit(Say.Ended({ focus: true })),
     Warmed: ($, { on }) => $.emit(Say.Warmed({ sid: $.props.tab.sid, on }), Say.Ended({ focus: true })),
@@ -300,6 +312,15 @@ const TabActNoDeps = Html.component({
         .emit(Say.Connecting({ sid: tab.sid, on: true }))
         .run(restarting(tab.sid, cols, rows, stage.value));
     },
+    Sized: ($, { cols, rows, value }) =>
+      $.run(
+        TermRestart.make({ sid: $.props.tab.sid, cols, rows }).pipe(
+          Command.match({
+            onSuccess: () => Msg.Restarted({ value }),
+            onFailure: (error) => Msg.RestartRefused({ text: textOf(error) }),
+          }),
+        ),
+      ),
     Restarted: ($, { value }) =>
       $.run(
         say(`вкладка ${$.props.tab.sid} перезапущена с окном контекста ${value || 'как у всех'}`).pipe(
@@ -391,6 +412,7 @@ export const TabAct = TabActNoDeps.pipe(
       TermCtxWin.layer,
       TermCtxDefault.layer,
       TermRestart.layer,
+      TabSize.layer,
       Journal.layer,
     ),
   ),
