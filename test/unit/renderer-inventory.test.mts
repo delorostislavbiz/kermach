@@ -43,7 +43,6 @@ const S7_NOT_DONE: Record<string, string> = {
       P9: 15,
       P10: 15,
       P12: 16,
-      P20: 8,
       P23: 12,
       P30: 18,
       P31: 18,
