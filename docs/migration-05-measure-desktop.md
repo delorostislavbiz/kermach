@@ -216,7 +216,15 @@ at `e21189c`, on this desktop, with the quiet rule of §3; the result is §8.1.
 
 The two sides are one staged build. A block is the same `perf-baseline.cjs --rounds 3`. Sitting 1 is legacy, next, three times
 (A B A B A B); sitting 2 is the reverse; 18 values a side pooled. Sitting 0 is one throwaway block a side. The driver passes `--pages`
-itself.
+itself, and `--show` on both sides (`docs/answers-05-fcp.md` §2):
+
+- **The windows are shown.** A window that is never shown has no paint entries (answers-05-fcp §1), so `perf-baseline.cjs --show`
+  sets `PB_SHOW=1` and `perf-baseline-main.cjs` leaves `show`, `showInactive`, `focus`, `restore`, `maximize`, `moveTop` and
+  `flashFrame` alone: main shows each window at its own `ready-to-show`, as the app does. The tray and the dialogs stay stubs.
+- **The screen during the A/B** stays on and unlocked, with no screen saver, display sleep off, and nothing opened on top: Windows
+  can report a covered or locked window to Chromium as hidden, and a hidden window has no paint entry (answers-05-fcp §2.6).
+- **Sitting 0 first:** every start on both sides must have `fcp_ms`. If one has none, the owners stop (answers-05-fcp §2.5).
+- The new A/B cannot be compared with `e21189c`, whose windows were hidden (answers-05-fcp §2.7).
 
 The build is that of §2 with one change: step 2 is `pnpm run build`, which is `vp pack` and then the new pages (`renderer/dist/`).
 
@@ -249,7 +257,7 @@ counted by the rules of another.
   Before (`docs/answers-05-pages-ab.md` §2 and §4, 18.12.2026): a legacy page was `window_ms`, a new page the later of `window_ms` and
   `data_ms`, and a first window on a legacy page `window_ms` on both sides; until then the key of a new page was `data_ms` alone.
   §8.1 holds for `e21189c` by that key. `e21189c` has no `fcp_ms`, so it is not summed again by the new key: a run without `fcp_ms`
-  has no value of a first-window row, and `NOT ENOUGH values` is not a pass.
+  prints `NO fcp_ms` with each start, and it is not a pass.
 
   The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. Every pooled
   median of the next side must be within +10 % of the legacy one.
@@ -257,6 +265,8 @@ counted by the rules of another.
   next sitting on, `docs/answers-05-s7.md` §5; before it was `gap_ms`, ready-to-show to data-ready). It is for the kinds whose first
   window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`, and the A/B does not pass (`docs/answers-05-s5.md` §7); the
   line of the +10 % rule is apart and says only what the rows are. Exactly 100 ms is within.
+- **A start without `fcp_ms`** is an error of the run, not a missing value (answers-05-fcp §2.3): `NO fcp_ms` names each such start
+  (sitting, block, round, kind), a start of a left-out row too, and the A/B does not pass (exit 1).
 - **Fewer than 18 values** of a row on a side, or of a gap, prints `NOT ENOUGH values` and is not a pass.
 - **The exit code** is 0 when the last line is `the A/B PASSES` and 1 when it is `the A/B does NOT pass`; 2 is a refusal, with no
   verdict. Until 17.12.2026 `sum --ab pages` ended with 0 whatever the verdict was, and a wide gap or a missing gap still passed.
@@ -323,6 +333,11 @@ pooled, 18 values a side. §6 above is the measure of 16.12 under the older rule
 - **The exit code** is 0 when the gate passes and 1 when it does not. Before, `sum` ended with 0 whatever the verdict was.
 - **Below it,** the tables as they were, then «Report, not the gate: 1.1.1»: main and 1.2.0 against 1.1.1 (+10 %) and this machine against
   the laptop. These lines change neither the verdict nor the exit code.
+
+**main is pinned to the legacy page** (`docs/answers-05-fcp.md` §3). Since #252, main staged with `--channel next` opens the new
+projects page by default, and the page has its own A/B (§8). So `run` passes `--pages legacy` to main's side only; 1.1.1 and 1.2.0
+know no `--pages` and show the legacy page anyway. `--show` is never passed here: the windows stay hidden, as measured since 16.12.
+Nothing was measured between #252 and this change, so no result changes.
 
 The sittings are the same as in §3 and `sum` reads their files, so a folder measured before this change can be summed again. Checked by
 `test/unit/perf-gate.test.mts` on made-up rows; first measured on 17–18.12.2026 (§9.1).

@@ -1,12 +1,15 @@
 // The Electron entry of scripts/perf-baseline.cjs: a staged app (out/stage/app of build/stage.mts) is run as it is,
-// with nothing of it on the screen. Windows are not shown (show, focus and the like do nothing; a hidden window still
-// loads and attaches its tabs), the tray icon is a stub, a dialog is a line in the notes. Every event the measurement
-// needs is one line in PB_NOTES: `<ms since epoch> <pid> <event>`.
+// with as little of it on the screen as the measure allows. By default windows are not shown (show, focus and the like
+// do nothing; a hidden window still loads and attaches its tabs); with PB_SHOW=1 they are, each at its own
+// ready-to-show as the app does (a window never shown has no paint entries, docs/answers-05-fcp.md §1, §2.1). The tray
+// icon is always a stub, a dialog always a line in the notes. Every event the measurement needs is one line in
+// PB_NOTES: `<ms since epoch> <pid> <event>`.
 //
 //   PB_APP    the staged app folder (its package.json `main` is run: main/main.js up to 1.1.1, dist/main/main.js from S4)
 //   PB_NOTES  the notes file
 //   PB_HOLD   ms after the first window is ready before the app quits by itself (the sample of memory falls in it)
 //   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts)
+//   PB_SHOW   optional, 1: the window methods below are left alone (perf-gate.cjs --ab pages, answers-05-fcp §2.2)
 //   PB_DIAG   optional, a file: JSON lines of the visibility, paint entries and frames of each page (see below)
 // Every page's first contentful paint is a note (`fcp <ms> <title>`), and a new page's mark `data-ready` (set where
 // renderer/next/src/mount.ts sets the attribute, docs/renderer-design.md §2.6) is a note too (`data-ready <ms> <title>`).
@@ -36,8 +39,9 @@ dialog.showMessageBox = async () => {
   note('showMessageBox refused');
   return { response: 1, checkboxChecked: false };
 };
-for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop', 'flashFrame'])
-  BrowserWindow.prototype[k] = function () {};
+if (process.env.PB_SHOW !== '1')
+  for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop', 'flashFrame'])
+    BrowserWindow.prototype[k] = function () {};
 // The tray icon would appear beside the clock of the owner: every call of it does nothing.
 function FakeTray() {
   const self = new Proxy(

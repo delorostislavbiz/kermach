@@ -6,7 +6,9 @@
 //                                  [--baseline <perf-baseline.cjs>] [--from <block>]
 //   node scripts/perf-gate.cjs sum --dir <folder>
 //
-// A block is `perf-baseline.cjs --app <side> --rounds 3 --out <file>`: one warm-up start, then cold, warm, tabs × 3.
+// A block is `perf-baseline.cjs --app <side> --rounds 3 --out <file>`: one warm-up start, then cold, warm, tabs × 3. Main's
+// side also gets `--pages legacy`: main of channel next opens the new projects page by default (#252), whose cost is the
+// pages A/B's (docs/answers-05-fcp.md §3). No side gets --show: the windows stay hidden, as measured since 16.12.
 // Sitting 1 is v111, v120, main three times; sitting 2 is the reverse order three times: nine rows of a kind a side a
 // sitting, 18 pooled. Sitting 0 is one throwaway block a side, never counted by `sum`. There is no third sitting.
 // --baseline names the perf-baseline.cjs to run (default: the one beside this file); the Electron is the one its
@@ -33,8 +35,10 @@
 // ready-to-show, and the person sees its content at the page's first contentful paint, docs/answers-05-s7.md §5); the
 // table prints window_ms, data_ms and fcp_ms beside it. The verdict is +10 % a row; the gap of the new page, fcp_ms −
 // window_ms of each start (the time the window shows only its background), is a line of its own for the kinds whose
-// first window is new, and over 100 ms it is a question for the owners and not a pass. A run without fcp_ms (before
-// answers-05-s7 §5, e21189c) has no value of these rows, so it is not a pass by this key. Fewer than 18 values of a row or of a gap is not a pass either. `sum` ends with 0
+// first window is new, and over 100 ms it is a question for the owners and not a pass. Both sides get --show, so each
+// window is shown at its ready-to-show and paints (a window never shown has none, docs/answers-05-fcp.md §2). A start
+// without fcp_ms is an error of the run (answers-05-fcp §2.3): `NO fcp_ms` names it, and the A/B does not pass; a run of
+// e21189c, whose windows were hidden, is such a run. Fewer than 18 values of a row or of a gap is not a pass either. `sum` ends with 0
 // when the A/B passes and with 1 when it does not. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a
 // run whose value is not the one it is given (code 2, as every refusal).
 // --leave-out names rows that stay out of the verdict (three-tabs: the two rows of the three-tab start; or first-tabs,
@@ -108,6 +112,17 @@ function parseSides(args) {
   if (!builds && args[0] === 'run') throw new Error('name the builds: --app <app>, or --v111 --v120 --main');
   return { mode: 'builds', sides: SIDES };
 }
+/**
+ * What perf-baseline.cjs gets on a side, besides --app, --rounds and --out (docs/answers-05-fcp.md §2.2, §3). The pages
+ * A/B: the page of the side and --show on both sides, so each window is shown at its ready-to-show and paints. The three
+ * builds: never --show, as measured since 16.12; main alone gets --pages legacy, since main of channel next opens the
+ * new projects page by default (#252) and 1.1.1 and 1.2.0 know no --pages and show the legacy page anyway.
+ */
+function sideArgs(S, side) {
+  if (S.mode === 'pages') return ['--pages', S.pages[side], '--show'];
+  return side === 'main' ? ['--pages', 'legacy'] : [];
+}
+
 /** The blocks of a sitting in the pages mode: A B A B A B, the reverse in sitting 2; sitting 0 is one block a side. */
 function pagesOrder(sitting) {
   if (sitting === 0) return PAGE_SIDES;
@@ -232,16 +247,7 @@ function run() {
     const file = path.join(out, `${name}.jsonl`);
     const r = spawnSync(
       process.execPath,
-      [
-        baseline,
-        '--app',
-        apps[side],
-        '--rounds',
-        String(ROUNDS),
-        '--out',
-        file,
-        ...(S.mode === 'pages' ? ['--pages', S.pages[side]] : []),
-      ],
+      [baseline, '--app', apps[side], '--rounds', String(ROUNDS), '--out', file, ...sideArgs(S, side)],
       {
         encoding: 'utf8',
         windowsHide: true,
@@ -553,6 +559,13 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
     ...short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`),
     ...shortGaps.map((g) => `gap, ${KIND[g.kind]} ${g.n}`),
   ];
+  // A start without fcp_ms is an error of the run, whatever its row (answers-05-fcp §2.3): the window was not shown, or
+  // was hidden by the screen. Every such start is named, a left-out one too.
+  const noFcp = rows.filter((r) => !Number.isFinite(r.fcp_ms));
+  if (noFcp.length)
+    lines.push(
+      `NO fcp_ms (a start without it is an error, answers-05-fcp §2.3): ${noFcp.map((r) => `sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}`).join('; ')}`,
+    );
   if (missing.length) lines.push(`NOT ENOUGH values (need ${PER_SIDE} a side): ${missing.join('; ')}`);
   lines.push(
     over.length
@@ -566,7 +579,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
       `QUESTION FOR THE OWNERS: the gap is over ${GAP_LIMIT_MS} ms: ${wide.map((g) => `${KIND[g.kind]} ${num(g.m)} ms`).join('; ')}`,
     );
   else if (!shortGaps.length) lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
-  const passes = !missing.length && !over.length && !question;
+  const passes = !noFcp.length && !missing.length && !over.length && !question;
   lines.push(passes ? 'the A/B PASSES' : 'the A/B does NOT pass');
   return { text: lines.join('\n'), rows: result, gaps, passes, question };
 }
@@ -603,4 +616,4 @@ if (MAIN) {
   if (MODE === 'run') run();
   else sum();
 }
-module.exports = { order, parseSides, parseNextPages, pagesOrder, pagesVerdict, parseLeaveOut };
+module.exports = { order, parseSides, parseNextPages, pagesOrder, pagesVerdict, parseLeaveOut, sideArgs };
