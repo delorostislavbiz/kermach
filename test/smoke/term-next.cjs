@@ -766,13 +766,23 @@ const run = async () => {
     const TERM = "window.__terms.find((x) => x.el.classList.contains('on')).term";
     const put = (text) => js(`new Promise((done) => ${TERM}.write(${JSON.stringify(text)}, done))`);
     await put(`\r\n${URL}\r\n${project}\r\nplain words\r\n`);
-    /** Mouse events on the second cell of the last row that begins with `text`. */
+    /**
+     * Mouse events on the second cell of the last line that begins with `text`. A line longer than the terminal is wrapped
+     * on the rows after it (isWrapped), as the links of the page join them (terminal/links.ts): the path of the project is
+     * longer than 70 columns on a small screen, where the frame of the page leaves the terminals less room.
+     */
     const onRow = (text, types, more = {}) =>
       js(`(() => {
       const el = document.querySelector('#panes > .pane.on .xterm-screen');
       const buffer = ${TERM}.buffer.active;
+      const whole = (row) => {
+        let words = buffer.getLine(row).translateToString(false);
+        for (let next = row + 1; buffer.getLine(next) && buffer.getLine(next).isWrapped; next++)
+          words += buffer.getLine(next).translateToString(false);
+        return words;
+      };
       let row = buffer.length - 1;
-      while (row >= 0 && !buffer.getLine(row).translateToString(true).startsWith(${JSON.stringify(text)})) row--;
+      while (row >= 0 && (buffer.getLine(row).isWrapped || !whole(row).startsWith(${JSON.stringify(text)}))) row--;
       const at = el.getBoundingClientRect();
       const clientX = at.x + (at.width / ${size.cols}) * 1.5;
       const clientY = at.y + (at.height / ${size.rows}) * (row - buffer.viewportY + 0.5);
