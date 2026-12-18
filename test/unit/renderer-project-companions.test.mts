@@ -460,7 +460,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           { id: 'y', label: 'Y' },
         ]);
         yield* page.wait();
-        const items = page.byClass('item');
+        const items = page.byClass('item').filter((e) => e.attrs['data-testid'] === 'menu.item');
         expect(items.map((e) => [e.attrs['title'], e.attrs['aria-disabled']])).toEqual([
           ['Running now', 'true'],
           [undefined, undefined],

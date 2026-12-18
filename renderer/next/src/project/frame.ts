@@ -482,7 +482,13 @@ const gone = <
 };
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
-  told.what === 'show' ? Msg.Show({ sid: told.sid, at: performance.now() }) : Msg.PluginTold({ told });
+  told.what === 'show'
+    ? Msg.Show({ sid: told.sid, at: performance.now() })
+    : told.what === 'closing'
+      ? Msg.ActClosing({ sid: told.sid })
+      : told.what === 'kept'
+        ? Msg.ActKept({ sid: told.sid, text: told.text })
+        : Msg.PluginTold({ told });
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'

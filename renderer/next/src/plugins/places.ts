@@ -52,6 +52,10 @@ const Words = Schema.optional(Schema.String);
 export const PluginTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('opened'), tab: Tab, focus: Schema.Boolean }),
   Schema.Struct({ what: Schema.Literal('dropped'), sid: Schema.String }),
+  /** `term:close` is on its way for the tab: a list does not bring it back, its end writes no "exited" (project-page.js:1117-1119). */
+  Schema.Struct({ what: Schema.Literal('closing'), sid: Schema.String }),
+  /** Main refused the close: the tab stays, with the words of main. */
+  Schema.Struct({ what: Schema.Literal('kept'), sid: Schema.String, text: Schema.String }),
   /** A tab of the background that `kermach tab close` closed (project/cli.ts): it leaves the list of the background. */
   Schema.Struct({ what: Schema.Literal('unbackground'), sid: Schema.String }),
   /** A page tab (`host.pages.addTab`) at its place in the strip (tabs.ts `PAGE_END`: always at the end). */
@@ -150,8 +154,12 @@ export const Plugins = Mount.makeStream(
               // The daemon does not know a page tab and would answer ok (project-page.js:1124).
               if (pages.has(sid))
                 return { error: 'это вкладка-страница, а не терминал: закрывает host.pages.removeTab' };
+              Queue.offerUnsafe(queue, { what: 'closing', sid });
               const r = (await raw.term.close(sid)) as { ok: true } | { error: string };
-              if ('error' in r) return r;
+              if ('error' in r) {
+                Queue.offerUnsafe(queue, { what: 'kept', sid, text: r.error });
+                return r;
+              }
               Queue.offerUnsafe(queue, { what: 'dropped', sid });
               return r;
             },
