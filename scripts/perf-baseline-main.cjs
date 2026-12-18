@@ -7,6 +7,7 @@
 //   PB_NOTES  the notes file
 //   PB_HOLD   ms after the first window is ready before the app quits by itself (the sample of memory falls in it)
 //   PB_PAGES  optional, from Migration 05 S4: the app is started with --pages=<value> (main/pages.ts)
+//   PB_DIAG   optional, a file: JSON lines of the visibility, paint entries and frames of each page (see below)
 // Every page's first contentful paint is a note (`fcp <ms> <title>`), and a new page's mark `data-ready` (set where
 // renderer/next/src/mount.ts sets the attribute, docs/renderer-design.md §2.6) is a note too (`data-ready <ms> <title>`).
 // Both are read from the page's own performance buffer, so the time of the injection does not matter
@@ -64,7 +65,8 @@ app.on('browser-window-created', (_e, w) => {
     setTimeout(
       () => {
         note('hold over, quit');
-        app.quit();
+        if (!DIAG) return app.quit();
+        Promise.all(BrowserWindow.getAllWindows().map((x) => diag(x, 'hold over', FRAMES))).then(() => app.quit());
       },
       Number(process.env.PB_HOLD || 10000),
     );
@@ -95,6 +97,32 @@ app.on('browser-window-created', (_e, w) => {
         .catch(() => {});
   });
 });
+// PB_DIAG=<file>: why a page has no first contentful paint. One JSON line per read: whether the page is hidden to
+// itself (document.visibilityState, document.hidden), the names of its paint entries, and whether main sees the window
+// visible; read at the injection, at the mark data-ready (new pages) and when the hold is over.
+const DIAG = process.env.PB_DIAG;
+const STATE = `({ state: document.visibilityState, hidden: document.hidden, focus: document.hasFocus(),
+  paints: performance.getEntriesByType('paint').map((e) => e.name + ' ' + Math.round(e.startTime)),
+  marks: performance.getEntriesByType('mark').map((e) => e.name) })`;
+// And how many animation frames the page gets in one second: none means the compositor makes no frame for it.
+const FRAMES = `new Promise((done) => { let n = 0; const tick = () => { n++; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); setTimeout(() => done({ ...${STATE}, frames_in_1s: n }), 1000); })`;
+const diag = (w, at, script = STATE) =>
+  w.webContents
+    .executeJavaScript(script)
+    .then((s) => {
+      const line = { at, title: w.getTitle(), visible: w.isVisible(), minimized: w.isMinimized(), ...s };
+      fs.appendFileSync(String(DIAG), `${JSON.stringify(line)}\n`);
+    })
+    .catch((e) => fs.appendFileSync(String(DIAG), `${JSON.stringify({ at, error: String(e) })}\n`));
+if (DIAG) {
+  app.on('browser-window-created', (_e, w) => {
+    w.webContents.once('dom-ready', () => {
+      diag(w, 'inject');
+      diag(w, 'data-ready', `${FIRST_ENTRY('mark', 'data-ready')}.then(() => ${STATE})`);
+    });
+  });
+}
 app.on('quit', () => note('quit'));
 setTimeout(() => {
   note('not done in 60 s');
