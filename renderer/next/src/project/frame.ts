@@ -651,16 +651,32 @@ const ProjectNoDeps = Html.component({
     ActKept: ($, { sid, text }) => $.evolve({ tabs: kept($.model.tabs, sid, text) }),
     ActDropped: ($, { sid }) => {
       const { tabs: before, failures, asking, menu } = $.model;
-      const tabs = closed(before, sid);
+      const out = closed(before, sid);
+      // In a layout the closed tab leaves its part; in the focused part a tab not in view takes its place (P19).
+      const lm = $.model.layout;
+      let next = { tabs: out, layout: lm };
+      if (lm.lay) {
+        const after = stripOf(out);
+        const r = closedIn(
+          stateOf(before, lm),
+          after,
+          stripOf(before).map((x) => x.sid),
+          sid,
+        );
+        next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+        next = settled(next.tabs, next.layout, $.model.revived);
+      }
+      const w = writing(next.tabs, next.layout, $.model.revived, false);
       const { [sid]: _gone, ...rest } = failures;
       // Nobody asked for the one that takes its place; a question or a menu of the closed terminal goes with it.
       return $.evolve({
-        tabs,
+        tabs: next.tabs,
+        layout: w.layout,
         failures: rest,
-        asked: tabs.active === before.active ? $.model.asked : 0,
+        asked: next.tabs.active === before.active ? $.model.asked : 0,
         asking: asking?.sid === sid ? null : asking,
         menu: menu?.sid === sid ? null : menu,
-      });
+      }).run(...w.cmds);
     },
     ActWarmed: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { warm: on }) }),
     ActCtxSet: ($, { sid, value }) => $.evolve({ tabs: updated($.model.tabs, sid, { ctxWin: value }) }),
