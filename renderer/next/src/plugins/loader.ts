@@ -11,11 +11,15 @@
 // - A user plugin (a user folder) runs in a Web Worker on the legacy page (H1, H2). That is S8: here it is not loaded,
 //   with a line in the journal.
 // - `settled()` is how long the first terminal request waits for the tags: until they ran, or 500 ms (t277).
+// - The browser's window part (§6.4, request 16б) has no plugin.json: its tag goes in first, and once it ran
+//   `KermachBrowser` is started with its own host (browser-host.ts), when the settings came and do not turn it off (t188).
+//   Its tag is not under the check of t1671 and its errors are not named, as the fixed tag of renderer/index.html:215.
 // - The journal lines are those of the legacy page, word for word.
 import type { CoreHook, BuiltInHost } from '../../../../contract/plugin.ts';
 import type { Raw } from '../adapter/raw.ts';
 import { makeCaps } from './caps.ts';
-import { makeHost, type HostPage } from './host.ts';
+import { browserHost, BROWSER_URL, type BrowserWindow } from './browser-host.ts';
+import { makeHost, type Activation, type HostPage } from './host.ts';
 
 /** A plugin as `plugins:list` gives it. */
 type Listed = {
@@ -25,7 +29,11 @@ type Listed = {
   readonly defaultOn?: boolean;
   readonly own?: boolean;
 };
-type Entry = { setup: ((host: BuiltInHost) => unknown) | null; stop: (() => void) | null; on: boolean };
+type Entry = {
+  setup: ((host: BuiltInHost, act: Activation) => unknown) | null;
+  stop: (() => void) | null;
+  on: boolean;
+};
 type Settings = { readonly plugins?: Readonly<Record<string, unknown>> } | null;
 /** The part of the page the loader writes in: its document and its window. */
 export type LoaderPage = {
@@ -38,6 +46,8 @@ export type LoaderPage = {
 export type SettingsSource = {
   readonly now: () => Settings;
   readonly subscribe: (cb: (settings: Settings) => void) => () => void;
+  /** The first read of the settings failed: its error, at once if it failed before. */
+  readonly failure?: (cb: (why: string) => void) => () => void;
 };
 
 /** How long the first terminal request waits for the plugins' code (t277): code from disk loads in tens of ms. */
@@ -56,7 +66,13 @@ const visible = (el: unknown): boolean =>
   [...((el as HTMLElement | null)?.children ?? [])].some((c) => !(c as HTMLElement).hidden);
 
 /** Starts the loading. The answer stops what listens: the settings and the errors of the page. */
-export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings: SettingsSource) => {
+export const startPlugins = (
+  raw: Raw,
+  page: HostPage,
+  at: LoaderPage,
+  settings: SettingsSource,
+  browser?: BrowserWindow,
+) => {
   const { document: doc, window: w } = at;
   const log = (line: string) => raw.log(line);
   /** A plugin's code address -> its id: an error in its code reaches the journal with its name. */
@@ -90,8 +106,8 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
     if (!entry || !entry.setup || entry.on) return;
     entry.on = true;
     try {
-      const host = makeHost(raw, page, id, { watch: (cb) => void watchers.push({ id, cb }), keep: keep(id) });
-      const stop = entry.setup(host);
+      const act: Activation = { watch: (cb) => void watchers.push({ id, cb }), keep: keep(id) };
+      const stop = entry.setup(makeHost(raw, page, id, act), act);
       entry.stop = typeof stop === 'function' ? (stop as () => void) : null;
       log(`плагин ${id}: включён`);
     } catch (e) {
@@ -198,6 +214,7 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
     }
   };
   const unsubscribe = settings.subscribe(apply);
+  let stopFailure: () => void = () => undefined;
 
   const onError = (ev: Event) => {
     const e = ev as ErrorEvent;
@@ -208,6 +225,40 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
   };
   w.addEventListener('error', onError);
 
+  /** The browser's tag: in first, so it runs first; it waits for the settings, as the legacy `SD.watch` (t188). */
+  const browserRan = browser ? loadBrowser(browser) : Promise.resolve();
+  function loadBrowser(win: BrowserWindow): Promise<void> {
+    let offFailure: () => void = () => undefined;
+    const s = doc.createElement('script');
+    s.src = BROWSER_URL;
+    s.async = false;
+    const ran = new Promise<void>((done) => {
+      s.onload = () => {
+        const kb = w['KermachBrowser'];
+        if (typeof kb === 'function') {
+          plugins.set('browser', {
+            stop: null,
+            on: false,
+            setup: (_host, act) => kb(browserHost(raw, page, win, act)),
+          });
+          const cur = settings.now();
+          if (cur) {
+            want.set('browser', cur.plugins?.['browser'] !== false);
+            if (want.get('browser')) start('browser');
+          }
+          offFailure =
+            settings.failure?.((e) => {
+              if (!settings.now()) log(`браузер не запустился: настройки не получены (${e})`);
+            }) ?? offFailure;
+        }
+        done();
+      };
+      s.onerror = () => done();
+    });
+    doc.body.appendChild(s);
+    stopFailure = () => offFailure();
+    return ran;
+  }
   const load = (pl: Listed): Promise<void> => {
     const s = doc.createElement('script');
     s.src = pl.url;
@@ -248,6 +299,7 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
       () => undefined,
       (e: unknown) => log(`список плагинов не получен: ${String(e)}`),
     )
+    .then(() => browserRan)
     .finally(() => {
       void settling();
       settle();
@@ -270,6 +322,7 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
     },
     dispose: () => {
       unsubscribe();
+      stopFailure();
       w.removeEventListener('error', onError);
     },
   };

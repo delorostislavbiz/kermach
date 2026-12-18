@@ -509,7 +509,21 @@ const gone = <
 };
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
-  told.what === 'show' ? Msg.Show({ sid: told.sid, at: performance.now() }) : Msg.PluginTold({ told });
+  told.what === 'show'
+    ? Msg.Show({ sid: told.sid, at: performance.now() })
+    : told.what === 'key'
+      ? keyOf(told)
+      : Msg.PluginTold({ told });
+/**
+ * A key of a page tab of the browser (`host.tabKey`, project-page.js:2758): its close is of the tab that sent it, else of
+ * the one on the screen; Ctrl+Tab walks, its release and Esc end the walk, Ctrl+PgUp and PgDn step.
+ */
+const keyOf = (told: Extract<PluginTold, { what: 'key' }>) =>
+  told.kind === 'up'
+    ? Msg.WalkEnded()
+    : told.kind === 'cancel'
+      ? Msg.WalkCancelled()
+      : Msg.PressedTab({ sid: told.sid, key: told.kind, shift: told.shift });
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
@@ -983,9 +997,11 @@ const ProjectNoDeps = Html.component({
           : []),
       );
     },
-    // A key of a terminal does what the same key does outside it (keys.ts); its close is of the tab that sent it.
-    PressedTab: ($, { sid, key, shift }) => {
+    // A key of a terminal does what the same key does outside it (keys.ts); its close is of the tab that sent it. A page
+    // tab of the browser that names none closes the one on the screen (project-page.js:2758).
+    PressedTab: ($, { sid: from, key, shift }) => {
       if (key === 'close') {
+        const sid = from || $.model.tabs.active;
         const next = $.model.tabs.panes.some((p) => p.sid === sid) ? act($, sid, 'shut', 0, 0, false) : null;
         return next ? $.evolve(next) : $.model;
       }
@@ -1514,6 +1530,8 @@ const ProjectNoDeps = Html.component({
       project: model.project,
       terminals: pluginTabs(panes),
       active,
+      agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
+      recent: model.tabs.recent,
       pages: panes.flatMap((p) => {
         if (!p.page) return [];
         const j = lay ? lay.parts.indexOf(p.sid) : -1;
