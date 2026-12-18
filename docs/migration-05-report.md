@@ -2322,6 +2322,10 @@ S6 closed when the owners' A/B of the terminal was in (#243, within +10 %).
 - **The lead's proposal, accepted by the owners on 18.12 (answers-05-s7 §1.4): `makeCaps`, `kermachPluginCore` and the start of the browser with its host move from S8 to S7.** The first two are request 16,
   the start of `KermachBrowser` with its host is request 16b; the code of the browser does not change. The twins 19–21 stay in S7. In S8 stay B1–B13, the Worker
   (H1–H3), the twins `plugins` and T6, and the measure of the window.
+- **P8 is the lead's departure (answers-05-fcp §5.4).** The new header writes a failed `projects:window` call into the journal
+  (`окно «Проекты» не открыто: …`); the legacy page swallows it. #283.
+- **#302 is the lead's departure.** The project window asks the plugin "Roadmap" (`mainGet`, `companions`) once, when the first list of
+  the tabs is there, not when the window loads as the legacy page does.
 
 ### The requests merged (17.12–18.12, UTC)
 
@@ -2346,6 +2350,38 @@ smoke legs) and the sessions of the transcripts started again in that run, count
 | — | smoke X11 names what redraws the page of the terminal (refs #244) | #264 | `1501028` | 50280556052 | green, attempt 1; 0 and 0 |
 | 16 (part 1) | the plugin places and caps | #263 | `abd5160` | 50283573769 | green, attempt 1; 0 and 0 |
 | 13 | hiding the left panel and folding the groups | #266 | `c96b7e4` | 50285273800 | green, attempt 1; 0 and 0 |
+| 7 | closing a tab and the tab menu | #265 | `4ba154f` | 50289341126 | green, attempt 1; 0 and 0 |
+| — | X4 waits for the start reads, not for a time | #268 | `91d5313` | 50290447611 | green, attempt 1; 0 and 0 |
+| 16 (part 2a) | the page tabs and the plugin items of "+" | #271 | `c369bb9` | 50296852495 | green, attempt 1; 0 and 0 |
+| 10 | the keys of the project window | #272 | `3a606fa` | 50300059673 | green, attempt 1; 0 and 0 |
+| 8 | dragging tabs | #273 | `615f6e4` | 50301118981 | **red**: #272 and #273 together, fixed by #277; 0 and 0 |
+| — | the drag test's document answers `querySelector` (main run 50301118981) | #277 | `b76dddf` | 50309569855 | green, attempt 1; 0 and 0 |
+| 16 (part 2b, first) | the bottom line of the project window (P12) | #276 | `378bb1c` | 50313326326 | green, attempt 1; 0 and 0 |
+| — | the fallback of the roots and the parts (#262, answers-05-s7 §4) | #275 | `11a6059` | 50314641909 | **red**, not by it: `transcripts (1)`, issue #284; 0 and 0 |
+| — | the smoke checks again that the program does not get Ctrl+Shift+W | #282 | `7fa707d` | 50316772713 | green, attempt 1; 0 and 0 |
+| — | X11 waits for the first draw of the written line (fixes #244) | #278 | `c8f6d18` | 50323660671 | green, attempt 1; 0 and 0 |
+| 16 (part 2b, second) | the header sections of the project window (P8) | #283 | `2889a1a` | 50325886059 | **red**, not by it: `ported (effect)`, issue #288; 0 and 0 |
+| — | the step "open" of the session start waits for the start calls by name (#284) | #285 | `062434f` | 50327633380 | green, attempt 1; 0 and 0 |
+| — | t82-clear: the wrapper is fast by its own limits (fixes #288) | #289 | `b672629` | 50332059334 | green, attempt 1; 0 and 0 |
+| — | the cleanup query of the page smoke leaves out its own process (fixes #267) | #287 | `dcfe5a6` | 50333684990 | green, attempt 1; 0 and 0 |
+| — | the case "after" of the page smoke says what the store held (refs #280) | #290 | `c577cea` | 50335493602 | green, attempt 1; 0 and 0 |
+| — | the workbench draws with the sheets of the built pages | #295 | `45cdfce` | 50338757770 | green, attempt 1; 0 and 0 |
+| 12 | the tabs in the background and the "looked at" mark | #293 | `a10795f` | 50340186272 | green, attempt 1; 0 and 0 |
+| — | golden: `connect` waits for «слушаю» of the daemon it started (fixes #291) | #296 | `7a397b3` | 50341720395 | green, attempt 1; 0 and 0 |
+| 15 | the right panel and its width | #297 | `7ba5989` | 50348109056 | green, attempt 1; 0 and 0 |
+| — | the first-window key and the windows shown in the pages A/B (answers-05-s7 §5, answers-05-fcp §2, §3) | #286 | `7362bc1` | 50354677481 | green, attempt 1; 0 and 0 |
+| — | t82-clear runs the shipped status-line wrapper (fixes #292) | #298 | `c4d63c0` | 50356156517 | green, attempt 1; 0 and 0 |
+| 18 | the main tab, the companions and the hand-over | #302 | `028ac96` | 50358175483 | green, attempt 1; 0 and 0 |
+| — | X11 counts a render only once the line is in the buffer (answers-05-fcp §5.3) | #299 | `e14a48c` | 50359371120 | green, attempt 1; 0 and 0 |
+| — | the journal lines of the project window against the legacy texts (P40) | #303 | `b5395a7` | 50360820407 | **red**, by it: a conflict in meaning with #302, fixed by #304; 0 and 0 |
+| — | the journal lines after request 18 (main run 50360820407) | #304 | `4b1b01f` | 50363336767 | green, attempt 1; 0 and 0 |
+
+The rows from #265 are in the order of the merges. The numbers of the requests are those of `S7-РАЗБОР.md`. In each run the repeats were counted in
+the log of `static` («start N of 3») and in the logs of the `transcripts` jobs.
+
+**#282.** #272 had taken Ctrl+Shift+W out of the key list of X4 in `test/smoke/term-next.cjs`, because the key closed the only tab and the later
+points ran without a terminal. That made the check «the program does not get the keys of the tabs» weaker. #282 brings it back as a point of its
+own at the end of the run: the program gets no byte, `term:close` is asked for that tab, no pane is left.
 
 **Request 0, #240.** Before, `importFound` put what a new page found in its localStorage over what main already had, so a width or a folded group set by
 `prefs:set` before the import came back old at the next open. Now `prefs:set` keeps in `window-prefs.json` the list of the top-level keys it wrote before the
@@ -2444,8 +2480,51 @@ waited 300 ms for the reads of the start; the cause of the late calls is that th
   («a hover shows the card with the picture of its number …»), `"hovered":{"asked":"[7,7]","picture":false}`, `"clicked":{"asked":"[7]","words":"image not found"}`,
   a render at 574 ms and «card removed at 575 ms». Not a file of #260. Issue #244 is open again; this is the first red run of `main` for it, so no quarantine. The reading of the comment of 10:46 on #244 («main had no picture for 7») is wrong (answers-05-s7 §2): `term:image` is a fake of the check with one answer, its first ask took it, the second ask found the queue empty. The cause is in the check: its quiet of 300 ms began when the observers were put on the page and passed at 304 ms, before the written line was drawn once; the first draw came at 574 ms. The fix is #278 (Fixes #244). Run of #278: X11 passed in 20 of 21 local runs of `SMOKE_ONLY=term`; one run gave no result file (the probe did not start). If it happens again, it is a task of its own.
   Repeats 0, of the sessions 0.
+- 50301118981, the run on `615f6e4` (the merge of #273), job `static` (and `checks`, which collects the jobs): three unhandled errors
+  `TypeError: document.querySelector is not a function` at `renderer/next/src/project/keys.ts:95`, from
+  `test/unit/renderer-project-drag.test.mts:182`. #272 and #273 were each green on their own. The keys of #272 ask the document for an open
+  tab switcher on Esc; the drag test of #273 sends Esc to the window through a made-up document without `querySelector`. Fixed by #277: the
+  made-up documents of the drag test and of the zoom keys answer `querySelector: () => null`; no check is weakened.
+- 50314641909, the run on `11a6059` (the merge of #275), job `transcripts (1)` (and `checks`): session `start` on the new projects page,
+  «first difference: session start, step 0:open, window projects plugin:call history.history:waits #1», now `(none)`. Not a file of #275: the
+  step "open" waited for 2.2 s of quiet, and under load the answer of `history:waits` came after the step. Issue #284, fixed by #285 (the step
+  waits for the start calls by name).
+- 50325886059, the run on `2889a1a` (the merge of #283), job `ported (effect)` (and `golden`, which collects it):
+  `FAIL t82-clear/check.js`, «демона нет (порт закрыт): строка «USER-LINE ✓», выход за 2596 мс», against a limit of 2500 ms. Not a file of
+  #283. Issue #288, fixed by #289 (accepted in answers-05-fcp §5.1).
+- 50360820407, the run on `b5395a7` (the merge of #303), job `static` (and `checks`): `test/unit/renderer-project-page.test.mts`, «the tables
+  hold no entry that the code has left behind», `AssertionError: on the new page now, take it out of the list: пометка «Главная» не поставлена`.
+  By #303: a conflict in meaning with #302, merged 14 minutes before. #302 brought two of the lines that #303 listed as not yet on the new
+  page. Fixed by #304.
 
-No run was restarted.
+All four are in the list of known red runs. Repeats 0, of the sessions 0, in each.
+
+**Restarts.** No run of `main` was restarted. Two runs of pull requests were restarted by hand, once each, after an issue was filed:
+- #277, run 50303768453: attempt 1 red in `smoke (0)`, the case "after" of `test/smoke/pages-next.cjs` read null from localStorage
+  (issue #280; #277 changes two unit tests only). Attempt 2 green.
+- #289, run 50328780719: attempt 1 red in `scenarios (legacy)` (`persist.test.mts`, a foreign channel key, issue #291), and `smoke (2)`
+  stopped at the job's 10-minute cap (its setup took 7.5 min, answers-05-fcp §5.2). Attempt 2 green. The first comment in #289 named only
+  the scenarios; a second comment names both.
+
+### The first-window key: the stop and the answer
+
+#286 began as a draft by answers-05-s7 §5. A window that is never shown has no paint entries, so `fcp_ms` cannot be measured in
+`scripts/perf-baseline-main.cjs`, which stubs `show`. The executor stopped, as §5.3 asked, until the owners answered. The answer is
+`docs/answers-05-fcp.md` (#294): option 1, the windows shown on the owners' desktop (§2), and the three-build mode passes `--pages=legacy` to
+main's side only (§3). #286 merged with both. The field proof is the owners' next sitting (sitting 0, answers-05-fcp §2.5 and §6).
+
+answers-05-s7 §8.1 is dropped (answers-05-fcp §5.6). #274, the fonts of the projects page (answers-05-s7 §6), stays a draft until the owners'
+measure (answers-05-fcp §6.2).
+
+### Open issue: #280
+
+The case "after" of `test/smoke/pages-next.cjs` once read null from the localStorage that the legacy page had written (run 50303768453,
+attempt 1, of #277). The cause is not found. Two readings are ruled out in the comments of #280:
+- the hidden window of the carry-over (`main/legacy-storage.ts`, `snapshot()`): it loads another origin, and in "after" it is not opened;
+- a kill before the write: a hard kill gives null only before the bytes are on disk, and in the red run they were on disk 207 ms after
+  the write.
+
+#290 adds four `info after:` lines, so the next red run shows the store files, Chromium's own log of the store and the page's keys.
 
 ## Install smoke with --pages=next (15.12.2026)
 
