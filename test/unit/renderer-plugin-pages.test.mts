@@ -214,6 +214,33 @@ describe('renderer/next: host.pages of the plugins, request 16 of S7', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('P18, t220, t705: close asks the plugin; false, a promise of false or a throw keeps the page; closeSilently knows a page', async () => {
+    const { panes, told, pages } = setup();
+    let answer: unknown = false;
+    const close = vi.fn(() => answer);
+    pages.api.addTab({ sid: 'm', kind: 'md', title: 'm', icon: '', color: '', close });
+    pages.api.addTab({ sid: 'n', kind: 'md', title: 'n', icon: '', color: '' });
+    const at = told.length;
+    await pages.close('m');
+    answer = Promise.resolve(false);
+    await pages.close('m');
+    close.mockImplementationOnce(() => {
+      throw new Error('no');
+    });
+    await pages.close('m');
+    expect([close.mock.calls.length, panes.children.length, told.length]).toEqual([3, 2, at]);
+    answer = Promise.resolve(true);
+    await pages.close('m');
+    expect([panes.children.length, told.at(-1)]).toEqual([1, { what: 'dropped', sid: 'm' }]);
+    // Without its own close a page closes at once; a sid it does not have is nothing.
+    await pages.close('n');
+    await pages.close('a');
+    expect([panes.children.length, told.at(-1), told.length]).toEqual([0, { what: 'dropped', sid: 'n' }, at + 2]);
+    // caps.tabs.closeSilently is not for a page tab (project-page.js:1124).
+    pages.api.addTab({ sid: 'o', kind: 'md', title: 'o', icon: '', color: '' });
+    expect([pages.has('o'), pages.has('a')]).toEqual([true, false]);
+  });
+
   it('t1961: setTab of a page goes to the page, of another tab not; show of any tab goes to the page', () => {
     const { told, pages } = setup();
     pages.api.addTab({ sid: 'm', kind: 'md', title: 'm', icon: '', color: '' });
@@ -298,6 +325,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
   const open = <A,>(
     handlers: Record<string, FakeHandler>,
     use: (page: {
+      readonly fake: { readonly calls: readonly { readonly ch: string; readonly args: readonly unknown[] }[] };
       readonly root: TestHost.TestElement;
       readonly byId: (id: string) => TestHost.TestElement | undefined;
       readonly mounts: (name: string) => readonly TestHost.MountRecord[];
@@ -327,6 +355,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         }).pipe(Effect.orDie, Effect.provideContext(context));
       yield* wait();
       return yield* use({
+        fake,
         root: root as unknown as TestHost.TestElement,
         byId: (id) => root.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
         mounts: (name) => host.mounts().filter((m) => m.mount.name === name),
@@ -408,6 +437,49 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         yield* page.wait();
         expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'b']);
         expect(args()['active']).not.toBe('md:1');
+      }),
+    );
+  });
+
+  it('P18, t220: the cross of a page tab and "Close tab" of its menu go to the plugin, not to main; its menu has no item of a terminal', async () => {
+    await open({ ...LIST, 'term:close': () => ({ ok: true }) }, (page) =>
+      Effect.gen(function* () {
+        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+        yield* page.wait();
+        const plugins = () => page.mounts('Plugins').at(-1);
+        const closing = () => (plugins()?.mount.args as { closing?: unknown } | undefined)?.closing;
+        const testIds = (id: string) => page.root.all(Locator.testId(id)) as TestHost.TestElement[];
+        const calls = () => page.fake.calls.filter((c) => c.ch === 'term:close');
+        plugins()?.answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 });
+        yield* page.wait();
+        expect(closing()).toEqual({ sid: '', n: 0 });
+        // The cross of its row.
+        const row = testIds('project.row').findIndex((r) => r.attrs['data-sid'] === 'md:1');
+        const cross = testIds('project.tab-close')[row];
+        if (cross) Locator.fire(cross, 'click', {});
+        yield* page.wait();
+        expect(closing()).toEqual({ sid: 'md:1', n: 1 });
+        expect(calls()).toEqual([]);
+        // The plugin keeps it (it answered false): the tab is still there; its menu, then "Close tab".
+        const tab = testIds('project.tab').find((r) => r.attrs['data-sid'] === 'md:1');
+        if (tab)
+          Locator.fire(tab, 'contextmenu', {
+            button: 2,
+            x: 30,
+            y: 40,
+            ctrl: false,
+            meta: false,
+            alt: false,
+            shift: false,
+          });
+        yield* page.wait();
+        expect(testIds('menu.item').map((i) => i.attrs['data-id'])).toEqual(['close']);
+        const close = testIds('menu.item').find((i) => i.attrs['data-id'] === 'close');
+        if (close) Locator.fire(close, 'click', {});
+        yield* page.wait();
+        expect(closing()).toEqual({ sid: 'md:1', n: 2 });
+        expect(calls()).toEqual([]);
+        expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'md:1', 'b']);
       }),
     );
   });
