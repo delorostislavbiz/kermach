@@ -153,8 +153,8 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
   // The old name from before t1307 is part of plugin interface v1 (ADR 0008).
   Object.assign(w, { kermachPlugin, terminalusPlugin: kermachPlugin, kermachPluginCore });
 
-  // Dialogs.onSettings of the legacy dialogs.js, which the Frame plugin calls at its load. The rest of Dialogs comes with
-  // the page surface (request 17 of S7).
+  // Dialogs.onSettings and Dialogs.change of the legacy dialogs.js, which the Frame and Markdown plugins call at their
+  // load; `menu` and `rename` are put on the page before (shared/globals.ts).
   const subs = new Set<(s: Settings) => void>();
   const onSettings = (fn: (s: Settings) => void) => {
     subs.add(fn);
@@ -162,9 +162,32 @@ export const startPlugins = (raw: Raw, page: HostPage, at: LoaderPage, settings:
     if (cur) fn(cur);
     return () => void subs.delete(fn);
   };
-  w['Dialogs'] = { ...(w['Dialogs'] as object | undefined), onSettings };
+  /** The settings as the page has them: the last ones read, or the ones `change` made before main said them. */
+  let cur: Settings = settings.now();
+  /**
+   * Changes a part of the settings: the page sees the new value at once (the listeners and the plugins that start or stop
+   * with it), then main saves it and tells every window. `plugins` and `agents` merge one level deep. Before the settings
+   * are read it answers null and asks nothing.
+   */
+  const change = (
+    t: { readonly settings: { readonly set: (patch: unknown) => unknown } },
+    patch: Record<string, any>,
+  ) => {
+    if (!cur) return Promise.resolve(null);
+    const base = cur as Record<string, any>;
+    const next = {
+      ...base,
+      ...patch,
+      plugins: { ...base['plugins'], ...patch['plugins'] },
+      agents: { ...base['agents'], ...patch['agents'] },
+    } as Settings;
+    apply(next);
+    return t.settings.set(patch);
+  };
+  w['Dialogs'] = { ...(w['Dialogs'] as object | undefined), onSettings, change };
   const apply = (s: Settings) => {
     if (!s) return;
+    cur = s;
     for (const fn of subs) fn(s);
     for (const id of plugins.keys()) {
       const word = s.plugins?.[id];

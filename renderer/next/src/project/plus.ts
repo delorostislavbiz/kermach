@@ -12,8 +12,8 @@
 // - The items of the plugins (`host.pages.addButton`, plugins/pages.ts) come as `buttons`: "Browser" first after the
 //   divider (t1121), the others before the divider of "Agents…" (d177), in the order they came; a press is a choice of the
 //   item, and the page calls the plugin.
-// - Not here: "Companion session…" opens nothing yet and is shown only while the "Roadmap" plugin is on the page
-//   (`roadmap`), which comes with request 18.
+// - "Companion session…" is shown only while the "Roadmap" plugin is on the page (`roadmap`); what it opens is
+//   companions.ts (request 18).
 import { Cause, Effect, Layer, Queue, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';

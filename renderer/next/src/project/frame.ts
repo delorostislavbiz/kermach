@@ -57,6 +57,9 @@ import { TESTID } from '../shared/testids.ts';
 import { zoomKeys } from '../shared/zoom-keys.ts';
 import { Measured, TermArea } from '../terminal/area.ts';
 import { TermBuffer } from '../terminal/buffer.ts';
+import { TermCli } from './cli.ts';
+import { Ask } from '../shared/dialogs-host.ts';
+import { asks, PluginAnswer } from './plugin-asks.ts';
 import { Claimed, type Told, Xterm } from '../terminal/island.ts';
 import { TabKey } from '../terminal/keys.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
@@ -70,7 +73,7 @@ import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
 import { NO_ROWS, NavRows, SideRows } from './nav.ts';
-import { asked, NO_PANEL, Panel, RightTold, shownWidth, told as rightTold, withWidth } from './right.ts';
+import { asked, NO_PANEL, Panel, RightTold, shownWidth, told as rightTold, wantedWidth, withWidth } from './right.ts';
 import { RightPanel } from './right-mount.ts';
 import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
@@ -344,6 +347,10 @@ const Msg = UiSchema.TaggedEnum({
   CompanionAt: { x: Schema.Finite, y: Schema.Finite },
   ClosedCompanion: {},
   PluginTold: { told: PluginTold },
+  /** A plugin asks for a menu or a dialog (`Dialogs.menu`, `Dialogs.rename`); null: the ask ended. */
+  PluginAsked: { ask: Schema.NullOr(Ask) },
+  /** The menu or the dialog of a plugin closed: the id chosen, the new name, or null. */
+  PluginAnswered: { ask: Schema.Finite, value: Schema.NullOr(Schema.String) },
   /** A part of the window failed (#262): its fallback is in its place. */
   PartFailed: { part: Schema.String, text: Schema.String },
   Done: {},
@@ -595,6 +602,8 @@ const ProjectNoDeps = Html.component({
     mate: Mate,
     /** "Companion session…" is being asked: the place of its menu. */
     companion: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+    /** The menu or the dialog a plugin asked for, null none (plugin-asks.ts). */
+    ask: Schema.NullOr(Ask),
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -672,6 +681,7 @@ const ProjectNoDeps = Html.component({
     panel: NO_PANEL,
     mate: NO_MATE,
     companion: null,
+    ask: null,
     ready: false,
     failures: {},
     history: null,
@@ -826,6 +836,11 @@ const ProjectNoDeps = Html.component({
     ActMained: ($, { sid }) => $.evolve({ mate: withMain($.model.mate, sid) }),
     CompanionAt: ($, { x, y }) => $.evolve({ companion: { x, y } }),
     ClosedCompanion: ($) => $.evolve({ companion: null, focus: $.model.focus + 1 }),
+    PluginAsked: ($, { ask }) => ($.model.ask === ask ? $.model : $.evolve({ ask })),
+    PluginAnswered: ($, { ask, value }) =>
+      $.model.ask?.n === ask
+        ? $.evolve({ ask: null }).run(PluginAnswer.make({ ask, value }))
+        : $.run(PluginAnswer.make({ ask, value })),
     PluginTold: ($, { told }) => {
       const { tabs, buttons } = $.model;
       switch (told.what) {
@@ -846,6 +861,10 @@ const ProjectNoDeps = Html.component({
           return $.evolve({ buttons: buttons.filter((x) => x.id !== told.id) });
         case 'show':
           return $.model;
+        case 'unbackground':
+          return $.evolve({
+            tabs: { ...tabs, background: tabs.background.filter((b) => b.sid !== told.sid) },
+          });
         default: {
           if (closed(tabs, told.sid) === tabs) return $.model;
           const { fields, cmds } = gone($.model, told.sid);
@@ -1379,6 +1398,7 @@ const ProjectNoDeps = Html.component({
         Stream.map((payload) => Msg.MateComps({ payload })),
       ),
     ),
+    Subscription.make('pluginAsks', asks.pipe(Stream.map((ask) => Msg.PluginAsked({ ask })))),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
     Subscription.make('tabDrag', tabDrags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
   ],
@@ -1428,322 +1448,351 @@ const ProjectNoDeps = Html.component({
       cols: model.measured?.cols ?? 80,
       rows: model.measured?.rows ?? 24,
     }).pipe(Mount.map(toldOf));
-    return h.div.attr('data-testid', TESTID.projectRoot).children(
-      h.div
-        .id('main')
-        .onMount(TermBuffer({ tabs, hidden: background.map((b) => b.sid) }))
-        .children(
-          side(h, {
-            tr,
-            settings: Msg.OpenedSettings(),
-            newTab: Msg.PressedPlus({ at: 'newTab' }),
-            newTabOpen: plus === 'newTab',
-            add: (id) => Msg.Picked({ id }),
-            hide: Msg.HidSide({ off: true }),
-            tabs: {
-              ...drawn,
-              folded: model.prefs.grpOff,
-              fold: (g) => Msg.FoldedGroup({ g }),
-              bg: background,
-              unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
-            },
-            foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
-          }),
-          // One mount for an element: #main has the buffer, #center says the moments of "looked at" (P24).
-          h.div
-            .id('center')
-            .onMount(Looked({ active }).pipe(Mount.map((look) => Msg.Glanced(look))))
-            .children(
-              tabrow(h, {
-                tr,
-                open: panes.find((p) => p.sid === active),
-                layout: lay?.kind ?? 'one',
-                plus: Msg.PressedPlus({ at: 'plus' }),
-                plusOpen: plus === 'plus',
-                onLayout: Msg.OpenedLayout(),
-                layoutOpen: layoutUi.menu !== null,
-                more: Msg.PressedMore(),
-                moreOpen: acting.some((a) => a.more),
-                showSide: Msg.HidSide({ off: false }),
-                rightShow: model.panel.rows.tabs.length > 0 && !model.panel.rows.shown,
-                rightBadge: model.panel.rows.badge,
-                onRightShow: Msg.PressedRight({ what: 'last' }),
-                onBadge: Msg.PressedRight({ what: 'badge' }),
-                tabs: drawn,
-                bg: { rows: background, open: model.bgOpen, press: Msg.PressedBg() },
-              }),
-              PlusMenu(h, {
-                key: 'adds',
-                ...guard('adds'),
-                props: { at: plus, roadmap: model.mate.roadmap, buttons: model.buttons },
-                onEmit: {
-                  Chose: ({ id }) => Msg.Picked({ id }),
-                  Left: ({ esc }) => Msg.LeftPlus({ esc }),
-                  History: (project) => Msg.OpenedHistory(project),
-                  Agents: () => Msg.OpenedAgents({ focus: '' }),
-                },
-              }),
-              h.div
-                .id('panes')
-                .class(lay && 'split')
-                .onMount(
-                  TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
-                    Mount.map((measured) => Msg.Measured({ measured })),
+    return h.div
+      .attr('data-testid', TESTID.projectRoot)
+      .onMount(
+        TermCli({
+          tabs: strip.map((p) => ({ sid: p.sid, kind: p.kind, title: p.title, alive: p.alive, page: !!p.page })),
+          hidden: background.map((b) => ({ sid: b.sid, kind: b.kind, title: b.title })),
+        }).pipe(Mount.map(toldOf)),
+      )
+      .children(
+        h.div
+          .id('main')
+          .onMount(TermBuffer({ tabs, hidden: background.map((b) => b.sid) }))
+          .children(
+            side(h, {
+              tr,
+              settings: Msg.OpenedSettings(),
+              newTab: Msg.PressedPlus({ at: 'newTab' }),
+              newTabOpen: plus === 'newTab',
+              add: (id) => Msg.Picked({ id }),
+              hide: Msg.HidSide({ off: true }),
+              tabs: {
+                ...drawn,
+                folded: model.prefs.grpOff,
+                fold: (g) => Msg.FoldedGroup({ g }),
+                bg: background,
+                unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
+              },
+              foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
+            }),
+            // One mount for an element: #main has the buffer, #center says the moments of "looked at" (P24).
+            h.div
+              .id('center')
+              .onMount(Looked({ active }).pipe(Mount.map((look) => Msg.Glanced(look))))
+              .children(
+                tabrow(h, {
+                  tr,
+                  open: panes.find((p) => p.sid === active),
+                  layout: lay?.kind ?? 'one',
+                  plus: Msg.PressedPlus({ at: 'plus' }),
+                  plusOpen: plus === 'plus',
+                  onLayout: Msg.OpenedLayout(),
+                  layoutOpen: layoutUi.menu !== null,
+                  more: Msg.PressedMore(),
+                  moreOpen: acting.some((a) => a.more),
+                  showSide: Msg.HidSide({ off: false }),
+                  rightShow: model.panel.rows.tabs.length > 0 && !model.panel.rows.shown,
+                  rightBadge: model.panel.rows.badge,
+                  onRightShow: Msg.PressedRight({ what: 'last' }),
+                  onBadge: Msg.PressedRight({ what: 'badge' }),
+                  tabs: drawn,
+                  bg: { rows: background, open: model.bgOpen, press: Msg.PressedBg() },
+                }),
+                PlusMenu(h, {
+                  key: 'adds',
+                  ...guard('adds'),
+                  props: { at: plus, roadmap: model.mate.roadmap, buttons: model.buttons },
+                  onEmit: {
+                    Chose: ({ id }) => Msg.Picked({ id }),
+                    Left: ({ esc }) => Msg.LeftPlus({ esc }),
+                    History: (project) => Msg.OpenedHistory(project),
+                    Agents: () => Msg.OpenedAgents({ focus: '' }),
+                  },
+                }),
+                h.div
+                  .id('panes')
+                  .class(lay && 'split')
+                  .onMount(
+                    TermArea({ ready: h.reads.settingsRead, font, theme }).pipe(
+                      Mount.map((measured) => Msg.Measured({ measured })),
+                    ),
+                  )
+                  .children(
+                    empty(h, {
+                      tr,
+                      shown: model.ready && panes.length === 0,
+                      choose: (id) => Msg.Picked({ id }),
+                      more: Msg.PressedPlus({ at: 'more' }),
+                    }).key('#empty'),
+                    ...terms.map((pane) => {
+                      const { sid, notice, link } = pane;
+                      // In a layout every tab in a part is shown, in its place; the one in the focused part has the line (P34).
+                      const j = lay ? lay.parts.indexOf(sid) : -1;
+                      const shownNow = lay ? j >= 0 : sid === active;
+                      // A frame in the colour of the tab, when it is not the one its kind gives (t1053).
+                      const own = frameColor(pane);
+                      const pn = h.div
+                        .key(sid)
+                        .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
+                        .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
+                        .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own }) })
+                        .onMount(
+                          Xterm({
+                            sid,
+                            font,
+                            theme,
+                            on: shownNow,
+                            asked: sid === active ? model.asked : 0,
+                            notice,
+                            copySelect,
+                            answer: answers[sid] ?? null,
+                            chosen: chosen[sid] ?? null,
+                            hints,
+                            failure: failures[sid] ?? '',
+                            focus: sid === active ? model.focus : 0,
+                            link,
+                          }).pipe(Mount.map((told) => heard(sid, told))),
+                        );
+                      return j >= 0 ? pn.on('mousedown', Msg.FocusedPart({ j })) : pn;
+                    }),
+                    ...(lay
+                      ? lay.parts.flatMap((sid, j) =>
+                          sid || !panes.length
+                            ? []
+                            : [
+                                slot(h, tr, lay, j, panes, stripOf(model.tabs), {
+                                  pick: (at, pick) => Msg.PickedIn({ j: at, sid: pick }),
+                                  focus: (at) => Msg.FocusedPart({ j: at }),
+                                }),
+                              ],
+                        )
+                      : []),
+                    ...(lay ? grips(h, lay, ({ i, v, end }) => Msg.Gripped({ i, v, end })) : []),
+                    ...ldrop(h, lay, model.drag),
                   ),
-                )
-                .children(
-                  empty(h, {
-                    tr,
-                    shown: model.ready && panes.length === 0,
-                    choose: (id) => Msg.Picked({ id }),
-                    more: Msg.PressedPlus({ at: 'more' }),
-                  }).key('#empty'),
-                  ...terms.map((pane) => {
-                    const { sid, notice, link } = pane;
-                    // In a layout every tab in a part is shown, in its place; the one in the focused part has the line (P34).
-                    const j = lay ? lay.parts.indexOf(sid) : -1;
-                    const shownNow = lay ? j >= 0 : sid === active;
-                    // A frame in the colour of the tab, when it is not the one its kind gives (t1053).
-                    const own = frameColor(pane);
-                    const pn = h.div
-                      .key(sid)
-                      .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
-                      .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
-                      .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own }) })
-                      .onMount(
-                        Xterm({
-                          sid,
-                          font,
-                          theme,
-                          on: shownNow,
-                          asked: sid === active ? model.asked : 0,
-                          notice,
-                          copySelect,
-                          answer: answers[sid] ?? null,
-                          chosen: chosen[sid] ?? null,
-                          hints,
-                          failure: failures[sid] ?? '',
-                          focus: sid === active ? model.focus : 0,
-                          link,
-                        }).pipe(Mount.map((told) => heard(sid, told))),
-                      );
-                    return j >= 0 ? pn.on('mousedown', Msg.FocusedPart({ j })) : pn;
-                  }),
-                  ...(lay
-                    ? lay.parts.flatMap((sid, j) =>
-                        sid || !panes.length
-                          ? []
-                          : [
-                              slot(h, tr, lay, j, panes, stripOf(model.tabs), {
-                                pick: (at, pick) => Msg.PickedIn({ j: at, sid: pick }),
-                                focus: (at) => Msg.FocusedPart({ j: at }),
-                              }),
-                            ],
-                      )
-                    : []),
-                  ...(lay ? grips(h, lay, ({ i, v, end }) => Msg.Gripped({ i, v, end })) : []),
-                  ...ldrop(h, lay, model.drag),
-                ),
+              ),
+            h.div.id('rightGrip').onMount(
+              RightPanel({
+                width: shownWidth(model.panel.right),
+                wanted: wantedWidth(model.panel.right),
+                wide: model.panel.wide,
+                sig: stripSig(tr, model.panel.rows, model.panel.wide),
+                act: model.panel.act,
+              }).pipe(Mount.map((told) => Msg.Righted({ told }))),
             ),
-          h.div.id('rightGrip').onMount(
-            RightPanel({
-              width: shownWidth(model.panel.right),
-              wide: model.panel.wide,
-              sig: stripSig(tr, model.panel.rows, model.panel.wide),
-              act: model.panel.act,
-            }).pipe(Mount.map((told) => Msg.Righted({ told }))),
+            h.div.id('right').onMount(PluginPlace()),
           ),
-          h.div.id('right').onMount(PluginPlace()),
-        ),
-      // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
-      h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr))),
-      // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
-      // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
-      h.div
-        .id('rtabs')
-        .attr('hidden', model.panel.rows.shown && model.panel.rows.tabs.length ? undefined : '')
-        .class(model.panel.right.step.pad < 8 && 'rt-pad', model.panel.right.step.ellipsis && 'rt-ell')
-        .style({ '--rt-pad': `${model.panel.right.step.pad}px` })
-        .onMount(plugins)
-        .children(
-          ...rightStrip(h, {
-            tr,
-            rows: model.panel.rows,
-            wide: model.panel.wide,
-            step: model.panel.right.step,
-            tab: (op) => Msg.PressedRtab({ op }),
-            more: Msg.PressedRightMore(),
-            toggle: Msg.PressedRight({ what: 'wide' }),
-            close: Msg.PressedRight({ what: 'close' }),
-            badge: Msg.PressedRight({ what: 'badge' }),
-          }),
-        ),
-      model.panel.more &&
-        Menu(h, {
-          key: 'right more',
-          ...guard('right more'),
-          props: {
-            x: model.panel.more.x,
-            y: model.panel.more.y,
-            items: model.panel.rows.more.map((r) => ({ id: r.id, label: r.label, icon: 'grid' })),
-          },
-          onEmit: { Closed: ({ id }) => Msg.ChoseRightMore({ id }) },
-        }),
-      switcher(h, h.reads.own, model.tabs.walk, panes),
-      ProjectHeader(h, {
-        key: 'title',
-        ...guard('title'),
-        props: { nav: model.nav },
-        onEmit: {
-          History: (project) => Msg.OpenedHistory(project),
-          Left: () => Msg.Refocus(),
-          Settings: () => Msg.OpenedSettings(),
-          Row: ({ id }) => Msg.NavPressed({ id }),
-        },
-      }),
-      asking &&
-        Confirm(h, {
-          ...guard('paste'),
-          props: {
-            title: t('paste.multiTitle', 'Paste several lines?'),
-            text: t(
-              'paste.multiText',
-              'The text has {n} lines. The program in this terminal is not expecting a paste — each line may run as a command.',
-              { n: asking.lines },
-            ),
-            ok: t('paste.multiOk', 'Paste'),
-          },
-          onEmit: { Closed: ({ yes }) => Msg.Answered({ yes }) },
-        }),
-      menu &&
-        Menu(h, {
-          key: `menu ${menu.id}`,
-          ...guard(`menu ${menu.id}`),
-          props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
-          onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
-        }),
-      layoutUi.menu &&
-        Menu(h, {
-          key: 'layout menu',
-          ...guard('layout menu'),
-          props: {
-            x: layoutUi.menu.x,
-            y: layoutUi.menu.y,
-            items: layoutMenuItems((k) => layoutName(tr, k), tr, lay, presets),
-          },
-          onEmit: { Closed: ({ id }) => Msg.ChoseLayout({ id }) },
-        }),
-      layoutUi.deleting &&
-        Menu(h, {
-          key: 'layout delete menu',
-          ...guard('layout delete menu'),
-          props: {
-            x: layoutUi.deleting.x,
-            y: layoutUi.deleting.y,
-            items: presets.map((p, i) => ({ id: String(i), label: p.name, icon: 'trash', danger: true })),
-          },
-          onEmit: { Closed: ({ id }) => Msg.ChoseDelete({ id }) },
-        }),
-      layoutUi.naming &&
-        Rename(h, {
-          key: 'layout name',
-          ...guard('layout name'),
-          props: { value: '', title: t('layout.name', 'Preset name') },
-          onEmit: { Closed: ({ name }) => Msg.Named({ name }) },
-        }),
-      layoutUi.full &&
-        Confirm(h, {
-          key: 'layout full',
-          ...guard('layout full'),
-          props: {
-            title: t('layout.name', 'Preset name'),
-            text: t('layout.full', 'There are already 20 presets. Delete one you do not need and save again.'),
-            ok: t('layout.fullOk', 'OK'),
-          },
-          onEmit: { Closed: () => Msg.ClosedFull() },
-        }),
-      layoutUi.deleteAsk !== null &&
-        Confirm(h, {
-          key: 'layout delete ask',
-          ...guard('layout delete ask'),
-          props: {
-            title: t('layout.delTitle', 'Delete preset'),
-            text: t('layout.delAsk', 'Delete preset “{name}”?', { name: layoutUi.deleteAsk }),
-            ok: t('layout.delOk', 'Delete'),
-            danger: true,
-          },
-          onEmit: { Closed: ({ yes }) => Msg.AnsweredDelete({ yes }) },
-        }),
-      settings &&
-        SettingsWindow(h, {
-          key: 'settings',
-          ...guard('settings'),
-          onEmit: { Closed: () => Msg.ClosedSettings(), OpenAgents: ({ focus }) => Msg.OpenedAgents({ focus }) },
-        }),
-      history &&
-        ProjectHistory(h, {
-          key: 'history',
-          ...guard('history'),
-          props: history,
-          onEmit: { Closed: () => Msg.ClosedHistory() },
-        }),
-      agents !== null &&
-        AgentsDialog(h, {
-          key: 'agents',
-          ...guard('agents'),
-          props: { focus: agents },
-          onEmit: { Closed: () => Msg.ClosedAgents() },
-        }),
-      model.companion &&
-        Companion(h, {
-          key: 'companion',
-          ...guard('companion'),
-          props: { x: model.companion.x, y: model.companion.y },
-          onEmit: { Ended: () => Msg.ClosedCompanion() },
-        }),
-      ...acting.map(({ n, sid, start, x, y }) => {
-        const tab = panes.find((p) => p.sid === sid);
-        return (
-          tab &&
-          TabAct(h, {
-            key: `act ${n}`,
-            ...guard(`act ${n}`),
+        // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
+        h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr))),
+        // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
+        // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
+        h.div
+          .id('rtabs')
+          .attr('hidden', model.panel.rows.shown && model.panel.rows.tabs.length ? undefined : '')
+          .class(model.panel.right.step.pad < 8 && 'rt-pad', model.panel.right.step.ellipsis && 'rt-ell')
+          .style({ '--rt-pad': `${model.panel.right.step.pad}px` })
+          .onMount(plugins)
+          .children(
+            ...rightStrip(h, {
+              tr,
+              rows: model.panel.rows,
+              wide: model.panel.wide,
+              step: model.panel.right.step,
+              tab: (op) => Msg.PressedRtab({ op }),
+              more: Msg.PressedRightMore(),
+              toggle: Msg.PressedRight({ what: 'wide' }),
+              close: Msg.PressedRight({ what: 'close' }),
+              badge: Msg.PressedRight({ what: 'badge' }),
+            }),
+          ),
+        model.panel.more &&
+          Menu(h, {
+            key: 'right more',
+            ...guard('right more'),
             props: {
-              tab,
-              start,
-              x,
-              y,
-              cols: model.measured?.cols ?? 80,
-              rows: model.measured?.rows ?? 24,
-              roadmap: model.mate.roadmap,
-              history: model.mate.history,
-              main: model.mate.main,
+              x: model.panel.more.x,
+              y: model.panel.more.y,
+              items: model.panel.rows.more.map((r) => ({ id: r.id, label: r.label, icon: 'grid' })),
             },
-            onEmit: {
-              Ended: ({ focus }) => Msg.ActEnded({ n, focus }),
-              Looked: ({ sid: s, fields }) => Msg.ActLooked({ sid: s, fields }),
-              Worded: ({ sid: s, text }) => Msg.ActWorded({ sid: s, text }),
-              Closing: ({ sid: s }) => Msg.ActClosing({ sid: s }),
-              Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
-              Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
-              PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
-              Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
-              Mained: ({ sid: s }) => Msg.ActMained({ sid: s }),
-              CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
-              Connecting: ({ sid: s, on }) => Msg.ActConnecting({ sid: s, on }),
+            onEmit: { Closed: ({ id }) => Msg.ChoseRightMore({ id }) },
+          }),
+        switcher(h, h.reads.own, model.tabs.walk, panes),
+        ProjectHeader(h, {
+          key: 'title',
+          ...guard('title'),
+          props: { nav: model.nav },
+          onEmit: {
+            History: (project) => Msg.OpenedHistory(project),
+            Left: () => Msg.Refocus(),
+            Settings: () => Msg.OpenedSettings(),
+            Row: ({ id }) => Msg.NavPressed({ id }),
+          },
+        }),
+        asking &&
+          Confirm(h, {
+            ...guard('paste'),
+            props: {
+              title: t('paste.multiTitle', 'Paste several lines?'),
+              text: t(
+                'paste.multiText',
+                'The text has {n} lines. The program in this terminal is not expecting a paste — each line may run as a command.',
+                { n: asking.lines },
+              ),
+              ok: t('paste.multiOk', 'Paste'),
             },
-          })
-        );
-      }),
-      // The legacy page appends it to the body (project-page.js:1948): the last element of the page.
-      bgList(h, {
-        tr,
-        rows: background,
-        open: model.bgOpen,
-        show: (sid) => Msg.Unhid({ sid, from: 'list' }),
-        close: Msg.ClosedBg(),
-      }),
-    );
+            onEmit: { Closed: ({ yes }) => Msg.Answered({ yes }) },
+          }),
+        menu &&
+          Menu(h, {
+            key: `menu ${menu.id}`,
+            ...guard(`menu ${menu.id}`),
+            props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
+            onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
+          }),
+        layoutUi.menu &&
+          Menu(h, {
+            key: 'layout menu',
+            ...guard('layout menu'),
+            props: {
+              x: layoutUi.menu.x,
+              y: layoutUi.menu.y,
+              items: layoutMenuItems((k) => layoutName(tr, k), tr, lay, presets),
+            },
+            onEmit: { Closed: ({ id }) => Msg.ChoseLayout({ id }) },
+          }),
+        layoutUi.deleting &&
+          Menu(h, {
+            key: 'layout delete menu',
+            ...guard('layout delete menu'),
+            props: {
+              x: layoutUi.deleting.x,
+              y: layoutUi.deleting.y,
+              items: presets.map((p, i) => ({ id: String(i), label: p.name, icon: 'trash', danger: true })),
+            },
+            onEmit: { Closed: ({ id }) => Msg.ChoseDelete({ id }) },
+          }),
+        layoutUi.naming &&
+          Rename(h, {
+            key: 'layout name',
+            ...guard('layout name'),
+            props: { value: '', title: t('layout.name', 'Preset name') },
+            onEmit: { Closed: ({ name }) => Msg.Named({ name }) },
+          }),
+        layoutUi.full &&
+          Confirm(h, {
+            key: 'layout full',
+            ...guard('layout full'),
+            props: {
+              title: t('layout.name', 'Preset name'),
+              text: t('layout.full', 'There are already 20 presets. Delete one you do not need and save again.'),
+              ok: t('layout.fullOk', 'OK'),
+            },
+            onEmit: { Closed: () => Msg.ClosedFull() },
+          }),
+        layoutUi.deleteAsk !== null &&
+          Confirm(h, {
+            key: 'layout delete ask',
+            ...guard('layout delete ask'),
+            props: {
+              title: t('layout.delTitle', 'Delete preset'),
+              text: t('layout.delAsk', 'Delete preset “{name}”?', { name: layoutUi.deleteAsk }),
+              ok: t('layout.delOk', 'Delete'),
+              danger: true,
+            },
+            onEmit: { Closed: ({ yes }) => Msg.AnsweredDelete({ yes }) },
+          }),
+        settings &&
+          SettingsWindow(h, {
+            key: 'settings',
+            ...guard('settings'),
+            onEmit: { Closed: () => Msg.ClosedSettings(), OpenAgents: ({ focus }) => Msg.OpenedAgents({ focus }) },
+          }),
+        history &&
+          ProjectHistory(h, {
+            key: 'history',
+            ...guard('history'),
+            props: history,
+            onEmit: { Closed: () => Msg.ClosedHistory() },
+          }),
+        agents !== null &&
+          AgentsDialog(h, {
+            key: 'agents',
+            ...guard('agents'),
+            props: { focus: agents },
+            onEmit: { Closed: () => Msg.ClosedAgents() },
+          }),
+        model.ask?.kind === 'menu' &&
+          Menu(h, {
+            key: `ask ${model.ask.n}`,
+            ...guard('plugin menu'),
+            props: { x: model.ask.x, y: model.ask.y, items: model.ask.items },
+            onEmit: { Closed: ({ id }) => Msg.PluginAnswered({ ask: model.ask?.n ?? 0, value: id }) },
+          }),
+        model.ask?.kind === 'rename' &&
+          Rename(h, {
+            key: `ask ${model.ask.n}`,
+            ...guard('plugin rename'),
+            props: {
+              value: model.ask.value,
+              ...(model.ask.title === undefined ? {} : { title: model.ask.title }),
+              ...(model.ask.max === undefined ? {} : { max: model.ask.max }),
+              ...(model.ask.icon === undefined ? {} : { icon: model.ask.icon }),
+              ...(model.ask.color === undefined ? {} : { color: model.ask.color }),
+            },
+            onEmit: { Closed: ({ name }) => Msg.PluginAnswered({ ask: model.ask?.n ?? 0, value: name }) },
+          }),
+        model.companion &&
+          Companion(h, {
+            key: 'companion',
+            ...guard('companion'),
+            props: { x: model.companion.x, y: model.companion.y },
+            onEmit: { Ended: () => Msg.ClosedCompanion() },
+          }),
+        ...acting.map(({ n, sid, start, x, y }) => {
+          const tab = panes.find((p) => p.sid === sid);
+          return (
+            tab &&
+            TabAct(h, {
+              key: `act ${n}`,
+              ...guard(`act ${n}`),
+              props: {
+                tab,
+                start,
+                x,
+                y,
+                cols: model.measured?.cols ?? 80,
+                rows: model.measured?.rows ?? 24,
+                roadmap: model.mate.roadmap,
+                history: model.mate.history,
+                main: model.mate.main,
+              },
+              onEmit: {
+                Ended: ({ focus }) => Msg.ActEnded({ n, focus }),
+                Looked: ({ sid: s, fields }) => Msg.ActLooked({ sid: s, fields }),
+                Worded: ({ sid: s, text }) => Msg.ActWorded({ sid: s, text }),
+                Closing: ({ sid: s }) => Msg.ActClosing({ sid: s }),
+                Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
+                Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
+                PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
+                Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
+                Mained: ({ sid: s }) => Msg.ActMained({ sid: s }),
+                CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
+                Connecting: ({ sid: s, on }) => Msg.ActConnecting({ sid: s, on }),
+              },
+            })
+          );
+        }),
+        // The legacy page appends it to the body (project-page.js:1948): the last element of the page.
+        bgList(h, {
+          tr,
+          rows: background,
+          open: model.bgOpen,
+          show: (sid) => Msg.Unhid({ sid, from: 'list' }),
+          close: Msg.ClosedBg(),
+        }),
+      );
   },
 });
 
@@ -1760,6 +1809,7 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       TermUnhide.layer,
       TermSeen.layer,
       Journal.layer,
+      PluginAnswer.layer,
       PluginCall.layer,
       TermUpdate.layer,
       LayoutGet.layer,
