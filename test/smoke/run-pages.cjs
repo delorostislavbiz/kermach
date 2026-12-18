@@ -245,9 +245,10 @@ for (const run of runs) {
   console.log(`daemon of the run ${run.name}: ${String(r.stdout || '').trim() || `no answer (exit ${r.status})`}`);
 }
 // Step 2: what is found by the data dir on the command line, killed as a tree by PID. Never by name.
+// The query's own powershell has the folder in its command line too: `$PID` leaves it out (#267).
 if (process.platform === 'win32') {
   try {
-    const q = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${base.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
+    const q = `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${base.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
     const pids = execFileSync('powershell', ['-NoProfile', '-Command', q], { encoding: 'utf8', windowsHide: true })
       .split(/\s+/)
       .filter(Boolean);
