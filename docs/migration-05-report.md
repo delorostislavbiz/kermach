@@ -656,6 +656,8 @@ The code of S5 is closed. The owners measured the A/B on their desktop at `e2118
 `perf-gate.cjs sum --ab pages` now takes, for a new page, the later of `window_ms` and `data_ms` in each start, and the median
 of those; a legacy page stays `window_ms`. The table prints both of the new page's numbers beside the key. The gap line stays.
 By this key the S5 A/B of `e21189c` does not pass on cold and warm (§2.3 of the answers); the owners sum it again on their files.
+#245 «m05: the first-window mark of a new page is the later of window_ms and data_ms»: merge `e1f4126`, main's ci run on it:
+50248669929, green in attempt 1, repeats 0, of the sessions 0.
 
 **The pull requests of S5, in the order of the merges.** Every run is attempt 1.
 
