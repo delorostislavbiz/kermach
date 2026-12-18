@@ -213,10 +213,9 @@ const PAGE_TAB = `(() => {
     group: (q('#list .term[data-sid="SID"]') || {}).dataset?.g || '',
     pagesHead: !!document.querySelector('#list .grp[data-grp="pages"]'),
     xterm: !!(pane && pane.querySelector('.xterm')),
-    // The layout of layoutProbe is on: the page has its place in a part, and an empty part shows its list.
+    // The layout of layoutProbe is on: the page has its place in a part.
     split: document.getElementById('panes').classList.contains('split'),
     width: pane ? pane.style.width : '',
-    slots: document.querySelectorAll('#panes > .lslot').length,
   };
 })()`;
 
@@ -242,10 +241,14 @@ const pageProbe = async (w) => {
     p.sid !== '' && p.on && p.shown && p.board && !p.xterm,
     JSON.stringify(p),
   );
+  // The file of the layout is written 300 ms after a change.
+  await sleep(500);
+  const shown = await wc.executeJavaScript('window.kermach.layout.get()');
+  const keyOf = (l) => ((l && l.parts) || []).find((k) => k && k.sid === p.sid);
   check(
-    'in the layout "2 columns" the page has its place in the focused part, and the other part stays empty',
-    p.split && p.width.startsWith('calc(50%') && p.slots === 1,
-    JSON.stringify(p),
+    'in the layout "2 columns" (70% after layoutProbe) the page has the place of its part, and the file keeps it by kind and address',
+    p.split && p.width.startsWith('calc(70%') && !!keyOf(shown) && 'url' in keyOf(shown) && !('n' in keyOf(shown)),
+    JSON.stringify({ width: p.width, shown }),
   );
   check(
     'the page tab is in the strip and in the group "Pages" of the list, as a site row',
@@ -302,13 +305,14 @@ const pageProbe = async (w) => {
   check('"back to the column" is the same button', await full());
   await sleep(400);
   const gone = await now();
+  const left = await wc.executeJavaScript('window.kermach.layout.get()');
   const column = await wc.executeJavaScript(
     "!!document.querySelector('#right > #plugin-roadmap-panel, #right #plugin-roadmap-panel')",
   );
   check(
-    'the page tab is gone: no .pane.page, no tab, the board back in the right column, both parts of the layout empty',
-    gone.sid === '' && column && gone.split && gone.slots === 2,
-    JSON.stringify({ gone, column }),
+    'the page tab is gone: no .pane.page, no tab, the board back in the right column, the file of the layout without it',
+    gone.sid === '' && column && gone.split && !!left && left.kind === 'cols2' && !keyOf(left),
+    JSON.stringify({ gone, column, left }),
   );
 };
 
