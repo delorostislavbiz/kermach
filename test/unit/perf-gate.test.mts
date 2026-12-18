@@ -363,6 +363,32 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
   });
 });
 
+describe('perf-gate: the first contentful paint is the mark of the first window (answers-05-s7 §5)', () => {
+  const verdict = (rows: Row[], next = 'next') => gate.pagesVerdict(rows, { leaveOut: [], next });
+  const at = (v: any, id: string) => v.rows.find((r: any) => r.id === id);
+  const legacy = (k: string): Row => ({ window_ms: 1000, fcp_ms: 1000, three_tabs_ms: 900 });
+  // The window and the data are ready at 1080 (+8 %), the first frame with content comes 40 ms after both (+12 %).
+  const late = (k: string): Row => ({ window_ms: 1080, data_ms: 1080, fcp_ms: 1120, three_tabs_ms: 900 });
+  it('an fcp_ms of the new page 40 ms after both other marks is the value of the start', () => {
+    const v = verdict(pagesRows(legacy, late));
+    expect(at(v, 'first-cold').mNext).toBe(1120);
+    expect(at(v, 'first-cold').change).toBeCloseTo(12, 5);
+    expect(at(v, 'first-cold').over).toBe(true);
+    expect(v.passes).toBe(false);
+  });
+  it('the legacy side is the later of its window_ms and fcp_ms too', () => {
+    const v = verdict(pagesRows((k) => ({ ...legacy(k), fcp_ms: 1120 }), late));
+    expect(at(v, 'first-cold').mLegacy).toBe(1120);
+    expect(at(v, 'first-cold').change).toBeCloseTo(0, 5);
+  });
+  it('the gap is fcp_ms − window_ms of the new page, and the table prints the three marks', () => {
+    const v = verdict(pagesRows(legacy, late));
+    expect(v.gaps.find((g: any) => g.kind === 'cold').m).toBe(40);
+    const line = v.text.split('\n').find((l: string) => l.startsWith('| first window ready, cold'));
+    expect(line).toMatch(/window_ms 1080, data_ms 1080, fcp_ms 1120/);
+  });
+});
+
 describe('perf-gate: sum knows the pages of the run', () => {
   const MIXED = 'projects:next,project:legacy';
   /** Adds to or overrides the fields of a row: its side, its kind, and whether it is the first row of its side and kind. */
