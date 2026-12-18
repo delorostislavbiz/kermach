@@ -336,6 +336,60 @@ const run = async () => {
       JSON.stringify(tabs.map((t, i) => [t.sid, i === 0, i === 0])),
     JSON.stringify(panes.map(({ sid, on, focus }) => ({ sid, on, focus }))),
   );
+  // P38, P15 (m05 S7, request 6): the rows of the list and the tabs of the strip have the sid of their tab, in the order
+  // of the list. The strip is shown and made narrow for a moment (the looks Kermach and Termius hide it,
+  // ui-kermach-project.css): the wheel scrolls it sideways, and its edges fade.
+  const strip = await wc.executeJavaScript(`(async () => {
+    const sids = (sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.sid);
+    const box = document.getElementById('tabs');
+    // A hidden window draws seldom, and the scroll event of a change may come a frame later: the page is asked again,
+    // frame by frame, up to about a second.
+    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const until = async (ok) => {
+      for (let i = 0; i < 60 && !ok(); i++) await frame();
+    };
+    const out = { rows: sids('#list > [data-sid]'), tabs: sids('#tabs .tab[data-sid]') };
+    box.style.setProperty('display', 'flex', 'important');
+    box.style.maxWidth = '60px';
+    await until(() => box.clientWidth <= 60 && box.scrollWidth > box.clientWidth);
+    // The page brings the chosen tab into view a frame after the tab or the number of tabs changes (reveal in strip.ts):
+    // one still waiting for its frame would scroll the strip back after the wheel (the red of PR #261, run 50269471667).
+    await frame();
+    await frame();
+    const was = box.scrollLeft;
+    const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    box.dispatchEvent(wheel);
+    // Read before any frame: what the wheel did, apart from what may come after it.
+    const sync = box.scrollLeft;
+    await until(() => box.classList.contains('fade-s'));
+    Object.assign(out, { was, sync, now: box.scrollLeft, stopped: wheel.defaultPrevented, fades: box.className });
+    Object.assign(out, { width: box.clientWidth, inside: box.scrollWidth });
+    Object.assign(out, { overflow: getComputedStyle(box).overflowX, ui: document.documentElement.dataset.ui ?? '' });
+    box.style.maxWidth = '';
+    box.scrollLeft = 0;
+    await until(() => !box.classList.contains('fade-s'));
+    out.after = box.className;
+    out.back = { left: box.scrollLeft, width: box.clientWidth, inside: box.scrollWidth };
+    box.style.removeProperty('display');
+    return out;
+  })()`);
+  check(
+    'every row of the list and every tab of the strip has data-sid, in the order of the list (P38)',
+    JSON.stringify([strip.rows, strip.tabs]) === JSON.stringify([tabs.map((t) => t.sid), tabs.map((t) => t.sid)]),
+    JSON.stringify({ rows: strip.rows, tabs: strip.tabs }),
+  );
+  check(
+    'a narrow strip: the wheel scrolls it sideways and its edges fade; back at the start and wide, the start does not fade (P15)',
+    // The zoom of the page rounds the step of 40 to its pixels. Wide again, the end fades only if the tabs still do not fit.
+    strip.was === 0 &&
+      Math.abs(strip.now - 40) < 1 &&
+      strip.stopped &&
+      /\bfade-s\b/.test(strip.fades) &&
+      /\bfade-e\b/.test(strip.fades) &&
+      !/\bfade-s\b/.test(strip.after) &&
+      /\bfade-e\b/.test(strip.after) === strip.back.inside > strip.back.width + 1,
+    JSON.stringify(strip),
+  );
   check(
     'window.Terminal is there at dom-ready, and it is the class of the islands: one terminal in a pane',
     patched.join() === 'patched,patched' && panes.length === 2 && panes.every((p) => p.terms === 1),
@@ -1191,6 +1245,37 @@ const run = async () => {
     'a page loaded again asks with `open` once more, and only once; each tab is attached once',
     before.opens === 1 && opens(wc.id).length === 2 && attaches().length === before.attaches + 2,
     JSON.stringify({ before, opens: opens(wc.id).length, attaches: attaches().length }),
+  );
+
+  // P16 (m05 S7, request 6): real clicks of the page. The cross of the tab off the screen and the drawing in it show nothing
+  // (the click goes up through the tab); a click on that tab and on its row shows it; a click on the tab on the screen
+  // gives its terminal the focus back after the focus went to the page. The first tab is shown again at the end.
+  const clicks = async (sel) => {
+    // A drawing has no click(): the event is sent as the mouse sends it, going up.
+    const send = `.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))`;
+    await wc.executeJavaScript(`document.querySelector(${JSON.stringify(sel)})?${send}`);
+    await sleep(300);
+    return (await state()).map((p) => [p.sid, p.on, p.focus]);
+  };
+  const [first, second] = [sidOf('one'), sidOf('two')];
+  const onIs = (got, sid) => got.every(([s, on]) => on === (s === sid));
+  await clicks(`#tabs .tab[data-sid="${first}"]`);
+  const byCross = await clicks(`#tabs .tab[data-sid="${second}"] [data-close]`);
+  const byDrawing = await clicks(`#tabs .tab[data-sid="${second}"] [data-close] svg`);
+  const byTab = await clicks(`#tabs .tab[data-sid="${second}"]`);
+  const byRow = await clicks(`#list > [data-sid="${first}"]`);
+  await wc.executeJavaScript('document.activeElement?.blur()');
+  const blurred = (await state()).some((p) => p.focus);
+  const refocused = await clicks(`#tabs .tab[data-sid="${first}"]`);
+  check(
+    'a click on the cross of a tab or on its drawing does not show it; a click on a tab or a row does; a click on the shown tab gives the focus back (P16)',
+    onIs(byCross, first) &&
+      onIs(byDrawing, first) &&
+      onIs(byTab, second) &&
+      onIs(byRow, first) &&
+      !blurred &&
+      JSON.stringify(refocused.find(([s]) => s === first)) === JSON.stringify([first, true, true]),
+    JSON.stringify({ byCross, byDrawing, byTab, byRow, blurred, refocused }),
   );
 
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.

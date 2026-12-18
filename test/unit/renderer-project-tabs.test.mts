@@ -5,6 +5,7 @@ import type { Tab } from '../../renderer/next/src/adapter/terminals.ts';
 import {
   exited,
   hidden,
+  inStrip,
   listed,
   lost,
   NO_TABS,
@@ -19,6 +20,10 @@ const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
   title: sid,
   color: '',
   runs: '',
+  icon: '',
+  bypass: false,
+  warm: false,
+  warmLast: null,
   state: '',
   alive: true,
   hidden: false,
@@ -53,6 +58,12 @@ describe('the tabs of the project page', () => {
     expect(last.active).toBe('a');
   });
 
+  it('P15: the strip has the tabs in the order of the list, then those that left it (project-page.js:2275)', () => {
+    const tabs = after([tab('a'), tab('b'), tab('c')], [tab('c'), tab('a')]);
+    expect(inStrip(tabs).map((p) => p.sid)).toEqual(['c', 'a', 'b']);
+    expect(inStrip(NO_TABS)).toEqual([]);
+  });
+
   it('P38: any other tab that left the list stays, with its text', () => {
     const tabs = after([tab('a'), tab('b')], [tab('b')]);
     expect(sids(tabs)).toEqual(['a', 'b']);
@@ -67,6 +78,10 @@ describe('the tabs of the project page', () => {
       title: 'a',
       color: '',
       runs: '',
+      icon: '',
+      bypass: false,
+      warm: false,
+      warmLast: null,
       state: '',
       alive: false,
       connecting: true,

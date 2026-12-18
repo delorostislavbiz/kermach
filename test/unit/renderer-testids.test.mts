@@ -39,9 +39,6 @@ const NOT_RENDERED_YET: readonly string[] = [];
  * rendered fails, and one that is neither here nor rendered fails. A request that renders an entry takes it out of this list.
  */
 const AWAITING: Readonly<Record<string, string>> = {
-  projectTab: 'request 6',
-  projectRow: 'request 6',
-  projectTabClose: 'request 6',
   projectBg: 'request 12',
   projectBgItem: 'request 12',
 };
