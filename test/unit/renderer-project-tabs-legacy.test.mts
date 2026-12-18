@@ -221,11 +221,44 @@ const FIVE = ['a', 'b', 'c', 'd', 'e'];
 
 describe('the tab model against the legacy page', () => {
   it('P19: a closed tab gives its place to the one open before it, else the next, else the one before (t76)', () => {
-    same(FIVE, [['show', 'c'], ['show', 'e'], ['close', 'e']]);
-    same(FIVE, [['close', 'a'], ['close', 'b']]);
-    same(FIVE, [['show', 'e'], ['close', 'e'], ['close', 'a']]);
-    same(['a'], [['close', 'a'], ['walk', 1], ['step', 1]]);
-    same(FIVE, [['show', 'c'], ['close', 'a'], ['close', 'x']]);
+    same(FIVE, [
+      ['show', 'c'],
+      ['show', 'e'],
+      ['close', 'e'],
+    ]);
+    same(FIVE, [
+      ['close', 'a'],
+      ['close', 'b'],
+    ]);
+    same(FIVE, [
+      ['show', 'e'],
+      ['close', 'e'],
+      ['close', 'a'],
+    ]);
+    same(
+      ['a'],
+      [
+        ['close', 'a'],
+        ['walk', 1],
+        ['step', 1],
+      ],
+    );
+    same(FIVE, [
+      ['show', 'c'],
+      ['close', 'a'],
+      ['close', 'x'],
+    ]);
+    // No recent tab left: the next one, not the one before.
+    same(FIVE, [
+      ['show', 'c'],
+      ['close', 'a'],
+      ['close', 'c'],
+    ]);
+    same(FIVE, [
+      ['show', 'e'],
+      ['close', 'a'],
+      ['close', 'e'],
+    ]);
   });
 
   it('P36: Ctrl+Tab walks the recent tabs, then the ones never opened; the release keeps it, Esc goes back (t78)', () => {
@@ -237,12 +270,32 @@ describe('the tab model against the legacy page', () => {
   });
 
   it('P36: Ctrl+PgUp and Ctrl+PgDn step to the neighbour, wrapping (t228)', () => {
-    same(FIVE, [['step', -1], ['step', -1], ['step', 1], ['step', 1], ['step', 1]]);
-    same(['a', 'b'], [['walk', 1], ['step', 1], ['walk', 1]]);
+    same(FIVE, [
+      ['step', -1],
+      ['step', -1],
+      ['step', 1],
+      ['step', 1],
+      ['step', 1],
+    ]);
+    same(
+      ['a', 'b'],
+      [
+        ['walk', 1],
+        ['step', 1],
+        ['walk', 1],
+      ],
+    );
   });
 
   it('P20: a tab dropped at a place is one new order sent to main; the same place sends nothing (t211)', () => {
-    same(FIVE, [['move', 'e', 0], ['move', 'a', 5], ['move', 'c', 2], ['move', 'c', 3], ['step', 1], ['walk', 1]]);
+    same(FIVE, [
+      ['move', 'e', 0],
+      ['move', 'a', 5],
+      ['move', 'c', 2],
+      ['move', 'c', 3],
+      ['step', 1],
+      ['walk', 1],
+    ]);
     same(FIVE, [['walk', 1], ['move', 'b', 4], ['commit']]);
   });
 
@@ -346,6 +399,8 @@ describe('P37: the list is asked again at most once every 250 ms, as the legacy 
       // The same asks at the same times. The legacy page asks again after an answer through setTimeout(…, 0), which the
       // fake clock fires 1 ms later; the hub asks on the answer itself. So a time may differ by that one millisecond.
       expect(now).toHaveLength(old.length);
-      now.forEach((at, i) => expect(Math.abs(at - (old[i] as number)), `ask ${i + 1}: ${at} and ${old[i]}`).toBeLessThanOrEqual(1));
+      now.forEach((at, i) =>
+        expect(Math.abs(at - (old[i] as number)), `ask ${i + 1}: ${at} and ${old[i]}`).toBeLessThanOrEqual(1),
+      );
     });
 });
