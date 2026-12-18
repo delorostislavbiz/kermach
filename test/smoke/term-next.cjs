@@ -966,7 +966,9 @@ const run = async () => {
       const note = (what) => (window.__x11 ||= []).push(what + ' at ' + (Date.now() - t0) + ' ms');
       window.__x11 = [];
       window.__x11last = Date.now();
+      window.__x11n = 0;
       ${TERM}.onRender((e) => {
+        window.__x11n++;
         window.__x11last = Date.now();
         note('render rows ' + e.start + '-' + e.end);
       });
@@ -988,7 +990,10 @@ const run = async () => {
     })()`);
     await put('\r\n[Image #7] here\r\n');
     // The terminal draws a moment after the write. A draw that comes after the pointer made the link leave and come again, and
-    // the page asked for the picture twice (run 50185397555): the pointer comes when nothing has been drawn for 300 ms.
+    // the page asked for the picture twice (run 50185397555): the pointer comes when the line has been drawn (a render after the
+    // write, answers-05-s7 section 2: a quiet that began before the first draw passed at 304 ms, the draw came at 574 ms), and
+    // then nothing has been drawn for 300 ms.
+    await until(async () => (await js('window.__x11n')) > 0, 100, 50);
     await until(async () => (await js('Date.now() - window.__x11last')) >= 300, 60, 50);
     await onRow('[Image #7]', ['mousemove']);
     images.log.push(`move at ${Date.now() - images.t0} ms`);
