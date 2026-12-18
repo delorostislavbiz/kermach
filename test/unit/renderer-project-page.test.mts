@@ -1013,8 +1013,6 @@ describe('renderer/next: the journal lines of the project window against the leg
   };
   /** A legacy line the new page has not got yet -> the request that brings it. */
   const NOT_YET: Record<string, string> = {
-    'пометка «Главная» не поставлена: {}': 'request 18 (the main tab)',
-    'сопутствующая сессия не открылась: {}': 'request 18 (the companions)',
     'браузер: {}': "request 16б (the browser's window part)",
     'браузер не запустился: настройки не получены ({})': "request 16б (the browser's window part)",
     'плагин {}: не отправлено в Worker: {}': 'S8 (the user Worker, H1–H3)',

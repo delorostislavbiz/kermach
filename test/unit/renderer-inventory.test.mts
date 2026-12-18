@@ -48,8 +48,8 @@ const S7_NOT_DONE: Record<string, string> = {
   ),
   // The lines the new page has not got yet, from the journal-lines test of renderer-project-page.test.mts.
   P40:
-    'not yet: «пометка «Главная» не поставлена», «сопутствующая сессия не открылась» (request 18); «браузер: …», ' +
-    '«браузер не запустился …» (request 16б); the five lines of the user Worker and of an own plugin (S8); request 19 closes it',
+    'not yet: «браузер: …», «браузер не запустился …» (request 16б); the five lines of the user Worker and of an own ' +
+    'plugin (S8); request 19 closes it',
 };
 // Not a row of the list: the menus of the plugins have no row of their own, and S7 (`Dialogs.menu`) is done on the new
 // page. Until request 17 gives the plugins `Dialogs.menu`, the "…" of the History search and the menu of a History row
