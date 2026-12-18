@@ -38,11 +38,13 @@ async function sizeTo(width, height, o) {
   if (ok) return { ok, extra: '' };
   const end = await js('innerWidth');
   const heard = await js('window.__resizeHeard === 1');
+  // A renderer that Chromium holds hidden has no frame, so it runs no `resize` and takes no new width (#230).
+  const seen = await js('document.visibilityState');
   const extra =
     `wanted ${width}x${height}; the page: innerWidth ${was} before, ${end} at the end; ` +
     `the window: ${winWas.join('x')} before, ${win.getContentSize().join('x')} at the end; ` +
     `waited ${((now() - start) / 1000).toFixed(1)} s, ${plural(reads, 'read')} for the width; ` +
-    `resize ${heard ? 'came' : 'did not come'}`;
+    `resize ${heard ? 'came' : 'did not come'}; the page is ${seen}`;
   return { ok, extra };
 }
 

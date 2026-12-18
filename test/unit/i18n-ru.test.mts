@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { make } from '../../main/i18n.ts';
-import { pageTexts, PROJECTS_WINDOW, TERMINAL_FILE, TERMINAL_LINES } from './page-texts.mts';
+import { pageTexts, PROJECT_FILES, PROJECTS_WINDOW, TERMINAL_FILE, TERMINAL_LINES } from './page-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -21,7 +21,18 @@ const en: Record<string, string | string[]> = read(path.join(DIR, 'en.json'));
 const ru: Record<string, string | string[]> = read(path.join(DIR, 'ru.json'));
 const CYR = /[А-Яа-яЁёІіЇїЄєҐґ]/;
 /** Russian texts with no Cyrillic letter in them: names that Russian writes as they are. */
-const NO_CYRILLIC = ['dialogs.codexHook', 'dialogs.secTg', 'dialogs.uiTermius', 'icons.wifi', 'projects.menuGit'];
+const NO_CYRILLIC = [
+  'dialogs.codexHook',
+  'dialogs.secTg',
+  'dialogs.uiTermius',
+  'icons.wifi',
+  'layout.grid4',
+  'layout.one2',
+  'page.kbdClose',
+  'page.rtGit',
+  'page.shell',
+  'projects.menuGit',
+];
 const holes = (s: string | string[]) =>
   (Array.isArray(s) ? s : [s]).map((x) =>
     [...x.matchAll(/\{(\w+)\}/g)]
@@ -65,6 +76,52 @@ describe('the Russian texts of the projects window and the shared layer', () => 
       .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
       .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
     expect(bad).toEqual([]);
+  });
+});
+
+describe('the Russian texts of the project window (Migration 05 S7, request 18b)', () => {
+  const legacy = pageTexts(ROOT, PROJECT_FILES, (k) => en[k] !== undefined);
+
+  it('every key of the legacy project window is read with its text', () => {
+    // A key written twice (data-i18n beside the call that gives the text) is read by the call. The markup of
+    // page.shell has no text of its own (an icon first): its word is the name Shell.
+    const read = new Set(legacy.texts.map((t) => t.key));
+    expect(legacy.unread.filter((u) => !read.has(u.split(' ')[1] as string))).toEqual([
+      'renderer/index.html:172 page.shell',
+    ]);
+    expect(ru['page.shell']).toBe('Shell');
+    // The count under the strip: the key is built at run time (`page.tabCount.${form}`), so the parser does not see it.
+    expect([ru['page.tabCount.one'], ru['page.tabCount.few'], ru['page.tabCount.many']]).toEqual([
+      '{n} терминал',
+      '{n} терминала',
+      '{n} терминалов',
+    ]);
+    expect(new Set(legacy.texts.filter((t) => t.key.startsWith('page.')).map((t) => t.key)).size).toBeGreaterThan(70);
+  });
+
+  it('ru.json has every one of them, with the text of the call', () => {
+    const bad = legacy.texts
+      .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
+      .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
+    expect(bad).toEqual([]);
+  });
+
+  it('every page.* key the new project window calls is in ru.json, en.json and uk.json', () => {
+    const uk: Record<string, string | string[]> = read(path.join(DIR, 'uk.json'));
+    const used = new Set<string>();
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        const r = `${dir}/${e.name}`;
+        if (e.isDirectory()) walk(r);
+        else if (e.name.endsWith('.ts'))
+          for (const m of fs.readFileSync(path.join(ROOT, r), 'utf8').matchAll(/\bt\(\s*'(page\.[\w.]+)'/g))
+            used.add(m[1] as string);
+      }
+    };
+    walk('renderer/next/src');
+    expect(used.size).toBeGreaterThan(90);
+    const lacking = (d: Record<string, unknown>) => [...used].filter((k) => d[k] === undefined);
+    expect({ ru: lacking(ru), en: lacking(en), uk: lacking(uk) }).toEqual({ ru: [], en: [], uk: [] });
   });
 });
 
