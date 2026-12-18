@@ -276,61 +276,61 @@ Nothing in the renderer calls a member by a name that is not in `BRIDGE`. Member
 
 Mac replaces Ctrl by Cmd where the table says so (`keys.js:12`, `mod`). Letters are matched by the physical key (`ev.code`) so a Russian layout works.
 
-| Keys | Action | Where it acts | t-numbers | Code | Test |
-|---|---|---|---|---|---|
-| Ctrl+Tab, Shift+Ctrl+Tab | Walk the recent tabs (the choice list, committed on Ctrl release) | project window, in the terminal (xterm handler) and outside it (window handler, capture phase); in a site page main catches it and sends it back | t78, t131, t397 | `keys.js:26-32`; `terminal.js:696-705`; `project-page.js:1029-1056` | none |
-| Ctrl+PgUp, Ctrl+PgDn; Mac also Cmd+Shift+[ and ] | Neighbour tab, wrapping | same | t78, t228 | same | none |
-| Esc | Cancels the walk; cancels a tab drag; closes the "+" menu; closes the right-panel "..." menu and dialogs; clears the search of the Projects window; closes the section overlay; cancels group drags | both | - | `project-page.js:1035`, `:1601`, `:1669`; `projects-page.js:569`, `:1025`, `:1275`, `:1343` | the Projects window: `renderer-projects-sections.test.mts` (the open column), `renderer-projects-drag.test.mts` (the drags), `renderer-projects-search.test.mts` (the search); the project window: none |
-| F2 | Rename the open tab (not in a terminal: the program gets it; not in an input field) | project window | t739 | `keys.js:57`; `project-page.js:1060-1068` | none |
-| Ctrl+Shift+W (Mac Cmd+Shift+W) | Close the open tab (with the question for a live agent) | project window, in the terminal and outside | t739 | `keys.js:58`; `terminal.js:708`; `project-page.js:1060` | none |
-| Ctrl+1 to Ctrl+9 (Mac Cmd) | Open row 1 to 9 of the Projects section in the left panel (ignored while a dialog is open; caught before xterm) | project window | t2073 | `keys.js:67-72`; `project-page.js:411-419` | none |
-| Ctrl+C, Ctrl+Shift+C, Ctrl+V, Shift+Insert (Mac Cmd+C, Cmd+V) | Copy (Ctrl+C only with a selection), paste | terminal | t104, t228 | `keys.js:40-49`; `terminal.js:712-725` | none |
-| Ctrl+Shift+R (Mac Cmd+Shift+R) | Redraw the terminal | terminal | t1225, t1230 | `terminal.js:727-732` | none |
-| Shift+Enter | Send ESC and CR (a new line in the Claude Code input) | terminal | - | `terminal.js:734-739` | none |
-| Ctrl and plus, minus, 0 (Mac Cmd; `Equal`, `NumpadAdd`, `Minus`, `NumpadSubtract`, `Digit0`, `Numpad0`) | Window zoom (`uiZoom`) | both | t228 | `keys.js:14-22`; `dialogs.js:670-690` | `renderer-projects-search.test.mts` (the Projects window) |
-| Ctrl+K (Mac Cmd+K) | Focus the search and select its text; not while a dialog or menu is open | Projects window | t679 | `projects-page.js:612-620` | `renderer-projects-search.test.mts` (Ctrl K, Cmd K, with Shift not) |
-| Arrows, Enter | Select a row or tile (the nearest one by the middle of the cell in tiles) and open it | Projects window | - | `projects-page.js:573-611` | `renderer-projects-search.test.mts`; `pages-list.cjs`, states `chosen` and `chosenTiles` |
-| Arrows, Home, End, Enter, Space, Shift+F10, ContextMenu | Section column: move, choose, open the group menu | Projects window | t2155 | `projects-page.js:1236-1262` | `renderer-projects-sections.test.mts`; `pages-list.cjs`, phases `side-old` and `side-new` |
-| Enter, Esc | New project dialog: create, close | Projects window | t1174 | `projects-page.js:860-863` | `renderer-projects-menu.test.mts` (Enter), `renderer-dialogs.test.mts` (Esc, the frame of every dialog) |
-| Enter, Esc | Address field of a site tab; Esc closes the bookmark folder list; the "What to change" field of a mark | project window (browser part) | t1474, t1959 | `browser/window.js:807`, `:1401`, `:1437` | none |
-| Enter, Shift+Enter, Esc | "Conversation" input: send, newline, Esc stops a working agent | project window (macos branch only) | - | `chat.js:313-318` on `origin/macos` | none |
+| ID | Keys | Action | Where it acts | t-numbers | Code | Test |
+|---|---|---|---|---|---|---|
+| K1 | Ctrl+Tab, Shift+Ctrl+Tab | Walk the recent tabs (the choice list, committed on Ctrl release) | project window, in the terminal (xterm handler) and outside it (window handler, capture phase); in a site page main catches it and sends it back | t78, t131, t397 | `keys.js:26-32`; `terminal.js:696-705`; `project-page.js:1029-1056` | none |
+| K2 | Ctrl+PgUp, Ctrl+PgDn; Mac also Cmd+Shift+[ and ] | Neighbour tab, wrapping | same | t78, t228 | same | none |
+| K3 | Esc | Cancels the walk; cancels a tab drag; closes the "+" menu; closes the right-panel "..." menu and dialogs; clears the search of the Projects window; closes the section overlay; cancels group drags | both | - | `project-page.js:1035`, `:1601`, `:1669`; `projects-page.js:569`, `:1025`, `:1275`, `:1343` | the Projects window: `renderer-projects-sections.test.mts` (the open column), `renderer-projects-drag.test.mts` (the drags), `renderer-projects-search.test.mts` (the search); the project window: none |
+| K4 | F2 | Rename the open tab (not in a terminal: the program gets it; not in an input field) | project window | t739 | `keys.js:57`; `project-page.js:1060-1068` | none |
+| K5 | Ctrl+Shift+W (Mac Cmd+Shift+W) | Close the open tab (with the question for a live agent) | project window, in the terminal and outside | t739 | `keys.js:58`; `terminal.js:708`; `project-page.js:1060` | none |
+| K6 | Ctrl+1 to Ctrl+9 (Mac Cmd) | Open row 1 to 9 of the Projects section in the left panel (ignored while a dialog is open; caught before xterm) | project window | t2073 | `keys.js:67-72`; `project-page.js:411-419` | none |
+| K7 | Ctrl+C, Ctrl+Shift+C, Ctrl+V, Shift+Insert (Mac Cmd+C, Cmd+V) | Copy (Ctrl+C only with a selection), paste | terminal | t104, t228 | `keys.js:40-49`; `terminal.js:712-725` | none |
+| K8 | Ctrl+Shift+R (Mac Cmd+Shift+R) | Redraw the terminal | terminal | t1225, t1230 | `terminal.js:727-732` | none |
+| K9 | Shift+Enter | Send ESC and CR (a new line in the Claude Code input) | terminal | - | `terminal.js:734-739` | none |
+| K10 | Ctrl and plus, minus, 0 (Mac Cmd; `Equal`, `NumpadAdd`, `Minus`, `NumpadSubtract`, `Digit0`, `Numpad0`) | Window zoom (`uiZoom`) | both | t228 | `keys.js:14-22`; `dialogs.js:670-690` | `renderer-projects-search.test.mts` (the Projects window) |
+| K11 | Ctrl+K (Mac Cmd+K) | Focus the search and select its text; not while a dialog or menu is open | Projects window | t679 | `projects-page.js:612-620` | `renderer-projects-search.test.mts` (Ctrl K, Cmd K, with Shift not) |
+| K12 | Arrows, Enter | Select a row or tile (the nearest one by the middle of the cell in tiles) and open it | Projects window | - | `projects-page.js:573-611` | `renderer-projects-search.test.mts`; `pages-list.cjs`, states `chosen` and `chosenTiles` |
+| K13 | Arrows, Home, End, Enter, Space, Shift+F10, ContextMenu | Section column: move, choose, open the group menu | Projects window | t2155 | `projects-page.js:1236-1262` | `renderer-projects-sections.test.mts`; `pages-list.cjs`, phases `side-old` and `side-new` |
+| K14 | Enter, Esc | New project dialog: create, close | Projects window | t1174 | `projects-page.js:860-863` | `renderer-projects-menu.test.mts` (Enter), `renderer-dialogs.test.mts` (Esc, the frame of every dialog) |
+| K15 | Enter, Esc | Address field of a site tab; Esc closes the bookmark folder list; the "What to change" field of a mark | project window (browser part) | t1474, t1959 | `browser/window.js:807`, `:1401`, `:1437` | none |
+| K16 | Enter, Shift+Enter, Esc | "Conversation" input: send, newline, Esc stops a working agent | project window (macos branch only) | - | `chat.js:313-318` on `origin/macos` | none |
 
 ### 7.2 Menus
 
 Every menu is `Dialogs.menu` (S7) or a hand-made list that follows the same rules. There is no menu drawn by the system in the renderer (main may set the application menu; not read).
 
-| Menu | Opened by | Items | Code | Test |
-|---|---|---|---|---|
-| Tab menu | Right click on a row or strip tab; the "..." above the terminal | P17 | `project-page.js:1212-1272` | T2 |
-| "+" menu | `plus`, "+ New tab", the empty window's "Other >" | P28 | `project-page.js:1636-1865` | none |
-| "Agents >" list | The item "Agents" in the "+" menu | Named Claude agents | `project-page.js:1640-1645`, `:1821-1860` | none |
-| "Layout" menu | `layoutBtn` | Five layouts, presets, save, delete | `project-page.js:1866-1935` | none |
-| "In background: N" list | `bgBtn` | Hidden tabs with "show" | `project-page.js:1937-1980` | none |
-| Projects section "..." | `sideProjMore` | Show, height, order | `project-page.js:343-368` | none |
-| Right-panel "..." | `data-act="more"` in `#rtabs` | Plugin rows not in the tabs | `project-page.js:2131-2148` | none |
-| Side header menu | Right click on `#sideHead` | Turn on change history | `project-page.js:1359-1366` | none |
-| Link menus | Click on a link in the terminal | Where to open an address; what to do with a folder | `terminal.js:798-840` | none |
-| Project menu | Right click on a row or tile of the Projects window | W11 | `projects-page.js:1071-1214` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` |
-| Group menu | Right click on a group heading or group row; the "..." on it | W7 | `projects-page.js:1033-1070` | `renderer-projects-sections.test.mts`; `pages-list.cjs`, phases `side-old` and `side-new` |
-| "+ Project" menu | `addMenu` | New project, Add folder | `projects-page.js:678-686` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` |
-| "..." of the header | `navMore` | Sections that did not fit | `projects-page.js:688-698` | `renderer-projects-header.test.mts`; `pages-list.cjs` |
-| Browser's menus | Bookmarks, folders, views, custom sizes, agent choice, permissions, "..." of the tab panel | section 9 | `browser/window.js` | none |
+| ID | Menu | Opened by | Items | Code | Test |
+|---|---|---|---|---|---|
+| N1 | Tab menu | Right click on a row or strip tab; the "..." above the terminal | P17 | `project-page.js:1212-1272` | T2 |
+| N2 | "+" menu | `plus`, "+ New tab", the empty window's "Other >" | P28 | `project-page.js:1636-1865` | none |
+| N3 | "Agents >" list | The item "Agents" in the "+" menu | Named Claude agents | `project-page.js:1640-1645`, `:1821-1860` | none |
+| N4 | "Layout" menu | `layoutBtn` | Five layouts, presets, save, delete | `project-page.js:1866-1935` | none |
+| N5 | "In background: N" list | `bgBtn` | Hidden tabs with "show" | `project-page.js:1937-1980` | none |
+| N6 | Projects section "..." | `sideProjMore` | Show, height, order | `project-page.js:343-368` | none |
+| N7 | Right-panel "..." | `data-act="more"` in `#rtabs` | Plugin rows not in the tabs | `project-page.js:2131-2148` | none |
+| N8 | Side header menu | Right click on `#sideHead` | Turn on change history | `project-page.js:1359-1366` | none |
+| N9 | Link menus | Click on a link in the terminal | Where to open an address; what to do with a folder | `terminal.js:798-840` | none |
+| N10 | Project menu | Right click on a row or tile of the Projects window | W11 | `projects-page.js:1071-1214` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` |
+| N11 | Group menu | Right click on a group heading or group row; the "..." on it | W7 | `projects-page.js:1033-1070` | `renderer-projects-sections.test.mts`; `pages-list.cjs`, phases `side-old` and `side-new` |
+| N12 | "+ Project" menu | `addMenu` | New project, Add folder | `projects-page.js:678-686` | `test/unit/renderer-projects-menu.test.mts`; `test/smoke/pages-menu.cjs`, phases `menu-old` and `menu-new` |
+| N13 | "..." of the header | `navMore` | Sections that did not fit | `projects-page.js:688-698` | `renderer-projects-header.test.mts`; `pages-list.cjs` |
+| N14 | Browser's menus | Bookmarks, folders, views, custom sizes, agent choice, permissions, "..." of the tab panel | section 9 | `browser/window.js` | none |
 
 ### 7.3 `localStorage` keys, and the carry-over reads
 
 `localStorage` is per origin: the project window's is that of `kermach-app://app`, the Projects window's is that of `file://`. The renderer never uses `sessionStorage`, cookies or IndexedDB (searched).
 
-| Key | Used by | Value | Window | t-numbers | Code | Test |
-|---|---|---|---|---|---|---|
-| `kermach.moved` | `theme.js` | `'1'` after the one-time copy of `terminalus.*` to `kermach.*` | B | t1315 | `theme.js:8-25` | T1, T7; the new pages: `renderer-shared.test.mts` |
-| `kermach.legacy` | the preload (not the renderer scripts) | `'1'` after the snapshot of `file://` storage was copied into the `kermach-app` origin; read once with `sendSync('storage:legacy')` | P | t1409 | `main/preload.ts:11-25` | `pages-next.cjs` (the new project page) |
-| `kermach.sideOff:<project path>` | `project-page.js` | `'1'` when the left panel is hidden (key removed when shown) | P | t678 | `project-page.js:241-249` | none |
-| `kermach.rail` | `project-page.js` | JSON `{show, height, px, order, back}` of the Projects section; read again on the `storage` event | P | t2073, t2084 | `project-page.js:259-396` | none |
-| `kermach.railOff` | `project-page.js` | Old collapsed flag, read once and removed on the next save | P | t2084 | `project-page.js:260`, `:272`, `:280` | none |
-| `kermach.grpOff` | `project-page.js` | JSON map group id to collapsed, for the groups of the tab list | P | t2108 | `project-page.js:66`, `:2183` | none |
-| `kermach.rightWidth` | `right-resize.js` | Width in px of the right panel; the default is not written | P | t347, t2143 | `right-resize.js:7-83` | none |
-| `terminalus.roadmapTab`, `kermach.roadmapTab` | the Roadmap plugin's window part | The remembered open tab of the Roadmap (the plugin writes it; the renderer core only copies keys) | P | t1315 | not in these files | T1 |
-| `kermach.cv.<sid>`, `kermach.cv.effort.<sid>`, `kermach.cv.model.<sid>` | `chat.js` on `origin/macos` | The chosen view (chat or terminal), effort and model of a tab | P | - | section 10 | none |
+| ID | Key | Used by | Value | Window | t-numbers | Code | Test |
+|---|---|---|---|---|---|---|---|
+| L1 | `kermach.moved` | `theme.js` | `'1'` after the one-time copy of `terminalus.*` to `kermach.*` | B | t1315 | `theme.js:8-25` | T1, T7; the new pages: `renderer-shared.test.mts` |
+| L2 | `kermach.legacy` | the preload (not the renderer scripts) | `'1'` after the snapshot of `file://` storage was copied into the `kermach-app` origin; read once with `sendSync('storage:legacy')` | P | t1409 | `main/preload.ts:11-25` | `pages-next.cjs` (the new project page) |
+| L3 | `kermach.sideOff:<project path>` | `project-page.js` | `'1'` when the left panel is hidden (key removed when shown) | P | t678 | `project-page.js:241-249` | none |
+| L4 | `kermach.rail` | `project-page.js` | JSON `{show, height, px, order, back}` of the Projects section; read again on the `storage` event | P | t2073, t2084 | `project-page.js:259-396` | none |
+| L5 | `kermach.railOff` | `project-page.js` | Old collapsed flag, read once and removed on the next save | P | t2084 | `project-page.js:260`, `:272`, `:280` | none |
+| L6 | `kermach.grpOff` | `project-page.js` | JSON map group id to collapsed, for the groups of the tab list | P | t2108 | `project-page.js:66`, `:2183` | none |
+| L7 | `kermach.rightWidth` | `right-resize.js` | Width in px of the right panel; the default is not written | P | t347, t2143 | `right-resize.js:7-83` | none |
+| L8 | `terminalus.roadmapTab`, `kermach.roadmapTab` | the Roadmap plugin's window part | The remembered open tab of the Roadmap (the plugin writes it; the renderer core only copies keys) | P | t1315 | not in these files | T1 |
+| L9 | `kermach.cv.<sid>`, `kermach.cv.effort.<sid>`, `kermach.cv.model.<sid>` | `chat.js` on `origin/macos` | The chosen view (chat or terminal), effort and model of a tab | P | - | section 10 | none |
 
 Other keys written by plugin window parts (for example the Roadmap's) are not in these files and were not inventoried.
 
