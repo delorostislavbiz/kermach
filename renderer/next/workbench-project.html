@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The dev CSP (plan §2.10): the production one, with connect-src only 'self' and the loopback sockets of the dev
+         server and of the devtools server. Development only: never built, never staged. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:5174 http://127.0.0.1:4774 ws://127.0.0.1:4774"
+    />
+    <title>Kermach workbench — project</title>
+    <!-- The sheets of project.html in its order (test/unit/workbench-config.test.mts). The legacy ones are served from
+         renderer/ by the dev config (vite.dev.sheets.ts), as the scheme serves them in the app. -->
+    <style>
+      @import '@xterm/xterm/css/xterm.css';
+    </style>
+    <link rel="stylesheet" href="../theme.css" vite-ignore />
+    <style>
+      @import './src/project/page.css';
+    </style>
+    <link rel="stylesheet" href="../ui.css" vite-ignore />
+    <style>
+      html:not([data-ready]) body {
+        visibility: hidden;
+      }
+      /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
+      #app,
+      #app > * {
+        display: contents;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./src/workbench-project.ts"></script>
+  </body>
+</html>

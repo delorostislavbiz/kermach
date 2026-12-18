@@ -41,3 +41,191 @@ describe('the workbench (plan §2.10)', () => {
       expect(read(f), f).not.toMatch(/from '[^']*(workbench|fake|ui-devtools)[^']*'/);
   });
 });
+
+// The look of the workbench: the sheets of the built pages, in their order, and the files they reference. The order is
+// read from the built pages' own heads here, not from the dev config, so that the two cannot drift together.
+/** The page without its comments: a comment may name a tag (projects.html names a `<style>`). */
+const uncommented = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
+/** The sheets of a page in their order: the `<link rel="stylesheet">`s and the `@import`s of its `<style>`s. */
+const sheetsOf = (html: string): string[] =>
+  [...uncommented(html).matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].flatMap(
+    (m) =>
+      m[0].startsWith('<link')
+        ? [/\bhref="([^"]*)"/.exec(m[0])?.[1] ?? '?']
+        : [...(m[1] ?? '').matchAll(/@import\s+(?:url\()?['"]([^'"]+)['"]\)?/g)].map((i) => i[1] as string),
+  );
+/** A sheet as the address the browser asks for from a page at `at`; a bare name (a package) stays as it is. */
+const addressOf = (spec: string, at: string) =>
+  /^(\.{1,2}\/|\/)/.test(spec) ? new URL(spec, `http://h${at}`).pathname : spec;
+const BUILT = { projects: 'projects.html', project: 'project.html' } as const;
+/** The page whose look the cases of a folder of src/ take: a shared component is drawn as on the project page. */
+const PAGE_OF_FOLDER: Record<string, keyof typeof BUILT> = {
+  projects: 'projects',
+  project: 'project',
+  shared: 'project',
+};
+const casesFiles = (dir = path.join(NEXT, 'src')): string[] =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) =>
+      e.isDirectory()
+        ? casesFiles(path.join(dir, e.name))
+        : e.name.endsWith('.cases.ts')
+          ? [path.join(dir, e.name)]
+          : [],
+    );
+const DEV_SHEETS = '../../renderer/next/vite.dev.sheets.ts';
+/** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
+const own = (html: string) => [
+  ...[...uncommented(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
+    .map((m) => (m[1] ?? '').trim())
+    .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
+  /<body\b[^>]*>/.exec(html)?.[0],
+];
+/**
+ * The own rules and `<body>` of a page as a Case needs them: a Case is mounted into #root, not #app, and its page is never
+ * marked ready, so the rule that hides the page until then is left out.
+ */
+const ownOfCase = (html: string) =>
+  own(html).map((s) =>
+    s?.startsWith('<body')
+      ? s
+      : s?.replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '').replace(/#app\b/g, '#root'),
+  );
+
+describe('the look of the workbench: the sheets of the built pages', () => {
+  it('workbench.html has the sheets of projects.html, in the same order', () => {
+    expect(sheetsOf(read('projects.html'))).toEqual(['../theme.css', './src/projects/page.css', '../ui.css']);
+    expect(sheetsOf(read('workbench.html'))).toEqual(sheetsOf(read('projects.html')));
+  });
+
+  it('workbench-project.html, the project page over the fake bridge, has the sheets of project.html and the dev CSP', () => {
+    expect(sheetsOf(read('project.html'))).toEqual([
+      '@xterm/xterm/css/xterm.css',
+      '../theme.css',
+      './src/project/page.css',
+      '../ui.css',
+    ]);
+    expect(fs.existsSync(path.join(NEXT, 'workbench-project.html'))).toBe(true);
+    expect(sheetsOf(read('workbench-project.html'))).toEqual(sheetsOf(read('project.html')));
+    const want = (CSP['project.html'] as string).replace("connect-src 'none'", DEV_CONNECT);
+    expect(cspOf(read('workbench-project.html'))).toEqual([want]);
+    expect(read('workbench-project.html')).toContain(
+      '<script type="module" src="./src/workbench-project.ts"></script>',
+    );
+  });
+
+  it("each workbench page has its page's own rules and <body> as they are: the sheets lay out the children of <body>", () => {
+    expect(own(read('projects.html'))[0]).toMatch(/#app > \*/);
+    expect(own(read('workbench.html'))).toEqual(own(read('projects.html')));
+    expect(fs.existsSync(path.join(NEXT, 'workbench-project.html'))).toBe(true);
+    expect(own(read('workbench-project.html'))).toEqual(own(read('project.html')));
+  });
+
+  // It loads every module of Cases: under the load of the whole suite that takes more than the 5 s of a test.
+  it(
+    "every Case at /__workbench/<Component>/<key> has the sheets of its page in the same order, and the page's own rules and <body>",
+    { timeout: 60000 },
+    async () => {
+      const { Case } = await import('effect/ui/testing');
+      const dev = (await import(DEV_SHEETS)) as { casesPage(html: string, url: string): string };
+      // The page the plugin of @effect/ui-devtools serves for a Case: no sheet of its own.
+      const bare =
+        '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Workbench</title></head>\n<body></body>\n</html>\n';
+      let count = 0;
+      for (const file of casesFiles()) {
+        const folder = path.relative(path.join(NEXT, 'src'), file).split(path.sep)[0] as string;
+        const page = PAGE_OF_FOLDER[folder];
+        expect(page, file).toBeDefined();
+        const want = sheetsOf(read(BUILT[page as keyof typeof BUILT])).map((s) => addressOf(s, '/x.html'));
+        const names = new Set<string>();
+        const collect = (v: unknown, depth: number): void => {
+          if (Case.isCase(v)) names.add((v as { name: string }).name);
+          else if (depth > 0 && v && typeof v === 'object')
+            for (const inner of Object.values(v)) collect(inner, depth - 1);
+        };
+        collect(await import(file), 2);
+        expect(names.size, file).toBeGreaterThan(0);
+        for (const name of names) {
+          const url = `/__workbench/${name.split('/').map(encodeURIComponent).join('/')}`;
+          expect(
+            sheetsOf(dev.casesPage(bare, url)).map((s) => addressOf(s, url)),
+            name,
+          ).toEqual(want);
+          expect(own(dev.casesPage(bare, url)), name).toEqual(ownOfCase(read(BUILT[page as keyof typeof BUILT])));
+          count++;
+        }
+      }
+      expect(count).toBeGreaterThan(10);
+      // `?page=` draws a shared component as on the other page.
+      const projects = sheetsOf(read('projects.html')).map((s) => addressOf(s, '/x.html'));
+      const url = '/__workbench/Menu/all';
+      expect(sheetsOf(dev.casesPage(bare, `${url}?page=projects`)).map((s) => addressOf(s, url))).toEqual(projects);
+      // Any other page is left as it is.
+      expect(dev.casesPage(bare, '/workbench.html')).toBe(bare);
+    },
+  );
+
+  it('the dev server serves the legacy sheets from renderer/ and the fonts they reference from fonts/', async () => {
+    const dev = (await import(DEV_SHEETS)) as {
+      legacyFiles(): Map<string, string>;
+      serveLegacy(files: Map<string, string>): (req: unknown, res: unknown, next: () => void) => void;
+    };
+    const files = dev.legacyFiles();
+    const R = path.join(ROOT, 'renderer');
+    const imports = [...fs.readFileSync(path.join(R, 'ui.css'), 'utf8').matchAll(/@import\s+url\('([^']+)'\)/g)];
+    expect(imports.length).toBeGreaterThan(3);
+    const fonts = [
+      ...fs.readFileSync(path.join(R, 'ui.css'), 'utf8').matchAll(/url\('\.\.\/fonts\/([^']+)'\)/g),
+      ...read('src/project/page.css').matchAll(/url\('\.\.\/\.\.\/fonts\/([^']+)'\)/g),
+    ].map((m) => m[1] as string);
+    expect(fonts.length).toBeGreaterThan(3);
+    const want: Record<string, string> = {
+      '/theme.css': path.join(R, 'theme.css'),
+      '/ui.css': path.join(R, 'ui.css'),
+      ...Object.fromEntries(imports.map((m) => [`/${m[1]}`, path.join(R, m[1] as string)])),
+      ...Object.fromEntries(fonts.map((f) => [`/fonts/${f}`, path.join(ROOT, 'fonts', f)])),
+    };
+    for (const [url, file] of Object.entries(want)) {
+      expect(files.get(url), url).toBe(file);
+      expect(fs.existsSync(file), file).toBe(true);
+    }
+    // Nothing of renderer/next/ and nothing outside renderer/ and fonts/.
+    for (const file of files.values())
+      expect(
+        file.startsWith(path.join(R, 'next')) || !(file.startsWith(R) || file.startsWith(path.join(ROOT, 'fonts'))),
+        file,
+      ).toBe(false);
+
+    const serve = dev.serveLegacy(files);
+    const ask = (url: string) =>
+      new Promise<{ status: number; type: string; body: string; passed: boolean }>((resolve) => {
+        const got = { status: 200, type: '', body: '', passed: false };
+        const res = {
+          setHeader: (k: string, v: string) => {
+            if (k.toLowerCase() === 'content-type') got.type = v;
+          },
+          set statusCode(s: number) {
+            got.status = s;
+          },
+          end: (b?: Uint8Array) => resolve({ ...got, body: new TextDecoder().decode(b) }),
+        };
+        serve({ method: 'GET', url }, res, () => resolve({ ...got, passed: true }));
+      });
+    const theme = await ask('/theme.css?t=1');
+    expect([theme.status, theme.type, theme.passed]).toEqual([200, 'text/css; charset=utf-8', false]);
+    expect(theme.body).toBe(fs.readFileSync(path.join(R, 'theme.css'), 'utf8'));
+    expect((await ask(`/fonts/${fonts[0]}`)).type).toBe('font/ttf');
+    // Not a file of the sheets: the dev server goes on as before.
+    expect((await ask('/workbench.html')).passed).toBe(true);
+    expect((await ask('/src/projects/page.css')).passed).toBe(true);
+    expect((await ask('/package.json')).passed).toBe(true);
+  });
+
+  it('is in the dev config only: the workbench plugin takes the sheets, vite.config.ts has no word of them', () => {
+    const cfg = read('vite.dev.config.ts');
+    expect(cfg).toMatch(/from '\.\/vite\.dev\.sheets\.ts'/);
+    expect(cfg).toMatch(/legacySheets\(\)/);
+    expect(read('vite.config.ts')).not.toMatch(/vite\.dev\.sheets|legacySheets/);
+  });
+});
