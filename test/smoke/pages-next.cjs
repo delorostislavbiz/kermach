@@ -51,6 +51,35 @@ const inStore = (bytes) => {
     return false;
   }
 };
+/**
+ * For a red "after" (#280): what the files of the store hold, as the start found them. Names, sizes and ages in
+ * seconds; whether the changed width and the mark of the carry-over are in the files.
+ */
+const storeNote = () => {
+  const dir = path.join(String(process.env.KERMACH_DATA), 'chromium', 'Local Storage', 'leveldb');
+  try {
+    const now = Date.now();
+    const files = fs
+      .readdirSync(dir)
+      .map((f) => {
+        const st = fs.statSync(path.join(dir, f));
+        return `${f}:${st.size}b:${Math.round((now - st.mtimeMs) / 100) / 10}s`;
+      })
+      .join(' ');
+    return `${files} | width in files: ${inStore('\u0001433')}, mark in files: ${inStore('kermach.legacy')}`;
+  } catch (e) {
+    return `no store folder: ${e.message}`;
+  }
+};
+/** The last lines of the LOG file of the store (Chromium writes there what it did when it opened the database). */
+const storeLog = () => {
+  const dir = path.join(String(process.env.KERMACH_DATA), 'chromium', 'Local Storage', 'leveldb');
+  try {
+    return fs.readFileSync(path.join(dir, 'LOG'), 'utf8').split(/\r?\n/).filter(Boolean).slice(-12).join(' // ');
+  } catch (e) {
+    return `no LOG: ${e.message}`;
+  }
+};
 const STORE_WAIT = 15000;
 /**
  * What a page puts in localStorage is in memory first. Chromium writes it seconds later or when the program ends, and a
@@ -437,11 +466,23 @@ const afterRun = async () => {
     if (!cond) ok = false;
   };
   try {
+    const atStart = storeNote();
     const project = await waitPage(PAGE.project, "document.documentElement.hasAttribute('data-ready')");
     check('after: the project window loads its new page and sets data-ready', !!project);
     if (!project) return done(false);
     // What the first launch left in the scheme's store reached the disk (else the check below says nothing).
     const width = await project.webContents.executeJavaScript("localStorage.getItem('kermach.rightWidth')");
+    if (width !== '433') {
+      const seen = await project.webContents
+        .executeJavaScript(
+          'JSON.stringify({ origin: location.origin, length: localStorage.length, keys: Object.keys(localStorage) })',
+        )
+        .catch((e) => String(e));
+      lines.push(`info after: the page read ${JSON.stringify(width)}; the page: ${seen}`);
+      lines.push(`info after: the store at the start of this launch: ${atStart}`);
+      lines.push(`info after: the store when the value was read: ${storeNote()}`);
+      lines.push(`info after: the LOG of the store: ${storeLog()}`);
+    }
     check('after: the store has the value changed on the legacy page', width === '433', JSON.stringify(width));
     await sleep(1000);
     const imported = mainLog().filter((l) => IMPORTED.test(l));
