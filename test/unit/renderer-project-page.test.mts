@@ -719,6 +719,11 @@ describe('renderer/next: the minimal project page', () => {
     if (nav.join() !== 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet')
       throw new Error('the sections that renderer/project-page.js makes are not the five the test knows');
     ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
+    // And "in background: N" after "Layout", its list at the end of the body (P23, `paintBg`).
+    if (!legacy.includes("$('layoutBtn').after(bgBtn);") || !legacy.includes('document.body.append(bgList);'))
+      throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the test knows');
+    ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
+    ids.push('bgList');
     return ids;
   })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));

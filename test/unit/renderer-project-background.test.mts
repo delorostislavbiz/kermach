@@ -1,6 +1,6 @@
 // The tabs in the background on the new project page (docs/renderer-inventory.md P23, the menu row N5; m05 S7, request
 // 12), over the fake bridge, against renderer/project-page.js `paintBg` (:1937-1980), the group "In background" of
-// `render` (:891-898) and its click (:2187-2190). The whole of it with a live daemon is test/smoke/term-next.cjs.
+// `render` (:891-898) and its click (:2187-2190); and the "looked at" mark the page sends (P24, `markSeen`, :80-90, :851). The whole of it with a live daemon is test/smoke/term-next.cjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
@@ -46,11 +46,12 @@ type Page = {
   readonly questions: () => readonly string[];
   readonly given: (sid: string) => any;
   readonly wait: (ms?: number) => Effect.Effect<void>;
+  /** The mount of "looked at" says a change of the tab on the screen, or the focus of the window (looked.ts). */
+  readonly glance: (focused: boolean, refocus?: boolean) => Effect.Effect<void>;
 };
 
 describe('renderer/next: the tabs in the background (S7, request 12)', () => {
-  let stub: ReturnType<typeof stubPage>;
-  beforeEach(() => void (stub = stubPage()));
+  beforeEach(() => void stubPage());
   afterEach(() => void vi.unstubAllGlobals());
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
@@ -137,6 +138,7 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
             if (el) fire(el, 'click', {});
           }),
         outside: () => then(() => mount('BgOutside')?.answer('close')),
+        glance: (focused, refocus = false) => then(() => mount('Looked')?.answer({ focused, refocus })),
         tells: (sid, what) =>
           then(() => {
             mount('Xterm', sid)?.answer(what);
@@ -243,6 +245,33 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         expect(page.questions()).toEqual([]);
         expect(page.given('a')).toBeUndefined();
         expect(page.given('b').answer).toBeNull();
+      }),
+    );
+  });
+
+  it('P24: the tab that comes on the screen is told once per change, not while the window is out of focus; the focus tells it again', async () => {
+    await open({ 'term:list': () => ({ sessions: [tab('a'), tab('b'), tab('c')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.wait(50);
+        yield* page.glance(true);
+        expect(page.args('term:seen')).toEqual([['a']]);
+        // The same tab again: nothing (project-page.js:851).
+        yield* page.glance(true);
+        expect(page.args('term:seen')).toEqual([['a']]);
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        yield* page.glance(true);
+        expect(page.args('term:seen')).toEqual([['a'], ['b']]);
+        // Out of focus the change is not told, and it is not told later as a change either.
+        page.fake.fire('term:show', 'c');
+        yield* page.wait();
+        yield* page.glance(false);
+        yield* page.glance(true);
+        expect(page.args('term:seen')).toEqual([['a'], ['b']]);
+        // The focus of the window tells the open tab, told before or not (project-page.js:87).
+        yield* page.glance(true, true);
+        yield* page.glance(true, true);
+        expect(page.args('term:seen')).toEqual([['a'], ['b'], ['c'], ['c']]);
       }),
     );
   });

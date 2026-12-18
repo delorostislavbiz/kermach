@@ -65,6 +65,15 @@ export const Walk = Schema.Struct({
 });
 export type Walk = typeof Walk.Type;
 
+/** A live tab in the background, as its row of "in background: N" and of the group "In background" needs it (P23). */
+export const Bg = Schema.Struct({
+  sid: Schema.String,
+  title: Schema.String,
+  state: Schema.String,
+  kind: Schema.String,
+});
+export type Bg = typeof Bg.Type;
+
 export const Tabs = Schema.Struct({
   panes: Schema.Array(Pane),
   /** The sids in the order of the last list. */
@@ -77,8 +86,8 @@ export const Tabs = Schema.Struct({
   wanted: Schema.String,
   /** Tabs gone to the background that a list on its way may still have as shown. */
   leaving: Schema.Array(Schema.String),
-  /** The live tabs in the background. */
-  background: Schema.Array(Schema.String),
+  /** The live tabs in the background, in the order of the list (project-page.js:2215). */
+  background: Schema.Array(Bg),
   /** The walk of Ctrl+Tab, null when there is none. */
   walk: Schema.NullOr(Walk),
   /** The tab the daemon was last told about as looked at (t1470), '' none. */
@@ -218,7 +227,9 @@ export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
     .map(({ p }) => p);
   const panes = [...kept, ...here.filter((t) => !has(now.panes, t.sid)).map(paneOf)];
   const order = here.map((t) => t.sid);
-  const background = list.filter((t) => t.hidden && t.alive && !has(now.panes, t.sid)).map((t) => t.sid);
+  const background = list
+    .filter((t) => t.hidden && t.alive && !has(now.panes, t.sid))
+    .map(({ sid, title, state, kind }) => ({ sid, title: title || sid, state, kind }));
   const next: Tabs = { ...now, panes, order, leaving, background, recent: now.recent.filter((sid) => has(panes, sid)) };
   if (has(panes, now.wanted)) return onScreen({ ...next, wanted: '' }, now.wanted);
   if (has(panes, now.active)) return next;

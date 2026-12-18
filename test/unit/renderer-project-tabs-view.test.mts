@@ -3,7 +3,8 @@
 // renderer/project-page.js as text and run on the same tabs, with renderer/icons.js, states.js and i18n.js; its markup is
 // read into a tree and compared with the one the new page draws over the fake bridge: the same elements, classes,
 // attributes and words, in the same order.
-// Not here: the groups that fold (request 13), "In background" (12), the pages and site tabs (16), the star of the main
+// The group "In background" (request 12) is compared here too; its button and list: renderer-project-background.test.mts.
+// Not here: the groups that fold (request 13), the pages and site tabs (16), the star of the main
 // tab and the diamond of a companion (18), dragging (8), the layout (11). The tab menu: renderer-project-tab-act.test.mts.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -131,7 +132,7 @@ const legacyTab = (s: Record<string, any>, lost: boolean) => ({
 });
 
 /** #list and #tabs as the legacy `render` writes them for these tabs. */
-function legacyRender(list: readonly Record<string, any>[], active: string, lost = false) {
+function legacyRender(list: readonly Record<string, any>[], active: string, lost = false, bg: readonly unknown[] = []) {
   const old = legacyPage();
   old.set({ dict: langOf('en') });
   const context = vm.createContext({
@@ -141,6 +142,7 @@ function legacyRender(list: readonly Record<string, any>[], active: string, lost
     Theme: old.Theme,
     window: { Theme: old.Theme },
     tabsOf: list.map((s) => legacyTab(s, lost)),
+    bgOf: bg,
     active,
   });
   const body = [
@@ -153,7 +155,7 @@ function legacyRender(list: readonly Record<string, any>[], active: string, lost
     'const out = {};',
     "const $ = (id) => (out[id] ??= { innerHTML: '', classList: { toggle() {} } });",
     'const ordered = () => tabsOf;',
-    "const lay = null, mainSid = '', comps = new Map(), compHeld = new Set(), bgRows = [], grpOff = {};",
+    "const lay = null, mainSid = '', comps = new Map(), compHeld = new Set(), bgRows = bgOf, grpOff = {};",
     cut('    const list = ordered();\n    // The label', '    // The terminal card header (D-9)'),
     '({ list: out.list.innerHTML, tabs: out.tabs.innerHTML });',
   ].join('\n');
@@ -275,6 +277,25 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         expect(page.all('project.tab')[0]?.attrs['title']).toBe('no connection');
         // The legacy page counts a tab without a link as alive: it is attached again when the link is back.
         expect(Locator.textOf(page.byId('termCount')!)).toBe('1');
+      }),
+    );
+  });
+
+  it('P23: the group "In background" is that of the legacy page, for each state a row of it draws', async () => {
+    const shown = [session('a')];
+    const hidden = ['waiting', 'error', 'working', 'done', 'idle', ''].map((state, i) =>
+      session(`h${i}`, { hidden: true, state, kind: i % 2 ? 'claude' : 'shell' }),
+    );
+    await open(listOf([...shown, ...hidden]), (page) =>
+      Effect.sync(() => {
+        // project-page.js:2215: the rows of the list of main in the background, with the title and the state.
+        const bg = hidden.map((s) => ({ sid: s.sid, title: s.title, state: s.state, kind: s.kind }));
+        const old = legacyRender(shown, 'a', false, bg);
+        expect(old.list).toHaveLength(2 + 1 + hidden.length);
+        expect(page.drawn().list).toEqual(old.list);
+        expect(Locator.textOf(page.byId('list')!.children[2] as TestHost.TestElement)).toBe(
+          '▾In background6 · 1 waiting',
+        );
       }),
     );
   });
