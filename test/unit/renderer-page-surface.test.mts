@@ -407,6 +407,8 @@ describe('S7 request 17: the menus of History through Dialogs.menu', () => {
       { id: 'trash', label: 'Trash', danger: true, disabled: false },
     ]);
     expect(s.found).toEqual(['.dlg-menu [data-id="resume"]']);
+    // The page draws the menu a little later, so the plugin hands the tooltip over with the item (`title`).
+    expect((ask as any).items[1]).toMatchObject({ id: 'resume', title: 'The conversation is running' });
     pageDialogs.answer(ask!.n, 'copyId');
     await done;
     expect(picked).toEqual(['copyId']);

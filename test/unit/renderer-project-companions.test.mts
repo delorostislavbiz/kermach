@@ -451,4 +451,22 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       }),
     );
   });
+  it('request 17b: an item of a plugin menu has its title, and an unavailable one has aria-disabled (History, showGroups)', async () => {
+    const { pageDialogs } = await import('../../renderer/next/src/shared/dialogs-host.ts');
+    await open(list(tab('a')), (page) =>
+      Effect.gen(function* () {
+        void pageDialogs.menu(1, 2, [
+          { id: 'x', label: 'X', disabled: true, title: 'Running now' },
+          { id: 'y', label: 'Y' },
+        ]);
+        yield* page.wait();
+        const items = page.byClass('item');
+        expect(items.map((e) => [e.attrs['title'], e.attrs['aria-disabled']])).toEqual([
+          ['Running now', 'true'],
+          [undefined, undefined],
+        ]);
+        yield* page.leave();
+      }),
+    );
+  });
 });

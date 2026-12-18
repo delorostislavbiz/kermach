@@ -561,6 +561,27 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         }),
     );
   });
+  it('request 17b, P18: a tab a plugin closes is in `closing` from the call: a list that comes meanwhile does not bring it back', async () => {
+    const both = () => ({
+      sessions: [
+        { sid: 'a', kind: 'shell', title: 'a', alive: true },
+        { sid: 'b', kind: 'shell', title: 'b', alive: true },
+      ],
+    });
+    await open({ 'term:list': both }, (page) =>
+      Effect.gen(function* () {
+        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+        yield* page.wait();
+        const plugins = () => page.mounts('Plugins').at(-1);
+        plugins()?.answer({ what: 'closing', sid: 'b' });
+        plugins()?.answer({ what: 'dropped', sid: 'b' });
+        yield* page.wait();
+        page.fake.fire('term:changed');
+        yield* page.wait();
+        expect(page.panes()).toEqual(['a']);
+      }),
+    );
+  });
   it('P8, t2108: the header sections are Projects, Dashboard, the rows of Tasks and Automations, and Settings', async () => {
     await open({ 'term:list': () => ({ sessions: [] }) }, (page) =>
       Effect.gen(function* () {
