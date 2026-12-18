@@ -342,21 +342,25 @@ const run = async () => {
   const strip = await wc.executeJavaScript(`(async () => {
     const sids = (sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.sid);
     const box = document.getElementById('tabs');
-    // Two frames: a hidden window draws seldom, and the scroll event of a change may come a frame later.
-    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
+    // A hidden window draws seldom, and the scroll event of a change may come a frame later: the page is asked again,
+    // frame by frame, up to about a second.
+    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const until = async (ok) => {
+      for (let i = 0; i < 60 && !ok(); i++) await frame();
+    };
     const out = { rows: sids('#list > [data-sid]'), tabs: sids('#tabs .tab[data-sid]') };
     box.style.setProperty('display', 'flex', 'important');
     box.style.maxWidth = '60px';
-    await frame();
+    await until(() => box.clientWidth <= 60 && box.scrollWidth > box.clientWidth);
     const was = box.scrollLeft;
     const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
     box.dispatchEvent(wheel);
-    await frame();
+    await until(() => box.classList.contains('fade-s'));
     Object.assign(out, { was, now: box.scrollLeft, stopped: wheel.defaultPrevented, fades: box.className });
     Object.assign(out, { width: box.clientWidth, inside: box.scrollWidth });
     box.style.maxWidth = '';
     box.scrollLeft = 0;
-    await frame();
+    await until(() => !box.classList.contains('fade-s'));
     out.after = box.className;
     out.back = { left: box.scrollLeft, width: box.clientWidth, inside: box.scrollWidth };
     box.style.removeProperty('display');
@@ -368,14 +372,15 @@ const run = async () => {
     JSON.stringify({ rows: strip.rows, tabs: strip.tabs }),
   );
   check(
-    'a narrow strip: the wheel scrolls it sideways and its edges fade; wide again, no edge fades (P15)',
-    // The zoom of the page makes the step a little less than 40.
+    'a narrow strip: the wheel scrolls it sideways and its edges fade; back at the start and wide, the start does not fade (P15)',
+    // The zoom of the page rounds the step of 40 to its pixels. Wide again, the end fades only if the tabs still do not fit.
     strip.was === 0 &&
-      strip.now > 30 &&
-      strip.now <= 40 &&
+      Math.abs(strip.now - 40) < 1 &&
       strip.stopped &&
       /\bfade-s\b/.test(strip.fades) &&
-      !/fade/.test(strip.after),
+      /\bfade-e\b/.test(strip.fades) &&
+      !/\bfade-s\b/.test(strip.after) &&
+      /\bfade-e\b/.test(strip.after) === strip.back.inside > strip.back.width + 1,
     JSON.stringify(strip),
   );
   check(
@@ -1233,6 +1238,37 @@ const run = async () => {
     'a page loaded again asks with `open` once more, and only once; each tab is attached once',
     before.opens === 1 && opens(wc.id).length === 2 && attaches().length === before.attaches + 2,
     JSON.stringify({ before, opens: opens(wc.id).length, attaches: attaches().length }),
+  );
+
+  // P16 (m05 S7, request 6): real clicks of the page. The cross of the tab off the screen and the drawing in it show nothing
+  // (the click goes up through the tab); a click on that tab and on its row shows it; a click on the tab on the screen
+  // gives its terminal the focus back after the focus went to the page. The first tab is shown again at the end.
+  const clicks = async (sel) => {
+    // A drawing has no click(): the event is sent as the mouse sends it, going up.
+    const send = `.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))`;
+    await wc.executeJavaScript(`document.querySelector(${JSON.stringify(sel)})?${send}`);
+    await sleep(300);
+    return (await state()).map((p) => [p.sid, p.on, p.focus]);
+  };
+  const [first, second] = [sidOf('one'), sidOf('two')];
+  const onIs = (got, sid) => got.every(([s, on]) => on === (s === sid));
+  await clicks(`#tabs .tab[data-sid="${first}"]`);
+  const byCross = await clicks(`#tabs .tab[data-sid="${second}"] [data-close]`);
+  const byDrawing = await clicks(`#tabs .tab[data-sid="${second}"] [data-close] svg`);
+  const byTab = await clicks(`#tabs .tab[data-sid="${second}"]`);
+  const byRow = await clicks(`#list > [data-sid="${first}"]`);
+  await wc.executeJavaScript('document.activeElement?.blur()');
+  const blurred = (await state()).some((p) => p.focus);
+  const refocused = await clicks(`#tabs .tab[data-sid="${first}"]`);
+  check(
+    'a click on the cross of a tab or on its drawing does not show it; a click on a tab or a row does; a click on the shown tab gives the focus back (P16)',
+    onIs(byCross, first) &&
+      onIs(byDrawing, first) &&
+      onIs(byTab, second) &&
+      onIs(byRow, first) &&
+      !blurred &&
+      JSON.stringify(refocused.find(([s]) => s === first)) === JSON.stringify([first, true, true]),
+    JSON.stringify({ byCross, byDrawing, byTab, byRow, blurred, refocused }),
   );
 
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.

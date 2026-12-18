@@ -292,10 +292,8 @@ const ProjectNoDeps = Html.component({
         ? $.evolve({ tabs }).run(TermListAgain.make())
         : $.evolve({ tabs, changed: true, listing: $.model.revived });
     },
-    Picked: ($, { sid, at }) => {
-      const tabs = shown($.model.tabs, sid);
-      return tabs.active === $.model.tabs.active ? $.model : $.evolve({ tabs, asked: at });
-    },
+    // A click on the tab on the screen too: the legacy `show` gives its terminal the focus again.
+    Picked: ($, { sid, at }) => $.evolve({ tabs: shown($.model.tabs, sid), asked: at }),
     // The close and its question (P18) are request 7 of S7: until then the cross does nothing, and does not show the tab.
     AskedClose: ($) => $.model,
     Hide: ($, { sid }) => {

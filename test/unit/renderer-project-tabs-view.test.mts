@@ -93,13 +93,21 @@ function plain(nodes: readonly Node[]): unknown[] {
       if (k === 'data-testid' || k === 'xmlns') continue;
       attrs[k] =
         k === 'class'
-          ? v.split(/\s+/).filter(Boolean).sort().join(' ')
+          ? v
+              .split(/\s+/)
+              .filter(Boolean)
+              .sort((a, b) => a.localeCompare(b))
+              .join(' ')
           : k === 'style'
             ? v.replace(/\s*([:;])\s*/g, '$1').replace(/;$/, '')
             : v;
     }
     if (attrs['class'] === '') delete attrs['class'];
-    out.push({ tag: n.tag, attrs: Object.fromEntries(Object.entries(attrs).sort()), kids: plain(n.kids) });
+    out.push({
+      tag: n.tag,
+      attrs: Object.fromEntries(Object.entries(attrs).sort(([a], [b]) => a.localeCompare(b))),
+      kids: plain(n.kids),
+    });
   }
   return out.filter((n) => typeof n !== 'string' || n.trim() !== '');
 }
@@ -165,7 +173,7 @@ type Page = {
   readonly click: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
   /** The tab whose pane is shown. */
   readonly shown: () => string | undefined;
-  readonly mount: (name: string) => { readonly mount: { readonly args: unknown } } | undefined;
+  readonly mount: (name: string, sid?: string) => { readonly mount: { readonly args: any } } | undefined;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 
@@ -192,10 +200,10 @@ describe('renderer/next: the list of the tabs and the strip', () => {
           yield* TestHost.settle;
         }).pipe(Effect.orDie, Effect.provideContext(context));
       yield* wait();
-      const mount = (name: string) =>
+      const mount = (name: string, sid?: string) =>
         host
           .mounts()
-          .filter((m) => m.mount.name === name)
+          .filter((m) => m.mount.name === name && (sid === undefined || (m.mount.args as any).sid === sid))
           .at(-1);
       mount('TermArea')?.answer({ font: true, cols: 120, rows: 40 });
       yield* wait();
@@ -264,6 +272,8 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         const old = legacyRender(some, 'a', true);
         expect(page.drawn()).toEqual(old);
         expect(page.all('project.tab')[0]?.attrs['title']).toBe('no connection');
+        // The legacy page counts a tab without a link as alive: it is attached again when the link is back.
+        expect(Locator.textOf(page.byId('termCount')!)).toBe('1');
       }),
     );
   });
@@ -278,7 +288,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     );
   });
 
-  it('P16: a click on a tab or a row shows it; a click on its cross does not', async () => {
+  it('P16: a click on a tab or a row shows it, on the shown one gives it the focus again; a click on its cross does not', async () => {
     const three = [session('a'), session('b'), session('c')];
     await open(listOf(three), (page) =>
       Effect.gen(function* () {
@@ -286,6 +296,11 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* page.click(page.all('project.tab')[2]);
         expect(page.shown()).toBe('c');
         expect(page.all('project.tab').map((el) => el.attrs['class'])).toEqual(['tab', 'tab', 'tab on']);
+        // A click on the tab on the screen asks its terminal again: it takes the focus back (the legacy `show`).
+        const asked = page.mount('Xterm', 'c')?.mount.args.asked;
+        expect(asked).toBeGreaterThan(0);
+        yield* page.click(page.all('project.tab')[2]);
+        expect(page.mount('Xterm', 'c')?.mount.args.asked).toBeGreaterThan(asked);
         yield* page.click(page.all('project.row')[1]);
         expect(page.shown()).toBe('b');
         expect(page.all('project.row').map((el) => el.attrs['class'])).toEqual(['term', 'term on', 'term']);

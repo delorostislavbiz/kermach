@@ -188,6 +188,8 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
         time.step('подгонка', refit);
         focus();
       } else if (!next.on) noFocus();
+      // Asked again while on the screen: a click on its tab gives the terminal the focus back, as the legacy `show`.
+      else if (next.asked && next.asked !== now.asked) focus();
       now = next;
       if (next.answer) answer(next.answer);
       if (next.chosen) menus.answer(next.chosen.id, next.chosen.pick);
