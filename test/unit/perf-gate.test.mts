@@ -24,7 +24,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-gate-test-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 type Row = Record<string, unknown>;
-/** 18 values a side: six blocks of three rounds. `legacy` and `next` give the fields of a side; a row of next also has a wrong window_ms. */
+/** 18 values a side: six blocks of three rounds. `legacy` and `next` give the fields of a side; a row of next has its window_ms before its data_ms, so its data_ms is the later. */
 function pagesRows(legacy: (kind: string) => Row, next: (kind: string) => Row, perSide = 6): Row[] {
   const rows: Row[] = [];
   for (let b = 0; b < perSide; b++)
@@ -190,8 +190,8 @@ describe('perf-gate: the verdict of the pages mode', () => {
   const verdict = (rows: Row[], leaveOut: string[] = []) => gate.pagesVerdict(rows, { leaveOut });
   const at = (v: any, id: string) => v.rows.find((r: any) => r.id === id);
 
-  it('equal pages pass, and the window row compares window_ms of legacy with data_ms of next', () => {
-    const v = verdict(pagesRows(even, (k) => ({ ...even(k), window_ms: 9999 })));
+  it('equal pages pass, and the window row compares window_ms of legacy with the later of window_ms and data_ms of next', () => {
+    const v = verdict(pagesRows(even, (k) => ({ ...even(k), window_ms: 960 })));
     expect(v.passes).toBe(true);
     expect(at(v, 'first-cold').change).toBeCloseTo(0, 5);
     expect(v.text).toMatch(/within \+10 %/);
@@ -271,16 +271,16 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
   const MIXED = 'projects:next,project:legacy';
   const verdict = (rows: Row[], next = MIXED) => gate.pagesVerdict(rows, { leaveOut: [], next });
   const at = (v: any, id: string) => v.rows.find((r: any) => r.id === id);
-  // The next side in S5: the projects window is new (data_ms), the project window is legacy (no data_ms, no gap_ms).
+  // The next side in S5: the projects window is new (window_ms and data_ms), the project window is legacy (no data_ms, no gap_ms).
   const mixedNext = (k: string): Row =>
-    k === 'tabs' ? { window_ms: 1000, three_tabs_ms: 900 } : { window_ms: 5000, data_ms: 1000, gap_ms: 40 };
+    k === 'tabs' ? { window_ms: 1000, three_tabs_ms: 900 } : { window_ms: 960, data_ms: 1000, gap_ms: 40 };
   const legacy = (k: string): Row => ({ window_ms: 1000, three_tabs_ms: 900 });
 
-  it('cold and warm compare window_ms with data_ms, tabs compares window_ms with window_ms', () => {
+  it('cold and warm compare window_ms with the later of window_ms and data_ms, tabs compares window_ms with window_ms', () => {
     const v = verdict(pagesRows(legacy, mixedNext));
     expect(v.passes).toBe(true);
-    expect(at(v, 'first-cold').keyNext).toBe('data_ms');
-    expect(at(v, 'first-warm').keyNext).toBe('data_ms');
+    expect(at(v, 'first-cold').keyNext).toBe('later of window_ms and data_ms');
+    expect(at(v, 'first-warm').keyNext).toBe('later of window_ms and data_ms');
     expect(at(v, 'first-tabs').keyNext).toBe('window_ms');
     expect(at(v, 'first-tabs').nNext).toBe(18);
     expect(at(v, 'first-tabs').change).toBeCloseTo(0, 5);
@@ -352,13 +352,13 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
     expect(v.rows.every((r: any) => r.counted)).toBe(true);
     expect(v.text).not.toMatch(/NOT COUNTED/);
   });
-  it('the all-next side (S8) still compares data_ms on every first window', () => {
+  it('the all-next side (S8) takes the later of window_ms and data_ms on every first window', () => {
     const v = verdict(
-      pagesRows(legacy, (k) => ({ window_ms: 5000, data_ms: 1000, gap_ms: 40, three_tabs_ms: 900 })),
+      pagesRows(legacy, (k) => ({ window_ms: 960, data_ms: 1000, gap_ms: 40, three_tabs_ms: 900 })),
       'next',
     );
     expect(v.passes).toBe(true);
-    expect(at(v, 'first-tabs').keyNext).toBe('data_ms');
+    expect(at(v, 'first-tabs').keyNext).toBe('later of window_ms and data_ms');
     expect(v.gaps.every((g: any) => g.applies)).toBe(true);
   });
 });
@@ -378,7 +378,7 @@ describe('perf-gate: sum knows the pages of the run', () => {
           `${String(i + 1).padStart(2, '0')}-${side}`,
           block((kind: string, round: number) => ({
             ...(side === 'next' && kind !== 'tabs'
-              ? { window_ms: 5000, data_ms: 1000, gap_ms: 40 }
+              ? { window_ms: 960, data_ms: 1000, gap_ms: 40 }
               : { window_ms: 1000, three_tabs_ms: 900 }),
             ...more(side as string, kind, sitting === 1 && i < 2 && round === 1),
           })),
