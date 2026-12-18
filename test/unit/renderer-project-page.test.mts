@@ -14,6 +14,7 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { mainOf, PLUGINS, SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { legacyLines, russianTexts } from './journal-lines.mts';
 import { ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
 
@@ -952,5 +953,129 @@ describe('renderer/next: the minimal project page', () => {
         ).toEqual(['empty', 'a', 'b', 'c']);
       }),
     );
+  });
+});
+
+// The journal lines of the project window (docs/renderer-inventory.md, the row of the journal lines; closed by request 19).
+// Every `t.log(...)` of renderer/project-page.js against every Russian text of the code of the new page
+// (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
+// below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
+// it. The tables are checked both ways: an entry that no longer matches the code is red too.
+describe('renderer/next: the journal lines of the project window against the legacy texts', () => {
+  const legacy = legacyLines(ROOT);
+  const texts = russianTexts(
+    ROOT,
+    'renderer/next/src',
+    // Made-up data of the tests and of the Cases; the terminal island's own lines go into the journal through the `log` of
+    // its options, `t.log(m)` of project-page.js:441, and their texts are those of renderer/terminal.js (the X rows of S6).
+    (f) =>
+      f.endsWith('.cases.ts') || f.endsWith('/settings/fixtures.ts') || f.startsWith('renderer/next/src/terminal/'),
+  );
+  const said = new Set(legacy.map((l) => l.text).filter((t): t is string => t !== null));
+  /** A text of the new page with words of the legacy line in a substitution -> the legacy lines it writes. */
+  const BY_WORDS: Record<string, string[]> = {
+    '{} вызван не из кода плагина при загрузке — пропущен': [
+      'kermachPlugin вызван не из кода плагина при загрузке — пропущен',
+      'kermachPluginCore вызван не из кода плагина при загрузке — пропущен',
+    ],
+    '{}: тег {} вставлен не окном — пропущен': [
+      'kermachPlugin: тег {} вставлен не окном — пропущен',
+      'kermachPluginCore: тег {} вставлен не окном — пропущен',
+    ],
+    'вкладка {} из «{}» не показана: {}': [
+      'вкладка {} из «в фоне» не показана: {}',
+      'вкладка {} из «В фоне» не показана: {}',
+    ],
+  };
+  /** A journal line of the new page that the legacy page has not got -> its record: a D of the register, or an answer of the owners. */
+  const OWN: Record<string, string> = {
+    'страница {} не нарисована: {}': 'docs/answers-05-s7.md §4',
+    'часть окна {} не нарисована: {}': 'docs/answers-05-s7.md §4',
+  };
+  /** A legacy line the new page writes in other words -> those words and their record. */
+  const OTHER_WORDS: Record<string, [string, string]> = {
+    // The dialog «Агенты» is a part of the page (shared/agents-dialog.ts, the part 'agents' of the frame): it has no
+    // promise of `Dialogs.agents` to fail, and its failure is the line of a failed part.
+    'окошко «Агенты» не открылось: {}': ['часть окна {} не нарисована: {}', 'docs/answers-05-s7.md §4'],
+  };
+  /** A text of the new page that stands in for a legacy line until a request brings that line -> the legacy line. */
+  const FOR_NOW: Record<string, string> = {
+    'плагин {}: свой — на новой странице пока не загружается (S8)': 'плагин {}: свой, выключен — код не загружен',
+  };
+  /** A Russian text of the new page that is no journal line -> what it is. */
+  const NOT_A_LINE: Record<string, string> = {
+    'это вкладка-страница, а не терминал: закрывает host.pages.removeTab':
+      'the answer { error } to a plugin, as project-page.js:1127',
+    да: 'a word of the font line, the substitution of project-page.js:461',
+    НЕТ: 'a word of the font line, as above',
+    _дела: 'the folder of the inbox in the settings',
+    Русский: 'the name of the language in the settings',
+  };
+  /** A legacy line the new page has not got yet -> the request that brings it. */
+  const NOT_YET: Record<string, string> = {
+    'пометка «Главная» не поставлена: {}': 'request 18 (the main tab)',
+    'сопутствующая сессия не открылась: {}': 'request 18 (the companions)',
+    'браузер: {}': "request 16б (the browser's window part)",
+    'браузер не запустился: настройки не получены ({})': "request 16б (the browser's window part)",
+    'плагин {}: не отправлено в Worker: {}': 'S8 (the user Worker, H1–H3)',
+    'плагин {}: не включён — ошибка при запуске': 'S8 (the user Worker, H1–H3)',
+    'плагин {}: kermachPlugin не вызван — не запущен': 'S8 (the user Worker, H1–H3)',
+    'плагин {}: больше {} строк в окне — новые не показаны': 'S8 (the user Worker, H1–H3)',
+    'плагин {}: свой, выключен — код не загружен': 'S8 (the user Worker, H1–H3)',
+  };
+  const escape = (p: string) => p.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+  const pattern = (text: string) => new RegExp(`^${text.split('{}').map(escape).join('.+')}$`);
+  const recorded = (ref: string): boolean => {
+    const d = /^D-(\d{3})$/.exec(ref);
+    if (d) return fs.readFileSync(path.join(ROOT, 'docs/divergence-register.md'), 'utf8').includes(`| D-${d[1]} |`);
+    const a = /^(docs\/[\w.-]+\.md) §(\d+)$/.exec(ref);
+    if (!a || !fs.existsSync(path.join(ROOT, a[1]!))) return false;
+    return new RegExp(`^## ${a[2]}\\.`, 'm').test(fs.readFileSync(path.join(ROOT, a[1]!), 'utf8'));
+  };
+
+  it("reads every call of the legacy page: one passes the terminal's own lines, the rest have their text", () => {
+    expect(legacy.length).toBe(51);
+    expect(legacy.filter((l) => l.text === null).map((l) => l.line)).toEqual([441]);
+  });
+  it('every journal line of the new page is a legacy text, or has its record', () => {
+    const odd = texts
+      .filter(({ text }) => !said.has(text) && !(text in BY_WORDS) && !(text in FOR_NOW) && !(text in NOT_A_LINE))
+      .filter(({ text }) => !(text in OWN && recorded(OWN[text]!)))
+      .map(({ file, line, text }) => `${file}:${line} «${text}»`);
+    expect(odd).toEqual([]);
+  });
+  it('a text with words of the legacy line in a substitution writes exactly those legacy lines', () => {
+    for (const [text, lines] of Object.entries(BY_WORDS))
+      for (const l of lines) {
+        expect(said.has(l), l).toBe(true);
+        expect(l, text).toMatch(pattern(text));
+      }
+  });
+  it('every legacy line is on the new page, or in other words with its record, or names the request that brings it', () => {
+    const on = new Set([...texts.map((t) => t.text), ...Object.values(BY_WORDS).flat()]);
+    const open = [...said].filter((t) => !on.has(t) && !(t in NOT_YET) && !(t in OTHER_WORDS));
+    expect(open).toEqual([]);
+    for (const [l, [words, ref]] of Object.entries(OTHER_WORDS)) {
+      expect(said.has(l), l).toBe(true);
+      expect(on.has(words), words).toBe(true);
+      expect(recorded(ref), ref).toBe(true);
+    }
+  });
+  it('the tables hold no entry that the code has left behind', () => {
+    const on = new Set(texts.map((t) => t.text));
+    for (const t of [
+      ...Object.keys(BY_WORDS),
+      ...Object.keys(OWN),
+      ...Object.keys(FOR_NOW),
+      ...Object.keys(NOT_A_LINE),
+    ])
+      expect(on.has(t), `not in the new page any more: ${t}`).toBe(true);
+    for (const t of [...Object.keys(NOT_YET), ...Object.keys(OTHER_WORDS)]) {
+      expect(said.has(t), `not a legacy line: ${t}`).toBe(true);
+      expect(on.has(t), `on the new page now, take it out of the list: ${t}`).toBe(false);
+    }
+    // A stand-in line goes when its legacy line comes.
+    for (const l of Object.values(FOR_NOW)) expect(NOT_YET[l], l).toBeDefined();
+    for (const t of Object.keys(OWN)) expect(said.has(t), `a legacy line, not one of the new page: ${t}`).toBe(false);
   });
 });
