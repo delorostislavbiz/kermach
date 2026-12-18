@@ -124,12 +124,18 @@ ipcMain.handle = (ch, fn) =>
               ? async (e, ...args) => {
                   const call = { ch, wc: e.sender.id, args };
                   calls.push(call);
-                  call.answer = await fn(e, ...args);
+                  // A held close waits for the probe and is refused (P18): main has not closed anything.
+                  if (ch === 'term:close' && closeHold.on) {
+                    await new Promise((r) => (closeHold.release = r));
+                    call.answer = { error: 'held by the probe' };
+                  } else call.answer = await fn(e, ...args);
                   return call.answer;
                 }
               : fn,
   );
 
+/** `on`: the next `term:close` waits until `release` is called, and main refuses it. */
+const closeHold = { on: false, release: () => {} };
 const PAGE = {
   project: 'kermach-app://app/renderer/dist/project.html',
   projects: 'kermach-app://app/renderer/dist/projects.html',
@@ -1345,6 +1351,34 @@ const run = async () => {
       moreAfter === '',
     JSON.stringify({ rowMenu, afterEsc, moreMenu, moreAfter }),
   );
+  // P18: while main has not answered a close, the output of the tab is not written in it (project-page.js:2325); after a
+  // refusal the tab stays, and what comes then is written. The close is held in main, and main refuses it.
+  const five = (await wc.executeJavaScript(`window.kermach.term.create('shell', 100, 30, { title: 'five' })`))?.session
+    ?.sid;
+  if (five) more.push(five);
+  await until(async () => (await state()).some((p) => p.sid === five), 100, 50);
+  closeHold.on = true;
+  await clicks(`#tabs .tab[data-sid="${five}"] [data-close]`);
+  await until(async () => calls.some((x) => x.ch === 'term:close' && x.args[0]?.sid === five), 40);
+  wc.send('term:data', { sid: five, data: '\r\nHELD-OUT-1\r\n' });
+  await sleep(300);
+  closeHold.on = false;
+  closeHold.release();
+  await sleep(300);
+  wc.send('term:data', { sid: five, data: '\r\nAFTER-OUT-2\r\n' });
+  await until(
+    async () => (await state()).some((p) => p.sid === five && p.text.some((l) => l.includes('AFTER-OUT-2'))),
+    40,
+  );
+  const heldText = ((await state()).find((p) => p.sid === five)?.text ?? []).filter((l) => /-OUT-/.test(l));
+  check(
+    'the output of a tab whose close main has not answered is not written in it; refused, the tab stays and writes again (P18)',
+    !!five && JSON.stringify(heldText.map((l) => l.trim())) === JSON.stringify(['AFTER-OUT-2']),
+    JSON.stringify({ five, heldText }),
+  );
+  // Now closed for real: the window has its two tabs again.
+  await clicks(`#tabs .tab[data-sid="${five}"] [data-close]`);
+  await gone(five);
   // A tab the cross did not close does not stay behind.
   for (const sid of more) await c.request('kill', { sid }).catch(() => {});
 
