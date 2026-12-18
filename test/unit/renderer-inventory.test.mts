@@ -39,8 +39,6 @@ const S7_NOT_DONE: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries({
       P7: 14,
-      P30: 18,
-      P31: 18,
       N6: 14,
       L3: 13,
       L4: 14,

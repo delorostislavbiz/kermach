@@ -9,8 +9,8 @@
 // - "Context window…": the dialog (shared/ctx-win.ts), `term:ctxWin`, and with "Save and restart" `term:restart`, with a
 //   question first while the agent is at work. The size of the restart is the one a terminal has in the area of the panes
 //   (the root's measure), not the size of the tab's own terminal as on the legacy page.
-// - "Main tab" and "Hand over" come with the plugins "Roadmap" and "History" (requests 16 and 18): until then the menu
-//   does not have them (tab-menu.ts), and here they only end it.
+// - "Main tab" calls `mainSet` of the plugin "Roadmap" (a refusal is a line of the journal); "Hand over" fires the DOM event
+//   `kermach:handoff` (companions.ts). The menu has them while the plugins are on (tab-menu.ts).
 // - A page tab (request 16): its close goes to its plugin (`PageClose`), which may keep it (t220); main is not asked.
 //   Its menu has "Close tab" only: "Colour and icon" of a page (`look` of the plugin) is not here yet.
 // After the menu or a dialog the terminal on the screen gets the focus back, as the legacy `refocus`; after the cross
@@ -28,6 +28,7 @@ import {
   TermUpdate,
   TermWarm,
 } from '../adapter/terminals.ts';
+import { PluginCall } from '../adapter/plugins.ts';
 import { ColorIcon } from '../shared/color-icon.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { ctxShort, CtxWin } from '../shared/ctx-win.ts';
@@ -40,7 +41,8 @@ import { Menu } from '../shared/menu.ts';
 import { Rename } from '../shared/rename.ts';
 import { stateColor, stateWord } from '../shared/states.ts';
 import { asks, closeQuestion, onlyHere } from './close.ts';
-import { NO_PLUGINS, tabMenuItems } from './tab-menu.ts';
+import { HandOver, mainSidOf, ROADMAP } from './companions.ts';
+import { tabMenuItems } from './tab-menu.ts';
 import { stateOf } from './tabrow.ts';
 import { sizeOf } from '../terminal/buffer.ts';
 import { Pane } from './tabs.ts';
@@ -80,6 +82,8 @@ const Msg = UiSchema.TaggedEnum({
   /** Main refused a call: the line of the journal. */
   Refused: { text: Schema.String },
   Warmed: { on: Schema.Boolean },
+  /** "Roadmap" answered `mainSet`: the main tab now (the sid it gave, '' none). */
+  Mained: { sid: Schema.String },
   KnowsCtx: { now: Schema.String },
   ChoseCtx: { answer: Schema.NullOr(CtxAnswer) },
   CtxSaved: { value: Schema.String, restart: Schema.Boolean },
@@ -107,6 +111,8 @@ export const TabActEvents = UiSchema.TaggedEnum({
   /** The close of a page tab, for its plugin. */
   PageClose: { sid: Schema.String },
   Warmed: { sid: Schema.String, on: Schema.Boolean },
+  /** The main tab changed by this menu. */
+  Mained: { sid: Schema.String },
   CtxSet: { sid: Schema.String, value: Schema.String },
   Connecting: { sid: Schema.String, on: Schema.Boolean },
 });
@@ -180,6 +186,10 @@ const TabActNoDeps = Html.component({
     /** The size of a terminal in the area of the panes, for a restart. */
     cols: Schema.Finite,
     rows: Schema.Finite,
+    /** The plugins "Roadmap" and "History" are on, and the main tab (companions.ts): what the menu has of them. */
+    roadmap: Schema.Boolean,
+    history: Schema.Boolean,
+    main: Schema.String,
   }),
   model: Schema.Struct({ stage: Stage }),
   message: Msg,
@@ -240,8 +250,29 @@ const TabActNoDeps = Html.component({
             ),
           );
         }
+        case 'main':
+        case 'unmain':
+          return $.evolve(waiting).run(
+            PluginCall.make({ id: ROADMAP, cmd: 'mainSet', args: [id === 'main' ? tab.sid : ''] }).pipe(
+              Command.match({
+                onSuccess: (answer) => Msg.Mained({ sid: mainSidOf(answer) }),
+                onFailure: (error) => Msg.Refused({ text: `пометка «Главная» не поставлена: ${textOf(error)}` }),
+              }),
+            ),
+          );
+        case 'handoff':
+          // The tab may have exited: the kind and the ids come from the window, as the legacy page sends them.
+          return $.evolve(waiting).run(
+            HandOver.make({
+              sid: tab.sid,
+              kind: tab.kind,
+              runs: tab.runs || '',
+              claudeSessionId: tab.claudeSessionId,
+              codexSessionId: tab.codexSessionId,
+            }).pipe(Command.map(() => Msg.Seen())),
+          );
         default:
-          // Esc, a press outside; "Main tab" and "Hand over" are not in the menu yet.
+          // Esc, a press outside.
           return $.emit(Say.Ended({ focus: true }));
       }
     },
@@ -268,6 +299,7 @@ const TabActNoDeps = Html.component({
       $.emit(Say.Kept({ sid: $.props.tab.sid, text }), Say.Ended({ focus: $.props.start !== 'close' })),
     Refused: ($, { text }) => $.run(say(text).pipe(Command.map(() => Msg.Seen()))),
     Seen: ($) => $.emit(Say.Ended({ focus: true })),
+    Mained: ($, { sid }) => $.emit(Say.Mained({ sid }), Say.Ended({ focus: true })),
     Warmed: ($, { on }) => $.emit(Say.Warmed({ sid: $.props.tab.sid, on }), Say.Ended({ focus: true })),
     KnowsCtx: ($, { now }) => $.evolve({ stage: Stage.cases.Ctx.make({ now }) }),
     ChoseCtx: ($, { answer }) => {
@@ -345,7 +377,16 @@ const TabActNoDeps = Html.component({
         Menu(h, {
           key: 'menu',
           // The look of a page is its plugin's, which this menu does not reach yet: no "Colour and icon" for it.
-          props: { x, y, items: tabMenuItems(t, menuTab(tab), { ...NO_PLUGINS, mac: isMac() }) },
+          props: {
+            x,
+            y,
+            items: tabMenuItems(t, menuTab(tab), {
+              roadmap: h.props.roadmap,
+              history: h.props.history,
+              main: h.props.main,
+              mac: isMac(),
+            }),
+          },
           onEmit: { Closed: ({ id }) => Msg.Chose({ id }) },
         }),
       Look: () => {
@@ -413,6 +454,8 @@ export const TabAct = TabActNoDeps.pipe(
       TermCtxDefault.layer,
       TermRestart.layer,
       TabSize.layer,
+      PluginCall.layer,
+      HandOver.layer,
       Journal.layer,
     ),
   ),

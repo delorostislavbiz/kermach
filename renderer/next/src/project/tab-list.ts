@@ -10,8 +10,7 @@
 //   as its second line, not a state; a page where an agent is at work has `busy` (t1961), here and in the strip.
 // - The live tabs in the background are the group "In background" last (P23, project-page.js:896-898): a row `bgrow` with the
 //   name, the state and "show"; a click on it sends `term:unhide` (:2187-2190). The themes of the frame show it.
-// Folding the groups is here (P13, side-prefs.ts). Not here yet: the star of the main tab and the diamond of a companion
-// (18), dragging (8), a part of a layout (11).
+// Folding the groups is here (P13, side-prefs.ts); the star of the main tab and the diamond of a companion are `marks` (P30).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -20,6 +19,7 @@ import { DEFAULT_COLOR, iconView, type Own, safeColor } from '../shared/icons.ts
 import { colorOf, type LookValue } from '../shared/look.ts';
 import { stateShapes, stateColor, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
+import type { Mate } from './companions.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
 import type { Bg, Pane } from './tabs.ts';
@@ -31,6 +31,8 @@ export type TabLook = {
   readonly own: Own;
   /** The marks of a drag (drag.ts): the tab carried, and where it lands. */
   readonly marks?: Marks;
+  /** The main tab and the companions the plugin "Roadmap" told (companions.ts): their signs after the name (P30). */
+  readonly mate?: Mate;
 };
 /** What a click on a tab says: show it; close it; its menu, at a point of the window (P17). */
 export type TabActs<M> = {
@@ -116,8 +118,45 @@ const warmMark = <M>(h: Html.H<M>, { t, say }: Translator, p: Pane) => {
     .children('♨');
 };
 
+/** The star of the main tab (t1485), the diamond of a companion (t1486) and its "nobody to tell" (t1514). */
+const mateMarks = <M>(h: Html.H<M>, { t }: Translator, mate: Mate, sid: string) => [
+  ...(sid === mate.main
+    ? [
+        h.span
+          .class('mainmark')
+          .attrs({ title: t('page.mainTab', 'Main: card messages go here'), style: 'margin-left:4px;color:#ECA855' })
+          .children('★'),
+      ]
+    : []),
+  ...(mate.comps.some((c) => c.sid === sid)
+    ? [
+        h.span
+          .class('compmark')
+          .attrs({
+            title: `${t('page.companionTab', 'Companion session')}: ${mate.comps.find((c) => c.sid === sid)?.topic ?? ''}`,
+            style: 'margin-left:4px;color:#9B7BEA',
+          })
+          .children('◇'),
+      ]
+    : []),
+  ...(mate.held.includes(sid)
+    ? [
+        h.span
+          .class('compheld')
+          .attrs({
+            title: t(
+              'page.companionHeld',
+              'Nobody to tell: the main session did not get the line of this session. It goes to the new main session when one is marked',
+            ),
+            style: 'margin-left:3px;color:#E0A040',
+          })
+          .children('⚠'),
+      ]
+    : []),
+];
+
 /** The signs after the name: the lightning of Claude without permission questions (t851), the warm-up (t1795). */
-export const marks = <M>(h: Html.H<M>, { tr, own }: TabLook, p: Pane) => [
+export const marks = <M>(h: Html.H<M>, { tr, own, mate }: TabLook, p: Pane) => [
   ...(p.bypass
     ? [
         h.span
@@ -130,6 +169,7 @@ export const marks = <M>(h: Html.H<M>, { tr, own }: TabLook, p: Pane) => [
       ]
     : []),
   ...(p.warm ? [warmMark(h, tr, p)] : []),
+  ...(mate ? mateMarks(h, tr, mate, p.sid) : []),
 ];
 
 /** The cross that closes a tab without showing it (t171). */

@@ -6,8 +6,7 @@
 // - Many tabs (t1072): the wheel scrolls the strip sideways, the edges with tabs behind them fade (`fade-s`, `fade-e`), and
 //   the chosen tab is scrolled into view when it or the number of tabs changes. The page scrolls it itself: scrollIntoView
 //   would move the window too. Both are done within the redraw, as the legacy `render` does them.
-// Not here yet: the site tabs at their places and the sign of an agent at work in one (request 16), the star of the main
-// tab and the diamond of a companion (18), dragging (8), the tabs seen in a layout (11). A right click opens the menu of
+// Not here yet: the site tabs at their places and the sign of an agent at work in one (request 16). A right click opens the menu of
 // the tab (P17).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
