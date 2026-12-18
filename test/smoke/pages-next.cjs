@@ -80,6 +80,65 @@ const storeLog = () => {
     return `no LOG: ${e.message}`;
   }
 };
+/**
+ * #280: the write batches of the store's LevelDB log (*.log), oldest first: the sequence number, then each put or delete
+ * by its key (the origin and the key, as Chromium writes them). Records torn at the end of the file are left out.
+ */
+const logBatches = () => {
+  const dir = path.join(String(process.env.KERMACH_DATA), 'chromium', 'Local Storage', 'leveldb');
+  const text = (b) => [...b].map((c) => (c < 32 ? `\\x${c.toString(16)}` : String.fromCharCode(c))).join('');
+  const varint = (b, i) => {
+    let r = 0;
+    for (let s = 0; ; s += 7) {
+      const c = b[i++];
+      r |= (c & 0x7f) << s;
+      if (!(c & 0x80)) return [r, i];
+    }
+  };
+  const batch = (b) => {
+    const parts = [];
+    let i = 12;
+    for (let n = 0; n < b.readUInt32LE(8) && i < b.length; n++) {
+      const tag = b[i++];
+      let len;
+      [len, i] = varint(b, i);
+      const key = text(b.subarray(i, i + len));
+      i += len;
+      if (tag === 1) {
+        [len, i] = varint(b, i);
+        i += len;
+      }
+      parts.push(`${tag === 1 ? 'put' : 'del'} ${key}`);
+    }
+    return `seq ${Number(b.readBigUInt64LE(0))}: ${parts.join(', ')}`;
+  };
+  const out = [];
+  try {
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.log'))) {
+      const buf = fs.readFileSync(path.join(dir, f));
+      let pos = 0;
+      let held = Buffer.alloc(0);
+      while (pos + 7 <= buf.length) {
+        const left = 32768 - (pos % 32768);
+        const len = left < 7 ? 0 : buf.readUInt16LE(pos + 4);
+        const type = left < 7 ? 0 : buf[pos + 6];
+        if (left < 7 || (type === 0 && len === 0)) {
+          pos += left;
+          continue;
+        }
+        const data = buf.subarray(pos + 7, pos + 7 + len);
+        pos += 7 + len;
+        if (type === 1) out.push(`${f} ${batch(data)}`);
+        else if (type === 2) held = Buffer.from(data);
+        else if (type === 3) held = Buffer.concat([held, data]);
+        else if (type === 4) out.push(`${f} ${batch(Buffer.concat([held, data]))}`);
+      }
+    }
+  } catch (e) {
+    out.push(`unreadable: ${e.message}`);
+  }
+  return out;
+};
 const STORE_WAIT = 15000;
 /**
  * What a page puts in localStorage is in memory first. Chromium writes it seconds later or when the program ends, and a
@@ -128,7 +187,7 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
   delete process.env[k];
 
 const { CSP } = require('../../build/renderer-check.cjs');
-const { app, BrowserWindow } = electron;
+const { app, BrowserWindow, session } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 const SLOW = process.env.SMOKE_SLOW;
 if (SLOW) {
@@ -486,6 +545,35 @@ const afterRun = async () => {
       const marked = fs.existsSync(path.join(String(process.env.KERMACH_DATA), 'legacy-storage.done'));
       lines.push(
         `info after: legacy-storage.done exists: ${marked}; carry-over lines of this launch: ${carryOver().length}`,
+      );
+      // #280: is the page's store the one on disk? Its session's folder, a second reader of the same origin in another
+      // renderer, and what reaches the files once the page's own write (kermach.moved) is flushed.
+      const ses = project.webContents.session;
+      lines.push(
+        `info after: the page's session: ${ses.getStoragePath()}; the default one: ${ses === session.defaultSession}`,
+      );
+      // A hidden window of its own, with no preload and no page code: an address the scheme does not serve (404) still
+      // has the origin kermach-app://app, and it runs in another renderer than the project page.
+      const reader = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+      const second = await reader
+        .loadURL('kermach-app://app/renderer/no-such-page-280.html')
+        .catch(() => {})
+        .then(() =>
+          reader.webContents.executeJavaScript(
+            "JSON.stringify({ origin: location.origin, width: localStorage.getItem('kermach.rightWidth'), keys: Object.keys(localStorage) })",
+          ),
+        )
+        .catch((e) => String(e));
+      reader.destroy();
+      lines.push(`info after: a second reader of the origin, in another renderer: ${second}`);
+      const from = Date.now();
+      const before = logBatches().length;
+      while (logBatches().length === before && Date.now() - from < 5000) {
+        for (const w of wins()) w.webContents.session.flushStorageData();
+        await sleep(200);
+      }
+      lines.push(
+        `info after: the log of the store after a flush (${Date.now() - from} ms): ${logBatches().join(' | ')}`,
       );
     }
     check('after: the store has the value changed on the legacy page', width === '433', JSON.stringify(width));
