@@ -9,8 +9,11 @@
 // - The agents of the system, "Claude Agent · credits" and "Agents >" are read at the start, at each opening and when the
 //   settings change, one read at a time: a read asked during one runs right after it. "Turn on change history" is asked
 //   at each opening and shows only while main says that it can be turned on.
-// - Not here: the items of the plugins (`host.pages.addButton`, request 16). "Companion session…" opens nothing yet and
-//   is shown only while the "Roadmap" plugin is on the page (`roadmap`), which comes with requests 16 and 18.
+// - The items of the plugins (`host.pages.addButton`, plugins/pages.ts) come as `buttons`: "Browser" first after the
+//   divider (t1121), the others before the divider of "Agents…" (d177), in the order they came; a press is a choice of the
+//   item, and the page calls the plugin.
+// - Not here: "Companion session…" opens nothing yet and is shown only while the "Roadmap" plugin is on the page
+//   (`roadmap`), which comes with request 18.
 import { Cause, Effect, Layer, Queue, Schema, Stream } from 'effect';
 import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
@@ -23,6 +26,15 @@ import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
 import { TESTID } from '../shared/testids.ts';
+
+/** An item of a plugin: its id, its words without "+", its icon and colour. */
+export const PlusButton = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  icon: Schema.String,
+  color: Schema.String,
+});
+export type PlusButton = typeof PlusButton.Type;
 
 /** Where the menu is open from: "+" of the strip, "+ New tab" of the left panel, "More ›" of the empty window. */
 export const PlusAt = Schema.NullOr(Schema.Literals(['plus', 'newTab', 'more']));
@@ -246,7 +258,7 @@ const say = (line: string) => Journal.make({ line }).pipe(Command.map(() => Msg.
 
 const PlusNoDeps = Html.component({
   name: 'PlusMenu',
-  props: Schema.Struct({ at: PlusAt, roadmap: Schema.Boolean }),
+  props: Schema.Struct({ at: PlusAt, roadmap: Schema.Boolean, buttons: Schema.Array(PlusButton) }),
   model: Schema.Struct({
     project: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
     /** The first read has answered: the divider shows, as "Claude without permission prompts" is always there. */
@@ -345,7 +357,7 @@ const PlusNoDeps = Html.component({
   ],
   view: (h, model) => {
     const { t } = translator(h.reads.lang);
-    const { at, roadmap } = h.props;
+    const { at, roadmap, buttons } = h.props;
     /** An item; `color` null is none of its own (the grey), `open` its list is open. */
     const item = (
       id: string,
@@ -404,6 +416,9 @@ const PlusNoDeps = Html.component({
       hide: named.length === 0,
       open: model.agents,
     });
+    const own = (b: PlusButton) => item(b.id, b.icon, b.color, b.label, pick(b.id)).key(`plugin ${b.id}`);
+    const browser = buttons.filter((b) => b.id === 'addBrowser').map(own);
+    const others = buttons.filter((b) => b.id !== 'addBrowser').map(own);
     const system = model.system.map((a) =>
       item(`addAgent-${a.id}`, 'bot', '#20A98C', a.title, pick(`addAgent-${a.id}`))
         .key(`system ${a.id}`)
@@ -431,9 +446,11 @@ const PlusNoDeps = Html.component({
         item('addCompanion', 'message', '#9B7BEA', t('page.companion', 'Companion session…'), pick('addCompanion'), {
           hide: !roadmap,
         }),
-        sep('addsSep', !model.read),
+        sep('addsSep', !model.read && buttons.length === 0),
         // "Agents >" after the agents of the system (refreshAgents).
         ...(system.length ? [list, ...system, agentsItem] : [agentsItem, list]),
+        ...browser,
+        ...others,
         sep('addsDlgSep'),
         item('addAgentsDlg', 'gear', null, t('page.agentsDlg', 'Agents…'), Msg.PressedDialog()),
         item('addHistory', 'clock', '#8E8E93', t('projects.history', 'Turn on change history'), Msg.PressedHistory(), {

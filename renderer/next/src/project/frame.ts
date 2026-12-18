@@ -53,7 +53,7 @@ import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } 
 import { empty } from './empty.ts';
 import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
-import { PlusAt, PlusMenu } from './plus.ts';
+import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
 import { TabAct } from './tab-act.ts';
 import {
@@ -112,6 +112,8 @@ import {
   listed,
   lost,
   NO_TABS,
+  pageAdded,
+  pageChanged,
   refused,
   shown,
   Tabs,
@@ -308,10 +310,13 @@ const create = (
       onFailure: (error) => Msg.CreateFailed({ kind: launch.kind, text: textOf(error), sid: errorSid(), first }),
     }),
   );
-/** The terminals of the page as the plugins' hosts give them (`host.terminals()`); not the "Error" tabs of the page. */
+/**
+ * The terminals of the page as the plugins' hosts give them (`host.terminals()`), with the conversations of their agents;
+ * not the "Error" tabs and not the page tabs of the plugins.
+ */
 const pluginTabs = (panes: Tabs['panes']) =>
   panes
-    .filter((p) => !p.sid.startsWith('-'))
+    .filter((p) => !p.sid.startsWith('-') && !p.page)
     .map((p) => ({
       sid: p.sid,
       kind: p.kind,
@@ -320,7 +325,12 @@ const pluginTabs = (panes: Tabs['panes']) =>
       icon: p.icon,
       alive: p.alive,
       state: tabState(p),
+      ...(p.claudeSessionId && { claudeSessionId: p.claudeSessionId }),
+      ...(p.codexSessionId && { codexSessionId: p.codexSessionId }),
     }));
+/** What the plugins told: a tab they show is shown as one main asks to show. */
+const toldOf = (told: PluginTold) =>
+  told.what === 'show' ? Msg.Show({ sid: told.sid, at: performance.now() }) : Msg.PluginTold({ told });
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
@@ -410,6 +420,9 @@ const ProjectNoDeps = Html.component({
     layoutUi: LayoutUi,
     /** Where the menu "+" is open from, null closed. */
     plus: PlusAt,
+    /** The items of the plugins in "+" (`host.pages.addButton`), and the one pressed last with the count of presses. */
+    buttons: Schema.Array(PlusButton),
+    pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -474,6 +487,8 @@ const ProjectNoDeps = Html.component({
     layout: NO_LAYOUT_MODEL,
     layoutUi: NO_LAYOUT_UI,
     plus: null,
+    buttons: [],
+    pressed: { id: '', n: 0 },
     ready: false,
     failures: {},
     history: null,
@@ -560,6 +575,8 @@ const ProjectNoDeps = Html.component({
     PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
     Picked: ($, { id }) => {
+      if ($.model.buttons.some((b) => b.id === id))
+        return $.evolve({ plus: null, pressed: { id, n: $.model.pressed.n + 1 } });
       const launch = launchOf(id);
       const closed = $.evolve({ plus: null });
       return launch ? closed.run(create(pageOf($), launch, false)) : closed;
@@ -577,10 +594,30 @@ const ProjectNoDeps = Html.component({
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
     GotProject: ($, { project }) => $.evolve({ project }),
-    PluginTold: ($, { told }) =>
-      told.what === 'opened'
-        ? $.evolve({ tabs: pluginOpened($.model.tabs, told.tab, told.focus), asked: 0 })
-        : $.evolve({ tabs: closed($.model.tabs, told.sid) }),
+    PluginTold: ($, { told }) => {
+      const { tabs, buttons } = $.model;
+      switch (told.what) {
+        case 'opened':
+          return $.evolve({ tabs: pluginOpened(tabs, told.tab, told.focus), asked: 0 });
+        case 'page':
+          return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
+        case 'pageSet':
+          return $.evolve({ tabs: pageChanged(tabs, told.sid, told) });
+        case 'button': {
+          const { what: _, ...b } = told;
+          // The same id again keeps its place (t304).
+          return $.evolve({
+            buttons: buttons.some((x) => x.id === b.id) ? buttons.map((x) => (x.id === b.id ? b : x)) : [...buttons, b],
+          });
+        }
+        case 'unbutton':
+          return $.evolve({ buttons: buttons.filter((x) => x.id !== told.id) });
+        case 'show':
+          return $.model;
+        default:
+          return $.evolve({ tabs: closed(tabs, told.sid) });
+      }
+    },
     Changed: ($) => ($.model.listing ? $.model : $.evolve({ changed: true, listing: $.model.revived })),
     Listed: ($) => {
       const list = $.queries.list;
@@ -976,18 +1013,25 @@ const ProjectNoDeps = Html.component({
     const tr = translator(h.reads.lang);
     const { t } = tr;
     const hints = linkHint(t, isMac());
-    const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
+    // The page tabs of the plugins have no terminal: no buffer, no xterm (plugins/pages.ts draws them).
+    const terms = panes.filter((p) => !p.page);
+    const tabs = terms.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
+    const strip = inStrip(model.tabs);
     const look = { tr, look: h.reads.look, own: h.reads.own };
-    const drawn = { ...look, panes: inStrip(model.tabs), active, acts };
+    const drawn = { ...look, panes: strip, active, acts };
     const plugins = Plugins({
       project: model.project,
       terminals: pluginTabs(panes),
       active,
+      pages: panes.flatMap((p) => (p.page ? [{ sid: p.sid, pos: p.page.pos }] : [])),
+      strip: strip.length,
+      focus: model.focus,
+      pressed: model.pressed,
       font,
       theme,
       cols: model.measured?.cols ?? 80,
       rows: model.measured?.rows ?? 24,
-    }).pipe(Mount.map((told) => Msg.PluginTold({ told })));
+    }).pipe(Mount.map(toldOf));
     return h.div.attr('data-testid', TESTID.projectRoot).children(
       h.div
         .id('main')
@@ -1018,7 +1062,7 @@ const ProjectNoDeps = Html.component({
             }),
             PlusMenu(h, {
               key: 'adds',
-              props: { at: plus, roadmap: false },
+              props: { at: plus, roadmap: false, buttons: model.buttons },
               onEmit: {
                 Chose: ({ id }) => Msg.Picked({ id }),
                 Left: ({ esc }) => Msg.LeftPlus({ esc }),
@@ -1041,7 +1085,7 @@ const ProjectNoDeps = Html.component({
                   choose: (id) => Msg.Picked({ id }),
                   more: Msg.PressedPlus({ at: 'more' }),
                 }).key('#empty'),
-                ...panes.map((pane) => {
+                ...terms.map((pane) => {
                   const { sid, notice, link } = pane;
                   // In a layout every tab in a part is shown, in its place; the one in the focused part has the line (P34).
                   const j = lay ? lay.parts.indexOf(sid) : -1;

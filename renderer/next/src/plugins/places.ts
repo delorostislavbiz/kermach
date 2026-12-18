@@ -4,7 +4,8 @@
 //   (BrowserHost.test.ts:1376), and a plugin removes `hidden` itself. The mount hides the place once, when it comes.
 // - `Plugins` is a mount of the page that stays with it (on #rtabs). When the project is known it loads the plugins (loader.ts) and gives their hosts
 //   the window: the tabs of the page as its arguments say them, the tab on the screen, a tab a plugin opens or closes.
-//   What changes the tabs goes back to the page as a message: a new tab, a closed one.
+//   What changes the tabs goes back to the page as a message: a new tab, a closed one, a page tab of a plugin and the items
+//   of "+" (pages.ts); the page tells the mount the places of its page tabs and which item of "+" was pressed.
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Component, Mount } from 'effect/ui';
@@ -17,6 +18,7 @@ import { settingsAtom } from '../shared/settings.ts';
 import { measureNow } from '../project/create.ts';
 import type { HostPage } from './host.ts';
 import { startPlugins } from './loader.ts';
+import { makePages } from './pages.ts';
 
 /** The place is hidden when it comes; after that it is the plugins'. */
 export const PluginPlace = Mount.make('PluginPlace', {}, (node: HTMLElement) =>
@@ -42,11 +44,42 @@ export const PluginTab = Schema.Struct({
   icon: Schema.String,
   alive: Schema.Boolean,
   state: Schema.String,
+  claudeSessionId: Schema.optional(Schema.String),
+  codexSessionId: Schema.optional(Schema.String),
 });
-/** What the plugins did to the tabs of the page. */
+const Words = Schema.optional(Schema.String);
+/** What the plugins did to the tabs of the page and to the menu "+". */
 export const PluginTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('opened'), tab: Tab, focus: Schema.Boolean }),
   Schema.Struct({ what: Schema.Literal('dropped'), sid: Schema.String }),
+  /** A page tab (`host.pages.addTab`) at its place in the strip (tabs.ts `PAGE_END`: always at the end). */
+  Schema.Struct({
+    what: Schema.Literal('page'),
+    sid: Schema.String,
+    kind: Schema.String,
+    title: Schema.String,
+    color: Schema.String,
+    icon: Schema.String,
+    pos: Schema.Finite,
+  }),
+  Schema.Struct({
+    what: Schema.Literal('pageSet'),
+    sid: Schema.String,
+    title: Words,
+    url: Words,
+    color: Words,
+    icon: Words,
+    busy: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({ what: Schema.Literal('show'), sid: Schema.String }),
+  Schema.Struct({
+    what: Schema.Literal('button'),
+    id: Schema.String,
+    label: Schema.String,
+    icon: Schema.String,
+    color: Schema.String,
+  }),
+  Schema.Struct({ what: Schema.Literal('unbutton'), id: Schema.String }),
 ]);
 export type PluginTold = typeof PluginTold.Type;
 
@@ -57,6 +90,12 @@ export const Plugins = Mount.makeStream(
       project: Schema.NullOr(Project),
       terminals: Schema.Array(PluginTab),
       active: Schema.String,
+      /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
+      pages: Schema.Array(Schema.Struct({ sid: Schema.String, pos: Schema.Finite })),
+      strip: Schema.Finite,
+      focus: Schema.Finite,
+      /** The item of a plugin in "+" pressed last, and how many presses there were. */
+      pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
       /** For the size of a tab a plugin opens: the font and colours of the page, and the first measure of the area. */
       font: Schema.Finite,
       theme: Schema.Record(Schema.String, Schema.String),
@@ -72,8 +111,13 @@ export const Plugins = Mount.makeStream(
           const registry = yield* AtomRegistry.AtomRegistry;
           let now = first;
           let loader: ReturnType<typeof startPlugins> | null = null;
+          const pages = makePages(document as never, (told) => void Queue.offerUnsafe(queue, told), {
+            isActive: (sid) => now.active === sid,
+            strip: () => now.strip,
+          });
           const page = (project: NonNullable<typeof first.project>): HostPage => ({
             project,
+            pages: pages.api,
             place: (id) => document.getElementById(id) as HTMLElement,
             terminals: () => now.terminals,
             isActive: (sid) => now.active === sid,
@@ -110,12 +154,21 @@ export const Plugins = Mount.makeStream(
             );
           };
           begin();
-          yield* Effect.addFinalizer(() => Effect.sync(() => loader?.dispose()));
+          pages.seen(now.pages, now.active, now.focus);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              loader?.dispose();
+              pages.dispose();
+            }),
+          );
           yield* changes.pipe(
             Stream.runForEach((next) =>
               Effect.sync(() => {
+                const press = next.pressed.n !== now.pressed.n && next.pressed.id;
                 now = next;
                 begin();
+                pages.seen(next.pages, next.active, next.focus);
+                if (press) pages.pressed(press);
                 // After each change of the page, as the legacy page tells them after each render.
                 loader?.told();
               }),

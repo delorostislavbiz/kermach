@@ -8,7 +8,11 @@
 // the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
 // with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
 // rows are in their places, the journal says each loaded and started with no error, a press on the rows of Files,
-// Roadmap and History makes no error; no error in the console of the page, no error dialog, no window seen.
+// Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
+// the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
+// that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
+// terminals (S14), and "back to the column" takes it out; no error in the console of the page, no error dialog, no
+// window seen.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -82,6 +86,17 @@ const legacyIds = () => {
   for (const [, id, after] of made) ids.splice(ids.indexOf(after || 'addAgentsDlg') + 1, 0, id);
   return { ids, made: made.map((m) => m[1]) };
 };
+/** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
+const pluginItems = () => {
+  const dir = path.join(ROOT, 'plugins');
+  const out = new Set();
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name, 'window.js');
+    if (!fs.existsSync(file)) continue;
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(/addButton\('(\w+)'/g)) out.add(m[1]);
+  }
+  return [...out];
+};
 /** The menu "+" and the empty window now: what is seen of them, and where. */
 const MENU = `(() => {
   const rect = (el) => {
@@ -120,11 +135,13 @@ const FRAME = `(() => {
     ids: [...document.querySelectorAll('#app [id]')]
       .filter((el) => !el.parentElement.closest('#bottom, #right, #sideFoot') && el.id !== 'project-frame-grip')
       .map((el) => el.id),
+    // The children of #adds in their order: the items of the plugins are compared with their place.
+    adds: [...document.querySelectorAll('#adds > [id]')].map((el) => el.id),
     rows: [...document.querySelectorAll('#bottom > [id], #right > [id], #sideFoot > [id]')].map(
       (el) => el.parentElement.id + ' ' + el.id,
     ),
     title: box('title'),
-    adds: box('adds'),
+    addsBox: box('adds'),
     panes: box('panes'),
     center: box('center'),
     right: box('right'),
@@ -181,6 +198,111 @@ const layoutProbe = async (w) => {
   check('the divider stands where it was let go', Math.abs(parseFloat(now) - saved.fr[0] * 100) < 0.5, String(now));
 };
 
+/** The page tab of a plugin now: its pane and what is in it, its tab of the strip, its row, the tab on the screen. */
+const PAGE_TAB = `(() => {
+  const pane = document.querySelector('#panes > .pane.page[data-sid]');
+  const sid = pane ? pane.dataset.sid : '';
+  const q = (sel) => (sid ? document.querySelector(sel.replace('SID', CSS.escape(sid))) : null);
+  return {
+    sid,
+    on: !!pane && pane.classList.contains('on'),
+    shown: !!pane && getComputedStyle(pane).display !== 'none',
+    board: !!(pane && pane.querySelector('#plugin-roadmap-panel')),
+    tab: !!q('#tabs .tab[data-sid="SID"]'),
+    row: (q('#list .term[data-sid="SID"]') || {}).className || '',
+    group: (q('#list .term[data-sid="SID"]') || {}).dataset?.g || '',
+    pagesHead: !!document.querySelector('#list .grp[data-grp="pages"]'),
+    xterm: !!(pane && pane.querySelector('.xterm')),
+  };
+})()`;
+
+/**
+ * The page tab (request 16 of S7, part 2a): "in the whole window" of Roadmap moves its board into a page tab, a new
+ * drawing of the page keeps it, Ctrl with plus over it is the zoom of the window (S14), and the same button takes it back.
+ */
+const pageProbe = async (w) => {
+  const wc = w.webContents;
+  const now = () => wc.executeJavaScript(PAGE_TAB);
+  const full = () =>
+    wc.executeJavaScript(
+      `(() => { const b = document.querySelector('#plugin-roadmap-panel [data-act="full"]'); if (b) b.click(); return !!b; })()`,
+    );
+  check('Roadmap has its button "in the whole window"', await full());
+  let p = await now();
+  for (let i = 0; i < 20 && !p.board; i++) {
+    await sleep(150);
+    p = await now();
+  }
+  check(
+    'the board of Roadmap is in a page tab: .pane.page in #panes, shown, without a terminal',
+    p.sid !== '' && p.on && p.shown && p.board && !p.xterm,
+    JSON.stringify(p),
+  );
+  check(
+    'the page tab is in the strip and in the group "Pages" of the list, as a site row',
+    p.tab && p.group === 'pages' && p.row.split(' ').includes('site') && p.pagesHead,
+    JSON.stringify(p),
+  );
+  // A new drawing of the page: the menu "+" opened and closed.
+  await wc.executeJavaScript("document.getElementById('plus').click(); 0");
+  await sleep(150);
+  await wc.executeJavaScript("document.getElementById('plus').click(); 0");
+  await sleep(300);
+  const again = await now();
+  check(
+    'a new drawing of the page keeps the page tab and what the plugin put in it',
+    again.sid === p.sid && again.board && again.on && again.tab,
+    JSON.stringify(again),
+  );
+  // S14: the focus in the page, Ctrl with plus and 0 (the keys as the page gets them).
+  const get = () => wc.executeJavaScript('window.kermach.settings.get()');
+  const before = await get();
+  const key = (code) =>
+    wc.executeJavaScript(`(() => {
+      const pane = document.querySelector('#panes > .pane.page');
+      const el = pane.querySelector('#plugin-roadmap-panel') || pane;
+      if (el.tabIndex < 0) el.tabIndex = -1;
+      el.focus();
+      const inPage = !!document.activeElement && !!document.activeElement.closest('.pane.page');
+      const ev = new KeyboardEvent('keydown', { code: ${JSON.stringify(code)}, ctrlKey: true, bubbles: true, cancelable: true });
+      document.activeElement.dispatchEvent(ev);
+      return { inPage, kept: ev.defaultPrevented };
+    })()`);
+  const plus = await key('Equal');
+  await sleep(400);
+  const bigger = await get();
+  const back = await key('Digit0');
+  await sleep(400);
+  const after = await get();
+  check(
+    'S14: Ctrl with plus over the page changes the zoom of the window, not the font of the terminals; Ctrl+0 puts it back',
+    plus.inPage &&
+      plus.kept &&
+      back.kept &&
+      bigger.uiZoom > (before.uiZoom || 100) &&
+      bigger.termFont === before.termFont &&
+      (after.uiZoom || 100) === 100,
+    JSON.stringify({
+      plus,
+      back,
+      before: [before.uiZoom, before.termFont],
+      bigger: [bigger.uiZoom, bigger.termFont],
+      after: after.uiZoom,
+    }),
+  );
+  check('"back to the column" is the same button', await full());
+  await sleep(400);
+  const gone = await now();
+  const column = await wc.executeJavaScript(
+    "!!document.querySelector('#right > #plugin-roadmap-panel, #right #plugin-roadmap-panel')",
+  );
+  check(
+    'the page tab is gone: no .pane.page, no tab, the board back in the right column',
+    gone.sid === '' && column,
+    JSON.stringify({ gone, column }),
+  );
+};
+
 const run = async () => {
   try {
     let w = null;
@@ -210,8 +332,19 @@ const run = async () => {
       made.join(),
     );
     // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
-    // they are not compared, on either page.
-    const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id));
+    // they are not compared, on either page. The items of the plugins are checked by their place just below.
+    const items = pluginItems();
+    check('the plugins have items of "+" the check knows', items.length >= 3, items.join());
+    const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id) && !items.includes(id));
+    const theirItems = s.adds.filter((id) => items.includes(id));
+    const at = (id) => s.adds.indexOf(id);
+    check(
+      'the items of the plugins are in "+" between the agents and "Agents…", "Browser" first (t1121, d177)',
+      theirItems.length >= 3 &&
+        theirItems.every((id) => at(id) > at('addsAgents') && at(id) < at('addsDlgSep')) &&
+        (!theirItems.includes('addBrowser') || theirItems[0] === 'addBrowser'),
+      s.adds.join(','),
+    );
     const missing = want.filter((id) => !ids.includes(id));
     const extra = ids.filter((id) => !want.includes(id));
     check(
@@ -223,8 +356,8 @@ const run = async () => {
     check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);
     check(
       'the menu "+" is not seen until it is open (#adds)',
-      s.adds && s.adds.display === 'none',
-      JSON.stringify(s.adds),
+      s.addsBox && s.addsBox.display === 'none',
+      JSON.stringify(s.addsBox),
     );
     // index.html gives it 36 px; Kermach and Termius Dark 46 (ui-kermach-project.css, the window with #tabrow).
     const high = ['kermach', 'termius'].includes(s.ui) ? 46 : 36;
@@ -334,6 +467,7 @@ const run = async () => {
       bad(after).length === 0,
       bad(after).join(' | ').slice(0, 400),
     );
+    await pageProbe(w);
     if (process.env.SMOKE_SAY_ERROR) await w.webContents.executeJavaScript("console.error('a made-up error'); 0");
     await sleep(100);
     check('no error or warning in the console of the page', said.length === 0, said.join(' | ').slice(0, 400));

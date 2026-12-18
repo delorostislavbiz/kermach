@@ -31,7 +31,11 @@ import { stubPage } from './projects-page.mts';
 const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
 const session = (sid: string, more: Record<string, unknown> = {}) =>
   ({ sid, kind: 'claude', title: sid, color: '', icon: 'bot', alive: true, ...more }) as never;
-const terms = (...sids: string[]): Tabs => listed(NO_TABS, sids.map((sid) => tabOf(session(sid))));
+const terms = (...sids: string[]): Tabs =>
+  listed(
+    NO_TABS,
+    sids.map((sid) => tabOf(session(sid))),
+  );
 const page = (sid: string) => ({ sid, kind: 'md', title: sid, color: '#20A98C', icon: 'file' });
 const strip = (now: Tabs) => inStrip(now).map((p) => p.sid);
 
@@ -112,7 +116,11 @@ type El = {
   dataset: Record<string, string>;
   children: El[];
   parent: El | null;
-  classList: { add: (...c: string[]) => void; toggle: (c: string, on: boolean) => void; contains: (c: string) => boolean };
+  classList: {
+    add: (...c: string[]) => void;
+    toggle: (c: string, on: boolean) => void;
+    contains: (c: string) => boolean;
+  };
   appendChild: (c: El) => El;
   remove: () => void;
 };
@@ -134,8 +142,11 @@ const fakeDoc = () => {
       children: [],
       parent: null,
       classList: {
-        add: (...c) => void c.forEach((x) => classes.add(x)),
-        toggle: (c, on) => void (on ? classes.add(c) : classes.delete(c)),
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        toggle: (c, on) => {
+          if (on) classes.add(c);
+          else classes.delete(c);
+        },
         contains: (c) => classes.has(c),
       },
       appendChild: (c) => {
@@ -312,8 +323,8 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
   const LIST = {
     'term:list': () => ({
       sessions: [
-        { sid: 'a', kind: 'claude', title: 'a', icon: 'bot', alive: true, claudeSessionId: 'c-1' },
-        { sid: 'b', kind: 'shell', title: 'b', icon: 'terminal', alive: true },
+        { sid: 'a', kind: 'claude', title: 'a', color: '', icon: 'bot', alive: true, claudeSessionId: 'c-1' },
+        { sid: 'b', kind: 'shell', title: 'b', color: '', icon: 'terminal', alive: true },
       ],
     }),
   };
@@ -328,11 +339,28 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         const plugins = () => page.mounts('Plugins').at(-1);
         const args = () => plugins()?.mount.args as Record<string, unknown>;
         expect(args()['terminals']).toEqual([
-          { sid: 'a', kind: 'claude', title: 'a', color: '', icon: 'bot', alive: true, state: '', claudeSessionId: 'c-1' },
+          {
+            sid: 'a',
+            kind: 'claude',
+            title: 'a',
+            color: '',
+            icon: 'bot',
+            alive: true,
+            state: '',
+            claudeSessionId: 'c-1',
+          },
           { sid: 'b', kind: 'shell', title: 'b', color: '', icon: 'terminal', alive: true, state: '' },
         ]);
         expect(args()['strip']).toBe(2);
-        plugins()?.answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '#20A98C', icon: 'file', pos: 1 });
+        plugins()?.answer({
+          what: 'page',
+          sid: 'md:1',
+          kind: 'md',
+          title: 'a.md',
+          color: '#20A98C',
+          icon: 'file',
+          pos: 1,
+        });
         yield* page.wait();
         plugins()?.answer({ what: 'pageSet', sid: 'md:1', url: 'docs/a.md' });
         yield* page.wait();
@@ -344,7 +372,9 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
           ['md:1', 'pages'],
         ]);
         expect(page.root.all(inId('list', Locator.attr('data-grp', 'pages')))).toHaveLength(1);
-        const url = page.root.all(inId('list', Locator.and(Locator.className('site'), Locator.attr('data-sid', 'md:1'))))[0];
+        const url = page.root.all(
+          inId('list', Locator.and(Locator.className('site'), Locator.attr('data-sid', 'md:1'))),
+        )[0];
         expect(url && Locator.textOf(url as never)).toContain('docs/a.md');
         // No pane of a terminal, no Xterm, no buffer of it.
         expect(sids(page.root.all(Locator.testId('project.pane')))).toEqual(['a', 'b']);
@@ -389,7 +419,10 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         expect(page.byId('addsSep')?.attrs['hidden']).toBeUndefined();
         if (md) Locator.fire(md, 'click', {});
         yield* page.wait();
-        expect((plugins()?.mount.args as { pressed: unknown }).pressed).toEqual({ id: 'addMarkdownNew', n: 1 });
+        expect((plugins()?.mount.args as { pressed?: unknown } | undefined)?.pressed).toEqual({
+          id: 'addMarkdownNew',
+          n: 1,
+        });
         plugins()?.answer({ what: 'unbutton', id: 'addMarkdownNew' });
         yield* page.wait();
         expect(page.byId('addMarkdownNew')).toBeUndefined();

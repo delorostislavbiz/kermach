@@ -6,8 +6,10 @@
 // - A click shows the tab; a click on its cross closes it without showing it (P16, P18). The cross is the innermost
 //   element with a handler, so the row does not get its click. A right click opens the menu of the tab (P17).
 // - The chosen row is scrolled into view when it or the number of tabs changes, with the head of its group (t2108).
-// Folding the groups is here (P13, side-prefs.ts). Not here yet: "In background" (12), "Pages" and the site tabs (16),
-// the star of the main tab and the diamond of a companion (18), dragging (8), a part of a layout (11).
+// - The page tabs of the plugins are the group "Pages" after "Agents" (t2108): the row has the class `site` and the address
+//   as its second line, not a state; a page where an agent is at work has `busy` (t1961), here and in the strip.
+// Folding the groups is here (P13, side-prefs.ts). Not here yet: "In background" (12), the star of the main tab and the
+// diamond of a companion (18), dragging (8), a part of a layout (11).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -62,6 +64,7 @@ export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) =>
 export const tabClasses = (p: Pane, k: StateName | '', active: string) => [
   p.sid === active && 'on',
   k === 'waiting' && 'need',
+  p.page?.busy && 'busy',
 ];
 
 /** Why a warm-up was skipped (t2046), by the daemon's code (daemon/next/core/warm.ts `mayWarm`). */
@@ -150,10 +153,11 @@ const stateLine = <M>(h: Html.H<M>, { tr, look }: TabLook, p: Pane, k: StateName
 const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabActs<M>) => {
   const k = stateOf(p);
   const c = colorOfTab(p);
+  const url = p.page?.url ?? '';
   return h.div
     .key(p.sid)
-    .class('term', ...tabClasses(p, k, active))
-    .attrs({ 'data-sid': p.sid, 'data-g': 'agents', 'data-testid': TESTID.projectRow })
+    .class('term', p.page && 'site', ...tabClasses(p, k, active))
+    .attrs({ 'data-sid': p.sid, 'data-g': p.page ? 'pages' : 'agents', 'data-testid': TESTID.projectRow })
     .on('click', () => acts.pick(p.sid))
     .on('contextmenu', ({ x, y }) => acts.menu(p.sid, x, y), { preventDefault: 'always' })
     .children(
@@ -163,7 +167,15 @@ const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
           h.div.class('strip').attr('style', `background:${c}`),
           iconView(h, look.own, p.icon, { color: c, size: 18 }),
         ),
-      h.div.class('text').children(h.div.class('n').children(p.title, ...marks(h, look, p)), stateLine(h, look, p, k)),
+      h.div.class('text').children(
+        h.div.class('n').children(p.title, ...marks(h, look, p)),
+        p.page
+          ? h.div
+              .class('st', 'url')
+              .attr('title', url)
+              .children(url.replace(/^https?:\/\//i, ''))
+          : stateLine(h, look, p, k),
+      ),
       closeX(h, look, p, acts),
     );
 };
@@ -240,9 +252,11 @@ export type TabListProps<M> = TabLook & {
   readonly fold: (g: string) => M;
 };
 
-/** #list: the group "Agents" and its rows, in the order of the tabs. */
+/** #list: the group "Agents" and its rows, in the order of the tabs, then the group "Pages" when there are pages. */
 export const tabList = <M>(h: Html.H<M>, { panes, active, acts, folded, fold, ...look }: TabListProps<M>) => {
-  const wait = panes.filter((p) => stateOf(p) === 'waiting').length;
+  const agents = panes.filter((p) => !p.page);
+  const pages = panes.filter((p) => p.page);
+  const wait = agents.filter((p) => stateOf(p) === 'waiting').length;
   return h.div
     .id('list')
     .class(...['agents', 'pages', 'bg'].map((g) => folded[g] && `g-${g}`))
@@ -253,14 +267,29 @@ export const tabList = <M>(h: Html.H<M>, { panes, active, acts, folded, fold, ..
         look.tr,
         'agents',
         look.tr.t('page.agenty', 'Agents'),
-        panes.length,
+        agents.length,
         wait,
         folded['agents'] === true,
         () => fold('agents'),
       ),
-      ...panes.map((p) => row(h, look, p, active, acts)),
+      ...agents.map((p) => row(h, look, p, active, acts)),
+      ...(pages.length
+        ? [
+            group(
+              h,
+              look.tr,
+              'pages',
+              look.tr.t('page.grpPages', 'Pages'),
+              pages.length,
+              0,
+              folded['pages'] === true,
+              () => fold('pages'),
+            ),
+            ...pages.map((p) => row(h, look, p, active, acts)),
+          ]
+        : []),
     );
 };
 
-/** The number of the terminals in the head of the list (t1708): the ones that live. */
-export const liveCount = (panes: readonly Pane[]): string => String(panes.filter((p) => p.alive).length);
+/** The number of the terminals in the head of the list (t1708): the ones that live, not the pages. */
+export const liveCount = (panes: readonly Pane[]): string => String(panes.filter((p) => p.alive && !p.page).length);

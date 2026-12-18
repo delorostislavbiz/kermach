@@ -17,6 +17,7 @@ import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
 import { PLUGINS_WAIT_MS, settled, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
+import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
@@ -104,6 +105,11 @@ const world = (list: unknown[], more: { settings?: unknown } = {}) => {
     place: (id) => places[id] as object,
     terminals: () => [{ sid: 'a', kind: 'shell', title: 'a', color: '', icon: '', alive: true, state: '' }],
     isActive: (sid) => sid === 'a',
+    // host.pages is checked in renderer-plugin-pages.test.mts; here it only has to be the page's.
+    pages: makePages({ createElement: () => ({}) as never, getElementById: () => null }, () => undefined, {
+      isActive: (sid) => sid === 'a',
+      strip: () => 1,
+    }).api,
     tr: () => ({ t: (_key: string, text: string) => text }),
     openTab: (...a) => (opened.push(a), Promise.resolve({ session: { sid: 'n' } })),
     closeSilently: (sid) => raw.term.close(sid) as never,
