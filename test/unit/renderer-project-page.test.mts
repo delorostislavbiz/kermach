@@ -651,7 +651,7 @@ describe('renderer/next: the minimal project page', () => {
 
   /** Ctrl with a key on the window, with the focus in a terminal or not; says whether the page kept it. */
   const zoomKey = (code: string, terminal: boolean) => {
-    Object.assign(stub.doc, { activeElement: { closest: () => (terminal ? {} : null) } });
+    Object.assign(stub.doc, { querySelector: () => null, activeElement: { closest: () => (terminal ? {} : null) } });
     const keys = { code, ctrlKey: true, metaKey: false, altKey: false };
     const ev = Object.assign(new Event('keydown', { cancelable: true }), keys);
     stub.win.dispatchEvent(ev);
