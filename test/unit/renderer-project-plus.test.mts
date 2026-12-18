@@ -484,7 +484,9 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         Effect.gen(function* () {
           yield* page.measured();
           expect(page.panes()).toEqual([]);
-          expect(page.args('term:log')).toContainEqual(['список терминалов не получен: no link']);
+          expect(page.args('term:log')).toContainEqual([
+            expect.stringMatching(/^список терминалов не получен: .*no link/),
+          ]);
           expect(page.byId('empty')?.attrs['hidden']).toBe('');
         }),
     );

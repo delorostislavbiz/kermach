@@ -6,7 +6,8 @@
 // - The size is the one a terminal has in the area of the panes now, measured as the legacy `size` does; the first
 //   measure stands in when the area cannot be measured (a hidden page, a test).
 // - A tab that main refuses gets its own "Error" tab (t1211, D-158): as a line in the open tab the error got lost in its
-//   output. Its sid begins with "-", so it is never sent to main (`reorderOf`).
+//   output. Its sid begins with "-": it is not attached and not in the order main keeps (`reorderOf`); its terminal
+//   sends its size, as the legacy one does (project-page.js:437).
 import { Effect, Schema } from 'effect';
 import { Command } from 'effect/ui';
 import { TerminalsClient } from '../adapter/clients.ts';

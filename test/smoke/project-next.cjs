@@ -147,11 +147,14 @@ const run = async () => {
       made.join() === 'addClaudeBypass,addCredits,addCompanion,addHistory',
       made.join(),
     );
-    const missing = want.filter((id) => !s.ids.includes(id));
-    const extra = s.ids.filter((id) => !want.includes(id));
+    // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
+    // they are not compared, on either page.
+    const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id));
+    const missing = want.filter((id) => !ids.includes(id));
+    const extra = ids.filter((id) => !want.includes(id));
     check(
       'the ids of the page are those of renderer/index.html, in its order',
-      JSON.stringify(s.ids) === JSON.stringify(want),
+      JSON.stringify(ids) === JSON.stringify(want),
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
     check('#panes is in #center in #main', s.inPanes);

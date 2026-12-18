@@ -253,13 +253,19 @@ const ProjectNoDeps = Html.component({
             Revive.make({ cols: measured.cols, rows: measured.rows }).pipe(
               Command.match({
                 onSuccess: (tabs) => Msg.Revived({ some: tabs.length > 0 }),
-                // The sid is made where the failure is heard: `update` makes no time.
-                onFailure: (error) => Msg.FirstFailed({ text: textOf(error), sid: errorSid() }),
+                // Main's answer `{ error }` gets an "Error" tab; a call that failed is told in the journal, as a later
+                // list (the legacy page has no `try` there and draws nothing). The sid is made where the failure is
+                // heard: `update` makes no time.
+                onFailure: (error) =>
+                  errorText(error)
+                    ? Msg.FirstFailed({ text: errorText(error), sid: errorSid() })
+                    : Msg.ListFailed({ text: textOf(error) }),
               }),
             ),
           ),
     Revived: ($, { some }) => {
-      const next = $.evolve({ revived: true, listing: some || $.model.changed, ready: some });
+      // With tabs the window is ready when their list has come (the legacy `await sync()` before `listed`).
+      const next = $.evolve({ revived: true, listing: some || $.model.changed });
       // A call that fails opens nothing, as the legacy `.catch(() => '')`.
       return some
         ? next
@@ -307,12 +313,15 @@ const ProjectNoDeps = Html.component({
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
       const tabs = listed($.model.tabs, list.value);
-      return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : 0 });
+      return $.evolve({ tabs, asked: tabs.active === $.model.tabs.active ? $.model.asked : 0, ready: true });
     },
+    // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
-      $.evolve({ revived: true, listing: $.model.listing || $.model.changed }).run(
-        say(`список терминалов не получен: ${text}`),
-      ),
+      $.evolve({
+        revived: true,
+        listing: $.model.listing || $.model.changed,
+        ready: $.model.ready || $.model.revived,
+      }).run(say(`список терминалов не получен: ${text}`)),
     Opened: ($, { sid, told }) => {
       const { tabs, measured, said } = $.model;
       const { cols, rows } = told;

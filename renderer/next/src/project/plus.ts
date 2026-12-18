@@ -90,16 +90,17 @@ export class AgentsRead extends Command.Service<AgentsRead>()('kermach/AgentsRea
               ),
             );
           const key = yield* step(settings('apikey:get', [] as never), null);
-          out.credits = !!key.value?.has;
+          // What a failed call would have read stays as it was (null), as the legacy `try` leaves it.
           if (key.failed) return { ...out, error: key.failed };
+          out.credits = !!key.value?.has;
           const all = yield* step(terminals('agents:list', [] as never), []);
+          if (all.failed) return { ...out, error: all.failed };
           out.system = all.value
             .filter((a) => a.found && a.enabled && !a.builtin)
             .map(({ id, title }) => ({ id, title }));
-          if (all.failed) return { ...out, error: all.failed };
           const named = yield* step(terminals('agents:named', [] as never), []);
-          out.named = namedOf(Array.isArray(named.value) ? named.value : []);
-          return { ...out, error: named.failed };
+          if (named.failed) return { ...out, error: named.failed };
+          return { ...out, named: namedOf(Array.isArray(named.value) ? named.value : []) };
         });
     }),
   );
