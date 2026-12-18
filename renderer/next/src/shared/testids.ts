@@ -2,7 +2,8 @@
 // testid from here; the second driver (test/transcripts/next/) and the window checks find the elements by them.
 // The form: `<area>.<thing>`, lowercase, dot-separated. The id of a list element is its own attribute (`data-id`,
 // `data-sid`, `data-gid`, `data-plugin`), never a part of the testid.
-// An entry comes with the component that renders it: test/unit/renderer-testids.test.mts refuses one that nothing renders.
+// An entry comes with the component that renders it: test/unit/renderer-testids.test.mts refuses one that nothing renders,
+// but for those its list AWAITING names with the request that renders them (the project window of S7).
 
 export const TESTID = {
   /** The roots of the two pages (frame.ts). */
@@ -10,6 +11,25 @@ export const TESTID = {
   projectRoot: 'project.root',
   /** The terminal of a tab, with its data-sid: main looks for it before `term:show` (project/frame.ts). */
   projectPane: 'project.pane',
+  /**
+   * The project window, for the steps of project-three-tabs, agents and crooked-ipc (§7.2, §7.3). The legacy element each
+   * one stands for is named: no component renders them yet, test/unit/renderer-testids.test.mts AWAITING says which
+   * request of S7 does. "+ New tab" at the top of the left panel (#newTab) and the window's "×" (#close).
+   */
+  projectNewTab: 'project.new-tab',
+  projectClose: 'project.close',
+  /** A tab of the strip (#tabs .tab), a row of the list on the left (#list > [data-sid]), both with data-sid; a tab's "×" ([data-close]). */
+  projectTab: 'project.tab',
+  projectRow: 'project.row',
+  projectTabClose: 'project.tab-close',
+  /** The "+" menu (#adds): it is there while it is open; its items Claude, Codex and Terminal (#addClaude, #addCodex, #addShell). */
+  projectPlus: 'project.plus',
+  projectPlusClaude: 'project.plus.claude',
+  projectPlusCodex: 'project.plus.codex',
+  projectPlusShell: 'project.plus.shell',
+  /** "In background: N" after "Layout" (#bgBtn), and a tab of its list, with data-sid (#bgList button[data-sid]). */
+  projectBg: 'project.bg',
+  projectBgItem: 'project.bg.item',
   /** An item of the menu, with its `data-id` (menu.ts). */
   menuItem: 'menu.item',
   /** A dialog with the dimmed page under it: none of it is there when no dialog is open (modal.ts). */

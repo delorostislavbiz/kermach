@@ -4,11 +4,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
 
 const req = createRequire(import.meta.url);
-const { SHARED_IDS, PROJECTS_IDS, PROJECT_IDS } = req('../transcripts/drive.cjs');
+const { helpers, SHARED_IDS, PROJECTS_IDS, PROJECT_IDS } = req('../transcripts/drive.cjs');
 const { twinNames, TWINS } = req('../transcripts/next-pages.cjs');
 
 const SRC = path.join(import.meta.dirname, '..', '..', 'renderer', 'next', 'src');
@@ -133,5 +134,97 @@ describe('renderer/next: the testids (§7.1)', () => {
         'a.d',
       ); h.next.sel('a.e') + x; h.js(w, \`q('[data-testid="a.f"]')\`);`;
     expect(namedIn(twin).sort()).toEqual(['a.b', 'a.c', 'a.d', 'a.e', 'a.f']);
+  });
+});
+
+// The helpers of the project window for the twins of S7. No page renders their testids until the requests of AWAITING, so
+// they run here on a window that keeps every script the helper sends and answers true; the drag runs on a made-up document.
+describe('drive.cjs: the helpers of the new project page', () => {
+  const window = () => {
+    const sent: string[] = [];
+    const w = {
+      isDestroyed: () => false,
+      webContents: { executeJavaScript: async (code: string) => (sent.push(code), true) },
+    };
+    const h = helpers({ BrowserWindow: { getAllWindows: () => [w] }, output: new Map(), sleep: async () => {} });
+    return { w, h, sent };
+  };
+  it('sids reads the data-sid of every project.tab, in their order', async () => {
+    const { w, h, sent } = window();
+    await h.next.sids(w);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('querySelectorAll("[data-testid=\\"project.tab\\"][data-sid]")');
+    expect(sent[0]).toContain('e.dataset.sid');
+    expect(() => new vm.Script(sent[0] as string)).not.toThrow();
+  });
+  it('tabMenu right-clicks the project.tab of the sid, then the menu.item', async () => {
+    const { w, h, sent } = window();
+    await h.next.tabMenu(w, 's2', 'rename');
+    expect(sent[0]).toContain('[data-testid=\\"project.tab\\"][data-sid=\\"s2\\"]');
+    expect(sent[0]).toContain("'contextmenu'");
+    expect(sent.at(-1)).toContain('[data-testid=\\"menu.item\\"][data-id=\\"rename\\"]');
+    expect(sent.at(-1)).toContain('el.click()');
+  });
+
+  /** A made-up document: elements by testid and sid, the mouse events that reach each one. */
+  const page = (els: { id: string; sid: string; x: number; y: number; shown?: boolean }[]) => {
+    const events: [string, string, number, number][] = [];
+    const node = (e: (typeof els)[number]) => ({
+      offsetParent: e.shown === false ? null : {},
+      getBoundingClientRect: () => ({ left: e.x, top: e.y, width: 100, height: 20 }),
+      matches: (sel: string) => sel === `[data-testid="${e.id}"]`,
+      dispatchEvent: (ev: any) => events.push([ev.type, e.sid, ev.clientX, ev.clientY]),
+    });
+    const document = {
+      querySelectorAll: (sel: string) =>
+        els
+          .filter((e) => sel.split(', ').some((one) => one === `[data-testid="${e.id}"][data-sid="${e.sid}"]`))
+          .map(node),
+      dispatchEvent: (ev: any) => events.push([ev.type, 'document', ev.clientX, ev.clientY]),
+    };
+    class MouseEvent {
+      type: string;
+      clientX: number;
+      clientY: number;
+      constructor(type: string, o: { clientX: number; clientY: number }) {
+        this.type = type;
+        this.clientX = o.clientX;
+        this.clientY = o.clientY;
+      }
+    }
+    const run = (code: string) =>
+      vm.runInNewContext(code, { document, MouseEvent, Promise, setTimeout: (f: () => void) => f() });
+    return { run, events };
+  };
+  const dragScript = async (sid: string, before: string) => {
+    const { w, h, sent } = window();
+    await h.next.drag(w, sid, before);
+    return sent[0] as string;
+  };
+  it('drag in the strip: from the middle of tab 3 to the left edge of tab 1, across', async () => {
+    const { run, events } = page([
+      { id: 'project.tab', sid: 's1', x: 0, y: 0 },
+      { id: 'project.tab', sid: 's3', x: 200, y: 0 },
+      { id: 'project.row', sid: 's1', x: 0, y: 100, shown: false },
+    ]);
+    expect(await run(await dragScript('s3', 's1'))).toBe(true);
+    expect(events[0]).toEqual(['mousedown', 's3', 210, 10]);
+    expect(events.at(-1)).toEqual(['mouseup', 'document', 3, 10]);
+    expect(events.filter((e) => e[0] === 'mousemove')).toHaveLength(5);
+  });
+  it('drag in the list on the left: to the top edge of the row, down the list', async () => {
+    const { run, events } = page([
+      { id: 'project.row', sid: 's1', x: 0, y: 0 },
+      { id: 'project.row', sid: 's3', x: 0, y: 40 },
+      { id: 'project.tab', sid: 's1', x: 300, y: 0, shown: false },
+    ]);
+    expect(await run(await dragScript('s3', 's1'))).toBe(true);
+    expect(events[0]).toEqual(['mousedown', 's3', 10, 50]);
+    expect(events.at(-1)).toEqual(['mouseup', 'document', 10, 3]);
+  });
+  it('drag is false when a tab is not on the screen, and sends nothing', async () => {
+    const { run, events } = page([{ id: 'project.tab', sid: 's1', x: 0, y: 0 }]);
+    expect(await run(await dragScript('s3', 's1'))).toBe(false);
+    expect(events).toEqual([]);
   });
 });
