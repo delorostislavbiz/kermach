@@ -1,5 +1,7 @@
-// What the project page has of its tabs (docs/renderer-inventory.md P22, P23, P25, P37, P38), from renderer/project-page.js
-// `sync`, `show`, `dropTab` and the events of a tab: which tabs have a pane, which one is shown, and what is written in them.
+// What the project page has of its tabs (docs/renderer-inventory.md P19, P20, P22, P23, P24, P25, P36, P37, P38), from
+// renderer/project-page.js `sync`, `show`, `dropTab`, `walkRecent`, `stepTab`, `moveTab`, `markSeen` and the events of a
+// tab: which tabs have a pane, which one is shown, the walk of Ctrl+Tab, and what is written in them.
+// Not here yet: the layout (P19 and P36 inside a part, request 11 of S7) and the site tabs with their places (request 16).
 // The panes stay in the order they came and are never moved: an xterm is not made again by a new order of the tabs
 // (docs/renderer-design.md §5.5). The order of the tabs themselves is that of the list.
 import { Schema } from 'effect';
@@ -21,6 +23,14 @@ export const Pane = Schema.Struct({
 });
 export type Pane = typeof Pane.Type;
 
+/** The Ctrl+Tab walk while Ctrl is held: the tabs in the order it goes, the one chosen, and the one it began on. */
+export const Walk = Schema.Struct({
+  list: Schema.Array(Schema.String),
+  i: Schema.Finite,
+  from: Schema.String,
+});
+export type Walk = typeof Walk.Type;
+
 export const Tabs = Schema.Struct({
   panes: Schema.Array(Pane),
   /** The sids in the order of the last list. */
@@ -35,15 +45,35 @@ export const Tabs = Schema.Struct({
   leaving: Schema.Array(Schema.String),
   /** The live tabs in the background. */
   background: Schema.Array(Schema.String),
+  /** The walk of Ctrl+Tab, null when there is none. */
+  walk: Schema.NullOr(Walk),
+  /** The tab the daemon was last told about as looked at (t1470), '' none. */
+  seen: Schema.String,
 });
 export type Tabs = typeof Tabs.Type;
-export const NO_TABS: Tabs = { panes: [], order: [], active: '', recent: [], wanted: '', leaving: [], background: [] };
+export const NO_TABS: Tabs = {
+  panes: [],
+  order: [],
+  active: '',
+  recent: [],
+  wanted: '',
+  leaving: [],
+  background: [],
+  walk: null,
+  seen: '',
+};
 
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
-/** `sid` is on the screen, '' none. */
+/** The tabs as the strip has them: the order of the list, then the ones with a pane that left it. */
+const strip = (now: Tabs): readonly string[] => [
+  ...now.order,
+  ...now.panes.map((p) => p.sid).filter((sid) => !now.order.includes(sid)),
+];
+/** `sid` is on the screen, '' none. A choice of the person or of main ends a walk, as the legacy `show`. */
 const onScreen = (now: Tabs, sid: string): Tabs => ({
   ...now,
+  walk: null,
   active: sid,
   recent: sid ? [...without(now.recent, sid), sid] : now.recent,
 });
@@ -136,3 +166,84 @@ export const lost = (now: Tabs, notice: string): Tabs => ({
   ...now,
   panes: now.panes.map((p) => (p.alive ? { ...p, lost: true, notice } : p)),
 });
+
+/** A tab is closed (P19, `dropTab`): if it was on the screen, the one open before it takes its place, else the next, else the one before (t76). */
+export const closed = (now: Tabs, sid: string): Tabs => {
+  if (!has(now.panes, sid)) return now;
+  const keys = strip(now);
+  const i = keys.indexOf(sid);
+  const next: Tabs = {
+    ...now,
+    panes: now.panes.filter((p) => p.sid !== sid),
+    order: without(now.order, sid),
+    recent: without(now.recent, sid),
+    walk: null,
+  };
+  if (now.active !== sid) return next;
+  const after = [...next.recent].reverse().find((s) => has(next.panes, s)) || keys[i + 1] || keys[i - 1];
+  return after ? onScreen(next, after) : { ...next, active: '' };
+};
+
+/**
+ * Ctrl+Tab, or with Shift back (P36, `walkRecent`): a step through the tabs from the recent to the old, then the ones never
+ * opened. The first step needs two tabs. The tab on the screen changes, the recent ones do not, until the walk ends.
+ */
+export const walked = (now: Tabs, dir: 1 | -1): Tabs => {
+  let walk = now.walk;
+  if (!walk) {
+    const list = [...now.recent].reverse().filter((sid) => has(now.panes, sid));
+    for (const sid of strip(now)) if (!list.includes(sid)) list.push(sid);
+    if (list.length < 2) return now;
+    walk = { list, i: Math.max(0, list.indexOf(now.active)), from: now.active };
+  }
+  const i = (walk.i + dir + walk.list.length) % walk.list.length;
+  const sid = walk.list[i] ?? '';
+  return { ...now, walk: { ...walk, i }, active: has(now.panes, sid) ? sid : now.active };
+};
+
+/** Ctrl is released (`walkCommit`): the chosen tab becomes the recent one. */
+export const walkEnded = (now: Tabs): Tabs => (now.walk ? onScreen(now, now.active) : now);
+
+/** Esc, or the window lost its focus (`walkCancel`): back to the tab the walk began on, if it is still there. */
+export const walkCancelled = (now: Tabs): Tabs => {
+  if (!now.walk) return now;
+  const { from } = now.walk;
+  const back: Tabs = { ...now, walk: null };
+  const sid = has(now.panes, from) ? from : now.active;
+  return has(now.panes, sid) ? onScreen(back, sid) : back;
+};
+
+/** Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in the strip, wrapping; nothing with fewer than two tabs. */
+export const stepped = (now: Tabs, dir: 1 | -1): Tabs => {
+  const keys = strip(now);
+  if (keys.length < 2) return now;
+  const i = keys.indexOf(now.active);
+  const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;
+  return onScreen(now, keys[(at + keys.length) % keys.length] ?? '');
+};
+
+/**
+ * A tab dropped before the tab at place `at` of the strip, or at its end (P20, `moveTab`). The same place gives back `now`
+ * itself: nothing is sent. The panes do not move.
+ */
+export const moved = (now: Tabs, sid: string, at: number): Tabs => {
+  const keys = [...strip(now)];
+  const from = keys.indexOf(sid);
+  if (from < 0) return now;
+  keys.splice(from, 1);
+  keys.splice(at > from ? at - 1 : at, 0, sid);
+  return keys.every((k, i) => k === strip(now)[i]) ? now : { ...now, order: keys };
+};
+
+/** The order main keeps (`term:reorder`): the tabs of terminals, not the error tabs of the page, whose sid starts with '-'. */
+export const reorderOf = (now: Tabs): readonly string[] => now.order.filter((sid) => !sid.startsWith('-'));
+
+/**
+ * After a change (P24, the line of `render` and `markSeen`): a tab that came on the screen is told to the daemon as looked
+ * at, once per change, and only while the window has the focus. `tell` is the sid to send, '' nothing. The window's focus
+ * sends the open tab again by itself, as the legacy focus event does.
+ */
+export const looked = (now: Tabs, focused: boolean): { readonly tabs: Tabs; readonly tell: string } =>
+  now.active === now.seen
+    ? { tabs: now, tell: '' }
+    : { tabs: { ...now, seen: now.active }, tell: focused ? now.active : '' };
