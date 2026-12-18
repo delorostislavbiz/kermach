@@ -599,6 +599,8 @@ describe('renderer/next: the minimal project page', () => {
     await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
+        // The reads of the start (the list, the layout, the folder and the preferences of the window) are done first.
+        yield* page.wait(300);
         const before = page.fake.calls.length;
         for (const key of ['recent', 'next', 'close']) yield* page.tells('a', { what: 'tab', key, shift: false });
         expect(page.fake.calls).toHaveLength(before);

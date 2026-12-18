@@ -135,7 +135,8 @@ describe('renderer/next: hiding the left panel and folding the groups', () => {
         expect(p.head('agents')?.attrs['class']).toContain('off');
         expect(Locator.textOf(p.head('agents') as TestHost.TestElement)).toContain('▸');
         yield* p.pressGroup('agents');
-        expect(p.sets().at(-1)).toEqual([{ grpOff: { agents: false } }]);
+        // Whole map: main keeps only the folded ones (D-036), so an open group is a map without it.
+        expect(p.sets().at(-1)).toEqual([{ grpOff: {} }]);
         expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-agents');
         expect(Locator.textOf(p.head('agents') as TestHost.TestElement)).toContain('▾');
       }),
