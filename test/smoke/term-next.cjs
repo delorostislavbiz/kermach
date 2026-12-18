@@ -336,6 +336,48 @@ const run = async () => {
       JSON.stringify(tabs.map((t, i) => [t.sid, i === 0, i === 0])),
     JSON.stringify(panes.map(({ sid, on, focus }) => ({ sid, on, focus }))),
   );
+  // P38, P15 (m05 S7, request 6): the rows of the list and the tabs of the strip have the sid of their tab, in the order
+  // of the list. The strip is shown and made narrow for a moment (the looks Kermach and Termius hide it,
+  // ui-kermach-project.css): the wheel scrolls it sideways, and its edges fade.
+  const strip = await wc.executeJavaScript(`(async () => {
+    const sids = (sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.sid);
+    const box = document.getElementById('tabs');
+    // Two frames: a hidden window draws seldom, and the scroll event of a change may come a frame later.
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))));
+    const out = { rows: sids('#list > [data-sid]'), tabs: sids('#tabs .tab[data-sid]') };
+    box.style.setProperty('display', 'flex', 'important');
+    box.style.maxWidth = '60px';
+    await frame();
+    const was = box.scrollLeft;
+    const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    box.dispatchEvent(wheel);
+    await frame();
+    Object.assign(out, { was, now: box.scrollLeft, stopped: wheel.defaultPrevented, fades: box.className });
+    Object.assign(out, { width: box.clientWidth, inside: box.scrollWidth });
+    box.style.maxWidth = '';
+    box.scrollLeft = 0;
+    await frame();
+    out.after = box.className;
+    out.back = { left: box.scrollLeft, width: box.clientWidth, inside: box.scrollWidth };
+    box.style.removeProperty('display');
+    return out;
+  })()`);
+  check(
+    'every row of the list and every tab of the strip has data-sid, in the order of the list (P38)',
+    JSON.stringify([strip.rows, strip.tabs]) === JSON.stringify([tabs.map((t) => t.sid), tabs.map((t) => t.sid)]),
+    JSON.stringify({ rows: strip.rows, tabs: strip.tabs }),
+  );
+  check(
+    'a narrow strip: the wheel scrolls it sideways and its edges fade; wide again, no edge fades (P15)',
+    // The zoom of the page makes the step a little less than 40.
+    strip.was === 0 &&
+      strip.now > 30 &&
+      strip.now <= 40 &&
+      strip.stopped &&
+      /\bfade-s\b/.test(strip.fades) &&
+      !/fade/.test(strip.after),
+    JSON.stringify(strip),
+  );
   check(
     'window.Terminal is there at dom-ready, and it is the class of the islands: one terminal in a pane',
     patched.join() === 'patched,patched' && panes.length === 2 && panes.every((p) => p.terms === 1),

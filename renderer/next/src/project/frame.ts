@@ -1,7 +1,8 @@
 // The project window (docs/renderer-inventory.md P25, P37, P38, P39): the frame of renderer/index.html and a pane with a
 // terminal for each tab, one of them shown. The parts of the frame are in their own files: the title (header.ts), the left
-// panel (side.ts), the row above the terminals (tabrow.ts), the menu "+" and the empty window (plus.ts). What they do
-// comes with the requests of S7; the root holds the terminals, the dialogs and what the parts tell it.
+// panel (side.ts) with the list of the tabs (tab-list.ts), the row above the terminals (tabrow.ts) with the strip
+// (strip.ts), the menu "+" and the empty window (plus.ts). What they do comes with the requests of S7; the root holds the
+// terminals, the dialogs and what the parts tell it.
 // - The ids, the classes and the order of the markup are those of the legacy page: its style sheets, the plugins and main
 //   (`#bottom`, `#right`, `#sideFoot`, `[data-sid]`) know the window by them. All the panes stay in #panes and are never
 //   moved (P25): #empty, which is there too, has a key of its own.
@@ -26,6 +27,7 @@ import { Confirm } from '../shared/confirm.ts';
 import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
+import { OwnIcons } from '../shared/icons.ts';
 import { Look } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
@@ -43,7 +45,14 @@ import { ProjectHeader } from './header.ts';
 import { adds, empty } from './plus.ts';
 import { side } from './side.ts';
 import { tabrow } from './tabrow.ts';
-import { exited, hidden, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
+import { frameColor } from './tab-list.ts';
+import { exited, hidden, inStrip, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
+
+/** What a click on a tab of the strip or a row of the list says. */
+const acts = {
+  pick: (sid: string) => Msg.Picked({ sid, at: performance.now() }),
+  close: (sid: string) => Msg.AskedClose({ sid }),
+};
 
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
@@ -72,6 +81,9 @@ const Msg = UiSchema.TaggedEnum({
   Unheard: { sid: Schema.String, text: Schema.String },
   /** `at`: when main asked (`performance.now()`). */
   Show: { sid: Schema.String, at: Schema.Finite },
+  /** The person clicked a tab or a row (P16), at that time; or its cross. */
+  Picked: { sid: Schema.String, at: Schema.Finite },
+  AskedClose: { sid: Schema.String },
   Hide: { sid: Schema.String },
   /** The code may be null; it is written as it came, as the legacy page does. */
   Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
@@ -149,7 +161,7 @@ const ProjectNoDeps = Html.component({
     agents: Schema.NullOr(Schema.String),
   }),
   message: Msg,
-  reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead },
+  reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
   queries: {
     list: {
       query: TermList,
@@ -280,6 +292,12 @@ const ProjectNoDeps = Html.component({
         ? $.evolve({ tabs }).run(TermListAgain.make())
         : $.evolve({ tabs, changed: true, listing: $.model.revived });
     },
+    Picked: ($, { sid, at }) => {
+      const tabs = shown($.model.tabs, sid);
+      return tabs.active === $.model.tabs.active ? $.model : $.evolve({ tabs, asked: at });
+    },
+    // The close and its question (P18) are request 7 of S7: until then the cross does nothing, and does not show the tab.
+    AskedClose: ($) => $.model,
     Hide: ($, { sid }) => {
       const tabs = hidden($.model.tabs, sid);
       // Nobody asked for the one that takes its place.
@@ -343,14 +361,16 @@ const ProjectNoDeps = Html.component({
     const { t } = tr;
     const hints = linkHint(t, isMac());
     const tabs = panes.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
+    const look = { tr, look: h.reads.look, own: h.reads.own };
+    const drawn = { ...look, panes: inStrip(model.tabs), active, acts };
     return h.div.attr('data-testid', TESTID.projectRoot).children(
       h.div
         .id('main')
         .onMount(TermBuffer({ tabs, hidden: background }))
         .children(
-          side(h, { tr, settings: Msg.OpenedSettings() }),
+          side(h, { tr, settings: Msg.OpenedSettings(), tabs: drawn }),
           h.div.id('center').children(
-            tabrow(h, { tr, open: panes.find((p) => p.sid === active), layout: 'one' }),
+            tabrow(h, { tr, open: panes.find((p) => p.sid === active), layout: 'one', tabs: drawn }),
             adds(h, tr),
             h.div
               .id('panes')
@@ -361,11 +381,18 @@ const ProjectNoDeps = Html.component({
               )
               .children(
                 empty(h, tr).key('#empty'),
-                ...panes.map(({ sid, notice, link }) =>
-                  h.div
+                ...panes.map((pane) => {
+                  const { sid, notice, link } = pane;
+                  // A frame in the colour of the tab, when it is not the one its kind gives (t1053).
+                  const own = frameColor(pane);
+                  return h.div
                     .key(sid)
-                    .class('pane', sid === active && 'on')
-                    .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
+                    .class('pane', sid === active && 'on', own && 'tinted')
+                    .attrs({
+                      'data-sid': sid,
+                      'data-testid': TESTID.projectPane,
+                      ...(own && { style: `--tab-c:${own}` }),
+                    })
                     .onMount(
                       Xterm({
                         sid,
@@ -380,8 +407,8 @@ const ProjectNoDeps = Html.component({
                         hints,
                         link,
                       }).pipe(Mount.map((told) => heard(sid, told))),
-                    ),
-                ),
+                    );
+                }),
               ),
           ),
           h.div.id('rightGrip'),

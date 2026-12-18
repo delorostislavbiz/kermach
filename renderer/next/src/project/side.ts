@@ -3,11 +3,13 @@
 // plugins' rows (#sideFoot) and "Settings" last.
 // It is seen only in the looks Kermach and Termius Dark (renderer/ui-kermach-project.css). The ids and classes are those of
 // the legacy page: its style sheets and the plugins know the panel by them.
-// Here so far: the markup, and "Settings", which opens the dialog of the window. The list is request 6 of S7, the buttons
-// and "+ New tab" request 9, hiding the panel request 13, the section "Projects" request 14, the rows of the plugins 16.
+// Here so far: the markup, the list of the tabs (tab-list.ts) with the number of the live terminals over it, and
+// "Settings", which opens the dialog of the window. The buttons and "+ New tab" are request 9 of S7, hiding the panel
+// request 13, the section "Projects" request 14, the rows of the plugins 16.
 import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { TESTID } from '../shared/testids.ts';
+import { liveCount, tabList, type TabListProps } from './tab-list.ts';
 
 /** An icon of the legacy markup: a 24 by 24 drawing in the colour of the text. */
 export const lineIcon = <M>(h: Html.H<M>, size: number, width: string) =>
@@ -46,9 +48,11 @@ export type SideProps<M> = {
   readonly tr: Translator;
   /** "Settings" was pressed. */
   readonly settings: M;
+  /** The tabs of #list. */
+  readonly tabs: TabListProps<M>;
 };
 
-export const side = <M>(h: Html.H<M>, { tr, settings }: SideProps<M>) => {
+export const side = <M>(h: Html.H<M>, { tr, settings, tabs }: SideProps<M>) => {
   const { t } = tr;
   const add = (forId: string, label: string) => h.div.attr('data-for', forId).children(plusIcon(h, 13), label);
   return h.div.id('side').children(
@@ -59,8 +63,10 @@ export const side = <M>(h: Html.H<M>, { tr, settings }: SideProps<M>) => {
         .children(h.span.id('newTabTx').children(t('page.newTabBtn', '+ New tab')), h.span.class('dd').children('▾')),
       h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).children(panelIcon(h)),
     ),
-    h.div.class('cap').children(t('page.terminaly', 'Terminals'), h.span.id('termCount')),
-    h.div.id('list'),
+    h.div
+      .class('cap')
+      .children(t('page.terminaly', 'Terminals'), h.span.id('termCount').children(liveCount(tabs.panes))),
+    tabList(h, tabs),
     h.div
       .id('sideAdds')
       .children(add('addClaude', 'Claude'), add('addCodex', 'Codex'), add('addShell', t('page.shell', 'Shell'))),

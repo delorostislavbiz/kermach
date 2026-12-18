@@ -13,6 +13,8 @@ import { TerminalsClient, TerminalsUi } from './clients.ts';
 import { AdapterError } from './errors.ts';
 import { TermStream } from './term-stream.ts';
 
+/** The last warm-up: `sent` or `skip`, the code of the reason, when (ms). */
+export const WarmLast = Schema.Struct({ how: Schema.String, why: Schema.String, at: Schema.Finite });
 export const Tab = Schema.Struct({
   sid: Schema.String,
   kind: Schema.String,
@@ -21,6 +23,12 @@ export const Tab = Schema.Struct({
   color: Schema.String,
   /** The agent started by hand in a plain terminal (t406), '' none. */
   runs: Schema.String,
+  /** The name of its icon. */
+  icon: Schema.String,
+  /** Claude without permission questions (t851); the cache warm-up is on (t1795), and how the last one went (t2046). */
+  bypass: Schema.Boolean,
+  warm: Schema.Boolean,
+  warmLast: Schema.NullOr(WarmLast),
   /** The code of the state, '' none. */
   state: Schema.String,
   /** False: there is no terminal, and `notice` says why. */
@@ -41,6 +49,10 @@ const tabOf = (s: typeof Session.Type): Tab => ({
   title: s.title,
   color: s.color,
   runs: s.runs ?? '',
+  icon: s.icon,
+  bypass: !!s.bypass,
+  warm: !!s.warm,
+  warmLast: s.warmLast ? { how: s.warmLast.how, why: s.warmLast.why, at: s.warmLast.at } : null,
   state: s.state || '',
   alive: s.alive,
   hidden: !!s.hidden,

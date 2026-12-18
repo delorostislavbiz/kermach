@@ -5,7 +5,7 @@
 // The panes stay in the order they came and are never moved: an xterm is not made again by a new order of the tabs
 // (docs/renderer-design.md §5.5). The order of the tabs themselves is that of the list.
 import { Schema } from 'effect';
-import type { Tab } from '../adapter/terminals.ts';
+import { type Tab, WarmLast } from '../adapter/terminals.ts';
 
 export const Pane = Schema.Struct({
   sid: Schema.String,
@@ -14,6 +14,11 @@ export const Pane = Schema.Struct({
   /** The colour and the agent run by hand, for the colour of the tab (P11). */
   color: Schema.String,
   runs: Schema.String,
+  /** The icon and the signs after the name (P14). */
+  icon: Schema.String,
+  bypass: Schema.Boolean,
+  warm: Schema.Boolean,
+  warmLast: Schema.NullOr(WarmLast),
   state: Schema.String,
   alive: Schema.Boolean,
   connecting: Schema.Boolean,
@@ -75,6 +80,9 @@ const strip = (now: Tabs): readonly string[] => [
   ...now.order,
   ...now.panes.map((p) => p.sid).filter((sid) => !now.order.includes(sid)),
 ];
+/** The panes in the order of the strip and of the list. */
+export const inStrip = (now: Tabs): readonly Pane[] =>
+  strip(now).flatMap((sid) => now.panes.filter((p) => p.sid === sid));
 /** `sid` is on the screen, '' none. A choice of the person or of main ends a walk, as the legacy `show`. */
 const onScreen = (now: Tabs, sid: string): Tabs => ({
   ...now,
@@ -91,21 +99,41 @@ const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => 
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
-  const { title, color, runs, state, connecting } = tab;
+  const { title, color, runs, icon, bypass, warm, warmLast, state, connecting } = tab;
+  const look = { title, color, runs, icon, bypass, warm, warmLast };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
-    return { ...p, title, color, runs, state, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
+    return { ...p, ...look, state, connecting, alive: true, lost: false, link: p.link + 1, notice: '' };
   // The end of a program is told by its own event; the list tells only why a tab did not start.
   const notice = !tab.alive && tab.failed ? tab.notice : p.notice;
   const failed = p.failed || (!tab.alive && tab.failed);
-  return { ...p, title, color, runs, state, connecting, alive: p.alive && tab.alive, failed, lost: false, notice };
+  return { ...p, ...look, state, connecting, alive: p.alive && tab.alive, failed, lost: false, notice };
 };
-const paneOf = ({ sid, kind, title, color, runs, state, alive, connecting, failed, notice }: Tab): Pane => ({
+const paneOf = ({
   sid,
   kind,
   title,
   color,
   runs,
+  icon,
+  bypass,
+  warm,
+  warmLast,
+  state,
+  alive,
+  connecting,
+  failed,
+  notice,
+}: Tab): Pane => ({
+  sid,
+  kind,
+  title,
+  color,
+  runs,
+  icon,
+  bypass,
+  warm,
+  warmLast,
   state,
   alive,
   connecting,

@@ -10,11 +10,12 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
-import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { EVERY_STATE, ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { langOf, legacyPage, ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
@@ -41,23 +42,8 @@ const session = (sid: string, more: Record<string, unknown> = {}) => ({
   pics: false,
   ...more,
 });
-const SENT = new Date(2026, 11, 18, 9, 5).getTime();
-/** A tab in each state and with each sign of P14. */
-const EVERY = [
-  session('w', { kind: 'claude', title: 'Claude <a & "b">', color: '#2091F6', icon: 'sparkle', state: 'working' }),
-  session('q', { kind: 'codex', title: 'Codex', color: '#ECA855', icon: 'code', state: 'waiting' }),
-  session('d', { kind: 'claude', color: '#2091F6', state: 'done', bypass: true }),
-  session('e', { alive: false, state: 'error' }),
-  session('x', { alive: false }),
-  session('f', { kind: 'claude', alive: false, failed: true, notice: 'claude.exe is not found' }),
-  session('g', { alive: false, failed: true, notice: 'Failed to start: the folder is gone' }),
-  session('c', { connecting: true, state: 'working' }),
-  session('o', { color: '#123456', icon: 'rocket', runs: 'codex' }),
-  session('h', { kind: 'claude', warm: true, warmLast: { how: 'sent', why: '', at: SENT } }),
-  session('s', { kind: 'claude', warm: true, warmLast: { how: 'skip', why: 'draft', at: SENT } }),
-  session('u', { kind: 'claude', warm: true, warmLast: { how: 'skip', why: 'some new reason', at: SENT } }),
-  session('b', { color: 'red', icon: 'no such icon', state: 'something else' }),
-];
+/** A tab in each state and with each sign of P14: the tabs of the case `everyState`. */
+const EVERY = EVERY_STATE;
 
 type Node = { readonly tag: string; readonly attrs: Record<string, string>; readonly kids: readonly Node[] } | string;
 
@@ -119,7 +105,7 @@ function plain(nodes: readonly Node[]): unknown[] {
 }
 
 /** The legacy tab of a listed one (project-page.js `addTab`, `sync`). */
-const legacyTab = (s: ReturnType<typeof session> & Record<string, any>, lost: boolean) => ({
+const legacyTab = (s: Record<string, any>, lost: boolean) => ({
   sid: s.sid,
   kind: s.kind,
   runs: String(s['runs'] || ''),
@@ -137,7 +123,7 @@ const legacyTab = (s: ReturnType<typeof session> & Record<string, any>, lost: bo
 });
 
 /** #list and #tabs as the legacy `render` writes them for these tabs. */
-function legacyRender(list: readonly ReturnType<typeof session>[], active: string, lost = false) {
+function legacyRender(list: readonly Record<string, any>[], active: string, lost = false) {
   const old = legacyPage();
   old.set({ dict: langOf('en') });
   const context = vm.createContext({
@@ -253,12 +239,17 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     );
   });
 
-  it('P13: the head of "Agents" counts the tabs and those that wait for a reply', async () => {
-    const two = [session('a', { state: 'waiting' }), session('b', { state: 'waiting' }), session('c')];
+  it('P13: the head of "Agents" counts the tabs and those that wait for a reply; the head of the list, the live ones (t1708)', async () => {
+    const two = [
+      session('a', { state: 'waiting' }),
+      session('b', { state: 'waiting' }),
+      session('c'),
+      session('d', { alive: false }),
+    ];
     await open(listOf(two), (page) =>
       Effect.sync(() => {
         expect(page.drawn().list[0]).toEqual(legacyRender(two, 'a').list[0]);
-        expect(Locator.textOf(page.byId('list')!.children[0] as TestHost.TestElement)).toBe('▾Agents3 · 2 waiting');
+        expect(Locator.textOf(page.byId('list')!.children[0] as TestHost.TestElement)).toBe('▾Agents4 · 2 waiting');
         expect(Locator.textOf(page.byId('termCount')!)).toBe('3');
       }),
     );
@@ -322,6 +313,19 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* page.click(page.all('project.tab')[1]);
         expect(page.mount('StripScroll')?.mount.args).toEqual({ key: 'c|3' });
       }),
+    );
+  });
+
+  it('P14: the case "every state" draws a row and a strip tab for each tab, as the legacy page', async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const page = yield* HtmlPlay.fromCase(ProjectFrameCases.everyState);
+        yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
+        yield* TestHost.settle;
+        const kids = (id: string) =>
+          plain(((page.root.all(Locator.attr('id', id))[0] as TestHost.TestElement).children ?? []).map(hostTree));
+        expect({ list: kids('list'), tabs: kids('tabs') }).toEqual(legacyRender(EVERY_STATE, 'w'));
+      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });
 
