@@ -89,7 +89,7 @@ describe('renderer/next: hiding the left panel and folding the groups', () => {
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
 
-  it('P3: "Hide sidebar" writes sideOff of the project folder once and hides the panel; "Show sidebar" writes false', async () => {
+  it('P3, L3: "Hide sidebar" writes sideOff of the project folder once and hides the panel; "Show sidebar" writes false', async () => {
     await open({}, (p) =>
       Effect.gen(function* () {
         expect(p.hidden()).toBe(false);
@@ -125,7 +125,7 @@ describe('renderer/next: hiding the left panel and folding the groups', () => {
     );
   });
 
-  it('P13: a click on the head of "Agents" writes grpOff whole and folds the group; a second click unfolds it', async () => {
+  it('P13, L6: a click on the head of "Agents" writes grpOff whole and folds the group; a second click unfolds it', async () => {
     await open({}, (p) =>
       Effect.gen(function* () {
         expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-agents');
