@@ -72,6 +72,7 @@ describe('renderer/next: the minimal project page', () => {
 
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
     const fake = makeFake({
+      ...PROJECT_WINDOW_ANSWERS,
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
       'settings:get': () => ({ uiZoom: 125, termFont: 20, plugins: {}, agents: {} }),
       'term:attach': () => ({ ok: true }),
