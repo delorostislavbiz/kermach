@@ -352,10 +352,8 @@ const run = async () => {
     box.style.setProperty('display', 'flex', 'important');
     box.style.maxWidth = '60px';
     await until(() => box.clientWidth <= 60 && box.scrollWidth > box.clientWidth);
-    // The page brings the chosen tab into view a frame after the tab or the number of tabs changes (reveal in strip.ts):
-    // one still waiting for its frame would scroll the strip back after the wheel (the red of PR #261, run 50269471667).
-    await frame();
-    await frame();
+    // No frame before the wheel: the page brings the chosen tab into view within the redraw, as the legacy render, and
+    // nothing of it waits for a frame to scroll the strip back (the red of PR #261, run 50269471667).
     const was = box.scrollLeft;
     const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
     box.dispatchEvent(wheel);

@@ -5,7 +5,7 @@
 // - Every tab has `data-sid`: main looks for it before `term:show` (P38).
 // - Many tabs (t1072): the wheel scrolls the strip sideways, the edges with tabs behind them fade (`fade-s`, `fade-e`), and
 //   the chosen tab is scrolled into view when it or the number of tabs changes. The page scrolls it itself: scrollIntoView
-//   would move the window too.
+//   would move the window too. Both are done within the redraw, as the legacy `render` does them.
 // Not here yet: the site tabs at their places and the sign of an agent at work in one (request 16), the star of the main
 // tab and the diamond of a companion (18), the tab menu (7), dragging (8), the tabs seen in a layout (11).
 import { Effect, Schema, Stream } from 'effect';
@@ -54,7 +54,7 @@ export const StripScroll = Mount.make('StripScroll', { args: { key: Schema.Strin
     let key = first.key;
     const shown = (): void => {
       reveal(box, true);
-      requestAnimationFrame(() => fades(box));
+      fades(box);
     };
     shown();
     yield* changes.pipe(
@@ -64,7 +64,7 @@ export const StripScroll = Mount.make('StripScroll', { args: { key: Schema.Strin
           if (next.key !== key) {
             key = next.key;
             shown();
-          } else requestAnimationFrame(() => fades(box));
+          } else fades(box);
         }),
       ),
     );

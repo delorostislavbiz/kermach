@@ -189,12 +189,14 @@ export const revealIn = (box: HTMLElement, el: HTMLElement, across: boolean): vo
   if (lo < 0) box[across ? 'scrollLeft' : 'scrollTop'] += lo;
   else if (hi > 0) box[across ? 'scrollLeft' : 'scrollTop'] += Math.min(hi, lo);
 };
-/** The chosen one into view, once it is laid out; `key` changes with the chosen tab and the number of tabs. */
-export const reveal = (box: HTMLElement, across: boolean): void =>
-  void requestAnimationFrame(() => {
-    const el = box.querySelector<HTMLElement>('.on[data-sid]');
-    if (el) revealIn(box, el, across);
-  });
+/**
+ * The chosen one into view, at once: a mount hears its args after the host has committed the redraw, so the chosen tab is
+ * there. As the legacy `revealActive` inside `render`: a reveal a frame later would undo a wheel that came in between.
+ */
+export const reveal = (box: HTMLElement, across: boolean): void => {
+  const el = box.querySelector<HTMLElement>('.on[data-sid]');
+  if (el) revealIn(box, el, across);
+};
 
 /** The list brings its chosen row into view when it or the number of tabs changes, not on other redraws. */
 export const ListReveal = Mount.make('ListReveal', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
