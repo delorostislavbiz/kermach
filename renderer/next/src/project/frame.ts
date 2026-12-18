@@ -20,7 +20,7 @@
 import { type Cause, Effect, Layer, Option, Queue, Schema, Stream } from 'effect';
 import { AsyncResult, Atom } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlCommand } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
 import { TermStream } from '../adapter/term-stream.ts';
@@ -55,6 +55,7 @@ import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusMenu } from './plus.ts';
 import { side } from './side.ts';
+import { TabAct } from './tab-act.ts';
 import {
   NO_PREFS,
   PrefsRead,
@@ -99,15 +100,47 @@ import {
   stateOf,
   stripOf,
 } from './layout-view.ts';
-import { layoutName, stateOf as tabState, tabrow } from './tabrow.ts';
+import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
-import { closed, exited, hidden, inStrip, listed, lost, NO_TABS, refused, shown, Tabs, worded } from './tabs.ts';
+import {
+  closed,
+  closing,
+  exited,
+  hidden,
+  inStrip,
+  kept,
+  listed,
+  lost,
+  NO_TABS,
+  refused,
+  shown,
+  Tabs,
+  updated,
+  worded,
+} from './tabs.ts';
 
 /** What a click on a tab of the strip or a row of the list says. */
 const acts = {
   pick: (sid: string) => Msg.ClickedTab({ sid, at: performance.now() }),
   close: (sid: string) => Msg.AskedClose({ sid }),
+  menu: (sid: string, x: number, y: number) => Msg.AskedTabMenu({ sid, x, y }),
 };
+
+/** A menu of a tab or a press of its cross, until it ends (tab-act.ts); `n` tells one from the next. */
+const Acting = Schema.Struct({
+  n: Schema.Finite,
+  sid: Schema.String,
+  start: Schema.Literals(['menu', 'close']),
+  x: Schema.Finite,
+  y: Schema.Finite,
+  /** It came from "…", which stays pressed until it ends. */
+  more: Schema.Boolean,
+});
+const Fields = Schema.Struct({
+  title: Schema.optionalKey(Schema.String),
+  color: Schema.optionalKey(Schema.String),
+  icon: Schema.optionalKey(Schema.String),
+});
 
 /** The window's project as the plugins' hosts give it (`host.project`). */
 const Project = Schema.Struct({
@@ -162,6 +195,22 @@ const Msg = UiSchema.TaggedEnum({
   /** The person clicked a tab or a row (P16), at that time; or its cross. */
   ClickedTab: { sid: Schema.String, at: Schema.Finite },
   AskedClose: { sid: Schema.String },
+  /** A right click on a tab or a row (P17); "…" was pressed, and where it is. */
+  AskedTabMenu: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  PressedMore: {},
+  MoreAt: { x: Schema.Finite, y: Schema.Finite },
+  /** A menu was left: the terminal on the screen gets the focus back. */
+  Refocus: {},
+  /** What came of a menu of a tab or of its cross (tab-act.ts `TabActEvents`). */
+  ActEnded: { n: Schema.Finite, focus: Schema.Boolean },
+  ActLooked: { sid: Schema.String, fields: Fields },
+  ActWorded: { sid: Schema.String, text: Schema.String },
+  ActClosing: { sid: Schema.String },
+  ActKept: { sid: Schema.String, text: Schema.String },
+  ActDropped: { sid: Schema.String },
+  ActWarmed: { sid: Schema.String, on: Schema.Boolean },
+  ActCtxSet: { sid: Schema.String, value: Schema.String },
+  ActConnecting: { sid: Schema.String, on: Schema.Boolean },
   Hide: { sid: Schema.String },
   /** The code may be null; it is written as it came, as the legacy page does. */
   Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
@@ -282,6 +331,23 @@ const heard = (sid: string, told: Told) =>
         ? Msg.AskedMenu({ sid, id: told.id, menu: told.menu, x: told.x, y: told.y })
         : Msg.Opened({ sid, told });
 
+/** A new menu of a tab or press of its cross. A tab that is not here any more has none. */
+const act = (
+  $: {
+    readonly model: { readonly tabs: Tabs; readonly acting: ReadonlyArray<typeof Acting.Type>; readonly acts: number };
+  },
+  sid: string,
+  start: 'menu' | 'close',
+  x: number,
+  y: number,
+  more: boolean,
+) => {
+  const { tabs, acting, acts: n } = $.model;
+  return tabs.panes.some((p) => p.sid === sid)
+    ? { acting: [...acting, { n, sid, start, x, y, more }], acts: n + 1 }
+    : null;
+};
+
 /**
  * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
  * they come, and the tab on the screen is in a part (P19, P35).
@@ -352,6 +418,9 @@ const ProjectNoDeps = Html.component({
     history: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
     /** Another number gives the focus back to the terminal on the screen. */
     focus: Schema.Finite,
+    /** The menus of tabs and the closes under way; the number of the next one. */
+    acting: Schema.Array(Acting),
+    acts: Schema.Finite,
     /** The folder of the project, and the panel hidden for it and the groups folded, as main keeps them. */
     path: Schema.String,
     prefs: WindowPrefs,
@@ -409,6 +478,8 @@ const ProjectNoDeps = Html.component({
     failures: {},
     history: null,
     focus: 0,
+    acting: [],
+    acts: 0,
     path: '',
     prefs: NO_PREFS,
     project: null,
@@ -602,10 +673,12 @@ const ProjectNoDeps = Html.component({
       if (!tabs.wanted) {
         const next = settled(tabs, $.model.layout, $.model.revived);
         const w = writing(next.tabs, next.layout, $.model.revived, false);
+        // The one on the screen gets the focus again, as the legacy `show` gives it each time (project-page.js:596).
+        const same = next.tabs.active === $.model.tabs.active;
         return $.evolve({
           tabs: next.tabs,
           layout: w.layout,
-          asked: next.tabs.active === $.model.tabs.active ? $.model.asked : at,
+          ...(same ? { focus: $.model.focus + 1 } : { asked: at }),
         }).run(...w.cmds);
       }
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
@@ -620,8 +693,67 @@ const ProjectNoDeps = Html.component({
         ? $.evolve({ tabs, focus: $.model.focus + 1 })
         : $.evolve({ tabs, asked: at });
     },
-    // The close and its question (P18) are request 7 of S7: until then the cross does nothing, and does not show the tab.
-    AskedClose: ($) => $.model,
+    // The cross closes without showing the tab, and does not give the focus back (P18).
+    AskedClose: ($, { sid }) => {
+      const next = act($, sid, 'close', 0, 0, false);
+      return next ? $.evolve(next) : $.model;
+    },
+    AskedTabMenu: ($, { sid, x, y }) => {
+      const next = act($, sid, 'menu', x, y, false);
+      return next ? $.evolve(next) : $.model;
+    },
+    // "…" is the menu of the tab on the screen, under it (project-page.js:2165).
+    PressedMore: ($) =>
+      $.model.tabs.active
+        ? $.run(
+            HtmlCommand.measure(TabMore, (rect) =>
+              Option.isSome(rect) ? Msg.MoreAt({ x: rect.value.left, y: rect.value.bottom + 4 }) : Msg.Done(),
+            ),
+          )
+        : $.model,
+    MoreAt: ($, { x, y }) => {
+      const next = act($, $.model.tabs.active, 'menu', x, y, true);
+      return next ? $.evolve(next) : $.model;
+    },
+    Refocus: ($) => $.evolve({ focus: $.model.focus + 1 }),
+    ActEnded: ($, { n, focus }) =>
+      $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
+    ActLooked: ($, { sid, fields }) => $.evolve({ tabs: updated($.model.tabs, sid, fields) }),
+    ActWorded: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
+    ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }),
+    ActKept: ($, { sid, text }) => $.evolve({ tabs: kept($.model.tabs, sid, text) }),
+    ActDropped: ($, { sid }) => {
+      const { tabs: before, failures, asking, menu } = $.model;
+      const out = closed(before, sid);
+      // In a layout the closed tab leaves its part; in the focused part a tab not in view takes its place (P19).
+      const lm = $.model.layout;
+      let next = { tabs: out, layout: lm };
+      if (lm.lay) {
+        const after = stripOf(out);
+        const r = closedIn(
+          stateOf(before, lm),
+          after,
+          stripOf(before).map((x) => x.sid),
+          sid,
+        );
+        next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+        next = settled(next.tabs, next.layout, $.model.revived);
+      }
+      const w = writing(next.tabs, next.layout, $.model.revived, false);
+      const { [sid]: _gone, ...rest } = failures;
+      // Nobody asked for the one that takes its place; a question or a menu of the closed terminal goes with it.
+      return $.evolve({
+        tabs: next.tabs,
+        layout: w.layout,
+        failures: rest,
+        asked: next.tabs.active === before.active ? $.model.asked : 0,
+        asking: asking?.sid === sid ? null : asking,
+        menu: menu?.sid === sid ? null : menu,
+      }).run(...w.cmds);
+    },
+    ActWarmed: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { warm: on }) }),
+    ActCtxSet: ($, { sid, value }) => $.evolve({ tabs: updated($.model.tabs, sid, { ctxWin: value }) }),
+    ActConnecting: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { connecting: on }) }),
     Hide: ($, { sid }) => {
       const before = $.model.tabs;
       const out = hidden(before, sid);
@@ -836,7 +968,8 @@ const ProjectNoDeps = Html.component({
     const theme = themeOf(h.reads.look);
     const font = fontPx(h.reads.settings);
     const { panes, active, background } = model.tabs;
-    const { asking, answers, menu, chosen, settings, agents, layout, layoutUi, plus, failures, history } = model;
+    const { asking, answers, menu, chosen, settings, agents, layout, layoutUi, plus, failures, history, acting } =
+      model;
     const lay = layout.lay;
     const presets = presetsOf(h.reads.settings?.layoutPresets);
     const copySelect = h.reads.settings?.copySelect !== false;
@@ -878,6 +1011,8 @@ const ProjectNoDeps = Html.component({
               plusOpen: plus === 'plus',
               onLayout: Msg.OpenedLayout(),
               layoutOpen: layoutUi.menu !== null,
+              more: Msg.PressedMore(),
+              moreOpen: acting.some((a) => a.more),
               showSide: Msg.HidSide({ off: false }),
               tabs: drawn,
             }),
@@ -959,7 +1094,10 @@ const ProjectNoDeps = Html.component({
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
       // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
       h.div.id('rtabs').attr('hidden', '').onMount(plugins),
-      ProjectHeader(h, { key: 'title' }),
+      ProjectHeader(h, {
+        key: 'title',
+        onEmit: { History: (project) => Msg.OpenedHistory(project), Left: () => Msg.Refocus() },
+      }),
       asking &&
         Confirm(h, {
           props: {
@@ -1034,6 +1172,27 @@ const ProjectNoDeps = Html.component({
       history && ProjectHistory(h, { key: 'history', props: history, onEmit: { Closed: () => Msg.ClosedHistory() } }),
       agents !== null &&
         AgentsDialog(h, { key: 'agents', props: { focus: agents }, onEmit: { Closed: () => Msg.ClosedAgents() } }),
+      ...acting.map(({ n, sid, start, x, y }) => {
+        const tab = panes.find((p) => p.sid === sid);
+        return (
+          tab &&
+          TabAct(h, {
+            key: `act ${n}`,
+            props: { tab, start, x, y, cols: model.measured?.cols ?? 80, rows: model.measured?.rows ?? 24 },
+            onEmit: {
+              Ended: ({ focus }) => Msg.ActEnded({ n, focus }),
+              Looked: ({ sid: s, fields }) => Msg.ActLooked({ sid: s, fields }),
+              Worded: ({ sid: s, text }) => Msg.ActWorded({ sid: s, text }),
+              Closing: ({ sid: s }) => Msg.ActClosing({ sid: s }),
+              Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
+              Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
+              Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
+              CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
+              Connecting: ({ sid: s, on }) => Msg.ActConnecting({ sid: s, on }),
+            },
+          })
+        );
+      }),
     );
   },
 });

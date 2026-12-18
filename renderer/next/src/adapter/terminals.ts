@@ -29,6 +29,10 @@ export const Tab = Schema.Struct({
   bypass: Schema.Boolean,
   warm: Schema.Boolean,
   warmLast: Schema.NullOr(WarmLast),
+  /** The window of the context of its Claude ('' — as for all) and the one it runs with now (t2081); a tab of a card. */
+  ctxWin: Schema.String,
+  ctxRun: Schema.String,
+  card: Schema.Boolean,
   /** The code of the state, '' none. */
   state: Schema.String,
   /** False: there is no terminal, and `notice` says why. */
@@ -53,6 +57,9 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   bypass: !!s.bypass,
   warm: !!s.warm,
   warmLast: s.warmLast ? { how: s.warmLast.how, why: s.warmLast.why, at: s.warmLast.at } : null,
+  ctxWin: String(s.ctxWin ?? ''),
+  ctxRun: String(s.ctxRun ?? ''),
+  card: !!s.card,
   state: s.state || '',
   alive: s.alive,
   hidden: !!s.hidden,

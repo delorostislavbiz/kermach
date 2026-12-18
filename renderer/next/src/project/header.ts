@@ -5,19 +5,24 @@
 //   (shared/icons.ts `tilePNG`) and sent to main. It is drawn again when the project changes (`project:changed` asks
 //   the query again) and when the own icons change: the project's icon may be one of them (t2117).
 // - On macOS the buttons are the system's: the class `mac` of <html> (shared/shell.ts) hides these by the style sheet.
+// - A right click on the head of the side panel has "Turn on change history" while main says it can be turned on
+//   (P4, project-page.js:1359); the root asks the question (history.ts). Without it, or when the menu is left, the
+//   terminal on the screen gets the focus back.
 // - The markup is last in the page, as on the legacy page (t761): Chromium takes the drag regions in the order of the
 //   document, so the no-drag of these buttons is not covered by the strip of the tabs and the right panel.
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { AsyncResult, Atom, AtomRegistry } from 'effect/reactivity';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { ProjectInfo } from '../adapter/projects.ts';
+import { ProjectCanHistory, ProjectInfo } from '../adapter/projects.ts';
 import { WindowClose, WindowIcon, WindowMaximize, WindowMinimize } from '../adapter/windows.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { ownAtom, ProjectArt, safeColor, tilePNG } from '../shared/icons.ts';
+import { Menu } from '../shared/menu.ts';
 import { TESTID } from '../shared/testids.ts';
 
 const Project = Schema.Struct({
+  id: Schema.String,
   name: Schema.String,
   path: Schema.String,
   color: Schema.String,
@@ -34,7 +39,16 @@ const Msg = UiSchema.TaggedEnum({
   ClickedMinimize: {},
   ClickedMaximize: {},
   ClickedClose: {},
+  /** A right click on the head of the side panel; whether main can turn the history on; the item of its menu. */
+  AskedMenu: { x: Schema.Finite, y: Schema.Finite },
+  Knows: { can: Schema.Boolean, x: Schema.Finite, y: Schema.Finite },
+  Chose: { id: Schema.NullOr(Schema.String) },
   Done: {},
+});
+/** "Turn on change history" for this project; the menu is left. */
+export const HeaderEvents = UiSchema.TaggedEnum({
+  History: { id: Schema.String, name: Schema.String },
+  Left: {},
 });
 const done = { onSuccess: () => Msg.Done(), onFailure: () => Msg.Done() };
 
@@ -72,8 +86,13 @@ const svgOf = <M>(h: Html.H<M>, shape: 'path' | 'rect', attrs: Readonly<Record<s
 
 const HeaderNoDeps = Html.component({
   name: 'ProjectHeader',
-  model: Schema.Struct({ project: Schema.NullOr(Project) }),
+  model: Schema.Struct({
+    project: Schema.NullOr(Project),
+    /** Where the menu of the head is open, null closed. */
+    menu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+  }),
   message: Msg,
+  events: HeaderEvents,
   reads: { lang: Lang },
   queries: {
     info: {
@@ -89,7 +108,7 @@ const HeaderNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ project: null }),
+  init: () => ({ project: null, menu: null }),
   update: {
     Got: ($, { project }) => $.evolve({ project }).run(paint(project)),
     OwnChanged: ($) => ($.model.project ? $.run(paint($.model.project)) : $.model),
@@ -97,6 +116,26 @@ const HeaderNoDeps = Html.component({
     ClickedMinimize: ($) => $.run(WindowMinimize.make().pipe(Command.match(done))),
     ClickedMaximize: ($) => $.run(WindowMaximize.make().pipe(Command.match(done))),
     ClickedClose: ($) => $.run(WindowClose.make().pipe(Command.match(done))),
+    AskedMenu: ($, { x, y }) => {
+      const p = $.model.project;
+      if (!p) return $.emit(HeaderEvents.Left());
+      return $.run(
+        ProjectCanHistory.make({ payload: [p.id] }).pipe(
+          Command.match({
+            onSuccess: (can) => Msg.Knows({ can: !!can && !(typeof can === 'object' && 'error' in can), x, y }),
+            onFailure: () => Msg.Knows({ can: false, x, y }),
+          }),
+        ),
+      );
+    },
+    Knows: ($, { can, x, y }) => (can ? $.evolve({ menu: { x, y } }) : $.emit(HeaderEvents.Left())),
+    Chose: ($, { id }) => {
+      const p = $.model.project;
+      const closed = $.evolve({ menu: null });
+      return id === 'history' && p
+        ? closed.emit(HeaderEvents.History({ id: p.id, name: p.name }))
+        : closed.emit(HeaderEvents.Left());
+    },
     Done: ($) => $.model,
   },
   subscriptions: () => [Subscription.make('own', owns.pipe(Stream.map(() => Msg.OwnChanged())))],
@@ -113,21 +152,24 @@ const HeaderNoDeps = Html.component({
       svg: ReturnType<typeof svgOf<typeof Msg.Type>>,
     ) => h.div.id(id).attr('title', title).on('click', press).children(svg);
     return h.div.id('title').children(
-      h.div.id('sideHead').children(
-        h.div
-          .class('tile')
-          .children(
-            h.i.id('sideTint').style(p ? { background: color } : {}),
-            h.span.id('sideIcon').children(...art('side', 17)),
-          ),
-        h.div.class('pt').children(
-          h.div.id('sideName').children(p?.name ?? ''),
+      h.div
+        .id('sideHead')
+        .on('contextmenu', ({ x, y }) => Msg.AskedMenu({ x, y }), { preventDefault: 'always' })
+        .children(
           h.div
-            .id('sidePath')
-            .attrs(p ? { title: p.path } : {})
-            .children(p?.path ?? ''),
+            .class('tile')
+            .children(
+              h.i.id('sideTint').style(p ? { background: color } : {}),
+              h.span.id('sideIcon').children(...art('side', 17)),
+            ),
+          h.div.class('pt').children(
+            h.div.id('sideName').children(p?.name ?? ''),
+            h.div
+              .id('sidePath')
+              .attrs(p ? { title: p.path } : {})
+              .children(p?.path ?? ''),
+          ),
         ),
-      ),
       // The place of the command line of Ctrl K (t2108: not in the first screen).
       h.div.id('hdrCmd'),
       // The sections of the header: the plugins draw them (request 16 of S7).
@@ -157,6 +199,16 @@ const HeaderNoDeps = Html.component({
             svgOf(h, 'path', { d: 'M0 0l10 10M10 0L0 10' }),
           ).attr('data-testid', TESTID.projectClose),
         ),
+      model.menu &&
+        Menu(h, {
+          key: 'head',
+          props: {
+            x: model.menu.x,
+            y: model.menu.y,
+            items: [{ id: 'history', label: t('projects.history', 'Turn on change history'), icon: 'clock' }],
+          },
+          onEmit: { Closed: ({ id }) => Msg.Chose({ id }) },
+        }),
     );
   },
 });
@@ -165,6 +217,7 @@ export const ProjectHeader = HeaderNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ProjectInfo.layer,
+      ProjectCanHistory.layer,
       WindowIconPaint.layer,
       WindowMinimize.layer,
       WindowMaximize.layer,

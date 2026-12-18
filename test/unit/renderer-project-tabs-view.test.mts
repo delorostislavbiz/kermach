@@ -4,7 +4,7 @@
 // read into a tree and compared with the one the new page draws over the fake bridge: the same elements, classes,
 // attributes and words, in the same order.
 // Not here: the groups that fold (request 13), "In background" (12), the pages and site tabs (16), the star of the main
-// tab and the diamond of a companion (18), the tab menu (7), dragging (8), the layout (11).
+// tab and the diamond of a companion (18), dragging (8), the layout (11). The tab menu: renderer-project-tab-act.test.mts.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -291,7 +291,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
 
   it('P16: a click on a tab or a row shows it, on the shown one gives it the focus again; a click on its cross does not', async () => {
     const three = [session('a'), session('b'), session('c')];
-    await open(listOf(three), (page) =>
+    await open({ ...listOf(three), 'term:close': () => ({ ok: true }) }, (page) =>
       Effect.gen(function* () {
         expect(page.shown()).toBe('a');
         yield* page.click(page.all('project.tab')[2]);
@@ -305,10 +305,13 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* page.click(page.all('project.row')[1]);
         expect(page.shown()).toBe('b');
         expect(page.all('project.row').map((el) => el.attrs['class'])).toEqual(['term', 'term on', 'term']);
-        // The cross is the innermost element with a handler: the tab under it does not get the click.
+        // The cross is the innermost element with a handler: the tab under it does not get the click, it is closed (P18):
+        // the cross of the row of a, then the one of the tab of c in the strip.
         yield* page.click(page.all('project.tab-close')[0]);
         yield* page.click(page.all('project.tab-close')[3]);
         expect(page.shown()).toBe('b');
+        expect(page.fake.calls.filter((c) => c.ch === 'term:close').map((c) => c.args)).toEqual([['a'], ['c']]);
+        expect(page.all('project.row').map((el) => el.attrs['data-sid'])).toEqual(['b']);
         // The page shows it by itself: main is not asked.
         expect(page.fake.calls.filter((c) => c.ch === 'term:show')).toEqual([]);
       }),

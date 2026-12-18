@@ -3,8 +3,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Tab } from '../../renderer/next/src/adapter/terminals.ts';
 import {
+  closed,
+  closing,
   exited,
   hidden,
+  kept,
   inStrip,
   listed,
   lost,
@@ -12,6 +15,7 @@ import {
   refused,
   shown,
   type Tabs,
+  updated,
 } from '../../renderer/next/src/project/tabs.ts';
 
 const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
@@ -30,6 +34,9 @@ const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
   connecting: false,
   failed: false,
   notice: '',
+  ctxWin: '',
+  ctxRun: '',
+  card: false,
   ...more,
 });
 const after = (...lists: readonly Tab[][]): Tabs => lists.reduce<Tabs>(listed, NO_TABS);
@@ -82,6 +89,9 @@ describe('the tabs of the project page', () => {
       bypass: false,
       warm: false,
       warmLast: null,
+      ctxWin: '',
+      ctxRun: '',
+      card: false,
       state: '',
       alive: false,
       connecting: true,
@@ -163,5 +173,43 @@ describe('the tabs of the project page', () => {
       [true, ''],
       [false, 'no link'],
     ]);
+  });
+  it('P18: from the close until its answer a list does not bring the tab back, nor its end write "exited" (project-page.js:1113)', () => {
+    const two = after([tab('a'), tab('b')]);
+    const asked = closing(two, 'a');
+    // A list on its way still has it, alive, and its program ends meanwhile.
+    const meanwhile = exited(listed(asked, [tab('a', { title: 'new' }), tab('b')]), 'a', 'a exited, code 0', '');
+    expect(meanwhile.panes.find((p) => p.sid === 'a')).toMatchObject({ title: 'a', alive: true, notice: '' });
+    // Main closed it: it leaves, and a late list does not bring it back.
+    const gone = listed(closed(meanwhile, 'a'), [tab('a'), tab('b')]);
+    expect(sids(gone)).toEqual(['b']);
+    expect(gone.active).toBe('b');
+  });
+
+  it('P18: a close main refused: the tab stays, with its words, and the lists have it again (project-page.js:1115)', () => {
+    const stays = kept(closing(after([tab('a'), tab('b')]), 'a'), 'a', 'no link');
+    expect(stays.panes.find((p) => p.sid === 'a')).toMatchObject({ alive: true, notice: 'no link' });
+    expect(listed(stays, [tab('a', { title: 'new' }), tab('b')]).panes[0]).toMatchObject({ sid: 'a', title: 'new' });
+    expect(exited(stays, 'a', 'gone', '').panes[0]).toMatchObject({ alive: false, notice: 'gone' });
+  });
+
+  it('P17: what main took of a new name, colour, icon, warm-up, window and restart goes on the tab at once (project-page.js:1087)', () => {
+    const one = after([tab('a', { kind: 'claude', color: '#111111', icon: 'bot' })]);
+    expect(updated(one, 'a', { title: 'Name' }).panes[0]).toMatchObject({
+      title: 'Name',
+      color: '#111111',
+      icon: 'bot',
+    });
+    expect(updated(one, 'a', { color: '#222222', icon: 'pen' }).panes[0]).toMatchObject({
+      title: 'a',
+      color: '#222222',
+      icon: 'pen',
+    });
+    expect(updated(one, 'a', { warm: true, ctxWin: '400000', connecting: true }).panes[0]).toMatchObject({
+      warm: true,
+      ctxWin: '400000',
+      connecting: true,
+    });
+    expect(updated(one, 'x', { title: 'Name' })).toEqual(one);
   });
 });

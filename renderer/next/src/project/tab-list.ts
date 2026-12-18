@@ -3,11 +3,11 @@
 // tab's colour, the name with its signs, the state word (with the reason of a tab that did not start), and the cross.
 // The parts a row and a tab of the strip share are here too (strip.ts takes them).
 // - Every row has `data-sid`: main looks for it before `term:show` (P38, main/project-window.ts:186).
-// - A click shows the tab; a click on its cross closes it without showing it (P16). The cross is the innermost element
-//   with a handler, so the row does not get its click.
+// - A click shows the tab; a click on its cross closes it without showing it (P16, P18). The cross is the innermost
+//   element with a handler, so the row does not get its click. A right click opens the menu of the tab (P17).
 // - The chosen row is scrolled into view when it or the number of tabs changes, with the head of its group (t2108).
-// Folding the groups is here (P13, side-prefs.ts). Not here yet: "In background" (12), "Pages" and the site tabs (16), the star of the
-// main tab and the diamond of a companion (18), the tab menu (7), dragging (8), a part of a layout (11).
+// Folding the groups is here (P13, side-prefs.ts). Not here yet: "In background" (12), "Pages" and the site tabs (16),
+// the star of the main tab and the diamond of a companion (18), dragging (8), a part of a layout (11).
 import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
@@ -25,10 +25,11 @@ export type TabLook = {
   readonly look: LookValue;
   readonly own: Own;
 };
-/** What a click on a tab says: show it; close it. */
+/** What a click on a tab says: show it; close it; its menu, at a point of the window (P17). */
 export type TabActs<M> = {
   readonly pick: (sid: string) => M;
   readonly close: (sid: string) => M;
+  readonly menu: (sid: string, x: number, y: number) => M;
 };
 
 /** The colours a tab gets by its kind: a pane of another one has a frame of it (t1053). */
@@ -154,6 +155,7 @@ const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
     .class('term', ...tabClasses(p, k, active))
     .attrs({ 'data-sid': p.sid, 'data-g': 'agents', 'data-testid': TESTID.projectRow })
     .on('click', () => acts.pick(p.sid))
+    .on('contextmenu', ({ x, y }) => acts.menu(p.sid, x, y), { preventDefault: 'always' })
     .children(
       h.div
         .class('tile')
@@ -199,29 +201,34 @@ export const revealIn = (box: HTMLElement, el: HTMLElement, across: boolean): vo
   if (lo < 0) box[across ? 'scrollLeft' : 'scrollTop'] += lo;
   else if (hi > 0) box[across ? 'scrollLeft' : 'scrollTop'] += Math.min(hi, lo);
 };
-/** The chosen one into view, once it is laid out; `key` changes with the chosen tab and the number of tabs. */
-export const reveal = (box: HTMLElement, across: boolean): void =>
-  void requestAnimationFrame(() => {
-    const el = box.querySelector<HTMLElement>('.on[data-sid]');
-    if (el) revealIn(box, el, across);
-  });
+/**
+ * The chosen one into view, at once: a mount hears its args after the host has committed the redraw, so the chosen tab is
+ * there. As the legacy `revealActive` inside `render`: a reveal a frame later would undo a wheel that came in between.
+ */
+export const reveal = (box: HTMLElement, across: boolean): void => {
+  const el = box.querySelector<HTMLElement>('.on[data-sid]');
+  if (el) revealIn(box, el, across);
+};
 
 /** The list brings its chosen row into view when it or the number of tabs changes, not on other redraws. */
-const ListReveal = Mount.make('ListReveal', { args: { key: Schema.String } }, (box: HTMLElement, first, changes) =>
-  Effect.gen(function* () {
-    let key = first.key;
-    reveal(box, false);
-    yield* changes.pipe(
-      Stream.runForEach((next) =>
-        Effect.sync(() => {
-          if (next.key === key) return;
-          key = next.key;
-          reveal(box, false);
-        }),
-      ),
-    );
-    return Component.noop;
-  }),
+export const ListReveal = Mount.make(
+  'ListReveal',
+  { args: { key: Schema.String } },
+  (box: HTMLElement, first, changes) =>
+    Effect.gen(function* () {
+      let key = first.key;
+      reveal(box, false);
+      yield* changes.pipe(
+        Stream.runForEach((next) =>
+          Effect.sync(() => {
+            if (next.key === key) return;
+            key = next.key;
+            reveal(box, false);
+          }),
+        ),
+      );
+      return Component.noop;
+    }),
 );
 
 export type TabListProps<M> = TabLook & {

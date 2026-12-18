@@ -54,6 +54,8 @@ type Page = {
   readonly drag: (i: number, v: number, end?: boolean) => Effect.Effect<void>;
   readonly type: (value: string) => Effect.Effect<void>;
   readonly dialogs: () => readonly string[];
+  /** The cross of the i-th tab. */
+  readonly cross: (i: number) => TestHost.TestElement | undefined;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 
@@ -139,6 +141,7 @@ describe('renderer/next: the layouts of the project page', () => {
             return wait();
           }),
         dialogs: () => all('dialog.root').map(textOf),
+        cross: (i) => all('project.tab-close')[i],
         wait,
       });
     });
@@ -472,6 +475,77 @@ describe('renderer/next: the layouts of the project page', () => {
           ['b', true, false],
           ['c', true, true],
         ]);
+      }),
+    );
+  });
+  it('P19: a closed tab leaves its part; the focused part takes a tab that is not in view, and the layout is written', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 0 };
+    let sessions: unknown[] = THREE;
+    const close = (sid: string) => {
+      sessions = sessions.filter((x) => (x as { sid: string }).sid !== sid);
+      return { ok: true };
+    };
+    await open({ [GET]: () => saved, [LIST]: () => ({ sessions }), 'term:close': close }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.click(page.cross(0));
+        expect(page.args('term:close')).toEqual([['a']]);
+        expect(page.panes()).toEqual([
+          ['b', true, true],
+          ['c', true, false],
+        ]);
+        expect(page.byClass('lslot')).toHaveLength(0);
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([
+          { v: 1, kind: 'cols2', fr: [0.5], parts: [key('b', 'claude', 0), key('c', 'shell', 0)], focus: 0 },
+        ]);
+      }),
+    );
+  });
+
+  it('P19: a tab closed in a part without the focus leaves that part empty; the focus stays', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 0 };
+    let sessions: unknown[] = THREE;
+    const close = (sid: string) => {
+      sessions = sessions.filter((x) => (x as { sid: string }).sid !== sid);
+      return { ok: true };
+    };
+    await open({ [GET]: () => saved, [LIST]: () => ({ sessions }), 'term:close': close }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.click(page.cross(2));
+        expect(page.args('term:close')).toEqual([['c']]);
+        expect(page.panes()).toEqual([
+          ['a', true, true],
+          ['b', false, false],
+        ]);
+        expect(page.byClass('lslot')).toHaveLength(1);
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([
+          { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), null], focus: 0 },
+        ]);
+      }),
+    );
+  });
+
+  it('P19: a close that main refuses keeps the layout as it is, and nothing is written', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 0 };
+    await open({ [GET]: () => saved, 'term:close': () => ({ error: 'busy' }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        // A list after the read writes the layout once as it is (`written` starts empty); the close comes after it.
+        page.fake.fire('term:changed');
+        yield* page.wait(450);
+        const before = page.args(SET).length;
+        yield* page.click(page.cross(0));
+        expect(page.args('term:close')).toEqual([['a']]);
+        expect(page.panes()).toEqual([
+          ['a', true, true],
+          ['b', false, false],
+          ['c', true, false],
+        ]);
+        yield* page.wait(450);
+        expect(page.args(SET)).toHaveLength(before);
       }),
     );
   });

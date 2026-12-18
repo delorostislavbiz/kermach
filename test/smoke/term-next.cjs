@@ -120,7 +120,7 @@ ipcMain.handle = (ch, fn) =>
           ? link(ch, fn)
           : ch.startsWith('link:')
             ? link(ch, () => ({}))
-            : ch === 'term:list' || ch === 'term:attach'
+            : ch === 'term:list' || ch === 'term:attach' || ch === 'term:close'
               ? async (e, ...args) => {
                   const call = { ch, wc: e.sender.id, args };
                   calls.push(call);
@@ -352,10 +352,8 @@ const run = async () => {
     box.style.setProperty('display', 'flex', 'important');
     box.style.maxWidth = '60px';
     await until(() => box.clientWidth <= 60 && box.scrollWidth > box.clientWidth);
-    // The page brings the chosen tab into view a frame after the tab or the number of tabs changes (reveal in strip.ts):
-    // one still waiting for its frame would scroll the strip back after the wheel (the red of PR #261, run 50269471667).
-    await frame();
-    await frame();
+    // No frame before the wheel: the page brings the chosen tab into view within the redraw, as the legacy render, and
+    // nothing of it waits for a frame to scroll the strip back (the red of PR #261, run 50269471667).
     const was = box.scrollLeft;
     const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
     box.dispatchEvent(wheel);
@@ -1262,36 +1260,93 @@ const run = async () => {
     JSON.stringify({ before, opens: opens(wc.id).length, attaches: attaches().length }),
   );
 
-  // P16 (m05 S7, request 6): real clicks of the page. The cross of the tab off the screen and the drawing in it show nothing
-  // (the click goes up through the tab); a click on that tab and on its row shows it; a click on the tab on the screen
-  // gives its terminal the focus back after the focus went to the page. The first tab is shown again at the end.
-  const clicks = async (sel) => {
+  // P16, P17, P18 (m05 S7, requests 6 and 7): real clicks of the page. Two more tabs are made by the page for the crosses:
+  // the cross of a tab off the screen and the drawing in it close that tab and show nothing (the click goes up through the
+  // tab); a click on a tab and on its row shows it; a click on the tab on the screen gives its terminal the focus back after
+  // the focus went to the page. A right click on a row and "…" open the menu of the tab, Esc closes it and gives the focus
+  // back. The first tab is shown again at the end, and the window has its two tabs again.
+  const clicks = async (sel, type = 'click') => {
     // A drawing has no click(): the event is sent as the mouse sends it, going up.
-    const send = `.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))`;
+    const send = `.dispatchEvent(new MouseEvent('${type}', { bubbles: true, cancelable: true, button: ${type === 'click' ? 0 : 2}, clientX: 40, clientY: 60 }))`;
     await wc.executeJavaScript(`document.querySelector(${JSON.stringify(sel)})?${send}`);
     await sleep(300);
     return (await state()).map((p) => [p.sid, p.on, p.focus]);
   };
   const [first, second] = [sidOf('one'), sidOf('two')];
   const onIs = (got, sid) => got.every(([s, on]) => on === (s === sid));
+  const more = [];
+  for (const title of ['three', 'four']) {
+    const made = await wc.executeJavaScript(`window.kermach.term.create('shell', 100, 30, { title: '${title}' })`);
+    if (made?.session?.sid) more.push(made.session.sid);
+  }
+  await until(async () => (await state()).length === 4, 100, 50);
+  const madeFour = (await state()).length;
   await clicks(`#tabs .tab[data-sid="${first}"]`);
-  const byCross = await clicks(`#tabs .tab[data-sid="${second}"] [data-close]`);
-  const byDrawing = await clicks(`#tabs .tab[data-sid="${second}"] [data-close] svg`);
+  // The pane goes when main has answered the close.
+  const gone = async (sid) => {
+    await until(async () => !(await state()).some((p) => p.sid === sid), 40);
+    return (await state()).map((p) => [p.sid, p.on, p.focus]);
+  };
+  // Right after the click, before main has answered: the closed tab is not shown.
+  const atCross = await clicks(`#tabs .tab[data-sid="${more[0]}"] [data-close]`);
+  const byCross = await gone(more[0]);
+  const atDrawing = await clicks(`#tabs .tab[data-sid="${more[1]}"] [data-close] svg`);
+  const byDrawing = await gone(more[1]);
+  const closes = calls.filter((x) => x.ch === 'term:close' && x.wc === wc.id).map((x) => x.args[0]);
   const byTab = await clicks(`#tabs .tab[data-sid="${second}"]`);
   const byRow = await clicks(`#list > [data-sid="${first}"]`);
   await wc.executeJavaScript('document.activeElement?.blur()');
   const blurred = (await state()).some((p) => p.focus);
   const refocused = await clicks(`#tabs .tab[data-sid="${first}"]`);
   check(
-    'a click on the cross of a tab or on its drawing does not show it; a click on a tab or a row does; a click on the shown tab gives the focus back (P16)',
-    onIs(byCross, first) &&
+    'a click on the cross of a tab or on its drawing closes it and does not show it; a click on a tab or a row shows it; a click on the shown tab gives the focus back (P16, P18)',
+    madeFour === 4 &&
+      more.length === 2 &&
+      onIs(atCross, first) &&
+      onIs(atDrawing, first) &&
+      onIs(byCross, first) &&
+      !byCross.some(([s]) => s === more[0]) &&
       onIs(byDrawing, first) &&
+      byDrawing.length === 2 &&
+      JSON.stringify(closes) === JSON.stringify(more.map((sid) => ({ sid }))) &&
       onIs(byTab, second) &&
       onIs(byRow, first) &&
       !blurred &&
       JSON.stringify(refocused.find(([s]) => s === first)) === JSON.stringify([first, true, true]),
-    JSON.stringify({ byCross, byDrawing, byTab, byRow, blurred, refocused }),
+    JSON.stringify({ madeFour, atCross, byCross, atDrawing, byDrawing, closes, byTab, byRow, blurred, refocused }),
   );
+  const ITEMS = `[...document.querySelectorAll('[data-testid="menu.item"]')].map((e) => e.dataset.id)`;
+  const esc = () =>
+    wc.executeJavaScript(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await clicks(`#list > [data-sid="${second}"]`, 'contextmenu');
+  const rowMenu = await wc.executeJavaScript(ITEMS);
+  await esc();
+  await sleep(300);
+  const afterEsc = {
+    items: await wc.executeJavaScript(ITEMS),
+    panes: (await state()).map((p) => [p.sid, p.on, p.focus]),
+  };
+  await clicks('#tabMore');
+  const moreMenu = {
+    items: await wc.executeJavaScript(ITEMS),
+    open: await wc.executeJavaScript(`document.querySelector('#tabMore').className`),
+  };
+  await esc();
+  await sleep(300);
+  const moreAfter = await wc.executeJavaScript(`document.querySelector('#tabMore').className`);
+  const shellItems = JSON.stringify(['look', 'rename', 'hide', 'close']);
+  check(
+    'a right click on a row and "…" open the menu of the tab; Esc closes it and gives the focus back to the terminal (P17)',
+    JSON.stringify(rowMenu) === shellItems &&
+      JSON.stringify(afterEsc.items) === '[]' &&
+      JSON.stringify(afterEsc.panes.find(([s]) => s === first)) === JSON.stringify([first, true, true]) &&
+      JSON.stringify(moreMenu.items) === shellItems &&
+      moreMenu.open === 'open' &&
+      moreAfter === '',
+    JSON.stringify({ rowMenu, afterEsc, moreMenu, moreAfter }),
+  );
+  // A tab the cross did not close does not stay behind.
+  for (const sid of more) await c.request('kill', { sid }).catch(() => {});
 
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });

@@ -2,8 +2,9 @@
 // renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
 // the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
 // Here so far: the markup, the line of the open tab, the strip (strip.ts) and "+", which opens the menu "+" (request 9).
-// "…" (the menu of the tab, as a right click) is request 7 of S7, "Layout" request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
-import type { Html } from 'effect/ui/html';
+// "…" opens the menu of the tab on the screen under it, as a right click (P17); it stays pressed while the menu or its
+// dialog is open. "Layout" is request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
+import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isState, stateWord, type StateName } from '../shared/states.ts';
 import { lineIcon, panelIcon, plusIcon } from './side.ts';
@@ -30,6 +31,9 @@ export const stateOf = (p: Pane): StateName | '' =>
 export const tabColor = (p: Pane): string =>
   (p.kind === 'codex' || p.runs === 'codex') && p.color.toUpperCase() === '#ECA855' ? '#9B7BEA' : p.color;
 
+/** "…": the root measures it, for the place of the menu. */
+export const TabMore = Html.ref('ProjectTabMore', 'div');
+
 /** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
 export const layoutName = ({ t }: Translator, kind: string): string =>
   ({
@@ -49,6 +53,9 @@ export type TabRowProps<M> = {
   /** "+" was pressed; the menu "+" is open from it. */
   readonly plus: M;
   readonly plusOpen: boolean;
+  /** "…" was pressed; the menu of the tab is open from it. */
+  readonly more: M;
+  readonly moreOpen: boolean;
   /** The button "Layout" is pressed, and whether its menu is open. */
   readonly onLayout: M;
   readonly layoutOpen: boolean;
@@ -60,7 +67,7 @@ export type TabRowProps<M> = {
 
 export const tabrow = <M>(
   h: Html.H<M>,
-  { tr, open, layout, plus, plusOpen, onLayout, layoutOpen, showSide, tabs }: TabRowProps<M>,
+  { tr, open, layout, plus, plusOpen, onLayout, layoutOpen, more, moreOpen, showSide, tabs }: TabRowProps<M>,
 ) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
@@ -112,7 +119,13 @@ export const tabrow = <M>(
         h.span.class('lt').children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()} ▾`),
       ),
     h.div.id('rightShow').attr('hidden', ''),
-    h.div.id('tabMore').attr('title', t('page.more', 'More')).children('⋯'),
+    h.div
+      .id('tabMore')
+      .class(moreOpen && 'open')
+      .ref(TabMore)
+      .attr('title', t('page.more', 'More'))
+      .on('click', more)
+      .children('⋯'),
     h.div
       .id('tbBrowser')
       .attrs({ title: t('browser.brauzer', 'Browser'), hidden: '' })

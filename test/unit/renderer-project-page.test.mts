@@ -225,6 +225,24 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('P38: main shows the tab on the screen once more: its terminal gets the focus back, as the legacy `show` (:596)', async () => {
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        const focus = Number(page.given('a')['focus']);
+        page.fake.fire('term:show', 'a');
+        yield* page.wait();
+        expect(page.given('a')).toMatchObject({ on: true, focus: focus + 1 });
+        // Another tab gets the focus as it comes on the screen, and the one it left gets none.
+        page.fake.fire('term:show', 'b');
+        yield* page.wait();
+        expect(page.given('b')).toMatchObject({ on: true });
+        expect(page.given('a')).toMatchObject({ on: false, focus: 0 });
+      }),
+    );
+  });
+
   it('P38: a tab to show that is not here yet: the list is asked, and the tab is shown when it comes', async () => {
     let sessions = [tab('a')];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>

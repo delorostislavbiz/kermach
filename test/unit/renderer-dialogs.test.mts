@@ -13,6 +13,7 @@ import { makeFake, type FakeHandler } from '../../renderer/next/src/adapter/fake
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { ColorIcon, checkOn } from '../../renderer/next/src/shared/color-icon.ts';
 import { Confirm } from '../../renderer/next/src/shared/confirm.ts';
+import { CtxWin, ctxValue } from '../../renderer/next/src/shared/ctx-win.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
@@ -198,6 +199,97 @@ describe('renderer/next: "Are you sure?" (S11)', () => {
           yield* p.expect(cancel).toHaveAttribute('data-focus', '');
         }),
       { danger: true, note: 'Files stay' },
+    );
+  });
+});
+
+describe('renderer/next: "Context window" (S12), as renderer/dialogs.js ctxWin', () => {
+  const choice = (v: string) => Locator.attr('data-v', v);
+  const restart = Locator.className('restart');
+  const err = Locator.className('ctx-err');
+  const note = Locator.className('ctx-note');
+  const closed = (
+    how: (play: HtmlPlay.HtmlPlay<any, any, any, any>) => Effect.Effect<void, unknown>,
+    more: Record<string, string> = {},
+  ) =>
+    page(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(CtxWin, { name: 'Fix', value: '', run: '', now: '200K', ...more });
+        yield* how(play as never);
+        return play.root.emitted.map((e) => e.answer);
+      }),
+    ).run;
+
+  it('the own number is a whole one from 100 to 1000 thousand tokens', () => {
+    expect(['', '400000', '1000000'].map((v) => ctxValue(v, ''))).toEqual(['', '400000', '1000000']);
+    expect(['100', '250', ' 1000 ', '99', '1001', '2.5', '12345', 'x', ''].map((k) => ctxValue('own', k))).toEqual([
+      '100000',
+      '250000',
+      '1000000',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('a choice and "Save", or Enter; "Save and restart"; "Cancel", the cross and Esc answer null', async () => {
+    expect(await closed((p) => Effect.andThen(p.click(choice('400000')), p.click(ok)))).toEqual([
+      { value: '400000', restart: false },
+    ]);
+    expect(await closed((p) => Effect.andThen(p.click(choice('')), p.click(restart)), { value: '1000000' })).toEqual([
+      { value: '', restart: true },
+    ]);
+    expect(await closed((p) => p.mounted(Surface, 'enter'), { value: '400000' })).toEqual([
+      { value: '400000', restart: false },
+    ]);
+    expect(await closed((p) => p.click(cancel))).toEqual([null]);
+    expect(await closed((p) => p.click(Locator.className('x')))).toEqual([null]);
+    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([null]);
+  });
+
+  it('"Custom…" shows its field; a bad number turns the buttons off and says why; the note names the window to come', async () => {
+    const answers = await closed((p) =>
+      Effect.gen(function* () {
+        yield* p.expect(choice('')).toHaveText('Same as others (200K)');
+        yield* p.expect(choice('')).toHaveAttribute('class', 'on');
+        yield* p.expect(note).toHaveText('');
+        yield* p.expect(Locator.className('ctx-own')).toHaveAttribute('hidden', '');
+        yield* p.click(choice('own'));
+        yield* p.expect(Locator.className('ctx-own')).toHaveAttribute('hidden', false);
+        yield* p.type(field, '50');
+        yield* p.expect(err).toHaveText('Enter a whole number from 100 to 1000 (thousand tokens)');
+        yield* p.expect(ok).toBeDisabled();
+        yield* p.expect(restart).toBeDisabled();
+        yield* p.mounted(Surface, 'enter');
+        yield* p.type(field, '300');
+        yield* p.expect(err).toHaveText('');
+        yield* p
+          .expect(note)
+          .toHaveText('Becomes 300K after the tab restarts. The conversation continues from the same point.');
+        yield* p.click(ok);
+      }),
+    );
+    expect(answers).toEqual([{ value: '300000', restart: false }]);
+  });
+
+  it('a custom window starts on "Custom…" with its number; the one the tab runs with has no note', async () => {
+    await closed(
+      (p) =>
+        Effect.gen(function* () {
+          yield* p.expect(choice('own')).toHaveAttribute('class', 'on');
+          yield* p.expect(field).toHaveValue('250');
+          yield* p.expect(note).toHaveText('');
+          yield* p.click(choice(''));
+          yield* p
+            .expect(note)
+            .toHaveText(
+              'Becomes same as others after the tab restarts. The conversation continues from the same point.',
+            );
+        }),
+      { value: '250000', run: '250000' },
     );
   });
 });
