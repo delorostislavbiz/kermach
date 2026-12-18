@@ -338,6 +338,35 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     );
   });
 
+  it('P28: a read whose call fails keeps the items it has not read again, and the journal says so', async () => {
+    let reads = 0;
+    await open(
+      {
+        'apikey:get': () => ({ has: true, masked: 'k', cmd: '', budget: 0, model: '' }),
+        'agents:list': () => {
+          if (++reads > 1) throw new Error('no link');
+          return SYSTEM;
+        },
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          page.fake.fire('settings:changed', { uiZoom: 100, termFont: 17, plugins: {}, agents: {} });
+          // A read whose call fails is tried twice more, 100 ms apart (adapter/call.ts).
+          yield* page.wait(400);
+          expect(reads).toBe(4);
+          const shown = page
+            .kids('adds')
+            .filter((e) => !e.hidden)
+            .map((e) => e.id);
+          expect(shown).toContain('addAgent-grok');
+          expect(shown).toContain('addCredits');
+          expect(page.args('term:log')).toContainEqual([expect.stringMatching(/^агенты из системы: .*no link/)]);
+          expect(page.calls('agents:named')).toHaveLength(1);
+        }),
+    );
+  });
+
   it('N2: "+" and "+ New tab" open the menu, a second press closes it, the other one takes it; Esc, a press outside or a blur close it', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
@@ -441,6 +470,45 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(page.byId('empty')?.attrs['hidden']).toBe('');
         expect(page.args('app:autostart')).toEqual([]);
       }),
+    );
+  });
+
+  it('P26: a first list whose call fails gets no "Error" tab: the journal says so, as before (project-page.js:2804 has no try)', async () => {
+    await open(
+      {
+        'term:list': () => {
+          throw new Error('no link');
+        },
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          expect(page.panes()).toEqual([]);
+          expect(page.args('term:log')).toContainEqual(['список терминалов не получен: no link']);
+          expect(page.byId('empty')?.attrs['hidden']).toBe('');
+        }),
+    );
+  });
+
+  it('P27: a window with tabs never shows the empty window, not even before their list has come (project-page.js:2810)', async () => {
+    let second: (value: unknown) => void = () => {};
+    let lists = 0;
+    await open(
+      {
+        'term:list': () =>
+          ++lists === 1 ? { sessions: [tab('a')] } : new Promise((r) => (second = () => r({ sessions: [tab('a')] }))),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          expect(lists).toBe(2);
+          expect(page.panes()).toEqual([]);
+          expect(page.byId('empty')?.attrs['hidden']).toBe('');
+          second(undefined);
+          yield* page.wait();
+          expect(page.panes()).toEqual([['a', true]]);
+          expect(page.byId('empty')?.attrs['hidden']).toBe('');
+        }),
     );
   });
 
