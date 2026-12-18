@@ -326,6 +326,32 @@ svg {
 .tab.on {
   background: var(--tab-active);
 }
+/* The order of the tabs with the mouse (t211): a line where the tab lands, the carried one half seen (drag.ts). */
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.drag-src {
+  opacity: 0.45;
+}
+/* A tab carried to a part of the layout (t408): a page of a site does not take the mouse, the part is lit (.ldrop). */
+body.dragging webview,
+body.dragging iframe {
+  pointer-events: none;
+}
+.term.ins-before {
+  box-shadow: inset 0 2px 0 var(--info);
+}
+.term.ins-after {
+  box-shadow: inset 0 -2px 0 var(--info);
+}
+.tab.ins-before {
+  box-shadow: inset 2px 0 0 var(--info);
+}
+.tab.ins-after {
+  box-shadow: inset -2px 0 0 var(--info);
+}
 .tab.on {
   color: var(--tab-active-fg);
 }
