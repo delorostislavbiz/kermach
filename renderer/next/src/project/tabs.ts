@@ -63,6 +63,11 @@ export const Tabs = Schema.Struct({
   walk: Schema.NullOr(Walk),
   /** The tab the daemon was last told about as looked at (t1470), '' none. */
   seen: Schema.String,
+  /**
+   * Tabs this window closes or has closed (the legacy `closing`): a list does not bring them back, and their end writes
+   * no "exited". A refusal of main takes the sid out again.
+   */
+  closing: Schema.Array(Schema.String),
 });
 export type Tabs = typeof Tabs.Type;
 export const NO_TABS: Tabs = {
@@ -75,6 +80,7 @@ export const NO_TABS: Tabs = {
   background: [],
   walk: null,
   seen: '',
+  closing: [],
 };
 
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
@@ -157,7 +163,9 @@ export const paneOf = ({
 export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
   const leaving = now.leaving.filter((sid) => !list.some((t) => t.sid === sid && (t.hidden || !t.alive)));
   // A tab in the background gets no pane; one that has a pane keeps it.
-  const here = list.filter((t) => (!t.hidden || has(now.panes, t.sid)) && !leaving.includes(t.sid));
+  const here = list.filter(
+    (t) => (!t.hidden || has(now.panes, t.sid)) && !leaving.includes(t.sid) && !now.closing.includes(t.sid),
+  );
   const kept = now.panes
     .map((p) => {
       const t = here.find((one) => one.sid === p.sid);
@@ -206,7 +214,21 @@ export const worded = (now: Tabs, sid: string, notice: string): Tabs => changePa
 
 /** The program of a tab ended. `state` says whether with an error. */
 export const exited = (now: Tabs, sid: string, notice: string, state: string): Tabs =>
-  changePane(now, sid, (p) => ({ ...p, alive: false, notice, state }));
+  now.closing.includes(sid) ? now : changePane(now, sid, (p) => ({ ...p, alive: false, notice, state }));
+
+/** `term:close` is on its way for the tab (project-page.js:1113). */
+export const closing = (now: Tabs, sid: string): Tabs =>
+  now.closing.includes(sid) ? now : { ...now, closing: [...now.closing, sid] };
+/** Main refused to close it: it stays, with the words of main (project-page.js:1115). */
+export const kept = (now: Tabs, sid: string, notice: string): Tabs =>
+  worded({ ...now, closing: without(now.closing, sid) }, sid, notice);
+
+/** What main took of the fields of a tab, or what the page knows of them before the next list (project-page.js:1087). */
+export const changed = (
+  now: Tabs,
+  sid: string,
+  fields: Partial<Pick<Pane, 'title' | 'color' | 'icon' | 'warm' | 'ctxWin' | 'connecting'>>,
+): Tabs => (has(now.panes, sid) ? changePane(now, sid, (p) => ({ ...p, ...fields })) : now);
 
 /** The link to the daemon is lost; the terminals may live on, so the next list decides. */
 export const lost = (now: Tabs, notice: string): Tabs => ({
