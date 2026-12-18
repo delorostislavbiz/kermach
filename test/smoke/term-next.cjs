@@ -630,7 +630,7 @@ const run = async () => {
       ['Tab', 9, { ctrlKey: true, shiftKey: true }],
       ['PageUp', 33, { ctrlKey: true }],
       ['PageDown', 34, { ctrlKey: true }],
-      ['KeyW', 87, { ...main, shiftKey: true }],
+      // Ctrl+Shift+W closes the tab since request 10 of S7 (the page does it, as the legacy page); the only tab of this run is needed below.
     ];
     for (const [code, keyCode, more] of tabs4) await js(pressed(code, keyCode, more));
     const noTabKeys = await got();

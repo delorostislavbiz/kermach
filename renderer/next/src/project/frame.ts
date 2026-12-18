@@ -98,8 +98,13 @@ import {
   readLayout,
   slot,
   stateOf,
+  steppedIn,
   stripOf,
+  walkCancelledIn,
+  walkedIn,
+  walkEndedIn,
 } from './layout-view.ts';
+import { projectKeys, switcher } from './keys.ts';
 import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
 import {
@@ -132,7 +137,7 @@ const acts = {
 const Acting = Schema.Struct({
   n: Schema.Finite,
   sid: Schema.String,
-  start: Schema.Literals(['menu', 'close']),
+  start: Schema.Literals(['menu', 'close', 'rename', 'shut']),
   x: Schema.Finite,
   y: Schema.Finite,
   /** It came from "…", which stays pressed until it ends. */
@@ -181,6 +186,15 @@ const Msg = UiSchema.TaggedEnum({
   Opened: { sid: Schema.String, told: Claimed },
   /** A key of the tabs, pressed in a terminal. */
   PressedTab: { sid: Schema.String, key: TabKey, shift: Schema.Boolean },
+  /** The keys of the window (keys.ts): a step of the walk of Ctrl+Tab, its end by Ctrl or its cancel, a neighbour by PgUp and PgDn. */
+  Walked: { dir: Schema.Literals([1, -1]) },
+  WalkEnded: {},
+  WalkCancelled: {},
+  Stepped: { dir: Schema.Literals([1, -1]) },
+  /** F2 and Ctrl+Shift+W, on the tab on the screen. */
+  KeyedTab: { start: Schema.Literals(['rename', 'shut']) },
+  /** Ctrl+1...9: the row of "Projects" is the work of request 14. */
+  PressedProject: { n: Schema.Finite },
   /** A terminal asks whether to paste this many lines, and the person's answer. */
   Asked: { sid: Schema.String, id: Schema.Finite, lines: Schema.Finite },
   Answered: { yes: Schema.Boolean },
@@ -401,7 +415,7 @@ const act = (
     readonly model: { readonly tabs: Tabs; readonly acting: ReadonlyArray<typeof Acting.Type>; readonly acts: number };
   },
   sid: string,
-  start: 'menu' | 'close',
+  start: 'menu' | 'close' | 'rename' | 'shut',
   x: number,
   y: number,
   more: boolean,
@@ -443,6 +457,20 @@ const writing = (tabs: Tabs, lm: LayoutModel, revived: boolean, force: boolean) 
   if (sig === lm.written || !(force || (lm.lay && revived)))
     return { layout: lm, cmds: [] as ReturnType<typeof write>[] };
   return { layout: { ...lm, written: sig }, cmds: [write(data, sig)] };
+};
+
+/**
+ * What a key of the tabs made (`walkedIn` and the others of layout-view.ts), as the fields the page changes: the layout is
+ * written when its keys changed, and the terminal on the screen has the focus, as the legacy `show` gives it. Nothing changed:
+ * null.
+ */
+const keyed = (
+  model: { readonly tabs: Tabs; readonly layout: LayoutModel; readonly revived: boolean; readonly focus: number },
+  out: { readonly tabs: Tabs; readonly layout: LayoutModel },
+) => {
+  if (out.tabs === model.tabs && out.layout === model.layout) return null;
+  const w = writing(out.tabs, out.layout, model.revived, false);
+  return { fields: { tabs: out.tabs, layout: w.layout, focus: model.focus + 1 }, cmds: w.cmds };
 };
 
 const ProjectNoDeps = Html.component({
@@ -728,8 +756,45 @@ const ProjectNoDeps = Html.component({
           : []),
       );
     },
-    // The page only hears the key: the walk over the tabs and the close with its question come in S7.
-    PressedTab: ($) => $.model,
+    // A key of a terminal does what the same key does outside it (keys.ts); its close is of the tab that sent it.
+    PressedTab: ($, { sid, key, shift }) => {
+      if (key === 'close') {
+        const next = $.model.tabs.panes.some((p) => p.sid === sid) ? act($, sid, 'shut', 0, 0, false) : null;
+        return next ? $.evolve(next) : $.model;
+      }
+      const m = $.model;
+      const k = keyed(
+        m,
+        key === 'recent'
+          ? walkedIn(m.tabs, m.layout, shift ? -1 : 1)
+          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1),
+      );
+      return k ? $.evolve(k.fields).run(...k.cmds) : m;
+    },
+    Walked: ($, { dir }) => {
+      const k = keyed($.model, walkedIn($.model.tabs, $.model.layout, dir));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    WalkEnded: ($) => {
+      const k = keyed($.model, walkEndedIn($.model.tabs, $.model.layout));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    WalkCancelled: ($) => {
+      const k = keyed($.model, walkCancelledIn($.model.tabs, $.model.layout));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    Stepped: ($, { dir }) => {
+      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    // Not an "Error" tab for a rename (it has no terminal to name).
+    KeyedTab: ($, { start }) => {
+      const sid = $.model.tabs.active;
+      if (!sid || (start === 'rename' && sid.startsWith('-'))) return $.model;
+      const next = act($, sid, start, 0, 0, false);
+      return next ? $.evolve(next) : $.model;
+    },
+    PressedProject: ($) => $.model,
     Asked: ($, asking) => {
       const { asking: before, answers } = $.model;
       // It takes the place of the one before, whose terminal must not wait for good, nor take the focus (D-050).
@@ -1021,6 +1086,27 @@ const ProjectNoDeps = Html.component({
         Stream.map((prefs) => Msg.PrefsChanged({ prefs: prefsOf(prefs) })),
       ),
     ),
+    Subscription.make(
+      'keys',
+      projectKeys.pipe(
+        Stream.map((press) => {
+          switch (press.what) {
+            case 'walk':
+              return Msg.Walked({ dir: press.dir });
+            case 'step':
+              return Msg.Stepped({ dir: press.dir });
+            case 'commit':
+              return Msg.WalkEnded();
+            case 'cancel':
+              return Msg.WalkCancelled();
+            case 'project':
+              return Msg.PressedProject({ n: press.n });
+            default:
+              return Msg.KeyedTab({ start: press.what });
+          }
+        }),
+      ),
+    ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
   ],
   view: (h, model) => {
@@ -1173,6 +1259,7 @@ const ProjectNoDeps = Html.component({
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
       // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
       h.div.id('rtabs').attr('hidden', '').onMount(plugins),
+      switcher(h, h.reads.own, model.tabs.walk, panes),
       ProjectHeader(h, {
         key: 'title',
         onEmit: { History: (project) => Msg.OpenedHistory(project), Left: () => Msg.Refocus() },

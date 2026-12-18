@@ -1,6 +1,6 @@
 // The keys of the program's windows (docs/renderer-inventory.md S6, t228), ported from renderer/keys.js: Cmd on macOS, Ctrl on
 // Windows. Pure functions of the event and the system. Here are `mod` and `zoom`, which both windows use, and `tab`, `clip` and
-// `tabCmd` of the terminal (S6); the key of the project by number (`project`) comes with the project window (S7).
+// `tabCmd` of the terminal (S6), and the key of the project by number (`project`) of the project window (S7, request 10).
 // The event is the payload a component gets from effect/ui (`HtmlSubscription.onWindow('keydown', …)`).
 
 export type Key = {
@@ -74,4 +74,14 @@ export const tabCmd = (ev: KeyLetter, mac: boolean): 'rename' | 'close' | '' => 
   if (ev.key === 'F2' && !ev.ctrl && !ev.meta && !ev.alt && !ev.shift) return 'rename';
   if (mod(ev, mac) && ev.shift && ev.code === 'KeyW') return 'close';
   return '';
+};
+
+/**
+ * Project by number (t2073): Ctrl+1...Ctrl+9 (Mac: Cmd) pick row 1...9 of the "Projects" section in the left panel; 0 is not this key.
+ * By the physical key, so it works with any layout; the digits of the numeric keypad are not used. With Shift it is not this key.
+ */
+export const project = (ev: Key & { readonly shift: boolean }, mac: boolean): number => {
+  if (!mod(ev, mac) || ev.shift) return 0;
+  const m = /^Digit([1-9])$/.exec(ev.code);
+  return m ? Number(m[1]) : 0;
 };
