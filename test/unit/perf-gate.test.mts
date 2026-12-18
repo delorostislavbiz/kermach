@@ -502,11 +502,108 @@ describe('perf-gate: sum knows the pages of the run', () => {
   it('exit 1: the gap of the new page is 101 ms', () => ends('code-gap', 1, NOT, coldNext({ fcp_ms: 1061 })));
   it('exit 0: the gap is exactly 100 ms', () => ends('code-gap-edge', 0, PASSES, coldNext({ fcp_ms: 1060 })));
   it('exit 1: one value of a row is not there', () => ends('code-short', 1, NOT, oneColdNext({ fcp_ms: null })));
+  it('exit 1, and the start is named: a start without fcp_ms (answers-05-fcp §2.3)', () => {
+    const r = sum(mk('code-no-fcp', MIXED, oneColdNext({ fcp_ms: null })));
+    expect(r.stdout).toMatch(/^NO fcp_ms[^\n]*sitting 1 02-next round 1 cold/m);
+    expect(r.status).toBe(1);
+  });
   it('exit 1: one value of the window is not there', () =>
     ends('code-window-short', 1, NOT, oneColdNext({ window_ms: null })));
   it('a row that is left out does not change the code', () => {
     const slowTab: More = (side, kind) => (side === 'next' && kind === 'tabs' ? { three_tabs_ms: 1500 } : {});
     ends('code-left-in', 1, NOT, slowTab);
     ends('code-left-out', 0, PASSES, slowTab, '--leave-out', 'third-tab');
+  });
+});
+
+// answers-05-fcp §2.2 and §3: what perf-baseline.cjs is given on each side, besides --app, --rounds and --out.
+describe('perf-gate: the arguments of each side (answers-05-fcp §2.2, §3)', () => {
+  const pages = gate.parseSides(['run', '--ab', 'pages', '--app', 'a']);
+  const builds = gate.parseSides(['run', '--v111', 'a', '--v120', 'b', '--main', 'c']);
+  it('the pages A/B passes --show to both sides, beside the page of the side', () => {
+    expect(gate.sideArgs(pages, 'legacy')).toEqual(['--pages', 'legacy', '--show']);
+    expect(gate.sideArgs(pages, 'next')).toEqual(['--pages', 'projects:next,project:legacy', '--show']);
+    const all = gate.parseSides(['run', '--ab', 'pages', '--app', 'a', '--next-pages', 'next']);
+    expect(gate.sideArgs(all, 'next')).toEqual(['--pages', 'next', '--show']);
+  });
+  it('the three builds never pass --show, and only main is pinned to the legacy page', () => {
+    expect(gate.sideArgs(builds, 'v111')).toEqual([]);
+    expect(gate.sideArgs(builds, 'v120')).toEqual([]);
+    expect(gate.sideArgs(builds, 'main')).toEqual(['--pages', 'legacy']);
+  });
+});
+
+// answers-05-fcp §2.3: a start without fcp_ms is an error of the run, not a missing value.
+describe('perf-gate: a start without fcp_ms (answers-05-fcp §2.3)', () => {
+  const rows = (drop: (r: Row) => boolean) =>
+    pagesRows(even, even).map((r) => (drop(r) ? { ...r, fcp_ms: undefined } : r));
+  it('the verdict names each such start and does not pass', () => {
+    const v = gate.pagesVerdict(
+      rows((r) => (r.side === 'next' && r.kind === 'cold' && r.round === 1 && r.block === '00-next') as boolean),
+    );
+    expect(v.passes).toBe(false);
+    expect(v.text).toMatch(/^NO fcp_ms[^\n]*sitting 1 00-next round 1 cold/m);
+  });
+  it('a start of a row left out by --leave-out is named too: the error is of the run', () => {
+    const v = gate.pagesVerdict(
+      rows((r) => (r.side === 'legacy' && r.kind === 'tabs' && r.round === 2 && r.block === '01-legacy') as boolean),
+      { leaveOut: ['first-tabs', 'third-tab'] },
+    );
+    expect(v.passes).toBe(false);
+    expect(v.text).toMatch(/^NO fcp_ms[^\n]*sitting 2 01-legacy round 2 tabs/m);
+  });
+  it('every start with fcp_ms: no such line', () => {
+    const v = gate.pagesVerdict(pagesRows(even, even));
+    expect(v.passes).toBe(true);
+    expect(v.text).not.toMatch(/NO fcp_ms/);
+  });
+});
+
+// answers-05-fcp §2.1: PB_SHOW=1 leaves the window methods of Electron alone; the tray and the dialogs stay stubs. The
+// entry runs under plain Node with a made-up electron module and a made-up app that reports what it sees: no window.
+describe('perf-baseline-main: the switch that shows the windows (answers-05-fcp §2.1)', () => {
+  const METHODS = ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop', 'flashFrame'];
+  const dir = path.join(tmp, 'pb-show');
+  fs.mkdirSync(path.join(dir, 'app'), { recursive: true });
+  const fake = path.join(dir, 'fake-electron.cjs');
+  fs.writeFileSync(
+    fake,
+    `const Module = require('node:module');
+class BrowserWindow {}
+const own = {};
+for (const k of ${JSON.stringify(METHODS)}) own[k] = BrowserWindow.prototype[k] = function () {};
+function Tray() {}
+const dialog = {};
+const electron = { app: { on() {}, exit() {}, quit() {} }, BrowserWindow, Tray, dialog };
+globalThis.__own = own;
+globalThis.__Tray = Tray;
+const load = Module._load;
+Module._load = function (request, ...rest) {
+  return request === 'electron' ? electron : load.call(this, request, ...rest);
+};
+`,
+  );
+  fs.writeFileSync(path.join(dir, 'app', 'package.json'), JSON.stringify({ main: 'm.js' }));
+  fs.writeFileSync(
+    path.join(dir, 'app', 'm.js'),
+    `const e = require('electron');
+const left = Object.keys(globalThis.__own).filter((k) => e.BrowserWindow.prototype[k] === globalThis.__own[k]);
+console.log(JSON.stringify({ left, tray: e.Tray !== globalThis.__Tray, dialog: typeof e.dialog.showErrorBox }));
+process.exit(0);
+`,
+  );
+  const run = (show: Record<string, string>) => {
+    const r = spawnSync(process.execPath, ['-r', fake, path.join(ROOT, 'scripts', 'perf-baseline-main.cjs')], {
+      encoding: 'utf8',
+      env: { ...process.env, PB_APP: path.join(dir, 'app'), PB_NOTES: path.join(dir, 'notes.txt'), ...show },
+    });
+    expect(r.stderr).toBe('');
+    return JSON.parse(r.stdout.trim());
+  };
+  it('without it every method of the list is a stub', () => {
+    expect(run({})).toEqual({ left: [], tray: true, dialog: 'function' });
+  });
+  it('with PB_SHOW=1 every method of the list is the one of Electron, and the tray and dialogs are still stubs', () => {
+    expect(run({ PB_SHOW: '1' })).toEqual({ left: METHODS, tray: true, dialog: 'function' });
   });
 });
