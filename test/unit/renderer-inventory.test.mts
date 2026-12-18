@@ -36,16 +36,6 @@ const S6_NOT_DONE: Record<string, string> = {};
  * test is red too: the list says what is not done.
  */
 const S7_NOT_DONE: Record<string, string> = {
-  ...Object.fromEntries(
-    Object.entries({
-      P7: 14,
-      N6: 14,
-      L3: 13,
-      L4: 14,
-      L5: 14,
-      L6: 13,
-    }).map(([id, request]) => [id, `request ${request}`]),
-  ),
   // The lines the new page has not got yet, from the journal-lines test of renderer-project-page.test.mts.
   P40:
     'not yet: «браузер: …», «браузер не запустился …» (request 16б); the five lines of the user Worker and of an own ' +
@@ -279,8 +269,8 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
-    const { P7: _p7, ...withoutP7 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutP7)).toEqual([expect.stringMatching(/^P7: a row without a test/)]);
+    const { P40: _p40, ...withoutP40 } = S7_NOT_DONE;
+    expect(s7Wrong(read, withoutP40)).toEqual([expect.stringMatching(/^P40: a row without a test/)]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P1: 'request 5' })).toEqual([
       expect.stringMatching(/^P1: has a test of its number/),
     ]);

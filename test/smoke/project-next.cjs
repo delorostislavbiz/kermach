@@ -93,6 +93,13 @@ const legacyIds = () => {
     throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the check knows');
   ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
   ids.push('bgList');
+  // And the section "Projects" before "Settings" of the panel (P7, `box.id = 'sideProj'`), with the ids of its markup.
+  const rail =
+    /box\.id = 'sideProj';\n\s*box\.innerHTML = ([^;]+);\n\s*\$\('side'\)\.insertBefore\(box, \$\('sideSet'\)\);/.exec(
+      legacy.replace(/\r\n/g, '\n'),
+    );
+  if (!rail) throw new Error('renderer/project-page.js does not put #sideProj where the check knows');
+  ids.splice(ids.indexOf('sideSet'), 0, 'sideProj', ...[...rail[1].matchAll(/id="(\w+)"/g)].map((m) => m[1]));
   return { ids, made: made.map((m) => m[1]), nav };
 };
 /** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
@@ -385,6 +392,23 @@ const run = async () => {
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
     check('#panes is in #center in #main', s.inPanes);
+    // P7: the section "Projects" is main's live `projects:rail`: the projects of this data folder, this window's row marked.
+    const railNow = () =>
+      w.webContents.executeJavaScript(`(() => {
+        const rows = [...document.querySelectorAll('#sideProjList .prow')];
+        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.querySelector('.k').textContent),
+          cap: (document.querySelector('#sideProjCap .tx') || {}).textContent || '' };
+      })()`);
+    let rail = await railNow();
+    for (let i = 0; i < 40 && !rail.rows; i++) {
+      await sleep(100);
+      rail = await railNow();
+    }
+    check(
+      'P7: the section "Projects" has the projects of main, the row of this window marked with the number of its tabs',
+      rail.rows >= 1 && rail.on.length === 1 && /^\d+$/.test(rail.on[0]) && rail.cap.endsWith(` · ${rail.rows}`),
+      JSON.stringify(rail),
+    );
     check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);
     check(
       'the menu "+" is not seen until it is open (#adds)',

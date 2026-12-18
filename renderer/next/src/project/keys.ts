@@ -7,7 +7,7 @@
 // - F2 renames the tab on the screen, Ctrl+Shift+W closes it (K4, K5). Not in a terminal (the program needs F2, the island
 //   catches Ctrl+Shift+W), not while a dialog or a menu is open, and F2 is not a rename in an input field.
 // - Ctrl+1...9 pick the row of "Projects" in the left panel (K6): caught before the terminal, in it too, and not while a
-//   dialog is open. The row is the work of request 14; here the key is stopped and told to the page.
+//   dialog is open. The row is rail.ts (`railRows`); here the key is stopped and told to the page.
 // A listener of its own, like shared/zoom-keys.ts: HtmlSubscription cannot stop an event, and xterm would send the key
 // to the program. The state it needs is in the page: the open dialog is `.dlg-back, .dlg-menu-back`, the walk is `#tabSwitcher`.
 import { Effect, Queue, Stream, type Cause } from 'effect';
