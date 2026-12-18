@@ -233,12 +233,16 @@ node scripts/perf-gate.cjs sum --ab pages --dir <folder>
 counted by the rules of another.
 
 - **The key of a first-window row** is the page that window loads on that side. Cold and warm open the projects window, tabs opens the
-  project window. A new page has `data_ms`, a legacy page only `window_ms`. In S5:
+  project window. A new page has `data_ms`, a legacy page only `window_ms`. For a new page the value of each start is the later of
+  `window_ms` and `data_ms`, and the median is taken of those values. Main shows the window at `ready-to-show`, and the new page's
+  body stays hidden until `data-ready`, so the person sees the first frame at the later of the two. The table prints the new page's
+  `window_ms` and `data_ms` beside the key (`docs/answers-05-pages-ab.md` §2 and §4, 18.12.2026; until then the key of a new page
+  was `data_ms` alone, and §8.1 was summed by it). This holds for every first window on a new page, in S7, S8 and S9 too. In S5:
 
   | Row | legacy side | next side |
   |---|---|---|
-  | first window, cold | `window_ms` | `data_ms` |
-  | first window, warm | `window_ms` | `data_ms` |
+  | first window, cold | `window_ms` | the later of `window_ms` and `data_ms` |
+  | first window, warm | `window_ms` | the later of `window_ms` and `data_ms` |
   | first window, three tabs | `window_ms` | `window_ms` (the project window is legacy on both sides) |
 
   The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. Every pooled
