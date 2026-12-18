@@ -7,8 +7,9 @@
 //    a hook with the new id works as before.
 // 4. The wrapper on its own http server: the body and headers; outside a tab (no variables) it sends nothing; if the daemon is silent or absent,
 //    the user's line comes out unchanged and fast.
-// The wrapper is daemon\claude-statusline.js if it already sends the id (KERMACH_HOOK_PORT), otherwise
-// spikes\t82-clear\claude-statusline.proposed.js. Which one is used is the first line of result.txt.
+// The wrapper is the shipped one, daemon\claude-statusline.js, built from daemon\src\claude-statusline.ts. Until #292 the
+// check ran a copy of its own when the built file did not name KERMACH_HOOK_PORT. No built file: the check fails.
+// The wrapper used is the first line of result.txt.
 // Run: node spikes\t82-clear\check.js [--before] - with --before on the daemon from before the fix (spikes\before-t82\daemon.js), writes result-before.txt.
 const fs = require('fs');
 const os = require('os');
@@ -23,7 +24,11 @@ const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
 const DAEMON = OTHER || (BEFORE ? path.join(__dirname, '..', 'before-t82', 'daemon.js') : path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'));
 const SRC_WRAPPER = path.join(ROOT, 'daemon', 'claude-statusline.js');
-const WRAPPER = /KERMACH_HOOK_PORT/.test(fs.readFileSync(SRC_WRAPPER, 'utf8')) ? SRC_WRAPPER : path.join(__dirname, 'claude-statusline.proposed.js');
+if (!fs.existsSync(SRC_WRAPPER)) {
+  console.error(`t82: no built wrapper ${SRC_WRAPPER}: build it first (vp build)`);
+  process.exit(1);
+}
+const WRAPPER = SRC_WRAPPER;
 const RESULT = path.join(__dirname, BEFORE ? 'result-before.txt' : 'result.txt');
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
 const NODE = execFileSync('where.exe', ['node'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
