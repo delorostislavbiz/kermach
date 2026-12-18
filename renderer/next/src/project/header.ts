@@ -14,11 +14,11 @@
 // - The markup is last in the page, as on the legacy page (t761): Chromium takes the drag regions in the order of the
 //   document, so the no-drag of these buttons is not covered by the strip of the tabs and the right panel.
 import { Effect, Layer, Schema, Stream } from 'effect';
-import { AsyncResult, Atom, AtomRegistry } from 'effect/reactivity';
+import { Atom, AtomRegistry } from 'effect/reactivity';
 import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { PluginCall } from '../adapter/plugins.ts';
-import { ProjectCanHistory, ProjectInfo } from '../adapter/projects.ts';
+import { ProjectCanHistory } from '../adapter/projects.ts';
 import { Journal } from '../adapter/terminals.ts';
 import { ProjectsWindow, WindowClose, WindowIcon, WindowMaximize, WindowMinimize } from '../adapter/windows.ts';
 import { Lang, translator } from '../shared/i18n.ts';
@@ -108,7 +108,8 @@ const canOf = (can: unknown): { git: boolean } | null =>
 const HeaderNoDeps = Html.component({
   name: 'ProjectHeader',
   /** The rows of the plugins for the sections "Tasks" and "Automations". */
-  props: Schema.Struct({ nav: NavRows }),
+  /** The project comes from the frame, which asks main for it: the legacy page asks once (project-page.js:39). */
+  props: Schema.Struct({ nav: NavRows, project: Schema.NullOr(Project) }),
   model: Schema.Struct({
     project: Schema.NullOr(Project),
     /** Where the menu of the head is open, null closed. */
@@ -119,21 +120,13 @@ const HeaderNoDeps = Html.component({
   message: Msg,
   events: HeaderEvents,
   reads: { lang: Lang },
-  queries: {
-    info: {
-      query: ProjectInfo,
-      args: () => ({}),
-      onChange: (result) => {
-        // While it is asked again the result is still the one before.
-        if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
-        const p = result.value;
-        // A window that is not a project's draws nothing, as the legacy page returns before its first paint.
-        return p && !('error' in p) ? Msg.Got({ project: p }) : undefined;
-      },
-    },
-  },
 }).make({
-  init: () => ({ project: null, menu: null, git: false }),
+  init: ($) =>
+    $.set({ project: $.props.project, menu: null, git: false }).run(
+      ...($.props.project ? [paint($.props.project)] : []),
+    ),
+  onPropsChange: (props, previous) =>
+    props.project && props.project !== previous.project ? Msg.Got({ project: props.project }) : undefined,
   update: {
     Got: ($, { project }) => $.evolve({ project }).run(paint(project)),
     OwnChanged: ($) => ($.model.project ? $.run(paint($.model.project)) : $.model),
@@ -293,7 +286,6 @@ const HeaderNoDeps = Html.component({
 export const ProjectHeader = HeaderNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
-      ProjectInfo.layer,
       ProjectCanHistory.layer,
       WindowIconPaint.layer,
       WindowMinimize.layer,

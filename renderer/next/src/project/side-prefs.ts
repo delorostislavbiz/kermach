@@ -8,7 +8,7 @@
 import { Effect, Schema } from 'effect';
 import { Command } from 'effect/ui';
 import { AdapterError } from '../adapter/errors.ts';
-import { ProjectsClient, SettingsClient } from '../adapter/clients.ts';
+import { SettingsClient } from '../adapter/clients.ts';
 import { DEFAULT_RAIL, RailCfg, railOf } from './rail.ts';
 
 /** The folded groups and the folders whose panel is hidden: a name or a folder, true. */
@@ -64,21 +64,18 @@ export const withGroup = (prefs: WindowPrefs, g: string): WindowPrefs => {
   return { ...prefs, grpOff };
 };
 
-/** The first read: the folder of the window's project and the preferences. */
+/** The first read: the preferences. The folder of the window's project comes with the project (frame.ts `GotProject`): the legacy page asks main for it once. */
 export class PrefsRead extends Command.Service<PrefsRead>()('kermach/PrefsRead', {
-  success: Schema.Struct({ path: Schema.String, prefs: WindowPrefs }),
+  success: Schema.Struct({ prefs: WindowPrefs }),
   error: AdapterError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const settings = yield* SettingsClient;
-      const projects = yield* ProjectsClient;
       return () =>
         Effect.gen(function* () {
           const p = yield* settings('prefs:get', [] as never);
-          const info = yield* projects('project:info', [] as never).pipe(Effect.catchCause(() => Effect.succeed(null)));
-          const path = (info as { path?: unknown } | null)?.path;
-          return { path: typeof path === 'string' ? path : '', prefs: prefsOf(p) };
+          return { prefs: prefsOf(p) };
         });
     }),
   );
