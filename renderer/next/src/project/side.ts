@@ -3,8 +3,8 @@
 // plugins' rows (#sideFoot) and "Settings" last.
 // It is seen only in the looks Kermach and Termius Dark (renderer/ui-kermach-project.css). The ids and classes are those of
 // the legacy page: its style sheets and the plugins know the panel by them.
-// Here so far: the markup, and "Settings", which opens the dialog of the window. The list is request 6 of S7, the buttons
-// and "+ New tab" request 9, hiding the panel request 13, the section "Projects" request 14, the rows of the plugins 16.
+// Here so far: the markup, "Settings", which opens the dialog of the window, "+ New tab", which opens the menu "+", and
+// the buttons, which do what its items do (request 9). The list is request 6 of S7, hiding the panel request 13, the section "Projects" request 14, the rows of the plugins 16.
 import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { TESTID } from '../shared/testids.ts';
@@ -46,15 +46,23 @@ export type SideProps<M> = {
   readonly tr: Translator;
   /** "Settings" was pressed. */
   readonly settings: M;
+  /** "+ New tab" was pressed; the menu "+" is open from it. */
+  readonly newTab: M;
+  readonly newTabOpen: boolean;
+  /** "+ Claude", "+ Codex", "+ Shell": the item of the menu with this id (t677). */
+  readonly add: (id: string) => M;
 };
 
-export const side = <M>(h: Html.H<M>, { tr, settings }: SideProps<M>) => {
+export const side = <M>(h: Html.H<M>, { tr, settings, newTab, newTabOpen, add: choose }: SideProps<M>) => {
   const { t } = tr;
-  const add = (forId: string, label: string) => h.div.attr('data-for', forId).children(plusIcon(h, 13), label);
+  const add = (forId: string, label: string) =>
+    h.div.attr('data-for', forId).on('click', choose(forId)).children(plusIcon(h, 13), label);
   return h.div.id('side').children(
     h.div.id('sideTop').children(
       h.div
         .id('newTab')
+        .class(newTabOpen && 'open')
+        .on('click', newTab)
         .attrs({ title: t('page.novayaVkladka', 'New tab'), 'data-testid': TESTID.projectNewTab })
         .children(h.span.id('newTabTx').children(t('page.newTabBtn', '+ New tab')), h.span.class('dd').children('▾')),
       h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).children(panelIcon(h)),

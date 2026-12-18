@@ -100,7 +100,7 @@ const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   const failed = p.failed || (!tab.alive && tab.failed);
   return { ...p, title, color, runs, state, connecting, alive: p.alive && tab.alive, failed, lost: false, notice };
 };
-const paneOf = ({ sid, kind, title, color, runs, state, alive, connecting, failed, notice }: Tab): Pane => ({
+export const paneOf = ({ sid, kind, title, color, runs, state, alive, connecting, failed, notice }: Tab): Pane => ({
   sid,
   kind,
   title,
