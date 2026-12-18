@@ -3,12 +3,14 @@
 // page's one AtomRegistry, then the shared layer (shared/shell.ts: the first read, the look, the language, the icons, the
 // settings, the surface for the plugins), the root, `data-ready`. The screens replace the frame (frame.ts) in S5–S8. A
 // failed or refused first read mounts with the defaults, as a refused sync read gives the legacy page; no journal line.
+// A root that fails shows the text of `pageFallback` (shared/failed.ts, #262) and writes its cause in the journal.
 import { Effect, Layer, type Scope } from 'effect';
 import { AtomRegistry, Reactivity } from 'effect/reactivity';
 import { Bridge } from './adapter/bridge.ts';
 import { ClientsLayer } from './adapter/clients.ts';
 import { EventHub } from './adapter/events.ts';
 import type { Page } from './first-read.ts';
+import { pageFallback, type PageFallback } from './shared/failed.ts';
 import { SettingsChange } from './shared/settings.ts';
 import { startShell } from './shared/shell.ts';
 
@@ -32,11 +34,12 @@ type PageServices = Layer.Success<ReturnType<typeof pageLayer>>;
 
 /**
  * Runs the start of the page for the life of the page, then marks the page ready. `mount` puts the page's root component
- * into #app. Each page brings its own, so the code of one (the terminal) is not in the build of the other.
+ * into #app, with `fallback` as the root's fallback. Each page brings its own, so the code of one (the terminal) is not
+ * in the build of the other.
  */
 export const start = (
   name: Page,
-  mount: (root: HTMLElement) => Effect.Effect<unknown, unknown, PageServices | Scope.Scope>,
+  mount: (root: HTMLElement, fallback: PageFallback) => Effect.Effect<unknown, unknown, PageServices | Scope.Scope>,
   bridge: Layer.Layer<Bridge> = Bridge.layer,
 ): void => {
   const root = document.getElementById('app');
@@ -44,7 +47,7 @@ export const start = (
   const App = Layer.effectDiscard(
     Effect.gen(function* () {
       yield* startShell(name);
-      yield* mount(root);
+      yield* mount(root, yield* pageFallback(name));
       document.documentElement.setAttribute('data-ready', '');
       // The moment for scripts/perf-baseline-main.cjs, read from the performance buffer (docs/answers-05-s7.md §5).
       performance.mark('data-ready');

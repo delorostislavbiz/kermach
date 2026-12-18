@@ -9,4 +9,4 @@ import { start } from './mount.ts';
 // (scripts/perf-term-main.cjs) puts its marks on it at `dom-ready`. A static import is there by then, a lazy one is not.
 Object.assign(window, { Terminal });
 
-start('Project', (root) => BrowserHost.mountEffect(ProjectFrame, {}, root));
+start('Project', (root, fallback) => BrowserHost.mountEffect(ProjectFrame, {}, root, { fallback }));

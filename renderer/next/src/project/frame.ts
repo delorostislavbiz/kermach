@@ -23,14 +23,15 @@ import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
 import { System } from '../adapter/system.ts';
-import { TermStream } from '../adapter/term-stream.ts';
+import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
 import { ProjectInfo } from '../adapter/projects.ts';
-import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain } from '../adapter/terminals.ts';
+import { Journal, Revive, Tab, TermAttach, TermList, TermListAgain, TermReorder } from '../adapter/terminals.ts';
 import { AgentsDialog } from '../shared/agents-dialog.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { Rename } from '../shared/rename.ts';
 import { errorText } from '../shared/error-text.ts';
+import { guarded } from '../shared/failed.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { OwnIcons } from '../shared/icons.ts';
@@ -50,7 +51,9 @@ import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
 import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
 import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
+import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
+import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
@@ -73,6 +76,7 @@ import {
   closedIn,
   dataOf,
   dragged,
+  dropped,
   focused,
   placed,
   restored,
@@ -98,8 +102,13 @@ import {
   readLayout,
   slot,
   stateOf,
+  steppedIn,
   stripOf,
+  walkCancelledIn,
+  walkedIn,
+  walkEndedIn,
 } from './layout-view.ts';
+import { projectKeys, switcher } from './keys.ts';
 import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import { frameColor } from './tab-list.ts';
 import {
@@ -111,11 +120,14 @@ import {
   kept,
   listed,
   lost,
+  moved,
   NO_TABS,
   pageAdded,
   pageChanged,
   refused,
+  reorderOf,
   shown,
+  strip as stripKeys,
   Tabs,
   updated,
   worded,
@@ -132,7 +144,7 @@ const acts = {
 const Acting = Schema.Struct({
   n: Schema.Finite,
   sid: Schema.String,
-  start: Schema.Literals(['menu', 'close']),
+  start: Schema.Literals(['menu', 'close', 'rename', 'shut']),
   x: Schema.Finite,
   y: Schema.Finite,
   /** It came from "…", which stays pressed until it ends. */
@@ -176,11 +188,21 @@ const Msg = UiSchema.TaggedEnum({
   Created: { tab: Tab, first: Schema.Boolean },
   CreateFailed: { kind: Schema.String, text: Schema.String, sid: Schema.String, first: Schema.Boolean },
   /** "Turn on change history" of the menu "+", for this project, and its end. */
-  OpenedHistory: { id: Schema.String, name: Schema.String },
+  /** `git`: main's answer the menu already has (the head of the panel); without it the dialog asks main. */
+  OpenedHistory: { id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) },
   ClosedHistory: {},
   Opened: { sid: Schema.String, told: Claimed },
   /** A key of the tabs, pressed in a terminal. */
   PressedTab: { sid: Schema.String, key: TabKey, shift: Schema.Boolean },
+  /** The keys of the window (keys.ts): a step of the walk of Ctrl+Tab, its end by Ctrl or its cancel, a neighbour by PgUp and PgDn. */
+  Walked: { dir: Schema.Literals([1, -1]) },
+  WalkEnded: {},
+  WalkCancelled: {},
+  Stepped: { dir: Schema.Literals([1, -1]) },
+  /** F2 and Ctrl+Shift+W, on the tab on the screen. */
+  KeyedTab: { start: Schema.Literals(['rename', 'shut']) },
+  /** Ctrl+1...9: the row of "Projects" is the work of request 14. */
+  PressedProject: { n: Schema.Finite },
   /** A terminal asks whether to paste this many lines, and the person's answer. */
   Asked: { sid: Schema.String, id: Schema.Finite, lines: Schema.Finite },
   Answered: { yes: Schema.Boolean },
@@ -242,6 +264,9 @@ const Msg = UiSchema.TaggedEnum({
   /** A part was chosen with the mouse; a tab was chosen in an empty part. */
   FocusedPart: { j: Schema.Finite },
   PickedIn: { j: Schema.Finite, sid: Schema.String },
+  /** A tab is carried with the mouse (drag.ts, P20); main answered the new order: `text` says why it is not kept. */
+  Dragged: { says: TabDragSays },
+  Reordered: { text: Schema.String },
   /** A divider moves, and `end`: it was let go. */
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
@@ -255,6 +280,8 @@ const Msg = UiSchema.TaggedEnum({
   /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
   GotProject: { project: Project },
   PluginTold: { told: PluginTold },
+  /** A part of the window failed (#262): its fallback is in its place. */
+  PartFailed: { part: Schema.String, text: Schema.String },
   Done: {},
 });
 /** The messages of the root, for the `Case`s (frame.cases.ts). */
@@ -401,7 +428,7 @@ const act = (
     readonly model: { readonly tabs: Tabs; readonly acting: ReadonlyArray<typeof Acting.Type>; readonly acts: number };
   },
   sid: string,
-  start: 'menu' | 'close',
+  start: 'menu' | 'close' | 'rename' | 'shut',
   x: number,
   y: number,
   more: boolean,
@@ -445,6 +472,20 @@ const writing = (tabs: Tabs, lm: LayoutModel, revived: boolean, force: boolean) 
   return { layout: { ...lm, written: sig }, cmds: [write(data, sig)] };
 };
 
+/**
+ * What a key of the tabs made (`walkedIn` and the others of layout-view.ts), as the fields the page changes: the layout is
+ * written when its keys changed, and the terminal on the screen has the focus, as the legacy `show` gives it. Nothing changed:
+ * null.
+ */
+const keyed = (
+  model: { readonly tabs: Tabs; readonly layout: LayoutModel; readonly revived: boolean; readonly focus: number },
+  out: { readonly tabs: Tabs; readonly layout: LayoutModel },
+) => {
+  if (out.tabs === model.tabs && out.layout === model.layout) return null;
+  const w = writing(out.tabs, out.layout, model.revived, false);
+  return { fields: { tabs: out.tabs, layout: w.layout, focus: model.focus + 1 }, cmds: w.cmds };
+};
+
 const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
@@ -484,7 +525,9 @@ const ProjectNoDeps = Html.component({
     /** The words of each "Error" tab, written in red in its terminal. */
     failures: Schema.Record(Schema.String, Schema.String),
     /** "Turn on change history" is under way. */
-    history: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+    history: Schema.NullOr(
+      Schema.Struct({ id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) }),
+    ),
     /** Another number gives the focus back to the terminal on the screen. */
     focus: Schema.Finite,
     /** The menus of tabs and the closes under way; the number of the next one. */
@@ -495,6 +538,8 @@ const ProjectNoDeps = Html.component({
     prefs: WindowPrefs,
     /** The window's project; null until main has told it. The plugins load when it is there. */
     project: Schema.NullOr(Project),
+    /** The tab carried with the mouse (P20), null none. */
+    drag: Schema.NullOr(Drag),
   }),
   message: Msg,
   reads: { lang: Lang, look: Look, settings: Settings, settingsRead: SettingsRead, own: OwnIcons },
@@ -555,6 +600,7 @@ const ProjectNoDeps = Html.component({
     path: '',
     prefs: NO_PREFS,
     project: null,
+    drag: null,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -728,8 +774,45 @@ const ProjectNoDeps = Html.component({
           : []),
       );
     },
-    // The page only hears the key: the walk over the tabs and the close with its question come in S7.
-    PressedTab: ($) => $.model,
+    // A key of a terminal does what the same key does outside it (keys.ts); its close is of the tab that sent it.
+    PressedTab: ($, { sid, key, shift }) => {
+      if (key === 'close') {
+        const next = $.model.tabs.panes.some((p) => p.sid === sid) ? act($, sid, 'shut', 0, 0, false) : null;
+        return next ? $.evolve(next) : $.model;
+      }
+      const m = $.model;
+      const k = keyed(
+        m,
+        key === 'recent'
+          ? walkedIn(m.tabs, m.layout, shift ? -1 : 1)
+          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1),
+      );
+      return k ? $.evolve(k.fields).run(...k.cmds) : m;
+    },
+    Walked: ($, { dir }) => {
+      const k = keyed($.model, walkedIn($.model.tabs, $.model.layout, dir));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    WalkEnded: ($) => {
+      const k = keyed($.model, walkEndedIn($.model.tabs, $.model.layout));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    WalkCancelled: ($) => {
+      const k = keyed($.model, walkCancelledIn($.model.tabs, $.model.layout));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    Stepped: ($, { dir }) => {
+      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir));
+      return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
+    },
+    // Not an "Error" tab for a rename (it has no terminal to name).
+    KeyedTab: ($, { start }) => {
+      const sid = $.model.tabs.active;
+      if (!sid || (start === 'rename' && sid.startsWith('-'))) return $.model;
+      const next = act($, sid, start, 0, 0, false);
+      return next ? $.evolve(next) : $.model;
+    },
+    PressedProject: ($) => $.model,
     Asked: ($, asking) => {
       const { asking: before, answers } = $.model;
       // It takes the place of the one before, whose terminal must not wait for good, nor take the focus (D-050).
@@ -817,8 +900,10 @@ const ProjectNoDeps = Html.component({
       $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
     ActLooked: ($, { sid, fields }) => $.evolve({ tabs: updated($.model.tabs, sid, fields) }),
     ActWorded: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
-    ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }),
-    ActKept: ($, { sid, text }) => $.evolve({ tabs: kept($.model.tabs, sid, text) }),
+    // Its output is dropped meanwhile, as the legacy `onData` drops it (project-page.js:2325).
+    ActClosing: ($, { sid }) => $.evolve({ tabs: closing($.model.tabs, sid) }).run(TermQuiet.make({ sid, on: true })),
+    ActKept: ($, { sid, text }) =>
+      $.evolve({ tabs: kept($.model.tabs, sid, text) }).run(TermQuiet.make({ sid, on: false })),
     ActDropped: ($, { sid }) => {
       const { fields, cmds } = gone($.model, sid);
       return $.evolve(fields).run(...cmds);
@@ -955,6 +1040,42 @@ const ProjectNoDeps = Html.component({
       const w = writing(next.tabs, next.layout, $.model.revived, true);
       return $.evolve({ tabs: next.tabs, layout: w.layout }).run(...w.cmds);
     },
+    Dragged: ($, { says }) => {
+      const { tabs, layout, drag } = $.model;
+      const keys = stripKeys(tabs);
+      if (says._tag === 'Began')
+        return keys.includes(says.sid)
+          ? $.evolve({ drag: { sid: says.sid, at: -1, part: -1, parted: false } })
+          : $.model;
+      if (!drag) return $.model;
+      if (says._tag === 'Aimed') {
+        const next = aimed(drag, says.spot, keys, layout.lay);
+        const same = next.at === drag.at && next.part === drag.part && next.parted === drag.parted;
+        return same ? $.model : $.evolve({ drag: next });
+      }
+      const drop = says.spot && ended(drag, says.spot, keys, layout.lay);
+      if (!drop) return $.evolve({ drag: null });
+      if (drop.drop === 'part') {
+        const d = dropped(stateOf(tabs, layout), stripOf(tabs), drag.sid, drop.j);
+        const next = merged(tabs, layout, d.state);
+        const w = writing(next.tabs, next.layout, $.model.revived, true);
+        return $.evolve({ drag: null, tabs: next.tabs, layout: w.layout }).run(
+          ...w.cmds,
+          ...(d.line ? [say(d.line)] : []),
+        );
+      }
+      const order = moved(tabs, drag.sid, drop.at);
+      if (order === tabs) return $.evolve({ drag: null });
+      return $.evolve({ drag: null, tabs: order }).run(
+        TermReorder.make({ sids: reorderOf(order) }).pipe(
+          Command.match({
+            onSuccess: () => Msg.Reordered({ text: '' }),
+            onFailure: (e) => Msg.Reordered({ text: textOf(e) }),
+          }),
+        ),
+      );
+    },
+    Reordered: ($, { text }) => (text ? $.run(say(`порядок вкладок не сохранён: ${text}`)) : $.model),
     Gripped: ($, { i, v, end }) => {
       const { tabs, layout } = $.model;
       const { lay } = layout;
@@ -989,6 +1110,7 @@ const ProjectNoDeps = Html.component({
       const prefs = withGroup($.model.prefs, g);
       return $.evolve({ prefs }).run(PrefsWrite.make({ patch: { grpOff: prefs.grpOff } }).pipe(Command.match(done)));
     },
+    PartFailed: ($, { part, text }) => $.run(say(`часть окна ${part} не нарисована: ${text}`)),
     Done: ($) => $.model,
   },
   subscriptions: () => [
@@ -1021,7 +1143,29 @@ const ProjectNoDeps = Html.component({
         Stream.map((prefs) => Msg.PrefsChanged({ prefs: prefsOf(prefs) })),
       ),
     ),
+    Subscription.make(
+      'keys',
+      projectKeys.pipe(
+        Stream.map((press) => {
+          switch (press.what) {
+            case 'walk':
+              return Msg.Walked({ dir: press.dir });
+            case 'step':
+              return Msg.Stepped({ dir: press.dir });
+            case 'commit':
+              return Msg.WalkEnded();
+            case 'cancel':
+              return Msg.WalkCancelled();
+            case 'project':
+              return Msg.PressedProject({ n: press.n });
+            default:
+              return Msg.KeyedTab({ start: press.what });
+          }
+        }),
+      ),
+    ),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
+    Subscription.make('tabDrag', tabDrags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
   ],
   view: (h, model) => {
     const theme = themeOf(h.reads.look);
@@ -1035,12 +1179,14 @@ const ProjectNoDeps = Html.component({
     const tr = translator(h.reads.lang);
     const { t } = tr;
     const hints = linkHint(t, isMac());
+    // A failed part shows a text in its place and tells the journal (#262, shared/failed.ts); the rest of the window stays.
+    const guard = (part: string) => guarded(h, tr, (text) => Msg.PartFailed({ part, text }));
     // The page tabs of the plugins have no terminal: no buffer, no xterm (plugins/pages.ts draws them).
     const terms = panes.filter((p) => !p.page);
     const tabs = terms.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     const strip = inStrip(model.tabs);
     const look = { tr, look: h.reads.look, own: h.reads.own };
-    const drawn = { ...look, panes: strip, active, acts };
+    const drawn = { ...look, panes: strip, active, acts, marks: marksOf(model.drag, stripKeys(model.tabs)) };
     const plugins = Plugins({
       project: model.project,
       terminals: pluginTabs(panes),
@@ -1097,6 +1243,7 @@ const ProjectNoDeps = Html.component({
             }),
             PlusMenu(h, {
               key: 'adds',
+              ...guard('adds'),
               props: { at: plus, roadmap: false, buttons: model.buttons },
               onEmit: {
                 Chose: ({ id }) => Msg.Picked({ id }),
@@ -1164,21 +1311,26 @@ const ProjectNoDeps = Html.component({
                     )
                   : []),
                 ...(lay ? grips(h, lay, ({ i, v, end }) => Msg.Gripped({ i, v, end })) : []),
+                ...ldrop(h, lay, model.drag),
               ),
           ),
           h.div.id('rightGrip'),
           h.div.id('right').onMount(PluginPlace()),
         ),
-      h.div.id('bottom').onMount(PluginPlace()),
+      // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
+      h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr))),
       // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
       // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
       h.div.id('rtabs').attr('hidden', '').onMount(plugins),
+      switcher(h, h.reads.own, model.tabs.walk, panes),
       ProjectHeader(h, {
         key: 'title',
+        ...guard('title'),
         onEmit: { History: (project) => Msg.OpenedHistory(project), Left: () => Msg.Refocus() },
       }),
       asking &&
         Confirm(h, {
+          ...guard('paste'),
           props: {
             title: t('paste.multiTitle', 'Paste several lines?'),
             text: t(
@@ -1193,12 +1345,14 @@ const ProjectNoDeps = Html.component({
       menu &&
         Menu(h, {
           key: `menu ${menu.id}`,
+          ...guard(`menu ${menu.id}`),
           props: { x: menu.x, y: menu.y, items: linkMenu(t)[menu.menu] },
           onEmit: { Closed: ({ id }) => Msg.Chose({ id: menu.id, pick: id }) },
         }),
       layoutUi.menu &&
         Menu(h, {
           key: 'layout menu',
+          ...guard('layout menu'),
           props: {
             x: layoutUi.menu.x,
             y: layoutUi.menu.y,
@@ -1209,6 +1363,7 @@ const ProjectNoDeps = Html.component({
       layoutUi.deleting &&
         Menu(h, {
           key: 'layout delete menu',
+          ...guard('layout delete menu'),
           props: {
             x: layoutUi.deleting.x,
             y: layoutUi.deleting.y,
@@ -1219,12 +1374,14 @@ const ProjectNoDeps = Html.component({
       layoutUi.naming &&
         Rename(h, {
           key: 'layout name',
+          ...guard('layout name'),
           props: { value: '', title: t('layout.name', 'Preset name') },
           onEmit: { Closed: ({ name }) => Msg.Named({ name }) },
         }),
       layoutUi.full &&
         Confirm(h, {
           key: 'layout full',
+          ...guard('layout full'),
           props: {
             title: t('layout.name', 'Preset name'),
             text: t('layout.full', 'There are already 20 presets. Delete one you do not need and save again.'),
@@ -1235,6 +1392,7 @@ const ProjectNoDeps = Html.component({
       layoutUi.deleteAsk !== null &&
         Confirm(h, {
           key: 'layout delete ask',
+          ...guard('layout delete ask'),
           props: {
             title: t('layout.delTitle', 'Delete preset'),
             text: t('layout.delAsk', 'Delete preset “{name}”?', { name: layoutUi.deleteAsk }),
@@ -1246,17 +1404,30 @@ const ProjectNoDeps = Html.component({
       settings &&
         SettingsWindow(h, {
           key: 'settings',
+          ...guard('settings'),
           onEmit: { Closed: () => Msg.ClosedSettings(), OpenAgents: ({ focus }) => Msg.OpenedAgents({ focus }) },
         }),
-      history && ProjectHistory(h, { key: 'history', props: history, onEmit: { Closed: () => Msg.ClosedHistory() } }),
+      history &&
+        ProjectHistory(h, {
+          key: 'history',
+          ...guard('history'),
+          props: history,
+          onEmit: { Closed: () => Msg.ClosedHistory() },
+        }),
       agents !== null &&
-        AgentsDialog(h, { key: 'agents', props: { focus: agents }, onEmit: { Closed: () => Msg.ClosedAgents() } }),
+        AgentsDialog(h, {
+          key: 'agents',
+          ...guard('agents'),
+          props: { focus: agents },
+          onEmit: { Closed: () => Msg.ClosedAgents() },
+        }),
       ...acting.map(({ n, sid, start, x, y }) => {
         const tab = panes.find((p) => p.sid === sid);
         return (
           tab &&
           TabAct(h, {
             key: `act ${n}`,
+            ...guard(`act ${n}`),
             props: { tab, start, x, y, cols: model.measured?.cols ?? 80, rows: model.measured?.rows ?? 24 },
             onEmit: {
               Ended: ({ focus }) => Msg.ActEnded({ n, focus }),
@@ -1284,7 +1455,9 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       Revive.layer,
       TermList.layer,
       TermListAgain.layer,
+      TermQuiet.layer,
       TermAttach.layer,
+      TermReorder.layer,
       Journal.layer,
       LayoutGet.layer,
       LayoutWrite.layer,

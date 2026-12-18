@@ -19,6 +19,9 @@ import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
 import { PLUGINS_WAIT_MS, settled, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
+import { tabOf } from '../../renderer/next/src/adapter/terminals.ts';
+import { cacheLabel, paintBottom } from '../../renderer/next/src/project/bottom.ts';
+import { listed, NO_TABS } from '../../renderer/next/src/project/tabs.ts';
 import { ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
 
@@ -26,6 +29,7 @@ const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const LEGACY = read('renderer/project-page.js');
 const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const session = (sid: string) => ({ sid, kind: 'claude', title: sid, color: '', icon: 'bot', alive: true });
 const sorted = (list: readonly string[]) => [...list].sort((a, b) => a.localeCompare(b));
 
 type Script = {
@@ -489,7 +493,9 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       Effect.sync(() => {
         for (const id of ['bottom', 'right', 'sideFoot'])
           expect([id, page.byId(id)?.attrs['hidden']]).toEqual([id, undefined]);
-        expect(page.mounts('PluginPlace')).toHaveLength(3);
+        // #bottom is the mount of the bottom line (P12), which leaves the attribute to its own paint and to the plugins.
+        expect(page.mounts('PluginPlace')).toHaveLength(2);
+        expect(page.mounts('BottomLine')).toHaveLength(1);
       }),
     );
   });
@@ -537,5 +543,188 @@ describe('renderer/next: the places of the plugins in the project window', () =>
           expect(page.panes()).toEqual(['a', 'b']);
         }),
     );
+  });
+  it('P12: #bottom is the mount of the bottom line, with the count of the strip, its waiting and the tab on the screen', async () => {
+    const at = '2026-12-18T10:00:00.000Z';
+    await open(
+      {
+        'term:list': () => ({
+          sessions: [
+            { sid: 'a', kind: 'claude', title: 'a', icon: 'bot', alive: true, state: 'done', stateAt: at },
+            { sid: 'b', kind: 'codex', title: 'b', icon: 'code', alive: true, state: 'waiting' },
+            { sid: 'c', kind: 'shell', title: 'c', icon: 'star', alive: false },
+          ],
+        }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+          yield* page.wait();
+          expect(page.mounts('PluginPlace')).toHaveLength(2);
+          const line = page.mounts('BottomLine').at(-1)?.mount.args as Record<string, unknown> | undefined;
+          // Two live terminals (the ended one is not counted, d407), one of them waits.
+          expect(line).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true });
+          expect(line?.tab).toEqual({
+            kind: 'claude',
+            runs: '',
+            alive: true,
+            state: 'done',
+            stateAt: at,
+            warmSentAt: 0,
+          });
+          expect(line?.words).toMatchObject({ left: 'cache ≈ {n} min', gone: 'cache reset' });
+          expect(page.byId('bottom')?.attrs['hidden']).toBe(undefined);
+        }),
+    );
+  });
+});
+
+describe('renderer/next: the bottom line of the project window (P12), request 16 of S7', () => {
+  const MIN = 60000;
+  const NOW = Date.parse('2026-12-18T12:00:00.000Z');
+  const words = {
+    left: 'cache ≈ {n} min',
+    gone: 'cache reset',
+    liveHint: 'alive',
+    goneHint: 'reset',
+  };
+  const claude = (more: Record<string, unknown> = {}) => ({
+    kind: 'claude',
+    runs: '',
+    alive: true,
+    state: 'done',
+    stateAt: new Date(NOW - 10 * MIN).toISOString(),
+    warmSentAt: 0,
+    ...more,
+  });
+
+  it('P12, t2131: the cache lives an hour after the last turn, a turn going on is now, the last five minutes warn', () => {
+    expect(cacheLabel(claude(), NOW, words)).toEqual({ text: 'cache ≈ 50 min', kind: 'live', tip: 'alive' });
+    expect(cacheLabel(claude({ state: 'working', stateAt: '' }), NOW, words).text).toBe('cache ≈ 60 min');
+    expect(
+      cacheLabel(claude({ state: 'waiting', stateAt: new Date(NOW - 56 * MIN).toISOString() }), NOW, words),
+    ).toEqual({ text: 'cache ≈ 4 min', kind: 'warn', tip: 'alive' });
+    expect(cacheLabel(claude({ stateAt: new Date(NOW - 61 * MIN).toISOString() }), NOW, words)).toEqual({
+      text: 'cache reset',
+      kind: 'gone',
+      tip: 'reset',
+    });
+    // The warm-up sent later extends it.
+    const warmed = claude({ stateAt: new Date(NOW - 61 * MIN).toISOString(), warmSentAt: NOW - 20 * MIN });
+    expect(cacheLabel(warmed, NOW, words).text).toBe('cache ≈ 40 min');
+    // A shell that runs claude counts; a shell, an ended tab, a tab with no turn yet, no tab: no label.
+    expect(cacheLabel(claude({ kind: 'shell', runs: 'claude' }), NOW, words).text).toBe('cache ≈ 50 min');
+    for (const none of [
+      claude({ kind: 'shell' }),
+      claude({ alive: false }),
+      claude({ stateAt: '' }),
+      claude({ state: '' }),
+      null,
+    ])
+      expect(cacheLabel(none, NOW, words)).toEqual({ text: '', kind: '', tip: '' });
+  });
+
+  it('P12, t2131: the sent time of a warm-up is the latest one, a later warmLast of another kind does not take it away', () => {
+    const sent = (at: number) => ({ how: 'sent', why: '', at });
+    let now = listed(NO_TABS, [tabOf({ ...session('a'), warmLast: sent(1000), stateAt: 'x' } as never)]);
+    expect([now.panes[0]?.warmSentAt, now.panes[0]?.stateAt]).toEqual([1000, 'x']);
+    now = listed(now, [
+      tabOf({ ...session('a'), warmLast: { how: 'skip', why: 'draft', at: 2000 }, stateAt: 'y' } as never),
+    ]);
+    expect([now.panes[0]?.warmSentAt, now.panes[0]?.stateAt]).toEqual([1000, 'y']);
+    now = listed(now, [tabOf({ ...session('a'), warmLast: sent(3000) } as never)]);
+    expect(now.panes[0]?.warmSentAt).toBe(3000);
+  });
+
+  type Node = {
+    id: string;
+    hidden: boolean;
+    textContent: string;
+    title: string;
+    dataset: Record<string, string>;
+    style: Record<string, string>;
+    children: Node[];
+    prepend: (c: Node) => void;
+    append: (c: Node) => void;
+  };
+  const node = (id = ''): Node => {
+    const n: Node = {
+      id,
+      hidden: false,
+      textContent: '',
+      title: '',
+      dataset: {},
+      style: {},
+      children: [],
+      prepend: (c) => void n.children.unshift(c),
+      append: (c) => void n.children.push(c),
+    };
+    return n;
+  };
+  const doc = () => {
+    const body = new Set<string>();
+    return {
+      body,
+      doc: {
+        createElement: () => node(),
+        body: { classList: { toggle: (c: string, on: boolean) => (on ? body.add(c) : body.delete(c)) } },
+      },
+    };
+  };
+  const args = (more: Record<string, unknown> = {}) => ({
+    count: '2 terminals',
+    terms: 2,
+    waiting: false,
+    tab: claude(),
+    words,
+    ...more,
+  });
+
+  it('P12, d235: the cache label first, the counter last with margin-left auto, the items of the plugins kept between', () => {
+    const bottom = node('bottom');
+    const limits = node('limits');
+    bottom.append(limits);
+    const { doc: d, body } = doc();
+    paintBottom(bottom as never, d as never, args({ waiting: true }), NOW);
+    expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'limits', 'tabCount']);
+    const [cache, , count] = bottom.children;
+    expect([cache?.textContent, cache?.dataset['kind'], cache?.title, cache?.hidden]).toEqual([
+      'cache ≈ 50 min',
+      'live',
+      'alive',
+      false,
+    ]);
+    expect([count?.textContent, count?.style['marginLeft'], count?.hidden]).toEqual(['2 terminals', 'auto', false]);
+    expect(bottom.hidden).toBe(false);
+    expect(body.has('waiting')).toBe(true);
+    // A second paint makes nothing again; the warn colour of the last minutes.
+    paintBottom(
+      bottom as never,
+      d as never,
+      args({ tab: claude({ stateAt: new Date(NOW - 57 * MIN).toISOString() }) }),
+      NOW,
+    );
+    expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'limits', 'tabCount']);
+    expect([bottom.children[0]?.dataset['kind'], bottom.children[0]?.style['color']]).toEqual(['warn', '#E0A040']);
+    expect(body.has('waiting')).toBe(false);
+  });
+
+  it('P12, t1274: no live terminal hides the counter, no label hides the cache, and the line is hidden with no visible child', () => {
+    const bottom = node('bottom');
+    const limits = node('limits');
+    limits.hidden = true;
+    bottom.append(limits);
+    const { doc: d } = doc();
+    paintBottom(bottom as never, d as never, args({ count: '0 terminals', terms: 0, tab: null }), NOW);
+    expect(bottom.children.map((c) => [c.id, c.hidden])).toEqual([
+      ['cacheLeft', true],
+      ['limits', true],
+      ['tabCount', true],
+    ]);
+    expect(bottom.hidden).toBe(true);
+    // A plugin shows its item: the next paint shows the line.
+    limits.hidden = false;
+    paintBottom(bottom as never, d as never, args({ count: '0 terminals', terms: 0, tab: null }), NOW);
+    expect(bottom.hidden).toBe(false);
   });
 });

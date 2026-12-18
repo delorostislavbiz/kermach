@@ -18,4 +18,4 @@ const fake = makeFake({
   }),
 });
 
-start('Projects', (root) => BrowserHost.mountEffect(ProjectsFrame, {}, root), fake.layer);
+start('Projects', (root, fallback) => BrowserHost.mountEffect(ProjectsFrame, {}, root, { fallback }), fake.layer);

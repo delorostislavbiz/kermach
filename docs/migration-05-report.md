@@ -2432,7 +2432,7 @@ No D-054: going back to the legacy page shows the values it had before, `docs/re
 waited 300 ms for the reads of the start; the cause of the late calls is that the stand had no answer for `prefs:get` and `call.ts` asks a refused read again every
 100 ms (#268).
 
-**For the decision of the lead before request 17:** the item «Turn on change history» of the "+" menu (`history.ts`, #259), asked by request 7 too (P4, P33).
+**Decision of the lead (18.12), kept until request 17:** the plugin History has two clicks, "…" by the search (`plugins/history/window.js:693`) and the menu of a row (`:768`). Both call `w.Dialogs.menu` without a check, and on the new page they fail with a TypeError. They stay as they are until request 17, which brings `Dialogs.menu`; the new project window opens only by the flag for now. Request 17 brings a test of these two clicks.
 
 **Red runs of `main` in these days:**
 - 50243782541, the scheduled run of 06:54 UTC on `4f51f08` (the merge of #243, only `.md` files, so the code is that of #242): `test/unit/infra/hook-files.test.mts`,

@@ -613,20 +613,21 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('X4: a key of the tabs is heard by the page, which does nothing with it before S7', async () => {
+  it('X4: the start of the page asks nothing that has no answer in the stand: no read is asked again every 100 ms', async () => {
     await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
         // The reads of the start are all made and answered first: a read nobody answers is asked again every 100 ms (call.ts).
         for (const ch of ['project:info', 'layout:get', 'prefs:get', 'term:list'])
           expect(page.args(ch).length, ch).toBeGreaterThan(0);
-        const before = page.fake.calls.length;
-        for (const key of ['recent', 'next', 'close']) yield* page.tells('a', { what: 'tab', key, shift: false });
-        expect(page.fake.calls).toHaveLength(before);
+        expect(page.fake.unanswered).toEqual([]);
+        // The keys of the tabs are heard and done: the table of them is renderer-project-keys.test.mts (request 10).
+        yield* page.tells('a', { what: 'tab', key: 'next', shift: false });
         expect(page.panes()).toEqual([
-          ['a', true],
-          ['b', false],
+          ['a', false],
+          ['b', true],
         ]);
+        expect(page.fake.unanswered).toEqual([]);
       }),
     );
   });
@@ -650,7 +651,7 @@ describe('renderer/next: the minimal project page', () => {
 
   /** Ctrl with a key on the window, with the focus in a terminal or not; says whether the page kept it. */
   const zoomKey = (code: string, terminal: boolean) => {
-    Object.assign(stub.doc, { activeElement: { closest: () => (terminal ? {} : null) } });
+    Object.assign(stub.doc, { querySelector: () => null, activeElement: { closest: () => (terminal ? {} : null) } });
     const keys = { code, ctrlKey: true, metaKey: false, altKey: false };
     const ev = Object.assign(new Event('keydown', { cancelable: true }), keys);
     stub.win.dispatchEvent(ev);
