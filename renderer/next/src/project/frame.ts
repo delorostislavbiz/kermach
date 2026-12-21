@@ -582,6 +582,15 @@ const mateAsk = (mate: Mate) =>
         ],
       };
 
+/** One `term:create` of the page has answered: after the last one the list is asked again for the tabs it had held back. */
+const madeOne = (before: number, had: readonly string[], sid: string) => {
+  const making = Math.max(0, before - 1);
+  const held = had.filter((s) => s !== sid);
+  return making > 0 || held.length === 0
+    ? { making, held, cmds: [] }
+    : { making, held: [], cmds: [TermListAgain.make()] };
+};
+
 /**
  * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
  * they come, and the tab on the screen is in a part (P19, P35).
@@ -637,6 +646,8 @@ const ProjectNoDeps = Html.component({
     made: Schema.Array(Schema.String),
     /** How many `term:create` calls wait for their answer: a list meanwhile adds no new tab (the legacy `creating`). */
     making: Schema.Finite,
+    /** The new tabs the last list had meanwhile: one that is not of a `term:create` comes with a list asked after it. */
+    held: Schema.Array(Schema.String),
     /** When the page was asked for the tab on the screen; 0: it came there by itself. For the time of a switch (X3). */
     asked: Schema.Finite,
     /** The measured place; null until then. The first list is asked when it comes, so once. */
@@ -772,6 +783,7 @@ const ProjectNoDeps = Html.component({
     closing: { sid: '', n: 0 },
     made: [],
     making: 0,
+    held: [],
     nav: NO_ROWS,
     navPress: { id: '', n: 0 },
     panel: NO_PANEL,
@@ -888,26 +900,33 @@ const ProjectNoDeps = Html.component({
     },
     Created: ($, { tab, first }) => {
       const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
+      const made = madeOne($.model.making, $.model.held, tab.sid);
       return $.evolve({
         tabs: created($.model.tabs, tab),
         made: [...$.model.made, tab.sid],
-        making: Math.max(0, $.model.making - 1),
+        making: made.making,
+        held: made.held,
         asked: 0,
         ready: $.model.ready || first,
         mate: ask.mate,
-      }).run(...ask.cmds);
+      }).run(...ask.cmds, ...made.cmds);
     },
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
       const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
+      // The refused agent of the browser (`said`) was asked by the plugins' host, not by the page: it is not in `making`.
+      const { making, held, cmds } = said
+        ? { making: $.model.making, held: $.model.held, cmds: [] }
+        : madeOne($.model.making, $.model.held, '');
       const next = $.evolve({
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
-        making: Math.max(0, $.model.making - 1),
+        making,
+        held,
         ready: $.model.ready || first,
         mate: ask.mate,
       });
-      return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds);
+      return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds, ...cmds);
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
@@ -1008,8 +1027,11 @@ const ProjectNoDeps = Html.component({
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
       // While a tab is being made the list does not add it: its answer brings it (project-page.js `creating`).
-      const known =
-        $.model.making > 0 ? list.value.filter((t) => $.model.tabs.panes.some((p) => p.sid === t.sid)) : list.value;
+      const held =
+        $.model.making > 0
+          ? list.value.filter((t) => !t.hidden && !$.model.tabs.panes.some((p) => p.sid === t.sid)).map((t) => t.sid)
+          : [];
+      const known = list.value.filter((t) => !held.includes(t.sid));
       const next = settled(listed($.model.tabs, known), $.model.layout, true);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
@@ -1017,6 +1039,7 @@ const ProjectNoDeps = Html.component({
       return $.evolve({
         tabs,
         layout: w.layout,
+        held,
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
         mate: ask.mate,
