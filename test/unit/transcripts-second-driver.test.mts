@@ -121,6 +121,30 @@ describe('second driver: a divergence of one kind of page', () => {
     expect(named('package.json')).not.toThrow();
     expect(named('CONTRIBUTING.md')).toThrow(/"\$file" is not JSON/);
   });
+  it('"$file" in the answer of an added call is the content of the file; one changed key is red', () => {
+    const add = read('settings:dict', { lang: 'ru', dict: { $file: RU_JSON } });
+    const at = [launch(0), step('open')];
+    const run = (dict: object) =>
+      firstDifference(
+        's',
+        meaning(adjusted('s', at, [], [{ id: 'D-037', session: 's', launch: 0, step: 'open', add }])),
+        meaning([...at, read('settings:dict', { lang: 'ru', dict })]),
+      );
+    const dict = ruDict();
+    expect(run(dict)).toBeNull();
+    const [key] = Object.keys(dict);
+    expect(run({ ...dict, [key]: `${dict[key]}!` })).not.toBeNull();
+  });
+  it('"$file" in an added call is refused as in an answer; elsewhere in "add" it is a value like any other', () => {
+    const add = read('settings:dict', { $file: 'plugins/translate/no-such.json' });
+    expect(() => on({ session: 'other', add, pages: 'next' })).toThrow(/"\$file" is not a file of the repository/);
+    const beside = read('settings:dict', { $file: RU_JSON, a: 'b' });
+    expect(() => on({ add: beside })).toThrow(/"\$file" stands alone/);
+    const value = { $file: RU_JSON };
+    const files = { k: 'files', root: '<data>', files: { 'a.json': value } };
+    const call = ipc('projects', 'x', [value], null);
+    for (const record of [files, call]) expect(on({ add: record })).toEqual([...base, record]);
+  });
   it('it is applied to a run on the new pages, and "pages": "legacy" is not', () => {
     expect(on({ add: added, pages: 'next' }, 'next')).toEqual([...base, added]);
     expect(on({ add: added, pages: 'legacy' }, 'next')).toEqual(base);
