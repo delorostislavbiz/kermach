@@ -122,6 +122,8 @@ export const Plugins = Mount.makeStream(
       ),
       strip: Schema.Finite,
       focus: Schema.Finite,
+      /** The redraws that change nothing else here and of which the watchers are told all the same (frame.ts `draws`). */
+      draws: Schema.Finite,
       /** The item of a plugin in "+" pressed last, and how many presses there were. */
       pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
       /** The page tab whose close came last, and how many there were. */
@@ -227,7 +229,8 @@ export const Plugins = Mount.makeStream(
                 pages.seen(next.pages, next.active, next.focus);
                 if (press) pages.pressed(press);
                 if (shut) void pages.close(shut);
-                // After each change of the page, as the legacy page tells them after each render.
+                // After each change of the page, as the legacy page tells them after each render. A redraw that changes no
+                // other argument is a change of `draws`; one that changes both is one change.
                 loader?.told();
               }),
             ),
