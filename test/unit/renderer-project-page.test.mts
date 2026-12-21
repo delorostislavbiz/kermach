@@ -387,6 +387,38 @@ describe('renderer/next: the minimal project page', () => {
           }),
       );
     });
+  // Main writes a new tab into the project's file after it is attached; a list asked before that appends the tab itself and
+  // says so in main.log. The legacy page never asks then (`creating`, project-page.js:2208, 2318).
+  for (const [what, before] of [
+    ['the first tab of the window', []],
+    ['one more tab', [tab('a')]],
+  ] as const)
+    it(`P37: term:changed during term:create of ${what}: the list is asked after the answer, once`, async () => {
+      let answer: (v: unknown) => void = () => {};
+      const sessions = [...before];
+      await open(
+        { [LIST]: () => ({ sessions: [...sessions] }), 'term:create': () => new Promise((r) => (answer = r)) },
+        (page) =>
+          Effect.gen(function* () {
+            yield* page.measured();
+            yield* page.wait(300);
+            const asked = page.args(LIST).length;
+            yield* page.click('project.new-tab');
+            yield* page.click('project.plus.shell');
+            sessions.push(tab('made'));
+            page.fake.fire('term:changed');
+            yield* page.wait(60);
+            page.fake.fire('term:changed');
+            yield* page.wait(400);
+            expect(page.args('term:create')).toHaveLength(1);
+            expect(page.args(LIST)).toHaveLength(asked);
+            answer({ session: tab('made') });
+            yield* page.wait(400);
+            expect(page.args(LIST)).toHaveLength(asked + 1);
+            expect(page.panes().map(([sid]) => sid)).toEqual([...before.map((t) => t.sid), 'made']);
+          }),
+      );
+    });
   it('X12: a redraw is one more attach of that tab; a tab that waits for its start or has ended asks for none', async () => {
     const sessions = [tab('a'), tab('b', { connecting: true }), tab('c', { alive: false })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
