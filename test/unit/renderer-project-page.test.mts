@@ -358,6 +358,35 @@ describe('renderer/next: the minimal project page', () => {
         }),
     );
   });
+  for (const [end, made] of [
+    ['the tab', { session: tab('made') }],
+    ['a refusal', { error: 'no shell' }],
+  ] as const)
+    it(`request 19: a list that comes during term:create keeps the background, and a tab of another maker in it is shown once term:create answers with ${end} (project-page.js:2215, :2245, :1633)`, async () => {
+      let answer: (v: unknown) => void = () => {};
+      const sessions = [tab('a'), tab('back', { hidden: true })];
+      await open(
+        { [LIST]: () => ({ sessions: [...sessions] }), 'term:create': () => new Promise((r) => (answer = r)) },
+        (page) =>
+          Effect.gen(function* () {
+            yield* page.measured();
+            const back = () => (page.offered() as { hidden: string[] }).hidden;
+            expect(back()).toEqual(['back']);
+            yield* page.click('project.new-tab');
+            yield* page.click('project.plus.shell');
+            sessions.push(tab('other'));
+            page.fake.fire('term:changed');
+            yield* page.wait(60);
+            expect(back()).toEqual(['back']);
+            expect(page.panes().map(([sid]) => sid)).toEqual(['a']);
+            answer(made);
+            // The list is asked again by the page itself: no event comes any more.
+            yield* page.wait(400);
+            expect(page.panes().map(([sid]) => sid)).toContain('other');
+            expect(back()).toEqual(['back']);
+          }),
+      );
+    });
   it('X12: a redraw is one more attach of that tab; a tab that waits for its start or has ended asks for none', async () => {
     const sessions = [tab('a'), tab('b', { connecting: true }), tab('c', { alive: false })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
