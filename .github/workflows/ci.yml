@@ -149,7 +149,7 @@ jobs:
 
   # The app smoke: the real app from the build, hidden, on its own data dirs and daemon pipes. The scripts of `test:smoke`, the
   # run in channel "next" and the updater end to end (docs/answers-04-s11.md §2: check, download with its sha256, the launch of a
-  # stand-in installer, against a local fake of the GitHub list) in four legs in parallel, balanced by the times of a run of
+  # stand-in installer, against a local fake of the GitHub list) in five legs in parallel, balanced by the times of a run of
   # main: at most 6 min each. The legs are in test/smoke/legs.cjs. Each leg checks first that the legs together are
   # exactly these scripts and the phases of run-pages.cjs, each once, as the groups of `transcripts` do; the matrix here is held
   # against them by test/unit/smoke-legs.test.mts.
@@ -158,11 +158,13 @@ jobs:
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: windows-latest
-    timeout-minutes: 10
+    # The job's limit counts its setup, which was once 7.5 min on a slow runner; the 10 minutes are on the scripts
+    # themselves (docs/answers-05-fcp.md §5.2).
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        leg: [0, 1, 2, 3]
+        leg: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -171,6 +173,7 @@ jobs:
         run: pnpm run build:daemon
 
       - name: App smoke test, the scripts of this leg
+        timeout-minutes: 10
         run: node test/smoke/legs.cjs ${{ matrix.leg }}
 
       # What each script of the leg wrote: a file for each.

@@ -62,12 +62,10 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
   delete process.env[k];
 
 const PAGES = process.env.SMOKE_PAGES || '';
-/**
- * The Projects window's page of this run: the new one is /dist/projects.html. Without the switch it is the default of the
- * channel: new in channel next, legacy in stable (main/pages.ts DEFAULTS, docs/answers-05-pages-ab.md §3.1 and §3.2).
- */
-const PROJECTS_NEW = PAGES ? /projects:next/.test(PAGES) : process.env.KERMACH_CHANNEL === 'next';
-const PROJECTS_PAGE = PROJECTS_NEW ? /\/dist\/projects\.html/ : /renderer\/projects\.html/;
+// The pages of this run: the switch, or else the default of the channel (pages-of-run.cjs). The new ones are in /dist/.
+const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
+const PROJECTS_PAGE = NEW.projects ? /\/dist\/projects\.html/ : /renderer\/projects\.html/;
+const PROJECT_PAGE = NEW.project ? /\/dist\/project\.html/ : /renderer\/index\.html/;
 const CYCLES = Math.max(3, Number(process.env.LISTENERS_CYCLES) || 5);
 const SAMPLES = 3;
 const MAX_READS = 20;
@@ -328,7 +326,7 @@ void app.whenReady().then(async () => {
     let project = null;
     for (let i = 0; i < 60 && !project; i++) {
       await sleep(500);
-      project = wins().find((w) => /index\.html/.test(w.webContents.getURL()) && !w.webContents.isLoading());
+      project = wins().find((w) => PROJECT_PAGE.test(w.webContents.getURL()) && !w.webContents.isLoading());
     }
     check('the project window loaded', !!project);
     if (!project) return done(false);
@@ -453,7 +451,7 @@ void app.whenReady().then(async () => {
       'the project window',
       () => [projects],
       callFrom(projects, `window.kermach.projects.open(${JSON.stringify(info.id)})`),
-      /index\.html/,
+      PROJECT_PAGE,
       {
         // The page asks the plugins' main parts while it loads: their instances are made by then.
         settle: 4000,

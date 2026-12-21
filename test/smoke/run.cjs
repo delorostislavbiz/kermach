@@ -1,7 +1,7 @@
 // Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID.
-// Usage: node test/smoke/run.cjs [--pages=projects:next,project:legacy] [--channel=next|stable]   (the pages: the same checks
-// on the new pages, the twins of docs/renderer-design.md §7.4; the new project page is an empty frame until S7, so the
-// project window stays legacy. The channel: the app in that channel; without it, stable)
+// Usage: node test/smoke/run.cjs [--pages=next|legacy|projects:<kind>,project:<kind>] [--channel=next|stable]   (the pages:
+// the same checks on the new pages, the twins of docs/renderer-design.md §7.4. The channel: the app in that channel;
+// without it, stable)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +9,7 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-const { pagesOf } = require('../transcripts/next-pages.cjs');
+const { checkPages } = require('./pages-of-run.cjs');
 const given = process.argv.slice(2);
 const pages = (given.find((a) => a.startsWith('--pages=')) || '').slice('--pages='.length);
 const channel = (given.find((a) => a.startsWith('--channel=')) || '').slice('--channel='.length);
@@ -23,7 +23,7 @@ if (process.env.KERMACH_CHANNEL !== undefined) {
   );
   process.exit(1);
 }
-if (pages) pagesOf(pages);
+if (pages) checkPages(pages);
 console.log(`pages: ${pages || 'the default of the channel'}; channel: ${channel || 'stable'}`);
 const electron = String(require('electron'));
 // The app runs from its build (dist/main/): a missing or old build fails here with one line, before Electron starts.
