@@ -252,6 +252,10 @@ describe('second driver: the fold of the first read (folded.json)', () => {
     it('four reads of the sweep and one of the page: green', () => {
       expect(diff([...swept, look], [...swept, first({ look: null })], [add])).toBeNull();
     });
+    it('the page read nothing, only the sweep did: the field stays in the first read', () => {
+      const kept = { step: 'open', add: first({ look: null }) };
+      expect(diff(swept, [...swept, first({ look: null })], [kept])).toBeNull();
+    });
     it('a sync read the new page makes besides its first read: red', () => {
       expect(diff([...open, look], [...open, look, first({ look: null })], [add])).not.toBeNull();
     });
