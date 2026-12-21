@@ -615,6 +615,71 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         }),
       );
   });
+  it('request 17b: a tab a plugin is opening is being made: a list on its way does not bring it before its answer (project-page.js:1617, :2245)', async () => {
+    const tabs = (...sids: string[]) => sids.map((sid) => ({ sid, kind: 'shell', title: sid, alive: true }));
+    const full = (sid: string) => ({
+      sid,
+      kind: 'shell',
+      title: sid,
+      color: '',
+      runs: '',
+      icon: '',
+      bypass: false,
+      warm: false,
+      warmLast: null,
+      ...{
+        state: '',
+        alive: true,
+        hidden: false,
+        connecting: false,
+        failed: false,
+        notice: '',
+      },
+    });
+    for (const refused of [false, true]) {
+      const slow: ((sessions: unknown) => void)[] = [];
+      let wait = false;
+      const list = () => (wait ? new Promise((r) => slow.push(r)) : { sessions: tabs('a') });
+      await open({ 'term:list': list }, (page) =>
+        Effect.gen(function* () {
+          measured(page);
+          yield* page.wait();
+          const plugins = () => page.mounts('Plugins').at(-1);
+          const lists = () => page.fake.calls.filter((c) => c.ch === 'term:list').length;
+          wait = true;
+          page.fake.fire('term:changed');
+          yield* page.wait(300);
+          expect(slow).toHaveLength(1);
+          plugins()?.answer({ what: 'making' });
+          yield* page.wait();
+          // Main has the tab already: its answer to the list was made after the create.
+          slow[0]?.({ sessions: tabs('a', 'b') });
+          yield* page.wait();
+          expect(page.panes(), 'before the answer').toEqual(['a']);
+          const asked = lists();
+          plugins()?.answer(refused ? { what: 'unmade' } : { what: 'opened', tab: full('b'), focus: false });
+          yield* page.wait(300);
+          expect(page.panes(), 'after it').toEqual(refused ? ['a'] : ['a', 'b']);
+          // Held back and not the one that came: the list is asked again, as the legacy `dirty`.
+          expect(lists() - asked, `refused ${refused}`).toBe(refused ? 1 : 0);
+        }),
+      );
+    }
+  });
+  it('request 17b: the host says that a tab is being made before it asks main, and how it ended', async () => {
+    const { openFor } = await import('../../renderer/next/src/plugins/places.ts');
+    const session = { sid: 'b', kind: 'shell', title: 'b' };
+    for (const [answer, last] of [
+      [() => Promise.resolve({ session }), 'opened'],
+      [() => Promise.resolve({ error: 'нет' }), 'unmade'],
+      [() => Promise.reject(new Error('нет связи')), 'unmade'],
+    ] as const) {
+      const said: string[] = [];
+      const raw = { log: () => undefined, term: { create: () => (said.push('create'), answer()) } };
+      await openFor(raw as never, (t) => void said.push(t.what), { cols: 80, rows: 24 }, 'shell', {}, false);
+      expect(said).toEqual(['making', 'create', last]);
+    }
+  });
   it('request 17b, P18: a tab a plugin closes is in `closing` from the call: a list that comes meanwhile does not bring it back', async () => {
     const both = () => ({
       sessions: [
