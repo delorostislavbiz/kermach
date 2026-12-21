@@ -13,6 +13,8 @@ describe('the normalizer of the golden transcript', () => {
     expect(read(`trusted_hash="${HASH}"`)).toBe('trusted_hash="sha256:<hash>"');
   });
   it('still names the port outside a hash', () => {
-    expect(read(`http://127.0.0.1:${PORT}/hook/claude ${HASH}`)).toBe('http://127.0.0.1:<port>/hook/claude sha256:<hash>');
+    expect(read(`http://127.0.0.1:${PORT}/hook/claude ${HASH}`)).toBe(
+      'http://127.0.0.1:<port>/hook/claude sha256:<hash>',
+    );
   });
 });

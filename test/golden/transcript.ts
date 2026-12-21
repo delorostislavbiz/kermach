@@ -94,13 +94,11 @@ const NUMBER_KEYS = /^(pid|port|at|stateAt|createdAt|startedAt|ms|since|idleMs|b
 export function normalize(frames: Frame[], secrets: Record<string, string>): Frame[] {
   const sids = new Map<string, string>();
   const text = (s: string): string => {
-    let out = s;
+    // The hashes first: the digits of the port can stand inside one, and a cut hash is no longer known (#323).
+    let out = s.replace(/sha256:[0-9a-f]{64}/g, 'sha256:<hash>');
     for (const [name, value] of Object.entries(secrets)) if (value) out = out.split(value).join(`<${name}>`);
     for (const [sid, name] of sids) out = out.split(sid).join(name);
-    return out
-      .replace(TIME, '<time>')
-      .replace(WIN_PATH, '<path>')
-      .replace(/sha256:[0-9a-f]{64}/g, 'sha256:<hash>');
+    return out.replace(TIME, '<time>').replace(WIN_PATH, '<path>');
   };
   const walk = (v: any, key = ''): any => {
     if (typeof v === 'string') return text(v);
