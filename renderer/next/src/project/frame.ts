@@ -311,6 +311,8 @@ const Msg = UiSchema.TaggedEnum({
   Exited: { sid: Schema.String, code: Schema.NullOr(Schema.Finite), state: Schema.String },
   /** The link to the daemon is lost. */
   Lost: {},
+  /** The own icons changed (t2117), and `window.Icons` has them. */
+  IconsChanged: {},
   /** "Settings" at the bottom of the left panel (P5), and the window of the agents it leads to. */
   OpenedSettings: {},
   /** The rows of the plugins for the header came (P8, nav.ts); a section of a plugin was pressed (the id of its row). */
@@ -415,6 +417,13 @@ const losses = Stream.callback<void, never, TermStream>((queue: Queue.Queue<void
       Effect.sync(() => stream.onLost(() => void Queue.offerUnsafe(queue, undefined))),
       (off) => Effect.sync(off),
     );
+  }),
+);
+/** The event the shell sends once `window.Icons` has the new list (shared/shell.ts), so a watcher that draws finds it there. */
+const iconChanges = Stream.callback<void>((queue: Queue.Queue<void, Cause.Done>) =>
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    window.addEventListener('kermach-icons', () => void Queue.offerUnsafe(queue, undefined), { signal });
   }),
 );
 const say = (line: string) => Journal.make({ line });
@@ -582,7 +591,7 @@ const mateAsk = (mate: Mate) =>
         ],
       };
 
-/** One `term:create` of the page has answered: after the last one the list is asked again for the tabs it had held back. */
+/** One `term:create` of the page or of a plugin has answered: after the last one the list is asked again for the tabs it had held back. */
 const madeOne = (before: number, had: readonly string[], sid: string) => {
   const making = Math.max(0, before - 1);
   const held = had.filter((s) => s !== sid);
@@ -701,6 +710,11 @@ const ProjectNoDeps = Html.component({
     ),
     /** Another number gives the focus back to the terminal on the screen. */
     focus: Schema.Finite,
+    /**
+     * The redraws of the legacy page that may change nothing the plugins see: another number tells their watchers
+     * (`host.onTerminals`), as its `render()` does. In one update with a change of the tabs it is told once.
+     */
+    draws: Schema.Finite,
     /** The menus of tabs and the closes under way; the number of the next one. */
     acting: Schema.Array(Acting),
     acts: Schema.Finite,
@@ -794,6 +808,7 @@ const ProjectNoDeps = Html.component({
     failures: {},
     history: null,
     focus: 0,
+    draws: 0,
     acting: [],
     acts: 0,
     path: '',
@@ -914,7 +929,7 @@ const ProjectNoDeps = Html.component({
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
       const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
-      // The refused agent of the browser (`said`) was asked by the plugins' host, not by the page: it is not in `making`.
+      // The refused agent of the browser (`said`) was asked by the plugins' host, which has taken it out of `making` itself.
       const { making, held, cmds } = said
         ? { making: $.model.making, held: $.model.held, cmds: [] }
         : madeOne($.model.making, $.model.held, '');
@@ -987,12 +1002,21 @@ const ProjectNoDeps = Html.component({
     PluginTold: ($, { told }) => {
       const { tabs, buttons } = $.model;
       switch (told.what) {
-        case 'opened':
+        case 'making':
+          return $.evolve({ making: $.model.making + 1 });
+        case 'unmade': {
+          const { cmds, ...rest } = madeOne($.model.making, $.model.held, '');
+          return $.evolve(rest).run(...cmds);
+        }
+        case 'opened': {
+          const { cmds, ...rest } = madeOne($.model.making, $.model.held, told.tab.sid);
           return $.evolve({
+            ...rest,
             tabs: pluginOpened(tabs, told.tab, told.focus),
             made: [...$.model.made, told.tab.sid],
             asked: 0,
-          });
+          }).run(...cmds);
+        }
         case 'page':
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
         case 'pageSet':
@@ -1291,8 +1315,9 @@ const ProjectNoDeps = Html.component({
         'page.svyazSDemonomTerminalov',
         'connection to the terminal daemon lost — waiting for it to come back',
       );
-      return $.evolve({ tabs: lost($.model.tabs, notice) });
+      return $.evolve({ tabs: lost($.model.tabs, notice), draws: $.model.draws + 1 });
     },
+    IconsChanged: ($) => $.evolve({ draws: $.model.draws + 1 }),
     // As the legacy dialogs: the window of the agents takes the place of "Settings" (shared/settings/dialog.ts).
     OpenedSettings: ($) => $.evolve({ settings: true }),
     NavRowsGot: ($, nav) => $.evolve({ nav: { tasks: nav.tasks, automations: nav.automations } }),
@@ -1455,7 +1480,7 @@ const ProjectNoDeps = Html.component({
       }
       const order = moved(tabs, drag.sid, drop.at);
       if (order === tabs) return $.evolve({ drag: null });
-      return $.evolve({ drag: null, tabs: order }).run(
+      return $.evolve({ drag: null, tabs: order, draws: $.model.draws + 1 }).run(
         TermReorder.make({ sids: reorderOf(order) }).pipe(
           Command.match({
             onSuccess: () => Msg.Reordered({ text: '' }),
@@ -1591,6 +1616,7 @@ const ProjectNoDeps = Html.component({
     ),
     Subscription.make('pluginAsks', asks.pipe(Stream.map((ask) => Msg.PluginAsked({ ask })))),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
+    Subscription.make('icons', iconChanges.pipe(Stream.map(() => Msg.IconsChanged()))),
     Subscription.make('tabDrag', tabDrags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
   ],
   view: (h, model) => {
@@ -1636,6 +1662,7 @@ const ProjectNoDeps = Html.component({
       }),
       strip: strip.length,
       focus: model.focus,
+      draws: model.draws,
       pressed: model.pressed,
       closing: model.closing,
       font,

@@ -111,6 +111,8 @@ type Page = {
   readonly drop: () => string | undefined;
   /** What the page gives the mount of the plugins now; each change of it tells their watchers (plugins/places.ts). */
   readonly plugins: () => any;
+  /** Main refused the agent of a plugin: the "Error" tab. */
+  readonly refuse: (kind: string, text: string) => void;
   readonly mouse: {
     readonly down: (on: TestHost.TestElement | null, x: number, y: number, button?: number) => Effect.Effect<void>;
     readonly move: (x: number, y: number, buttons?: number) => Effect.Effect<void>;
@@ -220,6 +222,12 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
             .mounts()
             .filter((m) => m.mount.name === 'Plugins')
             .at(-1)?.mount.args,
+        refuse: (kind, text) =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'Plugins')
+            .at(-1)
+            ?.answer({ what: 'failed', kind, text }),
         drop: () => (page.all(Locator.className('ldrop'))[0] as TestHost.TestElement | undefined)?.attrs['data-part'],
         mouse: {
           down: (on, x, y, button = 0) => {
@@ -296,6 +304,25 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
         yield* page.mouse.up(210, 20);
         expect(page.strip()).toEqual(['c', 'a', 'b']);
         expect(sids()).toEqual(['c', 'a', 'b']);
+      }),
+    );
+  });
+
+  it('P26, P20: a carried "Error" tab tells the watchers once, though they do not see it; main keeps its order (project-page.js:1509)', async () => {
+    await open(ABC, (page) =>
+      Effect.gen(function* () {
+        page.refuse('claude', 'нет связи');
+        yield* page.wait();
+        const error = page.strip()[3] as string;
+        expect(error).toMatch(/^-/);
+        const was = page.plugins();
+        yield* page.mouse.down(page.el(error), 550, 20);
+        yield* page.mouse.move(210, 20);
+        expect(page.plugins()).toEqual(was);
+        yield* page.mouse.up(210, 20);
+        expect(page.strip()).toEqual([error, 'a', 'b', 'c']);
+        expect.soft(page.plugins(), 'told').not.toEqual(was);
+        expect(page.plugins()).toEqual({ ...was, draws: was.draws + 1 });
       }),
     );
   });

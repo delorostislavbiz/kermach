@@ -7,7 +7,8 @@
 // - The reads that a menu or a dialog makes when it opens (`canCopy`, `isCopy`, `canHistory`, `presets`, `orcaHas`) are
 //   commands, not queries: the answer depends on files outside the app, so it is asked every time, as in 1.3.0.
 // - The project window (S7) reads its own project and the rail of the open projects as queries, with the keys `project`
-//   and `rail` that the EventHub publishes on `project:changed` and `projects:railChanged`; neither has an argument (main
+//   and `rail` that the EventHub publishes on `project:changed` and `projects:railChanged` (the project also with
+//   `tabIcons`); neither has an argument (main
 //   knows the window's project by the sender).
 // `projects:window` is not here: it opens the projects window from a project window (the group `windows`, windows.ts).
 import { Schema } from 'effect';
@@ -29,7 +30,8 @@ export class ProjectInfo extends UiRpc.QueryService<ProjectInfo>()('kermach/Proj
   ...projects,
   tag: 'project:info',
   staleTime: 'Infinity',
-  reactivityKeys: () => ['project'],
+  // The project's icon may be one of the own ones (project-page.js:45).
+  reactivityKeys: () => ['project', 'tabIcons'],
 }) {}
 /** The open and pinned projects for the rail of the project window; kept fresh by `projects:railChanged`. */
 export class ProjectsRail extends UiRpc.QueryService<ProjectsRail>()('kermach/ProjectsRail', {
