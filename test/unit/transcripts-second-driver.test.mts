@@ -263,6 +263,37 @@ describe('second driver: the fold of the first read (folded.json)', () => {
   });
 });
 
+describe('second driver: what two terminals write by themselves', () => {
+  const write = (sid: string, data: string) => ipc('project:<p1>', 'term:write', [{ sid, data }], undefined, 'send');
+  const diff = (a: unknown[], b: unknown[], next = true) => {
+    const of = (r: unknown[]) => meaning([launch(0), step('reopen'), ...r], () => next);
+    return firstDifference('s', of(a), of(b));
+  };
+  const both = [write('1', 'x'), write('1', 'y'), write('2', 'x')];
+  it('on the new page is compared per terminal: another order of the two is the same', () => {
+    expect(diff(both, [write('2', 'x'), write('1', 'x'), write('1', 'y')])).toBeNull();
+  });
+  it('everything else about them is a difference', () => {
+    const [x, y, z] = both;
+    for (const [what, now] of [
+      ['another order within a terminal', [y, x, z]],
+      ['a missing one', [x, y]],
+      ['one more', [...both, write('2', 'x')]],
+      ['other data', [x, y, write('2', 'z')]],
+      ['the wrong terminal', [x, y, write('1', 'x')]],
+      ['a terminal that is not there', [x, y, write('3', 'x')]],
+    ] as const)
+      expect(diff(both, [...now]), what).not.toBeNull();
+  });
+  it('another channel keeps the order of the window: term:attach', () => {
+    const attach = (sid: string) => ipc('project:<p1>', 'term:attach', [{ sid }], { ok: true });
+    expect(diff([attach('1'), attach('2')], [attach('2'), attach('1')])).not.toBeNull();
+  });
+  it('on the legacy page the order of the window stays', () => {
+    expect(diff(both, [write('2', 'x'), write('1', 'x'), write('1', 'y')], false)).not.toBeNull();
+  });
+});
+
 describe('second driver: the switch', () => {
   it('names both windows, and the app reads the same pages from it', () => {
     for (const value of ['legacy', 'next', 'projects:next,project:legacy', 'projects:next,project:next']) {
