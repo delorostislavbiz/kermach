@@ -2593,7 +2593,7 @@ Open: #309, #312, #280.
 | 19, part 2 | the twin of `project-three-tabs` | #322 | `3c40fac` | 50910214072 | green, attempt 1; 0 and 0 |
 | 20 | the twin of `agents` | #325 | `03278d6` | 50912400548 | green, attempt 1; 0 and 0 |
 | — | the normalizer names the ids of the tabs before the port (refs #323) | #327 | `97602a8` | 50915445929 | green, attempt 1; 0 and 0 |
-| — | the watchers of the plugins hear of new icons, a lost link and a carried tab | #326 | `c200447` | 50916729032 | TBD |
+| — | the watchers of the plugins hear of new icons, a lost link and a carried tab; a tab a plugin opens is being made (a list on its way does not bring it before its answer) | #326 | `c200447` | 50916729032 | green, attempt 1; 0 and 0 |
 
 The rows are in the order of the merges. #317 changed `package.json`, so its merge also ran `release-win` (50900512044) and `release-stable` (50900512106), both green.
 
@@ -2603,7 +2603,7 @@ of #317. #321 makes T4 and T5 wait. The run was not restarted.
 
 **Red runs of pull requests.** One: 50904890886 (#322, `9c79163`), jobs `scenarios (electron)` and `checks`: the digits of the hook port stood inside a sha256, and the
 normalizer replaced the port first (#323). #322 touches neither the daemon nor `test/golden`. The run was not restarted: `main` with #324 came into the branch.
-No run of 21.12 was restarted by hand.
+No run of 21.12 was restarted by hand (as of 21.12, 22:45 UTC).
 
 - **Changes to CI and to shared checks.**
   - #317: a fifth leg of the smoke in `ci.yml`; 10 minutes on the step «App smoke test, the scripts of this leg» and 20 on the job `smoke` (answers-05-fcp §5.2);
@@ -2611,7 +2611,8 @@ No run of 21.12 was restarted by hand.
   - #321: the loops of T4 and T5 no longer catch a daemon that refuses the key and then accepts it. One that keeps refusing is still red, after 30 s.
   - #322: a second step of the job `transcripts` for the twins of the new project page (`groups.cjs` splits the twins by their pages). The twin found a fault of
     the page, mended there: `term:list` now waits while a `term:create` is out. One local run of this twin was red (the terminal did not stop within 5 s,
-    the machine was short of memory); the three runs after it were green.
+    the machine was short of memory at that time, a link between the two is not proven);
+    the three runs after it were green.
 - **A rule of the twins' comparison is changed (#322). The lead decided it; the owners have not seen it yet.** `test/transcripts/meaning.cjs` compares `term:write` of a
   window on its new page per terminal. The legacy page attaches the tabs one after another, the new one all at once, so two terminals that write by themselves have no order
   between them: they came in the other order in 5 of 12 recorded runs. The check no longer catches the order of `term:write` between two tabs of one window on the new page.
@@ -2626,7 +2627,7 @@ No run of 21.12 was restarted by hand.
 
 ### The dependencies (the owners' word of 21.12)
 
-The owners' message of 21.12 (`ВЛАДЕЛЬЦЫ-21.12-зависимости.md`, outside the repository): «Update the dependencies in two PRs, one after the other, between S7
+The owners' message of 21.12 (not in the repository): «Update the dependencies in two PRs, one after the other, between S7
 requests; the owners allow the Electron change.» What they expect of PR 1: «0 type errors, vp check with 0 errors and the same warning count as main, and dist/
 (main and daemon) byte-identical before and after; if any of these differs, say so in the PR.» The same message asks for the change of D-055: «correct D-055 in the
 register: it cites answers-05-s7 §3, the right place is §1.3.»
