@@ -85,13 +85,9 @@ app.whenReady().then(async () => {
     // Daemon: connect with the real client on the isolated pipe.
     const client = require(path.join(ROOT, 'daemon', 'client.js'));
     // The app starts the daemon itself; a loaded window does not mean the pipe is already there (seen in CI: null).
-    let c = null;
-    for (let i = 0; i < 60 && !c; i++) {
-      c = await client.connect({ log: () => {} });
-      if (c) guard.guardClient(c, process.env.KERMACH_PIPE);
-      if (!c) await sleep(500);
-    }
-    check('daemon pipe is there within 30 s', !!c);
+    const { c, refused } = await require('./connect-daemon.cjs').connectDaemon(client);
+    if (c) guard.guardClient(c, process.env.KERMACH_PIPE);
+    check('daemon pipe is there within 30 s', !!c, refused);
     if (!c) return done(false);
     const list0 = await c.request('list', {});
     check('daemon answers on the isolated pipe', Array.isArray(list0.sessions), `terminals: ${list0.sessions.length}`);
