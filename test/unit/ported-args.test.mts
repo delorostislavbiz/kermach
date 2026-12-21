@@ -37,3 +37,27 @@ describe('ported checks: the row of a project in the Projects window', () => {
     expect(projectsNext(['x', '--pages=projects:legacy'])).toBe(false);
   });
 });
+
+describe('ported checks: the project window on its two pages (S7 request 22)', () => {
+  const lib = createRequire(import.meta.url)('../golden/ported/_lib/projects-row.js');
+  const BOTH = 'projects:next,project:next';
+  it('the project window is on its new page only with `next` or `project:next`', () => {
+    for (const pages of ['next', BOTH, 'project:next']) expect(lib.projectNext(['x', `--pages=${pages}`])).toBe(true);
+    for (const argv of [['x'], ['x', '--pages=legacy'], ['x', `--pages=${MIXED}`], ['x', '--pages=projects:next']])
+      expect(lib.projectNext(argv)).toBe(false);
+  });
+  it('the legacy page: its ids and classes; the new page: the testids only it has', () => {
+    const old = ['x', `--pages=${MIXED}`];
+    const now = ['x', `--pages=${BOTH}`];
+    expect(lib.tabOf('s1', old)).toBe('#tabs .tab[data-sid="s1"]');
+    expect(lib.tabOf('s1', now)).toBe('[data-testid="project.tab"][data-sid="s1"]');
+    expect(lib.menuItemOf('warm', old)).toBe('.dlg-menu .item[data-id="warm"]');
+    expect(lib.menuItemOf('warm', now)).toBe('[data-testid="menu.item"][data-id="warm"]');
+    expect(lib.menuItemOf('', old)).toBe('.dlg-menu .item');
+    expect(lib.menuItemOf('', now)).toBe('[data-testid="menu.item"]');
+    expect(lib.plusCodexOf(old)).toBe('#addCodex');
+    expect(lib.plusCodexOf(now)).toBe('[data-testid="project.plus.codex"]');
+    expect(lib.projectRootOf(old)).toBe('');
+    expect(lib.projectRootOf(now)).toBe('[data-testid="project.root"]');
+  });
+});
