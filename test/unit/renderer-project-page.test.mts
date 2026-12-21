@@ -1193,6 +1193,16 @@ describe('renderer/next: the journal lines of the project window against the leg
       expect(recorded(ref), ref).toBe(true);
     }
   });
+  it('what is left for S8 is these five lines of a user plugin and no other: S7 closed P40 with them', () => {
+    const step = 'S8 (the user Worker, H1–H3)';
+    expect(NOT_YET).toEqual({
+      'плагин {}: не отправлено в Worker: {}': step,
+      'плагин {}: не включён — ошибка при запуске': step,
+      'плагин {}: kermachPlugin не вызван — не запущен': step,
+      'плагин {}: больше {} строк в окне — новые не показаны': step,
+      'плагин {}: свой, выключен — код не загружен': step,
+    });
+  });
   it('the tables hold no entry that the code has left behind', () => {
     const on = new Set(texts.map((t) => t.text));
     for (const t of [
