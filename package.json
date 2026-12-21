@@ -39,7 +39,7 @@
     "@effect/tsgo": "0.79.0",
     "@effect/ui-devtools": "4.2.1",
     "@types/node": "^24.19.4",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "typescript": "7.1.2",
     "vite-plus": "1.11.1"
   },
