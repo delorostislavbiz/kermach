@@ -3,11 +3,12 @@
 //   TRANSCRIPT_GROUPS="a,b;c" TRANSCRIPT_GROUP=0 node test/transcripts/groups.cjs
 //       checks that the groups together are exactly SESSIONS of replay.cjs, each once, and that every twin of
 //       test/transcripts/next/ is of a session of some group; exit 1 otherwise, in every group: a session or a twin that
-//       no group runs is never skipped silently. Writes `sessions=` and `twins=` of the group to GITHUB_OUTPUT.
+//       no group runs is never skipped silently. Writes `sessions=` of the group to GITHUB_OUTPUT, and its twins by the pages
+//       they drive: `twins=` with the legacy project page, `twins-project=` with the new one.
 'use strict';
 const fs = require('fs');
 const { SESSIONS } = require('./replay.cjs');
-const { twinNames } = require('./next-pages.cjs');
+const { twinNames, twinPages } = require('./next-pages.cjs');
 
 /**
  * @param {string} spec the groups: sessions by commas, groups by semicolons @param {number} index the group asked for
@@ -43,7 +44,22 @@ function groupOf(spec, index, sessions, twins) {
   return { mine, twins: mine.filter((s) => twins.includes(s)), problems };
 }
 
-module.exports = { groupOf };
+/** The outputs of the job for the twins, and the pages the step of each one runs with (.github/workflows/ci.yml). */
+const STEPS = { twins: 'projects:next,project:legacy', 'twins-project': 'projects:next,project:next' };
+
+/**
+ * The twins of a group for the step of their pages. A twin with other pages would run in no step: refused.
+ * @param {string[]} twins @param {(name: string) => string} pages @returns {Record<string, string>}
+ */
+function outputsOf(twins, pages) {
+  const lost = twins.find((t) => !Object.values(STEPS).includes(pages(t)));
+  if (lost) throw new Error(`no step of CI for the twin ${lost}, --pages=${pages(lost)}`);
+  return Object.fromEntries(
+    Object.entries(STEPS).map(([out, value]) => [out, twins.filter((t) => pages(t) === value).join(',')]),
+  );
+}
+
+module.exports = { groupOf, outputsOf };
 
 if (require.main === module) {
   const index = Number(process.env.TRANSCRIPT_GROUP);
@@ -54,6 +70,9 @@ if (require.main === module) {
     console.log(`the groups do not match: ${g.problems.join('; ')}`);
     process.exit(1);
   }
-  if (process.env.GITHUB_OUTPUT)
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, `sessions=${g.mine.join(',')}\ntwins=${g.twins.join(',')}\n`);
+  const outputs = { sessions: g.mine.join(','), ...outputsOf(g.twins, twinPages) };
+  for (const [name, value] of Object.entries(outputs)) {
+    console.log(`${name}=${value}`);
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+  }
 }

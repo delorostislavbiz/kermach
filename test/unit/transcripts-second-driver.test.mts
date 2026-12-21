@@ -370,7 +370,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
       const entry = entriesOf(session).find((d: any) => d.id === 'D-037');
       expect(entry.answer, session).toEqual({ lang: 'ru', dict: { $file: RU_JSON } });
       const at = entry.steps?.[0] ?? entry.step;
-      const asked = [launch(entry.launch ?? 0), step(at), read('settings:dict', null)];
+      const asked = [launch(entry.launch ?? 0), step(at), read('settings:dict', null, entry.win)];
       const [, , r] = adjusted(session, asked, [], [entry], 'next');
       // As text: the order of the keys is compared by the replay as well.
       expect(JSON.stringify(r.answer), session).toBe(JSON.stringify({ lang: 'ru', dict }));

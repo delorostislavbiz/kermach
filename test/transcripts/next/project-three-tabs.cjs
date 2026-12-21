@@ -101,6 +101,7 @@ for (const i of [1, 2, 3]) {
 
 module.exports = {
   ...session,
+  pages: 'projects:next,project:next',
   launches: session.launches.map((launch) => ({
     ...launch,
     steps: launch.steps.map((step) => ({ ...step, run: run[step.name] })),

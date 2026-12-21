@@ -10,13 +10,6 @@ const HERE = __dirname;
 const TWINS = path.join(HERE, 'next');
 
 /**
- * The windows whose new page a session can drive. The new project page is an empty frame until S7 (no `#close`, no tabs),
- * so the steps that open a project window (`create` and `copy` of projects-window) drive the legacy one. S7 adds
- * 'project' here.
- */
-const READY = new Set(['projects']);
-
-/**
  * The pages of a run, from the value of replay.cjs `--pages`. It goes to the app as it is (main/pages.ts parseSwitch), and
  * it names both windows: one that is left out would follow the channel's default, which S5 and S8 change.
  * @param {string} value 'legacy', or per window: 'projects:next,project:legacy'
@@ -35,10 +28,6 @@ function pagesOf(value) {
     }
   for (const w of ['projects', 'project']) {
     if (!kinds[w]) throw new Error(`--pages=${value}: the window "${w}" is not named`);
-    if (kinds[w] === 'next' && !READY.has(w))
-      throw new Error(
-        `--pages=${value}: the new page of the window "${w}" has nothing to drive yet; use --pages=projects:next,project:legacy`,
-      );
   }
   return {
     value,
@@ -55,8 +44,18 @@ const twinNames = (dir = TWINS) =>
     .map((f) => f.slice(0, -'.cjs'.length))
     .sort((a, b) => (a < b ? -1 : 1));
 
+/** The pages of a twin that names none: the project windows its steps open are the legacy ones. */
+const MOST = 'projects:next,project:legacy';
 /**
- * What a twin differs in from its session besides the `run` of its steps, which is all it may differ in (§7.2); empty when
+ * The value of `--pages` a twin runs with, its `pages`: which page of a project window its steps drive. `create` and
+ * `copy` of projects-window close the legacy one; project-three-tabs works in the new one.
+ * @param {string} name @returns {string}
+ */
+const twinPages = (name) => require(path.join(TWINS, `${name}.cjs`)).pages || MOST;
+
+/**
+ * What a twin differs in from its session besides the `run` of its steps, which is all it may differ in (§7.2; `pages` says
+ * where it runs, not what it does); empty when
  * nothing does. The fixture is the session's own function, not a copy.
  * @param {any} session test/transcripts/sessions/<name>.cjs @param {any} twin test/transcripts/next/<name>.cjs
  * @returns {string[]}
@@ -163,4 +162,4 @@ function fold(base, now, map, isNext) {
   };
 }
 
-module.exports = { pagesOf, twinNames, twinProblems, fold, TWINS };
+module.exports = { pagesOf, twinNames, twinPages, twinProblems, fold, TWINS };
