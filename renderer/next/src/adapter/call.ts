@@ -122,6 +122,16 @@ export const callRaw = (bridge: KermachBridge, tag: string, payload: unknown): P
   }
 };
 
+/** Runs a call of `tag` made past `call` (raw.ts), counted as one that is out until it has answered. */
+export const counted = async <A>(bridge: KermachBridge, tag: Tag, run: () => Promise<A>): Promise<A> => {
+  start(bridge, tag);
+  try {
+    return await run();
+  } finally {
+    done(bridge, tag);
+  }
+};
+
 /**
  * One call of a channel, lifted: the value, or `Denied`, or `IpcError`. A read whose invoke was rejected is tried
  * twice more, 100 ms apart.

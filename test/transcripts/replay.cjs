@@ -10,9 +10,9 @@
 //       starts (starts.cjs). Each further start is printed; the records of the one before stay in --out as
 //       <session>.start-<n>.jsonl. Any other difference is red in the first start.
 //   node test/transcripts/replay.cjs --pages=projects:next,project:legacy [--session a,b] [...]
-//       the second driver (docs/renderer-design.md §7): the twins of the sessions, test/transcripts/next/ (all of them, or
-//       the named ones), on the new pages, against the same baselines. --pages=next is refused until the new project page
-//       has something to drive (next-pages.cjs READY).
+//       the second driver (docs/renderer-design.md §7): the twins of the sessions, test/transcripts/next/ (the ones that
+//       drive these pages, or the named ones), on the new pages, against the same baselines. A twin named with other pages
+//       than its own is refused. The twins of the new project page run with --pages=projects:next,project:next.
 //   node test/transcripts/replay.cjs --record --app-root <tree> [--session a,b] [--force]
 //       records the baselines on <tree> (the tag v1.1.1) and writes their sha256 into main/SHA256SUMS. An existing
 //       baseline is not recorded again without --force: recording again removes the oracle (§7.6), a session that has to
@@ -66,7 +66,7 @@ const { runSession } = require('./session.cjs');
 const { STARTS, noSnapshot, inStarts } = require('./starts.cjs');
 const { normalize, TIME, WIN_PATH } = require('./normalize.cjs');
 const { meaning } = require('./meaning.cjs');
-const { pagesOf, twinNames, twinProblems, fold, TWINS } = require('./next-pages.cjs');
+const { pagesOf, twinNames, twinPages, twinProblems, fold, TWINS } = require('./next-pages.cjs');
 
 const HERE = __dirname;
 const WORKTREE = path.join(HERE, '..', '..');
@@ -83,6 +83,21 @@ const SESSIONS = [
   'schedule',
   'crooked-ipc',
 ];
+
+/**
+ * The twins of a run on these pages: the named ones, or all that drive them. A twin finds nothing on other pages.
+ * @param {string} value the value of --pages @param {string[]} [named] @returns {string[]}
+ */
+function twinsOfRun(value, named) {
+  const twins = twinNames();
+  for (const s of named || []) {
+    if (!twins.includes(s)) throw new Error(`no twin of ${s} in test/transcripts/next/`);
+    if (twinPages(s) !== value) throw new Error(`the twin ${s} runs on --pages=${twinPages(s)}, not on ${value}`);
+  }
+  const mine = named || SESSIONS.filter((s) => twins.includes(s) && twinPages(s) === value);
+  if (!mine.length) throw new Error(`no twin to run on --pages=${value}: test/transcripts/next/ has none`);
+  return mine;
+}
 
 function args() {
   const a = process.argv.slice(2);
@@ -104,12 +119,7 @@ function args() {
   for (const s of o.sessions) if (!SESSIONS.includes(s)) throw new Error(`no session ${s}`);
   if (o.record && o.pages) throw new Error('--record takes no --pages: the baselines are of the legacy pages');
   const pages = pagesOf(o.pages || 'legacy');
-  if (pages.kind === 'next') {
-    const twins = twinNames();
-    if (!named) o.sessions = SESSIONS.filter((s) => twins.includes(s));
-    for (const s of o.sessions) if (!twins.includes(s)) throw new Error(`no twin of ${s} in test/transcripts/next/`);
-    if (!o.sessions.length) throw new Error('no twin to run: test/transcripts/next/ has none');
-  }
+  if (pages.kind === 'next') o.sessions = twinsOfRun(pages.value, named ? o.sessions : undefined);
   return { ...o, pages };
 }
 
@@ -622,7 +632,7 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-module.exports = { SESSIONS, firstDifference, vacuous, adjusted };
+module.exports = { SESSIONS, firstDifference, vacuous, adjusted, twinsOfRun };
 
 if (require.main === module)
   main().catch((e) => {

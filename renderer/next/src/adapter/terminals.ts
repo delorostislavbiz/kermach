@@ -2,14 +2,18 @@
 // query of the list, the attach, and the first line of the journal.
 // - `term:list` with `open` is a command, sent once in the life of the page: main starts again the tabs of the file that
 //   have no live terminal, so a second one would start an agent the person has ended. The list without arguments is the
-//   query; the EventHub asks it again after `term:changed` (its key, with the pause of 250 ms).
+//   query; the EventHub asks it again after `term:changed` (its key, with the pause of 250 ms). The query waits while a
+//   `term:create` is out, as the legacy page (`creating`): main writes a new tab into the project's file after it is
+//   attached, and a list asked before that would append it by itself.
 // - Both tell the TermStream what they found, so output of a tab that is gone does not wait in the page for good.
 // - A tab is cut to the fields the page reads, so a change of the others draws nothing again.
 import { Effect, Schema } from 'effect';
 import { Command, Query, UiRpc } from 'effect/ui';
+import type { KermachBridge } from '../../../../contract/bridge.ts';
 import type { Session } from '../../../../contract/shapes.ts';
 import { Bridge } from './bridge.ts';
 import { TerminalsClient, TerminalsUi } from './clients.ts';
+import { pending, whenSettled } from './call.ts';
 import { AdapterError } from './errors.ts';
 import { TermStream } from './term-stream.ts';
 
@@ -87,12 +91,24 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   ...conversations(s),
 });
 
+/** Ends when no `term:create` is out. */
+const noneMade = (bridge: KermachBridge): Effect.Effect<void> =>
+  Effect.suspend(() =>
+    pending(bridge, 'term:create')
+      ? Effect.callback<void>((resume) => whenSettled(bridge, 'term:create', () => resume(Effect.void))).pipe(
+          Effect.andThen(noneMade(bridge)),
+        )
+      : Effect.void,
+  );
+
 /** Asks the list with what is in the context of the layer. */
 const list = Effect.gen(function* () {
   const client = yield* TerminalsClient;
   const stream = yield* TermStream;
+  const bridge = yield* Bridge;
   return (open?: { readonly open: true; readonly cols: number; readonly rows: number }) =>
     Effect.gen(function* () {
+      if (!open) yield* noneMade(bridge);
       const settle = stream.listing();
       // Without arguments, as the legacy page asks; the type of the client wants the options.
       const { sessions } = yield* client('term:list', open as NonNullable<typeof open>);

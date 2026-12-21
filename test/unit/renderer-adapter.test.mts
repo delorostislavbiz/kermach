@@ -11,6 +11,7 @@ import { EventHub, heldPublisher } from '../../renderer/next/src/adapter/events.
 import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
 import { liftAnswer, liftedSuccess, membersOf, REFUSED } from '../../renderer/next/src/adapter/lift.ts';
 import { importPrefs, readFound } from '../../renderer/next/src/adapter/prefs-import.ts';
+import { RawBridge } from '../../renderer/next/src/adapter/raw.ts';
 
 const op = (tag: string) => {
   const o = operations().find((x) => x.tag === tag);
@@ -156,6 +157,27 @@ describe('reads, writes and retries (§1.5)', () => {
       { ch: 'plugin:call', args: ['tasks', 'tasks:summary'] },
       { ch: 'plugin:call', args: ['history', 'history:waits', true, 'x'] },
     ]);
+  });
+});
+
+describe('the term:create of a plugin (§6.1)', () => {
+  it('is counted while it is out, as one of the page: the list of the tabs waits for it', async () => {
+    const seen: Array<[args: readonly unknown[], out: number]> = [];
+    const fake = makeFake({
+      'term:create': async (...args: unknown[]) => {
+        await sleep(10);
+        seen.push([args, pending(fake.bridge, 'term:create')]);
+        if (seen.length === 2) throw new Error('gone');
+        return { error: 'no' };
+      },
+    });
+    const raw = await Effect.runPromise(RawBridge.pipe(Effect.provide(fake.layer)));
+    expect(await raw.term.create('shell', 80, 24, { title: 'x' })).toEqual({ error: 'no' });
+    expect(pending(fake.bridge, 'term:create')).toBe(0);
+    await expect(raw.term.create('shell', 80, 24, { title: 'x' })).rejects.toThrow('gone');
+    expect(pending(fake.bridge, 'term:create')).toBe(0);
+    expect(seen.map(([, out]) => out)).toEqual([1, 1]);
+    expect(fake.calls[0]).toEqual({ ch: 'term:create', args: ['shell', 80, 24, { title: 'x' }] });
   });
 });
 
