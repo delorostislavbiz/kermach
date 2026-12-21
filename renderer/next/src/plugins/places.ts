@@ -13,7 +13,7 @@ import { AtomRegistry } from 'effect/reactivity';
 import { Component, Mount } from 'effect/ui';
 import type { Session } from '../../../../contract/shapes.ts';
 import { Bridge } from '../adapter/bridge.ts';
-import { RawBridge } from '../adapter/raw.ts';
+import { RawBridge, type Raw } from '../adapter/raw.ts';
 import { Tab, tabOf } from '../adapter/terminals.ts';
 import { langAtom, translator } from '../shared/i18n.ts';
 import { settingsAtom, settingsFailAtom } from '../shared/settings.ts';
@@ -52,6 +52,9 @@ export const PluginTab = Schema.Struct({
 const Words = Schema.optional(Schema.String);
 /** What the plugins did to the tabs of the page and to the menu "+". */
 export const PluginTold = Schema.Union([
+  /** `term:create` of a plugin's tab is on its way: a list does not bring the tab (project-page.js:1617); main refused it. */
+  Schema.Struct({ what: Schema.Literal('making') }),
+  Schema.Struct({ what: Schema.Literal('unmade') }),
   Schema.Struct({ what: Schema.Literal('opened'), tab: Tab, focus: Schema.Boolean }),
   Schema.Struct({ what: Schema.Literal('dropped'), sid: Schema.String }),
   /** `term:close` is on its way for the tab: a list does not bring it back, its end writes no "exited" (project-page.js:1117-1119). */
@@ -100,6 +103,28 @@ export const PluginTold = Schema.Union([
 ]);
 export type PluginTold = typeof PluginTold.Type;
 
+/** `host.openTab`: asks main for the tab and tells the page that it is being made, and how that ended. */
+export const openFor = async (
+  raw: Pick<Raw, 'log' | 'term'>,
+  tell: (told: PluginTold) => void,
+  size: { readonly cols: number; readonly rows: number },
+  kind: string,
+  options: unknown,
+  focus: boolean,
+) => {
+  tell({ what: 'making' });
+  const r = (await raw.term
+    .create(kind, size.cols, size.rows, options as never)
+    .catch((e: unknown) => ({ error: String(e) }))) as { error?: string; session?: typeof Session.Type };
+  if (r.error || !r.session) {
+    tell({ what: 'unmade' });
+    raw.log(`не открыл ${kind}: ${r.error}`);
+    return r;
+  }
+  tell({ what: 'opened', tab: tabOf(r.session), focus });
+  return r;
+};
+
 export const Plugins = Mount.makeStream(
   'Plugins',
   {
@@ -122,6 +147,8 @@ export const Plugins = Mount.makeStream(
       ),
       strip: Schema.Finite,
       focus: Schema.Finite,
+      /** The redraws that change nothing else here and of which the watchers are told all the same (frame.ts `draws`). */
+      draws: Schema.Finite,
       /** The item of a plugin in "+" pressed last, and how many presses there were. */
       pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
       /** The page tab whose close came last, and how many there were. */
@@ -152,18 +179,15 @@ export const Plugins = Mount.makeStream(
             terminals: () => now.terminals,
             isActive: (sid) => now.active === sid,
             tr: () => translator(registry.get(langAtom)),
-            openTab: async (kind, options, focus) => {
-              const size = measureNow(now.font, now.theme) ?? { cols: now.cols, rows: now.rows };
-              const r = (await raw.term
-                .create(kind, size.cols, size.rows, options as never)
-                .catch((e: unknown) => ({ error: String(e) }))) as { error?: string; session?: typeof Session.Type };
-              if (r.error || !r.session) {
-                raw.log(`не открыл ${kind}: ${r.error}`);
-                return r;
-              }
-              Queue.offerUnsafe(queue, { what: 'opened', tab: tabOf(r.session), focus });
-              return r;
-            },
+            openTab: (kind, options, focus) =>
+              openFor(
+                raw,
+                (told) => void Queue.offerUnsafe(queue, told),
+                measureNow(now.font, now.theme) ?? { cols: now.cols, rows: now.rows },
+                kind,
+                options,
+                focus,
+              ),
             closeSilently: async (sid) => {
               // The daemon does not know a page tab and would answer ok (project-page.js:1124).
               if (pages.has(sid))
@@ -227,7 +251,8 @@ export const Plugins = Mount.makeStream(
                 pages.seen(next.pages, next.active, next.focus);
                 if (press) pages.pressed(press);
                 if (shut) void pages.close(shut);
-                // After each change of the page, as the legacy page tells them after each render.
+                // After each change of the page, as the legacy page tells them after each render. A redraw that changes no
+                // other argument is a change of `draws`; one that changes both is one change.
                 loader?.told();
               }),
             ),

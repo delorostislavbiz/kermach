@@ -93,11 +93,14 @@ const NUMBER_KEYS = /^(pid|port|at|stateAt|createdAt|startedAt|ms|since|idleMs|b
 /** Placeholders instead of what differs from run to run and from machine to machine. */
 export function normalize(frames: Frame[], secrets: Record<string, string>): Frame[] {
   const sids = new Map<string, string>();
+  // The longest first: the port is five digits and can stand inside the id of the conversation.
+  const named = Object.entries(secrets).sort(([, a], [, b]) => b.length - a.length);
   const text = (s: string): string => {
-    // The hashes first: the digits of the port can stand inside one, and a cut hash is no longer known (#323).
+    // The hashes and the ids of the tabs first: the digits of the port can stand inside one, and a cut value is no longer
+    // known (#323). No secret of a run holds the id of a tab: the key and the token are hex, the conversation's id is fixed.
     let out = s.replace(/sha256:[0-9a-f]{64}/g, 'sha256:<hash>');
-    for (const [name, value] of Object.entries(secrets)) if (value) out = out.split(value).join(`<${name}>`);
     for (const [sid, name] of sids) out = out.split(sid).join(name);
+    for (const [name, value] of named) if (value) out = out.split(value).join(`<${name}>`);
     return out.replace(TIME, '<time>').replace(WIN_PATH, '<path>');
   };
   const walk = (v: any, key = ''): any => {

@@ -362,6 +362,7 @@ describe('second driver: the twins', () => {
 describe('second driver: the pages of a twin', () => {
   it('a twin that drives the new project page says so; the others open the legacy one', () => {
     expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual({
+      agents: 'projects:next,project:next',
       'project-three-tabs': 'projects:next,project:next',
       'projects-window': 'projects:next,project:legacy',
       settings: 'projects:next,project:legacy',
@@ -370,13 +371,13 @@ describe('second driver: the pages of a twin', () => {
   });
   it('a run on other pages than the twin drives is refused, and without --session it takes the twins of its pages', () => {
     expect(twinsOfRun('projects:next,project:legacy')).toEqual(['start', 'settings', 'projects-window']);
-    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs']);
+    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs', 'agents']);
     expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
     expect(() => twinsOfRun('projects:next,project:legacy', ['project-three-tabs'])).toThrow(
       /the twin project-three-tabs runs on --pages=projects:next,project:next/,
     );
     expect(() => twinsOfRun('projects:next,project:next', ['projects-window'])).toThrow(/runs on --pages=/);
-    expect(() => twinsOfRun('projects:next,project:next', ['agents'])).toThrow(/no twin of agents/);
+    expect(() => twinsOfRun('projects:next,project:next', ['crooked-ipc'])).toThrow(/no twin of crooked-ipc/);
     expect(() => twinsOfRun('projects:legacy,project:next')).toThrow(/no twin to run/);
   });
 });
@@ -391,6 +392,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     settings: req('../transcripts/sessions/settings.cjs').launches[0].steps.map((s: any) => s.name),
     // The legacy project page carries over at its start as well.
     'project-three-tabs': [],
+    agents: [],
   };
   it('every twin is in the checks below', () => {
     expect(new Set(Object.keys(NO_MARK))).toEqual(new Set(twinNames()));
@@ -434,6 +436,25 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     expect(mine.map((d: any) => [d.id, d.step])).toEqual(Object.keys(files).map((step) => ['D-036', step]));
     const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
     for (const d of mine) expect(d.add.files, d.step).toEqual({ ...files[d.step], 'window-prefs.json': prefs });
+  });
+  it('agents has the files of D-036 in every step, and differs by D-036, D-037 and the event of D-047', () => {
+    const files = filesOf('agents');
+    const mine = entriesOf('agents');
+    const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
+    const written = mine.filter((d: any) => d.add?.k === 'files');
+    expect(written.map((d: any) => [d.id, d.step])).toEqual(Object.keys(files).map((step) => ['D-036', step]));
+    for (const d of written) expect(d.add.files, d.step).toEqual({ ...files[d.step], 'window-prefs.json': prefs });
+    const said = mine
+      .filter((d: any) => d.add?.k !== 'files')
+      .map((d: any) => [d.id, d.step ?? d.steps.join(), d.add ? (d.add.ch ?? d.add.lines.join()) : d.ch].join(' '));
+    const carried = '[<pid>] настройки окна: перенесены из localStorage (0 ключей)';
+    expect(said.sort()).toEqual(
+      [
+        ...['settings:first', 'prefs:get', 'prefs:import', 'prefs:changed', carried].map((c) => `D-036 open ${c}`),
+        'D-037 open settings:dict',
+        ...['claude', 'codex'].map((step) => `D-047 ${step} term:attached`),
+      ].sort(),
+    );
   });
   it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')
