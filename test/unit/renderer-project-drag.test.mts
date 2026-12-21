@@ -109,6 +109,8 @@ type Page = {
   /** The tabs and the rows with a class. */
   readonly marked: (name: string) => readonly string[];
   readonly drop: () => string | undefined;
+  /** What the page gives the mount of the plugins now; each change of it tells their watchers (plugins/places.ts). */
+  readonly plugins: () => any;
   readonly mouse: {
     readonly down: (on: TestHost.TestElement | null, x: number, y: number, button?: number) => Effect.Effect<void>;
     readonly move: (x: number, y: number, buttons?: number) => Effect.Effect<void>;
@@ -213,6 +215,11 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
           [...all('project.tab'), ...all('project.row')]
             .filter((t) => classOf(t).includes(name))
             .map((t) => `${t.attrs['data-testid'] === 'project.tab' ? 'tab' : 'row'} ${t.attrs['data-sid']}`),
+        plugins: () =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'Plugins')
+            .at(-1)?.mount.args,
         drop: () => (page.all(Locator.className('ldrop'))[0] as TestHost.TestElement | undefined)?.attrs['data-part'],
         mouse: {
           down: (on, x, y, button = 0) => {
@@ -270,6 +277,25 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
         yield* page.wait(100);
         expect(yield* page.mouse.click(page.el('c'))).toBe(true);
         expect(page.panes()).toEqual(['a', 'b', 'c*']);
+      }),
+    );
+  });
+
+  it('request 19, P20: the plugins have the terminals in the order of the strip, so a carried tab tells their watchers; a carry cancelled with Esc does not (project-page.js:1505-1509, :2655)', async () => {
+    await open(ABC, (page) =>
+      Effect.gen(function* () {
+        const before = page.plugins();
+        const sids = () => page.plugins().terminals.map((t: { sid: string }) => t.sid);
+        expect(sids()).toEqual(['a', 'b', 'c']);
+        yield* page.mouse.down(page.el('c'), 450, 20);
+        yield* page.mouse.move(210, 20);
+        yield* page.key('Escape');
+        expect(page.plugins()).toEqual(before);
+        yield* page.mouse.down(page.el('c'), 450, 20);
+        yield* page.mouse.move(210, 20);
+        yield* page.mouse.up(210, 20);
+        expect(page.strip()).toEqual(['c', 'a', 'b']);
+        expect(sids()).toEqual(['c', 'a', 'b']);
       }),
     );
   });

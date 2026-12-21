@@ -298,6 +298,95 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('request 19: a tab the page made (term:create) or a plugin opened is attached by main already: its first claim asks for no attach; a redraw does', async () => {
+    await open(
+      {
+        [LIST]: () => ({ sessions: [tab('a')] }),
+        'term:create': () => ({ session: tab('made') }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.opened('a');
+          yield* page.click('project.new-tab');
+          yield* page.click('project.plus.shell');
+          yield* page.opened('made');
+          expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a']);
+          yield* page.redraw('made');
+          expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a', 'made']);
+        }),
+    );
+  });
+  it('request 19: the window asks main for its project once, and once more after `project:changed`, as the legacy page (project-page.js:39-43)', async () => {
+    let project = PROJECT;
+    await open({ [LIST]: () => ({ sessions: [tab('a')] }), 'project:info': () => project }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.args('project:info')).toHaveLength(1);
+        expect(page.textOf('pName')).toBe('Shop');
+        project = { ...PROJECT, name: 'Store' };
+        page.fake.fire('project:changed');
+        yield* page.wait(60);
+        expect(page.args('project:info')).toHaveLength(2);
+        expect(page.textOf('pName')).toBe('Store');
+      }),
+    );
+  });
+  it('request 19: a list that comes while a new tab is being made does not add that tab: it comes with the answer of term:create, as the legacy `creating` holds it', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const sessions = [tab('a')];
+    await open(
+      {
+        [LIST]: () => ({ sessions }),
+        'term:create': () => new Promise((r) => (answer = r)),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.opened('a');
+          yield* page.click('project.new-tab');
+          yield* page.click('project.plus.shell');
+          sessions.push(tab('made'));
+          page.fake.fire('term:changed');
+          yield* page.wait(60);
+          expect(page.panes().map(([sid]) => sid)).toEqual(['a']);
+          answer({ session: tab('made') });
+          yield* page.wait(60);
+          expect(page.panes().map(([sid]) => sid)).toEqual(['a', 'made']);
+          yield* page.opened('made');
+          expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a']);
+        }),
+    );
+  });
+  for (const [end, made] of [
+    ['the tab', { session: tab('made') }],
+    ['a refusal', { error: 'no shell' }],
+  ] as const)
+    it(`request 19: a list that comes during term:create keeps the background, and a tab of another maker in it is shown once term:create answers with ${end} (project-page.js:2215, :2245, :1633)`, async () => {
+      let answer: (v: unknown) => void = () => {};
+      const sessions = [tab('a'), tab('back', { hidden: true })];
+      await open(
+        { [LIST]: () => ({ sessions: [...sessions] }), 'term:create': () => new Promise((r) => (answer = r)) },
+        (page) =>
+          Effect.gen(function* () {
+            yield* page.measured();
+            const back = () => (page.offered() as { hidden: string[] }).hidden;
+            expect(back()).toEqual(['back']);
+            yield* page.click('project.new-tab');
+            yield* page.click('project.plus.shell');
+            sessions.push(tab('other'));
+            page.fake.fire('term:changed');
+            yield* page.wait(60);
+            expect(back()).toEqual(['back']);
+            expect(page.panes().map(([sid]) => sid)).toEqual(['a']);
+            answer(made);
+            // The list is asked again by the page itself: no event comes any more.
+            yield* page.wait(400);
+            expect(page.panes().map(([sid]) => sid)).toContain('other');
+            expect(back()).toEqual(['back']);
+          }),
+      );
+    });
   it('X12: a redraw is one more attach of that tab; a tab that waits for its start or has ended asks for none', async () => {
     const sessions = [tab('a'), tab('b', { connecting: true }), tab('c', { alive: false })];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>

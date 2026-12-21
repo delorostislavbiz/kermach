@@ -15,12 +15,11 @@
 // - "Companion session…" is shown only while the "Roadmap" plugin is on the page (`roadmap`); what it opens is
 //   companions.ts (request 18).
 import { Cause, Effect, Layer, Queue, Schema, Stream } from 'effect';
-import { AsyncResult } from 'effect/reactivity';
 import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { SettingsClient, TerminalsClient } from '../adapter/clients.ts';
 import { EventHub } from '../adapter/events.ts';
-import { ProjectCanHistory, ProjectInfo } from '../adapter/projects.ts';
+import { ProjectCanHistory } from '../adapter/projects.ts';
 import { Journal } from '../adapter/terminals.ts';
 import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
@@ -226,7 +225,6 @@ export const PlusPlace = Mount.makeStream(
 );
 
 const Msg = UiSchema.TaggedEnum({
-  Got: { id: Schema.String, name: Schema.String },
   Opened: {},
   Closed: {},
   /** A read of the agents is asked, and its answer. */
@@ -258,9 +256,14 @@ const say = (line: string) => Journal.make({ line }).pipe(Command.map(() => Msg.
 
 const PlusNoDeps = Html.component({
   name: 'PlusMenu',
-  props: Schema.Struct({ at: PlusAt, roadmap: Schema.Boolean, buttons: Schema.Array(PlusButton) }),
-  model: Schema.Struct({
+  props: Schema.Struct({
+    at: PlusAt,
+    roadmap: Schema.Boolean,
+    buttons: Schema.Array(PlusButton),
+    /** From the frame, which asks main once, as the legacy page (project-page.js:39). */
     project: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  }),
+  model: Schema.Struct({
     /** The first read has answered: the divider shows, as "Claude without permission prompts" is always there. */
     read: Schema.Boolean,
     credits: Schema.Boolean,
@@ -276,21 +279,9 @@ const PlusNoDeps = Html.component({
   message: Msg,
   events: PlusEvents,
   reads: { lang: Lang },
-  queries: {
-    info: {
-      query: ProjectInfo,
-      args: () => ({}),
-      onChange: (result) => {
-        if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
-        const p = result.value;
-        return p && !('error' in p) ? Msg.Got({ id: p.id, name: p.name }) : undefined;
-      },
-    },
-  },
 }).make({
   init: ($) =>
     $.set({
-      project: null,
       read: false,
       credits: false,
       system: [],
@@ -303,9 +294,9 @@ const PlusNoDeps = Html.component({
   onPropsChange: (props, previous) =>
     props.at === previous.at ? undefined : props.at === null ? Msg.Closed() : Msg.Opened(),
   update: {
-    Got: ($, project) => $.evolve({ project }),
     Opened: ($) => {
-      const { project, reading } = $.model;
+      const { reading } = $.model;
+      const { project } = $.props;
       const asks = project
         ? [
             ProjectCanHistory.make({ payload: [project.id] }).pipe(
@@ -342,8 +333,8 @@ const PlusNoDeps = Html.component({
     PressedItem: ($, { id }) => $.emit(Say.Chose({ id })),
     PressedAgents: ($) => $.evolve({ agents: !$.model.agents }),
     PressedHistory: ($) => {
-      const p = $.model.project;
-      return p ? $.emit(Say.History(p)) : $.emit(Say.Left({ esc: false }));
+      const p = $.props.project;
+      return p ? $.emit(Say.History({ id: p.id, name: p.name })) : $.emit(Say.Left({ esc: false }));
     },
     PressedDialog: ($) => $.emit(Say.Agents()),
     Placed: ($, { how }) => $.emit(Say.Left({ esc: how === 'esc' })),
@@ -461,5 +452,5 @@ const PlusNoDeps = Html.component({
 });
 
 export const PlusMenu = PlusNoDeps.pipe(
-  Component.provide(Layer.mergeAll(AgentsRead.layer, ProjectInfo.layer, ProjectCanHistory.layer, Journal.layer)),
+  Component.provide(Layer.mergeAll(AgentsRead.layer, ProjectCanHistory.layer, Journal.layer)),
 );

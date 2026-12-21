@@ -190,6 +190,39 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
   });
   const calls = (page: Page) => page.args('plugin:call');
 
+  // project-page.js:2804-2811: `first.error`, no tab, the autostart and its failure all end in `mainAsk()`.
+  const ENDS: Record<string, Record<string, FakeHandler>> = {
+    'no tab and no autostart': { ...list(), 'app:autostart': () => '' },
+    'no tab, and the autostart made one': {
+      ...list(),
+      'app:autostart': () => 'shell',
+      'term:create': () => ({ session: tab('made') }),
+    },
+    'no tab, and main refused the one of the autostart': {
+      ...list(),
+      'app:autostart': () => 'shell',
+      'term:create': () => ({ error: 'no shell' }),
+    },
+    'an error of main in place of the tabs': { 'term:list': () => ({ error: 'no daemon' }) },
+  };
+  for (const [end, handlers] of Object.entries(ENDS))
+    it(`request 19: the window asks "Roadmap" once when the first read ended with: ${end} (project-page.js:2804-2811)`, async () => {
+      tags.add(ROADMAP);
+      await open({ ...handlers, ...roadmap('') }, (page) =>
+        Effect.gen(function* () {
+          const once = [
+            [ROADMAP, 'mainGet'],
+            [ROADMAP, 'companions'],
+          ];
+          expect(calls(page)).toEqual(once);
+          // A later list does not ask again.
+          page.fake.fire('term:changed');
+          yield* page.wait(60);
+          expect(calls(page)).toEqual(once);
+        }),
+      );
+    });
+
   it('P30: the window asks "Roadmap" for the main tab and the companions; the star and the diamond are drawn in the list and on the strip (project-page.js:1296-1335)', async () => {
     tags.add(ROADMAP);
     await open(

@@ -213,6 +213,8 @@ const Project = Schema.Struct({
   path: Schema.String,
   color: Schema.String,
   icon: Schema.String,
+  /** For the title (header.ts), which takes the project from here: the legacy page asks main once. */
+  image: Schema.optional(Schema.String),
 });
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
@@ -359,7 +361,7 @@ const Msg = UiSchema.TaggedEnum({
   /** The file was written, or not (`text` says why). */
   Written: { sig: Schema.String, ok: Schema.Boolean, text: Schema.String },
   /** The first read of the folder and the preferences (P3, P7, P13); and what `prefs:changed` brings from a window. */
-  PrefsLoaded: { path: Schema.String, prefs: WindowPrefs },
+  PrefsLoaded: { prefs: WindowPrefs },
   PrefsChanged: { prefs: WindowPrefs },
   /** "Hide sidebar", "Show sidebar" (P3); the head of a group (P13). */
   HidSide: { off: Schema.Boolean },
@@ -564,6 +566,31 @@ const act = (
     : null;
 };
 
+/** The plugin "Roadmap" is asked once, when the first read of the tabs is done, whatever its end (project-page.js `mainAsk`). */
+const mateAsk = (mate: Mate) =>
+  mate.asked
+    ? { mate, cmds: [] }
+    : {
+        mate: { ...mate, asked: true },
+        cmds: [
+          PluginCall.make({ id: ROADMAP, cmd: 'mainGet', args: [] }).pipe(
+            Command.match({ onSuccess: (payload) => Msg.MateMain({ payload }), onFailure: () => Msg.Done() }),
+          ),
+          PluginCall.make({ id: ROADMAP, cmd: 'companions', args: [] }).pipe(
+            Command.match({ onSuccess: (payload) => Msg.MateComps({ payload }), onFailure: () => Msg.Done() }),
+          ),
+        ],
+      };
+
+/** One `term:create` of the page has answered: after the last one the list is asked again for the tabs it had held back. */
+const madeOne = (before: number, had: readonly string[], sid: string) => {
+  const making = Math.max(0, before - 1);
+  const held = had.filter((s) => s !== sid);
+  return making > 0 || held.length === 0
+    ? { making, held, cmds: [] }
+    : { making, held: [], cmds: [TermListAgain.make()] };
+};
+
 /**
  * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
  * they come, and the tab on the screen is in a part (P19, P35).
@@ -615,6 +642,12 @@ const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
     tabs: Tabs,
+    /** Tabs main attached to this window at `term:create`: their first claim asks for no attach (design §5.2 item 5). */
+    made: Schema.Array(Schema.String),
+    /** How many `term:create` calls wait for their answer: a list meanwhile adds no new tab (the legacy `creating`). */
+    making: Schema.Finite,
+    /** The new tabs the last list had meanwhile: one that is not of a `term:create` comes with a list asked after it. */
+    held: Schema.Array(Schema.String),
     /** When the page was asked for the tab on the screen; 0: it came there by itself. For the time of a switch (X3). */
     asked: Schema.Finite,
     /** The measured place; null until then. The first list is asked when it comes, so once. */
@@ -707,7 +740,9 @@ const ProjectNoDeps = Html.component({
         if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
         const p = result.value;
         return p && !('error' in p)
-          ? Msg.GotProject({ project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon } })
+          ? Msg.GotProject({
+              project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image },
+            })
           : undefined;
       },
     },
@@ -746,6 +781,9 @@ const ProjectNoDeps = Html.component({
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
+    made: [],
+    making: 0,
+    held: [],
     nav: NO_ROWS,
     navPress: { id: '', n: 0 },
     panel: NO_PANEL,
@@ -780,7 +818,7 @@ const ProjectNoDeps = Html.component({
             ),
             PrefsRead.make().pipe(
               Command.match({
-                onSuccess: ({ path, prefs }) => Msg.PrefsLoaded({ path, prefs }),
+                onSuccess: ({ prefs }) => Msg.PrefsLoaded({ prefs }),
                 onFailure: () => Msg.Done(),
               }),
             ),
@@ -828,16 +866,22 @@ const ProjectNoDeps = Html.component({
             ),
           );
     },
-    Autostarted: ($, { kind }) => (kind ? $.run(create(pageOf($), { kind }, true)) : $.evolve({ ready: true })),
+    Autostarted: ($, { kind }) => {
+      if (kind) return $.evolve({ making: $.model.making + 1 }).run(create(pageOf($), { kind }, true));
+      const ask = mateAsk($.model.mate);
+      return $.evolve({ ready: true, mate: ask.mate }).run(...ask.cmds);
+    },
     FirstFailed: ($, { text, sid }) => {
       const { t } = translator($.reads.lang);
+      const ask = mateAsk($.model.mate);
       return $.evolve({
         revived: true,
         listing: $.model.listing || $.model.changed,
         ready: true,
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
-      });
+        mate: ask.mate,
+      }).run(...ask.cmds);
     },
     PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
@@ -852,22 +896,47 @@ const ProjectNoDeps = Html.component({
           ),
         );
       const launch = launchOf(id);
-      return launch ? closed.run(create(pageOf($), launch, false)) : closed;
+      return launch ? closed.evolve({ making: $.model.making + 1 }).run(create(pageOf($), launch, false)) : closed;
     },
-    Created: ($, { tab, first }) =>
-      $.evolve({ tabs: created($.model.tabs, tab), asked: 0, ready: $.model.ready || first }),
+    Created: ($, { tab, first }) => {
+      const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
+      const made = madeOne($.model.making, $.model.held, tab.sid);
+      return $.evolve({
+        tabs: created($.model.tabs, tab),
+        made: [...$.model.made, tab.sid],
+        making: made.making,
+        held: made.held,
+        asked: 0,
+        ready: $.model.ready || first,
+        mate: ask.mate,
+      }).run(...ask.cmds, ...made.cmds);
+    },
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
+      const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
+      // The refused agent of the browser (`said`) was asked by the plugins' host, not by the page: it is not in `making`.
+      const { making, held, cmds } = said
+        ? { making: $.model.making, held: $.model.held, cmds: [] }
+        : madeOne($.model.making, $.model.held, '');
       const next = $.evolve({
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
+        making,
+        held,
         ready: $.model.ready || first,
+        mate: ask.mate,
       });
-      return said ? next : next.run(say(`не открыл ${kind}: ${text}`));
+      return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds, ...cmds);
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
-    GotProject: ($, { project }) => $.evolve({ project }),
+    // The folder of the project tells whether the left panel is hidden for it (the preferences key by the folder).
+    GotProject: ($, { project }) =>
+      project.path === $.model.path
+        ? $.evolve({ project })
+        : $.evolve({ project, path: project.path }).run(
+            SideClass.make({ off: sideHidden($.model.prefs, project.path) }).pipe(Command.match(done)),
+          ),
     MateTags: ($, on) => {
       const mate = withTags($.model.mate, on);
       return mate === $.model.mate ? $.model : $.evolve({ mate });
@@ -919,7 +988,11 @@ const ProjectNoDeps = Html.component({
       const { tabs, buttons } = $.model;
       switch (told.what) {
         case 'opened':
-          return $.evolve({ tabs: pluginOpened(tabs, told.tab, told.focus), asked: 0 });
+          return $.evolve({
+            tabs: pluginOpened(tabs, told.tab, told.focus),
+            made: [...$.model.made, told.tab.sid],
+            asked: 0,
+          });
         case 'page':
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
         case 'pageSet':
@@ -953,30 +1026,24 @@ const ProjectNoDeps = Html.component({
     Listed: ($) => {
       const list = $.queries.list;
       if (!AsyncResult.isSuccess(list)) return $.model;
-      const next = settled(listed($.model.tabs, list.value), $.model.layout, true);
+      // While a tab is being made the list does not add it: its answer brings it (project-page.js `creating`).
+      const held =
+        $.model.making > 0
+          ? list.value.filter((t) => !t.hidden && !$.model.tabs.panes.some((p) => p.sid === t.sid)).map((t) => t.sid)
+          : [];
+      const known = list.value.filter((t) => !held.includes(t.sid));
+      const next = settled(listed($.model.tabs, known), $.model.layout, true);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
-      // The plugin "Roadmap" is asked once, when the tabs are there (the companions are named by their tabs).
-      const mate = $.model.mate.asked ? $.model.mate : { ...$.model.mate, asked: true };
+      const ask = mateAsk($.model.mate);
       return $.evolve({
         tabs,
         layout: w.layout,
+        held,
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
-        mate,
-      }).run(
-        ...w.cmds,
-        ...($.model.mate.asked
-          ? []
-          : [
-              PluginCall.make({ id: ROADMAP, cmd: 'mainGet', args: [] }).pipe(
-                Command.match({ onSuccess: (payload) => Msg.MateMain({ payload }), onFailure: () => Msg.Done() }),
-              ),
-              PluginCall.make({ id: ROADMAP, cmd: 'companions', args: [] }).pipe(
-                Command.match({ onSuccess: (payload) => Msg.MateComps({ payload }), onFailure: () => Msg.Done() }),
-              ),
-            ]),
-      );
+        mate: ask.mate,
+      }).run(...w.cmds, ...ask.cmds);
     },
     // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
@@ -986,12 +1053,15 @@ const ProjectNoDeps = Html.component({
         ready: $.model.ready || $.model.revived,
       }).run(say(`список терминалов не получен: ${text}`)),
     Opened: ($, { sid, told }) => {
-      const { tabs, measured, said } = $.model;
+      const { tabs, measured, said, made } = $.model;
+      // Main attached the window to a tab it made at `term:create`; only a redraw asks again.
+      const byCreate = told.what === 'opened' && made.includes(sid);
       const { cols, rows } = told;
       const font = measured?.font ? 'да' : 'НЕТ';
       const pane = tabs.panes.find((p) => p.sid === sid);
       return $.evolve({
         said: true,
+        ...(byCreate && { made: made.filter((m) => m !== sid) }),
         ...(told.what === 'redraw' && pane?.alive && { tabs: worded(tabs, sid, '') }),
       }).run(
         ...(said
@@ -1002,7 +1072,7 @@ const ProjectNoDeps = Html.component({
               ),
             ]),
         // A redraw (X12) is another attach, but not of a tab that waits for its start.
-        ...(pane?.alive && !(told.what === 'redraw' && pane.connecting)
+        ...(pane?.alive && !byCreate && !(told.what === 'redraw' && pane.connecting)
           ? [
               TermAttach.make({ sid, cols, rows }).pipe(
                 Command.match({
@@ -1427,9 +1497,9 @@ const ProjectNoDeps = Html.component({
         say(`раскладка не сохранена: ${text}`),
       );
     },
-    PrefsLoaded: ($, { path, prefs }) =>
-      $.evolve({ path, prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
-        SideClass.make({ off: sideHidden(prefs, path) }).pipe(Command.match(done)),
+    PrefsLoaded: ($, { prefs }) =>
+      $.evolve({ prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
+        SideClass.make({ off: sideHidden(prefs, $.model.path) }).pipe(Command.match(done)),
       ),
     PrefsChanged: ($, { prefs }) =>
       $.evolve({ prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
@@ -1545,7 +1615,9 @@ const ProjectNoDeps = Html.component({
     const drawn = { ...look, panes: strip, active, acts, marks: marksOf(model.drag, stripKeys(model.tabs)) };
     const plugins = Plugins({
       project: model.project,
-      terminals: pluginTabs(panes),
+      // In the order of the strip (the legacy `moveTab` puts its table in that order): a carried tab changes them, so the
+      // watchers of the plugins are told, as after the legacy render.
+      terminals: pluginTabs(strip),
       active,
       agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
       recent: model.tabs.recent,
@@ -1638,7 +1710,12 @@ const ProjectNoDeps = Html.component({
                 PlusMenu(h, {
                   key: 'adds',
                   ...guard('adds'),
-                  props: { at: plus, roadmap: model.mate.roadmap, buttons: model.buttons },
+                  props: {
+                    at: plus,
+                    roadmap: model.mate.roadmap,
+                    buttons: model.buttons,
+                    project: model.project,
+                  },
                   onEmit: {
                     Chose: ({ id }) => Msg.Picked({ id }),
                     Left: ({ esc }) => Msg.LeftPlus({ esc }),
@@ -1757,7 +1834,7 @@ const ProjectNoDeps = Html.component({
         ProjectHeader(h, {
           key: 'title',
           ...guard('title'),
-          props: { nav: model.nav },
+          props: { nav: model.nav, project: model.project },
           onEmit: {
             History: (project) => Msg.OpenedHistory(project),
             Left: () => Msg.Refocus(),
