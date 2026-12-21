@@ -2594,7 +2594,7 @@ Open: #309, #312, #280.
 | 20 | the twin of `agents` | #325 | `03278d6` | 50912400548 | green, attempt 1; 0 and 0 |
 | — | the normalizer names the ids of the tabs before the port (refs #323) | #327 | `97602a8` | 50915445929 | green, attempt 1; 0 and 0 |
 | — | the watchers of the plugins hear of new icons, a lost link and a carried tab; a tab a plugin opens is being made (a list on its way does not bring it before its answer) | #326 | `c200447` | 50916729032 | green, attempt 1; 0 and 0 |
-| — | the owners' dependency PR 1: the toolchain | #328 | `6b0d3ec` | 50919671679 | **red** in attempt 1: issue #329; attempt 2 green; 0 and 0 |
+| — | the owners' dependency PR 1: the toolchain | #328 | `6b0d3ec` | 50919671679 | attempt 1 **red** (#329, fixed by #330), attempt 2 green; 0 and 0 |
 | — | `t141-own` counts the launches of PowerShell (fixes #329) | #330 | `c15b312` | 50925042446 | green, attempt 1; 0 and 0 |
 
 The rows are in the order of the merges. #317 changed `package.json`, so its merge also ran `release-win` (50900512044) and `release-stable` (50900512106), both green.
@@ -2604,8 +2604,9 @@ The rows are in the order of the merges. #317 changed `package.json`, so its mer
 of #317. #321 makes T4 and T5 wait. The run was not restarted.
 
 The second: 50919671679 on `6b0d3ec` (the merge of #328), jobs `ported (legacy)` and `golden`. One check of 22: `t141-own` meant "ten checks are one PowerShell launch" and
-measured a time (ten: 1432 ms, one: 280 ms, the limit 860 ms). By the code there was one launch; why it was slow is not known. The account `frappe64` restarted the failed
-jobs at 23:15 UTC, attempt 2 is green; neither the lead nor his helpers restarted it. #330 counts the launches. The lead decided to replace the comparison of times with the
+measured a time (ten: 1432 ms, one: 280 ms, the limit 860 ms). By the code there was one launch; why it was slow is not known. At 23:15 UTC one of the owners (frappe64)
+started it again; attempt 2 is green. So the same commit `6b0d3ec` passed: the check does not fail every time. That speaks against a link with the update, but does not
+say why the launch was slow. #330 counts the launches. The lead decided to replace the comparison of times with the
 count; one slow launch is no longer caught. The old comparison did not catch a launch for every check either: with that mutation it stayed green on a laptop. One local run
 of the new probe was red with all its points passed; the exit code was not saved and the cause is not established.
 
