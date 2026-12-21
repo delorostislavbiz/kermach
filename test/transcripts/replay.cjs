@@ -45,7 +45,8 @@
 //       the run. In the other forms (add, insert, ...) it has no meaning: there it is a value like any other, so it is red.
 //       Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
-//       nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "unlog": "<line>" }]: one journal line of
+//       nothing is refused. With "part": true in "relog", "from" is a plain substring (no patterns), replaced by "to" in
+//       every line of that step that has it; one that no line has is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "unlog": "<line>" }]: one journal line of
 //       that step, named whole, is gone (D-034: the carry-over of localStorage is made in an earlier step). One that
 //       takes away nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
 //       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
@@ -237,7 +238,12 @@ function adjusted(
   // replaces that line of the baseline's log records in that launch and step. One that replaces nothing is refused.
   const relogs = divs.filter((d) => d.session === session && d.relog);
   for (const d of relogs)
-    if (typeof d.launch !== 'number' || typeof d.relog.from !== 'string' || typeof d.relog.to !== 'string')
+    if (
+      typeof d.launch !== 'number' ||
+      typeof d.relog.from !== 'string' ||
+      typeof d.relog.to !== 'string' ||
+      (d.relog.part && !d.relog.from)
+    )
       throw new Error(`divergences.json: a relog without the launch, from or to: ${JSON.stringify(d).slice(0, 200)}`);
   const relogged = new Map(relogs.map((d) => [d, 0]));
   // A journal line the app does not write in that step any more (D-034), equal as a whole; the journal of a step is
@@ -288,9 +294,11 @@ function adjusted(
     let r = r0;
     if (r.k === 'log' && Array.isArray(r.lines)) {
       for (const d of relogs) {
-        if (d.launch !== launch || d.step !== step || !r.lines.includes(d.relog.from)) continue;
+        const { from, to, part } = d.relog;
+        const hit = (l) => (part ? l.includes(from) : l === from);
+        if (d.launch !== launch || d.step !== step || !r.lines.some(hit)) continue;
         relogged.set(d, (relogged.get(d) || 0) + 1);
-        r = { ...r, lines: r.lines.map((l) => (l === d.relog.from ? d.relog.to : l)) };
+        r = { ...r, lines: r.lines.map((l) => (!hit(l) ? l : part ? l.split(from).join(to) : to)) };
       }
       for (const d of unlogs) {
         if (d.launch !== launch || d.step !== step || !r.lines.includes(d.unlog)) continue;
