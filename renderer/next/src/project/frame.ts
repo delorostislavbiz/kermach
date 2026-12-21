@@ -591,7 +591,7 @@ const mateAsk = (mate: Mate) =>
         ],
       };
 
-/** One `term:create` of the page has answered: after the last one the list is asked again for the tabs it had held back. */
+/** One `term:create` of the page or of a plugin has answered: after the last one the list is asked again for the tabs it had held back. */
 const madeOne = (before: number, had: readonly string[], sid: string) => {
   const making = Math.max(0, before - 1);
   const held = had.filter((s) => s !== sid);
@@ -929,7 +929,7 @@ const ProjectNoDeps = Html.component({
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
       const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
-      // The refused agent of the browser (`said`) was asked by the plugins' host, not by the page: it is not in `making`.
+      // The refused agent of the browser (`said`) was asked by the plugins' host, which has taken it out of `making` itself.
       const { making, held, cmds } = said
         ? { making: $.model.making, held: $.model.held, cmds: [] }
         : madeOne($.model.making, $.model.held, '');
@@ -1002,12 +1002,21 @@ const ProjectNoDeps = Html.component({
     PluginTold: ($, { told }) => {
       const { tabs, buttons } = $.model;
       switch (told.what) {
-        case 'opened':
+        case 'making':
+          return $.evolve({ making: $.model.making + 1 });
+        case 'unmade': {
+          const { cmds, ...rest } = madeOne($.model.making, $.model.held, '');
+          return $.evolve(rest).run(...cmds);
+        }
+        case 'opened': {
+          const { cmds, ...rest } = madeOne($.model.making, $.model.held, told.tab.sid);
           return $.evolve({
+            ...rest,
             tabs: pluginOpened(tabs, told.tab, told.focus),
             made: [...$.model.made, told.tab.sid],
             asked: 0,
-          });
+          }).run(...cmds);
+        }
         case 'page':
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
         case 'pageSet':
