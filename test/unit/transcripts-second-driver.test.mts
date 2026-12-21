@@ -243,6 +243,22 @@ describe('second driver: the fold of the first read (folded.json)', () => {
     });
     expect(diff(changed, [launch(0), step('open'), first(parts), first({ look: null, dict: null })], adds)).toBeNull();
   });
+  describe('the sync reads the run makes itself (a sweep of the bridge) are not folded', () => {
+    const add = { step: 'open', add: first({ look: '<folded>' }) };
+    const look = read('settings:look', null);
+    const open = [launch(0), step('open')];
+    const swept = [...open, look, look, look, look];
+
+    it('four reads of the sweep and one of the page: green', () => {
+      expect(diff([...swept, look], [...swept, first({ look: null })], [add])).toBeNull();
+    });
+    it('a sync read the new page makes besides its first read: red', () => {
+      expect(diff([...open, look], [...open, look, first({ look: null })], [add])).not.toBeNull();
+    });
+    it('another value in the first read: red', () => {
+      expect(diff([...swept, look], [...swept, first({ look: { bg: '#000' } })], [add])).not.toBeNull();
+    });
+  });
   it('a window on its legacy page is not folded', () => {
     const p = 'project:<p1>';
     const sides = fold(
