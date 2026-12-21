@@ -564,6 +564,22 @@ const act = (
     : null;
 };
 
+/** The plugin "Roadmap" is asked once, when the first read of the tabs is done, whatever its end (project-page.js `mainAsk`). */
+const mateAsk = (mate: Mate) =>
+  mate.asked
+    ? { mate, cmds: [] }
+    : {
+        mate: { ...mate, asked: true },
+        cmds: [
+          PluginCall.make({ id: ROADMAP, cmd: 'mainGet', args: [] }).pipe(
+            Command.match({ onSuccess: (payload) => Msg.MateMain({ payload }), onFailure: () => Msg.Done() }),
+          ),
+          PluginCall.make({ id: ROADMAP, cmd: 'companions', args: [] }).pipe(
+            Command.match({ onSuccess: (payload) => Msg.MateComps({ payload }), onFailure: () => Msg.Done() }),
+          ),
+        ],
+      };
+
 /**
  * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
  * they come, and the tab on the screen is in a part (P19, P35).
@@ -834,19 +850,22 @@ const ProjectNoDeps = Html.component({
             ),
           );
     },
-    Autostarted: ($, { kind }) =>
-      kind
-        ? $.evolve({ making: $.model.making + 1 }).run(create(pageOf($), { kind }, true))
-        : $.evolve({ ready: true }),
+    Autostarted: ($, { kind }) => {
+      if (kind) return $.evolve({ making: $.model.making + 1 }).run(create(pageOf($), { kind }, true));
+      const ask = mateAsk($.model.mate);
+      return $.evolve({ ready: true, mate: ask.mate }).run(...ask.cmds);
+    },
     FirstFailed: ($, { text, sid }) => {
       const { t } = translator($.reads.lang);
+      const ask = mateAsk($.model.mate);
       return $.evolve({
         revived: true,
         listing: $.model.listing || $.model.changed,
         ready: true,
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
-      });
+        mate: ask.mate,
+      }).run(...ask.cmds);
     },
     PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
@@ -863,23 +882,28 @@ const ProjectNoDeps = Html.component({
       const launch = launchOf(id);
       return launch ? closed.evolve({ making: $.model.making + 1 }).run(create(pageOf($), launch, false)) : closed;
     },
-    Created: ($, { tab, first }) =>
-      $.evolve({
+    Created: ($, { tab, first }) => {
+      const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
+      return $.evolve({
         tabs: created($.model.tabs, tab),
         made: [...$.model.made, tab.sid],
         making: Math.max(0, $.model.making - 1),
         asked: 0,
         ready: $.model.ready || first,
-      }),
+        mate: ask.mate,
+      }).run(...ask.cmds);
+    },
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
+      const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
       const next = $.evolve({
         tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
         making: Math.max(0, $.model.making - 1),
         ready: $.model.ready || first,
+        mate: ask.mate,
       });
-      return said ? next : next.run(say(`не открыл ${kind}: ${text}`));
+      return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds);
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
@@ -979,27 +1003,14 @@ const ProjectNoDeps = Html.component({
       const next = settled(listed($.model.tabs, known), $.model.layout, true);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
-      // The plugin "Roadmap" is asked once, when the tabs are there (the companions are named by their tabs).
-      const mate = $.model.mate.asked ? $.model.mate : { ...$.model.mate, asked: true };
+      const ask = mateAsk($.model.mate);
       return $.evolve({
         tabs,
         layout: w.layout,
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
-        mate,
-      }).run(
-        ...w.cmds,
-        ...($.model.mate.asked
-          ? []
-          : [
-              PluginCall.make({ id: ROADMAP, cmd: 'mainGet', args: [] }).pipe(
-                Command.match({ onSuccess: (payload) => Msg.MateMain({ payload }), onFailure: () => Msg.Done() }),
-              ),
-              PluginCall.make({ id: ROADMAP, cmd: 'companions', args: [] }).pipe(
-                Command.match({ onSuccess: (payload) => Msg.MateComps({ payload }), onFailure: () => Msg.Done() }),
-              ),
-            ]),
-      );
+        mate: ask.mate,
+      }).run(...w.cmds, ...ask.cmds);
     },
     // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
