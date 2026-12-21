@@ -9,8 +9,6 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-// checkPages is a stand-in for pagesOf of test/transcripts/next-pages.cjs, which refuses project:next until request 19 of S7
-// adds 'project' to its READY; then pagesOf serves again.
 const { checkPages } = require('./pages-of-run.cjs');
 const given = process.argv.slice(2);
 const pages = (given.find((a) => a.startsWith('--pages=')) || '').slice('--pages='.length);
