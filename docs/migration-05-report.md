@@ -2295,7 +2295,7 @@ In the inventory the cells of S6 (`project`) and S14 (the keys over a page of a 
 - #172 (flaky «shell tab answers») is **closed**, fixed by #229.
 - #227 («in channel next» ran in stable) is **closed**, fixed by #228.
 - #223 (the process table of plain terminals starts a step earlier on a slow runner, `project-three-tabs`): **closed**, fixed by #235.
-- #230 (the hidden window of the legacy Projects page does not take a new width, `pages-list.cjs size`): open.
+- #230 (the hidden window of the legacy Projects page does not take a new width, `pages-list.cjs size`): open on 17.12; closed by #308 on 18.12.
 - #231 (a width that changes while a program writes can lay the screen out wrong): open, after 05.
 - #216 and #219 (red runs after #214 and #217): open.
 - #190 (see S7, item 2): open.
@@ -2580,6 +2580,59 @@ adds diagnostics to the next red: the processes, the page's session, a second re
 changes. The cause is not found.
 
 Open: #309, #312, #280.
+
+### The requests merged after #315 (21.12, UTC)
+
+| Request | What it did | PR | Merge commit | Main run | Colour, repeats |
+|---|---|---|---|---|---|
+| 19, part 1 | the new project page asks main as the legacy page does | #316 | `22326c7` | 50899071906 | green, attempt 1; 0 and 0 |
+| 22, part 2 | the window checks T4 and T5 on the new project page | #317 | `d7302d4` | 50900512091 | **red**: issue #319, fixed by #321; 0 and 0 |
+| — | the report entries for #305–#315 | #318 | `d8e5887` | none, only `.md` files | — |
+| — | T4 and T5 wait out the daemon's first key refusal (fixes #319) | #321 | `aec5975` | 50904934648 | green, attempt 1; 0 and 0 |
+| — | the normalizer of the golden transcript hides the hashes first (fixes #323) | #324 | `2c34421` | 50908312992 | green, attempt 1; 0 and 0 |
+| 19, part 2 | the twin of `project-three-tabs` | #322 | `3c40fac` | 50910214072 | green, attempt 1; 0 and 0 |
+| 20 | the twin of `agents` | #325 | `03278d6` | 50912400548 | green, attempt 1; 0 and 0 |
+| — | the normalizer names the ids of the tabs before the port (refs #323) | #327 | `97602a8` | 50915445929 | green, attempt 1; 0 and 0 |
+| — | the watchers of the plugins hear of new icons, a lost link and a carried tab | #326 | `c200447` | 50916729032 | TBD |
+
+The rows are in the order of the merges. #317 changed `package.json`, so its merge also ran `release-win` (50900512044) and `release-stable` (50900512106), both green.
+
+**Red runs of `main`.** One: 50900512091 on `d7302d4` (the merge of #317), jobs `smoke (4)` and `checks`. T4 met the daemon between taking the pipe and writing `daemon.key`
+(D-013) and took the refusal for a failure; the product waits it out, the check did not. The loop that did not wait is older than #317; the run that failed is the new leg
+of #317. #321 makes T4 and T5 wait. The run was not restarted.
+
+**Red runs of pull requests.** One: 50904890886 (#322, `9c79163`), jobs `scenarios (electron)` and `checks`: the digits of the hook port stood inside a sha256, and the
+normalizer replaced the port first (#323). #322 touches neither the daemon nor `test/golden`. The run was not restarted: `main` with #324 came into the branch.
+No run of 21.12 was restarted by hand.
+
+- **Changes to CI and to shared checks.**
+  - #317: a fifth leg of the smoke in `ci.yml`; 10 minutes on the step «App smoke test, the scripts of this leg» and 20 on the job `smoke` (answers-05-fcp §5.2);
+    `run.cjs` checks `--pages` itself. The new check of T4 (the window is on the page asked for) was not red first: a mutation proves it.
+  - #321: the loops of T4 and T5 no longer catch a daemon that refuses the key and then accepts it. One that keeps refusing is still red, after 30 s.
+  - #322: a second step of the job `transcripts` for the twins of the new project page (`groups.cjs` splits the twins by their pages). The twin found a fault of
+    the page, mended there: `term:list` now waits while a `term:create` is out. One local run of this twin was red (the terminal did not stop within 5 s,
+    the machine was short of memory); the three runs after it were green.
+- **A rule of the twins' comparison is changed (#322). The lead decided it; the owners have not seen it yet.** `test/transcripts/meaning.cjs` compares `term:write` of a
+  window on its new page per terminal. The legacy page attaches the tabs one after another, the new one all at once, so two terminals that write by themselves have no order
+  between them: they came in the other order in 5 of 12 recorded runs. The check no longer catches the order of `term:write` between two tabs of one window on the new page.
+  A missing or an extra write, other data, another order within one terminal and a write to the wrong terminal are still red. `docs/renderer-design.md` §7.3 says so.
+- **The entries of the twins** (only `"pages": "next"`; no baseline is changed): 30 for `project-three-tabs` (D-036, D-037, D-047), 12 for `agents` (the same three).
+- **#316** brings five things of the new page to the legacy one, each with a red test first. No new divergence.
+- **#326: still silent on the new page**, found by reading, not by a run: a change of the language; a change of the look that keeps the terminal's colours; the marks "Main"
+  and companion; "keep the cache warm", the context window and "connecting…"; a folded group and a changed list of the background; a list that brings nothing new;
+  a layout that keeps the tab on the screen when no page tab is open.
+- **Red on the author's machine of #322, cause not established:** `tray.test.mts` (2) and `output-order.test.mts` (1) in one full run; `renderer-terminal-keys` X4,
+  `renderer-projects-drag` W8 and `test/main-domain/limits-poll` in two others. Alone each file passed, and the later full unit runs are green.
+
+### The dependencies (the owners' word of 21.12)
+
+The owners' message of 21.12 (`ВЛАДЕЛЬЦЫ-21.12-зависимости.md`, outside the repository): «Update the dependencies in two PRs, one after the other, between S7
+requests; the owners allow the Electron change.» What they expect of PR 1: «0 type errors, vp check with 0 errors and the same warning count as main, and dist/
+(main and daemon) byte-identical before and after; if any of these differs, say so in the PR.» The same message asks for the change of D-055: «correct D-055 in the
+register: it cites answers-05-s7 §3, the right place is §1.3.»
+
+TBD: PR 1 (pnpm, tsgo, typescript, vite-plus) and PR 2 (electron): numbers, merge commits, the `ci`, `release-win` and `release-stable` runs after each merge,
+the difference of `renderer/dist`, the new warning about vitest.
 
 ## Install smoke with --pages=next (15.12.2026)
 
