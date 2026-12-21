@@ -537,7 +537,12 @@ const afterRun = async () => {
           'JSON.stringify({ origin: location.origin, length: localStorage.length, keys: Object.keys(localStorage) })',
         )
         .catch((e) => String(e));
-      lines.push(`info after: the page read ${JSON.stringify(width)}; the page: ${seen}`);
+      lines.push(
+        `info after: the page read ${JSON.stringify(width)} under the key kermach.rightWidth; the page: ${seen}`,
+      );
+      lines.push(
+        `info after: processes: main ${process.pid}, the page's renderer ${project.webContents.getOSProcessId()}`,
+      );
       lines.push(`info after: the store at the start of this launch: ${atStart}`);
       lines.push(`info after: the store when the value was read: ${storeNote()}`);
       lines.push(`info after: the LOG of the store: ${storeLog()}`);
@@ -564,8 +569,9 @@ const afterRun = async () => {
           ),
         )
         .catch((e) => String(e));
+      const readerPid = reader.webContents.getOSProcessId();
       reader.destroy();
-      lines.push(`info after: a second reader of the origin, in another renderer: ${second}`);
+      lines.push(`info after: a second reader of the origin, in another renderer (pid ${readerPid}): ${second}`);
       const from = Date.now();
       const before = logBatches().length;
       while (logBatches().length === before && Date.now() - from < 5000) {
