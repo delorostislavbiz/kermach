@@ -120,6 +120,17 @@ describe('ci.yml', () => {
     expect(others.join()).not.toMatch(/test\/smoke\/|test:smoke|test:updater/);
     expect(CI).not.toMatch(/^ *continue-on-error/m);
   });
+  // The window checks T4 and T5 (app-smoke.cjs and listeners.cjs, both by run.cjs) on the new project page.
+  it('the smoke of both new pages runs in a leg', () => {
+    expect(LEGS.flat()).toContain('node test/smoke/run.cjs --pages=projects:next,project:next');
+  });
+  // docs/answers-05-fcp.md §5.2: a slow setup of a runner does not read as a hang.
+  it('the 10 minutes are on the scripts of the leg, and the job has 20', () => {
+    expect(job('smoke')).toMatch(/^ {4}timeout-minutes: 20$/m);
+    expect(job('smoke')).toMatch(
+      /- name: App smoke test, the scripts of this leg\n {8}timeout-minutes: 10\n {8}run: node test\/smoke\/legs\.cjs/,
+    );
+  });
   it('a leg has what the job `static` has around its tests', () => {
     const rule = (text: string) => /^ {4}if: (.*)$/m.exec(text)?.[1];
     expect(rule(job('smoke'))).toBe(rule(job('static')));

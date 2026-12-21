@@ -38,6 +38,8 @@ const LEGS = [
   [CHANNEL_NEXT, `SMOKE_ONLY=list ${PAGES}`],
   // 219 s
   [`SMOKE_ONLY=settings,side,term ${PAGES}`],
+  // Both new pages (S7): about 150 s, as each run.cjs; a leg of its own, so no other gets longer.
+  ['node test/smoke/run.cjs --pages=projects:next,project:next'],
 ];
 
 /** A command without its variables, and the variables. @param {string} command */

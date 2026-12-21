@@ -26,11 +26,8 @@ process.on('uncaughtException', (e) => {
 const ROOT = path.join(__dirname, '..', '..');
 const PHASE = process.env.SMOKE_PHASE || '1';
 const PAGES = process.env.SMOKE_PAGES || '';
-/**
- * Whether the Projects window of this run is on its new page: the switch, or else the default of the channel. Channel next
- * opens the new page, stable the legacy one (main/pages.ts DEFAULTS, docs/answers-05-pages-ab.md §3.1 and §3.2).
- */
-const PROJECTS_NEW = PAGES ? /projects:next/.test(PAGES) : process.env.KERMACH_CHANNEL === 'next';
+// Whether each window of this run is on its new page: the switch, or else the default of the channel (pages-of-run.cjs).
+const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
@@ -171,9 +168,16 @@ app.whenReady().then(async () => {
         .find((u) => /projects\.html/.test(u));
       const isNew = /\/dist\/projects\.html/.test(String(url));
       check(
-        `the Projects window is on its ${PROJECTS_NEW ? 'new' : 'legacy'} page`,
-        !!url && isNew === PROJECTS_NEW,
+        `the Projects window is on its ${NEW.projects ? 'new' : 'legacy'} page`,
+        !!url && isNew === NEW.projects,
         String(url).split('/').slice(-3).join('/'),
+      );
+      // The same for the project window: it gave the shell tab its size above, so it is the page that was checked.
+      const own = String(projectPage && projectPage.webContents.getURL()).split('?')[0];
+      check(
+        `the project window is on its ${NEW.project ? 'new' : 'legacy'} page`,
+        (NEW.project ? /\/dist\/project\.html$/ : /renderer\/index\.html$/).test(own),
+        own.split('/').slice(-3).join('/'),
       );
       fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);
     } else {
