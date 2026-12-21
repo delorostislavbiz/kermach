@@ -1592,7 +1592,9 @@ const ProjectNoDeps = Html.component({
     const drawn = { ...look, panes: strip, active, acts, marks: marksOf(model.drag, stripKeys(model.tabs)) };
     const plugins = Plugins({
       project: model.project,
-      terminals: pluginTabs(panes),
+      // In the order of the strip (the legacy `moveTab` puts its table in that order): a carried tab changes them, so the
+      // watchers of the plugins are told, as after the legacy render.
+      terminals: pluginTabs(strip),
       active,
       agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
       recent: model.tabs.recent,
