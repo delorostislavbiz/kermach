@@ -213,6 +213,8 @@ const Project = Schema.Struct({
   path: Schema.String,
   color: Schema.String,
   icon: Schema.String,
+  /** For the title (header.ts), which takes the project from here: the legacy page asks main once. */
+  image: Schema.optional(Schema.String),
 });
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
@@ -359,7 +361,7 @@ const Msg = UiSchema.TaggedEnum({
   /** The file was written, or not (`text` says why). */
   Written: { sig: Schema.String, ok: Schema.Boolean, text: Schema.String },
   /** The first read of the folder and the preferences (P3, P7, P13); and what `prefs:changed` brings from a window. */
-  PrefsLoaded: { path: Schema.String, prefs: WindowPrefs },
+  PrefsLoaded: { prefs: WindowPrefs },
   PrefsChanged: { prefs: WindowPrefs },
   /** "Hide sidebar", "Show sidebar" (P3); the head of a group (P13). */
   HidSide: { off: Schema.Boolean },
@@ -727,7 +729,9 @@ const ProjectNoDeps = Html.component({
         if (result.waiting || !AsyncResult.isSuccess(result)) return undefined;
         const p = result.value;
         return p && !('error' in p)
-          ? Msg.GotProject({ project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon } })
+          ? Msg.GotProject({
+              project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image },
+            })
           : undefined;
       },
     },
@@ -802,7 +806,7 @@ const ProjectNoDeps = Html.component({
             ),
             PrefsRead.make().pipe(
               Command.match({
-                onSuccess: ({ path, prefs }) => Msg.PrefsLoaded({ path, prefs }),
+                onSuccess: ({ prefs }) => Msg.PrefsLoaded({ prefs }),
                 onFailure: () => Msg.Done(),
               }),
             ),
@@ -907,7 +911,13 @@ const ProjectNoDeps = Html.component({
     },
     OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
-    GotProject: ($, { project }) => $.evolve({ project }),
+    // The folder of the project tells whether the left panel is hidden for it (the preferences key by the folder).
+    GotProject: ($, { project }) =>
+      project.path === $.model.path
+        ? $.evolve({ project })
+        : $.evolve({ project, path: project.path }).run(
+            SideClass.make({ off: sideHidden($.model.prefs, project.path) }).pipe(Command.match(done)),
+          ),
     MateTags: ($, on) => {
       const mate = withTags($.model.mate, on);
       return mate === $.model.mate ? $.model : $.evolve({ mate });
@@ -1464,9 +1474,9 @@ const ProjectNoDeps = Html.component({
         say(`раскладка не сохранена: ${text}`),
       );
     },
-    PrefsLoaded: ($, { path, prefs }) =>
-      $.evolve({ path, prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
-        SideClass.make({ off: sideHidden(prefs, path) }).pipe(Command.match(done)),
+    PrefsLoaded: ($, { prefs }) =>
+      $.evolve({ prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
+        SideClass.make({ off: sideHidden(prefs, $.model.path) }).pipe(Command.match(done)),
       ),
     PrefsChanged: ($, { prefs }) =>
       $.evolve({ prefs, panel: withWidth($.model.panel, prefs.rightWidth ?? 0) }).run(
@@ -1675,7 +1685,12 @@ const ProjectNoDeps = Html.component({
                 PlusMenu(h, {
                   key: 'adds',
                   ...guard('adds'),
-                  props: { at: plus, roadmap: model.mate.roadmap, buttons: model.buttons },
+                  props: {
+                    at: plus,
+                    roadmap: model.mate.roadmap,
+                    buttons: model.buttons,
+                    project: model.project,
+                  },
                   onEmit: {
                     Chose: ({ id }) => Msg.Picked({ id }),
                     Left: ({ esc }) => Msg.LeftPlus({ esc }),
@@ -1794,7 +1809,7 @@ const ProjectNoDeps = Html.component({
         ProjectHeader(h, {
           key: 'title',
           ...guard('title'),
-          props: { nav: model.nav },
+          props: { nav: model.nav, project: model.project },
           onEmit: {
             History: (project) => Msg.OpenedHistory(project),
             Left: () => Msg.Refocus(),
