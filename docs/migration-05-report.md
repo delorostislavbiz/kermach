@@ -2594,16 +2594,24 @@ Open: #309, #312, #280.
 | 20 | the twin of `agents` | #325 | `03278d6` | 50912400548 | green, attempt 1; 0 and 0 |
 | — | the normalizer names the ids of the tabs before the port (refs #323) | #327 | `97602a8` | 50915445929 | green, attempt 1; 0 and 0 |
 | — | the watchers of the plugins hear of new icons, a lost link and a carried tab; a tab a plugin opens is being made (a list on its way does not bring it before its answer) | #326 | `c200447` | 50916729032 | green, attempt 1; 0 and 0 |
+| — | the owners' dependency PR 1: the toolchain | #328 | `6b0d3ec` | 50919671679 | **red** in attempt 1: issue #329; attempt 2 green; 0 and 0 |
+| — | `t141-own` counts the launches of PowerShell (fixes #329) | #330 | `c15b312` | 50925042446 | green, attempt 1; 0 and 0 |
 
 The rows are in the order of the merges. #317 changed `package.json`, so its merge also ran `release-win` (50900512044) and `release-stable` (50900512106), both green.
 
-**Red runs of `main`.** One: 50900512091 on `d7302d4` (the merge of #317), jobs `smoke (4)` and `checks`. T4 met the daemon between taking the pipe and writing `daemon.key`
+**Red runs of `main`.** Two. The first: 50900512091 on `d7302d4` (the merge of #317), jobs `smoke (4)` and `checks`. T4 met the daemon between taking the pipe and writing `daemon.key`
 (D-013) and took the refusal for a failure; the product waits it out, the check did not. The loop that did not wait is older than #317; the run that failed is the new leg
 of #317. #321 makes T4 and T5 wait. The run was not restarted.
 
+The second: 50919671679 on `6b0d3ec` (the merge of #328), jobs `ported (legacy)` and `golden`. One check of 22: `t141-own` meant "ten checks are one PowerShell launch" and
+measured a time (ten: 1432 ms, one: 280 ms, the limit 860 ms). By the code there was one launch; why it was slow is not known. The account `frappe64` restarted the failed
+jobs at 23:15 UTC, attempt 2 is green; neither the lead nor his helpers restarted it. #330 counts the launches. The lead decided to replace the comparison of times with the
+count; one slow launch is no longer caught. The old comparison did not catch a launch for every check either: with that mutation it stayed green on a laptop. One local run
+of the new probe was red with all its points passed; the exit code was not saved and the cause is not established.
+
 **Red runs of pull requests.** One: 50904890886 (#322, `9c79163`), jobs `scenarios (electron)` and `checks`: the digits of the hook port stood inside a sha256, and the
 normalizer replaced the port first (#323). #322 touches neither the daemon nor `test/golden`. The run was not restarted: `main` with #324 came into the branch.
-No run of 21.12 was restarted by hand (as of 21.12, 22:45 UTC).
+The lead and his helpers restarted no run of 21.12 by hand (as of 21.12, 23:45 UTC); the one restart of that day is the attempt 2 of 50919671679 above.
 
 - **Changes to CI and to shared checks.**
   - #317: a fifth leg of the smoke in `ci.yml`; 10 minutes on the step «App smoke test, the scripts of this leg» and 20 on the job `smoke` (answers-05-fcp §5.2);
@@ -2632,8 +2640,13 @@ requests; the owners allow the Electron change.» What they expect of PR 1: «0 
 (main and daemon) byte-identical before and after; if any of these differs, say so in the PR.» The same message asks for the change of D-055: «correct D-055 in the
 register: it cites answers-05-s7 §3, the right place is §1.3.»
 
-TBD: PR 1 (pnpm, tsgo, typescript, vite-plus) and PR 2 (electron): numbers, merge commits, the `ci`, `release-win` and `release-stable` runs after each merge,
-the difference of `renderer/dist`, the new warning about vitest.
+**PR 1, #328** (pnpm 12.30.1; `@effect/tsgo` 0.79.0, `typescript` 7.1.2, `vite-plus` 1.11.1), merge `6b0d3ec`. After the merge: `ci` 50919671679 (above),
+`release-win` 50919671837 and `release-stable` 50919671721, both green in attempt 1. As expected: 0 type errors, `vp check` with 0 errors and the same number of warnings
+as `main` (1270), `dist/` of main and the daemon byte-identical. Beside the expectation, both said in the PR: `renderer/dist/` differs (`mount-*.js` and `project-*.js`
+in content; the meaning of the minified code was not compared), and the unit output has a new line of vite-plus about a direct `vitest` import in
+`test/unit/renderer-inventory.test.mts`. The test is not changed: the owners asked to change nothing else.
+
+TBD: PR 2 (electron 45.8.2): number, merge commit, the `ci`, `release-win` and `release-stable` runs after the merge.
 
 ## Install smoke with --pages=next (15.12.2026)
 
