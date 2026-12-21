@@ -331,12 +331,10 @@ void app.whenReady().then(async () => {
     check('the project window loaded', !!project);
     if (!project) return done(false);
     check('the wrappers bound: MainRuntime.runFork, DaemonLink.onClient', fibers.bound && !!link.obj);
-    for (let i = 0; i < 60 && !c; i++) {
-      c = await client.connect({ log: () => {} });
-      if (c) guard.guardClient(c, process.env.KERMACH_PIPE);
-      else await sleep(500);
-    }
-    check('daemon pipe is there within 30 s', !!c);
+    const first = await require('./connect-daemon.cjs').connectDaemon(client);
+    c = first.c;
+    if (c) guard.guardClient(c, process.env.KERMACH_PIPE);
+    check('daemon pipe is there within 30 s', !!c, first.refused);
     if (!c) return done(false);
     const info = await js(project, 'window.kermach.project.info()');
     check('the project window knows its project', !!(info && info.id), info ? info.id : 'null');
