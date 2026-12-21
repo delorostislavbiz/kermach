@@ -37,12 +37,13 @@
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
 //       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
 //       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
-//       and leave "answer" out for a send. In an answer entry, {"$file": "<path>"} in the place of a value is the content
+//       and leave "answer" out for a send. In an answer entry, and in the "answer" of an added ipc record (add.answer),
+//       {"$file": "<path>"} in the place of a value is the content
 //       of that JSON file of the repository (D-037: the dictionary is plugins/translate/ru.json); the path is from the
 //       root, with "/". Its texts are written as normalize.cjs writes them (a time <time>, a Windows path <path>), and the
 //       answer is compared exactly with all of it, the order of the keys too. A name that is no file, a path out of the
 //       repository, a file that is not JSON, and a key beside "$file" are refused, whatever the pages and the session of
-//       the run. In the other forms (add, insert, ...) it has no meaning: there it is a value like any other, so it is red.
+//       the run. Everywhere else (the rest of add, insert, relog, unlog) it has no meaning: it is a value like any other, so it is red.
 //       Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
 //       nothing is refused. With "part": true in "relog", "from" is a plain substring (no patterns), replaced by "to" in
@@ -222,7 +223,8 @@ function adjusted(
       throw new Error(`divergences.json: "pages" is "next" or "legacy": ${JSON.stringify(d).slice(0, 200)}`);
   }
   // Every entry's files are read, also of the other pages and sessions: a name that leads nowhere is refused in any run.
-  const read = all.map((d) => ('answer' in d ? { ...d, answer: withFiles(d.answer) } : d));
+  const filled = (o) => (o && 'answer' in o ? { ...o, answer: withFiles(o.answer) } : o);
+  const read = all.map((d) => (d.add?.k === 'ipc' ? { ...filled(d), add: filled(d.add) } : filled(d)));
   // Before the checks below: an entry of the other pages is not one that does nothing.
   const divs = read.filter((d) => !d.pages || d.pages === kind);
   const adds = divs.filter((d) => d.session === session && d.add);
