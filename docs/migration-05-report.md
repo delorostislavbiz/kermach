@@ -2621,7 +2621,7 @@ No run of 21.12 was restarted by hand (as of 21.12, 22:45 UTC).
 - **#316** brings five things of the new page to the legacy one, each with a red test first. No new divergence.
 - **#326: still silent on the new page**, found by reading, not by a run: a change of the language; a change of the look that keeps the terminal's colours; the marks "Main"
   and companion; "keep the cache warm", the context window and "connecting…"; a folded group and a changed list of the background; a list that brings nothing new;
-  a layout that keeps the tab on the screen when no page tab is open.
+  a layout that keeps the tab on the screen when no page tab is open. Read afterwards: only the changed list of the background is to be mended, in its own request after this report.
 - **Red on the author's machine of #322, cause not established:** `tray.test.mts` (2) and `output-order.test.mts` (1) in one full run; `renderer-terminal-keys` X4,
   `renderer-projects-drag` W8 and `test/main-domain/limits-poll` in two others. Alone each file passed, and the later full unit runs are green.
 
