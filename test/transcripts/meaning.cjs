@@ -315,7 +315,10 @@ function meaning(records, isNext = () => false) {
       // own input, a handler of an event of main, a timer), and how their calls interleave is the page's scheduling.
       // `plugin:call` carries the channels of the plugins: each plugin's method is a channel of its own.
       const { k, win, ...rest } = r;
-      const key = `${win} ${channelOf(r)}`;
+      // The new project page attaches its tabs at once, the legacy one after another, so what two terminals answer by
+      // themselves (`term:write`) comes in either order: there it is compared per terminal, as within a connection below.
+      const of = r.ch === 'term:write' && isNext(win) ? ` ${r.args && r.args[0] && r.args[0].sid}` : '';
+      const key = `${win} ${channelOf(r)}${of}`;
       const list = (cur.windows[key] ??= []);
       // A call that asks again after a void event: its repeats follow the count of the events.
       if (askAgain(r) && list.some((x) => JSON.stringify(x) === JSON.stringify({ k, ...rest }))) continue;
