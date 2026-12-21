@@ -578,6 +578,43 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       }),
     );
   });
+  /** The redraws of the legacy page the mount is told of, and the rest of its arguments: a change of either is one `told()`. */
+  const drawn = (page: { readonly mounts: (name: string) => readonly TestHost.MountRecord[] }) => {
+    const { draws, ...rest } = page.mounts('Plugins').at(-1)?.mount.args as { draws?: number };
+    return { draws, rest };
+  };
+  const measured = (page: { readonly mounts: (name: string) => readonly TestHost.MountRecord[] }) =>
+    page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+  it('t2117: the own icons changed: the watchers of the plugins are told once, and the project is asked again (project-page.js:45, :2345)', async () => {
+    await open({ 'term:list': () => ({ sessions: [{ sid: 'a', kind: 'shell', title: 'a', alive: true }] }) }, (page) =>
+      Effect.gen(function* () {
+        measured(page);
+        yield* page.wait();
+        const was = drawn(page);
+        const asked = () => page.fake.calls.filter((c) => c.ch === 'project:info').length;
+        const before = asked();
+        page.fake.fire('tabIcons:changed', []);
+        yield* page.wait();
+        expect.soft(asked() - before, 'project:info').toBe(1);
+        expect.soft(drawn(page), 'told').not.toEqual(was);
+        expect(drawn(page)).toEqual({ draws: (was.draws as number) + 1, rest: was.rest });
+      }),
+    );
+  });
+  it('P22: a lost link tells the watchers once, without tabs too (project-page.js:2356-2360)', async () => {
+    for (const sessions of [[], [{ sid: 'a', kind: 'shell', title: 'a', alive: true }]])
+      await open({ 'term:list': () => ({ sessions }) }, (page) =>
+        Effect.gen(function* () {
+          measured(page);
+          yield* page.wait();
+          const was = drawn(page);
+          page.fake.fire('term:lost');
+          yield* page.wait();
+          expect.soft(drawn(page), `told, ${sessions.length} tabs`).not.toEqual(was);
+          expect.soft(drawn(page).draws, `once, ${sessions.length} tabs`).toBe((was.draws as number) + 1);
+        }),
+      );
+  });
   it('request 17b, P18: a tab a plugin closes is in `closing` from the call: a list that comes meanwhile does not bring it back', async () => {
     const both = () => ({
       sessions: [
