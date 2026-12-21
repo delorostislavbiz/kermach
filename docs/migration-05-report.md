@@ -2611,7 +2611,7 @@ of the new probe was red with all its points passed; the exit code was not saved
 
 **Red runs of pull requests.** One: 50904890886 (#322, `9c79163`), jobs `scenarios (electron)` and `checks`: the digits of the hook port stood inside a sha256, and the
 normalizer replaced the port first (#323). #322 touches neither the daemon nor `test/golden`. The run was not restarted: `main` with #324 came into the branch.
-The lead and his helpers restarted no run of 21.12 by hand (as of 21.12, 23:45 UTC); the one restart of that day is the attempt 2 of 50919671679 above.
+The lead and his helpers restarted no run of 21.12 by hand (as of 21.12, 23:34 UTC); the one restart of that day is the attempt 2 of 50919671679 above.
 
 - **Changes to CI and to shared checks.**
   - #317: a fifth leg of the smoke in `ci.yml`; 10 minutes on the step «App smoke test, the scripts of this leg» and 20 on the job `smoke` (answers-05-fcp §5.2);
