@@ -35,10 +35,7 @@ const S6_NOT_DONE: Record<string, string> = {};
  * request, and the row is then required to have a test with its number in the name. A row that stands here and has such a
  * test is red too: the list says what is not done.
  */
-const S7_NOT_DONE: Record<string, string> = {
-  // The lines the new page has not got yet, from the journal-lines test of renderer-project-page.test.mts.
-  P40: 'not yet: the five lines of the user Worker and of an own plugin (S8); request 19 closes it',
-};
+const S7_NOT_DONE: Record<string, string> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.
@@ -267,8 +264,10 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
-    const { P40: _p40, ...withoutP40 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutP40)).toEqual([expect.stringMatching(/^P40: a row without a test/)]);
+    // As for S6: the text of the tests with the number made another stands for a lost test.
+    const lost = (file: string) => read(file).replaceAll('P40', 'P0');
+    expect(s7Wrong(lost, S7_NOT_DONE)).toEqual([expect.stringMatching(/^P40: a row without a test/)]);
+    expect(s7Wrong(lost, { P40: 'request 19' })).toEqual([]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P1: 'request 5' })).toEqual([
       expect.stringMatching(/^P1: has a test of its number/),
     ]);
