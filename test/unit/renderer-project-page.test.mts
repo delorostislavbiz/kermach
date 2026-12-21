@@ -317,6 +317,21 @@ describe('renderer/next: the minimal project page', () => {
         }),
     );
   });
+  it('request 19: the window asks main for its project once, and once more after `project:changed`, as the legacy page (project-page.js:39-43)', async () => {
+    let project = PROJECT;
+    await open({ [LIST]: () => ({ sessions: [tab('a')] }), 'project:info': () => project }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.args('project:info')).toHaveLength(1);
+        expect(page.textOf('pName')).toBe('Shop');
+        project = { ...PROJECT, name: 'Store' };
+        page.fake.fire('project:changed');
+        yield* page.wait(60);
+        expect(page.args('project:info')).toHaveLength(2);
+        expect(page.textOf('pName')).toBe('Store');
+      }),
+    );
+  });
   it('request 19: a list that comes while a new tab is being made does not add that tab: it comes with the answer of term:create, as the legacy `creating` holds it', async () => {
     let answer: (v: unknown) => void = () => {};
     const sessions = [tab('a')];
