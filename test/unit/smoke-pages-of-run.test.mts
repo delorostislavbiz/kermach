@@ -35,6 +35,7 @@ describe('the pages of a smoke run', () => {
   it('a runner takes `legacy`, `next` or both windows named, and nothing else', () => {
     for (const value of ['legacy', 'next', ...BOTH]) expect(() => checkPages(value), value).not.toThrow();
     for (const value of [
+      '',
       'nonsense',
       'projects:next',
       'project:next',
