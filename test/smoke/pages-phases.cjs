@@ -20,6 +20,8 @@ const PHASES = [
   { name: 'project' },
   { name: 'live-site' },
   { name: 'live-refused' },
+  { name: 'own-old' },
+  { name: 'own-new', after: 'own-old' },
 ];
 
 /**

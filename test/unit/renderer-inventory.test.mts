@@ -55,8 +55,6 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
  * the rows of `LIVE` also a live check (`liveProved`). A row that stands here and has such a test is red too.
  */
 const S8_NOT_DONE: Record<string, string> = {
-  H1: 'request 1',
-  H2: 'request 1',
   B1: 'request 3',
   B2: 'request 3',
   B3: 'request 4',
@@ -74,9 +72,7 @@ const S8_NOT_DONE: Record<string, string> = {
   N14: 'requests 5 and 6',
 };
 /** As `S7_PARTS_NOT_DONE`, for the rows of S8 that have a test of their number. */
-const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  H3: ['the journal lines of a user plugin'],
-};
+const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 /** The keys K1–K16 (§7.1), the menus N1–N14 (§7.2) and the storage keys L1–L9 (§7.3) that are not asked of S7, and whose they are. */
 const NOT_S7: Record<string, string> = {
   K7: 'the terminal (X rows of S6)',
@@ -461,7 +457,7 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
 
   it('S8: the rule names a row taken out of the list without a test, and a name that is no row', () => {
     const without = (id: string) => Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== id));
-    expect(s8Wrong(read, without('H1'))).toEqual([expect.stringMatching(/^H1: a row without a test/)]);
+    expect(s8Wrong(read, without('B2'))).toEqual([expect.stringMatching(/^B2: a row without a test/)]);
     expect(s8Wrong(read, { ...S8_NOT_DONE, B99: 'request 99' })).toEqual(['B99: not a row of S8']);
   });
 

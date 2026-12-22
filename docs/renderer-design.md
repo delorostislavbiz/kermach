@@ -643,6 +643,8 @@ They are unchanged (H1, H2):
 - the messages are those of `contract/plugin.ts`;
 - the Worker's `show` lines go into the places of 6.2.
 
+The code is `src/plugins/own.ts` (S8). `test/smoke/user-plugin.cjs` runs the same plugins on both pages.
+
 The pre-04 fixture loads: that is T6's twin.
 
 ## 7. The second driver
