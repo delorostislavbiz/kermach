@@ -18,6 +18,16 @@
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
+// The sizes main was asked for, by channel: recorded before main registers its handlers.
+const asked = [];
+for (const how of ['handle', 'on']) {
+  const own = electron.ipcMain[how].bind(electron.ipcMain);
+  electron.ipcMain[how] = (ch, fn) =>
+    own(ch, (e, ...args) => {
+      if (ch === 'term:create' || ch === 'term:resize') asked.push({ ch, args });
+      return fn(e, ...args);
+    });
+}
 const fs = require('fs');
 const path = require('path');
 const OUT = String(process.env.SMOKE_OUT);
@@ -275,6 +285,30 @@ const siteProbe = async (w) => {
   if (s) await press(w, `#tabs .tab[data-sid="${s.sid}"] .x`);
   await sleep(500);
   server.close();
+};
+
+/**
+ * A new tab in a layout with unequal parts (P29): it is started with the size it keeps once it is fitted into its part.
+ */
+const sizeProbe = async (w) => {
+  const from = asked.length;
+  check('the menu "+" has a shell', (await press(w, '#plus')) && (await press(w, '#addShell')));
+  await sleep(2500);
+  const mine = asked.slice(from);
+  const made = mine.find((a) => a.ch === 'term:create');
+  const resized = mine.filter((a) => a.ch === 'term:resize').pop();
+  const size = (a) => a && JSON.stringify(a.args).match(/"cols":(\d+),"rows":(\d+)/);
+  const start = size(made);
+  const kept = size(resized) || start;
+  check(
+    'a new tab in a layout is started with the size it keeps in its part (within 1)',
+    !!start && Math.abs(start[1] - kept[1]) <= 1 && Math.abs(start[2] - kept[2]) <= 1,
+    JSON.stringify({ made: made && made.args, resized: resized && resized.args }),
+  );
+  const tabs = await w.webContents.executeJavaScript('window.KermachTermTabs()');
+  for (const t of tabs.filter((x) => !x.page))
+    await w.webContents.executeJavaScript(`window.KermachTermClose(${JSON.stringify(t.sid)}, true)`);
+  await sleep(800);
 };
 
 /** The page tab of a plugin now: its pane and what is in it, its tab of the strip, its row, the tab on the screen. */
@@ -689,6 +723,7 @@ const run = async () => {
     );
     await pageProbe(w);
     await siteProbe(w);
+    await sizeProbe(w);
     // kermach tab list and kermach tab close, as main calls them through executeJavaScript (plugins/browser/cli.js:1063,
     // :1070, :1112): the window has no tab, so the list is empty and a sid it has not got is refused with code 4, as on the
     // legacy page (project-page.js:1157).

@@ -15,6 +15,7 @@ import { AdapterError } from '../adapter/errors.ts';
 import { Tab, tabOf } from '../adapter/terminals.ts';
 import { measureTerminal } from '../terminal/fit.ts';
 import { termOptions } from '../terminal/options.ts';
+import { type Layout, placeIn, rects } from './layout.ts';
 import { paneOf, shown, type Tabs } from './tabs.ts';
 
 /** What an item starts: the kind of the tab, a named agent of Claude (t251), and "without permission questions" (t851). */
@@ -46,12 +47,45 @@ export const optsOf = ({ agent, bypass }: Launch): Record<string, unknown> => ({
   ...(bypass && { bypass: true }),
 });
 
-/** The size of a terminal in the area of the panes, or null when it cannot be measured. */
-export const measureNow = (font: number, theme: Record<string, string>) => {
+/** The part of a layout a new tab goes into, in shares of the area; null without a layout. */
+export const Part = Schema.NullOr(
+  Schema.Struct({ x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite }),
+);
+export type Part = typeof Part.Type;
+export const partOf = (lay: Layout | null): Part => (lay && rects(lay.kind, lay.fr)[lay.focus]) || null;
+
+/**
+ * The size of a terminal in the area of the panes, or in the focused part of a layout (the legacy `size`); null when it
+ * cannot be measured.
+ */
+export const measureNow = (font: number, theme: Record<string, string>, part: Part = null) => {
   const panes = typeof document.getElementById === 'function' ? document.getElementById('panes') : null;
-  return panes ? measureTerminal(panes, termOptions(theme, font)) : null;
+  if (!panes) return null;
+  if (part) {
+    const box = document.createElement('div');
+    box.className = 'lmeasure';
+    Object.assign(box.style, placeIn(part, '0px'));
+    panes.append(box);
+    try {
+      const size = measureTerminal(box, termOptions(theme, font));
+      if (size) return size;
+    } finally {
+      box.remove();
+    }
+  }
+  return measureTerminal(panes, termOptions(theme, font));
 };
-const sizeNow = (font: number, theme: Record<string, string>) => Effect.sync(() => measureNow(font, theme));
+const sizeNow = (font: number, theme: Record<string, string>, part: Part) =>
+  Effect.sync(() => measureNow(font, theme, part));
+
+/** The size for the first list of a window that opens into a layout: its tabs are started for the focused part. */
+export class PartSize extends Command.Service<PartSize>()('kermach/PartSize', {
+  args: { font: Schema.Finite, theme: Schema.Record(Schema.String, Schema.String), part: Part },
+  success: Schema.NullOr(Schema.Struct({ cols: Schema.Finite, rows: Schema.Finite })),
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(({ font, theme, part }) => sizeNow(font, theme, part));
+}
 
 /** Opens the tab. `cols` and `rows` are the first measure of the area. */
 export class NewTab extends Command.Service<NewTab>()('kermach/NewTab', {
@@ -61,6 +95,7 @@ export class NewTab extends Command.Service<NewTab>()('kermach/NewTab', {
     theme: Schema.Record(Schema.String, Schema.String),
     cols: Schema.Finite,
     rows: Schema.Finite,
+    part: Part,
   },
   success: Tab,
   error: AdapterError,
@@ -69,9 +104,9 @@ export class NewTab extends Command.Service<NewTab>()('kermach/NewTab', {
     Effect.map(
       TerminalsClient,
       (client) =>
-        ({ launch, font, theme, cols, rows }) =>
+        ({ launch, font, theme, cols, rows, part }) =>
           Effect.gen(function* () {
-            const size = (yield* sizeNow(font, theme)) ?? { cols, rows };
+            const size = (yield* sizeNow(font, theme, part)) ?? { cols, rows };
             const { session } = yield* client('term:create', {
               kind: launch.kind,
               cols: size.cols,

@@ -47,10 +47,8 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   P14: ['the weaker mark `.vis` of the tabs seen in other parts, in the list and the strip'],
   P17: ['"Colour and icon" of a page tab whose plugin gives `look`'],
-  P29: ['a new tab in a layout starting with the size of the focused part'],
   P34: [
     'a press or the focus inside a page tab making its part the focused one',
-    'a new tab in a layout starting with the size of the focused part',
     "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
     '"Files" open or closed, kept in a preset and applied by it',
     'the header of each terminal in a layout (`.phead`, D-9)',
