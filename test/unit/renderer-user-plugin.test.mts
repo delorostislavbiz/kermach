@@ -53,8 +53,11 @@ type FakeWorker = {
   terminate: () => void;
 };
 
-/** The page with these plugins of the person: id -> its code; the ids in `off` are off in the settings. */
-const world = async (codes: Record<string, string>, off: string[] = []) => {
+/**
+ * The page with these plugins of the person: id -> its code; the ids in `off` are off in the settings. The Workers whose
+ * numbers are in `refused`, from 1 on, cannot be made.
+ */
+const world = async (codes: Record<string, string>, off: string[] = [], refused: number[] = []) => {
   const journal: string[] = [];
   const calls: unknown[][] = [];
   const loadedCode: string[] = [];
@@ -90,7 +93,10 @@ const world = async (codes: Record<string, string>, off: string[] = []) => {
     closeSilently: () => Promise.resolve({}),
   } as unknown as HostPage;
   /** The real Worker code over a global of its own; the messages are copied, and come a moment later. */
+  let made = 0;
   const makeWorker = () => {
+    made += 1;
+    if (refused.includes(made)) throw new Error(`no Worker for ${made}`);
     const listeners: ((ev: object) => void)[] = [];
     const sent: Message[] = [];
     const global: Record<string, unknown> = {
@@ -370,6 +376,38 @@ describe('renderer/next: the plugins of a person run in a Worker (S8)', () => {
     const w = await one(setup("host.on('pong', () => {})"));
     w.events.get('mine pong')!(() => undefined);
     expect(w.journal.at(-1)).toMatch(/^плагин mine: не отправлено в Worker: DataCloneError/);
+  });
+
+  it('H1: a Worker that cannot be made stops its own plugin only; the line is that of the legacy page', async () => {
+    const w = await world({ a: setup(''), b: setup('') }, [], [1]);
+    expect(w.journal).toEqual([
+      'список плагинов не получен: Error: no Worker for 1',
+      'плагин b: загружен',
+      'плагин b: включён',
+    ]);
+    await expect(w.loader.loaded).resolves.toBeUndefined();
+  });
+
+  it('H1: the same when it is turned on: the other plugins follow the settings, and the journal has no line of it', async () => {
+    // The legacy page leaves the refusal of the promise to the console. The runner would take it for a failure of the test.
+    const kept = process.listeners('unhandledRejection');
+    const refusals: string[] = [];
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', (e) => void refusals.push(String(e)));
+    try {
+      const w = await world({ a: setup(''), late: setup('') }, ['late'], [2]);
+      const from = w.journal.length;
+      await w.settings({ a: false, late: true });
+      expect(w.journal.slice(from)).toEqual(['плагин a: выключен']);
+      expect(refusals).toEqual(['Error: no Worker for 2']);
+      // It is not tried again until the page is opened anew.
+      await w.settings({ a: false, late: false });
+      await w.settings({ a: false, late: true });
+      expect([w.journal.length, w.workers.length]).toEqual([from + 1, 1]);
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      for (const cb of kept) process.on('unhandledRejection', cb);
+    }
   });
 
   it('H1: the Workers end with the page', async () => {
