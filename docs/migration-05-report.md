@@ -2704,8 +2704,10 @@ The rows are in the order of the merges.
 
 No run was restarted by hand after 22.12, 12:33 UTC, and no run of a pull request was red from 12:30 to 3c9c319.
 
-**Red on a laptop, cause not established:** golden `attach` once (#335); golden `inbox` once (#340's description); the twin
-`project-three-tabs` once in 5 runs and `term-next.cjs:427` once (#341's description).
+**Red on a laptop.** The twin `project-three-tabs` once in 5 runs (#341's description): its first difference was the same as
+in #339, no `plugin:call roadmap.sync`. That the wait for the plugins caused that one run is not proven. Cause not
+established: golden `attach` once (#335), golden `inbox` once (#340's description), `term-next.cjs:427` once (#341's
+description).
 
 ### The close of S7 (22.12.2026)
 
@@ -2738,7 +2740,9 @@ One condition of the plan is not met: see «`Case` for each row».
 `docs/answers-05-s7-parts.md` §1: «**The comparison rule of #322: yes.** `term:write` of a window on its new page is compared
 per terminal.» and «**#334: P40 closes.** The five lines of a user plugin wait for S8, held by the test that names them.»
 
-#### Decisions of the lead the owners have not seen: three changes of the comparison (#345)
+#### Decisions of the lead the owners have not seen
+
+**Three changes of the comparison (#345):**
 
 | Change | What the check no longer catches |
 |---|---|
@@ -2748,10 +2752,15 @@ per terminal.» and «**#334: P40 closes.** The five lines of a user plugin wait
 
 The run's own reads are never folded or dropped, and a relog or a file that replaces nothing or names no file is refused.
 
+**What proves a row in S8.** A live check in a `.cjs` file will count only for the rows B1–B13, K15 and N14: the number of
+the row is in the name of the check, and `legs.cjs` runs the file. Every other row still needs a `.test.mts` test. The reason:
+the browser's screen is drawn by a real `webview`. The first request of S8 changes the rule.
+
 #### Tests that were not red first
 
 - T4 of #317 had no honest red: the new check (the window is on the page asked for) is proven by a mutation.
-- The test of D-056 (#338) was green from the start, as the owners' §4 said it would be. It was not proven by a mutation either.
+- The test of D-056 (#338) was green from the start, as the owners' §4 said; proven by a mutation since: with the second
+  `term:attach` asked only after the first is answered, that test alone is red.
 
 #### `Case` for each row: not met
 
@@ -2767,7 +2776,8 @@ in the step that builds that row.» Counted on `3c9c319`:
 Five rows are counted in two or three steps: S4, S6, S12, S14 and S26. S5 has `Case` values, but they are named by screens,
 not by rows. The terminal of S6 has no `Case` at all.
 The rows of S7 without a `Case` stand in `S7_NO_CASE`; S5 and S6 have no such list. We found no answer that takes the
-condition back.
+condition back. For the browser rows (B1–B13) the screen is not drawn by a component of ours, so there is nothing to write
+a `Case` from.
 
 #### Changes to CI and to shared checks since #332
 
@@ -2792,11 +2802,16 @@ What is left:
 - A real mouse inside a site while a divider is held (the computed style was checked).
 - Real presses on a desktop, macOS, a live Claude Code. No timings on the laptop.
 
-#### A question for the owners
+#### Two questions for the owners
+
+**First.**
 
 **How should the replay treat a launch in which the 500 ms ended before the plugins had started (#339)?** One way is the rule
 of `starts.cjs`: a launch whose journal says so begins again, three starts at most, and each start is printed. The page would
 have to write such a line, which it does not do today. No limit is raised and no divergence is added meanwhile.
+
+**Second. What becomes of the `Case` condition?** It is not met for S5, S6 and S7 (the table above), and for the browser rows
+of S8 a `Case` cannot be written.
 
 #### Open issues and pull requests (GitHub, 22.12)
 
