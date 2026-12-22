@@ -264,8 +264,11 @@ const S8_ROWS = [...range('H', 3), ...range('B', 13), 'K15', 'N14'];
  */
 const LIVE = new Set([...range('B', 13), 'K15', 'N14']);
 const LEGS = 'test/smoke/legs.cjs';
-/** The names of the checks of a live test. */
-const checksOf = (text: string) => [...text.matchAll(/\bcheck\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/gs)].map((m) => m[2]);
+/** The names of the checks of a live test; a line that begins with // or * is a comment, and its check( is none. */
+const checksOf = (text: string) =>
+  [...text.replaceAll(/^\s*(?:\/\/|\*).*$/gm, '').matchAll(/\bcheck\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/gs)].map(
+    (m) => m[2],
+  );
 /** The scripts of test/smoke/ that CI runs: those of a command of legs.cjs, and those such a runner names. */
 function ranByLegs(of: (file: string) => string): Set<string> {
   const runners = [...of(LEGS).matchAll(/\bnode (test\/smoke\/[\w.-]+\.cjs)\b/g)].map((m) => m[1]);
