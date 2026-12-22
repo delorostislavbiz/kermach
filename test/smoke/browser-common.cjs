@@ -71,7 +71,30 @@ electron.dialog.showErrorBox = (_t, m) => {
 const PAGE = `kermach-app://app/renderer/${OLD ? 'index.html' : 'dist/project.html'}`;
 /** The errors and warnings in the console of the page. */
 const said = [];
+/**
+ * A script that fails in a page or in the page of a site says only "Script failed to execute": the error gets the start of
+ * the script and the errors of that console. Every script of the phase, whoever calls it (#372).
+ */
+const namedScripts = (wc) => {
+  const errorsOfIt = [];
+  wc.on('console-message', (ev) => {
+    if (String(ev.level) === 'error') errorsOfIt.push(String(ev.message));
+  });
+  const run = wc.executeJavaScript.bind(wc);
+  wc.executeJavaScript = async (code, ...more) => {
+    const before = errorsOfIt.length;
+    try {
+      return await run(code, ...more);
+    } catch (e) {
+      // The console message comes apart from the answer of the script, sometimes after it.
+      await until(() => errorsOfIt.length > before, 10);
+      const said = errorsOfIt.slice(before).join(' | ') || 'nothing';
+      throw new Error(`${e.message}\nthe script: ${String(code).slice(0, 200)}\nthe console: ${said.slice(0, 600)}`);
+    }
+  };
+};
 app.on('web-contents-created', (_e, wc) => {
+  namedScripts(wc);
   wc.on('console-message', (ev) => {
     if (wc.getURL().split(/[?#]/)[0] === PAGE && ['error', 'warning'].includes(String(ev.level)))
       said.push(`${ev.level}: ${ev.message}`);
