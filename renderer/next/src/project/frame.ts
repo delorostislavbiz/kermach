@@ -1669,7 +1669,14 @@ const ProjectNoDeps = Html.component({
     const tabs = terms.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     const strip = inStrip(model.tabs);
     const look = { tr, look: h.reads.look, own: h.reads.own, mate: model.mate };
-    const drawn = { ...look, panes: strip, active, acts, marks: marksOf(model.drag, stripKeys(model.tabs)) };
+    const drawn = {
+      ...look,
+      panes: strip,
+      active,
+      parts: lay?.parts ?? [],
+      acts,
+      marks: marksOf(model.drag, stripKeys(model.tabs)),
+    };
     const plugins = Plugins({
       project: model.project,
       // In the order of the strip (the legacy `moveTab` puts its table in that order): a carried tab changes them, so the

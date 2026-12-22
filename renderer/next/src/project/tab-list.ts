@@ -33,6 +33,8 @@ export type TabLook = {
   readonly marks?: Marks;
   /** The main tab and the companions the plugin "Roadmap" told (companions.ts): their signs after the name (P30). */
   readonly mate?: Mate;
+  /** The tabs in the parts of the layout, '' an empty part; none without a layout. */
+  readonly parts?: readonly string[];
 };
 /** What a click on a tab says: show it; close it; its menu, at a point of the window (P17). */
 export type TabActs<M> = {
@@ -67,9 +69,9 @@ export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) =>
     .attrs({ class: 'sg', width: '12', height: '12', viewBox: '0 0 12 12' })
     .children(...stateShapes(h, look, k));
 
-/** The classes of the chosen one, of one that needs a reply. */
-export const tabClasses = (p: Pane, k: StateName | '', active: string) => [
-  p.sid === active && 'on',
+/** The classes of the chosen one, of one in view in another part of a layout (t397), of one that needs a reply. */
+export const tabClasses = (p: Pane, k: StateName | '', active: string, parts: readonly string[] = []) => [
+  p.sid === active ? 'on' : parts.includes(p.sid) && 'vis',
   k === 'waiting' && 'need',
   p.page?.busy && 'busy',
 ];
@@ -201,7 +203,7 @@ const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
   const url = p.page?.url ?? '';
   return h.div
     .key(p.sid)
-    .class('term', p.page && 'site', ...tabClasses(p, k, active), ...markClasses(look.marks, p.sid))
+    .class('term', p.page && 'site', ...tabClasses(p, k, active, look.parts), ...markClasses(look.marks, p.sid))
     .attrs({ 'data-sid': p.sid, 'data-g': p.page ? 'pages' : 'agents', 'data-testid': TESTID.projectRow })
     .on('click', () => acts.pick(p.sid))
     .on('contextmenu', ({ x, y }) => acts.menu(p.sid, x, y), { preventDefault: 'always' })

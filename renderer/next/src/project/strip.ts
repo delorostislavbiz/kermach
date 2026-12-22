@@ -82,7 +82,7 @@ const tab = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabA
   const c = colorOfTab(p);
   return h.div
     .key(p.sid)
-    .class('tab', ...tabClasses(p, k, active), ...markClasses(look.marks, p.sid))
+    .class('tab', ...tabClasses(p, k, active, look.parts), ...markClasses(look.marks, p.sid))
     .attrs({
       'data-sid': p.sid,
       'data-testid': TESTID.projectTab,

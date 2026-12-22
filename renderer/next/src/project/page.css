@@ -528,6 +528,10 @@ body.dragging iframe {
   position: absolute;
   visibility: hidden;
 }
+.tab.vis,
+.term.vis {
+  background: rgba(var(--muted-rgb), 0.1);
+}
 #empty {
   position: absolute;
   inset: 0;
