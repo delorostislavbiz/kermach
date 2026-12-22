@@ -6,17 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const {
-  app,
-  webContents,
-  check,
-  info,
-  sleep,
-  until,
-  settled,
-  run,
-  DATA,
-} = require('./browser-common.cjs');
+const { app, webContents, check, info, sleep, until, settled, run, DATA } = require('./browser-common.cjs');
 const guard = require('../guard.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -56,9 +46,15 @@ for (const k of ['USERPROFILE', 'HOME', 'APPDATA', 'LOCALAPPDATA']) {
   process.env[k] = path.join(HOME, k);
   fs.mkdirSync(process.env[k], { recursive: true });
 }
-process.env.PATH = [BIN, ...String(process.env.PATH).split(path.delimiter).filter((d) => d && !hasAgent(d))].join(
-  path.delimiter,
-);
+// PowerShell asks Windows for these folders of the profile: without them it gets none and writes its cache where it
+// was started, here the copy of the program.
+for (const d of ['Local', 'Roaming']) fs.mkdirSync(path.join(HOME, 'USERPROFILE', 'AppData', d), { recursive: true });
+process.env.PATH = [
+  BIN,
+  ...String(process.env.PATH)
+    .split(path.delimiter)
+    .filter((d) => d && !hasAgent(d)),
+].join(path.delimiter);
 
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 const readBin = (name) => {
@@ -74,7 +70,12 @@ const steps = async (p, d) => {
 
   // --- No real agent may start: what the program would run is asked before the first click.
   const find = require(path.join(ROOT, 'dist', 'main', 'find-program.js'));
-  const inBin = (f) => !!f && path.resolve(f.pre.at(-1) || f.file).toLowerCase().startsWith(BIN.toLowerCase() + path.sep);
+  const inBin = (f) =>
+    !!f &&
+    path
+      .resolve(f.pre.at(-1) || f.file)
+      .toLowerCase()
+      .startsWith(BIN.toLowerCase() + path.sep);
   const found = ['claude', 'codex'].map((n) => find.findProgram(n));
   const direct = require(path.join(ROOT, 'dist', 'main', 'terminals', 'codex-install.js')).codexDirect(found[1]);
   const safe = found.every(inBin) && (!direct || inBin(direct));
@@ -143,7 +144,9 @@ const steps = async (p, d) => {
     return !!(await until(() => js("!!document.querySelector('.dlg-menu .item')")));
   };
   const menuItems = () =>
-    js("[...document.querySelectorAll('.dlg-menu .item')].map((i) => ({ id: i.dataset.id, text: i.textContent.trim() }))");
+    js(
+      "[...document.querySelectorAll('.dlg-menu .item')].map((i) => ({ id: i.dataset.id, text: i.textContent.trim() }))",
+    );
   const choose = async (id) => {
     const ok = await hit(`.dlg-menu .item[data-id="${id}"]`);
     await until(() => js("!document.querySelector('.dlg-menu')"));
@@ -181,7 +184,8 @@ const steps = async (p, d) => {
     );
     tab.guest.sendInputEvent({ type: 'mouseMove', ...at });
     await sleep(200);
-    for (const type of ['mouseDown', 'mouseUp']) tab.guest.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+    for (const type of ['mouseDown', 'mouseUp'])
+      tab.guest.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
     return until(ask);
   };
   const typeInAsk = async (text) => {
@@ -201,7 +205,11 @@ const steps = async (p, d) => {
     const bytes = image.toBitmap();
     let n = 0;
     for (let y = Math.max(0, Math.floor((r.y - 14) * scale)); y < Math.min(size.height, (r.y + 14) * scale); y++)
-      for (let x = Math.max(0, Math.floor((r.x - 14) * scale)); x < Math.min(size.width, (r.x + r.w + 14) * scale); x++) {
+      for (
+        let x = Math.max(0, Math.floor((r.x - 14) * scale));
+        x < Math.min(size.width, (r.x + r.w + 14) * scale);
+        x++
+      ) {
         const o = (y * size.width + x) * 4;
         if (Math.abs(bytes[o + 2] - 0x21) < 30 && Math.abs(bytes[o + 1] - 0xb5) < 30 && Math.abs(bytes[o] - 0x68) < 30)
           n++;
@@ -235,7 +243,11 @@ const steps = async (p, d) => {
   await hit('.bnask [data-a="cancel"]');
   await sleep(200);
   const byCancel = (await notes()).rows.length;
-  check('K15: Esc in "What to change" adds no mark, as "Cancel" does', byEsc === 1 && byCancel === 1 && !(await ask()), JSON.stringify({ byEsc, byCancel }));
+  check(
+    'K15: Esc in "What to change" adds no mark, as "Cancel" does',
+    byEsc === 1 && byCancel === 1 && !(await ask()),
+    JSON.stringify({ byEsc, byCancel }),
+  );
   await markElement('second');
   await hit('.bnask [data-a="add"]');
   const two = await settled(notes, (n) => n.rows.length === 2);
@@ -252,7 +264,11 @@ const steps = async (p, d) => {
   const clearBadge = await badge();
   check(
     'B6: the cross takes one mark away, "Clear" all of them, and the numbers leave the page',
-    crossed.rows.length === 1 && crossed.rows[0][2] === 'make it red' && !cleared.shown && cleared.rows.length === 0 && clearBadge < 20,
+    crossed.rows.length === 1 &&
+      crossed.rows[0][2] === 'make it red' &&
+      !cleared.shown &&
+      cleared.rows.length === 0 &&
+      clearBadge < 20,
     JSON.stringify({ crossed, cleared, clearBadge }),
   );
 
@@ -265,7 +281,10 @@ const steps = async (p, d) => {
   const full = (await notes()).rows.length;
   await hush(sid);
   await press(button(sid, 'notes'));
-  const said = await settled(() => line(sid), (t) => t !== '');
+  const said = await settled(
+    () => line(sid),
+    (t) => t !== '',
+  );
   await sleep(300);
   const picking = await js(`document.querySelector('${button(sid, 'notes')}').classList.contains('on')`);
   check(
@@ -293,10 +312,14 @@ const steps = async (p, d) => {
     return menuItems();
   };
   const items = await openSend();
-  seen('send menu', items.map((i) => (i.id || '').replace(/^a:.*/, 'a:')));
+  seen(
+    'send menu',
+    items.map((i) => (i.id || '').replace(/^a:.*/, 'a:')),
+  );
   check(
     'B6: "Send to agent" lists the agents of the window that take pictures, not the shell, then "New Claude Code" and "New Codex"',
-    items.map((i) => i.id).join() === `a:${agentOne},a:${agentTwo},new:claude,new:codex` && readBin('launched.txt') === '',
+    items.map((i) => i.id).join() === `a:${agentOne},a:${agentTwo},new:claude,new:codex` &&
+      readBin('launched.txt') === '',
     JSON.stringify(items),
   );
   await choose(`a:${agentOne}`);
@@ -323,7 +346,10 @@ const steps = async (p, d) => {
   await d.c.request('kill', { sid: agentTwo });
   await sleep(1500);
   await choose(`a:${agentTwo}`);
-  const closed = await settled(() => line(sid), (t) => t !== '');
+  const closed = await settled(
+    () => line(sid),
+    (t) => t !== '',
+  );
   check(
     'B6: an agent closed while the menu is open: the line says its tab is closed, and the list stays',
     /Вкладка агента закрылась/.test(closed) && (await notes()).rows.length === 1 && d.got(nameTwo) === '',
@@ -337,10 +363,16 @@ const steps = async (p, d) => {
   const gotBefore = d.got(nameOne);
   await openSend();
   await choose('new:claude');
-  const failed = await settled(() => line(sid), (t) => t !== '');
+  const failed = await settled(
+    () => line(sid),
+    (t) => t !== '',
+  );
   check(
     'B6: a new agent that ends at once: the line says the marks were not sent, the list stays and nobody gets a word',
-    /не запустился/.test(failed) && (await notes()).rows.length === 1 && d.got(nameOne) === gotBefore && readBin('claude.got') === '',
+    /не запустился/.test(failed) &&
+      (await notes()).rows.length === 1 &&
+      d.got(nameOne) === gotBefore &&
+      readBin('claude.got') === '',
     JSON.stringify({ failed }),
   );
   fs.unlinkSync(path.join(BIN, 'die'));
@@ -363,7 +395,11 @@ const steps = async (p, d) => {
         readBin(`${kind}.got`).endsWith(String.fromCharCode(27) + '[201~') &&
         now.length === before.length + 1 &&
         readBin('launched.txt').split('\n').includes(kind),
-      JSON.stringify({ end: readBin(`${kind}.got`).slice(-40), tabs: [before.length, now.length], launched: readBin('launched.txt') }),
+      JSON.stringify({
+        end: readBin(`${kind}.got`).slice(-40),
+        tabs: [before.length, now.length],
+        launched: readBin('launched.txt'),
+      }),
     );
   }
 
@@ -383,13 +419,22 @@ const steps = async (p, d) => {
   const removed = await marksAre();
   check(
     'B7: the star adds the address to the strip under the address and is filled, a second press takes it away',
-    !none.bar && !none.star && added.bar && added.star && added.strip.join() === 'page a' && !removed.bar && !removed.star,
+    !none.bar &&
+      !none.star &&
+      added.bar &&
+      added.star &&
+      added.strip.join() === 'page a' &&
+      !removed.bar &&
+      !removed.star,
     JSON.stringify({ none, added, removed }),
   );
   const open = async (name) => {
     await tab.guest.loadURL(url(name)).catch(() => {});
     await loaded(tab.guest, url(name));
-    await settled(() => js(`document.querySelector('${pane(sid)} input').value`), (v) => v === url(name));
+    await settled(
+      () => js(`document.querySelector('${pane(sid)} input').value`),
+      (v) => v === url(name),
+    );
   };
   await hit(button(sid, 'mark'));
   await open('b');
@@ -481,7 +526,10 @@ const steps = async (p, d) => {
   const both = await marksAre('[Home]', '[Second]', 'page b', '<b>x</b>', 'First');
   check(
     'N14: "Remove from folder" puts a bookmark back into the strip; the menu of a folder renames it and makes another',
-    inItems.includes('out') && out.strip.at(-1) === 'First' && home.strip[0] === '[Home]' && both.strip[1] === '[Second]',
+    inItems.includes('out') &&
+      out.strip.at(-1) === 'First' &&
+      home.strip[0] === '[Home]' &&
+      both.strip[1] === '[Second]',
     JSON.stringify({ inItems, out, home, both }),
   );
 
@@ -522,7 +570,13 @@ const steps = async (p, d) => {
   await settled(inside, (v) => !!v);
   await drag(`${pane(sid)} .bfoldbox .bfrow`, `${pane(sid)} .bmarks`, 0.95);
   const outside = await marksAre('[Second]', '[Home]', 'page b', '<b>x</b>', 'First');
-  seen('drags', { started, ordered: ordered.strip, into: into.strip, folderOrder: folderOrder.strip, outside: outside.strip });
+  seen('drags', {
+    started,
+    ordered: ordered.strip,
+    into: into.strip,
+    folderOrder: folderOrder.strip,
+    outside: outside.strip,
+  });
   check(
     'B7: a bookmark moves with the mouse: to a new place, into a folder and out of it; a folder changes its place',
     started &&
@@ -623,4 +677,4 @@ const steps = async (p, d) => {
 };
 
 run(steps);
-void app;
+app;
