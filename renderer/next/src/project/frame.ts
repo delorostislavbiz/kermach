@@ -987,14 +987,20 @@ const ProjectNoDeps = Html.component({
     FirstFailed: ($, { text, sid }) => {
       const { t } = translator($.reads.lang);
       const ask = mateAsk($.model.mate);
+      // It is shown as any other tab (`errorTab`): in a layout it takes the focused part, and that is written.
+      const { fields, cmds } = put(
+        { ...$.model, revived: true },
+        failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        0,
+      );
       return $.evolve({
+        ...fields,
         revived: true,
         listing: $.model.listing || $.model.changed,
         ready: true,
-        tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
         mate: ask.mate,
-      }).run(...ask.cmds);
+      }).run(...cmds, ...ask.cmds);
     },
     PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),

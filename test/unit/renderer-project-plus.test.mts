@@ -505,6 +505,11 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         const panes = page.panes();
         expect(panes).toHaveLength(1);
         expect(panes[0]?.[1]).toBe(true);
+        // The legacy `place` writes the file 300 ms after it: the part has the "Error" tab, the other keeps its key.
+        yield* page.wait(400);
+        expect(page.args('layout:set').at(-1)).toEqual([
+          { ...saved, parts: [saved.parts[0], { sid: panes[0]?.[0], kind: 'shell', n: -1 }] },
+        ]);
       }),
     );
   });
