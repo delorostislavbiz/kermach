@@ -1913,7 +1913,7 @@ const ProjectNoDeps = Html.component({
                           sid || !panes.length
                             ? []
                             : [
-                                slot(h, tr, lay, j, panes, stripOf(model.tabs), {
+                                slot(h, { tr, own: h.reads.own }, lay, j, panes, stripOf(model.tabs), {
                                   pick: (at, pick) => Msg.PickedIn({ j: at, sid: pick }),
                                   focus: (at) => Msg.FocusedPart({ j: at }),
                                 }),
