@@ -331,6 +331,19 @@ const steps = async (p, d) => {
   // B10. Downloads.
   const answer = (sid, yes) => press(`${pane(sid)} .bnote [data-dl="${yes}"]`);
   const temps = () => files(TEMP, 'kermach-dl-').length;
+  /** What the temporary folders of downloads hold: printed with a failed check. */
+  const kept = () => files(TEMP, 'kermach-dl-').map((n) => `${n}: ${fs.readdirSync(path.join(TEMP, n)).join(', ')}`);
+  /** Another program opens the file and does not let it be deleted for `ms`, as an antivirus does. Resolves once it holds. */
+  const hold = (file, ms) =>
+    new Promise((held, failed) => {
+      const script = `$f=[IO.File]::Open('${file.replace(/'/g, "''")}','Open','Read','ReadWrite'); [Console]::Out.WriteLine('held'); Start-Sleep -Milliseconds ${ms}; $f.Close()`;
+      const p = require('child_process').spawn('powershell.exe', ['-NoProfile', '-Command', script], {
+        cwd: TEMP,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      p.stdout.once('data', () => held(true));
+      p.once('exit', (code) => failed(new Error(`the holder of the file ended with ${code}`)));
+    });
   const start = (guest, name) => guest.executeJavaScript(`location.href = '/${name}'; 0`);
   await start(tab.guest, 'yes.txt');
   const ask = await lineAs(tab.sid, /Сохранить в/);
@@ -349,7 +362,7 @@ const steps = async (p, d) => {
       /yes\.txt/.test(saved) &&
       content === 'the text of the file' &&
       temps() === 0,
-    JSON.stringify({ ask, before, waiting, saved, temps: temps() }),
+    JSON.stringify({ ask, before, waiting, saved, temps: temps(), kept: kept() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'no.txt');
@@ -362,7 +375,21 @@ const steps = async (p, d) => {
   check(
     'B10: "Do not save" leaves no file in Downloads and none in the temporary folder',
     waits === 1 && /no\.txt/.test(refused) && !fs.existsSync(path.join(DOWNLOADS, 'no.txt')) && temps() === 0,
-    JSON.stringify({ waits, refused, temps: temps() }),
+    JSON.stringify({ waits, refused, temps: temps(), kept: kept() }),
+  );
+  await hush(tab.sid);
+  await start(tab.guest, 'held.txt');
+  await lineAs(tab.sid, /Сохранить в/);
+  const [folder] = files(TEMP, 'kermach-dl-');
+  const inFolder = await until(() => fs.existsSync(path.join(TEMP, folder, 'held.txt')));
+  const holds = !!inFolder && (await hold(path.join(TEMP, folder, 'held.txt'), 1500));
+  await answer(tab.sid, 'no');
+  await lineAs(tab.sid, /отменена/);
+  await until(() => temps() === 0);
+  check(
+    'B10: the temporary folder goes even while another program holds the file for a moment',
+    holds && temps() === 0,
+    JSON.stringify({ holds, temps: temps(), kept: kept() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'big.bin');
@@ -384,7 +411,7 @@ const steps = async (p, d) => {
       (await asks()) === 0 &&
       !fs.existsSync(path.join(DOWNLOADS, 'big.bin')) &&
       temps() === 0,
-    JSON.stringify({ broken, after, temps: temps() }),
+    JSON.stringify({ broken, after, temps: temps(), kept: kept() }),
   );
   const third = await site('third');
   await start(third.guest, 'left.txt');
@@ -397,7 +424,7 @@ const steps = async (p, d) => {
   check(
     'B10: closing the tab while the question stands cancels the download',
     pending === 1 && temps() === 0 && !!said && !fs.existsSync(path.join(DOWNLOADS, 'left.txt')),
-    JSON.stringify({ pending, temps: temps(), said: !!said }),
+    JSON.stringify({ pending, temps: temps(), kept: kept(), said: !!said }),
   );
 
   // B5. Two agents: the one selected last takes the picture and the description.
