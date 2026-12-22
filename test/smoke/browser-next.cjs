@@ -429,16 +429,15 @@ const steps = async (p, d) => {
       return { item: document.getElementById('addBrowser').textContent, button: document.getElementById('tbBrowser').title,
         address: p.querySelector('input').placeholder, back: p.querySelector('[data-b="back"]').title };
     })()`);
-  // Russian is set, not taken from the system: a runner of CI has an English one.
-  await js("window.kermach.settings.set({ lang: 'ru' }).then(() => 0)");
-  const ru = await settled(words, (w) => w.item === 'Браузер');
+  const ru = await words();
   const tabsBefore = await strip();
   await js("window.kermach.settings.set({ lang: 'en' }).then(() => 0)");
   const en = await settled(words, (w) => w.back !== ru.back && w.item !== ru.item && w.address !== ru.address);
   seen('words', { ru, en });
   check(
     'B12: the words of the Browser follow the language on the fly, and the tabs and their pages stay',
-    en.item !== ru.item &&
+    ru.item === 'Браузер' &&
+      en.item !== ru.item &&
       en.address !== ru.address &&
       en.back !== ru.back &&
       (await strip()).join() === tabsBefore.join() &&
@@ -446,7 +445,7 @@ const steps = async (p, d) => {
       (await siteGuest.executeJavaScript("document.getElementById('i').value")) === 'kept',
     JSON.stringify({ ru, en }),
   );
-  await js("window.kermach.settings.set({ lang: '' }).then(() => 0)");
+  await js("window.kermach.settings.set({ lang: 'ru' }).then(() => 0)");
 
   // B12. The switch of "Browser" in the settings.
   // As "Settings" turns it off: the question of main, then the switch.

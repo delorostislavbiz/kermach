@@ -47,8 +47,9 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-// The look with a strip of tabs on the screen (Kermach and Termius hide it).
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio' }));
+// The look with a strip of tabs on the screen (Kermach and Termius hide it). Russian is set before the start: the checks
+// read the words of the page, and a system of CI is an English one.
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio', lang: 'ru' }));
 
 const { app, BrowserWindow, ipcMain, shell, webContents } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
@@ -261,4 +262,9 @@ module.exports = {
   asked,
   opened,
   run,
+  BrowserWindow,
+  ipcMain,
+  mainLog,
+  DATA,
+  PROJECT,
 };
