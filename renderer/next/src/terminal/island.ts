@@ -170,10 +170,16 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   // As the legacy `errorTab`: red, without the brackets of a word of main.
   if (given.failure) term.write(`\x1b[31m${given.failure.replace(/\n/g, '\r\n')}\x1b[0m\r\n`);
   const focus = (): void => focusBy(() => time.step('фокус', () => term.focus()));
-  if (given.on) {
+  if (takes(given)) {
     time.begin(log, given.asked);
-    if (takes(given)) focus();
+    focus();
   }
+  // In view in another part and pressed, or the focus came into it: its part is chosen, and the press has given the focus
+  // already (project-page.js:702 `focusPart`). A word pressed beside the terminal must not send the keys into it.
+  let pressed = false;
+  const press = (): void => void (pressed = !!now.on && !takes(now));
+  pane.addEventListener('mousedown', press, true);
+  pane.addEventListener('focusin', press, true);
   return {
     renderer,
     unicode: term.unicode.activeVersion,
@@ -191,19 +197,25 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
         texture.clearAll();
       }
       if (next.notice !== now.notice) say(next.notice);
-      if (next.on && !now.on) time.begin(log, next.asked);
+      // Another tab is on the screen, one in view in another part too (project-page.js:588).
+      const chosen = takes(next) && !takes(now) && !pressed;
+      if (chosen) time.begin(log, next.asked);
       if (takes(now) && takes(next) && next.focus !== now.focus) refocus();
       gl.show(!!next.on);
       // Its pane has the class `on` by now: a hidden element takes no focus.
-      if (next.on && !now.on) time.step('подгонка', refit);
+      if (chosen) time.step('подгонка', refit);
+      else if (next.on && !now.on) refit();
       if (!takes(next)) noFocus();
-      else if (!takes(now)) focus();
+      else if (chosen) focus();
+      if (takes(next) || !next.on) pressed = false;
       now = next;
       if (next.answer) answer(next.answer);
       if (next.chosen) menus.answer(next.chosen.id, next.chosen.pick);
     },
     close: (): void => {
       noFocus();
+      pane.removeEventListener('mousedown', press, true);
+      pane.removeEventListener('focusin', press, true);
       release();
       closeInput();
       links.close();
