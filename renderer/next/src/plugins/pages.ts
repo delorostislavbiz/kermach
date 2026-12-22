@@ -95,6 +95,8 @@ export type PageTab = {
   readonly state: '';
   readonly pane: PaneEl;
   pos: number;
+  url?: string;
+  busy?: boolean;
 };
 type DocLike = {
   readonly createElement: (tag: 'div') => PaneEl;
@@ -186,7 +188,8 @@ export const makePages = (
       sid: string,
       f: { title?: string; url?: string; color?: string; icon?: string; busy?: boolean } | null | undefined,
     ): void => {
-      if (!held.has(sid) || !f || typeof f !== 'object') return;
+      const tab = held.get(sid)?.tab;
+      if (!tab || !f || typeof f !== 'object') return;
       const pick = {
         ...(typeof f.title === 'string' && { title: f.title }),
         ...(typeof f.url === 'string' && { url: f.url }),
@@ -194,6 +197,12 @@ export const makePages = (
         ...(typeof f.icon === 'string' && { icon: f.icon }),
         ...(typeof f.busy === 'boolean' && { busy: f.busy }),
       };
+      // The tab the plugin keeps has them at once (project-page.js:2375); empty words change nothing.
+      if (pick.title) tab.title = pick.title;
+      if (pick.url !== undefined) tab.url = pick.url;
+      if (pick.color) tab.color = safeColor(pick.color);
+      if (pick.icon) tab.icon = pick.icon;
+      if (pick.busy !== undefined) tab.busy = pick.busy;
       tell({ what: 'pageSet', sid, ...pick });
     },
     /** A plugin shows a tab, its page or an agent's after a snapshot (t398). */
