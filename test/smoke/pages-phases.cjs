@@ -26,6 +26,8 @@ const PHASES = [
   { name: 'browser-new' },
   { name: 'views-old' },
   { name: 'views-new' },
+  { name: 'marks-old' },
+  { name: 'marks-new' },
 ];
 
 /**
