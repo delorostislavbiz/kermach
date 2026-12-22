@@ -268,5 +268,6 @@ module.exports = {
   settled,
   siteTabs,
   asked,
+  opened,
   run,
 };

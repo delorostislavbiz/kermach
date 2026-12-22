@@ -4,7 +4,19 @@
 // prints what it saw ("info seen"), for the two to be compared.
 // Usage: electron test/smoke/browser-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 'use strict';
-const { OLD, check, info, sleep, until, settled, siteTabs, webContents, asked, run } = require('./browser-common.cjs');
+const {
+  OLD,
+  check,
+  info,
+  sleep,
+  until,
+  settled,
+  siteTabs,
+  webContents,
+  asked,
+  opened,
+  run,
+} = require('./browser-common.cjs');
 
 /** What a start saw, printed for the comparison of the two pages. */
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
@@ -93,13 +105,14 @@ const steps = async (p, d) => {
     await press('#plus');
     return got;
   };
+  /** The first item after the divider of "+", past "Agents" of the machine, which may be there or not. */
+  const afterDivider = (items) =>
+    items.slice(items.indexOf('addsSep') + 1).find((id) => id !== 'addAgents' && id !== 'addsAgents');
   const first = await places();
   seen('plus', first);
   check(
-    'B12: "Browser" stands first after the divider of "+", and its button stands in the strip',
-    first.items.indexOf('addBrowser') === first.items.indexOf('addAgents') + 1 &&
-      first.items.indexOf('addAgents') === first.items.indexOf('addsSep') + 1 &&
-      first.button,
+    'B12: "Browser" stands first after the divider of "+"',
+    afterDivider(first.items) === 'addBrowser',
     JSON.stringify(first),
   );
 
@@ -219,6 +232,14 @@ const steps = async (p, d) => {
       saved[0].title === 'page b' &&
       saved[0].pos === 1,
     JSON.stringify({ saved, order }),
+  );
+
+  await press2(site, 'out');
+  const went = await until(() => opened.length > 0);
+  check(
+    'B1: "Open in the Windows browser" hands the address of the page to the system, here to the replaced function',
+    !!went && opened.splice(0).join() === url('b'),
+    JSON.stringify({ went }),
   );
 
   // B2. A link of the page that asks for a new window, and `window.open`.
@@ -428,20 +449,28 @@ const steps = async (p, d) => {
     JSON.stringify({ none, offPlaces, gone }),
   );
   await js('window.kermach.settings.set({ plugins: { browser: true } }).then(() => 0)');
-  const back2 = await settled(places, (x) => x.button && x.items.includes('addBrowser'));
+  const back2 = await settled(places, (x) => x.items.includes('addBrowser'));
   await sleep(500);
   const left = await strip();
   seen('on again', { places: back2, tabs: left.length });
   check(
-    'B12: turned on again, "Browser" is back in its places, with no site tab',
-    back2.button && back2.items.includes('addBrowser') && left.join() === shell,
+    'B12: turned on again, "Browser" is back in "+", with no site tab',
+    afterDivider(back2.items) === 'addBrowser' && left.join() === shell,
     JSON.stringify({ back2, left }),
   );
-  // The button of the strip does what the item of "+" does.
-  await press('#tbBrowser');
+  // The button of the strip is drawn by the looks Kermach and Termius only.
+  await js("window.kermach.settings.set({ ui: 'kermach' }).then(() => 0)");
+  await until(() => js("document.documentElement.dataset.ui === 'kermach'"));
+  const button = await until(() => p.middle('#tbBrowser'), 20);
+  if (button) await p.hit('#tbBrowser');
   const byButton = await settled(strip, (o) => o.length === 2);
-  seen('the button of the strip', { tabs: byButton.length });
-  check('B12: the button of the strip opens a new site tab', byButton.length === 2, JSON.stringify({ byButton }));
+  seen('the button of the strip', { drawn: !!button, tabs: byButton.length });
+  check(
+    'B12: in the look Kermach the button "Browser" stands in the strip, and a press on it opens a new site tab',
+    !!button && byButton.length === 2,
+    JSON.stringify({ button, byButton }),
+  );
+  await js("window.kermach.settings.set({ ui: 'studio' }).then(() => 0)");
   server.close();
 };
 
