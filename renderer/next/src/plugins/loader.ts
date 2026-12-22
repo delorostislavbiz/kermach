@@ -219,6 +219,8 @@ export const startPlugins = (
     return t.settings.set(patch);
   };
   w['Dialogs'] = { ...(w['Dialogs'] as object | undefined), onSettings, change };
+  /** Switched on in the window, and main has not said so yet. */
+  const unconfirmed = new Set<string>();
   const apply = (s: Settings) => {
     if (!s) return;
     cur = s;
@@ -240,9 +242,14 @@ export const startPlugins = (
       if (on) start(id);
       else stop(id);
       // The tabs do not change with the switch, so nothing else would tell the plugin of them, and the main part of the
-      // Roadmap starts with that call (D-057). A user plugin sends itself the list in its setup (own.ts).
+      // Roadmap starts with that call (D-057). The page switches before main writes the setting, and until then main
+      // refuses the plugin's calls: so once more with the next settings, those main sends after the write (#366).
+      // A user plugin sends itself the list in its setup (own.ts).
       const entry = plugins.get(id);
-      if (live && entry?.on && !entry.own) for (const p of watchers.filter((one) => one.id === id)) tell(p);
+      const again = unconfirmed.delete(id);
+      if (!entry?.on || entry.own || !(live || again)) continue;
+      if (live) unconfirmed.add(id);
+      for (const p of watchers.filter((one) => one.id === id)) tell(p);
     }
   };
   const unsubscribe = settings.subscribe(apply);
