@@ -2786,6 +2786,7 @@ What is left:
   `webview` but no `focusin`, the legacy page too, so the press and `focusin` are checked apart. The steps for a window on the
   screen are in #347.
 - A really lost daemon (the check sends `term:lost` itself) and a real agent (a script of the kind `claude`).
+- The header of a terminal in the looks of the window other than the usual one.
 - `setTab` and the colour of `addTab`: the object the plugin keeps (unit tests only).
 - The size through `host.openTab` (a unit test only).
 - A real mouse inside a site while a divider is held (the computed style was checked).
