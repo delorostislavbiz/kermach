@@ -166,11 +166,73 @@ function legacyRender(list: readonly Record<string, any>[], active: string, lost
   return { list: plain(treeOf(l!)), tabs: plain(treeOf(tabs!)) };
 }
 
+/** The headers and the frames of the terminals as the legacy `render` makes them: the tree and the style of each pane. */
+function legacyHeads(list: readonly Record<string, any>[], lost = false) {
+  const old = legacyPage();
+  old.set({ dict: langOf('en') });
+  const panes = list.map((s) => {
+    const heads: { className: string; innerHTML: string }[] = [];
+    const pane = {
+      tinted: false,
+      tint: '',
+      heads,
+      classList: { toggle: (_name: string, on: boolean) => void (pane.tinted = on) },
+      style: {
+        setProperty: (_name: string, value: string) => void (pane.tint = value),
+        removeProperty: () => void (pane.tint = ''),
+      },
+      querySelector: () => null,
+      prepend: (el: (typeof heads)[number]) => void heads.push(el),
+    };
+    return { ...legacyTab(s, lost), pane };
+  });
+  const context = vm.createContext({
+    States: old.States,
+    list: panes,
+    document: { createElement: () => ({ className: '', innerHTML: '' }) },
+    DEFAULT_COLOR: old.Icons.DEFAULT_COLOR,
+  });
+  const body = [
+    'const { STATES } = States;',
+    cut('  const STD_COLORS = ', '\n') + ';',
+    cut('  const esc = ', '\n') + ';',
+    cut('  const tabColor = ', '\n'),
+    cut('  const stateOf = ', '\n  const glyph'),
+    cut('    for (const x of list) {\n      if (x.page || !x.pane) continue;', '    revealActive(list.length);'),
+  ].join('\n');
+  vm.runInContext(body, context, { filename: 'project-page.js (headers)' });
+  return panes.map(({ sid, pane }) => ({
+    sid,
+    tint: pane.tinted ? pane.tint : '',
+    heads: pane.heads.map((el) => [el.className, plain(treeOf(el.innerHTML))]),
+  }));
+}
+/** What the legacy `slots` writes into an empty part of a layout, the tab `inPart` being in another one. */
+function legacySlot(list: readonly Record<string, any>[], inPart: string) {
+  const old = legacyPage();
+  old.set({ dict: langOf('en') });
+  const context = vm.createContext({
+    Icons: old.Icons,
+    I18n: old.I18n,
+    lay: { parts: [inPart, ''] },
+    ordered: () => list.map((s) => legacyTab(s, false)),
+  });
+  const body = [
+    'const { svg } = Icons;',
+    cut('  const esc = ', '\n') + ';',
+    cut('      const free = ordered()', '      if (el.dataset.html'),
+    'html;',
+  ].join('\n');
+  return plain(treeOf(vm.runInContext(body, context, { filename: 'project-page.js (slots)' }) as string));
+}
+
 type Page = {
   readonly fake: Fake;
   /** #list and #tabs as the new page draws them. */
   readonly drawn: () => { readonly list: unknown[]; readonly tabs: unknown[] };
   readonly all: (id: string) => readonly TestHost.TestElement[];
+  /** What the empty parts of a layout show. */
+  readonly slots: () => readonly unknown[][];
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly click: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
   /** The tab whose pane is shown. */
@@ -216,6 +278,10 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         fake,
         drawn: () => ({ list: kids('list'), tabs: kids('tabs') }),
         all: (id) => page.all(Locator.testId(id)) as readonly TestHost.TestElement[],
+        slots: () =>
+          (page.all(Locator.className('lslot')) as readonly TestHost.TestElement[]).map((el) =>
+            plain(el.children.map(hostTree)),
+          ),
         byId,
         click: (el) =>
           Effect.suspend(() => {
@@ -246,6 +312,42 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         for (let i = 0; i < old.list.length; i++) expect(now.list[i], `row ${i}`).toEqual(old.list[i]);
         expect(now.tabs).toHaveLength(EVERY.length);
         for (let i = 0; i < old.tabs.length; i++) expect(now.tabs[i], `tab ${i}`).toEqual(old.tabs[i]);
+      }),
+    );
+  });
+
+  /** The header, the frame and the tab of each terminal of the page. */
+  const headsOf = (page: Page) =>
+    page.all('project.pane').map((pane) => ({
+      sid: pane.attrs['data-sid'],
+      tint: /--tab-c:\s*([^;]+)/.exec(pane.attrs['style'] ?? '')?.[1] ?? '',
+      heads: pane.children.flatMap((c) =>
+        c._tag === 'Element' ? [[c.attrs['class'], plain(c.children.map(hostTree))]] : [],
+      ),
+    }));
+
+  it('P34, D-9: each terminal has its header, the colour dot, the name and the state, as the legacy page writes it', async () => {
+    await open(listOf(EVERY), (page) =>
+      Effect.gen(function* () {
+        expect(headsOf(page)).toEqual(legacyHeads(EVERY));
+        page.fake.fire('term:lost');
+        yield* page.wait();
+        expect(headsOf(page)).toEqual(legacyHeads(EVERY, true));
+      }),
+    );
+  });
+
+  it('P34: a part with no tab shows each tab with its icon in its own colour, as the legacy page', async () => {
+    const saved = {
+      v: 1,
+      kind: 'cols2',
+      fr: [0.5],
+      parts: [{ sid: EVERY[0]!.sid, kind: EVERY[0]!.kind, n: 0 }, null],
+      focus: 0,
+    };
+    await open({ ...listOf(EVERY), 'layout:get': () => saved }, (page) =>
+      Effect.sync(() => {
+        expect(page.slots()).toEqual([legacySlot(EVERY, EVERY[0]!.sid)]);
       }),
     );
   });

@@ -488,6 +488,27 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     );
   });
 
+  it('P26, P34: in a layout the "Error" tab of a refused first list stands in the focused part at once (project-page.js:467, :2804)', async () => {
+    const saved = {
+      v: 1,
+      kind: 'cols2',
+      fr: [0.5],
+      parts: [
+        { sid: 'a', kind: 'shell', n: 0 },
+        { sid: 'b', kind: 'shell', n: 1 },
+      ],
+      focus: 1,
+    };
+    await open({ 'term:list': () => ({ error: 'the daemon did not start' }), 'layout:get': () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const panes = page.panes();
+        expect(panes).toHaveLength(1);
+        expect(panes[0]?.[1]).toBe(true);
+      }),
+    );
+  });
+
   it('P26: a first list whose call fails gets no "Error" tab: the journal says so, as before (project-page.js:2804 has no try)', async () => {
     await open(
       {

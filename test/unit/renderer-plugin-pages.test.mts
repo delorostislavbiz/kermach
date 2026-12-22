@@ -4,7 +4,8 @@
 // (`plugins/pages.ts`) over a fake document; the page over the fake bridge. A real page of a plugin in a hidden window is
 // test/smoke/project-next.cjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Queue, Stream } from 'effect';
+import { Mount } from 'effect/ui';
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, PROJECT_WINDOW_ANSWERS, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
@@ -12,6 +13,7 @@ import { tabOf } from '../../renderer/next/src/adapter/terminals.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
+import { Plugins } from '../../renderer/next/src/plugins/places.ts';
 import {
   closed,
   inStrip,
@@ -418,6 +420,135 @@ describe('renderer/next: host.pages of the plugins, request 16 of S7', () => {
 describe('renderer/next: the page tabs and the plugin items on the project page, request 16 of S7', () => {
   beforeEach(() => void stubPage());
   afterEach(() => void vi.unstubAllGlobals());
+
+  /**
+   * The work of `Plugins` itself with one plugin: its tag runs `setup`, and `next` gives the work the arguments of the
+   * next draw. The answer is what reached the window as an error of the code.
+   */
+  const working = async (setup: (host: any) => void, use: (next: (more: object) => Promise<void>) => Promise<void>) => {
+    const { doc, win } = stubPage();
+    const tags: any[] = [];
+    Object.assign(doc, {
+      currentScript: null,
+      createElement: () => ({
+        dataset: {},
+        classList: { toggle: () => undefined, contains: () => false },
+        remove: () => undefined,
+      }),
+      getElementById: () => null,
+      body: { appendChild: (s: any) => void tags.push(s) },
+    });
+    const url = 'kermach-app://app/plugins/markdown/window.js';
+    const fake = makeFake({
+      ...PROJECT_WINDOW_ANSWERS,
+      'plugins:list': () => [{ id: 'markdown', name: 'Markdown', url }],
+      'settings:get': () => ({ uiZoom: 100, termFont: 16, plugins: {}, agents: {} }),
+    });
+    const args = {
+      project: PROJECT,
+      terminals: [],
+      active: '',
+      agents: [],
+      recent: [],
+      pages: [],
+      strip: 0,
+      focus: 0,
+      draws: 0,
+      pressed: { id: '', n: 0 },
+      closing: { sid: '', n: 0 },
+      looking: { sid: '', color: '', icon: '', n: 0 },
+      font: 16,
+      theme: {},
+      cols: 80,
+      rows: 24,
+      part: null,
+    };
+    const others = process.listeners('uncaughtException');
+    const faults: unknown[] = [];
+    process.removeAllListeners('uncaughtException');
+    process.on('uncaughtException', (e) => void faults.push(e));
+    const pause = () => new Promise<void>((r) => setTimeout(r, 20));
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<any>();
+          yield* Effect.forkScoped(
+            Mount.run(Plugins, {
+              node: {} as never,
+              args: args as never,
+              changes: Stream.fromQueue(queue),
+              send: () => Effect.void,
+            }),
+          );
+          yield* Effect.promise(async () => {
+            await pause();
+            const tag = tags.find((s) => s.dataset.plugin === 'markdown');
+            (doc as any).currentScript = tag;
+            (win as any).kermachPlugin(setup);
+            (doc as any).currentScript = null;
+            tag.onload();
+            await pause();
+            let now: object = args;
+            await use((more) => {
+              now = { ...now, ...more };
+              Queue.offerUnsafe(queue, now);
+              return pause();
+            });
+          });
+        }).pipe(Effect.scoped, Effect.provide(pageLayer(fake.layer))),
+      );
+    } finally {
+      process.removeAllListeners('uncaughtException');
+      for (const on of others) process.on('uncaughtException', on);
+    }
+    return faults;
+  };
+
+  it('P28, §6.1: the action of an item of "+" that throws is an error of the window, and the plugins still hear of each change', async () => {
+    const fault = new Error('the item');
+    const watch = vi.fn();
+    const faults = await working(
+      (host) => {
+        host.onTerminals(watch);
+        host.pages.addButton('addMarkdownNew', '+ New', () => {
+          throw fault;
+        });
+      },
+      async (next) => {
+        await next({ draws: 1 });
+        expect(watch).toHaveBeenCalled();
+        await next({ pressed: { id: 'addMarkdownNew', n: 1 } });
+        const before = watch.mock.calls.length;
+        await next({ draws: 2 });
+        expect(watch.mock.calls.length).toBe(before + 1);
+      },
+    );
+    expect(faults).toEqual([fault]);
+  });
+
+  it('P18, §6.1: a close of a plugin or a watcher that throws does not end the word to the plugins either', async () => {
+    const watch = vi.fn(() => {
+      throw new Error('the watcher');
+    });
+    const close = vi.fn(() => {
+      throw new Error('the close');
+    });
+    const faults = await working(
+      (host) => {
+        host.onTerminals(watch);
+        host.pages.addTab({ ...page('md:1'), close });
+      },
+      async (next) => {
+        await next({ draws: 1 });
+        await next({ closing: { sid: 'md:1', n: 1 } });
+        expect(close).toHaveBeenCalledTimes(1);
+        const before = watch.mock.calls.length;
+        await next({ draws: 2 });
+        expect(watch.mock.calls.length).toBe(before + 1);
+      },
+    );
+    expect(faults).toEqual([]);
+  });
 
   const open = <A,>(
     handlers: Record<string, FakeHandler>,
