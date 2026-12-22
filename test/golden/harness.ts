@@ -28,10 +28,7 @@ const guard = require('../guard.cjs');
 guard.installNetGuard();
 export const PIPE: string = guard.mintPipe('golden');
 
-for (const k of Object.keys(process.env)) {
-  if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_TOKEN|HOOK_PORT|TAB_KEY)$/.test(k))
-    delete process.env[k];
-}
+for (const k of Object.keys(process.env)) if (guard.aims(k)) delete process.env[k];
 process.env.KERMACH_DATA = DATA;
 process.env.KERMACH_PIPE = PIPE;
 
