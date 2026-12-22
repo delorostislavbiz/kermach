@@ -122,7 +122,7 @@ export const RightPanel = Mount.makeStream(
 
         // The strip: placed over the panel, measured not squeezed.
         let need = 0;
-        let fontLoads = 0;
+        let relooks = 0;
         const place = () => {
           const rtabs = $('rtabs');
           const right = $('right');
@@ -136,7 +136,7 @@ export const RightPanel = Mount.makeStream(
           rtabs.style.top = `${Math.round(r.top)}px`;
           rtabs.style.width = `${Math.max(0, Math.round(r.width) - 1)}px`;
           const ui = doc.documentElement.dataset.ui || '';
-          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}|${fontLoads}`;
+          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}|${relooks}`;
           const strip = unsqueezed(rtabs, () => {
             const tabs = [...rtabs.querySelectorAll(':scope > [data-op]')] as El[];
             const kids = ([...rtabs.children] as El[]).filter((k) => !k.classList.contains('sp'));
@@ -190,15 +190,20 @@ export const RightPanel = Mount.makeStream(
         };
         win.addEventListener('resize', onResize);
         cleanup.push(() => win.removeEventListener('resize', onResize));
-        // The font finished loading: the captions are another width at the same place (t2130).
-        const fonts = (doc as Document & { fonts?: EventTarget }).fonts;
-        // The key has the count of loads, else `placed` would take the new widths for the old measurement.
-        const onFonts = () => {
-          fontLoads += 1;
+        // The font finished loading (t2130), or another theme came, maybe with another font: the captions are another
+        // width at the same place. The key has the count of these, else `placed` would take the new widths for the old
+        // measurement.
+        const relook = () => {
+          relooks += 1;
           placeSoon();
         };
-        fonts?.addEventListener('loadingdone', onFonts);
-        cleanup.push(() => fonts?.removeEventListener('loadingdone', onFonts));
+        const fonts = (doc as Document & { fonts?: EventTarget }).fonts;
+        fonts?.addEventListener('loadingdone', relook);
+        cleanup.push(() => fonts?.removeEventListener('loadingdone', relook));
+        const unthemed = (win as Window & { Theme?: { onChange: (cb: () => void) => () => void } }).Theme?.onChange(
+          relook,
+        );
+        if (unthemed) cleanup.push(unthemed);
 
         // window.RightResize of the plugins (renderer/right-resize.js): the page keeps the width, they ask it.
         const surface = resizeSurface(tell, () => now.wanted);

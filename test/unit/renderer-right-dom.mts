@@ -95,7 +95,9 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     },
     querySelectorAll: tabs,
   };
+  const themed = new Set<() => void>();
   const win = Object.assign(new EventTarget(), {
+    Theme: { onChange: (cb: () => void) => (themed.add(cb), () => void themed.delete(cb)) },
     devicePixelRatio: 1,
     getComputedStyle: () => ({ columnGap: '0', paddingLeft: '0', paddingRight: '0' }),
   });
@@ -170,5 +172,7 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
       changed(html);
     },
     resized: () => win.dispatchEvent(new Event('resize')),
+    /** Another theme of the same look: window.Theme tells it; `data-ui` and the place do not change. */
+    themeChanged: () => themed.forEach((cb) => cb()),
   };
 };

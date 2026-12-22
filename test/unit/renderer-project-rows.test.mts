@@ -365,7 +365,7 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
-  it('P9: the strip squeezes by the padding and then the ellipsis, measured again on a new room, look and font', async () => {
+  it('P9: the strip squeezes by the padding and then the ellipsis, measured again on a new room, look, font and theme', async () => {
     await panel((p) =>
       Effect.gen(function* () {
         const { dom, sync, tabs, attrOf, press } = p;
@@ -398,6 +398,11 @@ describe('renderer/next: the rows of the project window, played from their cases
         dom.fontsLoaded();
         yield* sync;
         expect(step()).toEqual(['', undefined]);
+        // Another theme of the same look may bring another font.
+        dom.size.tab = 160;
+        dom.themeChanged();
+        yield* sync;
+        expect(step()).toEqual(['rt-pad rt-ell', 'Roadmap']);
       }),
     );
   });
