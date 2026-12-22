@@ -28,6 +28,9 @@ const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${msg}`); 
 const note = (msg) => lines.push(`     ${msg}`);
 const finish = (extra) => {
   if (extra) lines.push(extra);
+  // #309: a write of sessions.json that failed is not repeated by the daemon. A red run shows the daemon's own words about it
+  // (the runner prints only the lines that start with the Russian NO).
+  if (bad) for (const l of readLog().split('\n').filter((x) => x.includes('не записал'))) lines.push(`НЕТ  daemon.log: ${l.split(DATA).join('<data>')}`);
   lines.push(bad ? `ИТОГ: НЕТ — не прошло ${bad}` : 'ИТОГ: всё прошло');
   fs.writeFileSync(RESULT, `Проверка t85/t86/t88${OTHER ? ` на демоне ${OTHER}` : BEFORE ? ' на демоне ДО правки' : ''}, ${new Date().toISOString()}\n${lines.join('\n')}\n`);
 };
@@ -97,23 +100,44 @@ async function main() {
   listen(c);
   const cl = await openFake(c, { kind: 'claude' });
   await sleep(1300);
+  // The writes are seen by the events of the data folder, not by reading the file again and again: on Windows the daemon's
+  // rename over sessions.json fails with EPERM while anyone holds the file open (#309). It is open only for the read after an event.
   const seen = new Set();
-  let polling = true;
-  const poll = (async () => {
-    while (polling) {
-      const j = readJson(SESSIONS);
-      if (j && j.savedAt) seen.add(j.savedAt);
-      await sleep(5);
-    }
-  })();
+  let watchError = '';
+  // A read that fails (someone else holds the file) is tried again in 10 ms, for 500 ms at most; the file is not held between
+  // the tries. One such wait at a time: an event that comes during it asks for one more read after it.
+  let reading = false;
+  let again = false;
+  let read = Promise.resolve();
+  const look = () => {
+    if (reading) { again = true; return; }
+    reading = true;
+    read = (async () => {
+      do {
+        again = false;
+        const limit = Date.now() + 500;
+        let j = readJson(SESSIONS);
+        while (!j && Date.now() < limit) { await sleep(10); j = readJson(SESSIONS); }
+        if (!j) watchError = watchError || 'sessions.json не читается 500 мс после события';
+        else if (j.savedAt) seen.add(j.savedAt);
+      } while (again);
+      reading = false;
+    })();
+  };
+  // An event with no name (the buffer of the watch overflowed) may be one of sessions.json too.
+  const watcher = fs.watch(DATA, (_event, name) => { if (!name || name === 'sessions.json') look(); });
+  watcher.on('error', (er) => { watchError = watchError || String((er && er.message) || er); });
   const t0 = Date.now();
   const before0 = updated.get(cl.sid) || 0;
   cl.say('burst');
   await waitFor(() => cl.out.includes('burst готов'), 10000);
   const burstMs = Date.now() - t0;
   await sleep(1500);
-  polling = false;
-  await poll;
+  await read;
+  watcher.close();
+  look();
+  await read;
+  if (watchError) ok(false, `наблюдение за папкой данных: ${watchError}`);
   const writes = [...seen].map((s) => Date.parse(s)).filter((x) => x >= t0 - 5).sort((a, b) => a - b);
   const gaps = writes.slice(1).map((x, i) => x - writes[i]);
   note(`пачка: ${burstMs} мс, событий updated у вкладки: ${(updated.get(cl.sid) || 0) - before0}, записей sessions.json: ${writes.length}, промежутки: ${gaps.join(', ') || 'нет'} мс`);
