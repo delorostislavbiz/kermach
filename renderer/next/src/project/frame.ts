@@ -1402,7 +1402,9 @@ const ProjectNoDeps = Html.component({
       const { tabs, layout, layoutUi } = $.model;
       const at = layoutUi.menu;
       const closedMenu = { ...layoutUi, menu: null };
-      if (!id) return $.evolve({ layoutUi: closedMenu });
+      // The tab on the screen gets the focus back, unless a dialog comes next (project-page.js:843, :1898-1928).
+      const focus = $.model.focus + 1;
+      if (!id) return $.evolve({ layoutUi: closedMenu, focus });
       const strip = stripOf(tabs);
       const apply = (kind: string, fr?: readonly number[], kinds?: readonly string[]) => {
         const st = changed(stateOf(tabs, layout), strip, kind, fr, kinds);
@@ -1412,31 +1414,32 @@ const ProjectNoDeps = Html.component({
       };
       if (id.startsWith('k:')) {
         const { next, w } = apply(id.slice(2));
-        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu }).run(...w.cmds);
+        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu, focus }).run(...w.cmds);
       }
       const presets = presetsOf($.reads.settings?.layoutPresets);
       if (id.startsWith('p:')) {
         const x = presets[Number(id.slice(2))];
-        if (!x) return $.evolve({ layoutUi: closedMenu });
+        if (!x) return $.evolve({ layoutUi: closedMenu, focus });
         const { next, w } = apply(x.kind, x.fr, x.parts);
         // "Files": the width is the same value as after a drag; opening it is the right panel's (request 15).
         const files = x.files && x.files.open && x.files.width ? [FilesWidth.make({ set: x.files.width })] : [];
-        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu }).run(
+        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu, focus }).run(
           ...files.map((c) => c.pipe(Command.match(done))),
           ...w.cmds,
         );
       }
       if (id === 'save' && layout.lay) return $.evolve({ layoutUi: { ...closedMenu, naming: true } });
       if (id === 'del' && at) return $.evolve({ layoutUi: { ...closedMenu, deleting: at } });
-      return $.evolve({ layoutUi: closedMenu });
+      return $.evolve({ layoutUi: closedMenu, focus });
     },
     Named: ($, { name }) => {
       const ui = { ...$.model.layoutUi, naming: false };
-      if (!name || !$.model.layout.lay) return $.evolve({ layoutUi: ui });
+      const focus = $.model.focus + 1;
+      if (!name || !$.model.layout.lay) return $.evolve({ layoutUi: ui, focus });
       const presets = presetsOf($.reads.settings?.layoutPresets);
       if (presets.length >= MAX_PRESETS && !presets.some((p) => p.name === name))
         return $.evolve({ layoutUi: { ...ui, full: true } });
-      return $.evolve({ layoutUi: ui }).run(
+      return $.evolve({ layoutUi: ui, focus }).run(
         FilesWidth.make({}).pipe(
           Command.match({
             onSuccess: (width) => Msg.PresetReady({ name, width }),
@@ -1457,17 +1460,19 @@ const ProjectNoDeps = Html.component({
         say(`раскладка: пресет «${name}» сохранён (${layout.lay.kind})`),
       );
     },
-    ClosedFull: ($) => $.evolve({ layoutUi: { ...$.model.layoutUi, full: false } }),
+    ClosedFull: ($) => $.evolve({ layoutUi: { ...$.model.layoutUi, full: false }, focus: $.model.focus + 1 }),
     ChoseDelete: ($, { id }) => {
       const name = id === null ? undefined : presetsOf($.reads.settings?.layoutPresets)[Number(id)]?.name;
-      return $.evolve({ layoutUi: { ...$.model.layoutUi, deleting: null, deleteAsk: name ?? null } });
+      const layoutUi = { ...$.model.layoutUi, deleting: null, deleteAsk: name ?? null };
+      return $.evolve({ layoutUi, focus: $.model.focus + (name === undefined ? 1 : 0) });
     },
     AnsweredDelete: ($, { yes }) => {
       const name = $.model.layoutUi.deleteAsk;
       const ui = { ...$.model.layoutUi, deleteAsk: null };
-      if (!yes || name === null) return $.evolve({ layoutUi: ui });
+      const focus = $.model.focus + 1;
+      if (!yes || name === null) return $.evolve({ layoutUi: ui, focus });
       const presets = presetsOf($.reads.settings?.layoutPresets);
-      return $.evolve({ layoutUi: ui }).run(
+      return $.evolve({ layoutUi: ui, focus }).run(
         SettingsChange.make({ patch: { layoutPresets: presets.filter((p) => p.name !== name) } }).pipe(
           Command.match(done),
         ),
