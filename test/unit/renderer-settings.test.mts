@@ -375,6 +375,20 @@ describe('renderer/next: "Settings", "General" (S17)', () => {
     expect(sent('term:sleepState')).toEqual([[], [], []]);
     await settings((p) => p.expect(hint).toHaveAttribute('hidden', ''));
   });
+  // divergence: D-058
+  it('main itself changes a setting, as when it switches the browser off: the sleep is asked for twice, for the value and for the event', async () => {
+    let before = 0;
+    const { sent } = await settings((p, fake, put) =>
+      Effect.gen(function* () {
+        yield* settled;
+        before = fake.calls.filter((c) => c.ch === 'term:sleepState').length;
+        put({ plugins: { browser: false } });
+        fake.fire('settings:changed', { ...SETTINGS, plugins: { browser: false } });
+        yield* settled;
+      }),
+    );
+    expect(sent('term:sleepState').length - before).toBe(2);
+  });
   it('a folder: written by itself; a wrong one leaves the text and says why; "Choose…" writes too', async () => {
     const wrong = { error: 'No such folder' };
     const { sent } = await settings(
