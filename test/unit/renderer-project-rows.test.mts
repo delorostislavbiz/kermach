@@ -73,7 +73,6 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(adds).toEqual(['addClaude', 'addCodex', 'addShell']);
         for (const id of ['addClaude', 'addCodex', 'addShell']) {
           yield* play.click(inside(byId('sideAdds'), attr('data-for', id)));
-          yield* wait();
         }
         expect(args(P6.fake, 'term:create').map(([kind]) => kind)).toEqual(['claude', 'codex', 'shell']);
       }),
@@ -108,11 +107,7 @@ describe('renderer/next: the rows of the project window, played from their cases
               .at(-1)?.mount.args as { focus: number; notice: string };
           });
         const row = (sid: string) => and(testId('project.row'), attr('data-sid', sid));
-        const cross = (sid: string) =>
-          Effect.gen(function* () {
-            yield* play.click(inside(row(sid), testId('project.tab-close')));
-            yield* wait();
-          });
+        const cross = (sid: string) => play.click(inside(row(sid), testId('project.tab-close')));
         const menu = (sid: string) =>
           Effect.gen(function* () {
             yield* play.fire(row(sid), 'contextmenu', {
@@ -124,13 +119,8 @@ describe('renderer/next: the rows of the project window, played from their cases
               alt: false,
               shift: false,
             });
-            yield* wait();
           });
-        const press = (l: Locator.Locator) =>
-          Effect.gen(function* () {
-            yield* play.click(l);
-            yield* wait();
-          });
+        const press = (l: Locator.Locator) => play.click(l);
 
         yield* use({ fake, root, closed, panes, sids, questions, items, given, row, cross, menu, press });
       }),
@@ -171,8 +161,14 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(closed()).toEqual(['claude']);
         expect(sids()).not.toContain('claude');
         expect(panes()).toContain('shell*');
+      }),
+    );
+  });
 
-        // Codex, a credits tab and a plugin's agent ask too, without the note of Claude.
+  it('P18: a live Codex, credits tab or plugin agent asks too, without the note of Claude', async () => {
+    await closing((p) =>
+      Effect.gen(function* () {
+        const { closed, sids, questions, cross, press } = p;
         for (const [sid, words] of [
           ['codex', 'Close “Review”? Codex is still running and will stop.'],
           ['credits', 'Close “On credits”? On credits is still running and will stop.'],
@@ -323,10 +319,10 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   };
 
-  it('P9: closed, the button "Panel" opens it; its tabs, one panel at a time; "..." and "Expand"', async () => {
+  it('P9: closed, the button "Panel" opens it; its tabs, one panel at a time', async () => {
     await panel((p) =>
       Effect.gen(function* () {
-        const { dom, root, rtab, act, tabs, on, attrOf, press } = p;
+        const { dom, root, rtab, tabs, on, attrOf, press } = p;
         // Closed: no strip, and the button "Panel" above the terminal; it opens the first panel.
         expect(attrOf('rtabs', 'hidden')).toBe('');
         expect(all(root, byId('rightShow'))[0]?.attrs['hidden']).toBeUndefined();
@@ -348,7 +344,15 @@ describe('renderer/next: the rows of the project window, played from their cases
           expect(on(), op).toEqual([op]);
           expect(dom.pressed.at(-1)).toBe(op);
         }
+      }),
+    );
+  });
 
+  it('P9: "..." has the other rows of the plugins; "Expand" widens the panel and back', async () => {
+    await panel((p) =>
+      Effect.gen(function* () {
+        const { dom, root, act, press } = p;
+        yield* press(byId('rightShow'));
         // "..." has the other rows of the plugins (not those of the header); its item presses the row.
         yield* press(act('more'));
         expect(all(root, testId('menu.item')).map((i) => [i.attrs['data-id'], textOf(i as never)])).toEqual([

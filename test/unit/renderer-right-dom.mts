@@ -148,11 +148,13 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
         yield* TestHost.settle;
       });
       const sync = Effect.gen(function* () {
-        // A few turns: the page's args go to the body, the body presses a row and tells, the page draws again.
-        for (let i = 0; i < 3; i++) {
+        // Turns until the args stay: the page's args go to the body, the body presses a row and tells, the page draws
+        // again. At least two: the timers of the body run in the first.
+        for (let turn = 0; turn < 4; turn++) {
           yield* settle;
           const args = mounted().mount.args as any;
           if (args !== given) yield* Queue.offer(changes, (given = args));
+          else if (turn > 0) break;
         }
       });
       yield* sync;
