@@ -307,6 +307,37 @@ describe('second driver: the fold of the first read (folded.json)', () => {
   });
 });
 
+describe('second driver: what two terminals write by themselves', () => {
+  const write = (sid: string, data: string) => ipc('project:<p1>', 'term:write', [{ sid, data }], undefined, 'send');
+  const diff = (a: unknown[], b: unknown[], next = true) => {
+    const of = (r: unknown[]) => meaning([launch(0), step('reopen'), ...r], () => next);
+    return firstDifference('s', of(a), of(b));
+  };
+  const both = [write('1', 'x'), write('1', 'y'), write('2', 'x')];
+  it('on the new page is compared per terminal: another order of the two is the same', () => {
+    expect(diff(both, [write('2', 'x'), write('1', 'x'), write('1', 'y')])).toBeNull();
+  });
+  it('everything else about them is a difference', () => {
+    const [x, y, z] = both;
+    for (const [what, now] of [
+      ['another order within a terminal', [y, x, z]],
+      ['a missing one', [x, y]],
+      ['one more', [...both, write('2', 'x')]],
+      ['other data', [x, y, write('2', 'z')]],
+      ['the wrong terminal', [x, y, write('1', 'x')]],
+      ['a terminal that is not there', [x, y, write('3', 'x')]],
+    ] as const)
+      expect(diff(both, [...now]), what).not.toBeNull();
+  });
+  it('another channel keeps the order of the window: term:attach', () => {
+    const attach = (sid: string) => ipc('project:<p1>', 'term:attach', [{ sid }], { ok: true });
+    expect(diff([attach('1'), attach('2')], [attach('2'), attach('1')])).not.toBeNull();
+  });
+  it('on the legacy page the order of the window stays', () => {
+    expect(diff(both, [write('2', 'x'), write('1', 'x'), write('1', 'y')], false)).not.toBeNull();
+  });
+});
+
 describe('second driver: the switch', () => {
   it('names both windows, and the app reads the same pages from it', () => {
     for (const value of ['legacy', 'next', 'projects:next,project:legacy', 'projects:next,project:next']) {
@@ -375,6 +406,8 @@ describe('second driver: the twins', () => {
 describe('second driver: the pages of a twin', () => {
   it('a twin that drives the new project page says so; the others open the legacy one', () => {
     expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual({
+      agents: 'projects:next,project:next',
+      'crooked-ipc': 'projects:next,project:next',
       'project-three-tabs': 'projects:next,project:next',
       'projects-window': 'projects:next,project:legacy',
       settings: 'projects:next,project:legacy',
@@ -383,13 +416,13 @@ describe('second driver: the pages of a twin', () => {
   });
   it('a run on other pages than the twin drives is refused, and without --session it takes the twins of its pages', () => {
     expect(twinsOfRun('projects:next,project:legacy')).toEqual(['start', 'settings', 'projects-window']);
-    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs']);
+    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs', 'agents', 'crooked-ipc']);
     expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
     expect(() => twinsOfRun('projects:next,project:legacy', ['project-three-tabs'])).toThrow(
       /the twin project-three-tabs runs on --pages=projects:next,project:next/,
     );
     expect(() => twinsOfRun('projects:next,project:next', ['projects-window'])).toThrow(/runs on --pages=/);
-    expect(() => twinsOfRun('projects:next,project:next', ['agents'])).toThrow(/no twin of agents/);
+    expect(() => twinsOfRun('projects:next,project:next', ['schedule'])).toThrow(/no twin of schedule/);
     expect(() => twinsOfRun('projects:legacy,project:next')).toThrow(/no twin to run/);
   });
 });
@@ -404,6 +437,9 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     settings: req('../transcripts/sessions/settings.cjs').launches[0].steps.map((s: any) => s.name),
     // The legacy project page carries over at its start as well.
     'project-three-tabs': [],
+    agents: [],
+    // Its two launches and two numbers of files entries have a check of their own below.
+    'crooked-ipc': [],
   };
   it('every twin is in the checks below', () => {
     expect(new Set(Object.keys(NO_MARK))).toEqual(new Set(twinNames()));
@@ -433,6 +469,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
   };
   it('the files of D-034 are those of the baseline and the mark of the carry-over, nothing else', () => {
     for (const [session, steps] of Object.entries(NO_MARK)) {
+      if (session === 'crooked-ipc') continue;
       const files = filesOf(session);
       const without = Object.keys(files).filter((name) => !('legacy-storage.done' in files[name]));
       expect(without, session).toEqual(steps);
@@ -447,6 +484,44 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     expect(mine.map((d: any) => [d.id, d.step])).toEqual(Object.keys(files).map((step) => ['D-036', step]));
     const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
     for (const d of mine) expect(d.add.files, d.step).toEqual({ ...files[d.step], 'window-prefs.json': prefs });
+  });
+  it('agents has the files of D-036 in every step, and differs by D-036, D-037 and the event of D-047', () => {
+    const files = filesOf('agents');
+    const mine = entriesOf('agents');
+    const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
+    const written = mine.filter((d: any) => d.add?.k === 'files');
+    expect(written.map((d: any) => [d.id, d.step])).toEqual(Object.keys(files).map((step) => ['D-036', step]));
+    for (const d of written) expect(d.add.files, d.step).toEqual({ ...files[d.step], 'window-prefs.json': prefs });
+    const said = mine
+      .filter((d: any) => d.add?.k !== 'files')
+      .map((d: any) => [d.id, d.step ?? d.steps.join(), d.add ? (d.add.ch ?? d.add.lines.join()) : d.ch].join(' '));
+    const carried = '[<pid>] настройки окна: перенесены из localStorage (0 ключей)';
+    expect(said.sort()).toEqual(
+      [
+        ...['settings:first', 'prefs:get', 'prefs:import', 'prefs:changed', carried].map((c) => `D-036 open ${c}`),
+        'D-037 open settings:dict',
+        ...['claude', 'codex'].map((step) => `D-047 ${step} term:attached`),
+      ].sort(),
+    );
+  });
+  it("the files of crooked-ipc are the baseline's, the mark of D-034, and window-prefs.json where the number is D-036", () => {
+    const files: Record<string, any> = {};
+    let launchNow = 0;
+    let at = '';
+    for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', 'crooked-ipc.jsonl'), 'utf8').split('\n')) {
+      const r = l ? JSON.parse(l) : {};
+      if (r.k === 'launch') launchNow = r.index;
+      if (r.k === 'step') at = r.name;
+      if (r.k === 'files' && r.root === '<data>') files[`${launchNow} ${at}`] = r.files;
+    }
+    const mine = entriesOf('crooked-ipc').filter((d: any) => d.add?.k === 'files');
+    expect(mine.map((d: any) => `${d.launch} ${d.step}`)).toEqual(Object.keys(files));
+    const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
+    for (const d of mine) {
+      const added: Record<string, unknown> = d.id === 'D-036' ? { 'window-prefs.json': prefs } : {};
+      const was = files[`${d.launch} ${d.step}`];
+      expect(d.add.files, d.step).toEqual({ ...was, ...added, 'legacy-storage.done': ['<time>'] });
+    }
   });
   it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')

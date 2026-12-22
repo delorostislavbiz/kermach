@@ -671,6 +671,8 @@ The pre-04 fixture loads: that is T6's twin.
   `page-name.cjs`) also names `dist/projects.html` `projects` and `dist/project.html` `project:<pN>`.
   - In S5 the switch is `projects:next,project:legacy`. `projects-window` opens a project window and closes it by its
     `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
+  - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs` runs with
+    `projects:next,project:next`, the other twins as before.
   - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared
@@ -679,7 +681,7 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
 
 | Class | Channels | How |
 |---|---|---|
-| Commands | the writes of 1.5 (`term:create`, `attach`, `close`, `reorder`, `hide`, `unhide`, `update`, `projects:add`, `layout:set`, `settings:set`, …), and the joined output of `term:write` | as today: per window and channel in order; arguments and answer exactly, after the normalizations of main-design §7.5. This is what the session means |
+| Commands | the writes of 1.5 (`term:create`, `attach`, `close`, `reorder`, `hide`, `unhide`, `update`, `projects:add`, `layout:set`, `settings:set`, …), and the joined output of `term:write` | as today: per window and channel in order; arguments and answer exactly, after the normalizations of main-design §7.5. This is what the session means. One exception, `term:write` of a window on its new page: below |
 | Ask-again reads | `meaning.cjs` `ASK_AGAIN`, and `prefs:get`, `settings:get` | as today: identical repeats in a step and window count once |
 | First-paint reads | the baseline's sync `settings:look`, `settings:dict`, `tabIcons:list`, and `settings:schemes`, `settings:version` when Settings opens | **folded:** a new map, `test/transcripts/folded.json`, pairs each with the same field of the new page's `settings:first` answer in the same window and step. The value is compared exactly; the call itself counts once |
 | New-page calls | `settings:first`, `prefs:get` at the start, `prefs:import` | added records under one D-entry in `divergences.json`, as D-025 added records |
@@ -689,6 +691,12 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
 
 - **The order across channels** in one window is not compared (main-design §7.5). The first read changes only that
   order.
+- **`term:write` of a window on its new page is compared per terminal** (`meaning.cjs`, S7, the lead's decision of
+  21.12.2026). The legacy page attaches the tabs of the list one after another, the new one all at once: a slow tab does
+  not hold up the others. Each terminal then answers by itself (at `reopen`, that the focus is out), and the answers of two
+  independent terminals have no order between them. The order within a terminal, the number of the writes, their data
+  and their terminal are compared exactly. Every other channel, `term:attach` too, and every legacy page keep the order
+  of the window. What the check does not see any more: the order of `term:write` between two tabs of one window.
 - **The arguments are the legacy page's.** The new pages encode with the contract's schema before they send (answers
   §3.12), but the encoding is a check: the page sends the arguments as it built them. A decoded value would lose unknown
   keys (`onExcessProperty` is only `ignore` or `error` at the tag, main-design §1), and `term:create`'s `opts` and

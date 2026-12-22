@@ -2526,6 +2526,61 @@ attempt 1, of #277). The cause is not found. Two readings are ruled out in the c
 
 #290 adds four `info after:` lines, so the next red run shows the store files, Chromium's own log of the store and the page's keys.
 
+### The requests merged after #304, up to #315 (18.12 and 21.12, UTC)
+
+| Request | What it did | PR | Merge commit | Main run | Colour, repeats |
+|---|---|---|---|---|---|
+| — | the P20 click after a drag does not depend on the load of the machine | #300 | `975ba03` | 50364714101 | green, attempt 1; 0 and 0 |
+| 17 | the page surface and the functions of the command line | #305 | `cd3fd63` | 50368657370 | **red**: the second red of #230, fixed by #308; 0 and 0 |
+| — | the report entries for #265–#304 | #306 | `4342b77` | none, only `.md` files | — |
+| 14 | the section Projects in the left panel | #301 | `dd9883d` | 50374506793 | green, attempt 1; 0 and 0 |
+| — | the plugin menu and the closing tabs as on the legacy page (D-054) | #307 | `7a00afd` | 50379441733 | green, attempt 1; 0 and 0 |
+| — | the hidden Projects window of the page smoke keeps drawing (fixes #230) | #308 | `0a8fcce` | 50381404702 | green, attempt 1; 0 and 0 |
+| 18b | the Russian texts of the project window | #310 | `3d854d6` | 50383250694 | green, attempt 1; 0 and 0 |
+| — | the page smoke counts a failed width in its ready check | #313 | `9722836` | 50384969430 | green, attempt 1; 0 and 0 |
+| 16b | starting the browser's window part | #311 | `9be2583` | 50387837766 | green, attempt 1; 0 and 0 |
+| 22, part 1 | the twins of the window checks T1 and T2 on both new pages | #314 | `a82b07f` | 50389724448 | green, attempt 1; 0 and 0 |
+| — | diagnostics for the case "after" of the page smoke (refs #280) | #315 | `70f5f91` | 50897335580 | green, attempt 1; 0 and 0 |
+
+The rows are in the order of the merges. #300 and #301 are not in the table above, so they are here.
+
+- **D-054 (#307), a decision of the lead.** A menu that a plugin asks for through `Dialogs.menu` is drawn by the new page a little after the call, so a search in the DOM right after
+  the call finds no item. `title` and `disabled` travel as fields of the item.
+- **D-039 is extended (#310)** with two new keys, `page.failed` and `page.partFailed`: the growth of the Ukrainian dictionary is the second `insert` entry under D-039.
+- **The module trace of #310** (one warm start against 1.2.0): 118 modules before the first window, as on `main`, none new; 120 in 1.2.0. Their own time is
+  121.6 ms (`main` 119.2, 1.2.0 121.0); one start a side, so a few ms are noise. `ru.json` grows from 117,538 to 125,944 bytes.
+- **A mistake of the breakdown.** `S7-РАЗБОР.md` (request 17) says that `KermachTermClose` of a live agent answers with a question. The legacy page asks no
+  question: without `force: true` it refuses with code 4. #305 ports what the code does.
+- **The tests of the History clicks and of the plugin tag that comes after the start (MutationObserver) in #305 were not red first on their own:** they came with the
+  code, in `3e8fd67`; the red commit `43906c3` does not hold them.
+
+**Red runs of `main`.** One: 50368657370, the run on `cd3fd63` (the merge of #305), jobs `smoke (3)` and `checks`: the hidden window of the legacy Projects
+page did not take a new width. It is the second red of #230 (the first: 50169958196). Fixed by #308. No run of `main` was restarted.
+
+**Restarts by hand.** The lead restarted runs of pull requests:
+- #307, run 50372665815, attempt 1: `ported (legacy)` (`t85-daemon`, issue #309) and `golden`. Restarted once, after the issue was filed. Attempt 2 was cancelled by the next push.
+- #307, run 50376741590, attempt 1: `changes`, `static`, `transcripts (2)`, `ported (effect)`, `golden`, `checks`: the runners could not reach github.com at
+  `actions/checkout`. Attempt 2: `scenarios (legacy)` and `checks`, the same. Restarted twice; attempt 3 green.
+- #310, run 50378341017, attempt 1: `changes`, `static`, `scenarios (legacy)`, `scenarios (electron)`, `ported (effect)`, `ported (legacy)`, `smoke (2)`,
+  `smoke (3)`, `transcripts (0)`, `transcripts (1)`, `golden`, `checks`: the network at `actions/checkout`. In the same attempt `transcripts (2)` was red
+  by the request itself (the Ukrainian dictionary). Restarted once; attempt 2 is below.
+- #311, run 50378416737, attempt 1: `changes`, `static`, `transcripts (1)`, `transcripts (2)`, `scenarios (electron)`, `ported (effect)`, `smoke (0)`,
+  `smoke (3)`, `golden`, `checks`: the network at `actions/checkout`. Restarted once; attempt 2 was cancelled by the next push.
+- #311, run 50382024513, attempt 1: `smoke (0)` (issue #280) and `checks`. Restarted once; attempt 2 green.
+
+**Red runs of pull requests that were not restarted** (mended by a new commit):
+- #305, run 50364259595: `static` and `checks`, the test of the journal lines (P40).
+- #310, run 50378341017, attempt 2: `static` (two unit tests over 5000 ms, issue #312), `transcripts (2)` (the dictionary) and `checks`.
+- #311, run 50380644442: `smoke (3)` (X9 of `term-next.cjs`: with the browser on the page a click on an address opens a menu) and `checks`.
+
+The run 50381819178 of #310 (`c65156d`) was cancelled by the next push. In a cancelled run GitHub shows `golden` and `checks` as failed.
+
+**#280 after that.** The case "after" was red again in run 50382024513: the page saw only `kermach.moved`, while the files held the width and the mark. #315
+adds diagnostics to the next red: the processes, the page's session, a second reader of the same origin and the write batches of the store's log. No check
+changes. The cause is not found.
+
+Open: #309, #312, #280.
+
 ## Install smoke with --pages=next (15.12.2026)
 
 The owners' word: the install smoke starts the installed app with `--pages=next` and checks that both pages load, before S5 flips
