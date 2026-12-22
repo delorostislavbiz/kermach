@@ -8,7 +8,7 @@ import { pageLayer } from '../mount.ts';
 import { ProjectFrame, ProjectMessage } from './frame.ts';
 
 /** A tab as main lists it. */
-const session = (sid: string, title: string, more: Record<string, unknown> = {}) => ({
+export const session = (sid: string, title: string, more: Record<string, unknown> = {}) => ({
   sid,
   kind: 'shell',
   title,
@@ -109,7 +109,7 @@ export const projectPage = (sessions: readonly unknown[], handlers: Record<strin
   return { fake, layer: pageLayer(fake.layer) };
 };
 
-const measured = [ProjectMessage.Measured({ measured: { font: true, cols: 120, rows: 40 } })];
+export const measured = [ProjectMessage.Measured({ measured: { font: true, cols: 120, rows: 40 } })];
 
 export const ProjectFrameCases = Case.make(ProjectFrame, {
   empty: { props: {}, layer: projectPage([]).layer },
