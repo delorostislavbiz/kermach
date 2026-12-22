@@ -62,6 +62,8 @@ export type TabRowProps<M> = {
   /** The button "Layout" is pressed, and whether its menu is open. */
   readonly onLayout: M;
   readonly layoutOpen: boolean;
+  /** A press of the button "Browser" (B12); absent: the plugin has no item in "+", and the button is hidden. */
+  readonly browser?: M | undefined;
   /** "Show sidebar" was pressed (P3). */
   readonly showSide: M;
   /** The button "Panel" (P9): shown while the panel is closed and has tabs; the copy of the "N waiting" icon on it; their presses. */
@@ -88,6 +90,7 @@ export const tabrow = <M>(
     more,
     moreOpen,
     showSide,
+    browser: button,
     rightShow,
     rightBadge,
     onRightShow,
@@ -98,6 +101,16 @@ export const tabrow = <M>(
 ) => {
   const { t } = tr;
   const state = open ? stateOf(open) : '';
+  const tb = h.div
+    .id('tbBrowser')
+    .attr('title', t('browser.brauzer', 'Browser'))
+    .attr('hidden', button === undefined ? '' : undefined)
+    .children(
+      lineIcon(h, 17, '1.8').children(
+        h.el('circle').attrs({ cx: '12', cy: '12', r: '9' }),
+        h.el('path').attrs({ d: 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18' }),
+      ),
+    );
   return h.div.id('tabrow').children(
     h.div
       .id('sideShow')
@@ -184,14 +197,6 @@ export const tabrow = <M>(
       .attr('title', t('page.more', 'More'))
       .on('click', more)
       .children('⋯'),
-    h.div
-      .id('tbBrowser')
-      .attrs({ title: t('browser.brauzer', 'Browser'), hidden: '' })
-      .children(
-        lineIcon(h, 17, '1.8').children(
-          h.el('circle').attrs({ cx: '12', cy: '12', r: '9' }),
-          h.el('path').attrs({ d: 'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18' }),
-        ),
-      ),
+    button === undefined ? tb : tb.on('click', button),
   );
 };
