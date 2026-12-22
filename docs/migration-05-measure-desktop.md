@@ -425,7 +425,7 @@ node scripts/perf-term-sum.cjs --ab pages --dir <folder>
   was not drawn or a pour did not parse to the end, whole (the side is left out, not only the key); the terminal has another size
   (cols × rows) on the two sides, or two sizes on one; the sides draw another way (the renderer of xterm, e.g. webgl against dom) or
   run in another render mode; a side has an `error` row; a block of the two sittings is missing.
-- **Not measured:** the throughput and the echo of the window with the real project page; S8 repeats it on the full window.
+- **Not measured:** the throughput and the echo of the window with the real project page; S8 repeats it on the full window (§11).
 
 ### 10.1 Measured 18.12.2026, at `e21189c`: within +10 % on every row
 
@@ -458,3 +458,40 @@ Each sitting points the same way:
 | 2 (next first) | 2.21 → 1.78 | 42.37 → 45.05 | 42.16 → 43.75 |
 
 The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-term\` on the desktop.
+
+## 11. The measure of the project window (S8): the commands
+
+For the owners, on the desktop, when the project window is to become the default. Nothing here has been measured yet.
+
+**The build** is that of §2 with `pnpm run build`, then `node build/stage.mts --channel next --stage-only`: one staged app for both
+parts.
+
+**1. The pages A/B (§8), both windows new.** `--next-pages next` is the same on `run` and on `sum`. It shows the windows: the rules of
+§8 about the screen hold, and sitting 0 goes first.
+
+```
+node scripts/perf-gate.cjs run --ab pages --next-pages next --dir <folder> --sitting 0 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --next-pages next --dir <folder> --sitting 1 --app <out/stage/app>
+node scripts/perf-gate.cjs run --ab pages --next-pages next --dir <folder> --sitting 2 --app <out/stage/app>
+node scripts/perf-gate.cjs sum --ab pages --next-pages next --dir <folder>
+```
+
+Here the first window of the three-tab start and its third tab are those of the new project page.
+
+**2. The terminal A/B (§10) again, on the full window.** The same commands as in §10, in another folder. Its `next` side is
+`--pages=projects:legacy,project:next`, as before: the project page it opens is now the whole window.
+
+```
+node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 0 --app <out/stage/app>
+node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 1 --app <out/stage/app>
+node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 2 --app <out/stage/app>
+node scripts/perf-term-sum.cjs --ab pages --dir <folder>
+```
+
+**Checked before this was written** (22.12.2026, at `54be2e8`, on a laptop, nothing on the screen, no figure taken):
+- `perf-term.cjs` with `--ui next` and with `--ui legacy`, a short run (`--rounds 1 --keys 5 --pours 1 --mb 0.5`): one start of
+  each kind, the terminal is 120 x 30 on both sides, every key is drawn, every pour ends, no `error` row;
+- `perf-baseline.cjs --pages next --rounds 1` without `--show`: the cold, warm and three-tab starts end, and the third tab is
+  attached in the new project window.
+
+**Not checked:** the windows shown, so `fcp_ms` and the gap; `perf-gate.cjs` itself was not run on these pages.
