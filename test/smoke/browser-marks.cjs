@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { webContents, check, info, sleep, until, settled, run, DATA } = require('./browser-common.cjs');
+const { webContents, check, info, sleep, until, settled, run, DATA, mainLog } = require('./browser-common.cjs');
 const guard = require('../guard.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -148,9 +148,11 @@ const steps = async (p, d) => {
       "[...document.querySelectorAll('.dlg-menu .item')].map((i) => ({ id: i.dataset.id, text: i.textContent.trim() }))",
     );
   const choose = async (id) => {
-    const ok = await hit(`.dlg-menu .item[data-id="${id}"]`);
-    await until(() => js("!document.querySelector('.dlg-menu')"));
-    return ok;
+    const items = await menuItems();
+    if (!items.some((i) => i.id === id)) throw new Error(`no item ${id} in the menu: ${JSON.stringify(items)}`);
+    if (!(await hit(`.dlg-menu .item[data-id="${id}"]`))) throw new Error(`the item ${id} of the menu cannot be pressed`);
+    if (!(await until(() => js("!document.querySelector('.dlg-menu')"))))
+      throw new Error(`the menu stayed after a press on ${id}`);
   };
   /** The name asked by a dialog: typed over what stands there, then Enter. */
   const answer = async (text) => {
@@ -306,9 +308,11 @@ const steps = async (p, d) => {
   await typeInAsk('make it red');
   key('Return');
   await settled(notes, (n) => n.rows.length === 1);
+  // Each of the two refuses in words when its part did not happen: an empty line after it then has one cause less.
   const openSend = async () => {
-    await hit(`${pane(sid)} .bnhead [data-a="send"]`);
-    await until(() => js("!!document.querySelector('.dlg-menu .item')"));
+    if (!(await hit(`${pane(sid)} .bnhead [data-a="send"]`))) throw new Error('"Send to agent" is not on the screen');
+    if (!(await until(() => js("!!document.querySelector('.dlg-menu .item')"))))
+      throw new Error('the menu of "Send to agent" did not open');
     return menuItems();
   };
   const items = await openSend();
@@ -342,18 +346,30 @@ const steps = async (p, d) => {
   // The agent is closed while the menu is open.
   await show(sid);
   await hush(sid);
-  await openSend();
+  const offered = await openSend();
   await d.c.request('kill', { sid: agentTwo });
   await sleep(1500);
+  const still = await menuItems();
   await choose(`a:${agentTwo}`);
   const closed = await settled(
     () => line(sid),
     (t) => t !== '',
   );
+  // What `pasteText` answered is seen here: true is written to main.log, false shows the line.
+  const step = {
+    closed,
+    offered: offered.map((i) => i.text),
+    still: still.map((i) => i.text),
+    current: await current(),
+    sid,
+    log: mainLog()
+      .filter((l) => l.includes('пометки:'))
+      .slice(-3),
+  };
   check(
     'B6: an agent closed while the menu is open: the line says its tab is closed, and the list stays',
     /Вкладка агента закрылась/.test(closed) && (await notes()).rows.length === 1 && d.got(nameTwo) === '',
-    JSON.stringify({ closed }),
+    JSON.stringify(step),
   );
 
   // A new agent that ends at once.
