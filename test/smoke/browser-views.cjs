@@ -350,7 +350,12 @@ const steps = async (p, d) => {
       }
     });
   /** With a folder still there, what the program wrote about the browser last: printed with a failed check. */
-  const wrote = () => (temps() ? mainLog().filter((l) => l.includes('браузер:')).slice(-15) : undefined);
+  const wrote = () =>
+    temps()
+      ? mainLog()
+          .filter((l) => l.includes('браузер:'))
+          .slice(-15)
+      : undefined;
   /** Another program opens the file and does not let it be deleted for `ms`, as an antivirus does. Resolves once it holds. */
   const hold = (file, ms) =>
     new Promise((held, failed) => {
