@@ -2295,7 +2295,7 @@ In the inventory the cells of S6 (`project`) and S14 (the keys over a page of a 
 - #172 (flaky «shell tab answers») is **closed**, fixed by #229.
 - #227 («in channel next» ran in stable) is **closed**, fixed by #228.
 - #223 (the process table of plain terminals starts a step earlier on a slow runner, `project-three-tabs`): **closed**, fixed by #235.
-- #230 (the hidden window of the legacy Projects page does not take a new width, `pages-list.cjs size`): open.
+- #230 (the hidden window of the legacy Projects page does not take a new width, `pages-list.cjs size`): open on 17.12; closed by #308 on 18.12.
 - #231 (a width that changes while a program writes can lay the screen out wrong): open, after 05.
 - #216 and #219 (red runs after #214 and #217): open.
 - #190 (see S7, item 2): open.
@@ -2580,6 +2580,78 @@ adds diagnostics to the next red: the processes, the page's session, a second re
 changes. The cause is not found.
 
 Open: #309, #312, #280.
+
+### The requests merged after #315 (21.12, UTC)
+
+| Request | What it did | PR | Merge commit | Main run | Colour, repeats |
+|---|---|---|---|---|---|
+| 19, part 1 | the new project page asks main as the legacy page does | #316 | `22326c7` | 50899071906 | green, attempt 1; 0 and 0 |
+| 22, part 2 | the window checks T4 and T5 on the new project page | #317 | `d7302d4` | 50900512091 | **red**: issue #319, fixed by #321; 0 and 0 |
+| — | the report entries for #305–#315 | #318 | `d8e5887` | none, only `.md` files | — |
+| — | T4 and T5 wait out the daemon's first key refusal (fixes #319) | #321 | `aec5975` | 50904934648 | green, attempt 1; 0 and 0 |
+| — | the normalizer of the golden transcript hides the hashes first (fixes #323) | #324 | `2c34421` | 50908312992 | green, attempt 1; 0 and 0 |
+| 19, part 2 | the twin of `project-three-tabs` | #322 | `3c40fac` | 50910214072 | green, attempt 1; 0 and 0 |
+| 20 | the twin of `agents` | #325 | `03278d6` | 50912400548 | green, attempt 1; 0 and 0 |
+| — | the normalizer names the ids of the tabs before the port (refs #323) | #327 | `97602a8` | 50915445929 | green, attempt 1; 0 and 0 |
+| — | the watchers of the plugins hear of new icons, a lost link and a carried tab; a tab a plugin opens is being made (a list on its way does not bring it before its answer) | #326 | `c200447` | 50916729032 | green, attempt 1; 0 and 0 |
+| — | the owners' dependency PR 1: the toolchain | #328 | `6b0d3ec` | 50919671679 | attempt 1 **red** (#329, fixed by #330), attempt 2 green; 0 and 0 |
+| — | `t141-own` counts the launches of PowerShell (fixes #329) | #330 | `c15b312` | 50925042446 | green, attempt 1; 0 and 0 |
+| — | the owners' dependency PR 2: `electron` 45.8.2 | #331 | `46bc5c1` | 50927806938 | green, attempt 1; 0 and 0 |
+
+The rows are in the order of the merges. #317 changed `package.json`, so its merge also ran `release-win` (50900512044) and `release-stable` (50900512106), both green.
+
+**Red runs of `main`.** Two. The first: 50900512091 on `d7302d4` (the merge of #317), jobs `smoke (4)` and `checks`. T4 met the daemon between taking the pipe and writing `daemon.key`
+(D-013) and took the refusal for a failure; the product waits it out, the check did not. The loop that did not wait is older than #317; the run that failed is the new leg
+of #317. #321 makes T4 and T5 wait. The run was not restarted.
+
+The second: 50919671679 on `6b0d3ec` (the merge of #328), jobs `ported (legacy)` and `golden`. One check of 22: `t141-own` meant "ten checks are one PowerShell launch" and
+measured a time (ten: 1432 ms, one: 280 ms, the limit 860 ms). By the code there was one launch; why it was slow is not known. At 23:15 UTC one of the owners (frappe64)
+started it again; attempt 2 is green. So the same commit `6b0d3ec` passed: the check does not fail every time. That speaks against a link with the update, but does not
+say why the launch was slow. #330 counts the launches. The lead decided to replace the comparison of times with the
+count; one slow launch is no longer caught. The old comparison did not catch a launch for every check either: with that mutation it stayed green on a laptop. One local run
+of the new probe was red with all its points passed; the exit code was not saved and the cause is not established.
+
+**Red runs of pull requests.** One: 50904890886 (#322, `9c79163`), jobs `scenarios (electron)` and `checks`: the digits of the hook port stood inside a sha256, and the
+normalizer replaced the port first (#323). #322 touches neither the daemon nor `test/golden`. The run was not restarted: `main` with #324 came into the branch.
+The lead and his helpers restarted no run of 21.12 or 22.12 by hand (as of 22.12, 12:33 UTC); the one restart of these two days is the attempt 2 of 50919671679 above.
+
+- **Changes to CI and to shared checks.**
+  - #317: a fifth leg of the smoke in `ci.yml`; 10 minutes on the step «App smoke test, the scripts of this leg» and 20 on the job `smoke` (answers-05-fcp §5.2);
+    `run.cjs` checks `--pages` itself. The new check of T4 (the window is on the page asked for) was not red first: a mutation proves it.
+  - #321: the loops of T4 and T5 no longer catch a daemon that refuses the key and then accepts it. One that keeps refusing is still red, after 30 s.
+  - #322: a second step of the job `transcripts` for the twins of the new project page (`groups.cjs` splits the twins by their pages). The twin found a fault of
+    the page, mended there: `term:list` now waits while a `term:create` is out. One local run of this twin was red (the terminal did not stop within 5 s,
+    the machine was short of memory at that time, a link between the two is not proven);
+    the three runs after it were green.
+- **A rule of the twins' comparison is changed (#322). The lead decided it; the owners have not seen it yet.** `test/transcripts/meaning.cjs` compares `term:write` of a
+  window on its new page per terminal. The legacy page attaches the tabs one after another, the new one all at once, so two terminals that write by themselves have no order
+  between them: they came in the other order in 5 of 12 recorded runs. The check no longer catches the order of `term:write` between two tabs of one window on the new page.
+  A missing or an extra write, other data, another order within one terminal and a write to the wrong terminal are still red. `docs/renderer-design.md` §7.3 says so.
+- **The entries of the twins** (only `"pages": "next"`; no baseline is changed): 30 for `project-three-tabs` (D-036, D-037, D-047), 12 for `agents` (the same three).
+- **#316** brings five things of the new page to the legacy one, each with a red test first. No new divergence.
+- **#326: still silent on the new page**, found by reading, not by a run: a change of the language; a change of the look that keeps the terminal's colours; the marks "Main"
+  and companion; "keep the cache warm", the context window and "connecting…"; a folded group and a changed list of the background; a list that brings nothing new;
+  a layout that keeps the tab on the screen when no page tab is open. Read afterwards: only the changed list of the background is to be mended, in its own request after this report.
+- **Red on the author's machine of #322, cause not established:** `tray.test.mts` (2) and `output-order.test.mts` (1) in one full run; `renderer-terminal-keys` X4,
+  `renderer-projects-drag` W8 and `test/main-domain/limits-poll` in two others. Alone each file passed, and the later full unit runs are green.
+
+### The dependencies (the owners' word of 21.12)
+
+The owners' message of 21.12 (not in the repository): «Update the dependencies in two PRs, one after the other, between S7
+requests; the owners allow the Electron change.» What they expect of PR 1: «0 type errors, vp check with 0 errors and the same warning count as main, and dist/
+(main and daemon) byte-identical before and after; if any of these differs, say so in the PR.» The same message asks for the change of D-055: «correct D-055 in the
+register: it cites answers-05-s7 §3, the right place is §1.3.»
+
+**PR 1, #328** (pnpm 12.30.1; `@effect/tsgo` 0.79.0, `typescript` 7.1.2, `vite-plus` 1.11.1), merge `6b0d3ec`. After the merge: `ci` 50919671679 (above),
+`release-win` 50919671837 and `release-stable` 50919671721, both green in attempt 1. As expected: 0 type errors, `vp check` with 0 errors and the same number of warnings
+as `main` (1270), `dist/` of main and the daemon byte-identical. Beside the expectation, both said in the PR: `renderer/dist/` differs (`mount-*.js` and `project-*.js`
+in content; the meaning of the minified code was not compared), and the unit output has a new line of vite-plus about a direct `vitest` import in
+`test/unit/renderer-inventory.test.mts`. The test is not changed: the owners asked to change nothing else.
+
+**PR 2, #331** (`electron` 45.7.0 → 45.8.2, alone), merge `46bc5c1`. Inside Electron, Node goes from 24.23.0 to 24.24.0 and Chromium from 156.0.8078.129 to
+156.0.8078.159. One package moved in the lockfile. After the merge: `ci` 50927806938, `release-win` 50927806921 and `release-stable` 50927806937, all green in attempt 1;
+the scheduled `ci` 51002967941 on the same commit is green too. Before the merge, on a real Electron 45.8.2: `node-pty` loads and spawns without a rebuild, the twin of
+`start` and the smoke were green. No speed was measured.
 
 ## Install smoke with --pages=next (15.12.2026)
 
