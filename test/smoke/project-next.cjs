@@ -12,7 +12,8 @@
 // Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
 // the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
-// terminals (S14), and "back to the column" takes it out; no error in the console of the page, no error dialog, no
+// terminals (S14), and "back to the column" takes it out; a site tab fills its place, and a held divider takes the mouse
+// from it; no error in the console of the page, no error dialog, no
 // window seen.
 'use strict';
 const electron = require('electron');
@@ -212,6 +213,68 @@ const layoutProbe = async (w) => {
     `(() => { const g = document.querySelector('#panes > .lgrip.v'); return g ? g.style.left : ''; })()`,
   );
   check('the divider stands where it was let go', Math.abs(parseFloat(now) - saved.fr[0] * 100) < 0.5, String(now));
+};
+
+/**
+ * A site tab (answers-05-s7-parts §2, part 2): the bar is a row, the site fills the rest of the tab, and while a divider is
+ * dragged the site does not take the mouse. The site is a page of this process on 127.0.0.1.
+ */
+const siteProbe = async (w) => {
+  const wc = w.webContents;
+  const server = require('http').createServer((_q, res) => res.end('<title>site</title>a site'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  check('the menu "+" has the browser', (await press(w, '#plus')) && (await press(w, '#addBrowser')));
+  await sleep(500);
+  await wc.executeJavaScript(`(() => {
+    const i = document.querySelector('#panes > .pane.page .bbar input');
+    if (!i) return; i.value = ${JSON.stringify(url)};
+    i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  })()`);
+  await sleep(1500);
+  const site = () =>
+    wc.executeJavaScript(`(() => {
+      const pane = [...document.querySelectorAll('#panes > .pane.page')].find((p) => p.querySelector('webview'));
+      if (!pane) return null;
+      const box = (s) => { const r = (s ? pane.querySelector(s) : pane).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+      return { sid: pane.dataset.sid, pane: box(''), bar: box('.bbar'), view: box('.bview'), web: box('webview'),
+        mouse: getComputedStyle(pane.querySelector('webview')).pointerEvents };
+    })()`);
+  const s = await site();
+  check(
+    'a site tab: the bar is one row of 36 px, the view takes the rest of the tab, the site fills the view',
+    !!s &&
+      s.bar[3] === 36 &&
+      s.view[1] === s.bar[1] + 36 &&
+      s.view[1] + s.view[3] === s.pane[1] + s.pane[3] &&
+      s.view[2] === s.pane[2] &&
+      s.web.join() === s.view.join() &&
+      s.web[3] > 200,
+    JSON.stringify(s),
+  );
+  const grip = await wc.executeJavaScript(
+    `(() => { const g = document.querySelector('#panes > .lgrip.v'); if (!g) return null; const r = g.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+  );
+  const zoom = wc.getZoomFactor();
+  const at = grip && { x: Math.round(grip.x * zoom), y: Math.round(grip.y * zoom), button: 'left', clickCount: 1 };
+  let held = null;
+  if (at) {
+    wc.sendInputEvent({ type: 'mouseDown', ...at });
+    await sleep(200);
+    held = await site();
+    wc.sendInputEvent({ type: 'mouseUp', ...at });
+    await sleep(300);
+  }
+  const let_ = await site();
+  check(
+    'while a divider is held the site does not take the mouse, and takes it again after',
+    !!held && held.mouse === 'none' && !!let_ && let_.mouse === 'auto',
+    JSON.stringify({ held: held && held.mouse, after: let_ && let_.mouse }),
+  );
+  // A page tab is closed by a person, by its cross: `kermach tab close` refuses it.
+  if (s) await press(w, `#tabs .tab[data-sid="${s.sid}"] .x`);
+  await sleep(500);
+  server.close();
 };
 
 /** The page tab of a plugin now: its pane and what is in it, its tab of the strip, its row, the tab on the screen. */
@@ -625,6 +688,7 @@ const run = async () => {
       bad(after).join(' | ').slice(0, 400),
     );
     await pageProbe(w);
+    await siteProbe(w);
     // kermach tab list and kermach tab close, as main calls them through executeJavaScript (plugins/browser/cli.js:1063,
     // :1070, :1112): the window has no tab, so the list is empty and a sid it has not got is refused with code 4, as on the
     // legacy page (project-page.js:1157).
