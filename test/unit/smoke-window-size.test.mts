@@ -18,6 +18,7 @@ async function run(o: {
   event?: boolean;
   window?: [number, number];
   visibility?: 'visible' | 'hidden';
+  frame?: boolean;
 }) {
   let now = 0;
   let reads = 0;
@@ -39,6 +40,7 @@ async function run(o: {
     if (near) return Math.abs(page.innerWidth - Number(near[1])) <= 2;
     if (code === 'innerWidth') return page.innerWidth;
     if (code === 'window.__resized === 1') return page.__resized === 1;
+    if (code === 'window.__framed === 1') return o.frame ?? true;
     if (code === 'window.__resizeHeard === 1') return page.__resizeHeard === 1;
     if (code === 'document.visibilityState') return o.visibility ?? 'visible';
     throw new Error(`the made-up page does not know: ${code}`);
@@ -74,20 +76,24 @@ describe('the size check of the Projects pages', () => {
     expect(r.ok).toBe(false);
     expect(r.extra).toBe(
       'wanted 760x720; the page: innerWidth 1014 before, 1014 at the end; the window: 1014x720 before, 760x720 at the end; ' +
-        'waited 6.1 s, 60 reads for the width; resize did not come; the page is visible',
+        'waited 6.1 s, 60 reads for the width; resize did not come; an animation frame came; the page is visible',
     );
   });
   it('the width came but the page did not hear `resize`: said so, after the second wait too', async () => {
     const r = await run({ widths: [760], event: false });
     expect(r.ok).toBe(false);
     expect(r.extra).toMatch(
-      /innerWidth 1014 before, 760 at the end; .*; waited \d+\.\d s, 1 read for the width; resize did not come; the page is visible$/,
+      /innerWidth 1014 before, 760 at the end; .*; waited \d+\.\d s, 1 read for the width; resize did not come; an animation frame came; the page is visible$/,
     );
   });
   it('a page that Chromium holds hidden: the failure says the page is hidden (#230)', async () => {
     const r = await run({ widths: [1014], window: [760, 720], visibility: 'hidden' });
     expect(r.ok).toBe(false);
-    expect(r.extra).toMatch(/resize did not come; the page is hidden$/);
+    expect(r.extra).toMatch(/resize did not come; an animation frame came; the page is hidden$/);
+  });
+  it('a page that got no animation frame while it was waited for: the failure says so (#230)', async () => {
+    const r = await run({ widths: [1014], window: [760, 720], frame: false });
+    expect(r.extra).toMatch(/resize did not come; no animation frame came; the page is visible$/);
   });
   it('pages-list.cjs uses it, and says what it saw where it fails', () => {
     const src = readFileSync(new URL('../smoke/pages-list.cjs', import.meta.url), 'utf8');
