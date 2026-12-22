@@ -88,8 +88,8 @@ const namedScripts = (wc) => {
     } catch (e) {
       // The console message comes apart from the answer of the script, sometimes after it.
       await until(() => errorsOfIt.length > before, 10);
-      const said = errorsOfIt.slice(before).join(' | ') || 'nothing';
-      throw new Error(`${e.message}\nthe script: ${String(code).slice(0, 200)}\nthe console: ${said.slice(0, 600)}`);
+      const heard = errorsOfIt.slice(before).join(' | ') || 'nothing';
+      throw new Error(`${e.message}\nthe script: ${String(code).slice(0, 200)}\nthe console: ${heard.slice(0, 600)}`);
     }
   };
 };
