@@ -1084,12 +1084,12 @@ describe('renderer/next: the minimal project page', () => {
   });
 });
 
-// The journal lines of the project window (docs/renderer-inventory.md, the row of the journal lines; closed by request 19).
+// The journal lines of the project window (docs/renderer-inventory.md P40; the lines of `NOT_YET` come with H1–H3 in S8).
 // Every `t.log(...)` of renderer/project-page.js against every Russian text of the code of the new page
 // (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
 // below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
 // it. The tables are checked both ways: an entry that no longer matches the code is red too.
-describe('renderer/next: the journal lines of the project window against the legacy texts', () => {
+describe('renderer/next: the journal lines of the project window against the legacy texts (P40)', () => {
   const legacy = legacyLines(ROOT);
   const texts = russianTexts(
     ROOT,
@@ -1192,6 +1192,16 @@ describe('renderer/next: the journal lines of the project window against the leg
       expect(on.has(words), words).toBe(true);
       expect(recorded(ref), ref).toBe(true);
     }
+  });
+  it('what is left for S8 is these five lines of a user plugin and no other: S7 closed P40 with them', () => {
+    const step = 'S8 (the user Worker, H1–H3)';
+    expect(NOT_YET).toEqual({
+      'плагин {}: не отправлено в Worker: {}': step,
+      'плагин {}: не включён — ошибка при запуске': step,
+      'плагин {}: kermachPlugin не вызван — не запущен': step,
+      'плагин {}: больше {} строк в окне — новые не показаны': step,
+      'плагин {}: свой, выключен — код не загружен': step,
+    });
   });
   it('the tables hold no entry that the code has left behind', () => {
     const on = new Set(texts.map((t) => t.text));
