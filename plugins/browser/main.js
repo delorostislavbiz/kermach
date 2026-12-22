@@ -413,6 +413,7 @@ function download(item, wc) {
   let last = Date.now();
   let got = 0;
   let broken = false;
+  let ended = false;
   item.on('updated', (_e, state) => {
     if (!rec.yes) return;
     // The connection broke and Chromium will not resume by itself (it has already made its own retries): done does not arrive for such a download.
@@ -422,7 +423,9 @@ function download(item, wc) {
       broken = true;
       c.log(`браузер: загрузка прервалась: ${name}`);
       tell({ state: 'interrupted', name });
-      item.cancel();
+      // Not from inside the event: Chromium walks the observers of the item and reports it when they are walked again
+      // (#363). By then the download may have ended: its item is not to be called then.
+      setImmediate(() => { if (!ended) item.cancel(); });
       return;
     }
     const n = item.getReceivedBytes();
@@ -448,6 +451,7 @@ function download(item, wc) {
   };
   rec.drop = drop;
   item.once('done', (_e, state) => {
+    ended = true;
     if (state === 'completed') {
       rec.done = true;
       if (!rec.yes) return;

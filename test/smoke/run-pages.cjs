@@ -168,6 +168,17 @@ const SCRIPT = {
   'views-old': 'browser-views.cjs',
   'views-new': 'browser-views.cjs',
 };
+/**
+ * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
+ * (a download cancelled from its own event). Without the line of the probe the output was not kept at all.
+ */
+const errorOutput = (fd, file) => {
+  fs.closeSync(fd);
+  const text = fs.readFileSync(file, 'utf8');
+  if (!text.includes('views: the error output is kept')) return 'the error output of the program was not kept';
+  const line = text.split(/\r?\n/).find((l) => l.includes('check_reentrancy'));
+  return line ? `B10: Chromium reports a reentrancy error: ${line.slice(0, 250)}` : '';
+};
 const start = (run, phase, title, n = 1) => {
   // Not a throw: the cleanup below stops the daemons of the phases before.
   if (!LISTED.some((p) => p.name === phase)) {
@@ -180,6 +191,9 @@ const start = (run, phase, title, n = 1) => {
   const out = path.join(base, `result-${phase}-${n}.txt`);
   waitStore(run);
   const busy = held(run);
+  // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
+  const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
+  const fd = errors ? fs.openSync(errors, 'w') : 0;
   const r = spawnSync(electron, [path.join(__dirname, SCRIPT[phase] || 'pages-next.cjs')], {
     cwd: ROOT,
     env: {
@@ -188,7 +202,7 @@ const start = (run, phase, title, n = 1) => {
       SMOKE_PHASE: phase,
       SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : SLOW === 'page' && n === 1 ? 'page' : '',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', fd || 'ignore'],
     // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
     // process for each command.
     timeout: /^(side|agent)/.test(phase) ? 300000 : 120000,
@@ -206,7 +220,9 @@ const start = (run, phase, title, n = 1) => {
     );
     return start(run, phase, title, n + 1);
   }
-  if (status !== 0 || !/RESULT: ok/.test(text)) {
+  const wrong = errors ? errorOutput(fd, errors) : '';
+  if (wrong) console.log(`FAIL ${wrong}\n`);
+  if (status !== 0 || !/RESULT: ok/.test(text) || wrong) {
     failed = true;
     console.log(`info the localStorage of this data folder was held by another process at the start: ${busy}\n`);
   }
