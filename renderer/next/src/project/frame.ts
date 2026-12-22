@@ -180,7 +180,7 @@ import {
   withNaming,
   withTags,
 } from './companions.ts';
-import { frameColor } from './tab-list.ts';
+import { frameColor, paneHead } from './tab-list.ts';
 import {
   closed,
   closing,
@@ -307,7 +307,7 @@ const Msg = UiSchema.TaggedEnum({
   /** The call of the attach failed, main said nothing: the tab lives on and can be asked for again (D-052). */
   Unheard: { sid: Schema.String, text: Schema.String },
   /** `at`: when main asked (`performance.now()`). */
-  Show: { sid: Schema.String, at: Schema.Finite },
+  Show: { sid: Schema.String, at: Schema.Finite, plugin: Schema.optionalKey(Schema.Literal(true)) },
   /** The person clicked a tab or a row (P16), at that time; or its cross. */
   ClickedTab: { sid: Schema.String, at: Schema.Finite },
   AskedClose: { sid: Schema.String },
@@ -592,7 +592,7 @@ const partFocused = (
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
   told.what === 'show'
-    ? Msg.Show({ sid: told.sid, at: performance.now() })
+    ? Msg.Show({ sid: told.sid, at: performance.now(), plugin: true })
     : told.what === 'key'
       ? keyOf(told)
       : told.what === 'failed'
@@ -668,13 +668,18 @@ const madeOne = (before: number, had: readonly string[], sid: string) => {
  * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
  * they come, and the tab on the screen is in a part (P19, P35).
  */
-const settled = (tabs: Tabs, lm: LayoutModel, revived: boolean): { tabs: Tabs; layout: LayoutModel } => {
+const settled = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  revived: boolean,
+  beside = false,
+): { tabs: Tabs; layout: LayoutModel } => {
   if (!lm.lay) return { tabs, layout: lm };
   const alive = new Set(tabs.panes.map((p) => p.sid));
   const lay = { ...lm.lay, parts: lm.lay.parts.map((s) => (alive.has(s) ? s : '')) };
   const strip = stripOf(tabs);
   let st: State = restored(stateOf(tabs, { ...lm, lay }), strip, revived, lm.late).state;
-  if (st.active) st = placed(st, strip, st.active);
+  if (st.active) st = placed(st, strip, st.active, beside);
   return merged(tabs, lm, st);
 };
 /** The call that writes the layout: the file, 300 ms after the change (P35). */
@@ -714,7 +719,7 @@ const keyed = (
 /**
  * A tab is on the screen, by a click or by main: in a layout the focus goes to its part, or it takes the focused one
  * (`place`). The tab that was on the screen already gets the focus again, as the legacy `show` gives it each time
- * (project-page.js:596).
+ * (project-page.js:596). With `beside` it does not take the part of a page (t398).
  */
 const put = (
   model: {
@@ -726,8 +731,9 @@ const put = (
   },
   tabs: Tabs,
   at: number,
+  beside = false,
 ) => {
-  const next = settled(tabs, model.layout, model.revived);
+  const next = settled(tabs, model.layout, model.revived, beside);
   const w = writing(next.tabs, next.layout, model.revived, false);
   const same = next.tabs.active === model.tabs.active;
   const fields = {
@@ -981,14 +987,20 @@ const ProjectNoDeps = Html.component({
     FirstFailed: ($, { text, sid }) => {
       const { t } = translator($.reads.lang);
       const ask = mateAsk($.model.mate);
+      // It is shown as any other tab (`errorTab`): in a layout it takes the focused part, and that is written.
+      const { fields, cmds } = put(
+        { ...$.model, revived: true },
+        failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        0,
+      );
       return $.evolve({
+        ...fields,
         revived: true,
         listing: $.model.listing || $.model.changed,
         ready: true,
-        tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
         failures: { ...$.model.failures, [sid]: text },
         mate: ask.mate,
-      }).run(...ask.cmds);
+      }).run(...cmds, ...ask.cmds);
     },
     PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
@@ -1327,10 +1339,12 @@ const ProjectNoDeps = Html.component({
     },
     Refused: ($, { sid, text }) => $.evolve({ tabs: refused($.model.tabs, sid, text) }),
     Unheard: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
-    Show: ($, { sid, at }) => {
+    Show: ($, { sid, at, plugin }) => {
       const tabs = shown($.model.tabs, sid);
       if (!tabs.wanted) {
-        const { fields, cmds } = put($.model, tabs, at);
+        // An agent that a plugin shows after a snapshot goes beside its page, which stays in view (t398, project-page.js:2390).
+        const beside = plugin === true && tabs.panes.some((p) => p.sid === sid && p.pics);
+        const { fields, cmds } = put($.model, tabs, at, beside);
         return $.evolve(fields).run(...cmds);
       }
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
@@ -1900,7 +1914,9 @@ const ProjectNoDeps = Html.component({
                             focus: sid === active ? model.focus + 1 : 0,
                             link,
                           }).pipe(Mount.map((told) => heard(sid, told))),
-                        );
+                        )
+                        // Always there, and before what xterm puts in: the style sheets show it only in a layout.
+                        .children(paneHead(h, tr, pane));
                       if (j < 0) return pn;
                       const toPart = Msg.FocusedPart({ j });
                       // The focus that comes into another part chooses it too (project-page.js:724). The focused part does
@@ -1913,7 +1929,7 @@ const ProjectNoDeps = Html.component({
                           sid || !panes.length
                             ? []
                             : [
-                                slot(h, tr, lay, j, panes, stripOf(model.tabs), {
+                                slot(h, { tr, own: h.reads.own }, lay, j, panes, stripOf(model.tabs), {
                                   pick: (at, pick) => Msg.PickedIn({ j: at, sid: pick }),
                                   focus: (at) => Msg.FocusedPart({ j: at }),
                                 }),

@@ -9,6 +9,7 @@ import type { Html } from 'effect/ui/html';
 import { ProjectsClient } from '../adapter/clients.ts';
 import { AdapterError } from '../adapter/errors.ts';
 import type { Translator } from '../shared/i18n.ts';
+import { iconView, safeColor } from '../shared/icons.ts';
 import type { MenuEntry } from '../shared/menu.ts';
 import {
   type Layout,
@@ -24,6 +25,7 @@ import {
   rects,
   shownIn,
 } from './layout.ts';
+import type { TabLook } from './tab-list.ts';
 import { inStrip, type Pane, stepped, type Tabs, walkCancelled, walkEnded, walked } from './tabs.ts';
 
 // ---- What the page keeps ----------------------------------------------------------------------------------------
@@ -356,7 +358,7 @@ export const grips = <M>(h: Html.H<M>, lay: Layout, onDrag: (d: Dragged) => M) =
 /** An empty part: a question and the tabs that are not in view; a choice puts the tab into this part. */
 export const slot = <M>(
   h: Html.H<M>,
-  { t }: Translator,
+  { tr, own }: Pick<TabLook, 'tr' | 'own'>,
   lay: Layout,
   j: number,
   panes: readonly Pane[],
@@ -365,6 +367,7 @@ export const slot = <M>(
 ) => {
   const r = rects(lay.kind, lay.fr)[j];
   const free = strip.filter((x) => !lay.parts.includes(x.sid));
+  const { t } = tr;
   return (
     h.div
       .key(`slot ${j}`)
@@ -385,7 +388,11 @@ export const slot = <M>(
                     .key(x.sid)
                     .attr('data-sid', x.sid)
                     .on('click', on.pick(j, x.sid))
-                    .children(h.span.children(p?.title ?? x.sid));
+                    .children(
+                      // Its own colour, not the one a tab of Codex is drawn in (project-page.js:674).
+                      ...(p ? [iconView(h, own, p.icon, { color: safeColor(p.color), size: 14 })] : []),
+                      h.span.children(p?.title ?? x.sid),
+                    );
                 }),
               ),
             ]
