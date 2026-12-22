@@ -39,7 +39,7 @@ const LEGS = [
   // 219 s
   [`SMOKE_ONLY=settings,side,term ${PAGES}`],
   // Both new pages (S7): about 150 s, as each run.cjs; the two starts of live-next.cjs, under 100 s each;
-  // and the two of user-plugin.cjs, 12 s each on a laptop.
+  // and the two of user-plugin.cjs.
   ['node test/smoke/run.cjs --pages=projects:next,project:next', `SMOKE_ONLY=live,own ${PAGES}`],
 ];
 

@@ -27,7 +27,9 @@ const done = () => {
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   try {
     fs.writeFileSync(OUT, lines.join('\n') + '\n');
-  } catch {}
+  } catch {
+    // There is nowhere to write to.
+  }
   electron.app.exit(ok ? 0 : 1);
 };
 process.on('uncaughtException', (e) => {
@@ -245,6 +247,9 @@ const run = async () => {
   await set({ ui: 'kermach' });
   await until(() => js("document.documentElement.dataset.ui === 'kermach'"));
   await look('kermach');
+  await set({ ui: 'termius' });
+  await until(() => js("document.documentElement.dataset.ui === 'termius'"));
+  await look('termius');
 
   await set({ plugins: { 'own-late': false, 'own-probe': false } });
   await journal('own-late', 'выключен');
