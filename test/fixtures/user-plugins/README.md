@@ -5,5 +5,6 @@ Plugins of a user folder for `test/smoke/user-plugin.cjs` (docs/renderer-invento
 
 - `own-probe`: lines and a button in the three places, a call, an event, and what the Worker lets it reach.
 - `own-late`: off at the start, turned on, off and on again in the settings; it asks for more lines than a plugin may hold.
+  It has a main part too, without the leave of the person (`pluginMain`).
 - `own-broken`: throws in its setup.
 - `own-silent`: never calls `kermachPlugin`.

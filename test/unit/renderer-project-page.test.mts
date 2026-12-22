@@ -1141,6 +1141,7 @@ describe('renderer/next: the journal lines of the project window against the leg
       'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1158',
     '«{}»: {} ещё работает — закрыть с остановкой: --force':
       'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1159',
+    'не загрузился': 'the reason in «плагин {}: {}», the line of project-page.js:2499 for a user plugin',
     да: 'a word of the font line, the substitution of project-page.js:461',
     НЕТ: 'a word of the font line, as above',
     _дела: 'the folder of the inbox in the settings',

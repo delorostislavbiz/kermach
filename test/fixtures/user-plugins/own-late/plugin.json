@@ -1,4 +1,5 @@
 {
   "name": "Own late",
-  "window": "window.js"
+  "window": "window.js",
+  "main": "main.js"
 }

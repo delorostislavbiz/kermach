@@ -152,7 +152,7 @@ const SEEN = `(() => {
     bottom: place('bottom'),
     right: place('right'),
     sideFoot: place('sideFoot'),
-    strip: strip.hidden ? '' : strip.innerText,
+    strip: strip.offsetWidth ? strip.innerText : '',
     foreign: document.querySelectorAll('#own-html, [data-key="by-hand"], [data-key="elsewhere"]').length,
     title: document.title === '1',
   };
@@ -227,6 +227,10 @@ const run = async () => {
   check('own-late is off: its code was not asked for', codeOf('own-late') === 0 && codeOf('own-probe') === 1);
   await set({ plugins: { 'own-late': true } });
   check('own-late: on', !!(await journal('own-late', 'answer ')));
+  check(
+    'own-late: its main part has no leave of the person, and does not run',
+    !journalOf('own-late').some((l) => l.includes('main part ran')),
+  );
   await look('late on');
   check(
     'own-late has 20 lines, not 25',
@@ -272,7 +276,7 @@ const run = async () => {
   for (const [name, state] of Object.entries(was.seen))
     for (const part of Object.keys(state)) {
       const [a, b] = [JSON.stringify(got.seen[name]?.[part]), JSON.stringify(state[part])];
-      const at = [...a].findIndex((c, i) => c !== b[i]);
+      const at = a.split('').findIndex((c, i) => c !== b[i]);
       check(
         `${name}: ${part} as on the legacy page`,
         a === b,

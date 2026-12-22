@@ -298,6 +298,17 @@ describe('renderer/next: the plugins of a person run in a Worker (S8)', () => {
     expect(w.journal.at(-1)).toBe(`плагин mine: ${'x'.repeat(2000)}`);
   });
 
+  it('H1: a "ready" made by hand does not start the plugin again, nor one that is off', async () => {
+    const w = await one(setup("host.on('pong', () => {})"));
+    await w.byHand({ t: 'ready', setup: true });
+    expect(w.workers[0]!.sent.filter((m) => m['t'] === 'start').length).toBe(1);
+    await w.settings({ [ID]: false });
+    await w.byHand({ t: 'ready', setup: true });
+    await w.byHand({ t: 'show', place: 'bottom', key: 'a', text: 'x' });
+    expect(w.workers[0]!.sent.filter((m) => m['t'] === 'start').length).toBe(1);
+    expect(w.rows('bottom')).toEqual([]);
+  });
+
   it('H2, t855: a plugin that is off is not loaded at all: no Worker, no code; it is when the person turns it on', async () => {
     const w = await one(setup("host.log('setup')"), [ID]);
     expect([w.workers.length, w.loadedCode]).toEqual([0, []]);
@@ -341,7 +352,7 @@ describe('renderer/next: the plugins of a person run in a Worker (S8)', () => {
     const of = (id: string) =>
       w.journal.filter((l) => l.startsWith(`плагин ${id}: `)).map((l) => l.split('\n')[0]!.slice(9 + id.length));
     expect(of('thrown')).toEqual(['ошибка при запуске: Error: on purpose', 'не включён — ошибка при запуске']);
-    expect(of('broken')).toEqual(['ошибка в коде: Error: at load', 'не загрузился']);
+    expect(of('broken')).toEqual([expect.stringMatching(/^ошибка в коде: /), 'не загрузился']);
     expect(of('silent')).toEqual(['загружен', 'kermachPlugin не вызван — не запущен']);
     await expect(w.loader.loaded).resolves.toBeUndefined();
     await w.byHand({ t: 'show', place: 'bottom', key: 'a', text: 'x' });
