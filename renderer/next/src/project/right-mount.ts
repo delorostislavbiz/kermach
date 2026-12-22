@@ -122,6 +122,7 @@ export const RightPanel = Mount.makeStream(
 
         // The strip: placed over the panel, measured not squeezed.
         let need = 0;
+        let fontLoads = 0;
         const place = () => {
           const rtabs = $('rtabs');
           const right = $('right');
@@ -135,7 +136,7 @@ export const RightPanel = Mount.makeStream(
           rtabs.style.top = `${Math.round(r.top)}px`;
           rtabs.style.width = `${Math.max(0, Math.round(r.width) - 1)}px`;
           const ui = doc.documentElement.dataset.ui || '';
-          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}`;
+          const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}|${fontLoads}`;
           const strip = unsqueezed(rtabs, () => {
             const tabs = [...rtabs.querySelectorAll(':scope > [data-op]')] as El[];
             const kids = ([...rtabs.children] as El[]).filter((k) => !k.classList.contains('sp'));
@@ -191,7 +192,11 @@ export const RightPanel = Mount.makeStream(
         cleanup.push(() => win.removeEventListener('resize', onResize));
         // The font finished loading: the captions are another width at the same place (t2130).
         const fonts = (doc as Document & { fonts?: EventTarget }).fonts;
-        const onFonts = () => placeSoon();
+        // The key has the count of loads, else `placed` would take the new widths for the old measurement.
+        const onFonts = () => {
+          fontLoads += 1;
+          placeSoon();
+        };
         fonts?.addEventListener('loadingdone', onFonts);
         cleanup.push(() => fonts?.removeEventListener('loadingdone', onFonts));
 
