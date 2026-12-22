@@ -3,7 +3,7 @@
 // a group of tests with the number of the row in its name. What S5 does not close stands below by name, with its step.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const TEXT = fs.readFileSync(path.join(ROOT, 'docs', 'renderer-inventory.md'), 'utf8').replaceAll('\r\n', '\n');
