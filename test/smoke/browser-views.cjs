@@ -349,6 +349,8 @@ const steps = async (p, d) => {
         return `${n}: ${e.code}`;
       }
     });
+  /** With a folder still there, what the program wrote about the browser last: printed with a failed check. */
+  const wrote = () => (temps() ? mainLog().filter((l) => l.includes('браузер:')).slice(-15) : undefined);
   /** Another program opens the file and does not let it be deleted for `ms`, as an antivirus does. Resolves once it holds. */
   const hold = (file, ms) =>
     new Promise((held, failed) => {
@@ -390,7 +392,7 @@ const steps = async (p, d) => {
       /yes\.txt/.test(saved) &&
       content === 'the text of the file' &&
       temps() === 0,
-    JSON.stringify({ ask, before, waiting, saved, temps: temps(), kept: kept() }),
+    JSON.stringify({ ask, before, waiting, saved, temps: temps(), kept: kept(), log: wrote() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'no.txt');
@@ -403,7 +405,7 @@ const steps = async (p, d) => {
   check(
     'B10: "Do not save" leaves no file in Downloads and none in the temporary folder',
     waits === 1 && /no\.txt/.test(refused) && !fs.existsSync(path.join(DOWNLOADS, 'no.txt')) && temps() === 0,
-    JSON.stringify({ waits, refused, temps: temps(), kept: kept() }),
+    JSON.stringify({ waits, refused, temps: temps(), kept: kept(), log: wrote() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'held.txt');
@@ -417,7 +419,7 @@ const steps = async (p, d) => {
   check(
     'B10: the temporary folder goes even while another program holds the file for a moment',
     holds && temps() === 0,
-    JSON.stringify({ holds, temps: temps(), kept: kept() }),
+    JSON.stringify({ holds, temps: temps(), kept: kept(), log: wrote() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'big.bin');
@@ -439,7 +441,7 @@ const steps = async (p, d) => {
       (await asks()) === 0 &&
       !fs.existsSync(path.join(DOWNLOADS, 'big.bin')) &&
       temps() === 0,
-    JSON.stringify({ broken, after, temps: temps(), kept: kept() }),
+    JSON.stringify({ broken, after, temps: temps(), kept: kept(), log: wrote() }),
   );
   const third = await site('third');
   await start(third.guest, 'left.txt');
@@ -452,7 +454,7 @@ const steps = async (p, d) => {
   check(
     'B10: closing the tab while the question stands cancels the download',
     pending === 1 && temps() === 0 && !!said && !fs.existsSync(path.join(DOWNLOADS, 'left.txt')),
-    JSON.stringify({ pending, temps: temps(), kept: kept(), said: !!said }),
+    JSON.stringify({ pending, temps: temps(), kept: kept(), log: wrote(), said: !!said }),
   );
 
   // B5. Two agents: the one selected last takes the picture and the description.
