@@ -565,8 +565,8 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
 - **The caps give plugins today's raw answers** (`{ ok: true }` or `{ error }`), not the lifted ones. `adapter/raw.ts` is
   the plugin host's own view of the bridge. The lift is for the shell's own components only.
 - **`host.openTab`** goes through the same create path as the "+" menu, and refuses `human` and `bypass` (t851).
-- **`host.terminals()` and `onTerminals(cb)`** are read from the tab model after each render, as the legacy page does
-  after each redraw (`:934-936`).
+- **`host.terminals()` and `onTerminals(cb)`** are read from the tab model. The watchers are called for a change, not
+  after each redraw as the legacy page does (`:934-936`): D-057.
 - **`kermachPluginCore`** is called at load whether the plugin is on or not, with the same `caps` and `call`.
 
 ### 6.2 Slots and page tabs
@@ -671,8 +671,8 @@ The pre-04 fixture loads: that is T6's twin.
   `page-name.cjs`) also names `dist/projects.html` `projects` and `dist/project.html` `project:<pN>`.
   - In S5 the switch is `projects:next,project:legacy`. `projects-window` opens a project window and closes it by its
     `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
-  - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs` runs with
-    `projects:next,project:next`, the other twins as before.
+  - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs` and `agents` run
+    with `projects:next,project:next`, the other twins as before.
   - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared
@@ -692,7 +692,7 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
 - **The order across channels** in one window is not compared (main-design §7.5). The first read changes only that
   order.
 - **`term:write` of a window on its new page is compared per terminal** (`meaning.cjs`, S7, the lead's decision of
-  21.12.2026). The legacy page attaches the tabs of the list one after another, the new one all at once: a slow tab does
+  21.12.2026, taken by the owners on 22.12.2026, `docs/answers-05-s7-parts.md` §1.3; D-056). The legacy page attaches the tabs of the list one after another, the new one all at once: a slow tab does
   not hold up the others. Each terminal then answers by itself (at `reopen`, that the focus is out), and the answers of two
   independent terminals have no order between them. The order within a terminal, the number of the writes, their data
   and their terminal are compared exactly. Every other channel, `term:attach` too, and every legacy page keep the order
