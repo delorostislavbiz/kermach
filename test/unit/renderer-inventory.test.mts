@@ -55,8 +55,6 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
  * the rows of `LIVE` also a live check (`liveProved`). A row that stands here and has such a test is red too.
  */
 const S8_NOT_DONE: Record<string, string> = {
-  B1: 'request 3',
-  B2: 'request 3',
   B3: 'request 4',
   B4: 'request 4',
   B5: 'request 4',
@@ -65,8 +63,6 @@ const S8_NOT_DONE: Record<string, string> = {
   B8: 'request 6',
   B9: 'request 6',
   B10: 'request 4',
-  B11: 'request 3',
-  B12: 'request 3',
   B13: 'request 4',
   K15: 'requests 3 and 5',
   N14: 'requests 5 and 6',
@@ -457,13 +453,13 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
 
   it('S8: the rule names a row taken out of the list without a test, and a name that is no row', () => {
     const without = (id: string) => Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== id));
-    expect(s8Wrong(read, without('B2'))).toEqual([expect.stringMatching(/^B2: a row without a test/)]);
+    expect(s8Wrong(read, without('B3'))).toEqual([expect.stringMatching(/^B3: a row without a test/)]);
     expect(s8Wrong(read, { ...S8_NOT_DONE, B99: 'request 99' })).toEqual(['B99: not a row of S8']);
   });
 
   it('S8: a live check proves a row of the browser only by the name of a check, in a script that CI runs', () => {
     const live = 'test/smoke/live-next.cjs';
-    const list = Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== 'B1'));
+    const list = S8_NOT_DONE;
     const table = new Map(rows).set('B1', '`live-next.cjs`');
     const added = (line: string) => (file: string) => (file === live ? `${read(file)}\n${line}\n` : read(file));
     const named = added("check('B1: the address bar', true);");
@@ -476,7 +472,10 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     // The same check, and no leg starts the runner of its file.
     const unrun = (file: string) =>
       file === LEGS ? named(file).replaceAll('run-pages.cjs', 'run-theme.cjs') : named(file);
-    expect(s8Wrong(unrun, list, table)).toEqual(red);
+    // The rows that browser-next.cjs alone proves go red with it: B1, B2 and B11.
+    expect(s8Wrong(unrun, list, table)).toEqual(
+      ['B1', 'B2', 'B11'].map((id) => expect.stringMatching(new RegExp(`^${id}: a row without a test`))),
+    );
   });
 
   it('S8: a live check does not prove a row of the project window or of the plugin host', () => {
