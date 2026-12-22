@@ -218,14 +218,18 @@ const start = (run, phase, title, n = 1) => {
   } catch {}
   const status = codeOf(r.status, text);
   console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (exit ${status})\n${text || 'no result file'}`);
+  // Before a repeat of the start: each one closes its file and has its own output searched.
+  const wrong = errors ? errorOutput(fd, errors) : '';
+  if (wrong) {
+    failed = true;
+    console.log(`FAIL ${wrong}\n`);
+  }
   if (status === NO_SNAPSHOT && n < STARTS) {
     console.log(
       `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
     );
     return start(run, phase, title, n + 1);
   }
-  const wrong = errors ? errorOutput(fd, errors) : '';
-  if (wrong) console.log(`FAIL ${wrong}\n`);
   if (status !== 0 || !/RESULT: ok/.test(text) || wrong) {
     failed = true;
     console.log(`info the localStorage of this data folder was held by another process at the start: ${busy}\n`);
