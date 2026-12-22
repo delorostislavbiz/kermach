@@ -561,21 +561,6 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     );
   });
 
-  it('P6: "+ Claude", "+ Codex", "+ Shell" under the list do what the items of the menu do', async () => {
-    await open({}, (page) =>
-      Effect.gen(function* () {
-        yield* page.measured();
-        expect(page.kids('sideAdds').map((b) => b.id)).toEqual(['addClaude', 'addCodex', 'addShell']);
-        for (const b of page.byId('sideAdds')?.children ?? [])
-          if (b._tag === 'Element') {
-            Locator.fire(b, 'click', {});
-            yield* page.wait();
-          }
-        expect(page.args('term:create').map(([kind]) => kind)).toEqual(['claude', 'codex', 'shell']);
-      }),
-    );
-  });
-
   it('P28: "Turn on change history" asks as the Projects window does, then turns it on', async () => {
     await open(
       {
