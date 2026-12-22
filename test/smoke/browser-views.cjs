@@ -96,7 +96,7 @@ const steps = async (p, d) => {
     }
     res.setHeader('content-type', 'text/html; charset=utf-8');
     res.end(
-      `<meta name="viewport" content="width=device-width"><title>page ${name}</title><button id="target" style="width:200px;height:60px">Pick me</button><p>${name}</p>`,
+      `<meta name="viewport" content="width=device-width"><title>page ${name}</title><body style="background:#00c000"><button id="target" style="width:200px;height:60px">Pick me</button><p>${name}</p>`,
     );
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -479,7 +479,30 @@ const steps = async (p, d) => {
   const oneAtFirst = d.got(nameOne);
   const next = await shoot(two, nameTwo);
   seen('screenshots', { first: { ...first, file: !!first.file }, next: { ...next, file: !!next.file } });
-  const ours = (f) => !!f && fs.existsSync(f) && real(path.dirname(f)) === real(TEMP) && fs.statSync(f).size > 100;
+  // The picture is the visible part of the page: its green background in the middle, and the sides of the tag of the page
+  // taken as many times (the scale of the screen) in both directions.
+  const shown = await js(
+    `(() => { const b = document.querySelector('${pane(tab.sid)} webview').getBoundingClientRect(); return { width: b.width, height: b.height }; })()`,
+  );
+  const picture = (f) => {
+    const img = require('electron').nativeImage.createFromPath(f);
+    const { width, height } = img.getSize();
+    const i = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+    const [blue, green, red] = img.toBitmap().subarray(i, i + 4);
+    const times = [width / shown.width, height / shown.height];
+    return {
+      width,
+      height,
+      green: green > 150 && red < 80 && blue < 90,
+      whole: times[0] >= 0.99 && Math.abs(times[0] - times[1]) < 0.02,
+    };
+  };
+  const ours = (f) => {
+    if (!f || !fs.existsSync(f) || real(path.dirname(f)) !== real(TEMP)) return false;
+    const p = picture(f);
+    seen('the picture', { ...p, shown });
+    return p.green && p.whole;
+  };
   check(
     'B5: Enter in the editor writes a PNG to the temporary folder, pastes its path into the agent selected last with no Enter, and shows that agent',
     ours(first.file) && first.on && !first.enter && otherAtFirst === '',
