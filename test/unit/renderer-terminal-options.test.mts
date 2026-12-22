@@ -426,6 +426,21 @@ describe('the island (X1)', () => {
     expect(made.told.at(-1)).toBe('focus');
   });
 
+  it('P34: in a layout a terminal in view that is not the tab on the screen (`focus` 0) takes no focus, at its opening, when it comes and later', () => {
+    const given = { font: 16, theme: THEME };
+    const focused = () => made.told.filter((l) => l === 'focus').length;
+    const { island } = open({ ...given, on: true, focus: 0 });
+    const other = open({ ...given, on: false, focus: 0 }).island;
+    other.change({ ...given, on: true, focus: 0 });
+    expect(focused()).toBe(0);
+    // Chosen while it was in view already: the focus comes with it (project-page.js:596), and the one left does not take it.
+    other.change({ ...given, on: true, focus: 3 });
+    expect(focused()).toBe(1);
+    island.change({ ...given, on: true, focus: 4 });
+    other.change({ ...given, on: true, focus: 0 });
+    expect(focused()).toBe(2);
+  });
+
   // divergence: D-053
   describe('while a question or a menu is open', () => {
     const given = { font: 16, theme: THEME };

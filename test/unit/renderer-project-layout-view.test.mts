@@ -47,6 +47,9 @@ type Page = {
   readonly byClass: (name: string) => readonly TestHost.TestElement[];
   /** The buttons in the empty parts, one for each tab not in view. */
   readonly slotButtons: () => readonly TestHost.TestElement[];
+  readonly byTestId: (id: string) => readonly TestHost.TestElement[];
+  /** The arguments of the terminal of a tab. */
+  readonly given: (sid: string) => any;
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly textOf: (id: string) => string;
   readonly item: (id: string) => TestHost.TestElement | undefined;
@@ -124,6 +127,12 @@ describe('renderer/next: the layouts of the project page', () => {
         byClass: (name) => page.all(Locator.className(name)) as readonly TestHost.TestElement[],
         slotButtons: () =>
           page.all(Locator.and(Locator.tag('button'), Locator.attr('data-sid'))) as readonly TestHost.TestElement[],
+        byTestId: all,
+        given: (sid) =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'Xterm' && (m.mount.args as any).sid === sid)
+            .at(-1)?.mount.args,
         byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
         textOf: (id) => page.all(Locator.attr('id', id)).map(textOf).join(''),
         drag: (i, v, end = true) =>
@@ -348,6 +357,56 @@ describe('renderer/next: the layouts of the project page', () => {
     );
   });
 
+  it('P34: the focus that comes into a part without a press chooses it too, a terminal or an empty part (project-page.js:724)', async () => {
+    const parts = [key('a', 'shell', 0), key('b', 'claude', 0), null];
+    const saved = { v: 1, kind: 'cols3', fr: [0.3, 0.6], parts, focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const come = (el: TestHost.TestElement | undefined) => {
+          if (el) Locator.fire(el, 'focusin', { within: false });
+          return page.wait();
+        };
+        yield* come(page.byClass('pane').find((p) => p.attrs['data-sid'] === 'b'));
+        expect(page.panes().map((p) => p[2])).toEqual([false, true, false]);
+        yield* come(page.byClass('lslot')[0]);
+        expect(page.panes().map((p) => p[2])).toEqual([false, false, false]);
+        expect(page.byClass('lslot')[0]?.attrs['class']).toContain('focus');
+      }),
+    );
+  });
+
+  it('P34: only the terminal of the tab on the screen is asked to take the focus; one in view in another part is when chosen (project-page.js:596)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        // 0: it does not take the focus (island.ts).
+        const takes = () => ['a', 'b', 'c'].map((sid) => page.given(sid).focus > 0);
+        expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
+        expect(takes()).toEqual([true, false, false]);
+        yield* page.click(page.byTestId('project.tab')[1]);
+        expect(takes()).toEqual([false, true, false]);
+      }),
+    );
+  });
+
+  it('P14, P34: a tab in view in another part is marked `vis` in the list and in the strip (project-page.js:871)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const marks = (id: string) =>
+          page.byTestId(id).map((e) => (e.attrs['class'] ?? '').split(' ').filter((c) => c === 'on' || c === 'vis'));
+        const want = { a: ['on'], b: ['vis'], c: [] };
+        for (const id of ['project.row', 'project.tab'])
+          expect(Object.fromEntries(page.byTestId(id).map((e, i) => [e.attrs['data-sid'], marks(id)[i]]))).toEqual(
+            want,
+          );
+      }),
+    );
+  });
+
   it('P34: a preset gives each part the first tab of its kind, and its shares; the preset is a choice of the menu', async () => {
     const presets = [
       { name: 'Two', kind: 'cols2', fr: [0.4], parts: ['claude', 'terminal'], files: { open: true, width: 520 } },
@@ -427,6 +486,44 @@ describe('renderer/next: the layouts of the project page', () => {
           expect(page.args('settings:set')).toEqual([]);
           expect(page.dialogs()).toHaveLength(1);
           expect(page.dialogs()[0]).toContain('20');
+        }),
+    );
+  });
+
+  it('N4, P34: after a layout is chosen, a preset is saved or its delete is left, the tab on the screen gets the focus back (project-page.js:843, :1898-1928)', async () => {
+    const presets = [
+      { name: 'One', kind: 'cols2', fr: [0.5], parts: ['terminal', 'claude'], files: { open: false, width: 350 } },
+    ];
+    await open(
+      {
+        'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }),
+        'settings:set': () => ({ ok: true }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const focus = () => page.given('a').focus as number;
+          const start = focus();
+          const item = (id: string) =>
+            Effect.gen(function* () {
+              yield* page.press('layoutBtn');
+              yield* page.click(page.item(id));
+            });
+          yield* item('k:cols2');
+          expect(focus()).toBe(start + 1);
+          yield* item('p:0');
+          expect(focus()).toBe(start + 2);
+          // While the name is asked, the focus is of the dialog.
+          yield* item('save');
+          expect(focus()).toBe(start + 2);
+          yield* page.type('Mine');
+          yield* page.click(page.byClass('ok')[0]);
+          expect(focus()).toBe(start + 3);
+          yield* item('del');
+          yield* page.click(page.item('0'));
+          expect([page.dialogs().length, focus()]).toEqual([1, start + 3]);
+          yield* page.click(page.byClass('cancel')[0]);
+          expect([page.dialogs().length, focus()]).toEqual([0, start + 4]);
         }),
     );
   });

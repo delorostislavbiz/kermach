@@ -25,11 +25,10 @@ describe('the styles of the new project page', () => {
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
-  it('have every rule of a row of the list and of a tab of the strip, those of dragging too, but those of a layout (11)', () => {
-    const later = /\.vis\b/;
-    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule) && !later.test(rule));
+  it('have every rule of a row of the list and of a tab of the strip, those of dragging and of a layout too', () => {
+    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule));
     const old = asked(styleOf(read('renderer/index.html')));
-    expect(old).toHaveLength(26);
+    expect(old).toHaveLength(27);
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
