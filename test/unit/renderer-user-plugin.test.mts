@@ -349,6 +349,18 @@ describe('renderer/next: the plugins of a person run in a Worker (S8)', () => {
     expect(w.journal.filter((l) => l.endsWith('загружен')).length).toBe(1);
   });
 
+  // divergence: D-057
+  it('H2: a plugin that is switched on, the first time and again, gets the list of the tabs once for each start', async () => {
+    const w = await one(setup('host.onTerminals(() => host.log(`told ${host.terminals().length}`))'), [ID]);
+    const lists = () => w.workers[0]!.sent.filter((m) => m['t'] === 'terms').length;
+    await w.settings({ [ID]: true });
+    expect(lists()).toBe(1);
+    await w.settings({ [ID]: false });
+    await w.settings({ [ID]: true });
+    expect(lists()).toBe(2);
+    expect(w.journal.filter((l) => l.endsWith('told 1'))).toHaveLength(2);
+  });
+
   it('H1: a setup that throws, code that throws and code without kermachPlugin are named, and are not on', async () => {
     const w = await world({
       thrown: setup("throw new Error('on purpose')"),
