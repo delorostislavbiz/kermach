@@ -43,9 +43,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * cell before `NOT_ON_THE_PAGE`. The pull request that builds the part takes the words out of the cell and the row out of
  * this list. S7 is done when both lists are empty.
  */
-const S7_PARTS_NOT_DONE: Record<string, string> = {
-  P17: '"Colour and icon" of a page tab whose plugin gives `look`',
-};
+const S7_PARTS_NOT_DONE: Record<string, string> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.
