@@ -16,7 +16,7 @@
     "check:env": "node scripts/check-env.cjs",
     "test": "vp test run --passWithNoTests",
     "build:daemon": "vp pack && vp build -c renderer/next/vite.config.ts",
-    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run.cjs --pages=projects:next,project:legacy && node test/smoke/run.cjs --pages=projects:next,project:next && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs && node test/smoke/run-plugins-pre04.cjs && node test/smoke/run-pages.cjs",
+    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run.cjs --pages=projects:next,project:legacy && node test/smoke/run.cjs --pages=projects:next,project:next && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs && node test/smoke/run-plugins-pre04.cjs && node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next && node test/smoke/run-pages.cjs",
     "test:updater": "node test/smoke/run-updater.mts",
     "dist:win": "node build/stage.mts",
     "dist:stable": "node build/stage.mts --channel stable",
