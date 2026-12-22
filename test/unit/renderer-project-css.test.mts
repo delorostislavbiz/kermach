@@ -25,11 +25,10 @@ describe('the styles of the new project page', () => {
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
-  it('have every rule of a row of the list and of a tab of the strip, those of dragging too, but those of a layout (11)', () => {
-    const later = /\.vis\b/;
-    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule) && !later.test(rule));
+  it('have every rule of a row of the list and of a tab of the strip, those of dragging and of a layout too', () => {
+    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule));
     const old = asked(styleOf(read('renderer/index.html')));
-    expect(old).toHaveLength(26);
+    expect(old).toHaveLength(27);
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
@@ -39,6 +38,17 @@ describe('the styles of the new project page', () => {
     const old = asked(styleOf(read('renderer/index.html')));
     expect(old).toHaveLength(7);
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
+  });
+
+  // answers-05-s7-parts §3.4: every rule of the legacy page is in the sheets of the new one, the order of page.css is the first test's.
+  it('have between them every rule of the legacy page', () => {
+    const old = rulesOf(styleOf(read('renderer/index.html')).replace(`../${FONT}`, `../../${FONT}`));
+    const dir = 'renderer/next/src/project';
+    const sheets = fs
+      .readdirSync(path.join(ROOT, dir))
+      .filter((f) => f.endsWith('.css'))
+      .map((f) => rulesOf(read(`${dir}/${f}`)));
+    expect(old.filter((rule) => !sheets.some((sheet) => sheet.includes(rule)))).toEqual([]);
   });
 
   it('the font is the file of fonts/, seen from the page of the build', () => {

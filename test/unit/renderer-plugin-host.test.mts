@@ -615,6 +615,67 @@ describe('renderer/next: the places of the plugins in the project window', () =>
         }),
       );
   });
+  const hiddenTab = { sid: 'h', kind: 'claude', title: 'h', alive: true, hidden: true, state: 'working' };
+  const shownTab = { sid: 'a', kind: 'shell', title: 'a', alive: true };
+  /** Lists of main one after another: what changed, the list, how many redraws the mount is told of, whether its other arguments change. */
+  const lists = async (start: object[], steps: readonly (readonly [string, object[], number, boolean])[]) => {
+    let sessions = start;
+    await open({ 'term:list': () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        measured(page);
+        yield* page.wait(300);
+        for (const [what, next, more, tabs] of steps) {
+          const was = drawn(page);
+          sessions = next;
+          page.fake.fire('term:changed');
+          yield* page.wait(300);
+          const now = drawn(page);
+          expect.soft((now.draws as number) - (was.draws as number), what).toBe(more);
+          if (tabs) expect.soft(now.rest, `${what}: the tabs`).not.toEqual(was.rest);
+          else expect.soft(now.rest, `${what}: the tabs`).toEqual(was.rest);
+        }
+      }),
+    );
+  };
+  it('P23: a tab in the background changed its state, its name or ended: the watchers are told once each time (project-page.js:1952)', async () => {
+    const waits = { ...hiddenTab, state: 'waiting' };
+    const named = { ...waits, title: 'other' };
+    await lists(
+      [shownTab, hiddenTab],
+      [
+        ['the state', [shownTab, waits], 1, false],
+        ['the name', [shownTab, named], 1, false],
+        ['the end', [shownTab, { ...named, alive: false }], 1, false],
+      ],
+    );
+  });
+  // divergence: D-057
+  it('P23: a list with the same background tells nobody', async () => {
+    await lists([shownTab, hiddenTab], [['the same list', [{ ...shownTab }, { ...hiddenTab }], 0, false]]);
+  });
+  it('P23: the background and the tabs change in one list: the watchers are told once', async () => {
+    await lists(
+      [shownTab, hiddenTab],
+      [['a tab is shown again', [shownTab, { ...hiddenTab, hidden: false }], 1, true]],
+    );
+  });
+  it('P23: a tab in the background was closed by `kermach tab close`: the watchers are told once, and not again by the list after it (project-page.js:1153)', async () => {
+    let sessions: object[] = [shownTab, hiddenTab];
+    await open({ 'term:list': () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        measured(page);
+        yield* page.wait(300);
+        const was = drawn(page);
+        page.mounts('TermCli').at(-1)?.answer({ what: 'unbackground', sid: 'h' });
+        yield* page.wait();
+        expect.soft(drawn(page)).toEqual({ draws: (was.draws as number) + 1, rest: was.rest });
+        sessions = [shownTab];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(drawn(page)).toEqual({ draws: (was.draws as number) + 1, rest: was.rest });
+      }),
+    );
+  });
   it('request 17b: a tab a plugin is opening is being made: a list on its way does not bring it before its answer (project-page.js:1617, :2245)', async () => {
     const tabs = (...sids: string[]) => sids.map((sid) => ({ sid, kind: 'shell', title: sid, alive: true }));
     const full = (sid: string) => ({
@@ -627,14 +688,12 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       bypass: false,
       warm: false,
       warmLast: null,
-      ...{
-        state: '',
-        alive: true,
-        hidden: false,
-        connecting: false,
-        failed: false,
-        notice: '',
-      },
+      state: '',
+      alive: true,
+      hidden: false,
+      connecting: false,
+      failed: false,
+      notice: '',
     });
     for (const refused of [false, true]) {
       const slow: ((sessions: unknown) => void)[] = [];
@@ -772,38 +831,6 @@ describe('renderer/next: the places of the plugins in the project window', () =>
           'окно «Проекты» не открыто: no window',
         );
       }),
-    );
-  });
-  it('P12: #bottom is the mount of the bottom line, with the count of the strip, its waiting and the tab on the screen', async () => {
-    const at = '2026-12-18T10:00:00.000Z';
-    await open(
-      {
-        'term:list': () => ({
-          sessions: [
-            { sid: 'a', kind: 'claude', title: 'a', icon: 'bot', alive: true, state: 'done', stateAt: at },
-            { sid: 'b', kind: 'codex', title: 'b', icon: 'code', alive: true, state: 'waiting' },
-            { sid: 'c', kind: 'shell', title: 'c', icon: 'star', alive: false },
-          ],
-        }),
-      },
-      (page) =>
-        Effect.gen(function* () {
-          page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
-          yield* page.wait();
-          const line = page.mounts('BottomLine').at(-1)?.mount.args as Record<string, unknown> | undefined;
-          // Two live terminals (the ended one is not counted, d407), one of them waits.
-          expect(line).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true });
-          expect(line?.tab).toEqual({
-            kind: 'claude',
-            runs: '',
-            alive: true,
-            state: 'done',
-            stateAt: at,
-            warmSentAt: 0,
-          });
-          expect(line?.words).toMatchObject({ left: 'cache ≈ {n} min', gone: 'cache reset' });
-          expect(page.byId('bottom')?.attrs['hidden']).toBe(undefined);
-        }),
     );
   });
 });

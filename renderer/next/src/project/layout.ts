@@ -3,7 +3,7 @@
 // `focusPart`, `dropInPart`, `keyOf`, `findKey`, `restoreStep`, `layoutData` and the close of a tab inside a part): the
 // middle of the window is split into parts, each with its own tab. Everything here is a function of values: the page keeps
 // the value and draws it (the panes are never moved, only given a place).
-// Not here: the dividers and the menu as drawn (layout-view.ts), the places of site tabs (request 16).
+// Not here: the dividers and the menu as drawn, and the page tabs at their places in the strip (layout-view.ts).
 export type Kind = 'one' | 'cols2' | 'cols3' | 'one2' | 'grid4';
 
 /** Number of parts in a layout. `one` is the single-part layout, as before the layouts. */

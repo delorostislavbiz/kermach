@@ -3,7 +3,7 @@
 // a group of tests with the number of the row in its name. What S5 does not close stands below by name, with its step.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const TEXT = fs.readFileSync(path.join(ROOT, 'docs', 'renderer-inventory.md'), 'utf8').replaceAll('\r\n', '\n');
@@ -35,9 +35,21 @@ const S6_NOT_DONE: Record<string, string> = {};
  * request, and the row is then required to have a test with its number in the name. A row that stands here and has such a
  * test is red too: the list says what is not done.
  */
-const S7_NOT_DONE: Record<string, string> = {
-  // The lines the new page has not got yet, from the journal-lines test of renderer-project-page.test.mts.
-  P40: 'not yet: the five lines of the user Worker and of an own plugin (S8); request 19 closes it',
+const S7_NOT_DONE: Record<string, string> = {};
+/** What the cell of a row says of a part that the new page has not got. */
+const NOT_ON_THE_PAGE = 'not on the new page yet';
+/**
+ * The rows of S7 that have a test of their number, and parts that are not done: the row -> those parts, each in the words
+ * of its cell before `NOT_ON_THE_PAGE`. The pull request that builds a part takes the words out of the cell and the part out
+ * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
+ * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
+ */
+const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
+  P34: [
+    "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
+    'the header of each terminal in a layout (`.phead`, D-9)',
+    'the icon on the buttons of an empty part',
+  ],
 };
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
@@ -68,6 +80,68 @@ const NOT_S7: Record<string, string> = {
 const KNL = [...range('K', 16), ...range('N', 14), ...range('L', 9)];
 /** The rows of S7: the project window rows, the §7 rows that are its, and the parts moved from S5. */
 const S7_ROWS = [...range('P', 40), 'S12', 'S4', 'S6', 'S14', ...KNL.filter((id) => !(id in NOT_S7))];
+/**
+ * The rows of S7 that have no `Case` with a Play yet (docs/answers-05-spikes.md §3, plan §5 S7). A row has one when
+ * renderer/next/src/project/rows.cases.ts has a case named by its id and a test of its number plays it. The list only gets
+ * shorter: a new row is not added here, and a row that has its Case is red while it stands here.
+ */
+const S7_NO_CASE = [
+  'P1',
+  'P2',
+  'P3',
+  'P4',
+  'P5',
+  'P7',
+  'P8',
+  'P11',
+  'P13',
+  'P14',
+  'P15',
+  'P16',
+  'P17',
+  'P19',
+  'P20',
+  'P21',
+  'P22',
+  'P23',
+  'P24',
+  'P25',
+  'P26',
+  'P27',
+  'P28',
+  'P29',
+  'P30',
+  'P31',
+  'P32',
+  'P33',
+  'P34',
+  'P35',
+  'P36',
+  'P37',
+  'P38',
+  'P40',
+  'S12',
+  'S4',
+  'S6',
+  'S14',
+  'K1',
+  'K2',
+  'K3',
+  'K4',
+  'K5',
+  'K6',
+  'N1',
+  'N2',
+  'N3',
+  'N4',
+  'N5',
+  'N6',
+  'N8',
+  'L3',
+  'L4',
+  'L5',
+  'L6',
+];
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
   X: [12, 'S6, the terminal'],
@@ -262,13 +336,40 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     expect(s6Wrong(read, { ...S6_NOT_DONE, S14: 'request 12' })).toEqual([expect.stringMatching(/^S14: /)]);
   });
 
+  it('S7: a row has a `Case` named by its id and a Play of it, or stands in the list of rows without one', () => {
+    const cases = read('renderer/next/src/project/rows.cases.ts');
+    const plays = read('test/unit/renderer-project-rows.test.mts');
+    const has = S7_ROWS.filter(
+      (id) => new RegExp(`^  ${id}: \\{ props`, 'm').test(cases) && plays.includes(`ProjectRowCases.${id})`),
+    );
+    expect(S7_ROWS.filter((id) => !has.includes(id))).toEqual(S7_NO_CASE);
+  });
+
   it('S7: every row of the project window has a test of its number, or stands in the list of what is not done', () => {
     expect(s7Wrong(read, S7_NOT_DONE)).toEqual([]);
   });
 
+  it('S7: a row with parts that the new page has not got is named with each of them, and no other row is', () => {
+    const said = S7_ROWS.filter((id) => rows.get(id)?.includes(NOT_ON_THE_PAGE));
+    expect(said).toEqual(Object.keys(S7_PARTS_NOT_DONE));
+    for (const [id, parts] of Object.entries(S7_PARTS_NOT_DONE)) {
+      for (const part of parts) expect(rows.get(id), id).toContain(`${part}: ${NOT_ON_THE_PAGE}`);
+      // Every part the cell names as missing stands in the list.
+      expect(rows.get(id)!.split(NOT_ON_THE_PAGE).length - 1, id).toBe(parts.length);
+    }
+  });
+
+  it('S7: no row sends the reader to a request for a part of it: the part has its test, or the words of the list above', () => {
+    // "opening the panel is request 15 of S7" stood in P34 after request 15 was merged, and nothing asked whether it was done.
+    const sends = /(?::|\bis|\buntil) requests? \d+/;
+    expect(S7_ROWS.filter((id) => sends.test(rows.get(id) ?? ''))).toEqual([]);
+  });
+
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
-    const { P40: _p40, ...withoutP40 } = S7_NOT_DONE;
-    expect(s7Wrong(read, withoutP40)).toEqual([expect.stringMatching(/^P40: a row without a test/)]);
+    // As for S6: the text of the tests with the number made another stands for a lost test.
+    const lost = (file: string) => read(file).replaceAll('P40', 'P0');
+    expect(s7Wrong(lost, S7_NOT_DONE)).toEqual([expect.stringMatching(/^P40: a row without a test/)]);
+    expect(s7Wrong(lost, { P40: 'request 19' })).toEqual([]);
     expect(s7Wrong(read, { ...S7_NOT_DONE, P1: 'request 5' })).toEqual([
       expect.stringMatching(/^P1: has a test of its number/),
     ]);

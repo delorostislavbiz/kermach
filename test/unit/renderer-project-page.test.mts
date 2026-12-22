@@ -226,6 +226,19 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  // divergence: D-056
+  it('D-056: the second tab of a list is attached while the attach of the first has no answer', async () => {
+    const answer = (sid: string) => (sid === 'a' ? new Promise(() => {}) : { ok: true });
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }), 'term:attach': answer }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        yield* page.opened('b');
+        expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a', 'b']);
+      }),
+    );
+  });
+
   it('P38: main shows the tab on the screen once more: its terminal gets the focus back, as the legacy `show` (:596)', async () => {
     await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
@@ -1025,35 +1038,23 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('P39: another language draws the words of the frame again', async () => {
-    let first: Record<string, unknown> = { look: null, dict: null, tabIcons: [], prefs: { imported: true } };
-    const words = {
-      'common.close': 'Закрити',
-      'dialogs.nastroyki': 'Налаштування',
-      'layout.title': 'Розкладка',
-      'layout.one': 'Одна',
-      'states.rabotaet': 'працює',
-    };
-    await open(
-      { 'settings:first': () => first, [LIST]: () => ({ sessions: [tab('a', { state: 'working' })] }) },
-      (page) =>
-        Effect.gen(function* () {
-          yield* page.measured();
-          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
-            'Settings',
-            'Layout: single ▾',
-            'a· working',
-          ]);
-          first = { ...first, dict: { lang: 'uk', dict: words } };
-          page.fake.fire('settings:changed', { uiZoom: 100, termFont: 17, plugins: {}, agents: {} });
-          yield* page.wait(50);
-          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
-            'Налаштування',
-            'Розкладка: одна ▾',
-            'a· працює',
-          ]);
-          expect(page.byId('close')?.attrs['title']).toBe('Закрити');
-        }),
+  it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
+    const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
+    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const own = (id: string) => {
+          const inside = (el: TestHost.TestElement): number =>
+            (el.attrs?.['data-own'] === icon.id ? 1 : 0) +
+            ((el.children ?? []) as TestHost.TestElement[]).reduce((n, c) => n + inside(c), 0);
+          const at = page.byId(id);
+          return at ? inside(at) : -1;
+        };
+        expect([own('tabs'), own('list')]).toEqual([0, 0]);
+        page.fake.fire('tabIcons:changed', [icon]);
+        yield* page.wait();
+        expect([own('tabs'), own('list')]).toEqual([1, 1]);
+      }),
     );
   });
 
@@ -1084,12 +1085,12 @@ describe('renderer/next: the minimal project page', () => {
   });
 });
 
-// The journal lines of the project window (docs/renderer-inventory.md, the row of the journal lines; closed by request 19).
+// The journal lines of the project window (docs/renderer-inventory.md P40; the lines of `NOT_YET` come with H1–H3 in S8).
 // Every `t.log(...)` of renderer/project-page.js against every Russian text of the code of the new page
 // (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
 // below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
 // it. The tables are checked both ways: an entry that no longer matches the code is red too.
-describe('renderer/next: the journal lines of the project window against the legacy texts', () => {
+describe('renderer/next: the journal lines of the project window against the legacy texts (P40)', () => {
   const legacy = legacyLines(ROOT);
   const texts = russianTexts(
     ROOT,
@@ -1192,6 +1193,16 @@ describe('renderer/next: the journal lines of the project window against the leg
       expect(on.has(words), words).toBe(true);
       expect(recorded(ref), ref).toBe(true);
     }
+  });
+  it('what is left for S8 is these five lines of a user plugin and no other: S7 closed P40 with them', () => {
+    const step = 'S8 (the user Worker, H1–H3)';
+    expect(NOT_YET).toEqual({
+      'плагин {}: не отправлено в Worker: {}': step,
+      'плагин {}: не включён — ошибка при запуске': step,
+      'плагин {}: kermachPlugin не вызван — не запущен': step,
+      'плагин {}: больше {} строк в окне — новые не показаны': step,
+      'плагин {}: свой, выключен — код не загружен': step,
+    });
   });
   it('the tables hold no entry that the code has left behind', () => {
     const on = new Set(texts.map((t) => t.text));

@@ -47,11 +47,20 @@ type Page = {
   readonly byClass: (name: string) => readonly TestHost.TestElement[];
   /** The buttons in the empty parts, one for each tab not in view. */
   readonly slotButtons: () => readonly TestHost.TestElement[];
+  readonly byTestId: (id: string) => readonly TestHost.TestElement[];
+  /** The arguments of the terminal of a tab. */
+  readonly given: (sid: string) => any;
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly textOf: (id: string) => string;
   readonly item: (id: string) => TestHost.TestElement | undefined;
   /** A divider tells where it was dragged to. */
   readonly drag: (i: number, v: number, end?: boolean) => Effect.Effect<void>;
+  /** The panel tells that "Files" is there, open or not, and the look of the window. */
+  readonly files: (on: boolean) => Effect.Effect<void>;
+  /** The last ask of the panel: what, and the row of the plugin. */
+  readonly asked: () => readonly unknown[];
+  /** What the plugins tell the page. */
+  readonly told: (what: Record<string, unknown>) => Effect.Effect<void>;
   readonly type: (value: string) => Effect.Effect<void>;
   readonly dialogs: () => readonly string[];
   /** The cross of the i-th tab. */
@@ -124,6 +133,12 @@ describe('renderer/next: the layouts of the project page', () => {
         byClass: (name) => page.all(Locator.className(name)) as readonly TestHost.TestElement[],
         slotButtons: () =>
           page.all(Locator.and(Locator.tag('button'), Locator.attr('data-sid'))) as readonly TestHost.TestElement[],
+        byTestId: all,
+        given: (sid) =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'Xterm' && (m.mount.args as any).sid === sid)
+            .at(-1)?.mount.args,
         byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
         textOf: (id) => page.all(Locator.attr('id', id)).map(textOf).join(''),
         drag: (i, v, end = true) =>
@@ -133,6 +148,37 @@ describe('renderer/next: the layouts of the project page', () => {
               .filter((m) => m.mount.name === 'Grip' && (m.mount.args as any).i === i)
               .at(-1)
               ?.answer({ i, v, end });
+            return wait();
+          }),
+        files: (on) =>
+          Effect.suspend(() => {
+            const right = host
+              .mounts()
+              .filter((m) => m.mount.name === 'RightPanel')
+              .at(-1);
+            right?.answer({ what: 'sized', mainW: 1600, sideW: 250, ui: 'kermach' });
+            right?.answer({
+              what: 'rows',
+              rows: { shown: on, tabs: [{ op: 'plugin-files', text: 'Files', on }], more: [], badge: null },
+            });
+            return wait();
+          }),
+        asked: () => {
+          const act = (
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'RightPanel')
+              .at(-1)?.mount.args as any
+          ).act;
+          return [act.n, act.what, act.id];
+        },
+        told: (what) =>
+          Effect.suspend(() => {
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'Plugins')
+              .at(-1)
+              ?.answer(what);
             return wait();
           }),
         type: (value) =>
@@ -348,6 +394,155 @@ describe('renderer/next: the layouts of the project page', () => {
     );
   });
 
+  it('P34: the focus that comes into a part without a press chooses it too, a terminal or an empty part (project-page.js:724)', async () => {
+    const parts = [key('a', 'shell', 0), key('b', 'claude', 0), null];
+    const saved = { v: 1, kind: 'cols3', fr: [0.3, 0.6], parts, focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const come = (el: TestHost.TestElement | undefined) => {
+          if (el) Locator.fire(el, 'focusin', { within: false });
+          return page.wait();
+        };
+        yield* come(page.byClass('pane').find((p) => p.attrs['data-sid'] === 'b'));
+        expect(page.panes().map((p) => p[2])).toEqual([false, true, false]);
+        yield* come(page.byClass('lslot')[0]);
+        expect(page.panes().map((p) => p[2])).toEqual([false, false, false]);
+        expect(page.byClass('lslot')[0]?.attrs['class']).toContain('focus');
+      }),
+    );
+  });
+
+  it('P34: only the terminal of the tab on the screen is asked to take the focus; one in view in another part is when chosen (project-page.js:596)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        // 0: it does not take the focus (island.ts).
+        const takes = () => ['a', 'b', 'c'].map((sid) => page.given(sid).focus > 0);
+        expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
+        expect(takes()).toEqual([true, false, false]);
+        yield* page.click(page.byTestId('project.tab')[1]);
+        expect(takes()).toEqual([false, true, false]);
+      }),
+    );
+    // A layout of the file: the keys go to the part that had the focus when it was saved.
+    await open({ [GET]: () => ({ ...saved, focus: 1 }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(['a', 'b', 'c'].map((sid) => page.given(sid).focus > 0)).toEqual([false, true, false]);
+        expect(page.panes().map((p) => p[2])).toEqual([false, true, false]);
+      }),
+    );
+  });
+
+  it('P34: a click on a tab moves the focus to its part; a tab not in view takes the place in the focused part, in the strip and in the list (project-page.js:596, :605)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    for (const id of ['project.tab', 'project.row'])
+      await open({ [GET]: () => saved }, (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const click = (sid: string) => page.click(page.byTestId(id).find((e) => e.attrs['data-sid'] === sid));
+          const takes = () => ['a', 'b', 'c'].filter((sid) => page.given(sid).focus > 0);
+          yield* click('b');
+          expect([page.panes(), takes()], id).toEqual([
+            [
+              ['a', true, false],
+              ['b', true, true],
+              ['c', false, false],
+            ],
+            ['b'],
+          ]);
+          yield* click('c');
+          expect([page.panes(), takes()], id).toEqual([
+            [
+              ['a', true, false],
+              ['b', false, false],
+              ['c', true, true],
+            ],
+            ['c'],
+          ]);
+          yield* page.wait(450);
+          expect(page.args(SET).at(-1), id).toEqual([
+            { ...saved, parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 1 },
+          ]);
+        }),
+      );
+  });
+
+  it('P34, P29: a new tab, or the tab of an error, takes the focused part at once, before any list (project-page.js:596, :605)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
+    for (const [name, answer] of [
+      ['made', () => ({ session: tab('new') })],
+      ['refused', () => ({ error: 'no' })],
+    ] as const)
+      await open({ [GET]: () => saved, 'term:create': answer }, (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const lists = page.args(LIST).length;
+          yield* page.press('addShell');
+          expect(page.args(LIST), name).toHaveLength(lists);
+          expect(
+            page.panes().map(([, on, focus]) => [on, focus]),
+            name,
+          ).toEqual([
+            [true, false],
+            [false, false],
+            [false, false],
+            [true, true],
+          ]);
+        }),
+      );
+  });
+
+  it('P34: a tab a plugin opened takes the focused part, and with `focus: false` it takes none and the keys stay (t706)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const opened = (sid: string, focus: boolean) => {
+          const session = { kind: 'shell', color: '', runs: '', icon: '', bypass: false, warm: false, warmLast: null };
+          const more = {
+            ctxWin: '',
+            ctxRun: '',
+            card: false,
+            state: '',
+            alive: true,
+            hidden: false,
+            connecting: false,
+          };
+          const made = { ...session, ...more, sid, title: sid, failed: false, notice: '' };
+          return page.told({ what: 'opened', tab: made, focus });
+        };
+        const keys = page.given('b').focus;
+        yield* opened('quiet', false);
+        expect(page.panes().find(([sid]) => sid === 'quiet')).toEqual(['quiet', false, false]);
+        expect(page.panes()).toContainEqual(['b', true, true]);
+        expect(page.given('b').focus).toBe(keys);
+        yield* opened('loud', true);
+        expect(page.panes()).toContainEqual(['a', true, false]);
+        expect(page.panes()).toContainEqual(['b', false, false]);
+        expect(page.panes()).toContainEqual(['loud', true, true]);
+      }),
+    );
+  });
+
+  it('P14, P34: a tab in view in another part is marked `vis` in the list and in the strip (project-page.js:871)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const marks = (id: string) =>
+          page.byTestId(id).map((e) => (e.attrs['class'] ?? '').split(' ').filter((c) => c === 'on' || c === 'vis'));
+        const want = { a: ['on'], b: ['vis'], c: [] };
+        for (const id of ['project.row', 'project.tab'])
+          expect(Object.fromEntries(page.byTestId(id).map((e, i) => [e.attrs['data-sid'], marks(id)[i]]))).toEqual(
+            want,
+          );
+      }),
+    );
+  });
+
   it('P34: a preset gives each part the first tab of its kind, and its shares; the preset is a choice of the menu', async () => {
     const presets = [
       { name: 'Two', kind: 'cols2', fr: [0.4], parts: ['claude', 'terminal'], files: { open: true, width: 520 } },
@@ -357,11 +552,12 @@ describe('renderer/next: the layouts of the project page', () => {
       (page) =>
         Effect.gen(function* () {
           yield* page.measured();
+          yield* page.files(false);
           yield* page.press('layoutBtn');
           expect(page.items()).toEqual(['k:one', 'k:cols2', 'k:cols3', 'k:one2', 'k:grid4', 'p:0', 'del']);
           yield* page.click(page.item('p:0'));
           expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
-          // "Files": the width of the right panel is the preset's; opening the panel is request 15 of S7.
+          // "Files": the width of the right panel is the preset's.
           expect(page.args('prefs:set')).toEqual([[{ rightWidth: 520 }]]);
           yield* page.wait(450);
           expect(page.args(SET)).toEqual([
@@ -427,6 +623,94 @@ describe('renderer/next: the layouts of the project page', () => {
           expect(page.args('settings:set')).toEqual([]);
           expect(page.dialogs()).toHaveLength(1);
           expect(page.dialogs()[0]).toContain('20');
+        }),
+    );
+  });
+
+  it('P34: a preset opens or closes "Files" by the row of the plugin, and is saved with "Files" as it is now (project-page.js:1874, :1910)', async () => {
+    const parts = ['terminal', 'claude'];
+    const presets = [
+      { name: 'Open', kind: 'cols2', fr: [0.5], parts, files: { open: true, width: 520 } },
+      { name: 'Shut', kind: 'cols2', fr: [0.5], parts, files: { open: false, width: 300 } },
+    ];
+    await open(
+      {
+        'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }),
+        'settings:set': () => ({ ok: true }),
+        // No width was chosen: the one of the look is kept in the preset.
+        'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {} }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const item = (id: string) =>
+            Effect.gen(function* () {
+              yield* page.press('layoutBtn');
+              yield* page.click(page.item(id));
+            });
+          const saved = (name: string) =>
+            Effect.gen(function* () {
+              yield* item('save');
+              yield* page.type(name);
+              yield* page.click(page.byClass('ok')[0]);
+              const last = page.args('settings:set').at(-1)?.[0] as { layoutPresets: { files: unknown }[] };
+              return last.layoutPresets.at(-1)?.files;
+            });
+          // The plugin "Files" is not on the page: neither its panel nor the width is touched.
+          yield* item('p:0');
+          expect([page.asked()[0], page.args('prefs:set')]).toEqual([0, []]);
+          yield* page.files(false);
+          expect(yield* saved('A')).toEqual({ open: false, width: 380 });
+          // Closed already: nothing is pressed, and the width of a preset with "Files" closed is not taken.
+          yield* item('p:1');
+          expect([page.asked()[0], page.args('prefs:set')]).toEqual([0, []]);
+          yield* item('p:0');
+          expect([page.asked(), page.args('prefs:set')]).toEqual([[1, 'row', 'plugin-files'], [[{ rightWidth: 520 }]]]);
+          yield* page.files(true);
+          expect(yield* saved('B')).toEqual({ open: true, width: 520 });
+          // Open already: no press.
+          yield* item('p:0');
+          expect(page.asked()[0]).toBe(1);
+          yield* item('p:1');
+          expect(page.asked()).toEqual([2, 'row', 'plugin-files']);
+        }),
+    );
+  });
+
+  it('N4, P34: after a layout is chosen, a preset is saved or its delete is left, the tab on the screen gets the focus back (project-page.js:843, :1898-1928)', async () => {
+    const presets = [
+      { name: 'One', kind: 'cols2', fr: [0.5], parts: ['terminal', 'claude'], files: { open: false, width: 350 } },
+    ];
+    await open(
+      {
+        'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }),
+        'settings:set': () => ({ ok: true }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const focus = () => page.given('a').focus as number;
+          const start = focus();
+          const item = (id: string) =>
+            Effect.gen(function* () {
+              yield* page.press('layoutBtn');
+              yield* page.click(page.item(id));
+            });
+          yield* item('k:cols2');
+          expect(focus()).toBe(start + 1);
+          yield* item('p:0');
+          expect(focus()).toBe(start + 2);
+          // While the name is asked, the focus is of the dialog.
+          yield* item('save');
+          expect(focus()).toBe(start + 2);
+          yield* page.type('Mine');
+          yield* page.click(page.byClass('ok')[0]);
+          expect(focus()).toBe(start + 3);
+          yield* item('del');
+          yield* page.click(page.item('0'));
+          expect([page.dialogs().length, focus()]).toEqual([1, start + 3]);
+          yield* page.click(page.byClass('cancel')[0]);
+          expect([page.dialogs().length, focus()]).toEqual([0, start + 4]);
         }),
     );
   });

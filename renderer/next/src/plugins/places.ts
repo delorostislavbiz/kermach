@@ -17,7 +17,7 @@ import { RawBridge, type Raw } from '../adapter/raw.ts';
 import { Tab, tabOf } from '../adapter/terminals.ts';
 import { langAtom, translator } from '../shared/i18n.ts';
 import { settingsAtom, settingsFailAtom } from '../shared/settings.ts';
-import { measureNow } from '../project/create.ts';
+import { measureNow, Part } from '../project/create.ts';
 import type { HostPage } from './host.ts';
 import { startPlugins } from './loader.ts';
 import { makePages } from './pages.ts';
@@ -72,6 +72,7 @@ export const PluginTold = Schema.Union([
     color: Schema.String,
     icon: Schema.String,
     pos: Schema.Finite,
+    look: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     what: Schema.Literal('pageSet'),
@@ -83,6 +84,8 @@ export const PluginTold = Schema.Union([
     busy: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({ what: Schema.Literal('show'), sid: Schema.String }),
+  /** A page tab in view in another part of the layout was pressed, or the focus came into it (P34). */
+  Schema.Struct({ what: Schema.Literal('focused'), sid: Schema.String }),
   Schema.Struct({
     what: Schema.Literal('button'),
     id: Schema.String,
@@ -125,6 +128,24 @@ export const openFor = async (
   return r;
 };
 
+/** `host.openTab`: the tab starts with the size it will have, in a layout that of the focused part (P29). */
+export const openTabOf =
+  (
+    raw: Raw,
+    told: (told: PluginTold) => void,
+    now: () => {
+      readonly font: number;
+      readonly theme: Record<string, string>;
+      readonly part: Part;
+      readonly cols: number;
+      readonly rows: number;
+    },
+  ) =>
+  (kind: string, options: Readonly<Record<string, unknown>>, focus: boolean) => {
+    const { font, theme, part, cols, rows } = now();
+    return openFor(raw, told, measureNow(font, theme, part) ?? { cols, rows }, kind, options, focus);
+  };
+
 export const Plugins = Mount.makeStream(
   'Plugins',
   {
@@ -153,11 +174,14 @@ export const Plugins = Mount.makeStream(
       pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
       /** The page tab whose close came last, and how many there were. */
       closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+      /** The colour and the icon chosen last for a page tab, and how many choices there were. */
+      looking: Schema.Struct({ sid: Schema.String, color: Schema.String, icon: Schema.String, n: Schema.Finite }),
       /** For the size of a tab a plugin opens: the font and colours of the page, and the first measure of the area. */
       font: Schema.Finite,
       theme: Schema.Record(Schema.String, Schema.String),
       cols: Schema.Finite,
       rows: Schema.Finite,
+      part: Part,
     },
   },
   (_root: HTMLElement, first, changes) =>
@@ -179,15 +203,11 @@ export const Plugins = Mount.makeStream(
             terminals: () => now.terminals,
             isActive: (sid) => now.active === sid,
             tr: () => translator(registry.get(langAtom)),
-            openTab: (kind, options, focus) =>
-              openFor(
-                raw,
-                (told) => void Queue.offerUnsafe(queue, told),
-                measureNow(now.font, now.theme) ?? { cols: now.cols, rows: now.rows },
-                kind,
-                options,
-                focus,
-              ),
+            openTab: openTabOf(
+              raw,
+              (told) => void Queue.offerUnsafe(queue, told),
+              () => now,
+            ),
             closeSilently: async (sid) => {
               // The daemon does not know a page tab and would answer ok (project-page.js:1124).
               if (pages.has(sid))
@@ -246,6 +266,7 @@ export const Plugins = Mount.makeStream(
               Effect.sync(() => {
                 const press = next.pressed.n !== now.pressed.n && next.pressed.id;
                 const shut = next.closing.n !== now.closing.n && next.closing.sid;
+                const chosen = next.looking.n !== now.looking.n ? next.looking : null;
                 now = next;
                 begin();
                 pages.seen(next.pages, next.active, next.focus);
@@ -253,7 +274,9 @@ export const Plugins = Mount.makeStream(
                 if (shut) void pages.close(shut);
                 // After each change of the page, as the legacy page tells them after each render. A redraw that changes no
                 // other argument is a change of `draws`; one that changes both is one change.
-                loader?.told();
+                const told = (): void => loader?.told();
+                if (chosen) pages.look(chosen.sid, chosen, told);
+                else told();
               }),
             ),
             Effect.forkScoped,

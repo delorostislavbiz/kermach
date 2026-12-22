@@ -9,8 +9,16 @@
 import { Schema } from 'effect';
 import { conversations, type Tab, WarmLast } from '../adapter/terminals.ts';
 
-/** What a page tab has that a terminal has not: its place in the strip, its address, and an agent at work in it (t1961). */
-export const PageOf = Schema.Struct({ pos: Schema.Finite, url: Schema.String, busy: Schema.Boolean });
+/**
+ * What a page tab has that a terminal has not: its place in the strip, its address, an agent at work in it (t1961), and
+ * whether its plugin takes a colour and an icon (`look`, P17).
+ */
+export const PageOf = Schema.Struct({
+  pos: Schema.Finite,
+  url: Schema.String,
+  busy: Schema.Boolean,
+  look: Schema.optional(Schema.Literal(true)),
+});
 /** The place "always at the end" (`pos: Infinity` of a plugin): larger than any strip. */
 export const PAGE_END = Number.MAX_SAFE_INTEGER;
 export type PageOf = typeof PageOf.Type;
@@ -240,6 +248,14 @@ export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
   return onScreen(next, order[Math.min(Math.max(0, now.order.indexOf(now.active)), order.length - 1)] ?? '');
 };
 
+/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind. */
+export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
+  a.length === b.length &&
+  a.every((x, i) => {
+    const y = b[i];
+    return !!y && x.sid === y.sid && x.title === y.title && x.state === y.state && x.kind === y.kind;
+  });
+
 /** Main asks to show a tab. */
 export const shown = (now: Tabs, sid: string): Tabs => {
   const next = { ...now, leaving: without(now.leaving, sid) };
@@ -384,6 +400,7 @@ export const pageAdded = (
     readonly title: string;
     readonly color: string;
     readonly icon: string;
+    readonly look?: true | undefined;
   },
   pos: number | undefined,
 ): Tabs => {
@@ -394,8 +411,9 @@ export const pageAdded = (
       : typeof pos === 'number' && Number.isInteger(pos) && pos >= 0
         ? Math.min(pos, PAGE_END)
         : strip(now).length;
+  const { look, ...rest } = tab;
   const pane: Pane = {
-    ...tab,
+    ...rest,
     runs: '',
     bypass: false,
     warm: false,
@@ -410,7 +428,7 @@ export const pageAdded = (
     notice: '',
     lost: false,
     link: 0,
-    page: { pos: at, url: '', busy: false },
+    page: { pos: at, url: '', busy: false, ...(look && { look }) },
   };
   return { ...now, panes: [...now.panes, pane] };
 };

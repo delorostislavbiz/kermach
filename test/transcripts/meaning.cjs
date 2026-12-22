@@ -1,5 +1,7 @@
 // kermach-transcript: what a normalized transcript means (docs/main-design.md §7.5, the rows on comparing):
-//   - the order within one window (per channel) and within one daemon connection is compared; across them it is not;
+//   - the order within one window (per channel) and within one daemon connection is compared; across them it is not.
+//     `term:write` of a window on its new page is compared per terminal (S7, #322; the owners' decision of 22.12.2026,
+//     docs/answers-05-s7-parts.md §1.3);
 //   - the coarse void events between two steps are compared as "at least one", not by count;
 //   - the daemon polls (`list`) of a step: the last one, the state the step settled in;
 //   - `term:data` and daemon `data` frames are not compared chunk by chunk: the joined output per sid is compared by

@@ -1,9 +1,9 @@
 // The row above the terminals (docs/renderer-inventory.md P11), from renderer/index.html #tabrow and
 // renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
 // the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
-// Here so far: the markup, the line of the open tab, the strip (strip.ts) and "+", which opens the menu "+" (request 9).
+// The strip is strip.ts; "+" opens the menu "+" (plus.ts), "Layout" the menu of the layouts (layout-view.ts).
 // "…" opens the menu of the tab on the screen under it, as a right click (P17); it stays pressed while the menu or its
-// dialog is open. "in background: N" stands after "Layout" (P23, background.ts). "Layout" is request 11, "Show sidebar" request 13, the right panel 15, "Browser" 16.
+// dialog is open. "in background: N" stands after "Layout" (P23, background.ts).
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isState, stateWord, type StateName } from '../shared/states.ts';
