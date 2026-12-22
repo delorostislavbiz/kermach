@@ -11,19 +11,21 @@ channel.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
-- [x] **The adapter:**
+- [ ] **The adapter:**
   - [x] only `src/adapter/` reads `window.kermach` (S4, #149: `test/unit/renderer-adapter-only.test.mts`);
   - [x] the lift is one helper with its type test (S4, #149: `adapter/lift.ts`, `lift.typecheck.ts`);
   - [x] no write is retried (S4, #149: `test/unit/renderer-adapter.test.mts`);
   - [x] `renderer/next/` makes no `sendSync`, apart from those of §2.4, if the numbers kept them (S4, #149: none at all;
     the adapter-only test).
-  - `term:data` and `raw.ts`, which were still to come, are in since S6 (`adapter/term-stream.ts`, `adapter/raw.ts`).
+  - `term:data` and `raw.ts`, which were still to come, are in: `adapter/term-stream.ts` since S6, `adapter/raw.ts` since S7.
+    The item as a whole was to be ticked with what comes in S6–S8, so it waits for S8.
   - Done before: the bridge's members without fields no longer take `never[]`; `contract/bridge.test-d.ts` pins it (#131).
 - [ ] **The preferences:** the four are in main, imported once, followed across windows. The plugins' `localStorage` is
       untouched.
   - Done: the four are in main, and only the project page imports them, once (S4, #149, #151, #155). The new project page
-    follows the width of the right panel changed by another window (the Case `L7`, `renderer-project-rows.test.mts`, #344).
-    Following the other three was not checked for this list.
+    follows all four when another window writes them: the hidden left panel and the folded groups (`P3`, `P13` in
+    `renderer-project-prefs.test.mts`), the section «Projects» (`P7` in `renderer-project-rail.test.mts`) and the width of the
+    right panel (`L7` in `renderer-project-rows.test.mts`). That the plugins' `localStorage` is untouched has no test named here.
 - [ ] **Parity:**
   - [ ] every row of both windows' lists is done with a test named by its id, or dropped by Rostyslav in the
         Ukrainian report;
@@ -55,8 +57,8 @@ channel.
   - Done: `ru.json` (S3; the texts of the projects window in #161, of the project window in #310), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
-  - Held so far: no file of `test/transcripts/main` changed from S6 to the close of S7. `ci` on `main` 3c9c319 is green
-    (51105692277).
+  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` 54f59a7 is green
+    (51111074153).
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
@@ -70,7 +72,7 @@ channel.
     - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #162 (`contract/`),
       #161 (`ru.json`, read under Russian for the first window's title, grew),
       S6 the attach mark (`main/terminals/dispatch.ts`, 214 bytes more) and the Russian texts of the terminal (`ru.json`,
-      1,199 bytes more), S7 #310 (`ru.json`). Without a trace: #170 (`ru.json`, 311 bytes more).
+      1,199 bytes more), S7 #252 (`main/pages.ts`) and #310 (`ru.json`). Without a trace: #170 (`ru.json`, 311 bytes more).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B of the terminal
@@ -2762,9 +2764,17 @@ in the step that builds that row.» Counted on `3c9c319`:
 | S6 (X1–X12, S26, S6, S14) | 15 | 0 | 15 |
 | S7 (P, K, N, L and the parts moved from S5) | 63 | 8: P6, P9, P10, P12, P18, P39, L7, N7 | 55 |
 
-S26, S6 and S14 are counted in more than one step. S5 and S6 have `Case` values, but they are named by screens, not by rows.
+Five rows are counted in two or three steps: S4, S6, S12, S14 and S26. S5 has `Case` values, but they are named by screens,
+not by rows. The terminal of S6 has no `Case` at all.
 The rows of S7 without a `Case` stand in `S7_NO_CASE`; S5 and S6 have no such list. We found no answer that takes the
 condition back.
+
+#### Changes to CI and to shared checks since #332
+
+- #337 and #344 add the list `S7_NO_CASE` and new checks of `term-next.cjs`.
+- #345 changes three rules of the comparison (above).
+- #346: the P34 check takes the line ends out of the text of a shell before the search.
+- #347 adds two starts of the page smoke, `live-site` and `live-refused`.
 
 #### What was not checked in a window
 
