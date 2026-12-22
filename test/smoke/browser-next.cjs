@@ -429,7 +429,9 @@ const steps = async (p, d) => {
       return { item: document.getElementById('addBrowser').textContent, button: document.getElementById('tbBrowser').title,
         address: p.querySelector('input').placeholder, back: p.querySelector('[data-b="back"]').title };
     })()`);
-  const ru = await words();
+  // Russian is set, not taken from the system: a runner of CI has an English one.
+  await js("window.kermach.settings.set({ lang: 'ru' }).then(() => 0)");
+  const ru = await settled(words, (w) => w.item === 'Браузер');
   const tabsBefore = await strip();
   await js("window.kermach.settings.set({ lang: 'en' }).then(() => 0)");
   const en = await settled(words, (w) => w.back !== ru.back && w.item !== ru.item && w.address !== ru.address);
