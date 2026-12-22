@@ -7,6 +7,17 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const pty = require(path.join(ROOT, 'node_modules', 'node-pty'));
+// The launches of PowerShell by own-root are counted (#329): the wrapper goes in before own-root is loaded, a build of it may
+// take execFile by name. Not when this file is only imported (for pickChildren).
+let launches = 0;
+if (require.main === module) {
+  const cp = require('child_process');
+  const real = cp.execFile;
+  cp.execFile = (file, args, ...rest) => {
+    if (/powershell\.exe$/i.test(file) && /Get-Process -Id /.test(String(args && args[args.length - 1]))) launches++;
+    return real(file, args, ...rest);
+  };
+}
 const ownRoot = require(path.join(ROOT, 'daemon', 'own-root.js'));
 
 const CMD = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
@@ -85,18 +96,20 @@ const spawnPty = async () => {
   const r6 = await ownRoot.check(4, a.from, a.to);
   ok(r6.verdict === 'foreign' || r6.verdict === 'absent', `системный процесс 4 — не own (${r6.verdict}, время ${r6.started === undefined ? 'не читается' : r6.started})`);
 
-  // 7. Ten roots at once - one PowerShell launch: the time is the same as for one.
+  // 7. Ten roots at once - one PowerShell launch. The launches are counted; the times are only written down (#329).
   const ten = [];
   ten.push(...await Promise.all(Array.from({ length: 10 }, spawnPty)));
   t = Date.now();
+  const before = launches;
   const rs = await Promise.all(ten.map((x) => ownRoot.check(x.p.pid, x.from, x.to)));
   const tenMs = Date.now() - t;
+  const tenLaunches = launches - before;
   t = Date.now();
   await ownRoot.check(ten[0].p.pid, ten[0].from, ten[0].to);
   const oneMs = Date.now() - t;
   note(`10 корней сразу: ${tenMs} мс; один: ${oneMs} мс`);
   ok(rs.every((x) => x.verdict === 'own'), `10 свежих корней — все own (${rs.map((x) => x.verdict).join(',')})`);
-  ok(tenMs < oneMs * 2 + 300, 'десять сверок сразу — один запуск, не в 10 раз дольше одной');
+  ok(tenLaunches === 1, `десять сверок сразу — один запуск PowerShell (запусков: ${tenLaunches})`);
 
   const roots = [a, ...ten].map((x) => x.p.pid);
   for (const x of [a, ...ten]) { try { x.p.kill(); } catch {} }
