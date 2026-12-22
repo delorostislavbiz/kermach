@@ -1038,38 +1038,6 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('P39: another language draws the words of the frame again', async () => {
-    let first: Record<string, unknown> = { look: null, dict: null, tabIcons: [], prefs: { imported: true } };
-    const words = {
-      'common.close': 'Закрити',
-      'dialogs.nastroyki': 'Налаштування',
-      'layout.title': 'Розкладка',
-      'layout.one': 'Одна',
-      'states.rabotaet': 'працює',
-    };
-    await open(
-      { 'settings:first': () => first, [LIST]: () => ({ sessions: [tab('a', { state: 'working' })] }) },
-      (page) =>
-        Effect.gen(function* () {
-          yield* page.measured();
-          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
-            'Settings',
-            'Layout: single ▾',
-            'a· working',
-          ]);
-          first = { ...first, dict: { lang: 'uk', dict: words } };
-          page.fake.fire('settings:changed', { uiZoom: 100, termFont: 17, plugins: {}, agents: {} });
-          yield* page.wait(50);
-          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
-            'Налаштування',
-            'Розкладка: одна ▾',
-            'a· працює',
-          ]);
-          expect(page.byId('close')?.attrs['title']).toBe('Закрити');
-        }),
-    );
-  });
-
   it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
     const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
     await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>

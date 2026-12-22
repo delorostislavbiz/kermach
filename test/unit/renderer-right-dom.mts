@@ -41,7 +41,7 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
   /** What was pressed on the rows of the plugins and on their icon, in order. */
   const pressed: string[] = [];
   /** The width of the panel's strip and of each of its captions. */
-  const size = { room: 600, tab: 100 };
+  const size = { room: 600, tab: 100, main: 1400 };
   const rect = () => ({ left: 700, top: 40, width: size.room });
   const badge = {
     hidden: false,
@@ -109,7 +109,11 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     right,
     sideFoot,
     rtabs,
-    main: { clientWidth: 1400 },
+    main: {
+      get clientWidth() {
+        return size.main;
+      },
+    },
     ...Object.fromEntries(sideRows.map((r) => [r.id, r])),
   };
   const fonts = new EventTarget();
@@ -121,7 +125,14 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     getElementById: (id: string) => byId[id] ?? panels.find((p) => p.id === id) ?? null,
     querySelector: (q: string) => (q === '#plugin-history .wn' ? badge : null),
   };
-  const grip = Object.assign(new EventTarget(), { ownerDocument: doc, classList: classes() });
+  const grip = Object.assign(new EventTarget(), {
+    ownerDocument: doc,
+    classList: classes(),
+    setPointerCapture: () => {},
+    releasePointerCapture: () => {},
+  });
+  const pointer = (type: string, clientX: number) =>
+    grip.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { button: 0, pointerId: 1, clientX }));
 
   /** Runs the body of the page's mount; `sync` gives it the args the view has now and lets both sides answer. */
   const run = (root: TestHost.TestRoot<any, any, any, any>) =>
@@ -169,6 +180,12 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     html: html.classList,
     width: () => right.style['width'],
     open: () => panels.filter((p) => !p.hidden).map((p) => p.id),
+    /** The left button goes down on the edge of the panel, moves, and is let go. */
+    edge: {
+      down: (x: number) => void pointer('pointerdown', x),
+      move: (x: number) => void pointer('pointermove', x),
+      up: (x: number) => void pointer('pointerup', x),
+    },
     /** The "History" row draws its icon again. */
     rowsChanged: () => changed(sideFoot),
     fontsLoaded: () => fonts.dispatchEvent(new Event('loadingdone')),
