@@ -210,8 +210,11 @@ describe(`wrong hook bodies (${IMPL})`, { timeout: 120000 }, () => {
     port = Number(/KERMACH_HOOK_PORT=(\d+)/.exec(text)?.[1]);
     token = /KERMACH_HOOK_TOKEN=(\S+)/.exec(text)?.[1] ?? '';
     if (!printed || !port || !token) {
-      const shown = text.replace(/(KERMACH_(?:HOOK_TOKEN|TAB_KEY|BROWSER_AUTH)=)\S+/g, '$1<hidden>');
-      throw new Error(`the tab did not print its hook variables:\n${shown}`);
+      // The names only: the screen holds the token, and a long value wraps to a second line.
+      const names = text.match(/KERMACH_\w+(?==)/g)?.join(', ') || 'none';
+      throw new Error(
+        `the tab did not print its hook variables: env-end ${printed ? 'came' : 'did not come'}, names: ${names}`,
+      );
     }
   });
   afterAll(async () => {
