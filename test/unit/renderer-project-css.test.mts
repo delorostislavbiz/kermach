@@ -41,6 +41,19 @@ describe('the styles of the new project page', () => {
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
+  // answers-05-s7-parts §3.4: every rule of the legacy page is in the sheets of the new one, the order of page.css is the first test's.
+  it('have between them every rule of the legacy page', () => {
+    const old = rulesOf(styleOf(read('renderer/index.html')).replace(`../${FONT}`, `../../${FONT}`));
+    const dir = 'renderer/next/src/project';
+    const sheets = fs
+      .readdirSync(path.join(ROOT, dir))
+      .filter((f) => f.endsWith('.css'))
+      .map((f) => rulesOf(read(`${dir}/${f}`)));
+    // `.vis`, the mark of the tabs seen in other parts, comes with part 7 (the branch m05/s7-page-look).
+    const vis = /^\.tab\.vis,\.term\.vis\{/;
+    expect(old.filter((rule) => !vis.test(rule) && !sheets.some((sheet) => sheet.includes(rule)))).toEqual([]);
+  });
+
   it('the font is the file of fonts/, seen from the page of the build', () => {
     expect(read('renderer/next/src/project/page.css')).toContain(`url('../../${FONT}')`);
     expect(fs.existsSync(path.join(ROOT, 'renderer', 'dist', '..', '..', FONT))).toBe(true);
