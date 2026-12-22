@@ -107,9 +107,12 @@ const steps = async (p, d) => {
   const personTab = async (page, address) => {
     const before = await stripOf(page);
     await page.press('#addBrowser');
-    const sid = (await settled(() => stripOf(page), (o) => o.length === before.length + 1)).find(
-      (x) => !before.includes(x),
-    );
+    const sid = (
+      await settled(
+        () => stripOf(page),
+        (o) => o.length === before.length + 1,
+      )
+    ).find((x) => !before.includes(x));
     if (address) {
       await page.js(
         `(() => { const i = document.querySelector('${pane(sid)} input'); i.focus(); i.value = ${JSON.stringify(address)};
@@ -242,7 +245,12 @@ const steps = async (p, d) => {
   seen('the tab of the agent', {
     code: open1.code,
     background: stays === shell,
-    marks: agentMark && { agent: agentMark.agent, any: agentMark.any, byAgent: agentMark.byAgent, site: agentMark.site },
+    marks: agentMark && {
+      agent: agentMark.agent,
+      any: agentMark.any,
+      byAgent: agentMark.byAgent,
+      site: agentMark.site,
+    },
     agent: agentPanel.agent,
     any: agentPanel.any,
   });
@@ -267,7 +275,9 @@ const steps = async (p, d) => {
   const mineGuest = await guestOf(p, mine);
   let N = await n(mine);
   const values = () =>
-    mineGuest.executeJavaScript("({ field: document.getElementById('i').value, pressed: window.n || 0, title: document.title })");
+    mineGuest.executeJavaScript(
+      "({ field: document.getElementById('i').value, pressed: window.n || 0, title: document.title })",
+    );
   const acts = [
     ['click', '--css', '#b'],
     ['fill', '--css', '#i', 'typed'],
@@ -791,7 +801,10 @@ const steps = async (p, d) => {
     const were = await strip();
     await press('#addShell');
     const terminal = (await settled(strip, (o) => o.length === were.length + 1)).find((sid) => !were.includes(sid));
-    await until(async () => /PS .*>\s*$/.test(String((await d.c.request('read', { sid: terminal })).text).trimEnd()), 300);
+    await until(
+      async () => /PS .*>\s*$/.test(String((await d.c.request('read', { sid: terminal })).text).trimEnd()),
+      300,
+    );
     // The channel first: with another one in the environment nothing is run.
     const line1 = `if ($env:KERMACH_BROWSER_PIPE -eq '${pipe}') { kermach browser tabs --json | Out-File -Encoding utf8 '${out}'; "code $LASTEXITCODE" | Out-File -Append -Encoding utf8 '${out}' } else { 'another channel' | Out-File -Encoding utf8 '${out}' }`;
     await d.c.request('write', { sid: terminal, data: `${line1}\r` });

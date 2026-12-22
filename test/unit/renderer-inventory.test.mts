@@ -55,16 +55,11 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
  * the rows of `LIVE` also a live check (`liveProved`). A row that stands here and has such a test is red too.
  */
 const S8_NOT_DONE: Record<string, string> = {
-  B3: 'request 4',
-  B4: 'request 4',
-  B5: 'request 4',
   B6: 'request 5',
   B7: 'request 5',
-  B10: 'request 4',
-  B13: 'request 4',
   K15: 'requests 3 and 5',
-  // Done by request 6: the menu "..." of the tab panel with the permission and the shared login (browser-agent.cjs, B8).
-  N14: 'request 4: views, custom sizes; request 5: bookmarks, folders, agent choice',
+  // Done: the views and custom sizes (browser-views.cjs, B3) and the menu "..." of the tab panel (browser-agent.cjs, B8).
+  N14: 'request 5: bookmarks, folders, agent choice',
 };
 /** As `S7_PARTS_NOT_DONE`, for the rows of S8 that have a test of their number. */
 const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
@@ -452,7 +447,7 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
 
   it('S8: the rule names a row taken out of the list without a test, and a name that is no row', () => {
     const without = (id: string) => Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== id));
-    expect(s8Wrong(read, without('B3'))).toEqual([expect.stringMatching(/^B3: a row without a test/)]);
+    expect(s8Wrong(read, without('B6'))).toEqual([expect.stringMatching(/^B6: a row without a test/)]);
     expect(s8Wrong(read, { ...S8_NOT_DONE, B99: 'request 99' })).toEqual(['B99: not a row of S8']);
   });
 
@@ -471,9 +466,11 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     // The same check, and no leg starts the runner of its file.
     const unrun = (file: string) =>
       file === LEGS ? named(file).replaceAll('run-pages.cjs', 'run-theme.cjs') : named(file);
-    // The rows that a live check alone proves go red with it: B1, B2 and B11 of browser-next.cjs, B8 and B9 of browser-agent.cjs.
+    // The rows that the live checks of the browser alone prove go red with them.
     expect(s8Wrong(unrun, list, table)).toEqual(
-      ['B1', 'B2', 'B8', 'B9', 'B11'].map((id) => expect.stringMatching(new RegExp(`^${id}: a row without a test`))),
+      ['B1', 'B2', 'B3', 'B4', 'B5', 'B8', 'B9', 'B10', 'B11', 'B13'].map((id) =>
+        expect.stringMatching(new RegExp(`^${id}: a row without a test`)),
+      ),
     );
   });
 

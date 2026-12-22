@@ -44,7 +44,7 @@ const LEGS = [
   [
     'node test/smoke/run.cjs --pages=projects:next,project:next',
     'node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next',
-    `SMOKE_ONLY=live,own ${PAGES}`,
+    `SMOKE_ONLY=live,own,views ${PAGES}`,
   ],
 ];
 
