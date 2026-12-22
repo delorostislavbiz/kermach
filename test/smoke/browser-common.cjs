@@ -108,11 +108,15 @@ const siteTabs = () => {
   }
 };
 
-/** The window, its page and what a hand does in it. */
-const openWindow = async () => {
+/** The window, its page and what a hand does in it; `not` is a window that is not meant (the one of another project). */
+const openWindow = async (not) => {
   const w = await until(async () => {
     const x = BrowserWindow.getAllWindows().find(
-      (one) => !one.isDestroyed() && one.webContents.getURL().split(/[?#]/)[0] === PAGE && !one.webContents.isLoading(),
+      (one) =>
+        one !== not &&
+        !one.isDestroyed() &&
+        one.webContents.getURL().split(/[?#]/)[0] === PAGE &&
+        !one.webContents.isLoading(),
     );
     // The browser puts its item in "+" once main gave it its tabs: the last thing the checks below need.
     return (
@@ -252,6 +256,8 @@ const run = (steps) => {
 module.exports = {
   app,
   webContents,
+  DATA,
+  PROJECT,
   OLD,
   check,
   info: (line) => lines.push(`info ${line}`),
@@ -261,6 +267,7 @@ module.exports = {
   siteTabs,
   asked,
   opened,
+  openWindow,
   run,
   BrowserWindow,
   ipcMain,

@@ -53,8 +53,8 @@ fs.mkdirSync(BIN, { recursive: true });
 for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
 
-/** The reads of the catalogue by the page; the next one fails when `failNext` is set. */
-const catalogue = { reads: 0, failNext: false };
+/** The reads of the catalogue by the page and the time of each; the next one fails when `failNext` is set. */
+const catalogue = { reads: 0, at: [], failNext: false };
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, fn) =>
   handle(
@@ -62,6 +62,7 @@ ipcMain.handle = (channel, fn) =>
     channel === 'agents:list'
       ? (...args) => {
           catalogue.reads++;
+          catalogue.at.push(performance.now());
           if (!catalogue.failNext) return fn(...args);
           catalogue.failNext = false;
           throw new Error('not now');
@@ -133,15 +134,16 @@ const steps = async (p, d) => {
     return id ? webContents.fromId(id) : null;
   };
   const loaded = (guest, address) => until(() => guest && guest.getURL() === address && !guest.isLoading());
-  /** A new site tab with the page `name`. */
+  /** A new site tab with the page `name`; `asked` is the time just before the window is asked to open it. */
   const site = async (name) => {
     const before = await strip();
+    const asked = performance.now();
     await js(`window.KermachBrowserOpen('${url(name)}')`);
     const now = await settled(strip, (o) => o.some((s) => !before.includes(s)));
     const sid = now.find((s) => !before.includes(s)) || '';
     const guest = await guestOf(sid);
     await loaded(guest, url(name));
-    return { sid, guest };
+    return { sid, guest, asked };
   };
   const key = (target, keyCode, modifiers = []) => {
     target.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
@@ -158,19 +160,25 @@ const steps = async (p, d) => {
   const atStart = catalogue.reads;
   catalogue.failNext = true;
   const tab = await site('a');
-  const readsAtOnce = catalogue.reads - atStart;
   const generic = await title(tab.sid, 'shot');
   await until(() => catalogue.reads > atStart, 50);
   await sleep(500);
-  const early = { reads: catalogue.reads - atStart, shot: await title(tab.sid, 'shot') };
+  // Counted from the opening, not from the end of the load: on a slow machine the page may load for longer than 2 s. The
+  // window starts its timer after `asked`, so the time is never under 2000 ms.
+  const early = {
+    reads: catalogue.reads - atStart,
+    after: Math.round(catalogue.at[atStart] - tab.asked),
+    shot: await title(tab.sid, 'shot'),
+  };
   await js(`document.querySelector('${button(tab.sid, 'shot')}').dispatchEvent(new MouseEvent('mouseenter'))`);
   const shotTitle = await settled(() => title(tab.sid, 'shot'), named);
   const pickTitle = await title(tab.sid, 'pick');
-  seen('tooltips', { pics, atStart, readsAtOnce, generic, early, shotTitle, pickTitle });
+  seen('tooltips', { pics, atStart, generic, early: { ...early, after: early.after >= 2000 }, shotTitle, pickTitle });
+  info(`the catalogue was read ${early.after} ms after the site tab was asked for`);
   check(
-    'B13: the catalogue is not read for the tooltips when the site tab opens, only about 2 s later',
-    readsAtOnce === 0 && early.reads === 1 && !named(generic),
-    JSON.stringify({ readsAtOnce, early, generic }),
+    'B13: the catalogue is not read for the tooltips when the site tab opens, only 2 s later, and once',
+    early.reads === 1 && early.after >= 2000 && !named(generic),
+    JSON.stringify({ early, generic }),
   );
   check(
     'B13: after a read that failed, a hover reads again, and the tooltips of "Screenshot" and "Pick element" name the agents',
@@ -331,6 +339,39 @@ const steps = async (p, d) => {
   // B10. Downloads.
   const answer = (sid, yes) => press(`${pane(sid)} .bnote [data-dl="${yes}"]`);
   const temps = () => files(TEMP, 'kermach-dl-').length;
+  /** What the temporary folders of downloads hold: printed with a failed check. */
+  // A folder can go between the listing and the reading of it: then its code stands in place of the names.
+  const kept = () =>
+    files(TEMP, 'kermach-dl-').map((n) => {
+      try {
+        return `${n}: ${fs.readdirSync(path.join(TEMP, n)).join(', ')}`;
+      } catch (e) {
+        return `${n}: ${e.code}`;
+      }
+    });
+  /** Another program opens the file and does not let it be deleted for `ms`, as an antivirus does. Resolves once it holds. */
+  const hold = (file, ms) =>
+    new Promise((held, failed) => {
+      const script = `$f=[IO.File]::Open('${file.replace(/'/g, "''")}','Open','Read','ReadWrite'); [Console]::Out.WriteLine('held'); Start-Sleep -Milliseconds ${ms}; $f.Close()`;
+      const p = require('child_process').spawn('powershell.exe', ['-NoProfile', '-Command', script], {
+        cwd: TEMP,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const late = setTimeout(() => {
+        p.kill();
+        failed(new Error('the holder of the file did not say "held" in 30 s'));
+      }, 30000);
+      p.stdout.once('data', () => {
+        clearTimeout(late);
+        held(true);
+      });
+      const gone = (why) => {
+        clearTimeout(late);
+        failed(new Error(`the holder of the file ${why}`));
+      };
+      p.once('error', (e) => gone(`did not start: ${e.message}`));
+      p.once('exit', (code) => gone(`ended with ${code}`));
+    });
   const start = (guest, name) => guest.executeJavaScript(`location.href = '/${name}'; 0`);
   await start(tab.guest, 'yes.txt');
   const ask = await lineAs(tab.sid, /Сохранить в/);
@@ -349,7 +390,7 @@ const steps = async (p, d) => {
       /yes\.txt/.test(saved) &&
       content === 'the text of the file' &&
       temps() === 0,
-    JSON.stringify({ ask, before, waiting, saved, temps: temps() }),
+    JSON.stringify({ ask, before, waiting, saved, temps: temps(), kept: kept() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'no.txt');
@@ -362,7 +403,21 @@ const steps = async (p, d) => {
   check(
     'B10: "Do not save" leaves no file in Downloads and none in the temporary folder',
     waits === 1 && /no\.txt/.test(refused) && !fs.existsSync(path.join(DOWNLOADS, 'no.txt')) && temps() === 0,
-    JSON.stringify({ waits, refused, temps: temps() }),
+    JSON.stringify({ waits, refused, temps: temps(), kept: kept() }),
+  );
+  await hush(tab.sid);
+  await start(tab.guest, 'held.txt');
+  await lineAs(tab.sid, /Сохранить в/);
+  const [folder] = files(TEMP, 'kermach-dl-');
+  const inFolder = await until(() => fs.existsSync(path.join(TEMP, folder, 'held.txt')));
+  const holds = !!inFolder && (await hold(path.join(TEMP, folder, 'held.txt'), 1500));
+  await answer(tab.sid, 'no');
+  await lineAs(tab.sid, /отменена/);
+  await until(() => temps() === 0);
+  check(
+    'B10: the temporary folder goes even while another program holds the file for a moment',
+    holds && temps() === 0,
+    JSON.stringify({ holds, temps: temps(), kept: kept() }),
   );
   await hush(tab.sid);
   await start(tab.guest, 'big.bin');
@@ -384,7 +439,7 @@ const steps = async (p, d) => {
       (await asks()) === 0 &&
       !fs.existsSync(path.join(DOWNLOADS, 'big.bin')) &&
       temps() === 0,
-    JSON.stringify({ broken, after, temps: temps() }),
+    JSON.stringify({ broken, after, temps: temps(), kept: kept() }),
   );
   const third = await site('third');
   await start(third.guest, 'left.txt');
@@ -397,7 +452,7 @@ const steps = async (p, d) => {
   check(
     'B10: closing the tab while the question stands cancels the download',
     pending === 1 && temps() === 0 && !!said && !fs.existsSync(path.join(DOWNLOADS, 'left.txt')),
-    JSON.stringify({ pending, temps: temps(), said: !!said }),
+    JSON.stringify({ pending, temps: temps(), kept: kept(), said: !!said }),
   );
 
   // B5. Two agents: the one selected last takes the picture and the description.

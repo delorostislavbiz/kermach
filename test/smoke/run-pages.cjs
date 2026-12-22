@@ -44,8 +44,8 @@ const guard = require('../guard.cjs');
  * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
  * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
  * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs,
- * `views-old` and `views-new` for those of browser-views.cjs, each with a temporary folder of its own, `marks-old` and
- * `marks-new` for those of browser-marks.cjs.
+ * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs,
+ * `marks-old` and `marks-new` for those of browser-marks.cjs; `agent` and `views` each with a temporary folder of its own.
  */
 const PHASES = [
   'next',
@@ -65,15 +65,18 @@ const PHASES = [
   'own-new',
   'browser-old',
   'browser-new',
+  'agent-old',
+  'agent-new',
   'views-old',
   'views-new',
   'marks-old',
   'marks-new',
 ];
 const runs = PHASES.map((name) => {
-  // The pictures and downloads of browser-views.cjs go to the temporary folder, and the program removes old pictures there:
-  // each of its phases has one of its own, with the data folder in it (test/guard.cjs asks for that).
-  const temp = name.startsWith('views') ? path.join(base, `temp-${name}`) : '';
+  // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
+  // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
+  // folder in it (test/guard.cjs asks for that).
+  const temp = /^(views|agent)/.test(name) ? path.join(base, `temp-${name}`) : '';
   if (temp) fs.mkdirSync(temp);
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -162,6 +165,8 @@ const SCRIPT = {
   'own-new': 'user-plugin.cjs',
   'browser-old': 'browser-next.cjs',
   'browser-new': 'browser-next.cjs',
+  'agent-old': 'browser-agent.cjs',
+  'agent-new': 'browser-agent.cjs',
   'views-old': 'browser-views.cjs',
   'views-new': 'browser-views.cjs',
   'marks-old': 'browser-marks.cjs',
@@ -188,8 +193,9 @@ const start = (run, phase, title, n = 1) => {
       SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : SLOW === 'page' && n === 1 ? 'page' : '',
     },
     stdio: 'ignore',
-    // The steps of `side` are made one after another, and each waits for the answer of the page.
-    timeout: phase.startsWith('side') || phase.startsWith('marks') ? 300000 : 120000,
+    // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
+    // process for each command, and `marks` starts agents.
+    timeout: /^(side|agent|marks)/.test(phase) ? 300000 : 120000,
     windowsHide: true,
   });
   let text = '';
@@ -261,10 +267,12 @@ start(runs[13], 'own-old', 'the plugins of a person in the project window of 1.3
 start(runs[14], 'own-new', 'the same plugins in the new one, against it');
 start(runs[15], 'browser-old', 'the browser in the project window of 1.3.0');
 start(runs[16], 'browser-new', 'the browser in the new project window');
-start(runs[17], 'views-old', 'the views, pictures and downloads of the browser in the project window of 1.3.0');
-start(runs[18], 'views-new', 'the same in the new project window');
-start(runs[19], 'marks-old', 'the marks and bookmarks of the browser in the project window of 1.3.0');
-start(runs[20], 'marks-new', 'the same in the new project window');
+start(runs[17], 'agent-old', 'the agent in the browser of the project window of 1.3.0');
+start(runs[18], 'agent-new', 'the agent in the browser of the new project window');
+start(runs[19], 'views-old', 'the views, pictures and downloads of the browser in the project window of 1.3.0');
+start(runs[20], 'views-new', 'the same in the new project window');
+start(runs[21], 'marks-old', 'the marks and bookmarks of the browser in the project window of 1.3.0');
+start(runs[22], 'marks-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

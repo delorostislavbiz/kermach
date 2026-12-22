@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { paintedOf, differences } = require('./painted.cjs');
 const { sizeTo } = require('./window-size.cjs');
+const { watch } = require('./stuck.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -60,42 +61,8 @@ fs.writeFileSync(
 const { app, BrowserWindow, ipcMain } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 
-/** The child processes of this phase that have ended: for the line of a failed size. */
-const gone = [];
-app.on('child-process-gone', (_e, d) => gone.push(`${d.type} ${d.reason} ${d.exitCode}`));
-
-/**
- * What a window does that did not take a size (#230), in one line of the report: whether it draws frames now, whether a
- * picture of it is answered, and the GPU process. Each call of the page has its own limit, so that a stuck one does not
- * hang the phase. It changes no result.
- */
-const stuck = async (w) => {
-  const within = (p) =>
-    Promise.race([
-      Promise.resolve(p).then(
-        (v) => ({ v }),
-        (e) => ({ no: `failed: ${e && e.message}` }),
-      ),
-      new Promise((r) => setTimeout(r, 3000, { no: 'no answer in 3 s' })),
-    ]);
-  const gpu = () => {
-    const m = app.getAppMetrics().find((x) => x.type === 'GPU');
-    return m ? `pid ${m.pid} cpu ${m.cpu.percentCPUUsage.toFixed(1)} %` : 'no GPU process';
-  };
-  const first = gpu();
-  const frames = await within(
-    w.webContents.executeJavaScript(
-      'new Promise((done) => { let n = 0; const f = () => { n++; requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => done(n), 1000); })',
-    ),
-  );
-  const second = gpu();
-  const picture = await within(w.webContents.capturePage(undefined, { stayHidden: true }));
-  return (
-    `info a size was not taken: ${frames.no ?? `${frames.v} animation frames in 1 s`}; ` +
-    `capturePage ${picture.no ?? 'answered'}; GPU ${first}, 1 s later ${second}; ` +
-    `child processes gone: ${gone.join(', ') || 'none'}`
-  );
-};
+/** What a window does that did not take a size, in one line (#230). */
+const stuck = watch(app);
 
 // A red square of 8×8.
 const PICTURE =
@@ -695,14 +662,15 @@ const run = async () => {
         // Once a phase: after the first failed size.
         if (!sized.ok && !told) {
           told = true;
-          lines.push(await stuck(w));
+          lines.push(await stuck(w, 'a size was not taken'));
         }
         return sized;
       });
 
     // The window stays hidden, but its renderer draws as the renderer of a shown window does. Chromium can hold the renderer
     // of a hidden window hidden: a `hide` of the window does it, and on CI something does it too, not known what. Then the
-    // page has no frame: it gets no `resize`, keeps its old width and hears no mouse (#230). A shown window is not held so.
+    // page has no frame: it gets no `resize` and keeps its old width (#230). A shown window is not held so. In probes such a
+    // page still heard `mouseDown`, so this is not known to be why a press is lost (#216).
     w.webContents.setBackgroundThrottling(false);
 
     // The width at which "New group" goes from the column into the line of counts (t2171), before any picture is taken: a picture makes a frame, and with a

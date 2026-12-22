@@ -57,10 +57,9 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 const S8_NOT_DONE: Record<string, string> = {
   B6: 'request 5',
   B7: 'request 5',
-  B8: 'request 6',
-  B9: 'request 6',
   K15: 'requests 3 and 5',
-  N14: 'requests 5 and 6',
+  // Done: the views and custom sizes (browser-views.cjs, B3) and the menu "..." of the tab panel (browser-agent.cjs, B8).
+  N14: 'request 5: bookmarks, folders, agent choice',
 };
 /** As `S7_PARTS_NOT_DONE`, for the rows of S8 that have a test of their number. */
 const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
@@ -469,7 +468,7 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
       file === LEGS ? named(file).replaceAll('run-pages.cjs', 'run-theme.cjs') : named(file);
     // The rows that the live checks of the browser alone prove go red with them.
     expect(s8Wrong(unrun, list, table)).toEqual(
-      ['B1', 'B2', 'B3', 'B4', 'B5', 'B10', 'B11', 'B13'].map((id) =>
+      ['B1', 'B2', 'B3', 'B4', 'B5', 'B8', 'B9', 'B10', 'B11', 'B13'].map((id) =>
         expect.stringMatching(new RegExp(`^${id}: a row without a test`)),
       ),
     );

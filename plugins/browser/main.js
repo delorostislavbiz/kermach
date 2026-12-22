@@ -377,15 +377,22 @@ function download(item, wc) {
   const tell = (m) => { if (wc && !wc.isDestroyed()) wc.send('browser:download', m); };
   const name = safeName(item.getFilename());
   let dir = '';
+  // Another program (an antivirus) can hold the file for a moment: the removal is retried, and a folder that stayed is named in the log.
+  const drop = () => {
+    if (!dir) return;
+    const gone = dir;
+    fs.rm(gone, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }, (e) => {
+      if (e) c.log(`браузер: временная папка загрузки не удалена (${e.code}): ${gone}`);
+    });
+  };
   try {
     dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'kermach-dl-'));
     item.setSavePath(path.join(dir, name));
   } catch (e) {
     c.log(`браузер: загрузка отменена — путь не задан: ${e}`);
-    if (dir) fs.rm(dir, { recursive: true, force: true }, () => {});
+    drop();
     dir = '';
   }
-  const drop = () => { if (dir) fs.rm(dir, { recursive: true, force: true }, () => {}); };
   if (!dir || !wc || wc.isDestroyed() || !wc.hostWebContents) {
     item.cancel();
     drop();
