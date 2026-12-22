@@ -7,7 +7,8 @@
 //   - `term:data` and daemon `data` frames are not compared chunk by chunk: the joined output per sid is compared by
 //     its marker lines (test/golden/transcript.ts markerLines);
 //   - main.log per step as a set of lines, with the journal lines pages send by term:log;
-//   - the calls of a page timer (timerCall below) per launch and window as a set.
+//   - the calls of a page timer (timerCall below) per launch and window as a set;
+//   - the session `plugins` on the new project page: the `list` of the plugin Limits (limitsLists below).
 'use strict';
 
 const VOID_EVENTS = new Set([
@@ -304,6 +305,7 @@ function meaning(records, isNext = () => false) {
         continue;
       }
       if (timerCall(r)) {
+        if (isLimits(r)) cur.limits = true;
         (timers[`${launch} ${r.win}`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
@@ -437,6 +439,7 @@ function meaning(records, isNext = () => false) {
         return false;
       });
       if (last) s.polls[conn] = [last];
+      if (conn === `${MAIN_CONN} -`) s.listsQuiet = !list.some((c) => c.cmd === 'list' && !noSessions(c.reply));
     }
     for (const w of Object.keys(s.voids)) s.voids[w] = [...s.voids[w]].sort(byText);
     s.log = [...new Set(s.log)].sort(byText);
@@ -455,4 +458,29 @@ function shellTable(r) {
   );
 }
 
-module.exports = { meaning, markerLines, VOID_EVENTS };
+const MAIN_CONN = 'window:main <pid>';
+/** @param {any} r */
+const isLimits = (r) => r.ch === 'plugin:call' && r.args[0] === 'limits' && r.args[1] === 'get';
+/** @param {any} reply */
+const noSessions = (reply) => !!reply && Array.isArray(reply.sessions) && reply.sessions.length === 0;
+
+/**
+ * The plugin Limits asks its main part on a timer of 30 s (plugins/limits/window.js:514), and for each `limits get` main
+ * asks the daemon for the `list` twice. The clock says into which step that falls; `limits get` itself is compared per
+ * launch (timerCall above). So in the session `plugins` on the new project page these `list` calls are taken out of a step
+ * when all of this holds: that side has a `limits get` in the step, every `list` of the step on main's connection says
+ * that there are no sessions, and the other side has none there. Every other `list` is compared as before.
+ * @param {string} session @param {any} a @param {any} b the two meanings @param {(win: string) => boolean} isNext
+ */
+function limitsLists(session, a, b, isNext) {
+  if (session !== 'plugins' || !isNext('project:<p1>')) return;
+  const conn = `${MAIN_CONN} -`;
+  for (const [i, x] of a.steps.entries()) {
+    const y = b.steps[i];
+    if (!y || !!x.polls[conn] === !!y.polls[conn]) continue;
+    const s = x.polls[conn] ? x : y;
+    if (s.limits && s.listsQuiet) delete s.polls[conn];
+  }
+}
+
+module.exports = { meaning, markerLines, limitsLists, MAIN_CONN, VOID_EVENTS };
