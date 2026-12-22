@@ -674,6 +674,34 @@ const keyed = (
   return { fields: { tabs: out.tabs, layout: w.layout, focus: model.focus + 1 }, cmds: w.cmds };
 };
 
+/**
+ * A tab is on the screen, by a click or by main: in a layout the focus goes to its part, or it takes the focused one
+ * (`place`). The tab that was on the screen already gets the focus again, as the legacy `show` gives it each time
+ * (project-page.js:596).
+ */
+const put = (
+  model: {
+    readonly tabs: Tabs;
+    readonly layout: LayoutModel;
+    readonly revived: boolean;
+    readonly focus: number;
+    readonly asked: number;
+  },
+  tabs: Tabs,
+  at: number,
+) => {
+  const next = settled(tabs, model.layout, model.revived);
+  const w = writing(next.tabs, next.layout, model.revived, false);
+  const same = next.tabs.active === model.tabs.active;
+  const fields = {
+    tabs: next.tabs,
+    layout: w.layout,
+    focus: model.focus + (same ? 1 : 0),
+    asked: same ? model.asked : at,
+  };
+  return { fields, cmds: w.cmds };
+};
+
 const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
@@ -946,15 +974,16 @@ const ProjectNoDeps = Html.component({
     Created: ($, { tab, first }) => {
       const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
       const made = madeOne($.model.making, $.model.held, tab.sid);
+      const { fields, cmds } = put($.model, created($.model.tabs, tab), 0);
       return $.evolve({
-        tabs: created($.model.tabs, tab),
+        ...fields,
         made: [...$.model.made, tab.sid],
         making: made.making,
         held: made.held,
         asked: 0,
         ready: $.model.ready || first,
         mate: ask.mate,
-      }).run(...ask.cmds, ...made.cmds);
+      }).run(...cmds, ...ask.cmds, ...made.cmds);
     },
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
@@ -963,8 +992,9 @@ const ProjectNoDeps = Html.component({
       const { making, held, cmds } = said
         ? { making: $.model.making, held: $.model.held, cmds: [] }
         : madeOne($.model.making, $.model.held, '');
+      const at = put($.model, failedTab($.model.tabs, sid, t('page.oshibka', 'Error')), 0);
       const next = $.evolve({
-        tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        ...at.fields,
         failures: { ...$.model.failures, [sid]: text },
         making,
         held,
@@ -1040,12 +1070,15 @@ const ProjectNoDeps = Html.component({
         }
         case 'opened': {
           const { cmds, ...rest } = madeOne($.model.making, $.model.held, told.tab.sid);
+          const next = pluginOpened(tabs, told.tab, told.focus);
+          // Not shown (`focus: false`): the layout and the keys stay where they are.
+          const at = next.active === told.tab.sid ? put($.model, next, 0) : { fields: { tabs: next }, cmds: [] };
           return $.evolve({
             ...rest,
-            tabs: pluginOpened(tabs, told.tab, told.focus),
+            ...at.fields,
             made: [...$.model.made, told.tab.sid],
             asked: 0,
-          }).run(...cmds);
+          }).run(...at.cmds, ...cmds);
         }
         case 'page':
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
@@ -1263,15 +1296,8 @@ const ProjectNoDeps = Html.component({
     Show: ($, { sid, at }) => {
       const tabs = shown($.model.tabs, sid);
       if (!tabs.wanted) {
-        const next = settled(tabs, $.model.layout, $.model.revived);
-        const w = writing(next.tabs, next.layout, $.model.revived, false);
-        // The one on the screen gets the focus again, as the legacy `show` gives it each time (project-page.js:596).
-        const same = next.tabs.active === $.model.tabs.active;
-        return $.evolve({
-          tabs: next.tabs,
-          layout: w.layout,
-          ...(same ? { focus: $.model.focus + 1 } : { asked: at }),
-        }).run(...w.cmds);
+        const { fields, cmds } = put($.model, tabs, at);
+        return $.evolve(fields).run(...cmds);
       }
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
       return $.model.listing
@@ -1280,10 +1306,8 @@ const ProjectNoDeps = Html.component({
     },
     // A click on the tab on the screen gives its terminal the focus again, as the legacy `show`.
     ClickedTab: ($, { sid, at }) => {
-      const tabs = shown($.model.tabs, sid);
-      return tabs.active === $.model.tabs.active
-        ? $.evolve({ tabs, focus: $.model.focus + 1 })
-        : $.evolve({ tabs, asked: at });
+      const { fields, cmds } = put($.model, shown($.model.tabs, sid), at);
+      return $.evolve(fields).run(...cmds);
     },
     // The cross closes without showing the tab, and does not give the focus back (P18).
     AskedClose: ($, { sid }) => {
