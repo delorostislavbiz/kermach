@@ -11,8 +11,8 @@
 //   (the root's measure), not the size of the tab's own terminal as on the legacy page.
 // - "Main tab" calls `mainSet` of the plugin "Roadmap" (a refusal is a line of the journal); "Hand over" fires the DOM event
 //   `kermach:handoff` (companions.ts). The menu has them while the plugins are on (tab-menu.ts).
-// - A page tab (request 16): its close goes to its plugin (`PageClose`), which may keep it (t220); main is not asked.
-//   Its menu has "Close tab" only: "Colour and icon" of a page (`look` of the plugin) is not here yet.
+// - A page tab: its close goes to its plugin (`PageClose`), which may keep it (t220); main is not asked. "Colour and icon"
+//   is there when the plugin gives `look`: the choice is drawn and goes to the plugin (`PageLook`), which stores it itself.
 // After the menu or a dialog the terminal on the screen gets the focus back, as the legacy `refocus`; after the cross
 // it does not, as on the legacy page.
 import { Effect, Layer, Schema } from 'effect';
@@ -110,6 +110,8 @@ export const TabActEvents = UiSchema.TaggedEnum({
   Dropped: { sid: Schema.String },
   /** The close of a page tab, for its plugin. */
   PageClose: { sid: Schema.String },
+  /** The colour and the icon chosen for a page tab, for the page and then its plugin. */
+  PageLook: { sid: Schema.String, color: Schema.String, icon: Schema.String },
   Warmed: { sid: Schema.String, on: Schema.Boolean },
   /** The main tab changed by this menu. */
   Mained: { sid: Schema.String },
@@ -143,7 +145,7 @@ const closing = (tab: Pane, start: typeof Start.Type) =>
 /** The tab as its menu sees it. */
 const menuTab = (tab: Pane) => {
   const { page, ...rest } = tab;
-  return page ? { ...rest, page: { look: false } } : rest;
+  return page ? { ...rest, page: { look: !!page.look } } : rest;
 };
 /** `term:update` with these fields: the ones main took come back. */
 const updating = (sid: string, fields: typeof Fields.Type) =>
@@ -276,8 +278,13 @@ const TabActNoDeps = Html.component({
           return $.emit(Say.Ended({ focus: true }));
       }
     },
-    Looked: ($, { fields }) =>
-      fields ? $.evolve(waiting).run(updating($.props.tab.sid, fields)) : $.emit(Say.Ended({ focus: true })),
+    Looked: ($, { fields }) => {
+      const { sid, page } = $.props.tab;
+      if (!fields) return $.emit(Say.Ended({ focus: true }));
+      return page
+        ? $.emit(Say.PageLook({ sid, ...fields }), Say.Ended({ focus: true }))
+        : $.evolve(waiting).run(updating(sid, fields));
+    },
     // Rename gives null for a name that did not change: nothing is sent.
     Named: ($, { name }) =>
       name !== null && name !== $.props.tab.title
@@ -376,7 +383,6 @@ const TabActNoDeps = Html.component({
       Menu: () =>
         Menu(h, {
           key: 'menu',
-          // The look of a page is its plugin's, which this menu does not reach yet: no "Colour and icon" for it.
           props: {
             x,
             y,

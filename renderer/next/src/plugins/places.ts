@@ -72,6 +72,7 @@ export const PluginTold = Schema.Union([
     color: Schema.String,
     icon: Schema.String,
     pos: Schema.Finite,
+    look: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     what: Schema.Literal('pageSet'),
@@ -83,6 +84,8 @@ export const PluginTold = Schema.Union([
     busy: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({ what: Schema.Literal('show'), sid: Schema.String }),
+  /** A page tab in view in another part of the layout was pressed, or the focus came into it (P34). */
+  Schema.Struct({ what: Schema.Literal('focused'), sid: Schema.String }),
   Schema.Struct({
     what: Schema.Literal('button'),
     id: Schema.String,
@@ -153,6 +156,8 @@ export const Plugins = Mount.makeStream(
       pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
       /** The page tab whose close came last, and how many there were. */
       closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+      /** The colour and the icon chosen last for a page tab, and how many choices there were. */
+      looking: Schema.Struct({ sid: Schema.String, color: Schema.String, icon: Schema.String, n: Schema.Finite }),
       /** For the size of a tab a plugin opens: the font and colours of the page, and the first measure of the area. */
       font: Schema.Finite,
       theme: Schema.Record(Schema.String, Schema.String),
@@ -246,6 +251,7 @@ export const Plugins = Mount.makeStream(
               Effect.sync(() => {
                 const press = next.pressed.n !== now.pressed.n && next.pressed.id;
                 const shut = next.closing.n !== now.closing.n && next.closing.sid;
+                const chosen = next.looking.n !== now.looking.n ? next.looking : null;
                 now = next;
                 begin();
                 pages.seen(next.pages, next.active, next.focus);
@@ -253,7 +259,9 @@ export const Plugins = Mount.makeStream(
                 if (shut) void pages.close(shut);
                 // After each change of the page, as the legacy page tells them after each render. A redraw that changes no
                 // other argument is a change of `draws`; one that changes both is one change.
-                loader?.told();
+                const told = (): void => loader?.told();
+                if (chosen) pages.look(chosen.sid, chosen, told);
+                else told();
               }),
             ),
             Effect.forkScoped,

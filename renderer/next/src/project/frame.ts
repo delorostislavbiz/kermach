@@ -304,6 +304,7 @@ const Msg = UiSchema.TaggedEnum({
   ActDropped: { sid: Schema.String },
   /** The close of a page tab: its plugin decides (t220). */
   ActPageClose: { sid: Schema.String },
+  ActPageLook: { sid: Schema.String, color: Schema.String, icon: Schema.String },
   ActWarmed: { sid: Schema.String, on: Schema.Boolean },
   ActCtxSet: { sid: Schema.String, value: Schema.String },
   ActConnecting: { sid: Schema.String, on: Schema.Boolean },
@@ -532,6 +533,16 @@ const gone = <
     cmds: next.cmds,
   };
 };
+/** Part `j` was chosen (`focusPart`): the focus of the layout goes to it, and that is written. -1 is no part. */
+const partFocused = (
+  { tabs, layout, revived }: { readonly tabs: Tabs; readonly layout: LayoutModel; readonly revived: boolean },
+  j: number,
+) => {
+  if (!layout.lay || j < 0 || j === layout.lay.focus) return { tabs, layout, cmds: [] };
+  const next = merged(tabs, layout, focused(stateOf(tabs, layout), j));
+  const w = writing(next.tabs, next.layout, revived, true);
+  return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
+};
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
   told.what === 'show'
@@ -696,6 +707,8 @@ const ProjectNoDeps = Html.component({
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The page tab whose close went to its plugin last, with the count of them. */
     closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+    /** The look chosen last for a page tab, for its plugin (P17), and how many there were. */
+    looking: Schema.Struct({ sid: Schema.String, color: Schema.String, icon: Schema.String, n: Schema.Finite }),
     /** The rows of the plugins for the sections of the header, and the row pressed last with how many presses (P8). */
     nav: NavRows,
     navPress: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
@@ -802,6 +815,7 @@ const ProjectNoDeps = Html.component({
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
+    looking: { sid: '', color: '', icon: '', n: 0 },
     made: [],
     making: 0,
     held: [],
@@ -1028,6 +1042,10 @@ const ProjectNoDeps = Html.component({
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
         case 'pageSet':
           return $.evolve({ tabs: pageChanged(tabs, told.sid, told) });
+        case 'focused': {
+          const { cmds, ...rest } = partFocused($.model, $.model.layout.lay?.parts.indexOf(told.sid) ?? -1);
+          return $.evolve(rest).run(...cmds);
+        }
         case 'button': {
           const { what: _, ...b } = told;
           // The same id again keeps its place (t304).
@@ -1294,6 +1312,11 @@ const ProjectNoDeps = Html.component({
       return $.evolve(fields).run(...cmds);
     },
     ActPageClose: ($, { sid }) => $.evolve({ closing: { sid, n: $.model.closing.n + 1 } }),
+    ActPageLook: ($, { sid, color, icon }) =>
+      $.evolve({
+        tabs: updated($.model.tabs, sid, { color, icon }),
+        looking: { sid, color, icon, n: $.model.looking.n + 1 },
+      }),
     ActWarmed: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { warm: on }) }),
     ActCtxSet: ($, { sid, value }) => $.evolve({ tabs: updated($.model.tabs, sid, { ctxWin: value }) }),
     ActConnecting: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { connecting: on }) }),
@@ -1452,11 +1475,8 @@ const ProjectNoDeps = Html.component({
       );
     },
     FocusedPart: ($, { j }) => {
-      const { tabs, layout } = $.model;
-      if (!layout.lay || j === layout.lay.focus) return $.model;
-      const next = merged(tabs, layout, focused(stateOf(tabs, layout), j));
-      const w = writing(next.tabs, next.layout, $.model.revived, true);
-      return $.evolve({ tabs: next.tabs, layout: w.layout }).run(...w.cmds);
+      const { cmds, ...rest } = partFocused($.model, j);
+      return $.evolve(rest).run(...cmds);
     },
     PickedIn: ($, { j, sid }) => {
       const { tabs, layout } = $.model;
@@ -1676,6 +1696,7 @@ const ProjectNoDeps = Html.component({
       draws: model.draws,
       pressed: model.pressed,
       closing: model.closing,
+      looking: model.looking,
       font,
       theme,
       cols: model.measured?.cols ?? 80,
@@ -2033,6 +2054,7 @@ const ProjectNoDeps = Html.component({
                 Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
                 Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
                 PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
+                PageLook: ({ sid: s, color, icon }) => Msg.ActPageLook({ sid: s, color, icon }),
                 Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
                 Mained: ({ sid: s }) => Msg.ActMained({ sid: s }),
                 CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
