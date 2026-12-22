@@ -25,11 +25,10 @@ describe('the styles of the new project page', () => {
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
-  it('have every rule of a row of the list and of a tab of the strip, those of dragging too, but those of a layout (11)', () => {
-    const later = /\.vis\b/;
-    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule) && !later.test(rule));
+  it('have every rule of a row of the list and of a tab of the strip, those of dragging and of a layout too', () => {
+    const asked = (css: string) => rulesOf(css).filter((rule) => /^\.(term|tab)\b/.test(rule));
     const old = asked(styleOf(read('renderer/index.html')));
-    expect(old).toHaveLength(26);
+    expect(old).toHaveLength(27);
     expect(asked(read('renderer/next/src/project/page.css'))).toEqual(old);
   });
 
@@ -49,9 +48,7 @@ describe('the styles of the new project page', () => {
       .readdirSync(path.join(ROOT, dir))
       .filter((f) => f.endsWith('.css'))
       .map((f) => rulesOf(read(`${dir}/${f}`)));
-    // `.vis`, the mark of the tabs seen in other parts, comes with part 7 (the branch m05/s7-page-look).
-    const vis = /^\.tab\.vis,\.term\.vis\{/;
-    expect(old.filter((rule) => !vis.test(rule) && !sheets.some((sheet) => sheet.includes(rule)))).toEqual([]);
+    expect(old.filter((rule) => !sheets.some((sheet) => sheet.includes(rule)))).toEqual([]);
   });
 
   it('the font is the file of fonts/, seen from the page of the build', () => {

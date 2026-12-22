@@ -9,12 +9,17 @@
 //   (P34) which pages are in a part, the focused one, and the place of each in its part. A page on the screen has the
 //   class `on` and gets the focus after the plugin's own work (`setTimeout`, t408); a page the page closed another way
 //   loses its element.
-// - Not here: a press in a page in a layout does not move the focus of the layout to its part yet.
+// - A press in a page in view in another part of a layout, or the focus that comes into it (a site takes the press itself,
+//   and only the focus is seen), is told: the focus of the layout goes to its part (P34, project-page.js:723). The
+//   listeners stand on the pane in the capture phase, so the plugin cannot stop the event before them. The page's own
+//   `focus` is not called then: what was pressed in it has the focus.
 // - The items of "+" are data in the page; their actions stay here, and the page tells which one was pressed.
 // - `close` is the cross of a page tab or "Close tab": the plugin's own close may keep it, by false or a promise of
 //   false (t220, project-page.js:1100); a page without its own close closes at once.
-// - Not here: the menu "Colour and icon" of a page tab (`look`).
+// - `look` of the plugin (P17): the page tab has "Colour and icon" in its menu. The choice goes on the tab the plugin
+//   keeps, then the watchers are told, then `look` is called, in the order of the legacy `tabMenu` (project-page.js:1218).
 import { PAGE_END } from '../project/tabs.ts';
+import { safeColor } from '../shared/icons.ts';
 
 /** What the work of the pages tells the page. */
 export type PageTold =
@@ -26,6 +31,8 @@ export type PageTold =
       readonly color: string;
       readonly icon: string;
       readonly pos: number;
+      /** Its plugin takes a colour and an icon. */
+      readonly look?: true;
     }
   | {
       readonly what: 'pageSet';
@@ -38,6 +45,8 @@ export type PageTold =
     }
   | { readonly what: 'dropped'; readonly sid: string }
   | { readonly what: 'show'; readonly sid: string }
+  /** The page was pressed, or the focus came into it, while another tab is the one on the screen. */
+  | { readonly what: 'focused'; readonly sid: string }
   | {
       readonly what: 'button';
       readonly id: string;
@@ -62,8 +71,9 @@ export type PageAsk = {
 type PaneEl = {
   className: string;
   dataset: Record<string, string | undefined>;
-  classList: { toggle: (name: string, on: boolean) => unknown };
+  classList: { toggle: (name: string, on: boolean) => unknown; contains: (name: string) => boolean };
   style?: { setProperty: (name: string, value: string) => void; removeProperty: (name: string) => unknown };
+  addEventListener?: (type: 'mousedown' | 'focusin', on: () => void, capture: true) => void;
   remove: () => void;
 };
 /** A page tab as the page tells it: its place in the strip; in a layout whether it is in a part, the focused one, and where. */
@@ -109,9 +119,12 @@ export const makePages = (
   const clicks = new Map<string, () => void>();
   let shown = '';
   let focused = 0;
+  /** The page pressed last, until the page of the window shows it: it has the focus already. '' none. */
+  let pressedIn = '';
   const focusOf = (sid: string): void => {
     const h = held.get(sid);
-    if (h?.ask.focus) setTimeout(() => h.ask.focus?.(), 0);
+    // Another tab may be on the screen by then: it keeps the focus (project-page.js:859).
+    if (h?.ask.focus) setTimeout(() => shown === sid && held.get(sid) === h && h.ask.focus?.(), 0);
   };
   const drop = (sid: string): void => {
     const h = held.get(sid);
@@ -142,7 +155,23 @@ export const makePages = (
         pos: pos === PAGE_END ? Infinity : pos,
       };
       held.set(o.sid, { tab, ask: o, seen: false, style: [] });
-      tell({ what: 'page', sid: o.sid, kind: o.kind, title: o.title, color: o.color, icon: o.icon, pos });
+      const pressed = (): void => {
+        if (o.sid === shown || !pane.classList.contains('on')) return;
+        pressedIn = o.sid;
+        tell({ what: 'focused', sid: o.sid });
+      };
+      pane.addEventListener?.('mousedown', pressed, true);
+      pane.addEventListener?.('focusin', pressed, true);
+      tell({
+        what: 'page',
+        sid: o.sid,
+        kind: o.kind,
+        title: o.title,
+        color: o.color,
+        icon: o.icon,
+        pos,
+        ...(o.look && { look: true }),
+      });
       return tab;
     },
     /** A plugin closes its page when it stops: no question, and the daemon is not asked. */
@@ -228,9 +257,20 @@ export const makePages = (
       const again = focus !== focused && active === shown;
       focused = focus;
       if (active !== shown || again) {
+        const has = !again && active === pressedIn;
         shown = active;
-        focusOf(active);
+        pressedIn = '';
+        if (!has) focusOf(active);
       }
+    },
+    /** "Colour and icon" chosen for a page tab; `redraw` tells the watchers, before the plugin takes the choice. */
+    look: (sid: string, chosen: { readonly color: string; readonly icon: string }, redraw: () => void): void => {
+      const h = held.get(sid);
+      if (h && chosen.color) h.tab.color = safeColor(chosen.color);
+      if (h && chosen.icon) h.tab.icon = chosen.icon;
+      redraw();
+      // As in the legacy async `tabMenu`: a `look` that throws is an unhandled rejection, and the page goes on.
+      void (async () => h?.ask.look?.({ color: h.tab.color, icon: h.tab.icon }))();
     },
     /** An item of a plugin was pressed in "+". */
     pressed: (id: string): void => {

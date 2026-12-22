@@ -6,7 +6,7 @@
 import { Effect, Queue, Schema, Stream, type Cause } from 'effect';
 import { Command, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { ProjectsClient, SettingsClient } from '../adapter/clients.ts';
+import { ProjectsClient } from '../adapter/clients.ts';
 import { AdapterError } from '../adapter/errors.ts';
 import type { Translator } from '../shared/i18n.ts';
 import type { MenuEntry } from '../shared/menu.ts';
@@ -248,32 +248,6 @@ export class LayoutSpot extends Command.Service<LayoutSpot>()('kermach/LayoutSpo
   );
 }
 
-/** The width of "Files" is the right panel's `rightWidth` in main's preferences (L7): a preset keeps it and sets it. */
-const WIDTH_DEFAULT = 350;
-export class FilesWidth extends Command.Service<FilesWidth>()('kermach/FilesWidth', {
-  args: { set: Schema.optional(Schema.Finite) },
-  success: Schema.Finite,
-  error: AdapterError,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* SettingsClient;
-      return ({ set }) => {
-        const width = (p: { readonly rightWidth?: number | undefined } | null | undefined): number =>
-          typeof p?.rightWidth === 'number' && p.rightWidth > 0 ? Math.round(p.rightWidth) : WIDTH_DEFAULT;
-        return (
-          set !== undefined && set > 0
-            ? client('prefs:set', [{ rightWidth: Math.round(set) }])
-            : client('prefs:get', [] as never)
-        ).pipe(
-          Effect.map((p) => width(p as { rightWidth?: number })),
-          Effect.catchCause(() => Effect.succeed(WIDTH_DEFAULT)),
-        );
-      };
-    }),
-  );
-}
-
 // ---- The divider ------------------------------------------------------------------------------------------------
 
 /** A divider dragged: `v` is where the pointer is, as a fraction of the area; `end` when it is let go. */
@@ -391,29 +365,33 @@ export const slot = <M>(
 ) => {
   const r = rects(lay.kind, lay.fr)[j];
   const free = strip.filter((x) => !lay.parts.includes(x.sid));
-  return h.div
-    .key(`slot ${j}`)
-    .class('lslot', j === lay.focus && 'focus')
-    .attr('data-part', String(j))
-    .style(r ? placeIn(r, '0px') : {})
-    .on('mousedown', on.focus(j))
-    .children(
-      ...(free.length
-        ? [
-            h.div.class('ask').children(t('layout.slotAsk', 'What to show here?')),
-            h.div.class('btns').children(
-              ...free.map((x) => {
-                const p = panes.find((q) => q.sid === x.sid);
-                return h.button
-                  .key(x.sid)
-                  .attr('data-sid', x.sid)
-                  .on('click', on.pick(j, x.sid))
-                  .children(h.span.children(p?.title ?? x.sid));
-              }),
-            ),
-          ]
-        : [h.div.children(t('layout.slotNone', 'All tabs are already shown. Open a new one with “+”.'))]),
-    );
+  return (
+    h.div
+      .key(`slot ${j}`)
+      .class('lslot', j === lay.focus && 'focus')
+      .attr('data-part', String(j))
+      .style(r ? placeIn(r, '0px') : {})
+      .on('mousedown', on.focus(j))
+      // The focus that comes to one of its buttons by the keyboard chooses the part too (project-page.js:724).
+      .on('focusin', on.focus(j))
+      .children(
+        ...(free.length
+          ? [
+              h.div.class('ask').children(t('layout.slotAsk', 'What to show here?')),
+              h.div.class('btns').children(
+                ...free.map((x) => {
+                  const p = panes.find((q) => q.sid === x.sid);
+                  return h.button
+                    .key(x.sid)
+                    .attr('data-sid', x.sid)
+                    .on('click', on.pick(j, x.sid))
+                    .children(h.span.children(p?.title ?? x.sid));
+                }),
+              ),
+            ]
+          : [h.div.children(t('layout.slotNone', 'All tabs are already shown. Open a new one with “+”.'))]),
+      )
+  );
 };
 
 // ---- The menu "Layout" and its presets ------------------------------------------------------------------------------
@@ -422,7 +400,7 @@ export const KINDS = ['one', 'cols2', 'cols3', 'one2', 'grid4'] as const;
 /** The most presets there are (t397). */
 export const MAX_PRESETS = 20;
 
-/** A preset: the kind, the shares, the kind of tab in each part, the state of "Files" (right panel, request 15). */
+/** A preset: the kind, the shares, the kind of tab in each part, whether "Files" is open in the right panel and how wide. */
 export type Preset = {
   readonly name: string;
   readonly kind: string;
@@ -450,11 +428,16 @@ export const layoutMenuItems = (
   return items;
 };
 
-/** The preset of the layout now: the kind of the tab in each part, as `kindOf` gives it. */
-export const presetOf = (name: string, lay: Layout, strip: Strip, width: number): Preset => ({
+/** The preset of the layout now: the kind of the tab in each part, as `kindOf` gives it, and "Files" as it is (`filesOf`). */
+export const presetOf = (
+  name: string,
+  lay: Layout,
+  strip: Strip,
+  files: { readonly open: boolean; readonly width: number },
+): Preset => ({
   name,
   kind: lay.kind,
   fr: [...lay.fr],
   parts: lay.parts.map((s) => kindOf(strip.find((x) => x.sid === s))),
-  files: { open: false, width },
+  files,
 });

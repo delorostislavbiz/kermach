@@ -45,12 +45,8 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P14: ['the weaker mark `.vis` of the tabs seen in other parts, in the list and the strip'],
-  P17: ['"Colour and icon" of a page tab whose plugin gives `look`'],
   P34: [
-    'a press or the focus inside a page tab making its part the focused one',
     "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
-    '"Files" open or closed, kept in a preset and applied by it',
     'the header of each terminal in a layout (`.phead`, D-9)',
     'the icon on the buttons of an empty part',
   ],
@@ -366,6 +362,12 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
       // Every part the cell names as missing stands in the list.
       expect(rows.get(id)!.split(NOT_ON_THE_PAGE).length - 1, id).toBe(parts.length);
     }
+  });
+
+  it('S7: no row sends the reader to a request for a part of it: the part has its test, or the words of the list above', () => {
+    // "opening the panel is request 15 of S7" stood in P34 after request 15 was merged, and nothing asked whether it was done.
+    const sends = /(?::|\bis|\buntil) requests? \d+/;
+    expect(S7_ROWS.filter((id) => sends.test(rows.get(id) ?? ''))).toEqual([]);
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {

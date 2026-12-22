@@ -1510,6 +1510,150 @@ const run = async () => {
     );
   }
 
+  // P34: two terminals in view. The focus of the keyboard is in the tab on the screen, not in the one that came into view
+  // last, and goes with a tab chosen in the strip that was in view already (renderer/project-page.js:596).
+  {
+    const press = (sel) =>
+      wc.executeJavaScript(
+        `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el; })()`,
+      );
+    const at = () =>
+      wc.executeJavaScript(`(() => {
+        const pane = document.activeElement && document.activeElement.closest('#panes > .pane');
+        const on = document.querySelector('#tabs .tab.on');
+        return { keys: pane ? pane.dataset.sid : '', shown: on ? on.dataset.sid : '',
+          vis: [...document.querySelectorAll('#tabs .tab.vis')].map((e) => e.dataset.sid),
+          view: document.querySelectorAll('#panes > .pane.on').length };
+      })()`);
+    // Asks until the answer is yes, 6 s at most.
+    const until = async (ask) => {
+      for (let i = 0; i < 40 && !(await ask()); i++) await sleep(150);
+    };
+    const kind = async (id) => {
+      await press('#layoutBtn');
+      await until(() => press(`.dlg-menu .item[data-id="k:${id}"]`));
+      await until(async () => (await at()).view === (id === 'one' ? 1 : 2));
+    };
+    // The window once it is as wanted, or as it still is.
+    const settled = async (sid) => {
+      let s = await at();
+      await until(async () => {
+        s = await at();
+        return s.keys !== '' && s.keys === s.shown && s.vis.length === 1 && (!sid || s.shown === sid);
+      });
+      return s;
+    };
+    await kind('cols2');
+    const steps = [await settled('')];
+    for (const name of ['one', 'two', 'one']) {
+      await press(`#tabs .tab[data-sid="${sidOf(name)}"]`);
+      steps.push(await settled(sidOf(name)));
+    }
+    check(
+      'P34: with two terminals in view the keys go to the tab on the screen, after each choice in the strip too, and the other one is marked',
+      steps.every((s) => s.view === 2 && s.keys !== '' && s.keys === s.shown && s.vis.length === 1) &&
+        steps
+          .slice(1)
+          .map((s) => s.shown)
+          .join() === ['one', 'two', 'one'].map(sidOf).join(),
+      JSON.stringify(steps),
+    );
+
+    // The same with two shells, by what each of them got: a text that goes to the program of the other part is the harm. The
+    // mouse and the keys are real input events, and what a shell has is read from the daemon.
+    const shells = {};
+    for (const name of ['left', 'right']) {
+      const made = await wc.executeJavaScript(`window.kermach.term.create('shell', 100, 30, { title: '${name}' })`);
+      shells[name] = made?.session?.sid;
+    }
+    const { left, right } = shells;
+    await until(async () => (await state()).filter((p) => p.sid === left || p.sid === right).length === 2);
+    const pick = async (sid) => {
+      await press(`#tabs .tab[data-sid="${sid}"]`);
+      await settled(sid);
+    };
+    // «left» in the part with the focus, «right» in the other one.
+    await pick(left);
+    const focusOf = () => wc.executeJavaScript('window.kermach.layout.get()').then((l) => (l ? l.focus : -1));
+    const partOf = (sid) =>
+      wc.executeJavaScript(
+        `(() => { const r = document.querySelector('#panes > .pane[data-sid="${sid}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+      );
+    const other = sidOf('two');
+    const clickIn = async (sid) => {
+      const zoom = wc.getZoomFactor();
+      const p = await partOf(sid);
+      const ev = { x: Math.round(p.x * zoom), y: Math.round(p.y * zoom), button: 'left', clickCount: 1 };
+      wc.sendInputEvent({ type: 'mouseDown', ...ev });
+      wc.sendInputEvent({ type: 'mouseUp', ...ev });
+      await settled(sid);
+    };
+    const inView = (sid) =>
+      wc.executeJavaScript(`document.querySelector('#panes > .pane[data-sid="${sid}"]').classList.contains('on')`);
+    for (const sid of [sidOf('one'), other]) if (await inView(sid)) await clickIn(sid);
+    await pick(right);
+    const type = (text) => {
+      for (const ch of text) {
+        const keyCode = ch.toUpperCase();
+        wc.sendInputEvent({ type: 'keyDown', keyCode });
+        wc.sendInputEvent({ type: 'char', keyCode: ch });
+        wc.sendInputEvent({ type: 'keyUp', keyCode });
+      }
+    };
+    const has = async (sid, text) => String((await c.request('read', { sid })).text || '').includes(text);
+    const got = [];
+    const says = async (how, sid, text) => {
+      type(text);
+      await until(async () => (await has(left, text)) || (await has(right, text)));
+      // A letter that goes astray comes at the same time: it is looked for once the text is there.
+      await sleep(300);
+      got.push({
+        how,
+        to: sid === left ? 'left' : 'right',
+        left: await has(left, text),
+        right: await has(right, text),
+      });
+    };
+    const both = [await inView(left), await inView(right)];
+    const went = (g) => g.left === (g.to === 'left') && g.right === (g.to === 'right');
+    // The first text that goes astray ends the turns: on a broken page each of the others would wait for its limit.
+    for (const [how, go, sid, text] of [
+      ['a press', clickIn, left, 'qaa'],
+      ['a press', clickIn, right, 'qbb'],
+      ['the strip', pick, left, 'qcc'],
+      ['the strip', pick, right, 'qdd'],
+      ['a press', clickIn, left, 'qee'],
+    ]) {
+      if (!both.every(Boolean) || !got.every(went)) break;
+      await go(sid);
+      await says(how, sid, text);
+    }
+    // The file is written 300 ms after the change; then the page is loaded again, and nobody presses anything.
+    const saved = await focusOf();
+    let again = null;
+    if (got.length === 5 && got.every(went)) {
+      await sleep(600);
+      wc.reload();
+      await until(async () => {
+        const s = await at().catch(() => null);
+        return !!s && s.view === 2 && s.keys !== '' && s.keys === s.shown;
+      });
+      again = await at();
+      await says('the window opened again', left, 'qff');
+    }
+    check(
+      'P34: with two shells in view a typed text goes to the one that was pressed, or chosen in the strip, or had the focus when the window was closed, and never to the other',
+      both.every(Boolean) && got.length === 6 && got.every(went) && again?.shown === left,
+      JSON.stringify({ both, saved, got, again: again?.shown === left }),
+    );
+    await kind('one');
+    for (const sid of [left, right]) {
+      await press(`#tabs .tab[data-sid="${sid}"] [data-close]`);
+      await until(async () => !(await state()).some((p) => p.sid === sid));
+      await c.request('kill', { sid }).catch(() => {});
+    }
+  }
+
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });
   const notices = async () => (await state()).map((p) => p.text.filter((l) => /^\[.+\]$/.test(l.trim())).at(-1) ?? '');

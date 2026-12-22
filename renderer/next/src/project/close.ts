@@ -4,7 +4,7 @@
 // - The sid stays in the page's `closing` from the call until its answer: a list on its way does not bring the tab back,
 //   the end of its program writes no "exited" in it, and its output is dropped (`TermQuiet`; project-page.js:1113-1115,
 //   :2225, :2325, :2333). A refusal of main takes it out again and writes the words in the tab.
-// - A page tab (request 16) has its own close; a plugin may refuse it.
+// - A page tab has its own close; a plugin may refuse it.
 import type { Translator } from '../shared/i18n.ts';
 
 /** An agent by kind: a live one asks before it is closed. */

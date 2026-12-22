@@ -123,11 +123,15 @@ type El = {
   };
   appendChild: (c: El) => El;
   remove: () => void;
+  addEventListener: (type: string, on: () => void, capture: boolean) => void;
+  /** An event in it, for the listeners of the capture phase: a plugin cannot stop it before them. */
+  fire: (type: string) => void;
 };
 /** A document with #panes, enough for the pages: elements, their classes, their parent. */
 const fakeDoc = () => {
   const make = (tag: string): El => {
     const classes = new Set<string>();
+    const heard: [string, () => void][] = [];
     const el: El = {
       id: '',
       tag,
@@ -158,6 +162,10 @@ const fakeDoc = () => {
         if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el);
         el.parent = null;
       },
+      addEventListener: (type, on, capture) => {
+        if (capture) heard.push([type, on]);
+      },
+      fire: (type) => heard.filter(([t]) => t === type).forEach(([, on]) => on()),
     };
     return el;
   };
@@ -293,6 +301,95 @@ describe('renderer/next: host.pages of the plugins, request 16 of S7', () => {
     expect(panes.children).toHaveLength(0);
   });
 
+  it('P17, t220: a page whose plugin gives `look` says so; the look goes on the tab the plugin keeps, then the redraw, then its `look`', () => {
+    const { told, pages } = setup();
+    const steps: unknown[] = [];
+    const tab = pages.api.addTab({
+      sid: 'm',
+      kind: 'md',
+      title: 'm',
+      icon: 'file',
+      color: '#20A98C',
+      look: (look) => void steps.push(['look', look, tab.color, tab.icon]),
+    });
+    pages.api.addTab({ sid: 'n', kind: 'md', title: 'n', icon: 'file', color: '#20A98C' });
+    expect(told.map((t) => (t as { look?: boolean }).look)).toEqual([true, undefined]);
+    const redraw = () => void steps.push(['redraw', tab.color, tab.icon]);
+    pages.look('m', { color: '#8C00FF', icon: 'globe' }, redraw);
+    expect(steps).toEqual([
+      ['redraw', '#8C00FF', 'globe'],
+      ['look', { color: '#8C00FF', icon: 'globe' }, '#8C00FF', 'globe'],
+    ]);
+    // A page that has gone meanwhile: the page is drawn again, no plugin is asked.
+    pages.look('gone', { color: '#8C00FF', icon: 'globe' }, redraw);
+    expect(steps).toHaveLength(3);
+  });
+
+  it('P17: a `look` that throws is an unhandled rejection, as in the legacy async `tabMenu`: the page goes on', async () => {
+    const { pages } = setup();
+    const fault = new Error('look');
+    pages.api.addTab({
+      sid: 'm',
+      kind: 'md',
+      title: 'm',
+      icon: '',
+      color: '',
+      look: () => {
+        throw fault;
+      },
+    });
+    const others = process.listeners('unhandledRejection');
+    const seen: unknown[] = [];
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', (e) => void seen.push(e));
+    try {
+      const redraw = vi.fn();
+      pages.look('m', { color: '#8C00FF', icon: 'globe' }, redraw);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(redraw).toHaveBeenCalledTimes(1);
+      expect(seen).toEqual([fault]);
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      for (const on of others) process.on('unhandledRejection', on);
+    }
+  });
+
+  it('P34: a press in a page in another part, or the focus that came into it, tells the page; its plugin does not take the focus then', async () => {
+    const { panes, told, pages } = setup();
+    const focus = vi.fn();
+    pages.api.addTab({ sid: 'm', kind: 'md', title: 'm', icon: '', color: '', focus });
+    const pane = panes.children[0];
+    const at = told.length;
+    const seen = (active: string) =>
+      pages.seen([{ sid: 'm', pos: 1, on: true, focus: active === 'm', style: {} }], active, 0);
+    const later = () => new Promise((r) => setTimeout(r, 0));
+    seen('a');
+    pane?.fire('mousedown');
+    pane?.fire('focusin');
+    expect(told.slice(at)).toEqual([
+      { what: 'focused', sid: 'm' },
+      { what: 'focused', sid: 'm' },
+    ]);
+    // What was pressed in it keeps the focus: `focusPart` of the legacy page does not call the page's own `focus`.
+    seen('m');
+    await later();
+    expect(focus).not.toHaveBeenCalled();
+    // The tab on the screen says nothing more.
+    pane?.fire('mousedown');
+    expect(told.length).toBe(at + 2);
+    // Shown any other way, it gets the focus as before.
+    seen('a');
+    seen('m');
+    await later();
+    expect(focus).toHaveBeenCalledTimes(1);
+    // Left before its turn came: it does not take the focus from the one on the screen (project-page.js:859).
+    seen('a');
+    seen('m');
+    seen('a');
+    await later();
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
   it('P28, t199, t304: addButton tells the item without its "+", removeButton takes it out; a press calls the plugin', () => {
     const { told, pages } = setup();
     const click = vi.fn();
@@ -374,6 +471,15 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     }),
   };
   const sids = (els: readonly unknown[]) => (els as TestHost.TestElement[]).map((e) => e.attrs['data-sid']);
+  /** The attributes of the tab of md:1 in the strip and of all in it: its colour is in their styles. */
+  const pageColour = (root: TestHost.TestElement): string => {
+    const attrs = (el: TestHost.TestElement): string =>
+      [
+        ...Object.values(el.attrs ?? {}),
+        ...((el.children ?? []) as TestHost.TestElement[]).map((c) => (c.attrs ? attrs(c) : '')),
+      ].join(' ');
+    return (root.all(inId('tabs', Locator.attr('data-sid', 'md:1'))) as TestHost.TestElement[]).map(attrs).join(' ');
+  };
   const inId = (id: string, what: Locator.Locator) => Locator.inside(Locator.attr('id', id), what);
 
   it('P13: a page tab is in the strip and in the group "Pages" of the list, without a terminal; host.terminals() has it not', async () => {
@@ -437,6 +543,88 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         yield* page.wait();
         expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'b']);
         expect(args()['active']).not.toBe('md:1');
+      }),
+    );
+  });
+
+  it('P17, t220: a page whose plugin gives `look` has "Colour and icon": the choice is drawn and goes to the plugin once, not to main; "Cancel" sends nothing', async () => {
+    await open(LIST, (page) =>
+      Effect.gen(function* () {
+        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+        yield* page.wait();
+        const args = () => page.mounts('Plugins').at(-1)?.mount.args as Record<string, unknown>;
+        const testIds = (id: string) => page.root.all(Locator.testId(id)) as TestHost.TestElement[];
+        const md = () => testIds('project.tab').find((r) => r.attrs['data-sid'] === 'md:1');
+        const click = (el: TestHost.TestElement | undefined) => {
+          if (el) Locator.fire(el, 'click', {});
+          return page.wait();
+        };
+        const red = () => page.root.all(Locator.attr('data-c', '#8C00FF'))[0] as TestHost.TestElement | undefined;
+        const ask = Effect.gen(function* () {
+          const at = { button: 2, x: 30, y: 40, ctrl: false, meta: false, alt: false, shift: false };
+          const el = md();
+          if (el) Locator.fire(el, 'contextmenu', at);
+          yield* page.wait();
+          expect(testIds('menu.item').map((i) => i.attrs['data-id'])).toEqual(['look', 'close']);
+          yield* click(testIds('menu.item').find((i) => i.attrs['data-id'] === 'look'));
+          expect(testIds('dialog.root').map((d) => Locator.textOf(d))).toEqual([expect.stringContaining('a.md')]);
+        });
+        page.mounts('Plugins').at(-1)?.answer({
+          what: 'page',
+          sid: 'md:1',
+          kind: 'md',
+          title: 'a.md',
+          color: '#20A98C',
+          icon: 'file',
+          pos: 1,
+          look: true,
+        });
+        yield* page.wait();
+        const none = { sid: '', color: '', icon: '', n: 0 };
+        const before = Number(args()['focus']);
+        yield* ask;
+        // The title of the tab and no second line: a page has no state (`sub: ''`, project-page.js:1217).
+        expect(Locator.textOf(testIds('dialog.root')[0]!)).not.toContain('●');
+        expect(red()).toBeDefined();
+        yield* click(red());
+        yield* click(testIds('dialog.cancel')[0]);
+        expect(testIds('dialog.root')).toEqual([]);
+        expect([args()['looking'], args()['focus']]).toEqual([none, before + 1]);
+        yield* ask;
+        yield* click(red());
+        yield* click(testIds('dialog.ok')[0]);
+        expect(testIds('dialog.root')).toEqual([]);
+        expect([args()['looking'], args()['focus']]).toEqual([
+          { sid: 'md:1', color: '#8C00FF', icon: 'file', n: 1 },
+          before + 2,
+        ]);
+        expect(pageColour(page.root)).toContain('#8C00FF');
+        expect(page.fake.calls.filter((c) => c.ch === 'term:update')).toEqual([]);
+      }),
+    );
+  });
+
+  it('P14, t1961: a page tab at work is `busy` in the strip and in the list, and is not when the work ends', async () => {
+    await open(LIST, (page) =>
+      Effect.gen(function* () {
+        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+        yield* page.wait();
+        const plugins = () => page.mounts('Plugins').at(-1);
+        const busy = () =>
+          (page.root.all(Locator.className('busy')) as TestHost.TestElement[]).map((e) => [
+            e.attrs['data-testid'],
+            e.attrs['data-sid'],
+          ]);
+        plugins()?.answer({ what: 'page', sid: 'w:1', kind: 'web', title: 'w', color: '', icon: 'globe', pos: 1 });
+        plugins()?.answer({ what: 'pageSet', sid: 'w:1', busy: true });
+        yield* page.wait();
+        expect(busy().toSorted()).toEqual([
+          ['project.row', 'w:1'],
+          ['project.tab', 'w:1'],
+        ]);
+        plugins()?.answer({ what: 'pageSet', sid: 'w:1', busy: false });
+        yield* page.wait();
+        expect(busy()).toEqual([]);
       }),
     );
   });
@@ -563,10 +751,19 @@ describe('renderer/next: a page tab in a layout, request 16 of S7', () => {
         ['a', false],
         ['b', true],
       ]);
-      expect((yield* written).at(-1)).toEqual({
-        ...saved,
-        parts: [{ sid: 'md:1', kind: 'md', url: 'docs/a.md' }, saved.parts[1]],
-      });
+      const withPage = { ...saved, parts: [{ sid: 'md:1', kind: 'md', url: 'docs/a.md' }, saved.parts[1]] };
+      expect((yield* written).at(-1)).toEqual(withPage);
+      // A press in the other part, then in the page (its own work tells it): the focus of the layout goes there and back.
+      const b = (root.all(Locator.testId('project.pane')) as TestHost.TestElement[])[1];
+      if (b) Locator.fire(b, 'mousedown', { button: 0 } as never);
+      yield* wait();
+      const active = () => (plugins()?.mount.args as { active?: unknown } | undefined)?.active;
+      expect(active()).toBe('b');
+      expect((yield* written).at(-1)).toEqual({ ...withPage, focus: 1 });
+      plugins()?.answer({ what: 'focused', sid: 'md:1' });
+      yield* wait();
+      expect(active()).toBe('md:1');
+      expect((yield* written).at(-1)).toEqual(withPage);
       plugins()?.answer({ what: 'dropped', sid: 'md:1' });
       yield* wait();
       expect(terms()).toEqual([

@@ -90,6 +90,8 @@ const PADDING = vi.hoisted(() => ({
 const made = vi.hoisted(() => ({
   terms: [] as any[],
   told: [] as string[],
+  /** The steps of a switch, by their names in the journal. */
+  steps: [] as string[],
   /** The number of the last question about a paste. */
   asked: 0,
   breakOpen: false,
@@ -199,6 +201,7 @@ let observers: { seen: any; cb: () => void }[] = [];
 
 beforeEach(() => {
   made.terms.length = 0;
+  made.steps.length = 0;
   made.told.length = 0;
   made.breakOpen = false;
   made.wide = false;
@@ -283,7 +286,10 @@ const open = (
     texture: { clearAll: () => void made.told.push('texture') },
     time: {
       begin: (_log, asked) => void made.told.push(`count ${asked}`),
-      step: (_name, run) => run(),
+      step: (name, run) => {
+        made.steps.push(name);
+        return run();
+      },
       drawn: () => {},
     },
     onRedraw: () => void made.told.push('redraw'),
@@ -424,6 +430,63 @@ describe('the island (X1)', () => {
     made.told.length = 0;
     open({ ...given, on: true });
     expect(made.told.at(-1)).toBe('focus');
+  });
+
+  it('P34: in a layout a terminal in view that is not the tab on the screen (`focus` 0) takes no focus, at its opening, when it comes and later', () => {
+    const given = { font: 16, theme: THEME };
+    const focused = () => made.told.filter((l) => l === 'focus').length;
+    const { island } = open({ ...given, on: true, focus: 0 });
+    const other = open({ ...given, on: false, focus: 0 }).island;
+    other.change({ ...given, on: true, focus: 0 });
+    expect(focused()).toBe(0);
+    // Chosen while it was in view already: the focus comes with it (project-page.js:596), and the one left does not take it.
+    other.change({ ...given, on: true, focus: 3 });
+    expect(focused()).toBe(1);
+    island.change({ ...given, on: true, focus: 4 });
+    other.change({ ...given, on: true, focus: 0 });
+    expect(focused()).toBe(2);
+  });
+
+  it('P34: a terminal in view that is chosen in the strip is a switch with its fit and its focus; one chosen by a press takes neither, the press gave the focus (project-page.js:584, :702)', () => {
+    const given = { font: 16, theme: THEME };
+    const beside = { ...given, on: true, focus: 0 };
+    const { island, pane } = open(beside);
+    const since = () => {
+      const got = [made.told.filter((l) => /^(count|focus)/.test(l)), [...made.steps]];
+      made.told.length = 0;
+      made.steps.length = 0;
+      return got;
+    };
+    // Beside the tab on the screen: no switch is counted for it.
+    expect(since()).toEqual([[], []]);
+    island.change({ ...given, on: true, focus: 1, asked: 7 });
+    expect(since()).toEqual([
+      ['count 7', 'focus'],
+      ['подгонка', 'фокус'],
+    ]);
+    for (const type of ['mousedown', 'focusin']) {
+      island.change(beside);
+      pane.dispatchEvent(Object.assign(new Event(type), { button: 0 }));
+      island.change({ ...given, on: true, focus: 1 });
+      expect(since(), type).toEqual([[], []]);
+      // The press is spent: the next choice in the strip is a switch again, and a later "give it back" works.
+      island.change({ ...given, on: true, focus: 2 });
+      expect(since(), type).toEqual([['focus'], []]);
+      island.change(beside);
+      island.change({ ...given, on: true, focus: 2, asked: 8 });
+      expect(since(), type).toEqual([
+        ['count 8', 'focus'],
+        ['подгонка', 'фокус'],
+      ]);
+      // A press in the terminal that has the focus already is no choice of a part.
+      pane.dispatchEvent(Object.assign(new Event(type), { button: 0 }));
+      island.change(beside);
+      island.change({ ...given, on: true, focus: 2, asked: 9 });
+      expect(since(), type).toEqual([
+        ['count 9', 'focus'],
+        ['подгонка', 'фокус'],
+      ]);
+    }
   });
 
   // divergence: D-053

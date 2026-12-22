@@ -1,10 +1,9 @@
 // The menu of a tab (docs/renderer-inventory.md P17, §7.2 N1), from renderer/project-page.js `tabMenu`, `kbdClose`,
 // `ctxShort` and `HAND_KINDS`: the items for a tab, in the legacy order, with the ids `menu.item[data-id]` has. What an
 // item does is in tab-act.ts.
-// - A page tab (request 16) has "Colour and icon" when its plugin gives `look`, and "Close tab". An "Error" tab (its sid
+// - A page tab has "Colour and icon" when its plugin gives `look`, and "Close tab". An "Error" tab (its sid
 //   begins with "-") has neither the look nor the name.
-// - "Main tab" needs the plugin "Roadmap" and "Hand over" the plugin "History" (requests 16 and 18): `where` says whether
-//   they are on. Until then the page gives false, and the items are not drawn.
+// - "Main tab" needs the plugin "Roadmap" and "Hand over" the plugin "History": `where` says whether they are on.
 import { ctxShort } from '../shared/ctx-win.ts';
 import type { Translator } from '../shared/i18n.ts';
 import type { MenuEntry } from '../shared/menu.ts';

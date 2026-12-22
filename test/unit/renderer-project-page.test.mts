@@ -1070,6 +1070,26 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
+    const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
+    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const own = (id: string) => {
+          const inside = (el: TestHost.TestElement): number =>
+            (el.attrs?.['data-own'] === icon.id ? 1 : 0) +
+            ((el.children ?? []) as TestHost.TestElement[]).reduce((n, c) => n + inside(c), 0);
+          const at = page.byId(id);
+          return at ? inside(at) : -1;
+        };
+        expect([own('tabs'), own('list')]).toEqual([0, 0]);
+        page.fake.fire('tabIcons:changed', [icon]);
+        yield* page.wait();
+        expect([own('tabs'), own('list')]).toEqual([1, 1]);
+      }),
+    );
+  });
+
   it('P25: the panes stay where they are: a new tab or another shown one makes no island again', async () => {
     let sessions = [tab('a'), tab('b')];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
