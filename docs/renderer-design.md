@@ -413,7 +413,7 @@ import. The Ukrainian release notes say so. Q10.
 | Window | Channel `next` | Stable |
 |---|---|---|
 | projects | `legacy` until the end of S5, then `next` | `legacy` until its flip in S9 |
-| project | `legacy` until the end of S8, then `next` | `legacy` until its flip in S9 |
+| project | `legacy`; `next` not before #280 and the A/B (`docs/answers-05-s7-parts.md` §6.1) | `legacy` until its flip in S9 |
 
 No environment variable selects the page. The spike's `KERMACH_NEXT_PAGES` goes (plan §1 (4)).
 
