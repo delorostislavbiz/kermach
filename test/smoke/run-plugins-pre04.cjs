@@ -55,7 +55,7 @@ try {
 } catch {
   // no result file: reported below
 }
-console.log(`--- plugins-pre04 (exit ${r.status})\n${text || 'no result file'}`);
+console.log(`--- plugins-pre04 (exit ${r.status ?? (r.error?.code || r.signal)})\n${text || 'no result file'}`);
 const failed = r.status !== 0 || !/RESULT: ok/.test(text);
 
 // Cleanup, step 1: the daemon the project window started, stopped on its own pipe.

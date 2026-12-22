@@ -19,6 +19,7 @@ const path = require('path');
 const { paintedOf, differences } = require('./painted.cjs');
 const { sizeTo } = require('./window-size.cjs');
 const { watch } = require('./stuck.cjs');
+const { opening } = require('./no-window.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -581,11 +582,16 @@ const run = async () => {
     if (!first) return done();
     let list = LISTS.table;
     // The window registers its handlers when it opens; then this file answers for the list.
-    const opened = await until(() =>
-      first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)'),
+    const open = opening();
+    const opened = await until(
+      open.ask(() => first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)')),
     );
     const w = await until(() => wins().find((x) => x.webContents.getURL().split(/[?#]/)[0].endsWith(PAGE)));
-    check(`the projects window opens its ${NEW ? 'new' : 'legacy'} page`, !!opened && !!w);
+    check(
+      `the projects window opens its ${NEW ? 'new' : 'legacy'} page`,
+      !!opened && !!w,
+      opened && w ? '' : open.say(wins(), PAGE),
+    );
     if (!w) return done();
     ipcMain.removeHandler('projects:list');
     ipcMain.handle('projects:list', () => list);

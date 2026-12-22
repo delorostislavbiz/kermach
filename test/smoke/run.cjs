@@ -63,7 +63,7 @@ for (const phase of ['1', '2']) {
   try {
     text = fs.readFileSync(out, 'utf8');
   } catch {}
-  console.log(`--- start ${phase} (exit ${r.status})\n${text || 'no result file'}`);
+  console.log(`--- start ${phase} (exit ${r.status ?? (r.error?.code || r.signal)})\n${text || 'no result file'}`);
   if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
   // The app says which channel it was in: a run asked for in one channel and made in the other fails.
   const said =
