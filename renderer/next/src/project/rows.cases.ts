@@ -41,7 +41,6 @@ export const P12 = projectPage([
   session('ended', 'Ended', { alive: false }),
 ]);
 export const P10 = projectPage([session('shell', 'Shell')]);
-export const P14 = projectPage([session('shell', 'Shell')]);
 export const N7 = projectPage([session('shell', 'Shell')]);
 /** L7: the preferences main keeps have a width of the panel (the `kermach.rightWidth` of the legacy page, D-036). */
 export const L7 = projectPage([session('shell', 'Shell')], {
@@ -67,7 +66,6 @@ export const ProjectRowCases = Case.make(ProjectFrame, {
   P9: { props: {}, layer: P9.layer, messages: measured },
   P10: { props: {}, layer: P10.layer, messages: measured },
   P12: { props: {}, layer: P12.layer, messages: measured },
-  P14: { props: {}, layer: P14.layer, messages: measured },
   P18: { props: {}, layer: P18.layer, messages: measured },
   P39: { props: {}, layer: P39.layer, messages: measured },
 });

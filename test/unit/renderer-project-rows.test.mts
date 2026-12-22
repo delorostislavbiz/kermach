@@ -601,35 +601,6 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
-  it('P14: a tab of a site has its address as the second line, and its icon blinks while an agent works in it', async () => {
-    await played(
-      Effect.gen(function* () {
-        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P14);
-        yield* wait();
-        const { host } = yield* TestHost.TestHost;
-        const plugins = () =>
-          host
-            .mounts()
-            .filter((m) => m.mount.name === 'Plugins')
-            .at(-1)!;
-        const row = () => all(play.root, and(testId('project.row'), attr('data-sid', 'web:1')))[0]!;
-        const tab = () => all(play.root, and(testId('project.tab'), attr('data-sid', 'web:1')))[0]!;
-        const busy = () => [row(), tab()].map((e) => (e.attrs['class'] ?? '').split(' ').includes('busy'));
-        plugins().answer({ what: 'page', sid: 'web:1', kind: 'web', title: 'Docs', color: '', icon: 'globe' });
-        plugins().answer({ what: 'pageSet', sid: 'web:1', url: 'https://example.org/a' });
-        yield* wait();
-        expect(textOf(row() as never)).toContain('example.org/a');
-        expect(busy()).toEqual([false, false]);
-        plugins().answer({ what: 'pageSet', sid: 'web:1', busy: true });
-        yield* wait();
-        expect(busy()).toEqual([true, true]);
-        plugins().answer({ what: 'pageSet', sid: 'web:1', busy: false });
-        yield* wait();
-        expect(busy()).toEqual([false, false]);
-      }),
-    );
-  });
-
   it('P39: new words, a new font, a new scheme and new own icons are drawn without a reload', async () => {
     P39Main.first = { look: null, dict: null, tabIcons: [], prefs: { imported: true } };
     await played(

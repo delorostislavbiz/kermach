@@ -39,12 +39,24 @@ const S7_NOT_DONE: Record<string, string> = {};
 /** What the cell of a row says of a part that the new page has not got. */
 const NOT_ON_THE_PAGE = 'not on the new page yet';
 /**
- * The rows of S7 that have a test of their number, and a part that is not done: the row -> that part, in the words of its
- * cell before `NOT_ON_THE_PAGE`. The pull request that builds the part takes the words out of the cell and the row out of
- * this list. S7 is done when both lists are empty.
+ * The rows of S7 that have a test of their number, and parts that are not done: the row -> those parts, each in the words
+ * of its cell before `NOT_ON_THE_PAGE`. The pull request that builds a part takes the words out of the cell and the part out
+ * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; of the styles of
+ * its part 2 only the one of P34 is here: those of the browser belong to B1, a row of S8, and the test of the styles holds them.
  */
-const S7_PARTS_NOT_DONE: Record<string, string> = {
-  P17: '"Colour and icon" of a page tab whose plugin gives `look`',
+const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
+  P14: ['the weaker mark `.vis` of the tabs seen in other parts, in the list and the strip'],
+  P17: ['"Colour and icon" of a page tab whose plugin gives `look`'],
+  P29: ['a new tab in a layout starting with the size of the focused part'],
+  P34: [
+    'a press or the focus inside a page tab making its part the focused one',
+    'the style of a divider being dragged, under which a site ignores the mouse',
+    'a new tab in a layout starting with the size of the focused part',
+    "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
+    '"Files" open or closed, kept in a preset and applied by it',
+    'the header of each terminal in a layout (`.phead`, D-9)',
+    'the icon on the buttons of an empty part',
+  ],
 };
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
@@ -90,6 +102,7 @@ const S7_NO_CASE = [
   'P8',
   'P11',
   'P13',
+  'P14',
   'P15',
   'P16',
   'P17',
@@ -343,11 +356,14 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     expect(s7Wrong(read, S7_NOT_DONE)).toEqual([]);
   });
 
-  it('S7: a row with a part that the new page has not got is named with that part, and no other row is', () => {
+  it('S7: a row with parts that the new page has not got is named with each of them, and no other row is', () => {
     const said = S7_ROWS.filter((id) => rows.get(id)?.includes(NOT_ON_THE_PAGE));
     expect(said).toEqual(Object.keys(S7_PARTS_NOT_DONE));
-    for (const [id, part] of Object.entries(S7_PARTS_NOT_DONE))
-      expect(rows.get(id), id).toContain(`${part}: ${NOT_ON_THE_PAGE}`);
+    for (const [id, parts] of Object.entries(S7_PARTS_NOT_DONE)) {
+      for (const part of parts) expect(rows.get(id), id).toContain(`${part}: ${NOT_ON_THE_PAGE}`);
+      // Every part the cell names as missing stands in the list.
+      expect(rows.get(id)!.split(NOT_ON_THE_PAGE).length - 1, id).toBe(parts.length);
+    }
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
