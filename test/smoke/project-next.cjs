@@ -576,6 +576,38 @@ const markdownProbe = async (w) => {
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
     (sid) => sid !== '',
   );
+  // The header of the terminal in its part (`.phead`, D-9): over the text, which keeps its 48 px; a new name is written into
+  // it, and the terminal under it stays the same element with the same place.
+  const headNow = () =>
+    js(`(() => {
+      const pane = document.querySelector('#panes > .pane[data-sid="${shell}"]');
+      const [head, term] = [pane.querySelector(':scope > .phead'), pane.querySelector(':scope > .xterm')];
+      if (!head || !term) return { head: !!head, term: !!term };
+      window.__term ||= term;
+      const [h, x] = [head.getBoundingClientRect(), pane.querySelector('.xterm-screen').getBoundingClientRect()];
+      return {
+        first: pane.firstElementChild === head,
+        height: head.offsetHeight,
+        over: h.bottom <= x.top,
+        name: head.querySelector('b').textContent,
+        same: window.__term === term,
+        place: [x.left, x.top, x.width, x.height].map(Math.round).join(),
+      };
+    })()`);
+  const head1 = await settled(headNow, (s) => s.height === 34 && s.over);
+  await js(`window.kermach.term.update(${JSON.stringify(shell)}, { title: 'Smoke head' })`);
+  const head2 = await settled(headNow, (s) => s.name === 'Smoke head');
+  check(
+    'P34, D-9: a terminal in a part has its header over the text; a new name comes into it and the terminal stays as it was',
+    head1.first &&
+      head1.height === 34 &&
+      head1.over &&
+      head2.name === 'Smoke head' &&
+      head2.first &&
+      head2.same &&
+      head2.place === head1.place,
+    JSON.stringify({ head1, head2 }),
+  );
   const tabs = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
   const doc = (await tabs()).find((sid) => sid !== shell);
   const beside = await tabs();
