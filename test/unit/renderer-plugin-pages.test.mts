@@ -265,6 +265,19 @@ describe('renderer/next: host.pages of the plugins, request 16 of S7', () => {
     expect(pages.api.isActive('m')).toBe(false);
   });
 
+  it('t1961: setTab changes the tab the plugin keeps at once, as the legacy one (project-page.js:2375)', () => {
+    const { pages } = setup();
+    const tab = pages.api.addTab({ sid: 'm', kind: 'md', title: 'm', icon: 'file', color: '#20A98C' });
+    pages.api.setTab('m', { title: 'Doc', url: 'a.md', color: '#8C00FF', icon: 'globe', busy: true });
+    const all = { title: 'Doc', url: 'a.md', color: '#8C00FF', icon: 'globe', busy: true };
+    expect(tab).toMatchObject(all);
+    // Empty words keep what there was, an empty address does not.
+    pages.api.setTab('m', { title: '', color: '', icon: '' });
+    expect(tab).toMatchObject(all);
+    pages.api.setTab('m', { url: '', busy: false, color: 'red' });
+    expect(tab).toMatchObject({ ...all, url: '', busy: false, color: '#737373' });
+  });
+
   it('P13, t133: the page tells the places and the tab on the screen; the shown page has `on` and gets the focus after', async () => {
     const { panes, pages } = setup();
     const focus = vi.fn();
