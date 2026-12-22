@@ -278,6 +278,12 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
       expect(rows.get(id), id).toContain(`${part}: ${NOT_ON_THE_PAGE}`);
   });
 
+  it('S7: no row sends the reader to a request for a part of it: the part has its test, or the words of the list above', () => {
+    // "opening the panel is request 15 of S7" stood in P34 after request 15 was merged, and nothing asked whether it was done.
+    const sends = /(?::|\bis|\buntil) requests? \d+/;
+    expect(S7_ROWS.filter((id) => sends.test(rows.get(id) ?? ''))).toEqual([]);
+  });
+
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
     // As for S6: the text of the tests with the number made another stands for a lost test.
     const lost = (file: string) => read(file).replaceAll('P40', 'P0');
