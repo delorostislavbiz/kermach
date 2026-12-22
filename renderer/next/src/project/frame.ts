@@ -73,7 +73,18 @@ import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
 import { NO_ROWS, NavRows, SideRows } from './nav.ts';
-import { asked, NO_PANEL, Panel, RightTold, shownWidth, told as rightTold, wantedWidth, withWidth } from './right.ts';
+import {
+  asked,
+  filesOf,
+  NO_PANEL,
+  Panel,
+  RightTold,
+  shownWidth,
+  told as rightTold,
+  wantedWidth,
+  withFiles,
+  withWidth,
+} from './right.ts';
 import { RightPanel } from './right-mount.ts';
 import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
@@ -120,7 +131,6 @@ import {
   type State,
 } from './layout.ts';
 import {
-  FilesWidth,
   grips,
   LayoutModel,
   LayoutSpot,
@@ -338,9 +348,8 @@ const Msg = UiSchema.TaggedEnum({
   OpenedLayout: {},
   LayoutAt: { x: Schema.Finite, y: Schema.Finite },
   ChoseLayout: { id: Schema.NullOr(Schema.String) },
-  /** The name of a new preset (null: not given), and the width of "Files" that goes with it. */
+  /** The name of a new preset (null: not given). */
   Named: { name: Schema.NullOr(Schema.String) },
-  PresetReady: { name: Schema.String, width: Schema.Finite },
   ClosedFull: {},
   ChoseDelete: { id: Schema.NullOr(Schema.String) },
   AnsweredDelete: { yes: Schema.Boolean },
@@ -1421,10 +1430,16 @@ const ProjectNoDeps = Html.component({
         const x = presets[Number(id.slice(2))];
         if (!x) return $.evolve({ layoutUi: closedMenu, focus });
         const { next, w } = apply(x.kind, x.fr, x.parts);
-        // "Files": the width is the same value as after a drag; opening it is the right panel's (request 15).
-        const files = x.files && x.files.open && x.files.width ? [FilesWidth.make({ set: x.files.width })] : [];
-        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu, focus }).run(
-          ...files.map((c) => c.pipe(Command.match(done))),
+        const { panel, write } = withFiles($.model.panel, x.files);
+        return $.evolve({
+          tabs: next.tabs,
+          layout: w.layout,
+          layoutUi: closedMenu,
+          focus,
+          panel,
+          ...(write === null ? {} : { prefs: { ...$.model.prefs, rightWidth: write } }),
+        }).run(
+          ...(write === null ? [] : [PrefsWrite.make({ patch: { rightWidth: write } }).pipe(Command.match(done))]),
           ...w.cmds,
         );
       }
@@ -1435,29 +1450,17 @@ const ProjectNoDeps = Html.component({
     Named: ($, { name }) => {
       const ui = { ...$.model.layoutUi, naming: false };
       const focus = $.model.focus + 1;
-      if (!name || !$.model.layout.lay) return $.evolve({ layoutUi: ui, focus });
+      const { lay } = $.model.layout;
+      if (!name || !lay) return $.evolve({ layoutUi: ui, focus });
       const presets = presetsOf($.reads.settings?.layoutPresets);
       if (presets.length >= MAX_PRESETS && !presets.some((p) => p.name === name))
         return $.evolve({ layoutUi: { ...ui, full: true } });
+      const preset = presetOf(name, lay, stripOf($.model.tabs), filesOf($.model.panel));
       return $.evolve({ layoutUi: ui, focus }).run(
-        FilesWidth.make({}).pipe(
-          Command.match({
-            onSuccess: (width) => Msg.PresetReady({ name, width }),
-            onFailure: () => Msg.PresetReady({ name, width: 350 }),
-          }),
-        ),
-      );
-    },
-    PresetReady: ($, { name, width }) => {
-      const { tabs, layout } = $.model;
-      if (!layout.lay) return $.model;
-      const presets = presetsOf($.reads.settings?.layoutPresets);
-      const preset = presetOf(name, layout.lay, stripOf(tabs), width);
-      return $.run(
         SettingsChange.make({ patch: { layoutPresets: [...presets.filter((p) => p.name !== name), preset] } }).pipe(
           Command.match(done),
         ),
-        say(`раскладка: пресет «${name}» сохранён (${layout.lay.kind})`),
+        say(`раскладка: пресет «${name}» сохранён (${lay.kind})`),
       );
     },
     ClosedFull: ($) => $.evolve({ layoutUi: { ...$.model.layoutUi, full: false }, focus: $.model.focus + 1 }),
@@ -2113,7 +2116,6 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       LayoutWrite.layer,
       LayoutWait.layer,
       LayoutSpot.layer,
-      FilesWidth.layer,
       NewTab.layer,
       PrefsRead.layer,
       PrefsWrite.layer,
