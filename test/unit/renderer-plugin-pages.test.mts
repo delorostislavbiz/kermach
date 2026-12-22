@@ -626,6 +626,8 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         const none = { sid: '', color: '', icon: '', n: 0 };
         const before = Number(args()['focus']);
         yield* ask;
+        // The title of the tab and no second line: a page has no state (`sub: ''`, project-page.js:1217).
+        expect(Locator.textOf(testIds('dialog.root')[0]!)).not.toContain('●');
         expect(red()).toBeDefined();
         yield* click(red());
         yield* click(testIds('dialog.cancel')[0]);
