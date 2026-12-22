@@ -42,7 +42,7 @@ const guard = require('../guard.cjs');
  * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs, `side-old`
  * and `side-new` for the same two pages and what a person does in the column and with the groups, `menu-old` and `menu-new` for
  * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
- * for the terminals and the frame of the new project page.
+ * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs.
  */
 const PHASES = [
   'next',
@@ -56,6 +56,8 @@ const PHASES = [
   'menu-new',
   'term',
   'project',
+  'live-site',
+  'live-refused',
 ];
 const runs = PHASES.map((name) => {
   const data = path.join(base, `data-${name}`);
@@ -138,6 +140,8 @@ const SCRIPT = {
   'menu-new': 'pages-menu.cjs',
   term: 'term-next.cjs',
   project: 'project-next.cjs',
+  'live-site': 'live-next.cjs',
+  'live-refused': 'live-next.cjs',
 };
 const start = (run, phase, title, n = 1) => {
   // Not a throw: the cleanup below stops the daemons of the phases before.
@@ -227,6 +231,8 @@ start(runs[7], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
 start(runs[8], 'menu-new', 'the new ones against them');
 start(runs[9], 'term', 'the terminals of the new project page');
 start(runs[10], 'project', 'the frame of the new project page against renderer/index.html');
+start(runs[11], 'live-site', 'a site tab, an agent beside it and a plugin that throws, on the new project page');
+start(runs[12], 'live-refused', 'a first list that main refuses, on the new project page');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
