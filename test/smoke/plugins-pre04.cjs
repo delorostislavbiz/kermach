@@ -4,7 +4,8 @@
 // Checked: pre04 (no apiVersion) loads, its main part is attached, call -> handle -> answer and the event reach the
 // plugin, its show lines are in the DOM; pre04-v2 ("apiVersion": 2) is skipped with its journal line, is absent from
 // plugins:list, and none of its code ran.
-// Usage: electron test/smoke/plugins-pre04.cjs   (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_PROJECT, SMOKE_OUT; the runner is
+// Usage: electron test/smoke/plugins-pre04.cjs   (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_PROJECT, SMOKE_OUT; SMOKE_PAGES: the
+// value of the app's switch --pages, for the new pages, without it the app gets no switch; the runner is
 // test/smoke/run-plugins-pre04.cjs)
 'use strict';
 const electron = require('electron');
@@ -40,6 +41,11 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
+
+// The page of the project window in this run: the switch, or else the default of the channel (pages-of-run.cjs).
+const PAGES = process.env.SMOKE_PAGES || '';
+const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL).project;
+const PAGE = NEW ? '/renderer/dist/project.html' : '/index.html';
 
 // The data folder: the two fixture plugins in plugins\, and settings.json that turns them and their main parts on.
 const FIXTURE = path.join(ROOT, 'test', 'fixtures', 'plugins-pre04');
@@ -77,14 +83,13 @@ void app.whenReady().then(async () => {
     if (!cond) ok = false;
   };
   try {
-    // The project window: the page index.html under the app's scheme (main/project-window.js).
+    // The project window: its page under the app's scheme (main/project-window.js).
     let win = null;
     for (let i = 0; i < 60 && !win; i++) {
       await sleep(500);
       win =
-        wins().find(
-          (w) => !w.webContents.isLoading() && /\/index\.html(\?|$)/.test(w.webContents.getURL().split('#')[0]),
-        ) || null;
+        wins().find((w) => !w.webContents.isLoading() && w.webContents.getURL().split(/[?#]/)[0].endsWith(PAGE)) ||
+        null;
     }
     check(
       'the project window loaded',
@@ -147,6 +152,7 @@ void app.whenReady().then(async () => {
   done(ok);
 });
 
+if (PAGES) process.argv.push(`--pages=${PAGES}`);
 process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);
