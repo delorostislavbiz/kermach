@@ -648,21 +648,35 @@ const steps = async (p, d) => {
   const box = await js(
     `(() => { const b = document.querySelector('${pane(mine)} webview').getBoundingClientRect(); return [b.width, b.height].map(Math.round); })()`,
   );
-  /** What the styles of the hidden tab were while `what` ran. */
+  /**
+   * What the styles of the hidden tab were while `what` ran, and what its visibility came to while they were on: a rule of
+   * the page may be stronger than a style of the element, and then the tab is not drawn.
+   */
   const during = async (what) => {
     const got = new Set();
+    const came = new Set();
     let over = false;
     const result = what().finally(() => (over = true));
     while (!over) {
-      got.add(await styles());
+      const [set, visibility] = await js(
+        `(() => { const el = document.querySelector('${pane(mine)}'); return [['visibility', 'opacity', 'pointer-events', 'z-index'].map((k) => el.style.getPropertyValue(k)).join(), getComputedStyle(el).visibility]; })()`,
+      );
+      got.add(set);
+      if (set === 'visible,0,none,-1') came.add(visibility);
       await sleep(20);
     }
-    return { result: await result, got: [...got] };
+    return { result: await result, got: [...got], came: [...came] };
   };
   const one = await during(() => kermach(['shot', '--tab', N]));
   const pic = one.result.code === 0 && picture(one.result);
   const afterOne = await styles();
-  seen('a screenshot of a hidden tab', { code: one.result.code, green: pic.green, styles: one.got, after: afterOne });
+  seen('a screenshot of a hidden tab', {
+    code: one.result.code,
+    green: pic.green,
+    styles: one.got,
+    came: one.came,
+    after: afterOne,
+  });
   check(
     'B9: a screenshot of a hidden tab has its page; meanwhile the tab is drawn but not seen, and then the styles are gone',
     one.result.code === 0 &&
@@ -671,6 +685,7 @@ const steps = async (p, d) => {
       pic.width > 100 &&
       pic.height > 100 &&
       one.got.includes('visible,0,none,-1') &&
+      one.came.join() === 'visible' &&
       afterOne === ',,,' &&
       (await current()) === shell,
     JSON.stringify({ one, pic, box, afterOne }),
