@@ -15440,9 +15440,7 @@
       "win": "project:<p1>",
       "ch": "settings:first",
       "kind": "invoke",
-      "args": [
-        null
-      ],
+      "args": [null],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
@@ -15505,10 +15503,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "schemes",
-            "version"
-          ]
+          "parts": ["schemes", "version"]
         }
       ],
       "answer": {
@@ -15530,10 +15525,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15555,10 +15547,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15580,10 +15569,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15605,10 +15591,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15630,10 +15613,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15655,10 +15635,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15680,10 +15657,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15705,10 +15679,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15730,10 +15701,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15755,10 +15723,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15780,10 +15745,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15805,10 +15767,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15830,10 +15789,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15855,10 +15811,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15880,10 +15833,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15905,10 +15855,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15930,10 +15877,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15955,10 +15899,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -15980,10 +15921,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16005,10 +15943,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16030,10 +15965,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16055,10 +15987,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16080,10 +16009,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16105,10 +16031,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16130,10 +16053,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16155,10 +16075,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict"
-          ]
+          "parts": ["look", "dict"]
         }
       ],
       "answer": {
@@ -16180,14 +16097,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": [
-            "look",
-            "dict",
-            "schemes",
-            "version",
-            "tabIcons",
-            "pages"
-          ]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
         }
       ],
       "answer": {
@@ -16245,9 +16155,7 @@
       "win": "project:<p1>",
       "ch": "prefs:import",
       "kind": "invoke",
-      "args": [
-        {}
-      ],
+      "args": [{}],
       "answer": {
         "imported": true,
         "prefs": {
@@ -16303,9 +16211,7 @@
     "add": {
       "k": "log",
       "file": "main.log",
-      "lines": [
-        "[<pid>] настройки окна: перенесены из localStorage (0 ключей)"
-      ]
+      "lines": ["[<pid>] настройки окна: перенесены из localStorage (0 ключей)"]
     }
   },
   {
@@ -16317,9 +16223,7 @@
     "add": {
       "k": "log",
       "file": "main.log",
-      "lines": [
-        "[<pid>] настройки окна: перенесены из localStorage (0 ключей)"
-      ]
+      "lines": ["[<pid>] настройки окна: перенесены из localStorage (0 ключей)"]
     }
   },
   {
@@ -16332,9 +16236,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -16348,10 +16250,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16368,10 +16267,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16388,10 +16284,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16407,10 +16300,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16426,10 +16316,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16442,9 +16329,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "projects.json": {
           "v": 2,
@@ -16486,9 +16371,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -16502,10 +16385,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16522,10 +16402,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16542,10 +16419,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16561,10 +16435,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16580,10 +16451,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16596,9 +16464,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "projects.json": {
           "v": 2,
@@ -16640,9 +16506,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -16656,10 +16520,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16676,10 +16537,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16696,10 +16554,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16715,10 +16570,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16734,10 +16586,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16750,9 +16599,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -16820,9 +16667,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -16836,10 +16681,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16856,10 +16698,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16876,10 +16715,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16895,10 +16731,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16914,10 +16747,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -16930,9 +16760,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -17000,9 +16828,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -17016,10 +16842,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17036,10 +16859,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17056,10 +16876,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17075,10 +16892,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17094,10 +16908,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17110,9 +16921,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -17181,9 +16990,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -17197,10 +17004,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17217,10 +17021,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17237,10 +17038,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17256,10 +17054,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17275,10 +17070,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17291,9 +17083,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -17362,9 +17152,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -17378,10 +17166,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17398,10 +17183,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17418,10 +17200,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17437,10 +17216,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17456,10 +17232,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17472,9 +17245,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -17544,9 +17315,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -17560,10 +17329,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17580,10 +17346,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17600,10 +17363,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17619,10 +17379,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17638,10 +17395,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17654,9 +17408,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -17726,9 +17478,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -17742,10 +17492,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17762,10 +17509,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17782,10 +17526,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17801,10 +17542,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17820,10 +17558,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17836,9 +17571,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -17909,9 +17642,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -17925,10 +17656,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17945,10 +17673,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17965,10 +17690,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -17984,10 +17706,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18003,10 +17722,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18019,9 +17735,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -18092,9 +17806,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -18108,10 +17820,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18128,10 +17837,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18148,10 +17854,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18167,10 +17870,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18186,10 +17886,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18202,9 +17899,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -18276,9 +17971,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -18292,10 +17985,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18312,10 +18002,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18332,10 +18019,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18351,10 +18035,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18370,10 +18051,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18386,9 +18064,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -18460,9 +18136,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -18476,10 +18150,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18496,10 +18167,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18516,10 +18184,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18535,10 +18200,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18554,10 +18216,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18570,9 +18229,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -18645,9 +18302,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -18661,10 +18316,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18681,10 +18333,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18701,10 +18350,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18720,10 +18366,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18739,10 +18382,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18755,9 +18395,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -18830,9 +18468,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -18846,10 +18482,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18866,10 +18499,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18886,10 +18516,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18905,10 +18532,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18924,10 +18548,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -18940,9 +18561,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -19016,9 +18635,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -19032,10 +18649,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19052,10 +18666,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19072,10 +18683,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19091,10 +18699,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19110,10 +18715,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19126,9 +18728,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -19202,9 +18802,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -19218,10 +18816,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19238,10 +18833,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19258,10 +18850,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19277,10 +18866,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19296,10 +18882,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19312,9 +18895,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -19389,9 +18970,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -19405,10 +18984,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19425,10 +19001,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19445,10 +19018,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19464,10 +19034,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19483,10 +19050,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19499,9 +19063,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -19576,9 +19138,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -19592,10 +19152,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19612,10 +19169,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19632,10 +19186,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19651,10 +19202,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19670,10 +19218,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19686,9 +19231,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -19768,9 +19311,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -19784,10 +19325,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19804,10 +19342,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19824,10 +19359,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19843,10 +19375,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19862,10 +19391,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19878,9 +19404,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -19960,9 +19484,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -19976,10 +19498,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -19996,10 +19515,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20016,10 +19532,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20035,10 +19548,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20054,10 +19564,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20070,9 +19577,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -20153,9 +19658,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -20169,10 +19672,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20189,10 +19689,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20209,10 +19706,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20228,10 +19722,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20247,10 +19738,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20263,9 +19751,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -20346,9 +19832,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -20362,10 +19846,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20382,10 +19863,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20402,10 +19880,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20421,10 +19896,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20440,10 +19912,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20456,9 +19925,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -20540,9 +20007,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -20556,10 +20021,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20576,10 +20038,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20596,10 +20055,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20615,10 +20071,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20634,10 +20087,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20650,9 +20100,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -20734,9 +20182,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -20750,10 +20196,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20770,10 +20213,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20790,10 +20230,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20809,10 +20246,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20828,10 +20262,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20844,9 +20275,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -20929,9 +20358,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -20945,10 +20372,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20965,10 +20389,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -20985,10 +20406,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21004,10 +20422,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21023,10 +20438,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21039,9 +20451,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -21124,9 +20534,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -21140,10 +20548,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21160,10 +20565,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21180,10 +20582,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21199,10 +20598,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21218,10 +20614,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21234,9 +20627,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -21320,9 +20711,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -21336,10 +20725,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21356,10 +20742,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21376,10 +20759,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21395,10 +20775,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21414,10 +20791,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21430,9 +20804,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -21516,9 +20888,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -21532,10 +20902,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21552,10 +20919,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21572,10 +20936,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21591,10 +20952,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21610,10 +20968,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21626,9 +20981,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -21712,9 +21065,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -21728,10 +21079,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21748,10 +21096,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21768,10 +21113,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21787,10 +21129,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21806,10 +21145,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21822,9 +21158,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -21921,9 +21255,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -21937,10 +21269,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21957,10 +21286,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21977,10 +21303,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -21996,10 +21319,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22015,10 +21335,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22031,9 +21348,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -22130,9 +21445,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -22146,10 +21459,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22166,10 +21476,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22186,10 +21493,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22205,10 +21509,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22224,10 +21525,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22240,9 +21538,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -22339,9 +21635,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -22355,10 +21649,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22375,10 +21666,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22395,10 +21683,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22414,10 +21699,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22433,10 +21715,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22449,9 +21728,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -22560,9 +21837,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -22576,10 +21851,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22596,10 +21868,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22616,10 +21885,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22635,10 +21901,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22654,10 +21917,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22670,9 +21930,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -22781,9 +22039,7 @@
       "k": "files",
       "root": "<data>",
       "files": {
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -22797,10 +22053,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22817,10 +22070,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22837,10 +22087,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22856,10 +22103,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22875,10 +22119,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -22891,9 +22132,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -23006,9 +22245,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -23022,10 +22259,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23042,10 +22276,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23062,10 +22293,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23081,10 +22309,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23100,10 +22325,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23116,9 +22338,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -23231,9 +22451,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -23247,10 +22465,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23267,10 +22482,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23287,10 +22499,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23306,10 +22515,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23325,10 +22531,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23341,9 +22544,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -23456,9 +22657,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -23472,10 +22671,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23492,10 +22688,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23512,10 +22705,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23531,10 +22721,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23550,10 +22737,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23566,9 +22750,7 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
@@ -23681,9 +22863,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -23697,10 +22877,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23717,10 +22894,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23737,10 +22911,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23756,10 +22927,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23775,10 +22943,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23791,18 +22956,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -23921,9 +23082,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -23937,10 +23096,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23957,10 +23113,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23977,10 +23130,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -23996,10 +23146,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24015,10 +23162,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24031,18 +23175,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -24161,9 +23301,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -24177,10 +23315,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24197,10 +23332,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24217,10 +23349,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24236,10 +23365,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24255,10 +23381,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24271,18 +23394,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -24401,9 +23520,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -24417,10 +23534,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24437,10 +23551,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24457,10 +23568,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24476,10 +23584,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24495,10 +23600,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24511,18 +23613,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -24641,9 +23739,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -24657,10 +23753,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24677,10 +23770,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24697,10 +23787,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24716,10 +23803,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24735,10 +23819,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24751,18 +23832,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -24881,9 +23958,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -24897,10 +23972,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24917,10 +23989,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24937,10 +24006,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24956,10 +24022,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24975,10 +24038,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -24991,18 +24051,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -25121,9 +24177,7 @@
           "limit": 5
         },
         "automations.json": {},
-        "daemon.key": [
-          "<secret>"
-        ],
+        "daemon.key": ["<secret>"],
         "hooks-settings.json": {
           "hooks": {
             "UserPromptSubmit": [
@@ -25137,10 +24191,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -25157,10 +24208,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -25177,10 +24225,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -25196,10 +24241,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -25215,10 +24257,7 @@
                       "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
                       "X-Kermach-Tab": "$KERMACH_TAB_KEY"
                     },
-                    "allowedEnvVars": [
-                      "KERMACH_HOOK_TOKEN",
-                      "KERMACH_TAB_KEY"
-                    ]
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
                   }
                 ]
               }
@@ -25231,18 +24270,14 @@
           "crossSessionInbound": "accept"
         },
         "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": [
-          "<time>"
-        ],
+        "legacy-storage.done": ["<time>"],
         "plugins-data/history/index.sqlite": "<sqlite>",
         "plugins-data/roadmap/run-state.json": {
           "v": 1
         },
         "plugins-data/tasks/filters.json": [],
         "plugins-data/tasks/folded.json": {
-          "<project1>": [
-            "k1"
-          ]
+          "<project1>": ["k1"]
         },
         "plugins-data/tasks/prefs.json": {
           "sort": "",
@@ -25401,9 +24436,7 @@
     "id": "D-037",
     "session": "plugins",
     "launch": 1,
-    "steps": [
-      "open"
-    ],
+    "steps": ["open"],
     "pages": "next",
     "win": "projects",
     "ch": "settings:dict",
