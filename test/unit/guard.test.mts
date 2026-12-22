@@ -106,6 +106,33 @@ describe.runIf(win)('the guard: a test stops only what it started', () => {
     });
     expect(e).toEqual({ PATH: 'p' });
   });
+
+  it('scrub takes out what aims the command `kermach` at a running app: its channel, its signature, its program', () => {
+    const e = guard.scrub({
+      KERMACH_BROWSER_PIPE: 'a',
+      KERMACH_BROWSER_AUTH: 'made-up',
+      KERMACH_NODE: 'b',
+      TERMINALUS_BROWSER_PIPE: 'c',
+      TERMINALUS_BROWSER_AUTH: 'made-up',
+      TERMINALUS_NODE: 'd',
+      KERMACH_NODE_OTHER: 'stays',
+      NODE_OPTIONS: 'stays',
+    });
+    expect(e).toEqual({ KERMACH_NODE_OTHER: 'stays', NODE_OPTIONS: 'stays' });
+  });
+
+  it('aims tells one variable by its name, for a runner that cleans its own environment', () => {
+    for (const k of [
+      'KERMACH_PIPE',
+      'TERMINALUS_DATA',
+      'KERMACH_DAEMON_ENTRY',
+      'KERMACH_BROWSER_PIPE',
+      'TERMINALUS_NODE',
+    ])
+      expect(guard.aims(k), k).toBe(true);
+    for (const k of ['PATH', 'NODE_OPTIONS', 'KERMACH_GUARD_NET', 'KERMACH_IDLE_MS'])
+      expect(guard.aims(k), k).toBe(false);
+  });
 });
 
 describe.runIf(win)('the guard: the real pipes are closed to a test process', () => {
@@ -113,14 +140,27 @@ describe.runIf(win)('the guard: the real pipes are closed to a test process', ()
     expect(guard.isRealPipe(pipe(`kermach-${USER}`))).toBe(true);
     expect(guard.isRealPipe({ path: pipe(`kermach-next-${USER}`) })).toBe(true);
     expect(guard.isRealPipe(pipe('kermach-golden-1'))).toBe(false);
-    expect(guard.isRealPipe(pipe(`kermach-${USER}-browser`))).toBe(false);
+    expect(guard.isRealPipe(pipe(`kermach-${USER}-other`))).toBe(false);
     expect(guard.isRealPipe(8080)).toBe(false);
     expect(guard.isRealPipe({ port: 80, host: 'localhost' })).toBe(false);
   });
 
+  it('knows the channel of the command `kermach` next to each real pipe, and leaves the one of a test open', () => {
+    for (const app of ['kermach', 'kermach-next', 'terminalus']) {
+      const p = pipe(`${app}-${USER}-browser`);
+      expect(guard.isRealPipe(p), app).toBe(true);
+      expect(guard.reason({ pipe: p, data: TEMP_DATA }), app).toMatch(/the real pipe/);
+    }
+    const own = `${guard.mintPipe('smoke')}-browser`;
+    expect(guard.isRealPipe(own)).toBe(false);
+    expect(guard.reason({ pipe: own, data: TEMP_DATA })).toBe('');
+  });
+
   it('net.connect, net.createConnection and server.listen throw on a real pipe before they touch it', () => {
     guard.installNetGuard();
-    for (const name of [`kermach-${USER}`, `kermach-next-${USER}`]) {
+    for (const name of [`kermach-${USER}`, `kermach-next-${USER}`, `kermach-${USER}-browser`]) {
+      // First of all: a guard that does not know the name would let the lines below reach the running app.
+      expect(guard.isRealPipe(pipe(name)), name).toBe(true);
       expect(() => net.connect(pipe(name))).toThrow(/may not connect to the real pipe/);
       expect(() => net.createConnection({ path: pipe(name) })).toThrow(/may not connect to the real pipe/);
       expect(() => new net.Socket().connect(pipe(name))).toThrow(/may not connect to the real pipe/);
