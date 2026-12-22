@@ -57,8 +57,8 @@ channel.
   - Done: `ru.json` (S3; the texts of the projects window in #161, of the project window in #310), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
-  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` 54f59a7 is green
-    (51111074153).
+  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` 2d58d0c is green
+    (51113990090).
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
@@ -2689,7 +2689,7 @@ the scheduled `ci` 51002967941 on the same commit is green too. Before the merge
 | parts 4, 6, 8 | the last parts of the layouts and three faults of the plugins' pages | #343 | `3c9c319` | 51105692277 | green, attempt 1; 0 and 0 |
 | 21 | the twin of `crooked-ipc` | #345 | `1a5e6ef` | 51109069580 | green, attempt 1; 0 and 0 |
 | — | the P34 smoke finds a wrapped text; one stale comment | #346 | `54f59a7` | 51111074153 | green, attempt 1; 0 and 0 |
-| — | live checks of a site tab, an agent beside it, a throwing plugin, a refused first list | #347 | PENDING_347 | PENDING_347 | PENDING_347 |
+| — | live checks of a site tab, an agent beside it, a throwing plugin, a refused first list | #347 | `2d58d0c` | 51113990090 | green, attempt 1; 0 and 0 |
 
 The rows are in the order of the merges.
 
@@ -2702,7 +2702,7 @@ The rows are in the order of the merges.
 - For the **legacy** page, which is the red run of the issue, the cause is only read from the code: it waits 500 ms at most
   and then measures (`renderer/project-page.js`, `PLUGINS_WAIT_MS`). It was not reproduced.
 
-No run was restarted by hand after 22.12, 12:33 UTC, and no run of a pull request was red from 12:30 to 3c9c319.
+No run was restarted by hand after 22.12, 12:33 UTC, and no run of a pull request was red from 12:30 to 2d58d0c.
 
 **Red on a laptop.** The twin `project-three-tabs` once in 5 runs (#341's description): its first difference was the same as
 in #339, no `plugin:call roadmap.sync`. That the wait for the plugins caused that one run is not proven. Cause not
