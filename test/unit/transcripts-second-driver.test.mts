@@ -520,6 +520,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     for (const d of mine) {
       const added: Record<string, unknown> = d.id === 'D-036' ? { 'window-prefs.json': prefs } : {};
       const was = files[`${d.launch} ${d.step}`];
+      expect(['D-034', 'D-036'], d.step).toContain(d.id);
       expect(d.add.files, d.step).toEqual({ ...was, ...added, 'legacy-storage.done': ['<time>'] });
     }
   });
