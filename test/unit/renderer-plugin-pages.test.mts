@@ -265,6 +265,13 @@ describe('renderer/next: host.pages of the plugins, request 16 of S7', () => {
     expect(pages.api.isActive('m')).toBe(false);
   });
 
+  it('P13: a colour that is not one is grey in the tab the plugin keeps, as the legacy `addPageTab` (project-page.js:489)', () => {
+    const { pages } = setup();
+    const color = (sid: string, given: string) =>
+      pages.api.addTab({ sid, kind: 'md', title: 'm', icon: 'file', color: given }).color;
+    expect([color('m', '#8C00FF'), color('n', 'red'), color('o', '')]).toEqual(['#8C00FF', '#737373', '#737373']);
+  });
+
   it('t1961: setTab changes the tab the plugin keeps at once, as the legacy one (project-page.js:2375)', () => {
     const { pages } = setup();
     const tab = pages.api.addTab({ sid: 'm', kind: 'md', title: 'm', icon: 'file', color: '#20A98C' });
