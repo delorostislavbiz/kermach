@@ -29,11 +29,12 @@ const PROJECTS_IDS = {
 };
 /**
  * The testids of the new project page that the helpers below and the twins of S7 use (project-three-tabs, agents,
- * crooked-ipc). No component renders them until the requests of S7 that test/unit/renderer-testids.test.mts AWAITING names.
+ * crooked-ipc; `settings` is for plugins, S8). No component renders them until the requests of S7 that test/unit/renderer-testids.test.mts AWAITING names.
  */
 const PROJECT_IDS = {
   newTab: 'project.new-tab',
   close: 'project.close',
+  settings: 'project.settings',
   tab: 'project.tab',
   row: 'project.row',
   tabClose: 'project.tab-close',
