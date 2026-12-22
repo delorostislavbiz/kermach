@@ -2687,6 +2687,7 @@ the scheduled `ci` 51002967941 on the same commit is green too. Before the merge
 | parts 4, 6, 8 | the last parts of the layouts and three faults of the plugins' pages | #343 | `3c9c319` | 51105692277 | green, attempt 1; 0 and 0 |
 | 21 | the twin of `crooked-ipc` | #345 | `1a5e6ef` | 51109069580 | green, attempt 1; 0 and 0 |
 | — | the P34 smoke finds a wrapped text; one stale comment | #346 | `54f59a7` | 51111074153 | green, attempt 1; 0 and 0 |
+| — | live checks of a site tab, an agent beside it, a throwing plugin, a refused first list | #347 | PENDING_347 | PENDING_347 | PENDING_347 |
 
 The rows are in the order of the merges.
 
@@ -2717,7 +2718,7 @@ One condition of the plan is not met: see «`Case` for each row».
 | 1. A press or the focus in a page tab focuses its part | #342 | `renderer-plugin-pages.test.mts`; in a hidden window `project-next.cjs` (Ctrl+Shift+W closes the document, not the terminal), red on the old code |
 | 2. The styles of the browser's bar and view and of a dragged divider | #340 | `renderer-project-css.test.mts`, every rule of `index.html`, red first; `project-next.cjs`: the computed styles of a site tab |
 | 3. A new tab starts with the size of the focused part | #341 | `renderer-project-plus.test.mts`, red first; `project-next.cjs`: created 58x26, before 85x26 |
-| 4. An agent's tab that a plugin shows goes beside the page | #343 | `renderer-project-layout-view.test.mts` only, red first; no live check |
+| 4. An agent's tab that a plugin shows goes beside the page | #343 | `renderer-project-layout-view.test.mts`, red first; `live-next.cjs`: a script agent stands beside a real site (#347) |
 | 5. A preset keeps «Files» open or closed | #342 | `renderer-project-layout-view.test.mts`; `project-next.cjs` with the plugin |
 | 6. The header of each terminal in a layout | #343 | `renderer-project-tabs-view.test.mts` against `project-page.js`, red first; `project-next.cjs` |
 | 7. The weaker mark `.vis` | #342 | `renderer-project-css.test.mts`, no exception any more |
@@ -2767,11 +2768,14 @@ condition back.
 
 #### What was not checked in a window
 
-This list is of `3c9c319`; the live checks of the branch `m05/s7-live-checks` will shorten it.
-- A site tab with the real browser: closing it, dragging it, a press inside it in a layout.
-- Part 4 with a real agent and a page snapshot.
-- A throw in the action of an item of «+»: the line in the app's journal.
-- The «Error» tab of a refused first list in a part; the icons of an empty part; the header with a state and with a lost link.
+The live checks of #347 (`test/smoke/live-next.cjs`, hidden windows, in CI) cover a site tab with a real `webview` (opened in
+the focused part, carried in the strip, closed by its cross), an agent's tab beside the site, a throw in an item of «+», the
+«Error» tab of a refused first list, the icons of an empty part and the header of an agent. They found no fault in the page.
+What is left:
+- A real press inside a site moving the focus of the layout, in one chain. In a hidden window the page gets `focus` on the
+  `webview` but no `focusin`, the legacy page too, so the press and `focusin` are checked apart. The steps for a window on the
+  screen are in #347.
+- A really lost daemon (the check sends `term:lost` itself) and a real agent (a script of the kind `claude`).
 - `setTab` and the colour of `addTab`: the object the plugin keeps (unit tests only).
 - The size through `host.openTab` (a unit test only).
 - A real mouse inside a site while a divider is held (the computed style was checked).
