@@ -112,10 +112,23 @@ type Page = {
   readonly leaves: (how: 'close' | 'esc') => Effect.Effect<void>;
   readonly panes: () => readonly (readonly [string | undefined, boolean])[];
   readonly given: (sid: string) => any;
+  /** What the mount of the plugins was last given. */
+  readonly plugins: () => any;
   readonly questions: () => readonly string[];
   readonly answer: (yes: boolean) => Effect.Effect<void>;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
+
+/** A part of a layout is measured in a box of its own (`.lmeasure`): its size here is the box's, in percent. */
+vi.mock('../../renderer/next/src/terminal/fit.ts', async (actual) => ({
+  ...(await actual<object>()),
+  measureTerminal: (host: { className: string; style: Record<string, string> }) => {
+    const pct = (css: string) => Number(/([\d.]+)%/.exec(css)?.[1]);
+    return host.className === 'lmeasure'
+      ? { cols: pct(host.style['width']!), rows: pct(host.style['height']!) }
+      : { cols: 99, rows: 33 };
+  },
+}));
 
 const words = (el: TestHost.TestNode): string =>
   el._tag === 'Text' ? el.text : el.tag === 'svg' ? '' : el.children.map(words).join('');
@@ -183,6 +196,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         panes: () =>
           all('project.pane').map((p) => [p.attrs['data-sid'], (p.attrs['class'] ?? '').split(' ').includes('on')]),
         given: (sid) => mount('Xterm', sid)?.mount.args,
+        plugins: () => mount('Plugins')?.mount.args,
         questions: () => all('dialog.root').map(Locator.textOf),
         answer: (yes) =>
           Effect.suspend(() => {
@@ -590,6 +604,25 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         yield* page.press('addAgentsDlg');
         expect(page.questions()).toHaveLength(1);
         expect(page.byId('adds')?.attrs['class'] ?? '').toBe('');
+      }),
+    );
+  });
+
+  it('P29, P34: a new tab in a layout starts with the size of the focused part: the first list, "+" and a plugin', async () => {
+    // Two columns, 30% and 70%, the right one focused.
+    const saved = { v: 1, kind: 'cols2', fr: [0.3], parts: [null, null], focus: 1 };
+    const doc = document as unknown as Record<string, unknown>;
+    doc['getElementById'] = (id: string) => (id === 'panes' ? { append: () => {} } : null);
+    doc['createElement'] = () => ({ className: '', style: {}, remove: () => {} });
+    await open({ 'layout:get': () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(page.args('term:list')[0]).toEqual([{ open: true, cols: 70, rows: 100 }]);
+        yield* page.press('plus');
+        yield* page.press('addShell');
+        expect(page.args('term:create')).toEqual([['shell', 70, 100, { human: true }]]);
+        // `host.openTab` measures in the mount of the plugins, with the part the page gives it.
+        expect(page.plugins()?.part).toEqual({ x: 0.3, y: 0, w: 0.7, h: 1 });
       }),
     );
   });
