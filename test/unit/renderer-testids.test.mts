@@ -41,7 +41,8 @@ const NOT_RENDERED_YET: readonly string[] = [];
 const AWAITING: Readonly<Record<string, string>> = {};
 
 /**
- * What the steps of the three sessions of S7 (test/transcripts/sessions/project-three-tabs.cjs, agents.cjs, crooked-ipc.cjs)
+ * What the steps of the sessions on the project page (test/transcripts/sessions/project-three-tabs.cjs, agents.cjs,
+ * crooked-ipc.cjs, plugins.cjs)
  * find on the legacy project page, and the testid their twins find it by (§7.2, §7.3).
  */
 const STEPS: Readonly<Record<string, string>> = {
@@ -57,6 +58,7 @@ const STEPS: Readonly<Record<string, string>> = {
   '#bgBtn': 'project.bg',
   '#bgList button[data-sid]': 'project.bg.item',
   '#close': 'project.close',
+  '#sideSet': 'project.settings',
   '.dlg-menu .item[data-id]': 'menu.item',
   '.dlg-back .field': 'dialog.field',
   '.dlg-back .btns .ok': 'dialog.ok',
@@ -91,10 +93,10 @@ describe('renderer/next: the testids (§7.1)', () => {
     expect(unused.sort()).toEqual(Object.keys(AWAITING).sort());
     for (const [k, why] of Object.entries(AWAITING)) expect(why, k).toMatch(/^request \d+$/);
   });
-  it('the testids that the steps of the three sessions of S7 need are in the table and in drive.cjs PROJECT_IDS', () => {
+  it('the testids that the steps of the sessions on the project page need are in the table and in drive.cjs PROJECT_IDS', () => {
     // The steps, and the legacy helpers of drive.cjs they call (`tabMenu`, `drag`).
     const legacy = [
-      ...['project-three-tabs', 'agents', 'crooked-ipc'].map((s) => path.join(SESSIONS, `${s}.cjs`)),
+      ...['project-three-tabs', 'agents', 'crooked-ipc', 'plugins'].map((s) => path.join(SESSIONS, `${s}.cjs`)),
       path.join(SESSIONS, '..', 'drive.cjs'),
     ]
       .map((f) => fs.readFileSync(f, 'utf8'))

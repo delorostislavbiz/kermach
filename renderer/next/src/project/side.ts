@@ -95,6 +95,7 @@ export const side = <M>(
     projects,
     h.div
       .id('sideSet')
+      .attr('data-testid', TESTID.projectSettings)
       .on('click', settings)
       .children(
         lineIcon(h, 16, '1.8').children(
