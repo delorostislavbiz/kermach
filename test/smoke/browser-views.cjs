@@ -340,7 +340,15 @@ const steps = async (p, d) => {
   const answer = (sid, yes) => press(`${pane(sid)} .bnote [data-dl="${yes}"]`);
   const temps = () => files(TEMP, 'kermach-dl-').length;
   /** What the temporary folders of downloads hold: printed with a failed check. */
-  const kept = () => files(TEMP, 'kermach-dl-').map((n) => `${n}: ${fs.readdirSync(path.join(TEMP, n)).join(', ')}`);
+  // A folder can go between the listing and the reading of it: then its code stands in place of the names.
+  const kept = () =>
+    files(TEMP, 'kermach-dl-').map((n) => {
+      try {
+        return `${n}: ${fs.readdirSync(path.join(TEMP, n)).join(', ')}`;
+      } catch (e) {
+        return `${n}: ${e.code}`;
+      }
+    });
   /** Another program opens the file and does not let it be deleted for `ms`, as an antivirus does. Resolves once it holds. */
   const hold = (file, ms) =>
     new Promise((held, failed) => {
@@ -349,8 +357,20 @@ const steps = async (p, d) => {
         cwd: TEMP,
         stdio: ['ignore', 'pipe', 'ignore'],
       });
-      p.stdout.once('data', () => held(true));
-      p.once('exit', (code) => failed(new Error(`the holder of the file ended with ${code}`)));
+      const late = setTimeout(() => {
+        p.kill();
+        failed(new Error('the holder of the file did not say "held" in 30 s'));
+      }, 30000);
+      p.stdout.once('data', () => {
+        clearTimeout(late);
+        held(true);
+      });
+      const gone = (why) => {
+        clearTimeout(late);
+        failed(new Error(`the holder of the file ${why}`));
+      };
+      p.once('error', (e) => gone(`did not start: ${e.message}`));
+      p.once('exit', (code) => gone(`ended with ${code}`));
     });
   const start = (guest, name) => guest.executeJavaScript(`location.href = '/${name}'; 0`);
   await start(tab.guest, 'yes.txt');
