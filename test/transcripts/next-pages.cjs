@@ -99,6 +99,8 @@ const FOLDED = '<folded>';
  *   - A field with no read of the baseline in that step stays in `settings:first`, which is an added record
  *     (divergences.json), so it is compared there.
  *   - A read of the baseline with no field answered in that step stays, and is red: the new page did not ask again.
+ *   - Sync reads in the run itself (a sweep of the bridge) pair with the same number of the baseline's reads of that
+ *     value, which stay as they are; the run's own reads are never folded.
  * @param {any[]} base the baseline's records after `adjusted` @param {any[]} now the run's records
  * @param {Array<{ ch: string, field: string }>} map folded.json @param {(win: string) => boolean} isNext
  * @returns {{ base: any[], now: any[] }}
@@ -121,9 +123,29 @@ function fold(base, now, map, isNext) {
     r.k === 'ipc' && r.kind === 'sync' && fieldOf.has(r.ch) && isNext(r.win) && !('threw' in r) && !r.args.length;
   const isFirst = (r) =>
     r.k === 'ipc' && r.ch === 'settings:first' && isNext(r.win) && !!r.answer && typeof r.answer === 'object';
+  // The sync reads the run makes itself (the session's sweep of the bridge): as many reads of the baseline with the same
+  // value stay as they are, only the rest is folded. The run's own reads are neither folded nor left out, so a new page
+  // that reads by a sync channel again is seen.
+  const own = new Map();
+  walk(now, (r, key) => {
+    if (!isRead(r)) return [];
+    const k = key(r.ch) + JSON.stringify(r.answer ?? null);
+    own.set(k, (own.get(k) || 0) + 1);
+    return [];
+  });
+  /** True for a read of the baseline that pairs with one of the run's own reads; each of those pairs once. */
+  const paired = (k) => {
+    const left = own.get(k) || 0;
+    if (left) own.set(k, left - 1);
+    return left > 0;
+  };
+  /** The baseline's reads that pair with the run's own, and the keys that have a read left to fold with. */
+  const pairs = new Set();
   const read = new Set();
   walk(base, (r, key) => {
-    if (isRead(r)) read.add(key(r.ch));
+    if (!isRead(r)) return [];
+    if (paired(key(r.ch) + JSON.stringify(r.answer ?? null))) pairs.add(r);
+    else read.add(key(r.ch));
     return [];
   });
   const both = new Set();
@@ -144,9 +166,10 @@ function fold(base, now, map, isNext) {
   const newInBase = changes();
   const newInNow = changes();
   return {
-    base: walk(base, (r, key) =>
-      isRead(r) && both.has(key(r.ch)) && !newInBase(key(r.ch), r.answer ?? null) ? [] : [r],
-    ),
+    base: walk(base, (r, key) => {
+      if (!isRead(r) || !both.has(key(r.ch)) || pairs.has(r)) return [r];
+      return newInBase(key(r.ch), r.answer ?? null) ? [r] : [];
+    }),
     now: walk(now, (r, key) => {
       if (!isFirst(r)) return [r];
       const answer = { ...r.answer };
