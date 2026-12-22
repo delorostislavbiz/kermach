@@ -76,7 +76,10 @@ beforeEach(() => {
   stubPage();
   P18Main.sessions = P18_TABS;
 });
-afterEach(() => void vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('renderer/next: the rows of the project window, played from their cases', () => {
   it('P6: "+ Claude", "+ Codex", "+ Shell" under the list do what the items of the menu do', async () => {
@@ -443,7 +446,7 @@ describe('renderer/next: the rows of the project window, played from their cases
   it('P9: "N waiting" is copied to the History tab and, after "Close", to the button "Panel", which opens the last panel', async () => {
     await panel(ProjectRowCases.P9)((p) =>
       Effect.gen(function* () {
-        const { dom, root, sync, rtab, act, on, attrOf, press } = p;
+        const { dom, root, sync, rtab, act, attrOf, press } = p;
         yield* press(byId('rightShow'));
         yield* press(rtab('plugin-files'));
         // "N waiting" of the row of History is copied to the History tab; a press on the copy is a press on the icon.
@@ -576,6 +579,7 @@ describe('renderer/next: the rows of the project window, played from their cases
           stateAt: P12_AT,
           warmSentAt: 0,
         });
+        expect(given.words).toMatchObject({ left: 'cache ≈ {n} min', gone: 'cache reset' });
         expect(all(play.root, byId('bottom'))[0]?.attrs['hidden']).toBeUndefined();
         // The body of the mount, over a made-up line.
         yield* Effect.forkScoped(
@@ -595,7 +599,6 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(cache()).toBe('cache ≈ 49 min');
       }),
     );
-    vi.restoreAllMocks();
   });
 
   it('P14: a tab of a site has its address as the second line, and its icon blinks while an agent works in it', async () => {
@@ -655,7 +658,8 @@ describe('renderer/next: the rows of the project window, played from their cases
             P39.fake.fire('settings:changed', { uiZoom: 100, termFont, plugins: {}, agents: {} });
             yield* wait(50);
           });
-        expect([text('sideSet'), text('layoutBtn')]).toEqual(['Settings', 'Layout: single ▾']);
+        const head = () => [text('sideSet'), text('layoutBtn'), text('curTab')];
+        expect(head()).toEqual(['Settings', 'Layout: single ▾', 'Fix· needs a reply']);
         expect(yield* font).toBe(17);
         const before = tree(row);
         expect(before).not.toContain('#ff0000');
@@ -664,10 +668,17 @@ describe('renderer/next: the rows of the project window, played from their cases
         yield* changed({
           dict: {
             lang: 'uk',
-            dict: { 'dialogs.nastroyki': 'Налаштування', 'layout.title': 'Розкладка', 'layout.one': 'Одна' },
+            dict: {
+              'dialogs.nastroyki': 'Налаштування',
+              'layout.title': 'Розкладка',
+              'layout.one': 'Одна',
+              'common.close': 'Закрити',
+              'states.trebuetOtveta': 'чекає',
+            },
           },
         });
-        expect([text('sideSet'), text('layoutBtn')]).toEqual(['Налаштування', 'Розкладка: одна ▾']);
+        expect(head()).toEqual(['Налаштування', 'Розкладка: одна ▾', 'Fix· чекає']);
+        expect(all(root, byId('close'))[0]?.attrs['title']).toBe('Закрити');
         // The settings: the font of the terminals.
         yield* changed({}, 21);
         expect(yield* font).toBe(21);

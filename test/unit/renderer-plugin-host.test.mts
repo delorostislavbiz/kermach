@@ -832,38 +832,6 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       }),
     );
   });
-  it('P12: #bottom is the mount of the bottom line, with the count of the strip, its waiting and the tab on the screen', async () => {
-    const at = '2026-12-18T10:00:00.000Z';
-    await open(
-      {
-        'term:list': () => ({
-          sessions: [
-            { sid: 'a', kind: 'claude', title: 'a', icon: 'bot', alive: true, state: 'done', stateAt: at },
-            { sid: 'b', kind: 'codex', title: 'b', icon: 'code', alive: true, state: 'waiting' },
-            { sid: 'c', kind: 'shell', title: 'c', icon: 'star', alive: false },
-          ],
-        }),
-      },
-      (page) =>
-        Effect.gen(function* () {
-          page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
-          yield* page.wait();
-          const line = page.mounts('BottomLine').at(-1)?.mount.args as Record<string, unknown> | undefined;
-          // Two live terminals (the ended one is not counted, d407), one of them waits.
-          expect(line).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true });
-          expect(line?.tab).toEqual({
-            kind: 'claude',
-            runs: '',
-            alive: true,
-            state: 'done',
-            stateAt: at,
-            warmSentAt: 0,
-          });
-          expect(line?.words).toMatchObject({ left: 'cache ≈ {n} min', gone: 'cache reset' });
-          expect(page.byId('bottom')?.attrs['hidden']).toBe(undefined);
-        }),
-    );
-  });
 });
 
 describe('renderer/next: the bottom line of the project window (P12), request 16 of S7', () => {

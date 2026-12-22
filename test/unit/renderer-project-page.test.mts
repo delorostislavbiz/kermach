@@ -1025,38 +1025,6 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('P39: another language draws the words of the frame again', async () => {
-    let first: Record<string, unknown> = { look: null, dict: null, tabIcons: [], prefs: { imported: true } };
-    const words = {
-      'common.close': 'Закрити',
-      'dialogs.nastroyki': 'Налаштування',
-      'layout.title': 'Розкладка',
-      'layout.one': 'Одна',
-      'states.rabotaet': 'працює',
-    };
-    await open(
-      { 'settings:first': () => first, [LIST]: () => ({ sessions: [tab('a', { state: 'working' })] }) },
-      (page) =>
-        Effect.gen(function* () {
-          yield* page.measured();
-          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
-            'Settings',
-            'Layout: single ▾',
-            'a· working',
-          ]);
-          first = { ...first, dict: { lang: 'uk', dict: words } };
-          page.fake.fire('settings:changed', { uiZoom: 100, termFont: 17, plugins: {}, agents: {} });
-          yield* page.wait(50);
-          expect([page.textOf('sideSet'), page.textOf('layoutBtn'), page.textOf('curTab')]).toEqual([
-            'Налаштування',
-            'Розкладка: одна ▾',
-            'a· працює',
-          ]);
-          expect(page.byId('close')?.attrs['title']).toBe('Закрити');
-        }),
-    );
-  });
-
   it('P25: the panes stay where they are: a new tab or another shown one makes no island again', async () => {
     let sessions = [tab('a'), tab('b')];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
