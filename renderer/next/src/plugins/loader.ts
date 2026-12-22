@@ -109,6 +109,16 @@ export const startPlugins = (
     }
   };
 
+  /** Tells one watcher of the tabs. An error in it is one line of the journal, and does not stop the others. */
+  const tell = (p: { readonly id: string; readonly cb: () => void }) => {
+    try {
+      p.cb();
+    } catch (e) {
+      if (watchFailed.has(p.id)) return;
+      watchFailed.add(p.id);
+      log(`плагин ${p.id}: ошибка в onTerminals: ${String(e)} (дальше в журнал не пишется)`);
+    }
+  };
   const start = (id: string) => {
     const entry = plugins.get(id);
     if (!entry || !entry.setup || entry.on) return;
@@ -224,9 +234,15 @@ export const startPlugins = (
     for (const id of plugins.keys()) {
       const word = s.plugins?.[id];
       const on = typeof word === 'boolean' ? word : defaultOn.get(id) !== false;
+      // Known before this change and not on: switched on in the window now, not at the load of the page.
+      const live = on && want.has(id) && !plugins.get(id)?.on;
       want.set(id, on);
       if (on) start(id);
       else stop(id);
+      // The tabs do not change with the switch, so nothing else would tell the plugin of them, and the main part of the
+      // Roadmap starts with that call (D-057). A user plugin sends itself the list in its setup (own.ts).
+      const entry = plugins.get(id);
+      if (live && entry?.on && !entry.own) for (const p of watchers.filter((one) => one.id === id)) tell(p);
     }
   };
   const unsubscribe = settings.subscribe(apply);
@@ -358,18 +374,10 @@ export const startPlugins = (
 
   return {
     loaded,
-    /** The tabs of the page changed: the plugins' watchers are told. An error in one does not stop the others. */
+    /** The tabs of the page changed: the plugins' watchers are told. */
     told: () => {
       // A watcher may stop its plugin: the list is copied first.
-      for (const p of watchers.slice()) {
-        try {
-          p.cb();
-        } catch (e) {
-          if (watchFailed.has(p.id)) continue;
-          watchFailed.add(p.id);
-          log(`плагин ${p.id}: ошибка в onTerminals: ${String(e)} (дальше в журнал не пишется)`);
-        }
-      }
+      for (const p of watchers.slice()) tell(p);
     },
     dispose: () => {
       unsubscribe();
