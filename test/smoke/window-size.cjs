@@ -22,7 +22,7 @@ const plural = (/** @type {number} */ n, /** @type {string} */ one) => `${n} ${o
 async function sizeTo(width, height, o) {
   const { js, win, until, now = Date.now } = o;
   const was = await js(
-    `window.__resized = 0; window.__resizeHeard = 0; addEventListener('resize', () => { window.__resizeHeard = 1; setTimeout(() => { window.__resized = 1; }, 50); }, { once: true }); innerWidth`,
+    `window.__resized = 0; window.__resizeHeard = 0; window.__framed = 0; requestAnimationFrame(() => { window.__framed = 1; }); addEventListener('resize', () => { window.__resizeHeard = 1; setTimeout(() => { window.__resized = 1; }, 50); }, { once: true }); innerWidth`,
   );
   const winWas = win.getContentSize();
   const start = now();
@@ -38,13 +38,16 @@ async function sizeTo(width, height, o) {
   if (ok) return { ok, extra: '' };
   const end = await js('innerWidth');
   const heard = await js('window.__resizeHeard === 1');
+  // Whether the page drew anything since the size was asked: without a frame Chromium runs no `resize` and sends no next
+  // size. Such a page may still be "visible" (#230).
+  const framed = await js('window.__framed === 1');
   // A renderer that Chromium holds hidden has no frame, so it runs no `resize` and takes no new width (#230).
   const seen = await js('document.visibilityState');
   const extra =
     `wanted ${width}x${height}; the page: innerWidth ${was} before, ${end} at the end; ` +
     `the window: ${winWas.join('x')} before, ${win.getContentSize().join('x')} at the end; ` +
     `waited ${((now() - start) / 1000).toFixed(1)} s, ${plural(reads, 'read')} for the width; ` +
-    `resize ${heard ? 'came' : 'did not come'}; the page is ${seen}`;
+    `resize ${heard ? 'came' : 'did not come'}; ${framed ? 'an' : 'no'} animation frame came; the page is ${seen}`;
   return { ok, extra };
 }
 
