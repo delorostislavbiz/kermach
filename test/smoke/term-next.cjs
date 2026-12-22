@@ -1510,6 +1510,46 @@ const run = async () => {
     );
   }
 
+  // P34: two terminals in view. The focus of the keyboard is in the tab on the screen, not in the one that came into view
+  // last, and goes with a tab chosen in the strip that was in view already (renderer/project-page.js:596).
+  {
+    const press = (sel) =>
+      wc.executeJavaScript(
+        `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el; })()`,
+      );
+    const at = () =>
+      wc.executeJavaScript(`(() => {
+        const pane = document.activeElement && document.activeElement.closest('#panes > .pane');
+        const on = document.querySelector('#tabs .tab.on');
+        return { keys: pane ? pane.dataset.sid : '', shown: on ? on.dataset.sid : '',
+          vis: [...document.querySelectorAll('#tabs .tab.vis')].map((e) => e.dataset.sid),
+          view: document.querySelectorAll('#panes > .pane.on').length };
+      })()`);
+    const kind = async (id) => {
+      await press('#layoutBtn');
+      await sleep(300);
+      await press(`.dlg-menu .item[data-id="k:${id}"]`);
+      await sleep(500);
+    };
+    await kind('cols2');
+    const steps = [await at()];
+    for (const name of ['one', 'two', 'one']) {
+      await press(`#tabs .tab[data-sid="${sidOf(name)}"]`);
+      await sleep(300);
+      steps.push(await at());
+    }
+    check(
+      'P34: with two terminals in view the keys go to the tab on the screen, after each choice in the strip too, and the other one is marked',
+      steps.every((s) => s.view === 2 && s.keys !== '' && s.keys === s.shown && s.vis.length === 1) &&
+        steps
+          .slice(1)
+          .map((s) => s.shown)
+          .join() === ['one', 'two', 'one'].map(sidOf).join(),
+      JSON.stringify(steps),
+    );
+    await kind('one');
+  }
+
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });
   const notices = async () => (await state()).map((p) => p.text.filter((l) => /^\[.+\]$/.test(l.trim())).at(-1) ?? '');

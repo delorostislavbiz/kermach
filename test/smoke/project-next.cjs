@@ -337,6 +337,120 @@ const pageProbe = async (w) => {
   );
 };
 
+/**
+ * A page tab of the plugin Markdown: a new document from "+". P34: in the layout "2 columns" a press with the mouse in the
+ * empty part and then in the document moves the focus of the layout there and back, and the document keeps the focus the
+ * press gave it. P17: "Colour and icon" of its menu; "Cancel" changes nothing, a choice is drawn and is in the file the
+ * plugin keeps its tabs in.
+ */
+const markdownProbe = async (w) => {
+  const wc = w.webContents;
+  const js = (code) => wc.executeJavaScript(code);
+  const until = async (ask) => {
+    for (let i = 0; i < 40; i++) {
+      if (await ask()) return true;
+      await sleep(150);
+    }
+    return false;
+  };
+  const kept = () => {
+    const dir = path.join(String(process.env.SMOKE_DATA), 'tabs');
+    try {
+      const file = fs.readdirSync(dir).find((n) => n.endsWith('.markdown.json'));
+      return JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')).tabs.map((t) => ({
+        color: t.color,
+        icon: t.icon,
+      }));
+    } catch {
+      return [];
+    }
+  };
+  await press(w, '#addMarkdownNew');
+  await until(() => js("!!document.querySelector('input.field')"));
+  await js(`(() => {
+    const f = document.querySelector('input.field');
+    f.value = 'smoke-look.md';
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    f.closest('.modal, .dlg, dialog, [role=dialog]')?.querySelector('button.ok')?.click();
+    return 0;
+  })()`);
+  const opened = await until(() => js("!!document.querySelector('#panes > .pane.page.mdpane.on textarea')"));
+  check('"New .md" of Markdown opens its document as a page tab', opened);
+  if (!opened) return;
+  await until(() => kept().length === 1);
+  // A press with the mouse in the middle of an element, and where the layout and the keys are after it.
+  const zoom = wc.getZoomFactor();
+  const pressAt = async (sel) => {
+    const at = await js(
+      `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 60 }; })()`,
+    );
+    const ev = { x: Math.round(at.x * zoom), y: Math.round(at.y * zoom), button: 'left', clickCount: 1 };
+    wc.sendInputEvent({ type: 'mouseDown', ...ev });
+    wc.sendInputEvent({ type: 'mouseUp', ...ev });
+    await sleep(700);
+    return js(`(async () => ({
+      part: (await window.kermach.layout.get()).focus,
+      page: document.querySelector('#panes > .mdpane').classList.contains('focus'),
+      keys: document.activeElement.tagName + (document.activeElement.closest('.mdpane') ? ' of the page' : ''),
+    }))()`);
+  };
+  const started = (await js('window.kermach.layout.get()')).focus;
+  const away = await pressAt('#panes > .lslot');
+  const back = await pressAt('#panes > .mdpane textarea');
+  check(
+    'P34: a press in the empty part and then in the document moves the focus of the layout there and back; the document has the keys',
+    away.part !== started && !away.page && back.part === started && back.page && back.keys === 'TEXTAREA of the page',
+    JSON.stringify({ started, away, back }),
+  );
+  await pressAt('#panes > .lslot');
+  await js(
+    "document.querySelector('#panes > .mdpane textarea').dispatchEvent(new FocusEvent('focusin', { bubbles: true })); 0",
+  );
+  await sleep(700);
+  const came = (await js('window.kermach.layout.get()')).focus;
+  check('P34: the focus that comes into the document without a press moves it too', came === started, String(came));
+  // The menu of its tab, "Colour and icon", a colour, and the button.
+  const look = async (button) => {
+    await js(`(() => {
+      const t = document.querySelector('#tabs .tab.on');
+      const r = t.getBoundingClientRect();
+      t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 5, clientY: r.top + 5 }));
+      return 0;
+    })()`);
+    await sleep(300);
+    const items = await js("[...document.querySelectorAll('.dlg-menu .item')].map((i) => i.dataset.id)");
+    await press(w, '.dlg-menu .item[data-id="look"]');
+    await sleep(400);
+    const picked = await press(w, '.sw[data-c="#8C00FF"]');
+    await sleep(100);
+    await press(w, `[data-testid="${button}"]`);
+    await sleep(700);
+    return {
+      items,
+      picked,
+      kept: kept(),
+      drawn: await js("document.querySelector('#tabs .tab.on').outerHTML.toUpperCase().includes('#8C00FF')"),
+    };
+  };
+  const first = kept();
+  const cancelled = await look('dialog.cancel');
+  const chosen = await look('dialog.ok');
+  check(
+    'P17: a tab of Markdown has "Colour and icon"; "Cancel" changes nothing, a choice is drawn and is in the file of the plugin',
+    cancelled.items.join() === 'look,close' &&
+      cancelled.picked &&
+      !cancelled.drawn &&
+      JSON.stringify(cancelled.kept) === JSON.stringify(first) &&
+      chosen.drawn &&
+      chosen.kept.length === 1 &&
+      chosen.kept[0].color === '#8C00FF' &&
+      chosen.kept[0].icon === first[0].icon,
+    JSON.stringify({ first, cancelled, chosen }),
+  );
+  await press(w, '#tabs .tab.on [data-close], #tabs .tab.on .x');
+  check('the tab of the document closes', await until(() => js("!document.querySelector('#panes > .mdpane')")));
+};
+
 const run = async () => {
   try {
     let w = null;
@@ -625,6 +739,7 @@ const run = async () => {
       bad(after).join(' | ').slice(0, 400),
     );
     await pageProbe(w);
+    await markdownProbe(w);
     // kermach tab list and kermach tab close, as main calls them through executeJavaScript (plugins/browser/cli.js:1063,
     // :1070, :1112): the window has no tab, so the list is empty and a sid it has not got is refused with code 4, as on the
     // legacy page (project-page.js:1157).
