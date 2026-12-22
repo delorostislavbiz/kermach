@@ -218,6 +218,7 @@ export const startPlugins = (
       if (s.plugins?.[id] !== true) continue;
       ownLater.delete(id);
       want.set(id, true);
+      // A Worker that cannot be made is a refusal in the console, as on the legacy page; the journal has no line of it.
       void startOwn(pl);
     }
     for (const id of plugins.keys()) {
@@ -295,9 +296,12 @@ export const startPlugins = (
   };
   function startOwn({ id, url }: Listed): Promise<void> {
     const { project } = page;
-    const wk = (at.worker ?? makeWorker)();
-    workers.push(wk);
-    return loadOwn(wk, {
+    const make = () => {
+      const wk = (at.worker ?? makeWorker)();
+      workers.push(wk);
+      return wk;
+    };
+    return loadOwn(make, {
       id,
       url,
       project: { id: project.id, name: project.name, path: project.path, color: project.color, icon: project.icon },

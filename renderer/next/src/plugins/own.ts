@@ -53,10 +53,14 @@ export const makeWorker = (): OwnWorker => {
   return new Worker(blobUrl);
 };
 
-/** Loads the plugin into `wk`; the answer comes when its code has run or failed. */
-export const loadOwn = (wk: OwnWorker, pl: OwnPlugin): Promise<void> =>
+/**
+ * Loads the plugin into a Worker of its own; the answer comes when its code has run or failed. `make` is called inside the
+ * promise: a Worker that cannot be made refuses this plugin, and the loader goes on with the others.
+ */
+export const loadOwn = (make: () => OwnWorker, pl: OwnPlugin): Promise<void> =>
   new Promise((done) => {
     const { id, log, document: doc } = pl;
+    const wk = make();
     /** The lines of the plugin: key -> element. */
     const shown = new Map<string, HTMLElement>();
     /** The host of the activation that is on; null: the plugin is off, and what it asks is not done. */
