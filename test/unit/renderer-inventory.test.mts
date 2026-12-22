@@ -471,6 +471,9 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     const red = [expect.stringMatching(/^B1: a row without a test/)];
     expect(s8Wrong(named, list, table)).toEqual([]);
     expect(s8Wrong(added('// B1: the address bar'), list, table)).toEqual(red);
+    // A check that is commented out proves nothing.
+    expect(s8Wrong(added("// check('B1: the address bar', true);"), list, table)).toEqual(red);
+    expect(s8Wrong(added(" * check('B1: the address bar', true);"), list, table)).toEqual(red);
     // The same check, and no leg starts the runner of its file.
     const unrun = (file: string) =>
       file === LEGS ? named(file).replaceAll('run-pages.cjs', 'run-theme.cjs') : named(file);
