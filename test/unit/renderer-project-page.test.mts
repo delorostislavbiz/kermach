@@ -226,6 +226,19 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  // divergence: D-056
+  it('D-056: the second tab of a list is attached while the attach of the first has no answer', async () => {
+    const answer = (sid: string) => (sid === 'a' ? new Promise(() => {}) : { ok: true });
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }), 'term:attach': answer }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        yield* page.opened('b');
+        expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a', 'b']);
+      }),
+    );
+  });
+
   it('P38: main shows the tab on the screen once more: its terminal gets the focus back, as the legacy `show` (:596)', async () => {
     await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
       Effect.gen(function* () {

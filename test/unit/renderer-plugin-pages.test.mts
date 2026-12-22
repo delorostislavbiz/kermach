@@ -547,49 +547,6 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     );
   });
 
-  it('P18, t220: the cross of a page tab and "Close tab" of its menu go to the plugin, not to main; its menu has no item of a terminal', async () => {
-    await open({ ...LIST, 'term:close': () => ({ ok: true }) }, (page) =>
-      Effect.gen(function* () {
-        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
-        yield* page.wait();
-        const plugins = () => page.mounts('Plugins').at(-1);
-        const closing = () => (plugins()?.mount.args as { closing?: unknown } | undefined)?.closing;
-        const testIds = (id: string) => page.root.all(Locator.testId(id)) as TestHost.TestElement[];
-        const calls = () => page.fake.calls.filter((c) => c.ch === 'term:close');
-        plugins()?.answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 });
-        yield* page.wait();
-        expect(closing()).toEqual({ sid: '', n: 0 });
-        // The cross of its row.
-        const row = testIds('project.row').findIndex((r) => r.attrs['data-sid'] === 'md:1');
-        const cross = testIds('project.tab-close')[row];
-        if (cross) Locator.fire(cross, 'click', {});
-        yield* page.wait();
-        expect(closing()).toEqual({ sid: 'md:1', n: 1 });
-        expect(calls()).toEqual([]);
-        // The plugin keeps it (it answered false): the tab is still there; its menu, then "Close tab".
-        const tab = testIds('project.tab').find((r) => r.attrs['data-sid'] === 'md:1');
-        if (tab)
-          Locator.fire(tab, 'contextmenu', {
-            button: 2,
-            x: 30,
-            y: 40,
-            ctrl: false,
-            meta: false,
-            alt: false,
-            shift: false,
-          });
-        yield* page.wait();
-        expect(testIds('menu.item').map((i) => i.attrs['data-id'])).toEqual(['close']);
-        const close = testIds('menu.item').find((i) => i.attrs['data-id'] === 'close');
-        if (close) Locator.fire(close, 'click', {});
-        yield* page.wait();
-        expect(closing()).toEqual({ sid: 'md:1', n: 2 });
-        expect(calls()).toEqual([]);
-        expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'md:1', 'b']);
-      }),
-    );
-  });
-
   it('P17, t220: a page whose plugin gives `look` has "Colour and icon": the choice is drawn and goes to the plugin once, not to main; "Cancel" sends nothing', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {

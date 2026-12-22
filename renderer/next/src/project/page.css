@@ -532,6 +532,94 @@ body.dragging iframe {
 .term.vis {
   background: rgba(var(--muted-rgb), 0.1);
 }
+/* The bar and the view of a site tab (B1). */
+.bbar {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line, rgba(141, 145, 165, 0.14));
+}
+.bbar .bb {
+  width: 28px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text);
+}
+.bbar .bb:hover {
+  background: var(--hover);
+}
+.bbar .bb.off {
+  color: var(--disabled);
+  background: none;
+}
+.bbar input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0 10px;
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 4px;
+  background: var(--input);
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  outline: none;
+  user-select: text;
+}
+.bbar input:focus {
+  border-color: var(--focus);
+}
+.bbar input + .bnote {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 45%;
+  margin-left: 8px;
+  color: var(--need);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bbar .bb[data-b='pick'] {
+  margin-left: 6px;
+}
+.bbar .bb.on {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.bview {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #fff;
+}
+.bview webview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bview .bmsg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+}
 #empty {
   position: absolute;
   inset: 0;
@@ -594,6 +682,25 @@ body.dragging iframe {
 }
 #main:has(> #right[hidden]) > #rightGrip {
   display: none;
+}
+/* A divider being dragged: a site does not take the mouse. */
+body.rdrag,
+body.rdrag * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+body.rdrag webview,
+body.rdrag iframe {
+  pointer-events: none;
+}
+body.rdragh,
+body.rdragh * {
+  cursor: row-resize !important;
+  user-select: none;
+}
+body.rdragh webview,
+body.rdragh iframe {
+  pointer-events: none;
 }
 /* The bottom line of the plugins. */
 #bottom {

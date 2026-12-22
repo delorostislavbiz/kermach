@@ -54,9 +54,9 @@ const KEYS: readonly Press[] = [
 ];
 
 describe('the keys inside a terminal (X4)', () => {
-  it('X4: every key with every modifier does what it did on the legacy page, on Windows and on macOS', async () => {
-    for (const platform of ['Win32', 'MacIntel'] as const)
-      for (const selected of ['', 'picked'])
+  for (const platform of ['Win32', 'MacIntel'] as const)
+    for (const selected of ['', 'picked'])
+      it(`X4: every key with every modifier does what it did on the legacy page, on ${platform}, selection «${selected}»`, async () => {
         for (const key of KEYS) {
           const scene: Scene = { platform, selected, clip: { text: 'from the clipboard' } };
           const { old, now } = await both(scene, ({ key: press }) => {
@@ -66,7 +66,7 @@ describe('the keys inside a terminal (X4)', () => {
           expect(now, `${platform} ${JSON.stringify(key)} «${selected}»`).toEqual(old);
           expect(now.length).toBeGreaterThanOrEqual(48);
         }
-  });
+      });
 
   const table: readonly (readonly [string, Scene, Press, readonly string[]])[] = [
     ['Ctrl+Tab', {}, { key: 'Tab', ...ctrl }, ['tab recent false', 'key prevented kept']],
