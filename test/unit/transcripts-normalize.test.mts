@@ -132,3 +132,9 @@ describe("normalize: a number the normalization writes itself is not a pid (main
     expect(argsOf([icon], 256)).toEqual([['<png 256×256>']]);
   });
 });
+
+describe('normalize: a folded string after a path', () => {
+  it('a path of no known folder ends before the folded string', () => {
+    expect(answers([ipc(1, 'term:text', `C:\\nowhere\\${'x'.repeat(2000)}`)])).toEqual(['<path><x × 2000>']);
+  });
+});
