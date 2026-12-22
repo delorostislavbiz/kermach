@@ -350,6 +350,43 @@ const steps = async (p, d) => {
         return `${n}: ${e.code}`;
       }
     });
+  /** With a folder still there, what the program wrote about the browser last: printed with a failed check. */
+  const wrote = () =>
+    temps()
+      ? mainLog()
+          .filter((l) => l.includes('браузер:'))
+          .slice(-15)
+      : undefined;
+  /**
+   * Stands after each check of a download, and says something only when a folder is still there (every one of those checks
+   * is red then). About each folder: when it was made and last written, counted from the start of the step (below zero: the
+   * folder is older than the step) and from the answer; how long ago the answer was; and what removing the folder gives
+   * right now. Gone: nobody holds it any more. A code: it is still held, or not empty. The removal comes after the FAIL
+   * line, so a folder of this step does not turn the next steps red.
+   * `begun` is the start of the step, `answered` the moment of what should have removed the folder.
+   */
+  const leftBehind = (begun, answered) => {
+    if (!temps()) return;
+    const sinceAnswer = Date.now() - answered;
+    const left = files(TEMP, 'kermach-dl-').map((n) => {
+      const dir = path.join(TEMP, n);
+      const one = { folder: n };
+      try {
+        const at = fs.statSync(dir);
+        Object.assign(one, {
+          madeAfterStart: Math.round(at.birthtimeMs - begun),
+          madeAfterAnswer: Math.round(at.birthtimeMs - answered),
+          writtenAfterAnswer: Math.round(at.mtimeMs - answered),
+        });
+        fs.rmdirSync(dir);
+        one.rmdir = 'removed';
+      } catch (e) {
+        one.rmdir = e.code;
+      }
+      return one;
+    });
+    info(`B10 left after the FAIL: ${JSON.stringify({ sinceAnswer, left })}`);
+  };
   /** Another program opens the file and does not let it be deleted for `ms`, as an antivirus does. Resolves once it holds. */
   const hold = (file, ms) =>
     new Promise((held, failed) => {
@@ -374,10 +411,12 @@ const steps = async (p, d) => {
       p.once('exit', (code) => gone(`ended with ${code}`));
     });
   const start = (guest, name) => guest.executeJavaScript(`location.href = '/${name}'; 0`);
+  let begun = Date.now();
   await start(tab.guest, 'yes.txt');
   const ask = await lineAs(tab.sid, /Сохранить в/);
   const before = fs.readdirSync(DOWNLOADS);
   const waiting = temps();
+  let answered = Date.now();
   await answer(tab.sid, 'yes');
   const saved = await lineAs(tab.sid, /Загружено/);
   const content = await until(() => fs.readFileSync(path.join(DOWNLOADS, 'yes.txt'), 'utf8'));
@@ -391,12 +430,15 @@ const steps = async (p, d) => {
       /yes\.txt/.test(saved) &&
       content === 'the text of the file' &&
       temps() === 0,
-    JSON.stringify({ ask, before, waiting, saved, temps: temps(), kept: kept() }),
+    JSON.stringify({ ask, before, waiting, saved, temps: temps(), kept: kept(), log: wrote() }),
   );
+  leftBehind(begun, answered);
   await hush(tab.sid);
+  begun = Date.now();
   await start(tab.guest, 'no.txt');
   await lineAs(tab.sid, /Сохранить в/);
   const waits = temps();
+  answered = Date.now();
   await answer(tab.sid, 'no');
   const refused = await lineAs(tab.sid, /отменена/);
   await until(() => temps() === 0);
@@ -404,28 +446,34 @@ const steps = async (p, d) => {
   check(
     'B10: "Do not save" leaves no file in Downloads and none in the temporary folder',
     waits === 1 && /no\.txt/.test(refused) && !fs.existsSync(path.join(DOWNLOADS, 'no.txt')) && temps() === 0,
-    JSON.stringify({ waits, refused, temps: temps(), kept: kept() }),
+    JSON.stringify({ waits, refused, temps: temps(), kept: kept(), log: wrote() }),
   );
+  leftBehind(begun, answered);
   await hush(tab.sid);
+  begun = Date.now();
   await start(tab.guest, 'held.txt');
   await lineAs(tab.sid, /Сохранить в/);
   const [folder] = files(TEMP, 'kermach-dl-');
   const inFolder = await until(() => fs.existsSync(path.join(TEMP, folder, 'held.txt')));
   const holds = !!inFolder && (await hold(path.join(TEMP, folder, 'held.txt'), 1500));
+  answered = Date.now();
   await answer(tab.sid, 'no');
   await lineAs(tab.sid, /отменена/);
   await until(() => temps() === 0);
   check(
     'B10: the temporary folder goes even while another program holds the file for a moment',
     holds && temps() === 0,
-    JSON.stringify({ holds, temps: temps(), kept: kept() }),
+    JSON.stringify({ holds, temps: temps(), kept: kept(), log: wrote() }),
   );
+  leftBehind(begun, answered);
   await hush(tab.sid);
+  begun = Date.now();
   await start(tab.guest, 'big.bin');
   await lineAs(tab.sid, /Сохранить в/);
   await answer(tab.sid, 'yes');
   const going = await lineAs(tab.sid, /Загружается/);
   await sleep(500);
+  answered = Date.now();
   for (const s of held) s.destroy();
   const broken = await lineAs(tab.sid, /прервал|отменена/);
   await sleep(1000);
@@ -440,21 +488,25 @@ const steps = async (p, d) => {
       (await asks()) === 0 &&
       !fs.existsSync(path.join(DOWNLOADS, 'big.bin')) &&
       temps() === 0,
-    JSON.stringify({ broken, after, temps: temps(), kept: kept() }),
+    JSON.stringify({ broken, after, temps: temps(), kept: kept(), log: wrote() }),
   );
+  leftBehind(begun, answered);
   const third = await site('third');
+  begun = Date.now();
   await start(third.guest, 'left.txt');
   await lineAs(third.sid, /Сохранить в/);
   const pending = temps();
   third.guest.focus();
+  answered = Date.now();
   key(third.guest, 'W', ['control', 'shift']);
   await until(() => temps() === 0);
   const said = await until(() => mainLog().find((l) => l.includes('left.txt') && l.includes('вкладка закрыта')));
   check(
     'B10: closing the tab while the question stands cancels the download',
     pending === 1 && temps() === 0 && !!said && !fs.existsSync(path.join(DOWNLOADS, 'left.txt')),
-    JSON.stringify({ pending, temps: temps(), kept: kept(), said: !!said }),
+    JSON.stringify({ pending, temps: temps(), kept: kept(), log: wrote(), said: !!said }),
   );
+  leftBehind(begun, answered);
 
   // B5. Two agents: the one selected last takes the picture and the description.
   const nameOne = `one-${process.env.SMOKE_PHASE}`;
