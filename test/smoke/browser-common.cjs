@@ -161,13 +161,7 @@ const openWindow = async () => {
     mouse('mouseUp', at);
     return true;
   };
-  const layout = () => js('window.kermach.layout.get()');
-  const columns = async () => {
-    await press('#layoutBtn');
-    await until(() => press('.dlg-menu .item[data-id="k:cols2"]'));
-    return until(() => js("document.getElementById('panes').classList.contains('split')"));
-  };
-  return { w, wc, js, press, middle, mouse, hit, layout, columns };
+  return { w, wc, js, press, middle, hit };
 };
 
 /** The daemon of this run, and tabs made through it: `name` is the title, `kind` the kind main knows it by. */
@@ -256,11 +250,8 @@ const run = (steps) => {
 
 module.exports = {
   app,
-  BrowserWindow,
   webContents,
   OLD,
-  DATA,
-  PROJECT,
   check,
   info: (line) => lines.push(`info ${line}`),
   sleep,

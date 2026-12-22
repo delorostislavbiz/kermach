@@ -263,6 +263,26 @@ const steps = async (p, d) => {
     JSON.stringify({ byOpen }),
   );
   seen('marks of a plain tab', await marksOf('by-open'));
+  // Ctrl and a press of the mouse on the link, as the system gives them to the site: a tab in the background.
+  await press(`#tabs .tab[data-sid="${site}"]`);
+  await settled(current, (s) => s === site);
+  const linkAt = await guest.executeJavaScript(
+    "(() => { const r = document.getElementById('blank').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()",
+  );
+  before = await strip();
+  guest.focus();
+  for (const type of ['mouseDown', 'mouseUp'])
+    guest.sendInputEvent({ type, ...linkAt, button: 'left', clickCount: 1, modifiers: ['control'] });
+  const behind = await came(before);
+  await loaded(await guestOf(behind), url('blank-of-b'));
+  await sleep(300);
+  const stayed = await current();
+  seen('ctrl and a press on a link', { opened: !!behind, shown: stayed === behind, stayed: stayed === site });
+  check(
+    'B2: Ctrl and a press on a link open a new site tab behind, and the tab on the screen stays',
+    !!behind && stayed === site && guest.getURL() === url('b') && (await bar(behind))?.address === url('blank-of-b'),
+    JSON.stringify({ behind, stayed, site }),
+  );
   // The parent "For the agent" that the person opened gives the child nothing.
   await press(`#tabs .tab[data-sid="${site}"]`);
   await press2(site, 'agent');
@@ -458,19 +478,67 @@ const steps = async (p, d) => {
     afterDivider(back2.items) === 'addBrowser' && left.join() === shell,
     JSON.stringify({ back2, left }),
   );
-  // The button of the strip is drawn by the looks Kermach and Termius only.
-  await js("window.kermach.settings.set({ ui: 'kermach' }).then(() => 0)");
-  await until(() => js("document.documentElement.dataset.ui === 'kermach'"));
-  const button = await until(() => p.middle('#tbBrowser'), 20);
+  // The button of the strip is drawn by the looks Kermach and Termius only: its size, and its place beside "+" and "Layout".
+  const place = () =>
+    js(`(() => {
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const plus = box('plus'), b = box('tbBrowser'), layout = box('layoutBtn');
+      return { size: [b.width, b.height].map(Math.round), freeBefore: Math.round(b.left - plus.right),
+        toLayout: Math.round(layout.left - b.right), sameRow: Math.abs(layout.top + layout.height / 2 - b.top - b.height / 2) < 2 };
+    })()`);
+  for (const ui of ['termius', 'kermach']) {
+    await js(`window.kermach.settings.set({ ui: '${ui}' }).then(() => 0)`);
+    await until(() => js(`document.documentElement.dataset.ui === '${ui}'`));
+    const button = await until(() => p.middle('#tbBrowser'), 20);
+    const where = button && (await settled(place, (x) => x.size[0] === 30));
+    seen(`the button in the look ${ui}`, where);
+    check(
+      `B12: in the look ${ui} the button "Browser" stands at the right of the strip, right before "Layout"`,
+      !!where &&
+        where.size.join() === '30,30' &&
+        where.freeBefore > 40 &&
+        where.toLayout >= 0 &&
+        where.toLayout <= 8 &&
+        where.sameRow,
+      JSON.stringify(where),
+    );
+  }
+  const button = await p.middle('#tbBrowser');
   if (button) await p.hit('#tbBrowser');
   const byButton = await settled(strip, (o) => o.length === 2);
-  seen('the button of the strip', { drawn: !!button, tabs: byButton.length });
+  seen('the button of the strip', { tabs: byButton.length });
   check(
-    'B12: in the look Kermach the button "Browser" stands in the strip, and a press on it opens a new site tab',
+    'B12: a press on the button "Browser" of the strip opens a new site tab',
     !!button && byButton.length === 2,
     JSON.stringify({ button, byButton }),
   );
   await js("window.kermach.settings.set({ ui: 'studio' }).then(() => 0)");
+  // B2. A click with the mouse on an address in a terminal: the menu asks where, and "in the browser of the program" opens
+  // a site tab. The address is the first line of the screen.
+  const linked = await d.tab('links', 'shell', {
+    args: ['-e', `console.log(${JSON.stringify(url('clicked'))});console.log('ready');setInterval(()=>{},1e6)`],
+  });
+  const screen = `${pane(linked)} .xterm-screen`;
+  await until(() => js(`!!document.querySelector('#tabs .tab[data-sid="${linked}"]')`));
+  await press(`#tabs .tab[data-sid="${linked}"]`);
+  await until(() => p.middle(screen));
+  await sleep(500);
+  const corner = await js(
+    `(() => { const r = document.querySelector('${screen}').getBoundingClientRect(); return { x: Math.round(r.left) + 30, y: Math.round(r.top) + 8 }; })()`,
+  );
+  before = await strip();
+  wc.sendInputEvent({ type: 'mouseMove', ...corner });
+  await sleep(300);
+  for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, ...corner, button: 'left', clickCount: 1 });
+  const chosen = await until(() => press('.dlg-menu .item[data-id="tab"]'), 30);
+  const clicked = chosen ? await came(before) : '';
+  const clickedAt = clicked ? (await until(() => bar(clicked)))?.address : '';
+  seen('a click on an address in a terminal', { menu: !!chosen, address: String(clickedAt).split('/').pop() });
+  check(
+    "B2: a click on an address in a terminal asks where to open it, and the program's browser opens it in a new site tab",
+    !!chosen && clickedAt === url('clicked'),
+    JSON.stringify({ chosen, clickedAt }),
+  );
   server.close();
 };
 
