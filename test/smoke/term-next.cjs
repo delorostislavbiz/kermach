@@ -1525,18 +1525,29 @@ const run = async () => {
           vis: [...document.querySelectorAll('#tabs .tab.vis')].map((e) => e.dataset.sid),
           view: document.querySelectorAll('#panes > .pane.on').length };
       })()`);
+    // Asks until the answer is yes, 6 s at most.
+    const until = async (ask) => {
+      for (let i = 0; i < 40 && !(await ask()); i++) await sleep(150);
+    };
     const kind = async (id) => {
       await press('#layoutBtn');
-      await sleep(300);
-      await press(`.dlg-menu .item[data-id="k:${id}"]`);
-      await sleep(500);
+      await until(() => press(`.dlg-menu .item[data-id="k:${id}"]`));
+      await until(async () => (await at()).view === (id === 'one' ? 1 : 2));
+    };
+    // The window once it is as wanted, or as it still is.
+    const settled = async (sid) => {
+      let s = await at();
+      await until(async () => {
+        s = await at();
+        return s.keys !== '' && s.keys === s.shown && s.vis.length === 1 && (!sid || s.shown === sid);
+      });
+      return s;
     };
     await kind('cols2');
-    const steps = [await at()];
+    const steps = [await settled('')];
     for (const name of ['one', 'two', 'one']) {
       await press(`#tabs .tab[data-sid="${sidOf(name)}"]`);
-      await sleep(300);
-      steps.push(await at());
+      steps.push(await settled(sidOf(name)));
     }
     check(
       'P34: with two terminals in view the keys go to the tab on the screen, after each choice in the strip too, and the other one is marked',
