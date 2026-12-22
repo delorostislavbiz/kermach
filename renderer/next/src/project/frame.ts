@@ -1829,11 +1829,17 @@ const ProjectNoDeps = Html.component({
                             chosen: chosen[sid] ?? null,
                             hints,
                             failure: failures[sid] ?? '',
-                            focus: sid === active ? model.focus : 0,
+                            // 0: not the tab on the screen, no focus for it (island.ts).
+                            focus: sid === active ? model.focus + 1 : 0,
                             link,
                           }).pipe(Mount.map((told) => heard(sid, told))),
                         );
-                      return j >= 0 ? pn.on('mousedown', Msg.FocusedPart({ j })) : pn;
+                      if (j < 0) return pn;
+                      const toPart = Msg.FocusedPart({ j });
+                      // The focus that comes into another part chooses it too (project-page.js:724). The focused part does
+                      // not say it: the page itself gives its terminal the focus.
+                      const pressed = pn.on('mousedown', toPart);
+                      return j === lay?.focus ? pressed : pressed.on('focusin', toPart);
                     }),
                     ...(lay
                       ? lay.parts.flatMap((sid, j) =>

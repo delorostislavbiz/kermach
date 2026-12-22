@@ -44,8 +44,9 @@ import { shareWidths } from './widths.ts';
  * `notice`: main's word on the tab, written in the terminal when it changes. `copySelect`: the setting, on when there is none.
  * `answer`: the one to the last question of this terminal about a paste; `chosen`: the one to its last menu of a link.
  * `hints`: the ones of a link under the mouse, in the language of the page. `failure`: why the tab of an "Error" has no
- * terminal (P26), written in red once, when it opens. `focus`: another number gives the focus back to the terminal on the
- * screen (the legacy `refocus`, after the "+" menu is closed with Esc).
+ * terminal (P26), written in red once, when it opens. `focus`: 0 is a terminal in view in a part of a layout that is not the
+ * tab on the screen, and it takes no focus (P34, project-page.js:596); another number gives the focus to the one on the
+ * screen, or gives it back (the legacy `refocus`, after the "+" menu is closed with Esc).
  */
 type Given = {
   readonly font: number;
@@ -79,6 +80,9 @@ type Deps = {
   /** A line of the journal. */
   readonly log: (line: string) => void;
 };
+
+/** In view, and the tab on the screen: the focus is for it. */
+const takes = (given: Given): boolean => !!given.on && given.focus !== 0;
 
 /** An island without the runtime: the terminal in `pane`, and what may change or end it. */
 export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: Deps) => {
@@ -120,7 +124,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   };
   /** After a question or a menu of this terminal. The tab may have left the screen since it was asked. */
   const refocus = (): void => {
-    if (now.on) focusBy(() => term.focus());
+    if (takes(now)) focusBy(() => term.focus());
   };
   const mac = isMac();
   const { clipRead, clipWrite, filePath, openLink, linkHas, linkProject, linkTerminal, image } = deps.system;
@@ -168,7 +172,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   const focus = (): void => focusBy(() => time.step('фокус', () => term.focus()));
   if (given.on) {
     time.begin(log, given.asked);
-    focus();
+    if (takes(given)) focus();
   }
   return {
     renderer,
@@ -188,13 +192,12 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
       }
       if (next.notice !== now.notice) say(next.notice);
       if (next.on && !now.on) time.begin(log, next.asked);
-      if (next.on && now.on && next.focus !== now.focus) refocus();
+      if (takes(now) && takes(next) && next.focus !== now.focus) refocus();
       gl.show(!!next.on);
       // Its pane has the class `on` by now: a hidden element takes no focus.
-      if (next.on && !now.on) {
-        time.step('подгонка', refit);
-        focus();
-      } else if (!next.on) noFocus();
+      if (next.on && !now.on) time.step('подгонка', refit);
+      if (!takes(next)) noFocus();
+      else if (!takes(now)) focus();
       now = next;
       if (next.answer) answer(next.answer);
       if (next.chosen) menus.answer(next.chosen.id, next.chosen.pick);

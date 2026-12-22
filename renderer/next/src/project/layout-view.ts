@@ -391,29 +391,33 @@ export const slot = <M>(
 ) => {
   const r = rects(lay.kind, lay.fr)[j];
   const free = strip.filter((x) => !lay.parts.includes(x.sid));
-  return h.div
-    .key(`slot ${j}`)
-    .class('lslot', j === lay.focus && 'focus')
-    .attr('data-part', String(j))
-    .style(r ? placeIn(r, '0px') : {})
-    .on('mousedown', on.focus(j))
-    .children(
-      ...(free.length
-        ? [
-            h.div.class('ask').children(t('layout.slotAsk', 'What to show here?')),
-            h.div.class('btns').children(
-              ...free.map((x) => {
-                const p = panes.find((q) => q.sid === x.sid);
-                return h.button
-                  .key(x.sid)
-                  .attr('data-sid', x.sid)
-                  .on('click', on.pick(j, x.sid))
-                  .children(h.span.children(p?.title ?? x.sid));
-              }),
-            ),
-          ]
-        : [h.div.children(t('layout.slotNone', 'All tabs are already shown. Open a new one with “+”.'))]),
-    );
+  return (
+    h.div
+      .key(`slot ${j}`)
+      .class('lslot', j === lay.focus && 'focus')
+      .attr('data-part', String(j))
+      .style(r ? placeIn(r, '0px') : {})
+      .on('mousedown', on.focus(j))
+      // The focus that comes to one of its buttons by the keyboard chooses the part too (project-page.js:724).
+      .on('focusin', on.focus(j))
+      .children(
+        ...(free.length
+          ? [
+              h.div.class('ask').children(t('layout.slotAsk', 'What to show here?')),
+              h.div.class('btns').children(
+                ...free.map((x) => {
+                  const p = panes.find((q) => q.sid === x.sid);
+                  return h.button
+                    .key(x.sid)
+                    .attr('data-sid', x.sid)
+                    .on('click', on.pick(j, x.sid))
+                    .children(h.span.children(p?.title ?? x.sid));
+                }),
+              ),
+            ]
+          : [h.div.children(t('layout.slotNone', 'All tabs are already shown. Open a new one with “+”.'))]),
+      )
+  );
 };
 
 // ---- The menu "Layout" and its presets ------------------------------------------------------------------------------
