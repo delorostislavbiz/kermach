@@ -59,6 +59,8 @@ type Page = {
   readonly files: (on: boolean) => Effect.Effect<void>;
   /** The last ask of the panel: what, and the row of the plugin. */
   readonly asked: () => readonly unknown[];
+  /** What the plugins tell the page. */
+  readonly told: (what: Record<string, unknown>) => Effect.Effect<void>;
   readonly type: (value: string) => Effect.Effect<void>;
   readonly dialogs: () => readonly string[];
   /** The cross of the i-th tab. */
@@ -170,6 +172,15 @@ describe('renderer/next: the layouts of the project page', () => {
           ).act;
           return [act.n, act.what, act.id];
         },
+        told: (what) =>
+          Effect.suspend(() => {
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'Plugins')
+              .at(-1)
+              ?.answer(what);
+            return wait();
+          }),
         type: (value) =>
           Effect.suspend(() => {
             for (const el of all('dialog.field').slice(0, 1)) fire(el, 'input', { value });
@@ -413,6 +424,105 @@ describe('renderer/next: the layouts of the project page', () => {
         expect(takes()).toEqual([true, false, false]);
         yield* page.click(page.byTestId('project.tab')[1]);
         expect(takes()).toEqual([false, true, false]);
+      }),
+    );
+    // A layout of the file: the keys go to the part that had the focus when it was saved.
+    await open({ [GET]: () => ({ ...saved, focus: 1 }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        expect(['a', 'b', 'c'].map((sid) => page.given(sid).focus > 0)).toEqual([false, true, false]);
+        expect(page.panes().map((p) => p[2])).toEqual([false, true, false]);
+      }),
+    );
+  });
+
+  it('P34: a click on a tab moves the focus to its part; a tab not in view takes the place in the focused part, in the strip and in the list (project-page.js:596, :605)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    for (const id of ['project.tab', 'project.row'])
+      await open({ [GET]: () => saved }, (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const click = (sid: string) => page.click(page.byTestId(id).find((e) => e.attrs['data-sid'] === sid));
+          const takes = () => ['a', 'b', 'c'].filter((sid) => page.given(sid).focus > 0);
+          yield* click('b');
+          expect([page.panes(), takes()], id).toEqual([
+            [
+              ['a', true, false],
+              ['b', true, true],
+              ['c', false, false],
+            ],
+            ['b'],
+          ]);
+          yield* click('c');
+          expect([page.panes(), takes()], id).toEqual([
+            [
+              ['a', true, false],
+              ['b', false, false],
+              ['c', true, true],
+            ],
+            ['c'],
+          ]);
+          yield* page.wait(450);
+          expect(page.args(SET).at(-1), id).toEqual([
+            { ...saved, parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 1 },
+          ]);
+        }),
+      );
+  });
+
+  it('P34, P29: a new tab, or the tab of an error, takes the focused part at once, before any list (project-page.js:596, :605)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
+    for (const [name, answer] of [
+      ['made', () => ({ session: tab('new') })],
+      ['refused', () => ({ error: 'no' })],
+    ] as const)
+      await open({ [GET]: () => saved, 'term:create': answer }, (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const lists = page.args(LIST).length;
+          yield* page.press('addShell');
+          expect(page.args(LIST), name).toHaveLength(lists);
+          expect(
+            page.panes().map(([, on, focus]) => [on, focus]),
+            name,
+          ).toEqual([
+            [true, false],
+            [false, false],
+            [false, false],
+            [true, true],
+          ]);
+        }),
+      );
+  });
+
+  it('P34: a tab a plugin opened takes the focused part, and with `focus: false` it takes none and the keys stay (t706)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const opened = (sid: string, focus: boolean) => {
+          const session = { kind: 'shell', color: '', runs: '', icon: '', bypass: false, warm: false, warmLast: null };
+          const more = {
+            ctxWin: '',
+            ctxRun: '',
+            card: false,
+            state: '',
+            alive: true,
+            hidden: false,
+            connecting: false,
+          };
+          const made = { ...session, ...more, sid, title: sid, failed: false, notice: '' };
+          return page.told({ what: 'opened', tab: made, focus });
+        };
+        const keys = page.given('b').focus;
+        yield* opened('quiet', false);
+        expect(page.panes().find(([sid]) => sid === 'quiet')).toEqual(['quiet', false, false]);
+        expect(page.panes()).toContainEqual(['b', true, true]);
+        expect(page.given('b').focus).toBe(keys);
+        yield* opened('loud', true);
+        expect(page.panes()).toContainEqual(['a', true, false]);
+        expect(page.panes()).toContainEqual(['b', false, false]);
+        expect(page.panes()).toContainEqual(['loud', true, true]);
       }),
     );
   });
