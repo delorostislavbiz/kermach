@@ -336,7 +336,8 @@ const steps = async (p, d) => {
   );
   await show(tab.sid);
 
-  // B10. Downloads.
+  // B10. Downloads. The runner reads the error output of this phase; this line shows that it was kept.
+  process.stderr.write('views: the error output is kept\n');
   const answer = (sid, yes) => press(`${pane(sid)} .bnote [data-dl="${yes}"]`);
   const temps = () => files(TEMP, 'kermach-dl-').length;
   /** What the temporary folders of downloads hold: printed with a failed check. */
