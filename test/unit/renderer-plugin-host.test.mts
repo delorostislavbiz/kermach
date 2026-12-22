@@ -359,8 +359,10 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     expect(starts).toBe(0);
     w.settings({ plugins: { limits: true } });
     expect(starts).toBe(1);
-    w.loader.told();
+    // Switched on in the window: told once by that (D-057), and then with each change of the tabs.
     expect(watch).toHaveBeenCalledTimes(1);
+    w.loader.told();
+    expect(watch).toHaveBeenCalledTimes(2);
     // The same settings again do not start it twice.
     w.settings({ plugins: { limits: true } });
     expect(starts).toBe(1);
@@ -368,7 +370,7 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     expect(stop).toHaveBeenCalledTimes(1);
     expect(sorted(w.offs)).toEqual(['plugin.on limits used', 'win.onBlur']);
     w.loader.told();
-    expect(watch).toHaveBeenCalledTimes(1);
+    expect(watch).toHaveBeenCalledTimes(2);
     expect(w.places['bottom']?.hidden).toBe(true);
     expect(w.journal.filter((l) => l.startsWith('плагин limits:'))).toEqual([
       'плагин limits: загружен',
@@ -378,6 +380,53 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     // With no word in the settings, the flag of plugin.json decides.
     w.settings({ plugins: {} });
     expect(starts).toBe(2);
+  });
+
+  // divergence: D-057
+  it('a plugin switched on in the window is told of the tabs once, right after its start; no other plugin is, and none at the load', async () => {
+    const w = world(LIST);
+    await tick();
+    const told: string[] = [];
+    const watching = (id: string) => () =>
+      w.plugin((host) => {
+        told.push(`${id} started`);
+        host.onTerminals(() => void told.push(`${id} told`));
+      });
+    w.run('roadmap', watching('roadmap'));
+    w.run('limits', watching('limits'));
+    // The first settings come: what is on already, and what stays off, are not told.
+    w.settings({ plugins: { roadmap: true, limits: false } });
+    expect(told).toEqual(['roadmap started']);
+    w.settings({ plugins: { roadmap: true, limits: true } });
+    expect(told).toEqual(['roadmap started', 'limits started', 'limits told']);
+    // The same settings again, as main sends them to every window.
+    w.settings({ plugins: { roadmap: true, limits: true } });
+    expect(told).toHaveLength(3);
+    w.settings({ plugins: { roadmap: false, limits: true } });
+    expect(told).toHaveLength(3);
+    w.settings({ plugins: { roadmap: true, limits: true } });
+    expect(told.slice(3)).toEqual(['roadmap started', 'roadmap told']);
+  });
+
+  it('a watcher that throws when its plugin is switched on: one line of the journal, the plugin stays on', async () => {
+    const w = world(LIST);
+    await tick();
+    w.run('limits', () =>
+      w.plugin((host) =>
+        host.onTerminals(() => {
+          throw new Error('сломался');
+        }),
+      ),
+    );
+    const lines = [
+      'плагин limits: загружен',
+      'плагин limits: включён',
+      'плагин limits: ошибка в onTerminals: Error: сломался (дальше в журнал не пишется)',
+    ];
+    w.settings({ plugins: { limits: true } });
+    expect(w.journal.filter((l) => l.startsWith('плагин limits:'))).toEqual(lines);
+    w.loader.told();
+    expect(w.journal.filter((l) => l.startsWith('плагин limits:'))).toEqual(lines);
   });
 
   it('t851: openTab refuses human and bypass and a call without an object; the rest goes to the page, focus apart', async () => {

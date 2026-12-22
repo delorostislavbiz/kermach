@@ -131,6 +131,8 @@ const world = (more: { settings?: Settings; fail?: string; refuse?: string } = {
   );
   const hosts: Host[] = [];
   const stops: number[] = [];
+  /** How many times the browser was told of a change of the tabs. */
+  let told = 0;
   return {
     journal,
     calls,
@@ -142,12 +144,14 @@ const world = (more: { settings?: Settings; fail?: string; refuse?: string } = {
     loader,
     hosts,
     stops,
+    told: () => told,
     win,
     /** The browser's tag runs: it defines KermachBrowser, which keeps its host; then the tag has loaded. */
     load: () => {
       win['Icons'] = { svg: () => '' };
       win['KermachBrowser'] = (host: Host) => {
         hosts.push(host);
+        host.onChange(() => void told++);
         return () => void stops.push(hosts.length);
       };
       tags.find((t) => t.src === URL)?.onload?.();
@@ -216,6 +220,18 @@ describe("renderer/next: the browser's window part, request 16б of S7", () => {
     // `on` is the browser's to remove (t195); the caps are the activation's.
     expect(after.offs).toEqual(['win.onBlur']);
     expect(after.journal).toEqual(['плагин browser: включён', 'плагин browser: выключен']);
+  });
+
+  // divergence: D-057
+  it('the browser that starts with the first settings is not told of the tabs; switched on in the window, it is, once', async () => {
+    const w = world();
+    w.load();
+    w.settings({ plugins: { browser: true } });
+    expect([w.hosts.length, w.told()]).toEqual([1, 0]);
+    w.settings({ plugins: { browser: false } });
+    w.settings({ plugins: { browser: true } });
+    w.settings({ plugins: { browser: true } });
+    expect([w.hosts.length, w.told()]).toEqual([2, 1]);
   });
 
   it('t188: settings read before the tag loaded start the browser at its load', async () => {
