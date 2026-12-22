@@ -136,7 +136,7 @@ describe('agent-limits run(): the read’s limit', () => {
     expect(r.timedOut).toBe(true);
     expect(ms).toBeGreaterThanOrEqual(550);
     expect(ms).toBeLessThan(15000);
-    fs.rmSync(cwd, { recursive: true, force: true });
+    fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });
 
