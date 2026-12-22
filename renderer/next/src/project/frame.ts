@@ -180,7 +180,7 @@ import {
   withNaming,
   withTags,
 } from './companions.ts';
-import { frameColor } from './tab-list.ts';
+import { frameColor, paneHead } from './tab-list.ts';
 import {
   closed,
   closing,
@@ -1900,7 +1900,9 @@ const ProjectNoDeps = Html.component({
                             focus: sid === active ? model.focus + 1 : 0,
                             link,
                           }).pipe(Mount.map((told) => heard(sid, told))),
-                        );
+                        )
+                        // Always there, and before what xterm puts in: the style sheets show it only in a layout.
+                        .children(paneHead(h, tr, pane));
                       if (j < 0) return pn;
                       const toPart = Msg.FocusedPart({ j });
                       // The focus that comes into another part chooses it too (project-page.js:724). The focused part does

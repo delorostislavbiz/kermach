@@ -69,6 +69,18 @@ export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) =>
     .attrs({ class: 'sg', width: '12', height: '12', viewBox: '0 0 12 12' })
     .children(...stateShapes(h, look, k));
 
+/** The header of a terminal in a part of a layout (`.phead`, D-9): the colour dot, the name and "· state" (project-page.js:903). */
+export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {
+  const k = stateOf(p);
+  return h.div
+    .class('phead')
+    .children(
+      h.i.attr('style', `background:${colorOfTab(p)}`),
+      h.b.children(p.title),
+      ...(k ? [h.span.children('·'), h.span.children(stateWord(tr, k))] : []),
+    );
+};
+
 /** The classes of the chosen one, of one in view in another part of a layout (t397), of one that needs a reply. */
 export const tabClasses = (p: Pane, k: StateName | '', active: string, parts: readonly string[] = []) => [
   p.sid === active ? 'on' : parts.includes(p.sid) && 'vis',
