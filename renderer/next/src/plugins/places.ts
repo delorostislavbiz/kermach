@@ -270,7 +270,9 @@ export const Plugins = Mount.makeStream(
                 now = next;
                 begin();
                 pages.seen(next.pages, next.active, next.focus);
-                if (press) pages.pressed(press);
+                // Its action is the code of a plugin. What it throws is an error of the window, as in the click of the
+                // legacy item (the journal names the plugin by its file), and must not end this stream for every plugin.
+                if (press) queueMicrotask(() => pages.pressed(press));
                 if (shut) void pages.close(shut);
                 // After each change of the page, as the legacy page tells them after each render. A redraw that changes no
                 // other argument is a change of `draws`; one that changes both is one change.

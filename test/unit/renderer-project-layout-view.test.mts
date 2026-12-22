@@ -61,6 +61,8 @@ type Page = {
   readonly asked: () => readonly unknown[];
   /** What the plugins tell the page. */
   readonly told: (what: Record<string, unknown>) => Effect.Effect<void>;
+  /** Whether the page tab of a plugin is in view. */
+  readonly pageOn: (sid: string) => boolean | undefined;
   readonly type: (value: string) => Effect.Effect<void>;
   readonly dialogs: () => readonly string[];
   /** The cross of the i-th tab. */
@@ -181,6 +183,13 @@ describe('renderer/next: the layouts of the project page', () => {
               ?.answer(what);
             return wait();
           }),
+        pageOn: (sid) =>
+          (
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'Plugins')
+              .at(-1)?.mount.args as any
+          ).pages.find((p: { sid: string }) => p.sid === sid)?.on,
         type: (value) =>
           Effect.suspend(() => {
             for (const el of all('dialog.field').slice(0, 1)) fire(el, 'input', { value });
@@ -340,6 +349,38 @@ describe('renderer/next: the layouts of the project page', () => {
         ]);
       }),
     );
+  });
+
+  it('P34, t398: an agent that a plugin shows goes beside the page of the plugin; a shell, or a tab main shows, takes its place', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
+    // d is a shell where an agent was started by hand: main says that it takes a snapshot (t416, t417).
+    const sessions = [...THREE, tab('d', { pics: true })];
+    const shows = (
+      sid: string,
+      by: 'plugin' | 'main',
+      wanted: readonly (readonly [string, boolean, boolean])[],
+      page: boolean,
+    ) =>
+      open({ [GET]: () => saved, [LIST]: () => ({ sessions }) }, (at) =>
+        Effect.gen(function* () {
+          yield* at.measured();
+          yield* at.told({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 9 });
+          yield* at.told({ what: 'show', sid: 'md:1' });
+          if (by === 'plugin') yield* at.told({ what: 'show', sid });
+          else {
+            at.fake.fire('term:show', sid);
+            yield* at.wait();
+          }
+          expect(at.panes(), `${by} ${sid}`).toEqual(wanted);
+          expect(at.pageOn('md:1'), `${by} ${sid}`).toBe(page);
+        }),
+      );
+    // The page is in the part 0, which has the focus: the agent goes into the part 1, in place of b.
+    const a = ['a', false, false] as const;
+    const b = ['b', true, false] as const;
+    await shows('d', 'plugin', [a, ['b', false, false], ['c', false, false], ['d', true, true]], true);
+    await shows('c', 'plugin', [a, b, ['c', true, true], ['d', false, false]], false);
+    await shows('d', 'main', [a, b, ['c', false, false], ['d', true, true]], false);
   });
 
   it('P34: a divider is kept within 0.15 and 0.85; the shares are written when it is let go, not while it moves', async () => {
