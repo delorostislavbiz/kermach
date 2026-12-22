@@ -626,4 +626,23 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       }),
     );
   });
+
+  it('P29: a tab a plugin opens in a layout is started with the size of the focused part (`host.openTab`)', async () => {
+    const { openTabOf } = await import('../../renderer/next/src/plugins/places.ts');
+    const doc = document as unknown as Record<string, unknown>;
+    doc['getElementById'] = (id: string) => (id === 'panes' ? { append: () => {} } : null);
+    doc['createElement'] = () => ({ className: '', style: {}, remove: () => {} });
+    const made: unknown[][] = [];
+    const raw = {
+      log: () => undefined,
+      term: { create: (...a: unknown[]) => (made.push(a), Promise.resolve({ session: { sid: 'b' } })) },
+    };
+    const now = { font: 13, theme: {}, part: { x: 0.3, y: 0, w: 0.7, h: 1 }, cols: 120, rows: 40 };
+    await openTabOf(
+      raw as never,
+      () => undefined,
+      () => now,
+    )('shell', {}, false);
+    expect(made.map((a) => a.slice(0, 3))).toEqual([['shell', 70, 100]]);
+  });
 });

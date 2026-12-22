@@ -125,6 +125,24 @@ export const openFor = async (
   return r;
 };
 
+/** `host.openTab`: the tab starts with the size it will have, in a layout that of the focused part (P29). */
+export const openTabOf =
+  (
+    raw: Raw,
+    told: (told: PluginTold) => void,
+    now: () => {
+      readonly font: number;
+      readonly theme: Record<string, string>;
+      readonly part: Part;
+      readonly cols: number;
+      readonly rows: number;
+    },
+  ) =>
+  (kind: string, options: Readonly<Record<string, unknown>>, focus: boolean) => {
+    const { font, theme, part, cols, rows } = now();
+    return openFor(raw, told, measureNow(font, theme, part) ?? { cols, rows }, kind, options, focus);
+  };
+
 export const Plugins = Mount.makeStream(
   'Plugins',
   {
@@ -180,15 +198,11 @@ export const Plugins = Mount.makeStream(
             terminals: () => now.terminals,
             isActive: (sid) => now.active === sid,
             tr: () => translator(registry.get(langAtom)),
-            openTab: (kind, options, focus) =>
-              openFor(
-                raw,
-                (told) => void Queue.offerUnsafe(queue, told),
-                measureNow(now.font, now.theme, now.part) ?? { cols: now.cols, rows: now.rows },
-                kind,
-                options,
-                focus,
-              ),
+            openTab: openTabOf(
+              raw,
+              (told) => void Queue.offerUnsafe(queue, told),
+              () => now,
+            ),
             closeSilently: async (sid) => {
               // The daemon does not know a page tab and would answer ok (project-page.js:1124).
               if (pages.has(sid))
