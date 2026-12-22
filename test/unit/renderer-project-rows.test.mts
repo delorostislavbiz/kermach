@@ -1,16 +1,31 @@
 // The Plays of the rows of docs/renderer-inventory.md of the project window: each starts from the `Case` of its row
 // (renderer/next/src/project/rows.cases.ts) and does what the row says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Stream } from 'effect';
+import { Mount } from 'effect/ui';
 import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
-import { P6, P18, P18Main, P18_TABS, P9, ProjectRowCases } from '../../renderer/next/src/project/rows.cases.ts';
+import {
+  L7,
+  P10,
+  P12_AT,
+  P39,
+  P39Main,
+  P6,
+  P18,
+  P18Main,
+  P18_TABS,
+  ProjectRowCases,
+} from '../../renderer/next/src/project/rows.cases.ts';
 import type { Fake } from '../../renderer/next/src/adapter/fake.ts';
+import { BottomLine } from '../../renderer/next/src/project/bottom.ts';
 import { rightDom } from './renderer-right-dom.mts';
 import { stubPage } from './projects-page.mts';
 
 const { attr, testId, inside, and, textOf } = Locator;
 const byId = (id: string) => attr('id', id);
+const hostTree = (n: TestHost.TestNode): unknown =>
+  n._tag === 'Text' ? n.text : { tag: n.tag, attrs: { ...n.attrs }, kids: n.children.map(hostTree) };
 const wait = (ms = 20) =>
   Effect.gen(function* () {
     yield* Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
@@ -283,7 +298,7 @@ describe('renderer/next: the rows of the project window, played from their cases
   });
 
   /** A Play of P9 from its case, over the rows of the plugins: what a test reads of the panel and does on it. */
-  const panel = (use: (p: Strip) => Effect.Effect<void, any, any>) => {
+  const panel = (from: typeof ProjectRowCases.P9) => (use: (p: Strip) => Effect.Effect<void, any, any>) => {
     const dom = rightDom([
       ['plugin-tasks', 'Tasks'],
       ['plugin-roadmap', 'Roadmap'],
@@ -294,7 +309,7 @@ describe('renderer/next: the rows of the project window, played from their cases
     ]);
     return played(
       Effect.gen(function* () {
-        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P9);
+        const play = yield* HtmlPlay.fromCase(from);
         const root = play.root;
         const sync = yield* dom.run(root);
         const rtab = (op: string) => inside(byId('rtabs'), attr('data-op', op));
@@ -320,7 +335,7 @@ describe('renderer/next: the rows of the project window, played from their cases
   };
 
   it('P9: closed, the button "Panel" opens it; its tabs, one panel at a time', async () => {
-    await panel((p) =>
+    await panel(ProjectRowCases.P9)((p) =>
       Effect.gen(function* () {
         const { dom, root, rtab, tabs, on, attrOf, press } = p;
         // Closed: no strip, and the button "Panel" above the terminal; it opens the first panel.
@@ -348,8 +363,8 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
-  it('P9: "..." has the other rows of the plugins; "Expand" widens the panel and back', async () => {
-    await panel((p) =>
+  it('N7: "..." has the other rows of the plugins, and an item presses its row', async () => {
+    await panel(ProjectRowCases.N7)((p) =>
       Effect.gen(function* () {
         const { dom, root, act, press } = p;
         yield* press(byId('rightShow'));
@@ -360,7 +375,18 @@ describe('renderer/next: the rows of the project window, played from their cases
         ]);
         yield* press(testId('menu.item'));
         expect(dom.pressed.at(-1)).toBe('plugin-mail');
+        expect(all(root, testId('menu.item'))).toEqual([]);
+        // The panel on the screen stays.
+        expect(dom.open()).toEqual(['plugin-roadmap-panel']);
+      }),
+    );
+  });
 
+  it('P9: "Expand" widens the panel and back', async () => {
+    await panel(ProjectRowCases.P9)((p) =>
+      Effect.gen(function* () {
+        const { dom, root, act, press } = p;
+        yield* press(byId('rightShow'));
         // "Expand" puts the class rwide on <html>, and again takes it off.
         yield* press(act('wide'));
         expect(dom.html.contains('rwide')).toBe(true);
@@ -373,7 +399,7 @@ describe('renderer/next: the rows of the project window, played from their cases
   });
 
   it('P9: the strip squeezes by the padding and then the ellipsis, measured again on a new room, look, font and theme', async () => {
-    await panel((p) =>
+    await panel(ProjectRowCases.P9)((p) =>
       Effect.gen(function* () {
         const { dom, sync, tabs, attrOf, press } = p;
         yield* press(byId('rightShow'));
@@ -415,7 +441,7 @@ describe('renderer/next: the rows of the project window, played from their cases
   });
 
   it('P9: "N waiting" is copied to the History tab and, after "Close", to the button "Panel", which opens the last panel', async () => {
-    await panel((p) =>
+    await panel(ProjectRowCases.P9)((p) =>
       Effect.gen(function* () {
         const { dom, root, sync, rtab, act, on, attrOf, press } = p;
         yield* press(byId('rightShow'));
@@ -443,6 +469,221 @@ describe('renderer/next: the rows of the project window, played from their cases
         // The button "Panel" opens the last panel.
         yield* press(byId('rightShow'));
         expect(dom.open()).toEqual(['plugin-files-panel']);
+      }),
+    );
+  });
+
+  it('P10: the edge of the panel is dragged; the width is written when the drag ends; a narrow window shrinks it', async () => {
+    await panel(ProjectRowCases.P10)((p) =>
+      Effect.gen(function* () {
+        const { dom, sync, press } = p;
+        const written = () => args(P10.fake, 'prefs:set').map(([patch]) => patch);
+        yield* press(byId('rightShow'));
+        // The default is by the look, and it is not written: a press on the edge without a move writes nothing.
+        expect(dom.width()).toBe('350px');
+        dom.look('kermach');
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('380px');
+        dom.size.room = 380;
+        dom.edge.down(1000);
+        dom.edge.up(1000);
+        yield* sync;
+        expect(written()).toEqual([]);
+        // The edge goes 100 px to the left: the panel is 100 px wider, and only its end writes.
+        dom.edge.down(1000);
+        dom.edge.move(900);
+        yield* sync;
+        expect(dom.width()).toBe('480px');
+        expect(written()).toEqual([]);
+        dom.edge.up(900);
+        yield* sync;
+        expect(written()).toEqual([{ rightWidth: 480 }]);
+        // A window too narrow for it: the panel shrinks so that the tab keeps 400 px; a wide one has 480 again.
+        dom.size.main = 800;
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('400px');
+        dom.size.main = 1400;
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('480px');
+        expect(written()).toEqual([{ rightWidth: 480 }]);
+      }),
+    );
+  });
+
+  it('L7: the width main keeps is on the panel, is not written back, and follows another window', async () => {
+    await panel(ProjectRowCases.L7)((p) =>
+      Effect.gen(function* () {
+        const { dom, sync, press } = p;
+        yield* press(byId('rightShow'));
+        expect(dom.width()).toBe('500px');
+        L7.fake.fire('prefs:changed', { imported: true, sideOff: {}, grpOff: {}, rightWidth: 420 });
+        yield* wait();
+        yield* sync;
+        expect(dom.width()).toBe('420px');
+        expect(args(L7.fake, 'prefs:set')).toEqual([]);
+      }),
+    );
+  });
+
+  it('P12: the bottom line counts the terminals and the waiting ones; the cache countdown goes on every 15 s', async () => {
+    let now = Date.parse(P12_AT) + 10 * 60000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const timers: Array<{ every: number; tick: () => void }> = [];
+    const real = globalThis.setInterval;
+    vi.stubGlobal('setInterval', (tick: () => void, every: number) => {
+      if (every !== 15000) return real(tick, every);
+      timers.push({ every, tick });
+      return 0;
+    });
+    const item = (id = '') => ({
+      id,
+      hidden: false,
+      textContent: '' as string,
+      title: '',
+      dataset: {} as Record<string, string>,
+      style: { color: '', marginLeft: '' },
+    });
+    const children: Array<ReturnType<typeof item>> = [];
+    const line = Object.assign(item('bottom'), {
+      children,
+      prepend: (c: ReturnType<typeof item>) => void children.unshift(c),
+      append: (c: ReturnType<typeof item>) => void children.push(c),
+    });
+    const waiting = new Set<string>();
+    Object.assign(globalThis.document, {
+      createElement: () => item(),
+      body: { classList: { toggle: (c: string, on: boolean) => (on ? waiting.add(c) : waiting.delete(c)) } },
+    });
+    await played(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P12);
+        yield* wait();
+        const { host } = yield* TestHost.TestHost;
+        const given = host
+          .mounts()
+          .filter((m) => m.mount.name === 'BottomLine')
+          .at(-1)!.mount.args as any;
+        // Two live terminals (the ended one is not counted, d407), one of them waits.
+        expect(given).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true });
+        expect(given.tab).toEqual({
+          kind: 'claude',
+          runs: '',
+          alive: true,
+          state: 'done',
+          stateAt: P12_AT,
+          warmSentAt: 0,
+        });
+        expect(all(play.root, byId('bottom'))[0]?.attrs['hidden']).toBeUndefined();
+        // The body of the mount, over a made-up line.
+        yield* Effect.forkScoped(
+          Mount.run(BottomLine, { node: line as never, args: given, changes: Stream.never, send: () => Effect.void }),
+        );
+        yield* wait();
+        const cache = () => children.find((c) => c.id === 'cacheLeft')?.textContent;
+        expect(children.map((c) => [c.id, c.textContent])).toEqual([
+          ['cacheLeft', 'cache ≈ 50 min'],
+          ['tabCount', '2 terminals · 1 waiting for you'],
+        ]);
+        expect([...waiting]).toEqual(['waiting']);
+        expect(timers.map((x) => x.every)).toEqual([15000]);
+        now += 60000;
+        expect(cache()).toBe('cache ≈ 50 min');
+        timers[0]!.tick();
+        expect(cache()).toBe('cache ≈ 49 min');
+      }),
+    );
+    vi.restoreAllMocks();
+  });
+
+  it('P14: a tab of a site has its address as the second line, and its icon blinks while an agent works in it', async () => {
+    await played(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P14);
+        yield* wait();
+        const { host } = yield* TestHost.TestHost;
+        const plugins = () =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'Plugins')
+            .at(-1)!;
+        const row = () => all(play.root, and(testId('project.row'), attr('data-sid', 'web:1')))[0]!;
+        const tab = () => all(play.root, and(testId('project.tab'), attr('data-sid', 'web:1')))[0]!;
+        const busy = () => [row(), tab()].map((e) => (e.attrs['class'] ?? '').split(' ').includes('busy'));
+        plugins().answer({ what: 'page', sid: 'web:1', kind: 'web', title: 'Docs', color: '', icon: 'globe' });
+        plugins().answer({ what: 'pageSet', sid: 'web:1', url: 'https://example.org/a' });
+        yield* wait();
+        expect(textOf(row() as never)).toContain('example.org/a');
+        expect(busy()).toEqual([false, false]);
+        plugins().answer({ what: 'pageSet', sid: 'web:1', busy: true });
+        yield* wait();
+        expect(busy()).toEqual([true, true]);
+        plugins().answer({ what: 'pageSet', sid: 'web:1', busy: false });
+        yield* wait();
+        expect(busy()).toEqual([false, false]);
+      }),
+    );
+  });
+
+  it('P39: new words, a new font, a new scheme and new own icons are drawn without a reload', async () => {
+    P39Main.first = { look: null, dict: null, tabIcons: [], prefs: { imported: true } };
+    await played(
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P39);
+        yield* wait();
+        const root = play.root;
+        const text = (id: string) =>
+          all(root, byId(id))
+            .map((e) => textOf(e as never))
+            .join('');
+        const tree = (l: Locator.Locator) => JSON.stringify(all(root, l).map((e) => hostTree(e as never)));
+        const row = and(testId('project.row'), attr('data-sid', 'claude'));
+        const font = Effect.gen(function* () {
+          const { host } = yield* TestHost.TestHost;
+          return (
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'Xterm')
+              .at(-1)?.mount.args as { font: number }
+          ).font;
+        });
+        const changed = (first: Record<string, unknown>, termFont = 17) =>
+          Effect.gen(function* () {
+            P39Main.first = { ...P39Main.first, ...first };
+            P39.fake.fire('settings:changed', { uiZoom: 100, termFont, plugins: {}, agents: {} });
+            yield* wait(50);
+          });
+        expect([text('sideSet'), text('layoutBtn')]).toEqual(['Settings', 'Layout: single ▾']);
+        expect(yield* font).toBe(17);
+        const before = tree(row);
+        expect(before).not.toContain('#ff0000');
+
+        // The language: the words drawn by the page.
+        yield* changed({
+          dict: {
+            lang: 'uk',
+            dict: { 'dialogs.nastroyki': 'Налаштування', 'layout.title': 'Розкладка', 'layout.one': 'Одна' },
+          },
+        });
+        expect([text('sideSet'), text('layoutBtn')]).toEqual(['Налаштування', 'Розкладка: одна ▾']);
+        // The settings: the font of the terminals.
+        yield* changed({}, 21);
+        expect(yield* font).toBe(21);
+        // The scheme: the state word and the cross of the tab.
+        yield* changed({
+          look: { id: 'x', kind: 'dark', ui: 'studio', window: { warn: '#ff0000', muted: '#00ff00' }, terminal: null },
+        });
+        expect(tree(row)).toContain('#ff0000');
+        expect(tree(row)).toContain('#00ff00');
+        // The own icons: the tabs are drawn again with them.
+        expect(tree(row)).not.toContain('0 0 9 9');
+        P39.fake.fire('tabIcons:changed', [
+          { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' },
+        ]);
+        yield* wait(50);
+        expect(tree(row)).toContain('0 0 9 9');
       }),
     );
   });

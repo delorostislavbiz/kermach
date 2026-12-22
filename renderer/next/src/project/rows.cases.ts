@@ -1,7 +1,9 @@
 // The rows of docs/renderer-inventory.md of the project window as `Case`s, one per row, named by its id
 // (docs/answers-05-spikes.md §3, plan §5 S7). A case is the state the row starts from, over the fake bridge; its Play, the
 // test of the same id, does what the row says (test/unit/renderer-project-rows.test.mts). The workbench lists them too.
+import { Layer } from 'effect';
 import { Case } from 'effect/ui/testing';
+import { startShell } from '../shared/shell.ts';
 import { measured, projectPage, session } from './frame.cases.ts';
 import { ProjectFrame } from './frame.ts';
 
@@ -31,8 +33,41 @@ export const P18 = projectPage(P18_TABS, {
   'term:create': () => ({ error: 'no program' }),
 });
 
+/** P12: a Claude tab whose turn ended at `at`, a Codex tab that waits, a shell that ended. */
+export const P12_AT = '2026-12-18T10:00:00.000Z';
+export const P12 = projectPage([
+  session('claude', 'Fix', { kind: 'claude', state: 'done', stateAt: P12_AT }),
+  session('codex', 'Review', { kind: 'codex', state: 'waiting' }),
+  session('ended', 'Ended', { alive: false }),
+]);
+export const P10 = projectPage([session('shell', 'Shell')]);
+export const P14 = projectPage([session('shell', 'Shell')]);
+export const N7 = projectPage([session('shell', 'Shell')]);
+/** L7: the preferences main keeps have a width of the panel (the `kermach.rightWidth` of the legacy page, D-036). */
+export const L7 = projectPage([session('shell', 'Shell')], {
+  'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rightWidth: 500 }),
+});
+/** P39: what main gives of the look, the words and the own icons; the Play changes it and says so. */
+export const P39Main = {
+  first: { look: null, dict: null, tabIcons: [], prefs: { imported: true } } as Record<string, unknown>,
+};
+const p39 = projectPage([session('claude', 'Fix', { kind: 'claude', state: 'waiting', icon: 'my-0bac85e62bad' })], {
+  'settings:first': () => P39Main.first,
+});
+/** With the start of the page (mount.ts), which is what hears `settings:changed` and `tabIcons:changed`. */
+export const P39 = {
+  fake: p39.fake,
+  layer: Layer.effectDiscard(startShell('Project')).pipe(Layer.provideMerge(p39.layer)),
+};
+
 export const ProjectRowCases = Case.make(ProjectFrame, {
+  L7: { props: {}, layer: L7.layer, messages: measured },
+  N7: { props: {}, layer: N7.layer, messages: measured },
   P6: { props: {}, layer: P6.layer, messages: measured },
   P9: { props: {}, layer: P9.layer, messages: measured },
+  P10: { props: {}, layer: P10.layer, messages: measured },
+  P12: { props: {}, layer: P12.layer, messages: measured },
+  P14: { props: {}, layer: P14.layer, messages: measured },
   P18: { props: {}, layer: P18.layer, messages: measured },
+  P39: { props: {}, layer: P39.layer, messages: measured },
 });

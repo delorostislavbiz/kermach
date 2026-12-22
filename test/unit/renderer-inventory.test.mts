@@ -88,11 +88,8 @@ const S7_NO_CASE = [
   'P5',
   'P7',
   'P8',
-  'P10',
   'P11',
-  'P12',
   'P13',
-  'P14',
   'P15',
   'P16',
   'P17',
@@ -116,7 +113,6 @@ const S7_NO_CASE = [
   'P36',
   'P37',
   'P38',
-  'P39',
   'P40',
   'S12',
   'S4',
@@ -134,13 +130,11 @@ const S7_NO_CASE = [
   'N4',
   'N5',
   'N6',
-  'N7',
   'N8',
   'L3',
   'L4',
   'L5',
   'L6',
-  'L7',
 ];
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
