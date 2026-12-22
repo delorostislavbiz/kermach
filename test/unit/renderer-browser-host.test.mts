@@ -223,15 +223,17 @@ describe("renderer/next: the browser's window part, request 16б of S7", () => {
   });
 
   // divergence: D-057
-  it('the browser that starts with the first settings is not told of the tabs; switched on in the window, it is, once', async () => {
+  it('the browser that starts with the first settings is not told of the tabs; switched on in the window, it is, at its start and when main confirms', async () => {
     const w = world();
     w.load();
     w.settings({ plugins: { browser: true } });
     expect([w.hosts.length, w.told()]).toEqual([1, 0]);
     w.settings({ plugins: { browser: false } });
     w.settings({ plugins: { browser: true } });
-    w.settings({ plugins: { browser: true } });
     expect([w.hosts.length, w.told()]).toEqual([2, 1]);
+    w.settings({ plugins: { browser: true } });
+    w.settings({ plugins: { browser: true } });
+    expect([w.hosts.length, w.told()]).toEqual([2, 2]);
   });
 
   it('t188: settings read before the tag loaded start the browser at its load', async () => {
