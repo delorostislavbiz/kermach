@@ -44,8 +44,9 @@ import { shareWidths } from './widths.ts';
  * `notice`: main's word on the tab, written in the terminal when it changes. `copySelect`: the setting, on when there is none.
  * `answer`: the one to the last question of this terminal about a paste; `chosen`: the one to its last menu of a link.
  * `hints`: the ones of a link under the mouse, in the language of the page. `failure`: why the tab of an "Error" has no
- * terminal (P26), written in red once, when it opens. `focus`: another number gives the focus back to the terminal on the
- * screen (the legacy `refocus`, after the "+" menu is closed with Esc).
+ * terminal (P26), written in red once, when it opens. `focus`: 0 is a terminal in view in a part of a layout that is not the
+ * tab on the screen, and it takes no focus (P34, project-page.js:596); another number gives the focus to the one on the
+ * screen, or gives it back (the legacy `refocus`, after the "+" menu is closed with Esc).
  */
 type Given = {
   readonly font: number;
@@ -79,6 +80,9 @@ type Deps = {
   /** A line of the journal. */
   readonly log: (line: string) => void;
 };
+
+/** In view, and the tab on the screen: the focus is for it. */
+const takes = (given: Given): boolean => !!given.on && given.focus !== 0;
 
 /** An island without the runtime: the terminal in `pane`, and what may change or end it. */
 export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: Deps) => {
@@ -120,7 +124,7 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   };
   /** After a question or a menu of this terminal. The tab may have left the screen since it was asked. */
   const refocus = (): void => {
-    if (now.on) focusBy(() => term.focus());
+    if (takes(now)) focusBy(() => term.focus());
   };
   const mac = isMac();
   const { clipRead, clipWrite, filePath, openLink, linkHas, linkProject, linkTerminal, image } = deps.system;
@@ -166,10 +170,16 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
   // As the legacy `errorTab`: red, without the brackets of a word of main.
   if (given.failure) term.write(`\x1b[31m${given.failure.replace(/\n/g, '\r\n')}\x1b[0m\r\n`);
   const focus = (): void => focusBy(() => time.step('фокус', () => term.focus()));
-  if (given.on) {
+  if (takes(given)) {
     time.begin(log, given.asked);
     focus();
   }
+  // In view in another part and pressed, or the focus came into it: its part is chosen, and the press has given the focus
+  // already (project-page.js:702 `focusPart`). A word pressed beside the terminal must not send the keys into it.
+  let pressed = false;
+  const press = (): void => void (pressed = !!now.on && !takes(now));
+  pane.addEventListener('mousedown', press, true);
+  pane.addEventListener('focusin', press, true);
   return {
     renderer,
     unicode: term.unicode.activeVersion,
@@ -187,20 +197,25 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
         texture.clearAll();
       }
       if (next.notice !== now.notice) say(next.notice);
-      if (next.on && !now.on) time.begin(log, next.asked);
-      if (next.on && now.on && next.focus !== now.focus) refocus();
+      // Another tab is on the screen, one in view in another part too (project-page.js:588).
+      const chosen = takes(next) && !takes(now) && !pressed;
+      if (chosen) time.begin(log, next.asked);
+      if (takes(now) && takes(next) && next.focus !== now.focus) refocus();
       gl.show(!!next.on);
       // Its pane has the class `on` by now: a hidden element takes no focus.
-      if (next.on && !now.on) {
-        time.step('подгонка', refit);
-        focus();
-      } else if (!next.on) noFocus();
+      if (chosen) time.step('подгонка', refit);
+      else if (next.on && !now.on) refit();
+      if (!takes(next)) noFocus();
+      else if (chosen) focus();
+      if (takes(next) || !next.on) pressed = false;
       now = next;
       if (next.answer) answer(next.answer);
       if (next.chosen) menus.answer(next.chosen.id, next.chosen.pick);
     },
     close: (): void => {
       noFocus();
+      pane.removeEventListener('mousedown', press, true);
+      pane.removeEventListener('focusin', press, true);
       release();
       closeInput();
       links.close();

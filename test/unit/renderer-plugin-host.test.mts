@@ -649,6 +649,7 @@ describe('renderer/next: the places of the plugins in the project window', () =>
       ],
     );
   });
+  // divergence: D-057
   it('P23: a list with the same background tells nobody', async () => {
     await lists([shownTab, hiddenTab], [['the same list', [{ ...shownTab }, { ...hiddenTab }], 0, false]]);
   });

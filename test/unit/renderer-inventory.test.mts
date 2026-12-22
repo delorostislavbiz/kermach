@@ -3,7 +3,7 @@
 // a group of tests with the number of the row in its name. What S5 does not close stands below by name, with its step.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const TEXT = fs.readFileSync(path.join(ROOT, 'docs', 'renderer-inventory.md'), 'utf8').replaceAll('\r\n', '\n');
@@ -41,19 +41,12 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
 /**
  * The rows of S7 that have a test of their number, and parts that are not done: the row -> those parts, each in the words
  * of its cell before `NOT_ON_THE_PAGE`. The pull request that builds a part takes the words out of the cell and the part out
- * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; of the styles of
- * its part 2 only the one of P34 is here: those of the browser belong to B1, a row of S8, and the test of the styles holds them.
+ * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
+ * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P14: ['the weaker mark `.vis` of the tabs seen in other parts, in the list and the strip'],
-  P17: ['"Colour and icon" of a page tab whose plugin gives `look`'],
-  P29: ['a new tab in a layout starting with the size of the focused part'],
   P34: [
-    'a press or the focus inside a page tab making its part the focused one',
-    'the style of a divider being dragged, under which a site ignores the mouse',
-    'a new tab in a layout starting with the size of the focused part',
     "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
-    '"Files" open or closed, kept in a preset and applied by it',
     'the header of each terminal in a layout (`.phead`, D-9)',
     'the icon on the buttons of an empty part',
   ],
@@ -364,6 +357,12 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
       // Every part the cell names as missing stands in the list.
       expect(rows.get(id)!.split(NOT_ON_THE_PAGE).length - 1, id).toBe(parts.length);
     }
+  });
+
+  it('S7: no row sends the reader to a request for a part of it: the part has its test, or the words of the list above', () => {
+    // "opening the panel is request 15 of S7" stood in P34 after request 15 was merged, and nothing asked whether it was done.
+    const sends = /(?::|\bis|\buntil) requests? \d+/;
+    expect(S7_ROWS.filter((id) => sends.test(rows.get(id) ?? ''))).toEqual([]);
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {

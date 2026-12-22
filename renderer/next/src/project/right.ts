@@ -262,3 +262,25 @@ export const told = (p: Panel, t: RightTold): { panel: Panel; write: number | nu
 };
 /** A press on the panel: the same ask with a new number, so the mount does it once. */
 export const asked = (p: Panel, what: string, id = ''): Panel => ({ ...p, act: { n: p.act.n + 1, what, id } });
+
+const FILES = 'plugin-files';
+/** "Files" for a preset of the layout: whether its panel is open, and the width asked for (project-page.js:1910). */
+export const filesOf = (p: Panel): { readonly open: boolean; readonly width: number } => ({
+  open: p.rows.tabs.some((t) => t.op === FILES && t.on),
+  width: wantedWidth(p.right),
+});
+/**
+ * "Files" as a preset has it (project-page.js:1874 `applyFiles`): the width only when the preset opens it, and a press on
+ * the row of the plugin when the panel is not as the preset says. Without the plugin nothing changes.
+ */
+export const withFiles = (
+  p: Panel,
+  files: { readonly open?: boolean; readonly width?: number } | undefined,
+): { panel: Panel; write: number | null } => {
+  const tab = p.rows.tabs.find((t) => t.op === FILES);
+  if (!files || !tab) return { panel: p, write: null };
+  const next = files.open && files.width ? told(p, { what: 'set', px: files.width }) : { panel: p, write: null };
+  return typeof files.open === 'boolean' && files.open !== tab.on
+    ? { ...next, panel: asked(next.panel, 'row', FILES) }
+    : next;
+};

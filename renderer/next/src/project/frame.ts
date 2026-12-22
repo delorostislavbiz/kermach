@@ -66,14 +66,36 @@ import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
 import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
-import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
+import {
+  created,
+  errorSid,
+  failedTab,
+  Launch,
+  launchOf,
+  NewTab,
+  type Part,
+  partOf,
+  PartSize,
+  pluginOpened,
+} from './create.ts';
 import { bgList, unhide, unhideRefused } from './background.ts';
 import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
 import { ProjectHeader } from './header.ts';
 import { NO_ROWS, NavRows, SideRows } from './nav.ts';
-import { asked, NO_PANEL, Panel, RightTold, shownWidth, told as rightTold, wantedWidth, withWidth } from './right.ts';
+import {
+  asked,
+  filesOf,
+  NO_PANEL,
+  Panel,
+  RightTold,
+  shownWidth,
+  told as rightTold,
+  wantedWidth,
+  withFiles,
+  withWidth,
+} from './right.ts';
 import { RightPanel } from './right-mount.ts';
 import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
@@ -120,7 +142,6 @@ import {
   type State,
 } from './layout.ts';
 import {
-  FilesWidth,
   grips,
   LayoutModel,
   LayoutSpot,
@@ -224,6 +245,7 @@ const Msg = UiSchema.TaggedEnum({
   Measured: { measured: Measured },
   /** The first list came: whether it has tabs. A list that failed has none. */
   Revived: { some: Schema.Boolean },
+  FirstSized: { size: Schema.Struct({ cols: Schema.Finite, rows: Schema.Finite }) },
   /** Main says that the tabs changed. */
   Changed: {},
   Listed: {},
@@ -304,6 +326,7 @@ const Msg = UiSchema.TaggedEnum({
   ActDropped: { sid: Schema.String },
   /** The close of a page tab: its plugin decides (t220). */
   ActPageClose: { sid: Schema.String },
+  ActPageLook: { sid: Schema.String, color: Schema.String, icon: Schema.String },
   ActWarmed: { sid: Schema.String, on: Schema.Boolean },
   ActCtxSet: { sid: Schema.String, value: Schema.String },
   ActConnecting: { sid: Schema.String, on: Schema.Boolean },
@@ -337,9 +360,8 @@ const Msg = UiSchema.TaggedEnum({
   OpenedLayout: {},
   LayoutAt: { x: Schema.Finite, y: Schema.Finite },
   ChoseLayout: { id: Schema.NullOr(Schema.String) },
-  /** The name of a new preset (null: not given), and the width of "Files" that goes with it. */
+  /** The name of a new preset (null: not given). */
   Named: { name: Schema.NullOr(Schema.String) },
-  PresetReady: { name: Schema.String, width: Schema.Finite },
   ClosedFull: {},
   ChoseDelete: { id: Schema.NullOr(Schema.String) },
   AnsweredDelete: { yes: Schema.Boolean },
@@ -430,17 +452,41 @@ const iconChanges = Stream.callback<void>((queue: Queue.Queue<void, Cause.Done>)
 const say = (line: string) => Journal.make({ line });
 /** The settings of the section "Projects" to main, whole (P7, D-036); `prefs:changed` answers with the same. */
 const writeRail = (rail: RailCfg) => PrefsWrite.make({ patch: { rail } }).pipe(Command.match(done));
+/** The first list of the window, with the size its tabs will have. */
+const revive = ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
+  Revive.make({ cols, rows }).pipe(
+    Command.match({
+      onSuccess: (tabs) => Msg.Revived({ some: tabs.length > 0 }),
+      // Main's answer `{ error }` gets an "Error" tab; a call that failed is told in the journal, as a later
+      // list (the legacy page has no `try` there and draws nothing). The sid is made where the failure is
+      // heard: `update` makes no time.
+      onFailure: (error) =>
+        errorText(error)
+          ? Msg.FirstFailed({ text: errorText(error), sid: errorSid() })
+          : Msg.ListFailed({ text: textOf(error) }),
+    }),
+  );
 /** What a new tab is made with: the font and the colours of the page, and the first measure of the area. */
 const pageOf = ($: {
   readonly reads: { readonly look: Parameters<typeof themeOf>[0]; readonly settings: Parameters<typeof fontPx>[0] };
-  readonly model: { readonly measured: Measured | null };
-}) => ({ font: fontPx($.reads.settings), theme: themeOf($.reads.look), measured: $.model.measured });
+  readonly model: { readonly measured: Measured | null; readonly layout: LayoutModel };
+}) => ({
+  font: fontPx($.reads.settings),
+  theme: themeOf($.reads.look),
+  measured: $.model.measured,
+  part: partOf($.model.layout.lay),
+});
 /**
  * A new tab of the kind of `launch`, with the font and the colours of the page and the first measure of the area. The
  * sid of an "Error" tab is made where the refusal is heard.
  */
 const create = (
-  page: { readonly font: number; readonly theme: Record<string, string>; readonly measured: Measured | null },
+  page: {
+    readonly font: number;
+    readonly theme: Record<string, string>;
+    readonly measured: Measured | null;
+    readonly part: Part;
+  },
   launch: Launch,
   first: boolean,
 ) =>
@@ -450,6 +496,7 @@ const create = (
     theme: page.theme,
     cols: page.measured?.cols ?? 80,
     rows: page.measured?.rows ?? 24,
+    part: page.part,
   }).pipe(
     Command.match({
       onSuccess: (tab) => Msg.Created({ tab, first }),
@@ -531,6 +578,16 @@ const gone = <
     },
     cmds: next.cmds,
   };
+};
+/** Part `j` was chosen (`focusPart`): the focus of the layout goes to it, and that is written. -1 is no part. */
+const partFocused = (
+  { tabs, layout, revived }: { readonly tabs: Tabs; readonly layout: LayoutModel; readonly revived: boolean },
+  j: number,
+) => {
+  if (!layout.lay || j < 0 || j === layout.lay.focus) return { tabs, layout, cmds: [] };
+  const next = merged(tabs, layout, focused(stateOf(tabs, layout), j));
+  const w = writing(next.tabs, next.layout, revived, true);
+  return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
 };
 /** What the plugins told: a tab they show is shown as one main asks to show. */
 const toldOf = (told: PluginTold) =>
@@ -654,6 +711,34 @@ const keyed = (
   return { fields: { tabs: out.tabs, layout: w.layout, focus: model.focus + 1 }, cmds: w.cmds };
 };
 
+/**
+ * A tab is on the screen, by a click or by main: in a layout the focus goes to its part, or it takes the focused one
+ * (`place`). The tab that was on the screen already gets the focus again, as the legacy `show` gives it each time
+ * (project-page.js:596).
+ */
+const put = (
+  model: {
+    readonly tabs: Tabs;
+    readonly layout: LayoutModel;
+    readonly revived: boolean;
+    readonly focus: number;
+    readonly asked: number;
+  },
+  tabs: Tabs,
+  at: number,
+) => {
+  const next = settled(tabs, model.layout, model.revived);
+  const w = writing(next.tabs, next.layout, model.revived, false);
+  const same = next.tabs.active === model.tabs.active;
+  const fields = {
+    tabs: next.tabs,
+    layout: w.layout,
+    focus: model.focus + (same ? 1 : 0),
+    asked: same ? model.asked : at,
+  };
+  return { fields, cmds: w.cmds };
+};
+
 const ProjectNoDeps = Html.component({
   name: 'Project',
   model: Schema.Struct({
@@ -696,6 +781,8 @@ const ProjectNoDeps = Html.component({
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The page tab whose close went to its plugin last, with the count of them. */
     closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+    /** The look chosen last for a page tab, for its plugin (P17), and how many there were. */
+    looking: Schema.Struct({ sid: Schema.String, color: Schema.String, icon: Schema.String, n: Schema.Finite }),
     /** The rows of the plugins for the sections of the header, and the row pressed last with how many presses (P8). */
     nav: NavRows,
     navPress: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
@@ -802,6 +889,7 @@ const ProjectNoDeps = Html.component({
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0 },
+    looking: { sid: '', color: '', icon: '', n: 0 },
     made: [],
     making: 0,
     held: [],
@@ -848,25 +936,22 @@ const ProjectNoDeps = Html.component({
     LayoutRead: ($, { saved }) => {
       const { measured } = $.model;
       const layout = readLayout(saved);
-      return $.evolve({ layout }).run(
-        ...(measured
-          ? [
-              Revive.make({ cols: measured.cols, rows: measured.rows }).pipe(
-                Command.match({
-                  onSuccess: (tabs) => Msg.Revived({ some: tabs.length > 0 }),
-                  // Main's answer `{ error }` gets an "Error" tab; a call that failed is told in the journal, as a later
-                  // list (the legacy page has no `try` there and draws nothing). The sid is made where the failure is
-                  // heard: `update` makes no time.
-                  onFailure: (error) =>
-                    errorText(error)
-                      ? Msg.FirstFailed({ text: errorText(error), sid: errorSid() })
-                      : Msg.ListFailed({ text: textOf(error) }),
-                }),
-              ),
-            ]
-          : []),
-      );
+      const next = $.evolve({ layout });
+      if (!measured) return next;
+      // In a layout the tabs of the first list are started with the size of its focused part (P29).
+      const part = partOf(layout.lay);
+      return part
+        ? next.run(
+            PartSize.make({ font: fontPx($.reads.settings), theme: themeOf($.reads.look), part }).pipe(
+              Command.match({
+                onSuccess: (size) => Msg.FirstSized({ size: size ?? measured }),
+                onFailure: () => Msg.FirstSized({ size: measured }),
+              }),
+            ),
+          )
+        : next.run(revive(measured));
     },
+    FirstSized: ($, { size }) => $.evolve({}).run(revive(size)),
     // Tabs of the file that never came do not hold their parts, but their keys are still written (t398).
     Late: ($) => $.evolve({ layout: { ...$.model.layout, late: true } }),
     Revived: ($, { some }) => {
@@ -923,15 +1008,16 @@ const ProjectNoDeps = Html.component({
     Created: ($, { tab, first }) => {
       const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
       const made = madeOne($.model.making, $.model.held, tab.sid);
+      const { fields, cmds } = put($.model, created($.model.tabs, tab), 0);
       return $.evolve({
-        tabs: created($.model.tabs, tab),
+        ...fields,
         made: [...$.model.made, tab.sid],
         making: made.making,
         held: made.held,
         asked: 0,
         ready: $.model.ready || first,
         mate: ask.mate,
-      }).run(...ask.cmds, ...made.cmds);
+      }).run(...cmds, ...ask.cmds, ...made.cmds);
     },
     CreateFailed: ($, { kind, text, sid, first, said }) => {
       const { t } = translator($.reads.lang);
@@ -940,8 +1026,9 @@ const ProjectNoDeps = Html.component({
       const { making, held, cmds } = said
         ? { making: $.model.making, held: $.model.held, cmds: [] }
         : madeOne($.model.making, $.model.held, '');
+      const at = put($.model, failedTab($.model.tabs, sid, t('page.oshibka', 'Error')), 0);
       const next = $.evolve({
-        tabs: failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        ...at.fields,
         failures: { ...$.model.failures, [sid]: text },
         making,
         held,
@@ -1017,17 +1104,24 @@ const ProjectNoDeps = Html.component({
         }
         case 'opened': {
           const { cmds, ...rest } = madeOne($.model.making, $.model.held, told.tab.sid);
+          const next = pluginOpened(tabs, told.tab, told.focus);
+          // Not shown (`focus: false`): the layout and the keys stay where they are.
+          const at = next.active === told.tab.sid ? put($.model, next, 0) : { fields: { tabs: next }, cmds: [] };
           return $.evolve({
             ...rest,
-            tabs: pluginOpened(tabs, told.tab, told.focus),
+            ...at.fields,
             made: [...$.model.made, told.tab.sid],
             asked: 0,
-          }).run(...cmds);
+          }).run(...at.cmds, ...cmds);
         }
         case 'page':
           return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
         case 'pageSet':
           return $.evolve({ tabs: pageChanged(tabs, told.sid, told) });
+        case 'focused': {
+          const { cmds, ...rest } = partFocused($.model, $.model.layout.lay?.parts.indexOf(told.sid) ?? -1);
+          return $.evolve(rest).run(...cmds);
+        }
         case 'button': {
           const { what: _, ...b } = told;
           // The same id again keeps its place (t304).
@@ -1236,15 +1330,8 @@ const ProjectNoDeps = Html.component({
     Show: ($, { sid, at }) => {
       const tabs = shown($.model.tabs, sid);
       if (!tabs.wanted) {
-        const next = settled(tabs, $.model.layout, $.model.revived);
-        const w = writing(next.tabs, next.layout, $.model.revived, false);
-        // The one on the screen gets the focus again, as the legacy `show` gives it each time (project-page.js:596).
-        const same = next.tabs.active === $.model.tabs.active;
-        return $.evolve({
-          tabs: next.tabs,
-          layout: w.layout,
-          ...(same ? { focus: $.model.focus + 1 } : { asked: at }),
-        }).run(...w.cmds);
+        const { fields, cmds } = put($.model, tabs, at);
+        return $.evolve(fields).run(...cmds);
       }
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
       return $.model.listing
@@ -1253,10 +1340,8 @@ const ProjectNoDeps = Html.component({
     },
     // A click on the tab on the screen gives its terminal the focus again, as the legacy `show`.
     ClickedTab: ($, { sid, at }) => {
-      const tabs = shown($.model.tabs, sid);
-      return tabs.active === $.model.tabs.active
-        ? $.evolve({ tabs, focus: $.model.focus + 1 })
-        : $.evolve({ tabs, asked: at });
+      const { fields, cmds } = put($.model, shown($.model.tabs, sid), at);
+      return $.evolve(fields).run(...cmds);
     },
     // The cross closes without showing the tab, and does not give the focus back (P18).
     AskedClose: ($, { sid }) => {
@@ -1294,6 +1379,11 @@ const ProjectNoDeps = Html.component({
       return $.evolve(fields).run(...cmds);
     },
     ActPageClose: ($, { sid }) => $.evolve({ closing: { sid, n: $.model.closing.n + 1 } }),
+    ActPageLook: ($, { sid, color, icon }) =>
+      $.evolve({
+        tabs: updated($.model.tabs, sid, { color, icon }),
+        looking: { sid, color, icon, n: $.model.looking.n + 1 },
+      }),
     ActWarmed: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { warm: on }) }),
     ActCtxSet: ($, { sid, value }) => $.evolve({ tabs: updated($.model.tabs, sid, { ctxWin: value }) }),
     ActConnecting: ($, { sid, on }) => $.evolve({ tabs: updated($.model.tabs, sid, { connecting: on }) }),
@@ -1379,7 +1469,9 @@ const ProjectNoDeps = Html.component({
       const { tabs, layout, layoutUi } = $.model;
       const at = layoutUi.menu;
       const closedMenu = { ...layoutUi, menu: null };
-      if (!id) return $.evolve({ layoutUi: closedMenu });
+      // The tab on the screen gets the focus back, unless a dialog comes next (project-page.js:843, :1898-1928).
+      const focus = $.model.focus + 1;
+      if (!id) return $.evolve({ layoutUi: closedMenu, focus });
       const strip = stripOf(tabs);
       const apply = (kind: string, fr?: readonly number[], kinds?: readonly string[]) => {
         const st = changed(stateOf(tabs, layout), strip, kind, fr, kinds);
@@ -1389,62 +1481,59 @@ const ProjectNoDeps = Html.component({
       };
       if (id.startsWith('k:')) {
         const { next, w } = apply(id.slice(2));
-        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu }).run(...w.cmds);
+        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu, focus }).run(...w.cmds);
       }
       const presets = presetsOf($.reads.settings?.layoutPresets);
       if (id.startsWith('p:')) {
         const x = presets[Number(id.slice(2))];
-        if (!x) return $.evolve({ layoutUi: closedMenu });
+        if (!x) return $.evolve({ layoutUi: closedMenu, focus });
         const { next, w } = apply(x.kind, x.fr, x.parts);
-        // "Files": the width is the same value as after a drag; opening it is the right panel's (request 15).
-        const files = x.files && x.files.open && x.files.width ? [FilesWidth.make({ set: x.files.width })] : [];
-        return $.evolve({ tabs: next.tabs, layout: w.layout, layoutUi: closedMenu }).run(
-          ...files.map((c) => c.pipe(Command.match(done))),
+        const { panel, write } = withFiles($.model.panel, x.files);
+        return $.evolve({
+          tabs: next.tabs,
+          layout: w.layout,
+          layoutUi: closedMenu,
+          focus,
+          panel,
+          ...(write === null ? {} : { prefs: { ...$.model.prefs, rightWidth: write } }),
+        }).run(
+          ...(write === null ? [] : [PrefsWrite.make({ patch: { rightWidth: write } }).pipe(Command.match(done))]),
           ...w.cmds,
         );
       }
       if (id === 'save' && layout.lay) return $.evolve({ layoutUi: { ...closedMenu, naming: true } });
       if (id === 'del' && at) return $.evolve({ layoutUi: { ...closedMenu, deleting: at } });
-      return $.evolve({ layoutUi: closedMenu });
+      return $.evolve({ layoutUi: closedMenu, focus });
     },
     Named: ($, { name }) => {
       const ui = { ...$.model.layoutUi, naming: false };
-      if (!name || !$.model.layout.lay) return $.evolve({ layoutUi: ui });
+      const focus = $.model.focus + 1;
+      const { lay } = $.model.layout;
+      if (!name || !lay) return $.evolve({ layoutUi: ui, focus });
       const presets = presetsOf($.reads.settings?.layoutPresets);
       if (presets.length >= MAX_PRESETS && !presets.some((p) => p.name === name))
         return $.evolve({ layoutUi: { ...ui, full: true } });
-      return $.evolve({ layoutUi: ui }).run(
-        FilesWidth.make({}).pipe(
-          Command.match({
-            onSuccess: (width) => Msg.PresetReady({ name, width }),
-            onFailure: () => Msg.PresetReady({ name, width: 350 }),
-          }),
-        ),
-      );
-    },
-    PresetReady: ($, { name, width }) => {
-      const { tabs, layout } = $.model;
-      if (!layout.lay) return $.model;
-      const presets = presetsOf($.reads.settings?.layoutPresets);
-      const preset = presetOf(name, layout.lay, stripOf(tabs), width);
-      return $.run(
+      const preset = presetOf(name, lay, stripOf($.model.tabs), filesOf($.model.panel));
+      return $.evolve({ layoutUi: ui, focus }).run(
         SettingsChange.make({ patch: { layoutPresets: [...presets.filter((p) => p.name !== name), preset] } }).pipe(
           Command.match(done),
         ),
-        say(`раскладка: пресет «${name}» сохранён (${layout.lay.kind})`),
+        say(`раскладка: пресет «${name}» сохранён (${lay.kind})`),
       );
     },
-    ClosedFull: ($) => $.evolve({ layoutUi: { ...$.model.layoutUi, full: false } }),
+    ClosedFull: ($) => $.evolve({ layoutUi: { ...$.model.layoutUi, full: false }, focus: $.model.focus + 1 }),
     ChoseDelete: ($, { id }) => {
       const name = id === null ? undefined : presetsOf($.reads.settings?.layoutPresets)[Number(id)]?.name;
-      return $.evolve({ layoutUi: { ...$.model.layoutUi, deleting: null, deleteAsk: name ?? null } });
+      const layoutUi = { ...$.model.layoutUi, deleting: null, deleteAsk: name ?? null };
+      return $.evolve({ layoutUi, focus: $.model.focus + (name === undefined ? 1 : 0) });
     },
     AnsweredDelete: ($, { yes }) => {
       const name = $.model.layoutUi.deleteAsk;
       const ui = { ...$.model.layoutUi, deleteAsk: null };
-      if (!yes || name === null) return $.evolve({ layoutUi: ui });
+      const focus = $.model.focus + 1;
+      if (!yes || name === null) return $.evolve({ layoutUi: ui, focus });
       const presets = presetsOf($.reads.settings?.layoutPresets);
-      return $.evolve({ layoutUi: ui }).run(
+      return $.evolve({ layoutUi: ui, focus }).run(
         SettingsChange.make({ patch: { layoutPresets: presets.filter((p) => p.name !== name) } }).pipe(
           Command.match(done),
         ),
@@ -1452,11 +1541,8 @@ const ProjectNoDeps = Html.component({
       );
     },
     FocusedPart: ($, { j }) => {
-      const { tabs, layout } = $.model;
-      if (!layout.lay || j === layout.lay.focus) return $.model;
-      const next = merged(tabs, layout, focused(stateOf(tabs, layout), j));
-      const w = writing(next.tabs, next.layout, $.model.revived, true);
-      return $.evolve({ tabs: next.tabs, layout: w.layout }).run(...w.cmds);
+      const { cmds, ...rest } = partFocused($.model, j);
+      return $.evolve(rest).run(...cmds);
     },
     PickedIn: ($, { j, sid }) => {
       const { tabs, layout } = $.model;
@@ -1649,7 +1735,14 @@ const ProjectNoDeps = Html.component({
     const tabs = terms.map(({ sid, kind, title, state }) => ({ sid, kind, title, state }));
     const strip = inStrip(model.tabs);
     const look = { tr, look: h.reads.look, own: h.reads.own, mate: model.mate };
-    const drawn = { ...look, panes: strip, active, acts, marks: marksOf(model.drag, stripKeys(model.tabs)) };
+    const drawn = {
+      ...look,
+      panes: strip,
+      active,
+      parts: lay?.parts ?? [],
+      acts,
+      marks: marksOf(model.drag, stripKeys(model.tabs)),
+    };
     const plugins = Plugins({
       project: model.project,
       // In the order of the strip (the legacy `moveTab` puts its table in that order): a carried tab changes them, so the
@@ -1676,10 +1769,12 @@ const ProjectNoDeps = Html.component({
       draws: model.draws,
       pressed: model.pressed,
       closing: model.closing,
+      looking: model.looking,
       font,
       theme,
       cols: model.measured?.cols ?? 80,
       rows: model.measured?.rows ?? 24,
+      part: partOf(lay),
     }).pipe(Mount.map(toldOf));
     return h.div
       .attr('data-testid', TESTID.projectRoot)
@@ -1801,11 +1896,17 @@ const ProjectNoDeps = Html.component({
                             chosen: chosen[sid] ?? null,
                             hints,
                             failure: failures[sid] ?? '',
-                            focus: sid === active ? model.focus : 0,
+                            // 0: not the tab on the screen, no focus for it (island.ts).
+                            focus: sid === active ? model.focus + 1 : 0,
                             link,
                           }).pipe(Mount.map((told) => heard(sid, told))),
                         );
-                      return j >= 0 ? pn.on('mousedown', Msg.FocusedPart({ j })) : pn;
+                      if (j < 0) return pn;
+                      const toPart = Msg.FocusedPart({ j });
+                      // The focus that comes into another part chooses it too (project-page.js:724). The focused part does
+                      // not say it: the page itself gives its terminal the focus.
+                      const pressed = pn.on('mousedown', toPart);
+                      return j === lay?.focus ? pressed : pressed.on('focusin', toPart);
                     }),
                     ...(lay
                       ? lay.parts.flatMap((sid, j) =>
@@ -2033,6 +2134,7 @@ const ProjectNoDeps = Html.component({
                 Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
                 Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
                 PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
+                PageLook: ({ sid: s, color, icon }) => Msg.ActPageLook({ sid: s, color, icon }),
                 Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
                 Mained: ({ sid: s }) => Msg.ActMained({ sid: s }),
                 CtxSet: ({ sid: s, value }) => Msg.ActCtxSet({ sid: s, value }),
@@ -2073,8 +2175,8 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       LayoutWrite.layer,
       LayoutWait.layer,
       LayoutSpot.layer,
-      FilesWidth.layer,
       NewTab.layer,
+      PartSize.layer,
       PrefsRead.layer,
       PrefsWrite.layer,
       SideClass.layer,

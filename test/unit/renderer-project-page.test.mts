@@ -226,6 +226,19 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
+  // divergence: D-056
+  it('D-056: the second tab of a list is attached while the attach of the first has no answer', async () => {
+    const answer = (sid: string) => (sid === 'a' ? new Promise(() => {}) : { ok: true });
+    await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }), 'term:attach': answer }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.opened('a');
+        yield* page.opened('b');
+        expect(page.args('term:attach').map(([sid]) => sid)).toEqual(['a', 'b']);
+      }),
+    );
+  });
+
   it('P38: main shows the tab on the screen once more: its terminal gets the focus back, as the legacy `show` (:596)', async () => {
     await open({ [LIST]: () => ({ sessions: [tab('a'), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
@@ -1021,6 +1034,26 @@ describe('renderer/next: the minimal project page', () => {
         yield* page.wait();
         expect(page.textOf('curTab')).toBe('Old· failed to start');
         expect(page.textOf('layoutBtn')).toBe('Layout: single ▾');
+      }),
+    );
+  });
+
+  it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
+    const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
+    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const own = (id: string) => {
+          const inside = (el: TestHost.TestElement): number =>
+            (el.attrs?.['data-own'] === icon.id ? 1 : 0) +
+            ((el.children ?? []) as TestHost.TestElement[]).reduce((n, c) => n + inside(c), 0);
+          const at = page.byId(id);
+          return at ? inside(at) : -1;
+        };
+        expect([own('tabs'), own('list')]).toEqual([0, 0]);
+        page.fake.fire('tabIcons:changed', [icon]);
+        yield* page.wait();
+        expect([own('tabs'), own('list')]).toEqual([1, 1]);
       }),
     );
   });
