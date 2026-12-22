@@ -149,7 +149,7 @@ export const makePages = (
         sid: o.sid,
         kind: o.kind,
         title: o.title,
-        color: o.color,
+        color: safeColor(o.color),
         icon: o.icon,
         alive: true,
         state: '',
