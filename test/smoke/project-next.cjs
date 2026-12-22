@@ -471,8 +471,34 @@ const markdownProbe = async (w) => {
       chosen.kept[0].icon === first[0].icon,
     JSON.stringify({ first, cancelled, chosen }),
   );
-  await press(w, `${tab} [data-close], ${tab} .x`);
-  check('the tab of the document closes', await until(() => js("!document.querySelector('#panes > .mdpane')")));
+  // Ctrl+Shift+W closes the tab of the part that was pressed: the document, and not the shell beside it, which would close
+  // without a question. The shell comes into the empty part, which has the focus then.
+  await pressAt('#panes > .lslot', left);
+  await press(w, '#addShell');
+  const shell = await settled(
+    () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
+    (sid) => sid !== '',
+  );
+  const tabs = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const doc = (await tabs()).find((sid) => sid !== shell);
+  const beside = await tabs();
+  const closeKey = () => {
+    const ev = { keyCode: 'W', modifiers: ['control', 'shift'] };
+    wc.sendInputEvent({ type: 'keyDown', ...ev });
+    wc.sendInputEvent({ type: 'keyUp', ...ev });
+  };
+  await until(() => js(`!!document.activeElement.closest('.pane[data-sid="${shell}"]')`));
+  await pressAt('#panes > .mdpane textarea', here);
+  closeKey();
+  await until(async () => (await tabs()).length < beside.length);
+  const kept1 = await tabs();
+  check(
+    'P34: beside a terminal a press in the document and Ctrl+Shift+W close the document, and the terminal stays',
+    shell !== '' && beside.length === 2 && kept1.join() === shell,
+    JSON.stringify({ beside: beside.length, doc: !kept1.includes(doc), shell: kept1.includes(shell) }),
+  );
+  for (const sid of kept1) await press(w, `#tabs .tab[data-sid="${sid}"] [data-close]`);
+  check('the window has no tab again', await until(async () => (await tabs()).length === 0));
 };
 
 /**
