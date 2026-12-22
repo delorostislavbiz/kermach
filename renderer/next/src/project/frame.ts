@@ -1847,6 +1847,10 @@ const ProjectNoDeps = Html.component({
                   more: Msg.PressedMore(),
                   moreOpen: acting.some((a) => a.more),
                   showSide: Msg.HidSide({ off: false }),
+                  // The button does what the item of the plugin in "+" does (project-page.js:1756, :2415).
+                  browser: model.buttons.some((b) => b.id === 'addBrowser')
+                    ? Msg.Picked({ id: 'addBrowser' })
+                    : undefined,
                   rightShow: model.panel.rows.tabs.length > 0 && !model.panel.rows.shown,
                   rightBadge: model.panel.rows.badge,
                   onRightShow: Msg.PressedRight({ what: 'last' }),

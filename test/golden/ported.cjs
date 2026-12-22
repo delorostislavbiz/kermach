@@ -168,7 +168,8 @@ for (const row of todo) {
   }
   const env = { ...process.env, KERMACH_CHECK_DIR: path.join(work, 'project') };
   for (const k of Object.keys(env))
-    if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k)) delete env[k];
+    if (guard.aims(k) || /^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k))
+      delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
   // Every check that opens the app gets the daemon of this run, t1216-launch too: the app starts the bundle by
   // itself, and a run on the oracle must not start another daemon (nor need the bundle to be built).

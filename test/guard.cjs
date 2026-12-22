@@ -10,7 +10,8 @@
 //   adopt(pipe)                              a pipe the parent of this process made for it (checked by the same rule)
 //   assertOwn(pipe)                          before `shutdown` or `kill`: only a pipe this process made or was given
 //   guardClient(client, pipe)                the same, built into the `request` of a daemon client
-//   scrub(env)                               an environment without the variables that aim at a daemon
+//   scrub(env)                               an environment without the variables that aim at a daemon or a running app
+//   aims(name)                               is this one of those variables
 //   installNetGuard()                        net.connect and server.listen refuse the real pipes of this user
 //   childOptions(env)                        the same refusal in every Node child: NODE_OPTIONS --require this file
 //   unnamedChild(env, appdata)               the one case with no pipe named: a working tree that must refuse
@@ -32,8 +33,12 @@ const PIPE_RE = new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\kermach-(${KINDS.join('|')})
 
 const low = (s) => (WIN ? String(s).toLowerCase() : String(s));
 const pipeBase = (p) => low(String(p).replace(/^\\\\\.\\pipe\\/i, ''));
-/** The pipes the installed apps of this user listen on: stable, next, and the name before the rename. */
-const realPipes = (user = REAL_USER) => ['kermach', 'kermach-next', 'terminalus'].map((n) => low(`${n}-${user}`));
+/**
+ * The pipes the installed apps of this user listen on: stable, next, and the name before the rename. Each has a second
+ * one, `<pipe>-browser`, for the command `kermach` (plugins/browser/cli.js).
+ */
+const realPipes = (user = REAL_USER) =>
+  ['kermach', 'kermach-next', 'terminalus'].flatMap((n) => [low(`${n}-${user}`), low(`${n}-${user}-browser`)]);
 /** Is `child` the folder `parent` or inside it. */
 function inside(child, parent) {
   if (!child || !parent) return false;
@@ -119,13 +124,18 @@ function guardClient(client, pipe) {
   return client;
 }
 
-/** The variables that aim a process at a daemon. */
+/**
+ * The variables that aim a process at a daemon, and those that aim the command `kermach` at a running app: its channel,
+ * the signature of the project and the program that runs the command. A tab of Kermach has all of them.
+ */
 const AIM_RE =
-  /^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_TOKEN|HOOK_PORT|TAB_KEY|DAEMON_ENTRY)$/;
+  /^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_TOKEN|HOOK_PORT|TAB_KEY|DAEMON_ENTRY|BROWSER_PIPE|BROWSER_AUTH|NODE)$/;
+/** Is this variable one of them. @param {string} name */
+const aims = (name) => AIM_RE.test(name);
 /** A copy of the environment without them: a runner of the suites starts them from nothing. @param {NodeJS.ProcessEnv} env */
 function scrub(env) {
   const e = { ...env };
-  for (const k of Object.keys(e)) if (AIM_RE.test(k)) delete e[k];
+  for (const k of Object.keys(e)) if (aims(k)) delete e[k];
   return e;
 }
 
@@ -210,6 +220,7 @@ module.exports = {
   adopt,
   assertOwn,
   guardClient,
+  aims,
   scrub,
   isRealPipe,
   installNetGuard,

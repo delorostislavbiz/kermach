@@ -46,6 +46,7 @@ process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
 const { paintedOf, differences } = require('./painted.cjs');
+const { watch } = require('./stuck.cjs');
 const NEW = process.env.SMOKE_PHASE === 'menu-new';
 const SHOTS = process.env.SMOKE_SHOTS;
 
@@ -105,6 +106,8 @@ const until = async (fn, tries = 100) => {
   }
   return null;
 };
+/** What the window does when a wait is in vain, in one line (#216). */
+const stuck = watch(app);
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 const PAGE = NEW ? '/renderer/dist/projects.html' : '/renderer/projects.html';
 const LOOKS = [
@@ -258,7 +261,9 @@ const run = async () => {
     const has = (sel) => until(() => js(`!!document.querySelector(${JSON.stringify(sel)})`), 60);
     const gone = (sel) => until(() => js(`!document.querySelector(${JSON.stringify(sel)})`), 60);
     const need = async (what, promise) => {
-      if (!(await promise)) throw new Error(`waited in vain: ${what}`);
+      if (await promise) return;
+      lines.push(await stuck(w, 'a wait was in vain', { move: true }));
+      throw new Error(`waited in vain: ${what}`);
     };
     /**
      * The place of a press, and whether the page is settled: it has the size the window was given (a fractional scale rounds it by a

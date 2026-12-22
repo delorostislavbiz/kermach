@@ -33,14 +33,19 @@ const LEGS = [
     'node test/smoke/run-updater.mts',
   ],
   // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet)
-  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project ${PAGES}`],
+  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project,browser ${PAGES}`],
   // 215 s
   [CHANNEL_NEXT, `SMOKE_ONLY=list ${PAGES}`],
-  // 219 s
-  [`SMOKE_ONLY=settings,side,term ${PAGES}`],
-  // Both new pages (S7): about 150 s, as each run.cjs; the two starts of live-next.cjs, under 100 s each;
-  // and the two of user-plugin.cjs.
-  ['node test/smoke/run.cjs --pages=projects:next,project:next', `SMOKE_ONLY=live,own ${PAGES}`],
+  // 176 s in CI run 51138504614 (22.12.2026), and the two starts of browser-agent.cjs (about 100 s on a laptop: not timed in
+  // CI yet)
+  [`SMOKE_ONLY=settings,side,term,agent ${PAGES}`],
+  // Both new pages: 182 s in CI run 51123934926 (22.12.2026): run.cjs 148, the two starts of live-next.cjs 20 and the two of
+  // user-plugin.cjs 14. The run of plugins-pre04 came after it: not timed yet.
+  [
+    'node test/smoke/run.cjs --pages=projects:next,project:next',
+    'node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next',
+    `SMOKE_ONLY=live,own,views ${PAGES}`,
+  ],
 ];
 
 /** A command without its variables, and the variables. @param {string} command */

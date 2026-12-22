@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { paintedOf, differences } = require('./painted.cjs');
 const { sizeTo } = require('./window-size.cjs');
+const { watch } = require('./stuck.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -59,6 +60,9 @@ fs.writeFileSync(
 
 const { app, BrowserWindow, ipcMain } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
+
+/** What a window does that did not take a size, in one line (#230). */
+const stuck = watch(app);
 
 // A red square of 8×8.
 const PICTURE =
@@ -652,11 +656,21 @@ const run = async () => {
       return until(() => js(`document.getElementById('error').textContent.includes(${JSON.stringify(REFUSAL)})`), 60);
     };
     // The wait and what it says when it fails: test/smoke/window-size.cjs (#230).
-    const size = (width) => sizeTo(width, HEIGHT, { js, win: w, until });
+    let told = false;
+    const size = (width) =>
+      sizeTo(width, HEIGHT, { js, win: w, until }).then(async (sized) => {
+        // Once a phase: after the first failed size.
+        if (!sized.ok && !told) {
+          told = true;
+          lines.push(await stuck(w, 'a size was not taken'));
+        }
+        return sized;
+      });
 
     // The window stays hidden, but its renderer draws as the renderer of a shown window does. Chromium can hold the renderer
     // of a hidden window hidden: a `hide` of the window does it, and on CI something does it too, not known what. Then the
-    // page has no frame: it gets no `resize`, keeps its old width and hears no mouse (#230). A shown window is not held so.
+    // page has no frame: it gets no `resize` and keeps its old width (#230). A shown window is not held so. In probes such a
+    // page still heard `mouseDown`, so this is not known to be why a press is lost (#216).
     w.webContents.setBackgroundThrottling(false);
 
     // The width at which "New group" goes from the column into the line of counts (t2171), before any picture is taken: a picture makes a frame, and with a
