@@ -588,30 +588,46 @@ const steps = async (p, d) => {
     })()`);
   await settled(blink, (b) => !b.busy);
   const idle = await blink();
+  // The clock is the page's: main tells it when a command begins and ends (KermachBrowserBusy), and the process of the
+  // command may end a second or two later than that.
+  await js(`(() => {
+    const busy = window.KermachBrowserBusy;
+    const log = (window.__icon = { ends: [], off: 0 });
+    window.KermachBrowserBusy = (guest, on) => {
+      const known = busy(guest, on);
+      if (!on) log.ends.push(Date.now());
+      return known;
+    };
+    let was = false;
+    const watch = new MutationObserver(() => {
+      const now = !!document.querySelector('${tabAt(mine)}')?.classList.contains('busy');
+      if (was && !now) log.off = Date.now();
+      was = now;
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    window.__iconStop = () => { watch.disconnect(); window.KermachBrowserBusy = busy; };
+  })()`);
+  const icon = () => js('window.__icon');
   const short = kermach(['wait', '--ms', '300', '--tab', N]);
   const long = kermach(['wait', '--ms', '8000', '--tab', N]);
   const began = await settled(blink, (b) => b.busy);
-  const shortEnd = (await short).at;
+  const [shortEnd] = (await settled(icon, (x) => x.ends.length > 0)).ends;
   await sleep(Math.max(0, shortEnd + 4800 - Date.now()));
-  let longOver = false;
-  void long.then(() => (longOver = true));
-  await sleep(0);
-  const between = { ...(await blink()), longOver };
-  const longEnd = await long;
-  await sleep(2500);
-  const soon = await blink();
-  await until(async () => !(await blink()).busy);
-  const offAfter = Date.now() - longEnd.at;
-  seen('the icon', { idle, began, between, soon, end: await blink() });
+  const between = { ...(await blink()), ends: (await icon()).ends.length };
+  const waited = [await short, await long];
+  const { ends, off: offAt } = await settled(icon, (x) => x.ends.length === 2 && x.off > x.ends[1]);
+  await js('window.__iconStop()');
+  const offAfter = offAt - ends[1];
+  seen('the icon', { idle, began, between, codes: codes(waited), end: await blink() });
   check(
     'B9: the icon blinks while a command runs, the end of the first of two does not stop it',
-    !idle.busy && !idle.drawn && began.busy && began.drawn && between.busy && between.drawn && !between.longOver,
+    !idle.busy && !idle.drawn && began.busy && began.drawn && between.busy && between.drawn && between.ends === 1,
     JSON.stringify({ idle, began, between }),
   );
   check(
     'B9: the icon stops 4 s after the last command',
-    soon.busy && offAfter > 3300 && offAfter < 6500 && !(await blink()).busy,
-    JSON.stringify({ soon, offAfter }),
+    codes(waited) === '0,0' && ends.length === 2 && offAfter > 3900 && offAfter < 6500 && !(await blink()).busy,
+    JSON.stringify({ ends, offAt, offAfter }),
   );
   // A command that begins and never ends. The limit is 60 s: only a timer of exactly 60000 ms is made short, and all others stay.
   const real = !!process.env.SMOKE_REAL_MINUTE;
@@ -648,21 +664,35 @@ const steps = async (p, d) => {
   const box = await js(
     `(() => { const b = document.querySelector('${pane(mine)} webview').getBoundingClientRect(); return [b.width, b.height].map(Math.round); })()`,
   );
-  /** What the styles of the hidden tab were while `what` ran. */
+  /**
+   * What the styles of the hidden tab were while `what` ran, and what its visibility came to while they were on: a rule of
+   * the page may be stronger than a style of the element, and then the tab is not drawn.
+   */
   const during = async (what) => {
     const got = new Set();
+    const came = new Set();
     let over = false;
     const result = what().finally(() => (over = true));
     while (!over) {
-      got.add(await styles());
+      const [set, visibility] = await js(
+        `(() => { const el = document.querySelector('${pane(mine)}'); return [['visibility', 'opacity', 'pointer-events', 'z-index'].map((k) => el.style.getPropertyValue(k)).join(), getComputedStyle(el).visibility]; })()`,
+      );
+      got.add(set);
+      if (set === 'visible,0,none,-1') came.add(visibility);
       await sleep(20);
     }
-    return { result: await result, got: [...got] };
+    return { result: await result, got: [...got], came: [...came] };
   };
   const one = await during(() => kermach(['shot', '--tab', N]));
   const pic = one.result.code === 0 && picture(one.result);
   const afterOne = await styles();
-  seen('a screenshot of a hidden tab', { code: one.result.code, green: pic.green, styles: one.got, after: afterOne });
+  seen('a screenshot of a hidden tab', {
+    code: one.result.code,
+    green: pic.green,
+    styles: one.got,
+    came: one.came,
+    after: afterOne,
+  });
   check(
     'B9: a screenshot of a hidden tab has its page; meanwhile the tab is drawn but not seen, and then the styles are gone',
     one.result.code === 0 &&
@@ -671,6 +701,7 @@ const steps = async (p, d) => {
       pic.width > 100 &&
       pic.height > 100 &&
       one.got.includes('visible,0,none,-1') &&
+      one.came.join() === 'visible' &&
       afterOne === ',,,' &&
       (await current()) === shell,
     JSON.stringify({ one, pic, box, afterOne }),
