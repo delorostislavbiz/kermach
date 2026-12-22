@@ -48,7 +48,7 @@ try {
 } catch {
   // no result file: said on the next line
 }
-console.log(`--- listeners (exit ${r.status})\n${text || 'no result file'}`);
+console.log(`--- listeners (exit ${r.status ?? (r.error?.code || r.signal)})\n${text || 'no result file'}`);
 const failed = r.status !== 0 || !/RESULT: ok/.test(text);
 if (process.env.LISTENERS_OUT) {
   try {
