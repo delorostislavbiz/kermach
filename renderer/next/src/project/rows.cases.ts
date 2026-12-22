@@ -1,6 +1,6 @@
 // The rows of docs/renderer-inventory.md of the project window as `Case`s, one per row, named by its id
 // (docs/answers-05-spikes.md §3, plan §5 S7). A case is the state the row starts from, over the fake bridge; its Play, the
-// test of the same id, does what the row says (test/unit/renderer-project-rows.test.mts). The workbench shows them too.
+// test of the same id, does what the row says (test/unit/renderer-project-rows.test.mts). The workbench lists them too.
 import { Case } from 'effect/ui/testing';
 import { measured, projectPage, session } from './frame.cases.ts';
 import { ProjectFrame } from './frame.ts';

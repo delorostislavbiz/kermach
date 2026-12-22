@@ -15,7 +15,10 @@ const classes = () => {
     add: (c: string) => void set.add(c),
     remove: (c: string) => void set.delete(c),
     contains: (c: string) => set.has(c),
-    toggle: (c: string, on: boolean) => void (on ? set.add(c) : set.delete(c)),
+    toggle: (c: string, on: boolean) => {
+      if (on) set.add(c);
+      else set.delete(c);
+    },
   };
 };
 

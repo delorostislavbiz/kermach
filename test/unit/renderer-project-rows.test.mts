@@ -200,17 +200,20 @@ describe('renderer/next: the rows of the project window, played from their cases
         yield* press(row('last'));
         const shown = 'last';
         const focus = (yield* given(shown)).focus;
+        const before = panes();
         yield* cross('dead');
         expect(questions()).toEqual([]);
         expect(closed().at(-1)).toBe('dead');
         expect((yield* given(shown)).focus).toBe(focus);
-        expect(panes()).toContain(`${shown}*`);
+        expect(panes()).toEqual(before.filter((p) => p !== 'dead'));
         expect(args(fake, 'term:show')).toEqual([]);
         // The cross of a live shell: no question either.
         yield* cross('shell');
         expect(questions()).toEqual([]);
         expect(closed()).toEqual(['dead', 'shell']);
         expect((yield* given(shown)).focus).toBe(focus);
+        expect(panes()).toEqual(before.filter((p) => p !== 'dead' && p !== 'shell'));
+        expect(args(fake, 'term:show')).toEqual([]);
 
         // Until main answers the close, a list and the end of the program do not bring the tab back; a refusal keeps it,
         // with the words.
@@ -232,7 +235,7 @@ describe('renderer/next: the rows of the project window, played from their cases
         P18Main.held({ error: 'no link to the daemon' });
         yield* wait();
         expect((yield* given('slow')).notice).toBe('no link to the daemon');
-        expect(panes()).toContain(`${shown}*`);
+        expect(panes()).toEqual(before.filter((p) => p !== 'dead' && p !== 'shell'));
         fake.fire('term:changed');
         yield* wait(300);
         expect(titleOfSlow()).toEqual([expect.stringContaining('new')]);
