@@ -47,6 +47,7 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
   delete process.env[k];
 const { paintedOf, differences } = require('./painted.cjs');
 const { watch } = require('./stuck.cjs');
+const { opening } = require('./no-window.cjs');
 const NEW = process.env.SMOKE_PHASE === 'menu-new';
 const SHOTS = process.env.SMOKE_SHOTS;
 
@@ -124,11 +125,16 @@ const run = async () => {
     );
     check('the project window is open', !!first);
     if (!first) return done();
-    const opened = await until(() =>
-      first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)'),
+    const open = opening();
+    const opened = await until(
+      open.ask(() => first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)')),
     );
     const w = await until(() => wins().find((x) => x.webContents.getURL().split(/[?#]/)[0].endsWith(PAGE)));
-    check(`the projects window opens its ${NEW ? 'new' : 'legacy'} page`, !!opened && !!w);
+    check(
+      `the projects window opens its ${NEW ? 'new' : 'legacy'} page`,
+      !!opened && !!w,
+      opened && w ? '' : open.say(wins(), PAGE),
+    );
     if (!w) return done();
     const wc = w.webContents;
     const js = (code) => wc.executeJavaScript(code);
