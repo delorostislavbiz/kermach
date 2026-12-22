@@ -36,6 +36,16 @@ const S6_NOT_DONE: Record<string, string> = {};
  * test is red too: the list says what is not done.
  */
 const S7_NOT_DONE: Record<string, string> = {};
+/** What the cell of a row says of a part that the new page has not got. */
+const NOT_ON_THE_PAGE = 'not on the new page yet';
+/**
+ * The rows of S7 that have a test of their number, and a part that is not done: the row -> that part, in the words of its
+ * cell before `NOT_ON_THE_PAGE`. The pull request that builds the part takes the words out of the cell and the row out of
+ * this list. S7 is done when both lists are empty.
+ */
+const S7_PARTS_NOT_DONE: Record<string, string> = {
+  P17: '"Colour and icon" of a page tab whose plugin gives `look`',
+};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.
@@ -261,6 +271,13 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
 
   it('S7: every row of the project window has a test of its number, or stands in the list of what is not done', () => {
     expect(s7Wrong(read, S7_NOT_DONE)).toEqual([]);
+  });
+
+  it('S7: a row with a part that the new page has not got is named with that part, and no other row is', () => {
+    const said = S7_ROWS.filter((id) => rows.get(id)?.includes(NOT_ON_THE_PAGE));
+    expect(said).toEqual(Object.keys(S7_PARTS_NOT_DONE));
+    for (const [id, part] of Object.entries(S7_PARTS_NOT_DONE))
+      expect(rows.get(id), id).toContain(`${part}: ${NOT_ON_THE_PAGE}`);
   });
 
   it('S7: the rule names a row with no test and not in the list, a listed row that has a test, and a name that is no row', () => {
