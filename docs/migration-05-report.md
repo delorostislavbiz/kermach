@@ -4,39 +4,44 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 17.12.2026, after the code of S5. The parts
-ticked are held by a test on every push that changes code. No whole item is done yet: the new projects window is ready but
-not the default, and the new project window is an empty frame. What already exists is written under the item.
+Ticked only when checked, with the step that did it. State on 22.12.2026, at the close of S7. The parts ticked are held by a
+test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
+window is built as far as S7 goes; the browser's own part and the user plugin Worker are S8, and it is not the default in any
+channel.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
-- [ ] **The adapter:**
+- [x] **The adapter:**
   - [x] only `src/adapter/` reads `window.kermach` (S4, #149: `test/unit/renderer-adapter-only.test.mts`);
   - [x] the lift is one helper with its type test (S4, #149: `adapter/lift.ts`, `lift.typecheck.ts`);
   - [x] no write is retried (S4, #149: `test/unit/renderer-adapter.test.mts`);
   - [x] `renderer/next/` makes no `sendSync`, apart from those of §2.4, if the numbers kept them (S4, #149: none at all;
     the adapter-only test).
-  - Still to come in the adapter: `term:data` and `raw.ts` (S6–S8). The item is ticked with them.
+  - `term:data` and `raw.ts`, which were still to come, are in since S6 (`adapter/term-stream.ts`, `adapter/raw.ts`).
   - Done before: the bridge's members without fields no longer take `never[]`; `contract/bridge.test-d.ts` pins it (#131).
 - [ ] **The preferences:** the four are in main, imported once, followed across windows. The plugins' `localStorage` is
       untouched.
-  - Done: the four are in main, and only the project page imports them, once (S4, #149, #151, #155). Open: no screen of
-    a new page shows them yet, so following them across windows is checked with S5–S8.
+  - Done: the four are in main, and only the project page imports them, once (S4, #149, #151, #155). The new project page
+    follows the width of the right panel changed by another window (the Case `L7`, `renderer-project-rows.test.mts`, #344).
+    Following the other three was not checked for this list.
 - [ ] **Parity:**
   - [ ] every row of both windows' lists is done with a test named by its id, or dropped by Rostyslav in the
         Ukrainian report;
   - [ ] the inventory's `Test` column is filled in.
   - Done before: the inventory of the two windows is `docs/renderer-inventory.md` (#120).
-  - S5: the rows W1–W20 and S1–S26 have tests with their numbers (`test/unit/renderer-inventory.test.mts`), but for S12, S26 and
-    parts of S4, S6 and S14, which the test lists by name with their steps. The rest of W18 is main's handler, which 05 does not change
-    (the owners, 17.12.2026). The rows of the project window are for S6–S8.
-- [ ] **The island:**
-  - [ ] the attach test (red first) is green;
-  - [ ] hidden tabs stream;
-  - [ ] WebGL is used only on screen;
-  - [ ] the X rows are kept.
+  - S5: the rows W1–W20 and S1–S26 have tests with their numbers; the rest of W18 is main's handler, which 05 does not change
+    (the owners, 17.12.2026).
+  - S6 and S7: every row of the terminal and of the project window has a test with its number, and no part of a row is listed
+    as not on the new page (`S6_NOT_DONE`, `S7_NOT_DONE`, `S7_PARTS_NOT_DONE` are empty). Open: the rows of S8 (B and H),
+    and the `Case` of each row (see «The close of S7»).
+- [x] **The island:**
+  - [x] the attach test (red first) is green (S6, #201: `renderer-term-stream.test.mts`, «the attach order»);
+  - [x] hidden tabs stream (S6: `test/smoke/term-next.cjs`, «a tab not on the screen gets its output before it is shown»);
+  - [x] WebGL is used only on screen (S6, #209: `renderer-terminal-webgl.test.mts`);
+  - [x] the X rows are kept (S6: `S6_NOT_DONE` is empty).
 - [ ] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
       unchanged.
+  - The new project page loads the built-in window parts since S7 (requests 16 and 16b). The Worker is S8.
 - [ ] **Security:**
   - [x] the sender list accepts exactly the app's pages (S4, #143: `test/main-domain/sender-check.test.mts`; the legacy
     two leave it in S10);
@@ -44,13 +49,14 @@ not the default, and the new project window is an empty frame. What already exis
   - [x] no devtools code is in a build (S4, #141 and #156: the same test);
   - [ ] the projects window is off `file://`.
   - Done before: the sender check answered only the two legacy pages, `index.html` and `projects.html` (D-032, #129).
-    The two new pages came in S4 (D-033, #143). The new projects page loads from the scheme; the legacy one stays on
-    `file://` until it is removed.
+    The two new pages came in S4 (D-033, #143). The new projects page loads from the scheme; the legacy one, still the
+    default in stable, stays on `file://` until it is removed.
 - [ ] **Text:** the source language is English, `ru.json` exists, and the i18n keys test covers `renderer/next/`.
-  - Done: `ru.json` (S3; the texts of the projects window in #161), the keys test (#161).
+  - Done: `ru.json` (S3; the texts of the projects window in #161, of the project window in #310), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
-  - Held so far: #129 did not re-record a baseline (no line of a transcript changed).
+  - Held so far: no file of `test/transcripts/main` changed from S6 to the close of S7. `ci` on `main` 3c9c319 is green
+    (51105692277).
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
@@ -64,15 +70,16 @@ not the default, and the new project window is an empty frame. What already exis
     - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #162 (`contract/`),
       #161 (`ru.json`, read under Russian for the first window's title, grew),
       S6 the attach mark (`main/terminals/dispatch.ts`, 214 bytes more) and the Russian texts of the terminal (`ru.json`,
-      1,199 bytes more). Without a trace: #170 (`ru.json`, 311 bytes more).
+      1,199 bytes more), S7 #310 (`ru.json`). Without a trace: #170 (`ru.json`, 311 bytes more).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
-  - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B waits for S4.
+  - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B of the terminal
+    is within +10 % (#243). The project window is measured in S8.
 - [ ] **Releases:** both flips are published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register opened at D-032 (S0); the inventory (#120); `for-context.md`
-    pulled on 15.12 (#119). Missing: ADR 0009 and `architecture.md`.
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-057), the inventory (#120); `for-context.md`
+    pulled on 15.12 (#119). Missing: ADR 0009 and the new pages in `architecture.md`.
 
 ## Before S0 (15.12.2026)
 
@@ -2662,6 +2669,128 @@ in content; the meaning of the minified code was not compared), and the unit out
 156.0.8078.159. One package moved in the lockfile. After the merge: `ci` 50927806938, `release-win` 50927806921 and `release-stable` 50927806937, all green in attempt 1;
 the scheduled `ci` 51002967941 on the same commit is green too. Before the merge, on a real Electron 45.8.2: `node-pty` loads and spawns without a rebuild, the twin of
 `start` and the smoke were green. No speed was measured.
+
+### The requests merged after #332 (22.12, UTC)
+
+| Request | What it did | PR | Merge commit | Main run | Colour, repeats |
+|---|---|---|---|---|---|
+| — | the report entries for #316–#331 | #332 | `fd49b46` | none, only `.md` files | — |
+| — | a changed background list tells the plugins | #333 | `943d78b` | 51061877952 | green, attempt 1; 0 and 0 |
+| — | the owners' answer `docs/answers-05-s7-parts.md` (theirs) | #336 | `1efdbe9` | none, only `.md` files | — |
+| — | P40 has its test, `S7_NOT_DONE` is empty | #334 | `512c05f` | 51071883345 | green, attempt 1; 0 and 0 |
+| — | a `Case` and a Play for P6, P9 and P18; the strip is measured again after a font and a theme; the eight parts go into `S7_PARTS_NOT_DONE` | #337 | `13f285f` | 51078215860 | **red**, #339; 0 and 0 |
+| — | the small items of the owners' answer (§5, 1–4), D-056, D-057 | #338 | `b7097aa` | 51081169261 | green, attempt 1; 0 and 0 |
+| part 2 | the styles of the browser's bar and view and of a dragged divider | #340 | `d7ecbdd` | 51088380402 | green, attempt 1; 0 and 0 |
+| part 3 | a new tab in a layout starts with the size of the focused part | #341 | `0e0d0a2` | 51094663602 | green, attempt 1; 0 and 0 |
+| parts 1, 5, 7 | the keyboard goes to the chosen part; P17 «Colour and icon»; presets keep «Files»; `.vis` | #342 | `a88b534` | 51097451436 | green, attempt 1; 0 and 0 |
+| — | a `Case` and a Play for P10, L7, P12, P39, N7; a real drag of the panel's edge | #344 | `bc93661` | 51103372439 | green, attempt 1; 0 and 0 |
+| parts 4, 6, 8 | the last parts of the layouts and three faults of the plugins' pages | #343 | `3c9c319` | 51105692277 | green, attempt 1; 0 and 0 |
+| 21 | the twin of `crooked-ipc` | #345 | `1a5e6ef` | 51109069580 | green, attempt 1; 0 and 0 |
+| — | the P34 smoke finds a wrapped text; one stale comment | #346 | `54f59a7` | 51111074153 | green, attempt 1; 0 and 0 |
+
+The rows are in the order of the merges.
+
+**Red run of `main`.** One: 51078215860 on `13f285f` (the merge of #337), jobs `transcripts (0)` and, as its result,
+`checks`. It is the session `plugins` of the **legacy** pages: the window measured its place before the plugins had started
+(70x21 against 69x20). #337 does not touch the legacy page. Issue #339. The run was not restarted.
+- For the **new** page it is proven that a wait for the plugins that ends before they have started gives a red replay: with
+  the wait at 0 ms the twin `project-three-tabs` is red; with 500 ms `agents` and `project-three-tabs` were red on a laptop,
+  and with 8000 ms (a change that is not in any branch) both were green.
+- For the **legacy** page, which is the red run of the issue, the cause is only read from the code: it waits 500 ms at most
+  and then measures (`renderer/project-page.js`, `PLUGINS_WAIT_MS`). It was not reproduced.
+
+No run was restarted by hand after 22.12, 12:33 UTC, and no run of a pull request was red from 12:30 to 3c9c319.
+
+**Red on a laptop, cause not established:** golden `attach` once (#335); golden `inbox` once (#340's description); the twin
+`project-three-tabs` once in 5 runs and `term-next.cjs:427` once (#341's description).
+
+### The close of S7 (22.12.2026)
+
+S7, the project window, is built: `S7_NOT_DONE` and `S7_PARTS_NOT_DONE` are empty, and no Test cell of the inventory promises
+a request of S7. The request numbers that stay in the cells say where a test comes from. The page is still not the default.
+One condition of the plan is not met: see «`Case` for each row».
+
+#### The nine parts of `docs/answers-05-s7-parts.md`
+
+| Part | PR | How it is proven |
+|---|---|---|
+| 1. A press or the focus in a page tab focuses its part | #342 | `renderer-plugin-pages.test.mts`; in a hidden window `project-next.cjs` (Ctrl+Shift+W closes the document, not the terminal), red on the old code |
+| 2. The styles of the browser's bar and view and of a dragged divider | #340 | `renderer-project-css.test.mts`, every rule of `index.html`, red first; `project-next.cjs`: the computed styles of a site tab |
+| 3. A new tab starts with the size of the focused part | #341 | `renderer-project-plus.test.mts`, red first; `project-next.cjs`: created 58x26, before 85x26 |
+| 4. An agent's tab that a plugin shows goes beside the page | #343 | `renderer-project-layout-view.test.mts` only, red first; no live check |
+| 5. A preset keeps «Files» open or closed | #342 | `renderer-project-layout-view.test.mts`; `project-next.cjs` with the plugin |
+| 6. The header of each terminal in a layout | #343 | `renderer-project-tabs-view.test.mts` against `project-page.js`, red first; `project-next.cjs` |
+| 7. The weaker mark `.vis` | #342 | `renderer-project-css.test.mts`, no exception any more |
+| 8. The icons on the buttons of an empty part | #343 | `renderer-project-tabs-view.test.mts` against `project-page.js`, red first |
+| «Colour and icon» of a page tab (P17, named by #334) | #342 | `renderer-plugin-pages.test.mts`; `project-next.cjs` with the plugin Markdown |
+
+**Faults that were not in the owners' list,** found while the parts were built, all mended:
+- in a layout a tab went into its part only with the next list (#342);
+- a throw in the action of a plugin's item of «+» stopped the word to every plugin (#343);
+- in a layout the «Error» tab of a refused first list was not in view (#343);
+- `setTab` did not change the tab object a plugin keeps, and `addTab` gave it a colour that is not one (#343).
+
+#### Decisions the owners have seen
+
+`docs/answers-05-s7-parts.md` §1: «**The comparison rule of #322: yes.** `term:write` of a window on its new page is compared
+per terminal.» and «**#334: P40 closes.** The five lines of a user plugin wait for S8, held by the test that names them.»
+
+#### Decisions of the lead the owners have not seen: three changes of the comparison (#345)
+
+| Change | What the check no longer catches |
+|---|---|
+| Sync reads that the run makes itself (the sweep of the bridge) pair with as many equal reads of the baseline; only the rest is folded | Which of two equal reads of the baseline is the page's own and which the sweep's: they are paired by value and count within a step and a window, not by who asked |
+| A `relog` with `"part": true` replaces a plain substring in every line of that launch and step | The entry no longer names the whole line it changes: a line that got the new substring without being meant to is accepted |
+| `{"$file"}` is allowed in the `answer` of an added ipc record too (`answers-05-s5.md` §5 spoke of `answer`) | A change of the text of `plugins/translate/ru.json` itself: the expected answer and the run change together |
+
+The run's own reads are never folded or dropped, and a relog or a file that replaces nothing or names no file is refused.
+
+#### Tests that were not red first
+
+- T4 of #317 had no honest red: the new check (the window is on the page asked for) is proven by a mutation.
+- The test of D-056 (#338) was green from the start, as the owners' §4 said it would be. It was not proven by a mutation either.
+
+#### `Case` for each row: not met
+
+`docs/answers-05-spikes.md` §3: «Every row of the inventory gets a `Case` with a Play on the new page, named by its row id,
+in the step that builds that row.» Counted on `3c9c319`:
+
+| Step | Rows | With a `Case` of their number | Without |
+|---|---|---|---|
+| S5 (S1–S26, W1–W20) | 46 | 0 | 46 |
+| S6 (X1–X12, S26, S6, S14) | 15 | 0 | 15 |
+| S7 (P, K, N, L and the parts moved from S5) | 63 | 8: P6, P9, P10, P12, P18, P39, L7, N7 | 55 |
+
+S26, S6 and S14 are counted in more than one step. S5 and S6 have `Case` values, but they are named by screens, not by rows.
+The rows of S7 without a `Case` stand in `S7_NO_CASE`; S5 and S6 have no such list. We found no answer that takes the
+condition back.
+
+#### What was not checked in a window
+
+This list is of `3c9c319`; the live checks of the branch `m05/s7-live-checks` will shorten it.
+- A site tab with the real browser: closing it, dragging it, a press inside it in a layout.
+- Part 4 with a real agent and a page snapshot.
+- A throw in the action of an item of «+»: the line in the app's journal.
+- The «Error» tab of a refused first list in a part; the icons of an empty part; the header with a state and with a lost link.
+- `setTab` and the colour of `addTab`: the object the plugin keeps (unit tests only).
+- The size through `host.openTab` (a unit test only).
+- A real mouse inside a site while a divider is held (the computed style was checked).
+- Real presses on a desktop, macOS, a live Claude Code. No timings on the laptop.
+
+#### A question for the owners
+
+**How should the replay treat a launch in which the 500 ms ended before the plugins had started (#339)?** One way is the rule
+of `starts.cjs`: a launch whose journal says so begins again, three starts at most, and each start is printed. The page would
+have to write such a line, which it does not do today. No limit is raised and no divergence is added meanwhile.
+
+#### Open issues and pull requests (GitHub, 22.12)
+
+- #339 (the red run above), #335 (golden `attach`), #320 (`limits-poll`, EPERM) and #312 (two unit tests over 5000 ms): #338
+  changed the tests of #320 and #312, the issues are still open.
+- Other flaky checks: #309, #280, #256, #248, #219, #216, #188, #97.
+- #251 (the new Projects page: the time from data-ready to ready-to-show), #231 (a width that changes while a program writes),
+  #179 (the carry-over of `localStorage` when the program ends at once).
+- #274 is a draft that waits for the owners' measure.
 
 ## Install smoke with --pages=next (15.12.2026)
 
