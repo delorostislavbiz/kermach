@@ -1,4 +1,4 @@
-// The loader of the built-in plugins (docs/renderer-design.md §6.3, §6.4; docs/renderer-inventory.md H3), from
+// The loader of the plugins (docs/renderer-design.md §6.3–§6.5; docs/renderer-inventory.md H1–H3), from
 // renderer/project-page.js `loadPlugin`, `kermachPlugin`, `kermachPluginCore`, `startPlugin`, `stopPlugin` and the
 // settings' start and stop: the plugins' code as <script> tags, and their hosts.
 // - The tags go in the order of `plugins:list`, with `async = false`: they run in that order, not in the order they
@@ -8,8 +8,8 @@
 //   docs/divergence-register.md). So does `kermachPluginCore`, called at load whether the plugin is on.
 // - A plugin starts when it calls `kermachPlugin`, unless the list or the settings say it is off; the settings then
 //   start and stop it (t220). Its stop function, its watchers of the tabs and its subscriptions go with the stop.
-// - A user plugin (a user folder) runs in a Web Worker on the legacy page (H1, H2). That is S8: here it is not loaded,
-//   with a line in the journal.
+// - A user plugin (a user folder) has no tag: it runs in a Web Worker (H1, own.ts). While it is off its code is not
+//   loaded at all; that is done when the person turns it on in the settings (H2, t855).
 // - `settled()` is how long the first terminal request waits for the tags: until they ran, or 500 ms (t277).
 // - The browser's window part (§6.4, request 16б) has no plugin.json: its tag goes in first, and once it ran
 //   `KermachBrowser` is started with its own host (browser-host.ts), when the settings came and do not turn it off (t188).
@@ -20,6 +20,7 @@ import type { Raw } from '../adapter/raw.ts';
 import { makeCaps } from './caps.ts';
 import { browserHost, BROWSER_URL, type BrowserWindow } from './browser-host.ts';
 import { makeHost, type Activation, type HostPage } from './host.ts';
+import { loadOwn, makeWorker, type OwnWorker } from './own.ts';
 
 /** A plugin as `plugins:list` gives it. */
 type Listed = {
@@ -33,6 +34,8 @@ type Entry = {
   setup: ((host: BuiltInHost, act: Activation) => unknown) | null;
   stop: (() => void) | null;
   on: boolean;
+  /** A user plugin: its Worker says when it is on, and the line in the journal waits for that. */
+  own?: boolean;
 };
 type Settings = { readonly plugins?: Readonly<Record<string, unknown>> } | null;
 /** The part of the page the loader writes in: its document and its window. */
@@ -41,6 +44,8 @@ export type LoaderPage = {
     readonly body: Pick<HTMLElement, 'appendChild'>;
   };
   readonly window: Record<string, unknown> & Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  /** Makes the Worker of a user plugin; without it a Web Worker of the window. */
+  readonly worker?: () => OwnWorker;
 };
 /** The settings of the page: the last ones read, null before, and each new one. */
 export type SettingsSource = {
@@ -87,6 +92,9 @@ export const startPlugins = (
   const watchFailed = new Set<string>();
   /** The tags the loader put in -> the plugin's id. */
   const ownTags = new WeakMap<object, string>();
+  /** The user plugins that are off since the start: their code is not loaded yet. */
+  const ownLater = new Map<string, Listed>();
+  const workers: OwnWorker[] = [];
 
   const keep = (id: string) => (off: () => void) => {
     const list = offs.get(id) ?? [];
@@ -109,7 +117,7 @@ export const startPlugins = (
       const act: Activation = { watch: (cb) => void watchers.push({ id, cb }), keep: keep(id) };
       const stop = entry.setup(makeHost(raw, page, id, act), act);
       entry.stop = typeof stop === 'function' ? (stop as () => void) : null;
-      log(`плагин ${id}: включён`);
+      if (!entry.own) log(`плагин ${id}: включён`);
     } catch (e) {
       entry.on = false;
       failed.add(id);
@@ -205,6 +213,14 @@ export const startPlugins = (
     if (!s) return;
     cur = s;
     for (const fn of subs) fn(s);
+    // A user plugin is turned on: only now is its code loaded, and its setup starts by itself.
+    for (const [id, pl] of ownLater) {
+      if (s.plugins?.[id] !== true) continue;
+      ownLater.delete(id);
+      want.set(id, true);
+      // A Worker that cannot be made is a refusal in the console, as on the legacy page; the journal has no line of it.
+      void startOwn(pl);
+    }
     for (const id of plugins.keys()) {
       const word = s.plugins?.[id];
       const on = typeof word === 'boolean' ? word : defaultOn.get(id) !== false;
@@ -278,6 +294,40 @@ export const startPlugins = (
     doc.body.appendChild(s);
     return ran;
   };
+  function startOwn({ id, url }: Listed): Promise<void> {
+    const { project } = page;
+    const make = () => {
+      const wk = (at.worker ?? makeWorker)();
+      workers.push(wk);
+      return wk;
+    };
+    return loadOwn(make, {
+      id,
+      url,
+      project: { id: project.id, name: project.name, path: project.path, color: project.color, icon: project.icon },
+      log,
+      document: doc,
+      hidePlaces,
+      ready: (setup) => {
+        // The entry stays when there is one: a second "ready", made by the plugin, starts nothing twice.
+        const entry = plugins.get(id) ?? { setup, stop: null, on: false, own: true };
+        plugins.set(id, entry);
+        entry.setup = setup;
+        if (want.get(id) !== false) start(id);
+      },
+      isFailed: () => failed.has(id),
+      fail: () => void failed.add(id),
+      notOn: () => {
+        const entry = plugins.get(id);
+        if (!entry?.on) return false;
+        entry.on = false;
+        entry.stop = null;
+        failed.add(id);
+        return true;
+      },
+      offText: () => page.tr().t('page.pluginOff', 'The plugin is off'),
+    });
+  }
   const loaded = raw.plugins
     .list()
     .then((answer) => {
@@ -287,11 +337,12 @@ export const startPlugins = (
         want.set(pl.id, pl.enabled !== false);
         defaultOn.set(pl.id, pl.defaultOn !== false);
         urls.set(pl.url, pl.id);
-        if (pl.own) {
-          log(`плагин ${pl.id}: свой — на новой странице пока не загружается (S8)`);
+        if (pl.own && pl.enabled === false) {
+          ownLater.set(pl.id, pl);
+          log(`плагин ${pl.id}: свой, выключен — код не загружен`);
           continue;
         }
-        loads.push(load(pl));
+        loads.push(pl.own ? startOwn(pl) : load(pl));
       }
       return Promise.all(loads);
     })
@@ -323,6 +374,7 @@ export const startPlugins = (
     dispose: () => {
       unsubscribe();
       stopFailure();
+      for (const wk of workers) wk.terminate();
       w.removeEventListener('error', onError);
     },
   };

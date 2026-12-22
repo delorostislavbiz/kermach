@@ -48,6 +48,27 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.
+/**
+ * The rows asked of S8 (the plugin host and the browser's window part, plan §5 S8) that are not done yet: the row -> the
+ * requests of S8 that take it (§8.3, §9 and the browser's key and menus of §7). The request that builds a row takes it out
+ * of this list in its own pull request, and the row is then required to have a test with its number: a unit test, or for
+ * the rows of `LIVE` also a live check (`liveProved`). A row that stands here and has such a test is red too.
+ */
+const S8_NOT_DONE: Record<string, string> = {
+  B3: 'request 4',
+  B4: 'request 4',
+  B5: 'request 4',
+  B6: 'request 5',
+  B7: 'request 5',
+  B8: 'request 6',
+  B9: 'request 6',
+  B10: 'request 4',
+  B13: 'request 4',
+  K15: 'requests 3 and 5',
+  N14: 'requests 5 and 6',
+};
+/** As `S7_PARTS_NOT_DONE`, for the rows of S8 that have a test of their number. */
+const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 /** The keys K1–K16 (§7.1), the menus N1–N14 (§7.2) and the storage keys L1–L9 (§7.3) that are not asked of S7, and whose they are. */
 const NOT_S7: Record<string, string> = {
   K7: 'the terminal (X rows of S6)',
@@ -227,13 +248,53 @@ function unproved(of: (file: string) => string): string[] {
 }
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
+/** The rows asked of S8. */
+const S8_ROWS = [...range('H', 3), ...range('B', 13), 'K15', 'N14'];
+/**
+ * The rows that a live check may prove too (a decision of the lead of S8, 22.12.2026; the owners have not seen it): what
+ * they ask lives in a real `<webview>`, and a fake document would test the fake.
+ */
+const LIVE = new Set([...range('B', 13), 'K15', 'N14']);
+const LEGS = 'test/smoke/legs.cjs';
+/** The names of the checks of a live test; a line that begins with // or * is a comment, and its check( is none. */
+const checksOf = (text: string) =>
+  [...text.replaceAll(/^\s*(?:\/\/|\*).*$/gm, '').matchAll(/\bcheck\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/gs)].map(
+    (m) => m[2],
+  );
+/** The scripts of test/smoke/ that CI runs: those of a command of legs.cjs, and those such a runner names. */
+function ranByLegs(of: (file: string) => string): Set<string> {
+  const runners = [...of(LEGS).matchAll(/\bnode (test\/smoke\/[\w.-]+\.cjs)\b/g)].map((m) => m[1]);
+  const named = runners.flatMap((r) => [...of(r).matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => `test/smoke/${m[1]}`));
+  return new Set([...runners, ...named]);
+}
+/** Whether a live test that the cell names, and CI runs, has a check with the number of the row in its name. */
+function liveProved(id: string, cell: string, of: (file: string) => string): boolean {
+  const ran = ranByLegs(of);
+  return filesOf(cell)
+    .files.filter((f) => ran.has(f))
+    .some((f) => checksOf(of(f)).some((t) => carries(t, id)));
+}
+/** What is wrong with the list of what S8 has not done; `table` gives the cells. */
+function s8Wrong(of: (file: string) => string, notDone: Record<string, string>, table = rows): string[] {
+  const out: string[] = [];
+  for (const id of S8_ROWS) {
+    const cell = table.get(id) ?? '';
+    const has = proved(id, of, cell) || (LIVE.has(id) && liveProved(id, cell, of));
+    const open = id in notDone;
+    if (!open && !has) out.push(`${id}: a row without a test of its number, and not in the list of what is not done`);
+    if (open && has) out.push(`${id}: has a test of its number, take it out of the list`);
+  }
+  for (const id of Object.keys(notDone)) if (!S8_ROWS.includes(id)) out.push(`${id}: not a row of S8`);
+  return out;
+}
+
 /** The rows asked of S6. */
 const S6_ROWS = [...range('X', 12), 'S26', 'S6', 'S14'];
 /** The step a row of S5 is left to (`MOVED` or `LEFT`); '' when it is in neither. */
 const stepOf = (id: string) => MOVED[id] ?? LEFT[id]?.step ?? '';
 /** Whether a row has a test with its number in the name, in the unit files its cell names. */
-const proved = (id: string, of: (file: string) => string) =>
-  filesOf(rows.get(id) ?? '')
+const proved = (id: string, of: (file: string) => string, cell = rows.get(id) ?? '') =>
+  filesOf(cell)
     .files.filter((f) => f.endsWith('.test.mts'))
     .some((f) => titlesOf(of(f)).some((t) => carries(t, id)));
 /**
@@ -375,6 +436,59 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     expect(KNL.filter((id) => !rows.has(id))).toEqual([]);
     expect(Object.keys(NOT_S7).filter((id) => !KNL.includes(id) || id in S7_NOT_DONE)).toEqual([]);
     for (const [id, why] of Object.entries(NOT_S7)) expect(why, id).not.toBe('');
+  });
+
+  it('S8: every row of the plugin host and of the browser has a test of its number, or stands in the list', () => {
+    expect(s8Wrong(read, S8_NOT_DONE)).toEqual([]);
+  });
+
+  it('S8: a row with parts that the new page has not got is named with each of them, and no other row is', () => {
+    const said = S8_ROWS.filter((id) => rows.get(id)?.includes(NOT_ON_THE_PAGE));
+    expect(said).toEqual(Object.keys(S8_PARTS_NOT_DONE));
+    for (const [id, parts] of Object.entries(S8_PARTS_NOT_DONE)) {
+      for (const part of parts) expect(rows.get(id), id).toContain(`${part}: ${NOT_ON_THE_PAGE}`);
+      expect(rows.get(id)!.split(NOT_ON_THE_PAGE).length - 1, id).toBe(parts.length);
+    }
+  });
+
+  it('S8: the rule names a row taken out of the list without a test, and a name that is no row', () => {
+    const without = (id: string) => Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== id));
+    expect(s8Wrong(read, without('B3'))).toEqual([expect.stringMatching(/^B3: a row without a test/)]);
+    expect(s8Wrong(read, { ...S8_NOT_DONE, B99: 'request 99' })).toEqual(['B99: not a row of S8']);
+  });
+
+  it('S8: a live check proves a row of the browser only by the name of a check, in a script that CI runs', () => {
+    const live = 'test/smoke/live-next.cjs';
+    const list = S8_NOT_DONE;
+    const table = new Map(rows).set('B1', '`live-next.cjs`');
+    const added = (line: string) => (file: string) => (file === live ? `${read(file)}\n${line}\n` : read(file));
+    const named = added("check('B1: the address bar', true);");
+    const red = [expect.stringMatching(/^B1: a row without a test/)];
+    expect(s8Wrong(named, list, table)).toEqual([]);
+    expect(s8Wrong(added('// B1: the address bar'), list, table)).toEqual(red);
+    // A check that is commented out proves nothing.
+    expect(s8Wrong(added("// check('B1: the address bar', true);"), list, table)).toEqual(red);
+    expect(s8Wrong(added(" * check('B1: the address bar', true);"), list, table)).toEqual(red);
+    // The same check, and no leg starts the runner of its file.
+    const unrun = (file: string) =>
+      file === LEGS ? named(file).replaceAll('run-pages.cjs', 'run-theme.cjs') : named(file);
+    // The rows that browser-next.cjs alone proves go red with it: B1, B2 and B11.
+    expect(s8Wrong(unrun, list, table)).toEqual(
+      ['B1', 'B2', 'B11'].map((id) => expect.stringMatching(new RegExp(`^${id}: a row without a test`))),
+    );
+  });
+
+  it('S8: a live check does not prove a row of the project window or of the plugin host', () => {
+    const smoke = 'test/smoke/project-next.cjs';
+    const only = (id: string) => (file: string) => {
+      if (file === smoke) return `${read(file)}\ncheck('${id}: seen on the screen', true);\n`;
+      return file.endsWith('.test.mts') ? read(file).replaceAll(id, `${id[0]}0`) : read(file);
+    };
+    expect(rows.get('P34')).toContain('`project-next.cjs`');
+    expect(s7Wrong(only('P34'), S7_NOT_DONE)).toEqual([expect.stringMatching(/^P34: a row without a test/)]);
+    const list = Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== 'H1'));
+    const table = new Map(rows).set('H1', '`project-next.cjs`');
+    expect(s8Wrong(only('H1'), list, table)).toEqual([expect.stringMatching(/^H1: a row without a test/)]);
   });
 
   it('the rule finds what it looks for: a lost number, a lost file, a number inside another one', () => {

@@ -1085,7 +1085,7 @@ describe('renderer/next: the minimal project page', () => {
   });
 });
 
-// The journal lines of the project window (docs/renderer-inventory.md P40; the lines of `NOT_YET` come with H1–H3 in S8).
+// The journal lines of the project window (docs/renderer-inventory.md P40).
 // Every `t.log(...)` of renderer/project-page.js against every Russian text of the code of the new page
 // (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
 // below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
@@ -1128,9 +1128,7 @@ describe('renderer/next: the journal lines of the project window against the leg
     'окошко «Агенты» не открылось: {}': ['часть окна {} не нарисована: {}', 'docs/answers-05-s7.md §4'],
   };
   /** A text of the new page that stands in for a legacy line until a request brings that line -> the legacy line. */
-  const FOR_NOW: Record<string, string> = {
-    'плагин {}: свой — на новой странице пока не загружается (S8)': 'плагин {}: свой, выключен — код не загружен',
-  };
+  const FOR_NOW: Record<string, string> = {};
   /** A Russian text of the new page that is no journal line -> what it is. */
   const NOT_A_LINE: Record<string, string> = {
     'это вкладка-страница, а не терминал: закрывает host.pages.removeTab':
@@ -1143,19 +1141,14 @@ describe('renderer/next: the journal lines of the project window against the leg
       'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1158',
     '«{}»: {} ещё работает — закрыть с остановкой: --force':
       'the answer { error, code: 4 } of `KermachTermClose` to main, project-page.js:1159',
+    'не загрузился': 'the reason in «плагин {}: {}», the line of project-page.js:2499 for a user plugin',
     да: 'a word of the font line, the substitution of project-page.js:461',
     НЕТ: 'a word of the font line, as above',
     _дела: 'the folder of the inbox in the settings',
     Русский: 'the name of the language in the settings',
   };
   /** A legacy line the new page has not got yet -> the request that brings it. */
-  const NOT_YET: Record<string, string> = {
-    'плагин {}: не отправлено в Worker: {}': 'S8 (the user Worker, H1–H3)',
-    'плагин {}: не включён — ошибка при запуске': 'S8 (the user Worker, H1–H3)',
-    'плагин {}: kermachPlugin не вызван — не запущен': 'S8 (the user Worker, H1–H3)',
-    'плагин {}: больше {} строк в окне — новые не показаны': 'S8 (the user Worker, H1–H3)',
-    'плагин {}: свой, выключен — код не загружен': 'S8 (the user Worker, H1–H3)',
-  };
+  const NOT_YET: Record<string, string> = {};
   const escape = (p: string) => p.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
   const pattern = (text: string) => new RegExp(`^${text.split('{}').map(escape).join('.+')}$`);
   const recorded = (ref: string): boolean => {
@@ -1194,15 +1187,9 @@ describe('renderer/next: the journal lines of the project window against the leg
       expect(recorded(ref), ref).toBe(true);
     }
   });
-  it('what is left for S8 is these five lines of a user plugin and no other: S7 closed P40 with them', () => {
-    const step = 'S8 (the user Worker, H1–H3)';
-    expect(NOT_YET).toEqual({
-      'плагин {}: не отправлено в Worker: {}': step,
-      'плагин {}: не включён — ошибка при запуске': step,
-      'плагин {}: kermachPlugin не вызван — не запущен': step,
-      'плагин {}: больше {} строк в окне — новые не показаны': step,
-      'плагин {}: свой, выключен — код не загружен': step,
-    });
+  it('no legacy line is left for a later request: S7 left five of a user plugin, and S8 brought them', () => {
+    expect(NOT_YET).toEqual({});
+    expect(FOR_NOW).toEqual({});
   });
   it('the tables hold no entry that the code has left behind', () => {
     const on = new Set(texts.map((t) => t.text));

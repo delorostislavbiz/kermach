@@ -167,18 +167,18 @@ const world = (list: unknown[], more: { settings?: unknown } = {}) => {
 const LIST = [
   { id: 'roadmap', name: 'Roadmap', url: 'kermach-app://app/plugins/roadmap/window.js' },
   { id: 'limits', name: 'Limits', url: 'kermach-app://app/plugins/limits/window.js', enabled: false },
-  { id: 'mine', name: 'Mine', url: 'file:///D:/mine/window.js', own: true },
+  { id: 'mine', name: 'Mine', url: 'kermach-app://app/own/mine/window.js', own: true, enabled: false },
 ];
 
 describe('renderer/next: the plugins of the project window, request 16 of S7', () => {
-  it('H3: the tags go in the order of the list, not async, with their plugin; a user plugin is not loaded (S8)', async () => {
+  it('H3: the tags go in the order of the list, not async, with their plugin; a user plugin is not one of them', async () => {
     const w = world(LIST);
     await tick();
     expect(w.tags.map((t) => [t.src, t.async, t.dataset['plugin']])).toEqual([
       ['kermach-app://app/plugins/roadmap/window.js', false, 'roadmap'],
       ['kermach-app://app/plugins/limits/window.js', false, 'limits'],
     ]);
-    expect(w.journal).toEqual(['плагин mine: свой — на новой странице пока не загружается (S8)']);
+    expect(w.journal).toEqual(['плагин mine: свой, выключен — код не загружен']);
     w.run('roadmap', () => {});
     w.tags[1]?.onerror?.();
     await w.loader.loaded;
