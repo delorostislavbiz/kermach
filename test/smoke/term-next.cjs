@@ -1510,6 +1510,67 @@ const run = async () => {
     );
   }
 
+  // P10: the edge of the right panel carried with the mouse: the terminals are fitted to the width that is left. To the
+  // right, so that a narrow screen does not matter: the panel gets narrower and the terminal wider. Carried back after.
+  {
+    const zoom = wc.getZoomFactor();
+    const at = (x, y, more = {}) => ({
+      x: Math.round(x * zoom),
+      y: Math.round(y * zoom),
+      button: 'left',
+      clickCount: 1,
+      ...more,
+    });
+    const grip = () =>
+      wc.executeJavaScript(`(() => {
+        const g = document.getElementById('rightGrip');
+        const r = g && g.getBoundingClientRect();
+        const right = document.getElementById('right');
+        return r && r.width && right && !right.hidden
+          ? { x: r.left + r.width / 2, y: r.top + r.height / 2, panel: right.getBoundingClientRect().width } : null;
+      })()`);
+    const onScreen = async () => (await state()).find((p) => p.on);
+    const daemonCols = async (sid) => (await c.request('list')).sessions.find((x) => x.sid === sid)?.cols;
+    const carryEdge = async (by) => {
+      const from = await grip();
+      wc.sendInputEvent({ type: 'mouseMove', ...at(from.x, from.y) });
+      wc.sendInputEvent({ type: 'mouseDown', ...at(from.x, from.y) });
+      for (const f of [0.25, 0.5, 0.75, 1]) {
+        await sleep(60);
+        wc.sendInputEvent({ type: 'mouseMove', ...at(from.x + by * f, from.y, { modifiers: ['leftButtonDown'] }) });
+      }
+      // The moves of a hidden window come with the next event that is not one (as in P20 above).
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+      await sleep(150);
+      wc.sendInputEvent({ type: 'mouseUp', ...at(from.x + by, from.y) });
+    };
+    const closed = !(await grip());
+    if (closed) await clicks('#rightShow');
+    await until(grip, 40);
+    await sleep(600);
+    const open = { panel: (await grip())?.panel, cols: (await onScreen())?.cols };
+    await carryEdge(100);
+    await until(async () => (await onScreen())?.cols > open.cols, 40);
+    await sleep(600);
+    const sid = (await onScreen())?.sid;
+    const narrow = { panel: (await grip())?.panel, cols: (await onScreen())?.cols, daemon: await daemonCols(sid) };
+    await carryEdge(-100);
+    await until(async () => (await onScreen())?.cols === open.cols, 40);
+    const again = { panel: (await grip())?.panel, cols: (await onScreen())?.cols };
+    check(
+      'the edge of the right panel dragged 100 px: the panel is narrower and the terminal has more columns, on the screen and in the daemon; dragged back, as before (P10)',
+      !!open.cols &&
+        Math.abs(open.panel - narrow.panel - 100) <= 2 &&
+        narrow.cols > open.cols &&
+        narrow.daemon === narrow.cols &&
+        Math.abs(again.panel - open.panel) <= 2 &&
+        again.cols === open.cols,
+      JSON.stringify({ open, narrow, again }),
+    );
+    if (closed) await clicks('#right [data-act="close"], #rtabs [data-act="close"]');
+  }
+
   // 11. The programs end: the window says so in their tabs. The tabs stay in the file of the project.
   for (const { sid } of tabs) await c.request('kill', { sid });
   const notices = async () => (await state()).map((p) => p.text.filter((l) => /^\[.+\]$/.test(l.trim())).at(-1) ?? '');
