@@ -1665,7 +1665,11 @@ const run = async () => {
         wc.sendInputEvent({ type: 'keyUp', keyCode });
       }
     };
-    const has = async (sid, text) => String((await c.request('read', { sid })).text || '').includes(text);
+    // Without the line ends: in a narrow part a typed text is wrapped, and `read` gives each row on its own line.
+    const has = async (sid, text) =>
+      String((await c.request('read', { sid })).text || '')
+        .replace(/\r?\n/g, '')
+        .includes(text);
     const got = [];
     const says = async (how, sid, text) => {
       type(text);
