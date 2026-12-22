@@ -26,7 +26,7 @@ const EVENTS = [
   'WebFrameWidgetImpl::HandleInputEvent',
 ];
 /** And any event of a deferred frame or of a frame sink: none is in a recording of a healthy window. */
-const ALSO = /Defer|FrameSink/;
+const ALSO = /DeferMainFrame|DeferCommit|FrameSink/;
 
 /** How many frames the page asks for and gets in one second. */
 const FRAMES =
