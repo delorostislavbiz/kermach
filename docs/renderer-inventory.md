@@ -455,25 +455,27 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 
 ## 11. Counts, and what was not found
 
-| Part | Items | Without any test (`none`), 15.12.2026 | Without any test, the close of S5 (17.12.2026) |
-|---|---|---|---|
-| 2. Shared layer (S1 to S26) | 26 | 23 | 2 (S12, S26: moved); a part: 3 (S4, S6, S14) |
-| 3. Project window (P1 to P40) | 40 | 35 | 35; a part: 1 |
-| 4. Terminal (X1 to X12) | 12 | 11 | 11; a part: 1 |
-| 5. Projects window (W1 to W20) | 20 | 17 | 0; a part: 1 (W18: main's side, unchanged) |
-| 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 | 24; a part: 24 (the project window) |
-| 7.1 Keys | 16 | 16 | 10; a part: 1 |
-| 7.2 Menus | 14 | 13 | 9 |
-| 7.3 `localStorage` keys | 9 | 7 | 6 |
-| 7.4 Sync reads | 6 | not applicable (no test reads them) | not applicable |
-| 7.5 Globals, events, element ids | 13 | 11 | 9; a part: 1 |
-| 8.1 Host members | 10 | 4 | 4 |
-| 8.2 Capabilities | 8 | 8 | 8 |
-| 8.3 Worker rows (H1 to H3) | 3 | 0 | 0 |
-| 9. Browser window part (B1 to B13) | 13 | 12 | 12 |
-| 10. `macos` branch (M1 to M13) | 13 | not applicable (no code on `main`) | not applicable |
+| Part | Items | Without any test (`none`), 15.12.2026 | Without any test, the close of S5 (17.12.2026) | Without any test, 23.12.2026 (S8 is not closed) |
+|---|---|---|---|---|
+| 2. Shared layer (S1 to S26) | 26 | 23 | 2 (S12, S26: moved); a part: 3 (S4, S6, S14) | 0 |
+| 3. Project window (P1 to P40) | 40 | 35 | 35; a part: 1 | 0 |
+| 4. Terminal (X1 to X12) | 12 | 11 | 11; a part: 1 | 0 |
+| 5. Projects window (W1 to W20) | 20 | 17 | 0; a part: 1 (W18: main's side, unchanged) | 0; a part: 1 (W18, as before) |
+| 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 | 24; a part: 24 (the project window) | 24; a part: 24 |
+| 7.1 Keys | 16 | 16 | 10; a part: 1 | 5 (K7, K8, K9, K15, K16) |
+| 7.2 Menus | 14 | 13 | 9 | 1 (N9); a part: 1 (N14) |
+| 7.3 `localStorage` keys | 9 | 7 | 6 | 1 (L9) |
+| 7.4 Sync reads | 6 | not applicable (no test reads them) | not applicable | not applicable |
+| 7.5 Globals, events, element ids | 13 | 11 | 9; a part: 1 | 6; a part: 1 |
+| 8.1 Host members | 10 | 4 | 4 | 0 |
+| 8.2 Capabilities | 8 | 8 | 8 | 0 |
+| 8.3 Worker rows (H1 to H3) | 3 | 0 | 0 | 0 |
+| 9. Browser window part (B1 to B13) | 13 | 12 | 12 | 1 (B7); B6: only the daemon's side has one |
+| 10. `macos` branch (M1 to M13) | 13 | not applicable (no code on `main`) | not applicable | not applicable (no code on `main`) |
 
 **At the close of S5 (17.12.2026):** 60 of the 114 behaviour rows have no test, and 130 of the 253 rows of every kind. How they are counted: a row is without a test when its cell `Test` begins with `none`; a row whose cell names a test and then a part with `none` is in "a part". The tests of S5 run the **new** pages; the legacy pages are only what they are compared with. `test/unit/renderer-inventory.test.mts` holds the rows S1–S26 and W1–W20: each has a test with its number in the name, and what has none is listed there by name.
+
+**On 23.12.2026, S8 not closed yet:** by the same count, 1 of the 114 behaviour rows has no test (B7), and 38 of the 253 rows of every kind (1 + 24 + 5 + 1 + 1 + 6). Not closed in S8: B6, B7, K15 and a part of N14 (bookmarks, folders, the agent choice). The count reads the cells `Test`, not the tests: the cells of section 6 and of K7, K8, K9 and N9 were not looked through again after S6 and S7, so a test may be there that its cell does not name.
 
 **The snapshot of 15.12.2026:** rows without a test: 98 of the 114 behaviour rows (S, P, X, W, B and H). Counting also the call rows, keys, menus, storage keys, globals, host members and capabilities, 216 of 253 rows have no test (98 + 59 + 16 + 13 + 7 + 11 + 4 + 8). A row with a test is covered only as the table says (a DOM read, a count in main, a static check). No test did then what the new page has to do, which is to draw the page and answer a click.
 

@@ -673,8 +673,8 @@ The pre-04 fixture loads: that is T6's twin.
   `page-name.cjs`) also names `dist/projects.html` `projects` and `dist/project.html` `project:<pN>`.
   - In S5 the switch is `projects:next,project:legacy`. `projects-window` opens a project window and closes it by its
     `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
-  - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs` and `agents` run
-    with `projects:next,project:next`, the other twins as before.
+  - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs`, `agents`,
+    `crooked-ipc` and `plugins` (S8) run with `projects:next,project:next`, the other twins as before.
   - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared
@@ -699,6 +699,18 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
   independent terminals have no order between them. The order within a terminal, the number of the writes, their data
   and their terminal are compared exactly. Every other channel, `term:attach` too, and every legacy page keep the order
   of the window. What the check does not see any more: the order of `term:write` between two tabs of one window.
+- **The `list` of the plugin Limits is not compared in the twin of `plugins`** (`limitsLists` in `meaning.cjs`, S8, #373, the
+  lead's decision; the owners have not confirmed it yet). The plugin asks its main part on a timer of 30 s, and for each
+  `limits get` main asks the daemon for the `list` twice, so the clock says into which step that falls. The rule holds only
+  for the session `plugins`, the new project page and main's connection, and only when the same side has a `limits get` in
+  the step, no `list` of the step has a session, and the other side has no `list` there at all. What the check does not see
+  any more: in such a step, an empty `list` too many or missing.
+- **A dropped call of a plugin may take its own `list` with it** (`lists` beside a `drop`, `listsOf` in `replay.cjs`, S8, #373,
+  the lead's decision; the owners have not confirmed it yet). Main asks the daemon for the `list` for each `roadmap sync` and
+  each `history waitCount`, so an entry of D-057 that drops the call names that one `list` too. If the step has fewer empty
+  ones than the entries name, the run is refused; one too many stays red. What the check does not see any more: in those
+  steps, that one empty `list` missing for another reason. The empty lists of a step are all the same, so the order decides
+  which of them is taken, not a proof.
 - **The arguments are the legacy page's.** The new pages encode with the contract's schema before they send (answers
   §3.12), but the encoding is a check: the page sends the arguments as it built them. A decoded value would lose unknown
   keys (`onExcessProperty` is only `ignore` or `error` at the tag, main-design §1), and `term:create`'s `opts` and
