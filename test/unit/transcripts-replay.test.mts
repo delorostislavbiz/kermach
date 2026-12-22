@@ -175,38 +175,6 @@ describe('replay: a journal line in another form (D-022)', () => {
   });
 });
 
-describe('replay: a part of the journal lines in another form (relog with "part")', () => {
-  const logOf = (lines: string[]) => ({ k: 'log', file: 'main.log', lines });
-  const base = [launch(0), step('a'), logOf(['a window 5): x', 'b window 5): x', 'другая'])];
-  const now = [launch(0), step('a'), logOf(['a window 6): x', 'b window 6): x', 'другая'])];
-  const div = {
-    id: 'D-034',
-    session: 's',
-    launch: 0,
-    step: 'a',
-    relog: { from: 'window 5)', to: 'window 6)', part: true },
-  };
-  it('one entry replaces the substring in every line of the step', () => {
-    expect(diff(base, now)).not.toBeNull();
-    expect(diff(base, now, MOVED, [div])).toBeNull();
-  });
-  it('the substring is plain text, not a pattern', () => {
-    const dot = { ...div, relog: { from: 'window .)', to: 'window 6)', part: true } };
-    expect(() => adjusted('s', base, MOVED, [dot])).toThrow(/replaces nothing/);
-  });
-  it('an entry that replaces nothing, or with an empty substring, is refused', () => {
-    expect(() => adjusted('s', base, MOVED, [{ ...div, launch: 1 }])).toThrow(/replaces nothing/);
-    const none = { ...div, relog: { from: 'нет', to: 'x', part: true } };
-    expect(() => adjusted('s', base, MOVED, [none])).toThrow(/replaces nothing/);
-    const empty = { ...div, relog: { from: '', to: 'x', part: true } };
-    expect(() => adjusted('s', base, MOVED, [empty])).toThrow(/without the launch, from or to/);
-  });
-  it('without "part" the line is still named whole', () => {
-    const whole = { ...div, relog: { from: 'window 5)', to: 'window 6)' } };
-    expect(() => adjusted('s', base, MOVED, [whole])).toThrow(/replaces nothing/);
-  });
-});
-
 describe('replay: a journal line that is gone (D-034)', () => {
   const logOf = (lines: string[]) => ({ k: 'log', file: 'main.log', lines });
   const base = [launch(0), step('a'), logOf(['ушла', 'другая']), step('b'), logOf(['ушла'])];

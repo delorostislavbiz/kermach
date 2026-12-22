@@ -94,8 +94,7 @@
       "k": "log",
       "file": "main.log",
       "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-025",
@@ -138,8 +137,7 @@
       "k": "log",
       "file": "main.log",
       "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-025",
@@ -2403,8 +2401,7 @@
         "[<pid>] вызов term:warm отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов term:write отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-016",
@@ -2626,8 +2623,7 @@
         "[<pid>] вызов term:warm отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов term:write отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-017",
@@ -3131,8 +3127,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3148,8 +3143,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3165,8 +3159,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3182,8 +3175,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3199,8 +3191,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3216,8 +3207,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3237,8 +3227,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3254,8 +3243,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3271,8 +3259,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3288,8 +3275,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3309,8 +3295,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3326,8 +3311,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3343,8 +3327,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3360,8 +3343,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3381,8 +3363,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3398,8 +3379,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3415,8 +3395,7 @@
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3496,8 +3475,7 @@
         "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3513,8 +3491,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3530,8 +3507,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3547,8 +3523,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3564,8 +3539,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3581,8 +3555,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3598,8 +3571,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3615,8 +3587,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3632,8 +3603,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3649,25 +3619,7 @@
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
       ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3682,13 +3634,16 @@
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
+        "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
+        "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
         "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3704,8 +3659,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3721,8 +3675,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3738,8 +3691,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3755,8 +3707,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3772,8 +3723,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3789,8 +3739,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3810,8 +3759,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3827,8 +3775,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3844,8 +3791,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3861,8 +3807,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3882,8 +3827,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3899,8 +3843,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3916,8 +3859,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3933,8 +3875,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3954,8 +3895,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3971,8 +3911,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -3988,8 +3927,7 @@
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4005,8 +3943,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4022,8 +3959,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4039,8 +3975,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4056,8 +3991,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4073,8 +4007,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4090,8 +4023,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4107,8 +4039,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4124,8 +4055,7 @@
       "answer": {
         "error": "вызов не из окна программы"
       }
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-036",
@@ -4141,8 +4071,7 @@
         "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
         "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
       ]
-    },
-    "pages": "legacy"
+    }
   },
   {
     "id": "D-039",
@@ -11307,4126 +11236,6 @@
       "payload": {
         "sid": "<sid2>"
       }
-    }
-  },
-  {
-    "id": "D-025",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"]
-    },
-    "pages": "next"
-  },
-  {
-    "id": "D-016",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов term:attach отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:close отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:create отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:ctxWin отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:hide отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:image отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:paste отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:reorder отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:resize отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:restart отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:seen отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:unhide отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:update отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:warm отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:write отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "next"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:import отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:set отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов settings:first отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "next"
-  },
-  {
-    "id": "D-025",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"]
-    },
-    "pages": "next"
-  },
-  {
-    "id": "D-016",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов term:attach отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:close отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:create отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:ctxWin отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:hide отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:image отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:paste отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:reorder отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:resize отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:restart отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:seen отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:unhide отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:update отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:warm отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:write отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "next"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:import отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:set отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов settings:first отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "next"
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "pages": "next",
-    "relog": {
-      "from": "window 5): data:text/html",
-      "to": "window 6): data:text/html",
-      "part": true
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "relog": {
-      "from": "<app>/renderer/projects.html",
-      "to": "kermach-app://app/renderer/dist/projects.html",
-      "part": true
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "relog": {
-      "from": "window 5): data:text/html",
-      "to": "window 6): data:text/html",
-      "part": true
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "relog": {
-      "from": "<app>/renderer/projects.html",
-      "to": "kermach-app://app/renderer/dist/projects.html",
-      "part": true
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "relog": {
-      "from": "kermach-app://app/renderer/index.html",
-      "to": "kermach-app://app/renderer/dist/project.html",
-      "part": true
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
-        }
-      ],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "storage:legacy",
-      "kind": "sync",
-      "args": [],
-      "answer": {}
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "storage:legacy-done",
-      "kind": "send",
-      "args": []
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "open",
-    "pages": "next",
-    "win": "projects",
-    "ch": "settings:dict",
-    "answer": {
-      "lang": "ru",
-      "dict": {
-        "$file": "plugins/translate/ru.json"
-      }
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "projects.json": {
-          "v": 2,
-          "last": "",
-          "groups": [],
-          "projects": [],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": false,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": false,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": false,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": false,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": false,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": false,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "imported": true,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "event",
-      "win": "projects",
-      "ch": "prefs:changed",
-      "payload": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "parts": ["look", "dict"]
-        }
-      ],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>"
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "win": "projects",
-    "drop": "settings:dict"
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": {
-        "lang": "ru",
-        "dict": {
-          "$file": "plugins/translate/ru.json"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "",
-          "groups": [],
-          "projects": [],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "foreign",
-      "ch": "storage:legacy",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "foreign",
-      "ch": "storage:legacy-done",
-      "kind": "send",
-      "args": []
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "",
-          "groups": [],
-          "projects": [],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
-        }
-      ],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "storage:legacy",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "storage:legacy",
-      "kind": "sync",
-      "args": [7],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "storage:legacy-done",
-      "kind": "send",
-      "args": []
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "storage:legacy-done",
-      "kind": "send",
-      "args": [7]
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "win": "projects",
-    "drop": "settings:dict"
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": {
-        "lang": "ru",
-        "dict": {
-          "$file": "plugins/translate/ru.json"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [7],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "",
-          "groups": [],
-          "projects": [],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "win-close",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "",
-          "groups": [],
-          "projects": [],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "windows.json": {
-          "v": "<n>",
-          "windows": {
-            "projects": {
-              "x": "<n>",
-              "y": "<n>",
-              "width": "<n>",
-              "height": "<n>",
-              "maximized": false
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "win": "project:<p1>",
-    "drop": "storage:legacy"
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "win": "project:<p1>",
-    "drop": "storage:legacy-done"
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "win": "project:<p1>",
-    "ch": "settings:dict",
-    "answer": {
-      "lang": "ru",
-      "dict": {
-        "$file": "plugins/translate/ru.json"
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "<project1>",
-          "groups": [],
-          "projects": [
-            {
-              "id": "<p1>",
-              "name": "crooked",
-              "path": "<project1>",
-              "color": "#737373",
-              "icon": "folder",
-              "group": null,
-              "openedAt": "<time>"
-            }
-          ],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "windows.json": {
-          "v": "<n>",
-          "windows": {
-            "projects": {
-              "x": "<n>",
-              "y": "<n>",
-              "width": "<n>",
-              "height": "<n>",
-              "maximized": false
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "look": null,
-        "dict": {
-          "lang": "ru",
-          "dict": {
-            "$file": "plugins/translate/ru.json"
-          }
-        },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "look": null,
-        "dict": {
-          "lang": "ru",
-          "dict": {
-            "$file": "plugins/translate/ru.json"
-          }
-        },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "look": null,
-        "dict": {
-          "lang": "ru",
-          "dict": {
-            "$file": "plugins/translate/ru.json"
-          }
-        },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "look": null,
-        "dict": {
-          "lang": "ru",
-          "dict": {
-            "$file": "plugins/translate/ru.json"
-          }
-        },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": [],
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
-        }
-      ],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "win": "projects",
-    "ch": "settings:dict",
-    "answer": {
-      "lang": "ru",
-      "dict": {
-        "$file": "plugins/translate/ru.json"
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "<project1>",
-          "groups": [],
-          "projects": [
-            {
-              "id": "<p1>",
-              "name": "crooked",
-              "path": "<project1>",
-              "color": "#737373",
-              "icon": "folder",
-              "group": null,
-              "openedAt": "<time>"
-            }
-          ],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "tabs/<p1>.agent.json": {
-          "v": 1,
-          "open": false
-        },
-        "tabs/<p1>.marks.json": {
-          "v": 1,
-          "marks": []
-        },
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "windows.json": {
-          "v": "<n>",
-          "windows": {
-            "projects": {
-              "x": "<n>",
-              "y": "<n>",
-              "width": "<n>",
-              "height": "<n>",
-              "maximized": false
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": false,
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "imported": true,
-        "sideOff": {},
-        "grpOff": {}
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "look": "<folded>",
-        "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
-        "version": "<version>",
-        "tabIcons": "<folded>",
-        "prefs": {
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "win": "project:<p1>",
-    "drop": "settings:dict"
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": {
-        "lang": "ru",
-        "dict": {
-          "$file": "plugins/translate/ru.json"
-        }
-      }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [7],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "<project1>",
-          "groups": [],
-          "projects": [
-            {
-              "id": "<p1>",
-              "name": "crooked",
-              "path": "<project1>",
-              "color": "#737373",
-              "icon": "folder",
-              "group": null,
-              "openedAt": "<time>"
-            }
-          ],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "tabs/<p1>.agent.json": {
-          "v": 1,
-          "open": false
-        },
-        "tabs/<p1>.marks.json": {
-          "v": 1,
-          "marks": []
-        },
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "windows.json": {
-          "v": "<n>",
-          "windows": {
-            "projects": {
-              "x": "<n>",
-              "y": "<n>",
-              "width": "<n>",
-              "height": "<n>",
-              "maximized": false
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "stop-all",
-    "pages": "next",
-    "add": {
-      "k": "files",
-      "root": "<data>",
-      "files": {
-        "api-key.json": {
-          "v": 1,
-          "mode": "",
-          "enc": "",
-          "last4": "",
-          "cmd": "",
-          "budget": 5,
-          "model": ""
-        },
-        "daemon.key": ["<secret>"],
-        "hooks-settings.json": {
-          "hooks": {
-            "UserPromptSubmit": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "PermissionRequest": [
-              {
-                "matcher": "*",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Notification": [
-              {
-                "matcher": "elicitation_dialog|permission_prompt",
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "Stop": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ],
-            "StopFailure": [
-              {
-                "hooks": [
-                  {
-                    "type": "http",
-                    "url": "http://127.0.0.1:<port>/hook/claude",
-                    "timeout": 5,
-                    "headers": {
-                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
-                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
-                    },
-                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
-                  }
-                ]
-              }
-            ]
-          },
-          "statusLine": {
-            "type": "command",
-            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
-          },
-          "crossSessionInbound": "accept"
-        },
-        "icons/<p1>-737373-folder.png": "<png>",
-        "legacy-storage.done": ["<time>"],
-        "plugins-data/history/index.sqlite": "<sqlite>",
-        "plugins-data/roadmap/run-state.json": {
-          "v": 1
-        },
-        "projects.json": {
-          "v": 2,
-          "last": "<project1>",
-          "groups": [],
-          "projects": [
-            {
-              "id": "<p1>",
-              "name": "crooked",
-              "path": "<project1>",
-              "color": "#737373",
-              "icon": "folder",
-              "group": null,
-              "openedAt": "<time>"
-            }
-          ],
-          "importedFromOrca": {
-            "at": "<time>",
-            "count": 0,
-            "note": "чистая папка: Орку не читаем"
-          }
-        },
-        "settings.json": {
-          "v": 1,
-          "uiZoom": 100,
-          "termFont": 17,
-          "mdShift": 0,
-          "sound": true,
-          "notify": true,
-          "copySelect": true,
-          "sleepMin": 60,
-          "theme": "",
-          "ui": "termius",
-          "appearance": "system",
-          "lang": "",
-          "projectsBase": "",
-          "inboxDir": "",
-          "plugins": {
-            "browser": false
-          },
-          "pluginMain": {},
-          "agents": {},
-          "pluginSettings": {},
-          "layoutPresets": []
-        },
-        "tab-icons.json": [],
-        "tabs/<p1>.agent.json": {
-          "v": 1,
-          "open": false
-        },
-        "tabs/<p1>.marks.json": {
-          "v": 1,
-          "marks": []
-        },
-        "window-prefs.json": {
-          "v": 1,
-          "imported": true,
-          "sideOff": {},
-          "grpOff": {}
-        },
-        "windows.json": {
-          "v": "<n>",
-          "windows": {
-            "projects": {
-              "x": "<n>",
-              "y": "<n>",
-              "width": "<n>",
-              "height": "<n>",
-              "maximized": false
-            },
-            "<p1>": {
-              "x": "<n>",
-              "y": "<n>",
-              "width": "<n>",
-              "height": "<n>",
-              "maximized": false
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] перенос localStorage: снято ключей 0",
-        "[<pid>] перенос localStorage: применён, метка записана"
-      ]
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] настройки окна: перенесены из localStorage (0 ключей)",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
-      ]
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов storage:legacy-done отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
-      ]
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": ["[<pid>] перенос localStorage: применён, метка записана"]
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
-      ]
-    }
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "unlog": "[<pid>] перенос localStorage: снято ключей 1"
-  },
-  {
-    "id": "D-034",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] перенос localStorage: снято ключей 0",
-        "[<pid>] вызов storage:legacy-done отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
-      ]
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] настройки окна: перенесены из localStorage (0 ключей)",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл"
-      ]
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
-      ]
-    }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Missing key) — обработан как пришёл",
-        "[<pid>] вызов prefs:import: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
-        "[<pid>] вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
-        "[<pid>] вызов settings:first: данные не по договору ([0]: Expected object | null | undefined) — обработан как пришёл"
-      ]
     }
   }
 ]

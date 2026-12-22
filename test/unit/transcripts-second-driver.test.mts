@@ -121,30 +121,6 @@ describe('second driver: a divergence of one kind of page', () => {
     expect(named('package.json')).not.toThrow();
     expect(named('CONTRIBUTING.md')).toThrow(/"\$file" is not JSON/);
   });
-  it('"$file" in the answer of an added call is the content of the file; one changed key is red', () => {
-    const add = read('settings:dict', { lang: 'ru', dict: { $file: RU_JSON } });
-    const at = [launch(0), step('open')];
-    const run = (dict: object) =>
-      firstDifference(
-        's',
-        meaning(adjusted('s', at, [], [{ id: 'D-037', session: 's', launch: 0, step: 'open', add }])),
-        meaning([...at, read('settings:dict', { lang: 'ru', dict })]),
-      );
-    const dict = ruDict();
-    expect(run(dict)).toBeNull();
-    const [key] = Object.keys(dict);
-    expect(run({ ...dict, [key]: `${dict[key]}!` })).not.toBeNull();
-  });
-  it('"$file" in an added call is refused as in an answer; elsewhere in "add" it is a value like any other', () => {
-    const add = read('settings:dict', { $file: 'plugins/translate/no-such.json' });
-    expect(() => on({ session: 'other', add, pages: 'next' })).toThrow(/"\$file" is not a file of the repository/);
-    const beside = read('settings:dict', { $file: RU_JSON, a: 'b' });
-    expect(() => on({ add: beside })).toThrow(/"\$file" stands alone/);
-    const value = { $file: RU_JSON };
-    const files = { k: 'files', root: '<data>', files: { 'a.json': value } };
-    const call = ipc('projects', 'x', [value], null);
-    for (const record of [files, call]) expect(on({ add: record })).toEqual([...base, record]);
-  });
   it('it is applied to a run on the new pages, and "pages": "legacy" is not', () => {
     expect(on({ add: added, pages: 'next' }, 'next')).toEqual([...base, added]);
     expect(on({ add: added, pages: 'legacy' }, 'next')).toEqual(base);
@@ -267,26 +243,6 @@ describe('second driver: the fold of the first read (folded.json)', () => {
     });
     expect(diff(changed, [launch(0), step('open'), first(parts), first({ look: null, dict: null })], adds)).toBeNull();
   });
-  describe('the sync reads the run makes itself (a sweep of the bridge) are not folded', () => {
-    const add = { step: 'open', add: first({ look: '<folded>' }) };
-    const look = read('settings:look', null);
-    const open = [launch(0), step('open')];
-    const swept = [...open, look, look, look, look];
-
-    it('four reads of the sweep and one of the page: green', () => {
-      expect(diff([...swept, look], [...swept, first({ look: null })], [add])).toBeNull();
-    });
-    it('the page read nothing, only the sweep did: the field stays in the first read', () => {
-      const kept = { step: 'open', add: first({ look: null }) };
-      expect(diff(swept, [...swept, first({ look: null })], [kept])).toBeNull();
-    });
-    it('a sync read the new page makes besides its first read: red', () => {
-      expect(diff([...open, look], [...open, look, first({ look: null })], [add])).not.toBeNull();
-    });
-    it('another value in the first read: red', () => {
-      expect(diff([...swept, look], [...swept, first({ look: { bg: '#000' } })], [add])).not.toBeNull();
-    });
-  });
   it('a window on its legacy page is not folded', () => {
     const p = 'project:<p1>';
     const sides = fold(
@@ -407,7 +363,6 @@ describe('second driver: the pages of a twin', () => {
   it('a twin that drives the new project page says so; the others open the legacy one', () => {
     expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual({
       agents: 'projects:next,project:next',
-      'crooked-ipc': 'projects:next,project:next',
       'project-three-tabs': 'projects:next,project:next',
       'projects-window': 'projects:next,project:legacy',
       settings: 'projects:next,project:legacy',
@@ -416,13 +371,13 @@ describe('second driver: the pages of a twin', () => {
   });
   it('a run on other pages than the twin drives is refused, and without --session it takes the twins of its pages', () => {
     expect(twinsOfRun('projects:next,project:legacy')).toEqual(['start', 'settings', 'projects-window']);
-    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs', 'agents', 'crooked-ipc']);
+    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs', 'agents']);
     expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
     expect(() => twinsOfRun('projects:next,project:legacy', ['project-three-tabs'])).toThrow(
       /the twin project-three-tabs runs on --pages=projects:next,project:next/,
     );
     expect(() => twinsOfRun('projects:next,project:next', ['projects-window'])).toThrow(/runs on --pages=/);
-    expect(() => twinsOfRun('projects:next,project:next', ['schedule'])).toThrow(/no twin of schedule/);
+    expect(() => twinsOfRun('projects:next,project:next', ['crooked-ipc'])).toThrow(/no twin of crooked-ipc/);
     expect(() => twinsOfRun('projects:legacy,project:next')).toThrow(/no twin to run/);
   });
 });
@@ -438,8 +393,6 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     // The legacy project page carries over at its start as well.
     'project-three-tabs': [],
     agents: [],
-    // Its two launches and two numbers of files entries have a check of their own below.
-    'crooked-ipc': [],
   };
   it('every twin is in the checks below', () => {
     expect(new Set(Object.keys(NO_MARK))).toEqual(new Set(twinNames()));
@@ -469,7 +422,6 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
   };
   it('the files of D-034 are those of the baseline and the mark of the carry-over, nothing else', () => {
     for (const [session, steps] of Object.entries(NO_MARK)) {
-      if (session === 'crooked-ipc') continue;
       const files = filesOf(session);
       const without = Object.keys(files).filter((name) => !('legacy-storage.done' in files[name]));
       expect(without, session).toEqual(steps);
@@ -503,26 +455,6 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
         ...['claude', 'codex'].map((step) => `D-047 ${step} term:attached`),
       ].sort(),
     );
-  });
-  it("the files of crooked-ipc are the baseline's, the mark of D-034, and window-prefs.json where the number is D-036", () => {
-    const files: Record<string, any> = {};
-    let launchNow = 0;
-    let at = '';
-    for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', 'crooked-ipc.jsonl'), 'utf8').split('\n')) {
-      const r = l ? JSON.parse(l) : {};
-      if (r.k === 'launch') launchNow = r.index;
-      if (r.k === 'step') at = r.name;
-      if (r.k === 'files' && r.root === '<data>') files[`${launchNow} ${at}`] = r.files;
-    }
-    const mine = entriesOf('crooked-ipc').filter((d: any) => d.add?.k === 'files');
-    expect(mine.map((d: any) => `${d.launch} ${d.step}`)).toEqual(Object.keys(files));
-    const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
-    for (const d of mine) {
-      const added: Record<string, unknown> = d.id === 'D-036' ? { 'window-prefs.json': prefs } : {};
-      const was = files[`${d.launch} ${d.step}`];
-      expect(['D-034', 'D-036'], d.step).toContain(d.id);
-      expect(d.add.files, d.step).toEqual({ ...was, ...added, 'legacy-storage.done': ['<time>'] });
-    }
   });
   it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')

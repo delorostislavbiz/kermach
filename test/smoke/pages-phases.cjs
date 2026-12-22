@@ -18,6 +18,8 @@ const PHASES = [
   { name: 'menu-new', after: 'menu-old' },
   { name: 'term' },
   { name: 'project' },
+  { name: 'live-site' },
+  { name: 'live-refused' },
 ];
 
 /**
