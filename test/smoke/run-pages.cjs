@@ -43,7 +43,8 @@ const guard = require('../guard.cjs');
  * and `side-new` for the same two pages and what a person does in the column and with the groups, `menu-old` and `menu-new` for
  * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
  * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
- * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs.
+ * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs,
+ * `views-old` and `views-new` for those of browser-views.cjs, each with a temporary folder of its own.
  */
 const PHASES = [
   'next',
@@ -63,9 +64,15 @@ const PHASES = [
   'own-new',
   'browser-old',
   'browser-new',
+  'views-old',
+  'views-new',
 ];
 const runs = PHASES.map((name) => {
-  const data = path.join(base, `data-${name}`);
+  // The pictures and downloads of browser-views.cjs go to the temporary folder, and the program removes old pictures there:
+  // each of its phases has one of its own, with the data folder in it (test/guard.cjs asks for that).
+  const temp = name.startsWith('views') ? path.join(base, `temp-${name}`) : '';
+  if (temp) fs.mkdirSync(temp);
+  const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, 'smoke');
@@ -79,6 +86,7 @@ const runs = PHASES.map((name) => {
   env.SMOKE_LEGACY = path.join(base, `legacy-${name.split('-')[0]}.json`);
   env.SMOKE_WORK = path.join(base, name === 'menu-old' ? 'work-ab' : 'work-ba');
   if (name.startsWith('menu')) fs.mkdirSync(env.SMOKE_WORK);
+  if (temp) env.TEMP = env.TMP = env.SMOKE_TEMP = temp;
   delete env.ELECTRON_RUN_AS_NODE;
   return { name, data, pipe, env };
 });
@@ -151,6 +159,8 @@ const SCRIPT = {
   'own-new': 'user-plugin.cjs',
   'browser-old': 'browser-next.cjs',
   'browser-new': 'browser-next.cjs',
+  'views-old': 'browser-views.cjs',
+  'views-new': 'browser-views.cjs',
 };
 const start = (run, phase, title, n = 1) => {
   // Not a throw: the cleanup below stops the daemons of the phases before.
@@ -246,6 +256,8 @@ start(runs[13], 'own-old', 'the plugins of a person in the project window of 1.3
 start(runs[14], 'own-new', 'the same plugins in the new one, against it');
 start(runs[15], 'browser-old', 'the browser in the project window of 1.3.0');
 start(runs[16], 'browser-new', 'the browser in the new project window');
+start(runs[17], 'views-old', 'the views, pictures and downloads of the browser in the project window of 1.3.0');
+start(runs[18], 'views-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
