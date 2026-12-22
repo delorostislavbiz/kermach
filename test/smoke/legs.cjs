@@ -19,8 +19,9 @@ const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 
 // Balanced by the times of main's CI run 50153364799 (17.12.2026), in seconds: each of the three run.cjs 150; updater 29; update,
 // theme and plugins-pre04 4 together; of the pages settings 74, side 118, list 65, menu 49, term 27, the other phases 18. The
-// setup and the build of a leg take 45 to 90 s more, and a leg stays under 6 min: with three legs (283 s of work) one took
-// 6 min 17 s.
+// setup and the build of a leg take 45 to 90 s more. Not every leg is under 6 min now: by main's runs 51178272856 and
+// 51186468046, smoke (3) takes 437 and 454 s and smoke (4) 279 and 281 s; with the phases `marks` (request 5 of S8)
+// smoke (4) is about 420 s.
 /** @type {string[][]} */
 const LEGS = [
   // 201 s

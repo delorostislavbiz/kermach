@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { app, webContents, check, info, sleep, until, settled, run, DATA } = require('./browser-common.cjs');
+const { webContents, check, info, sleep, until, settled, run, DATA } = require('./browser-common.cjs');
 const guard = require('../guard.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -677,4 +677,3 @@ const steps = async (p, d) => {
 };
 
 run(steps);
-app;
