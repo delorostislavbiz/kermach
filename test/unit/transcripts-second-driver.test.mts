@@ -408,6 +408,7 @@ describe('second driver: the pages of a twin', () => {
     expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual({
       agents: 'projects:next,project:next',
       'crooked-ipc': 'projects:next,project:next',
+      plugins: 'projects:next,project:next',
       'project-three-tabs': 'projects:next,project:next',
       'projects-window': 'projects:next,project:legacy',
       settings: 'projects:next,project:legacy',
@@ -416,7 +417,12 @@ describe('second driver: the pages of a twin', () => {
   });
   it('a run on other pages than the twin drives is refused, and without --session it takes the twins of its pages', () => {
     expect(twinsOfRun('projects:next,project:legacy')).toEqual(['start', 'settings', 'projects-window']);
-    expect(twinsOfRun('projects:next,project:next')).toEqual(['project-three-tabs', 'agents', 'crooked-ipc']);
+    expect(twinsOfRun('projects:next,project:next')).toEqual([
+      'project-three-tabs',
+      'agents',
+      'plugins',
+      'crooked-ipc',
+    ]);
     expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
     expect(() => twinsOfRun('projects:next,project:legacy', ['project-three-tabs'])).toThrow(
       /the twin project-three-tabs runs on --pages=projects:next,project:next/,
@@ -438,6 +444,8 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     // The legacy project page carries over at its start as well.
     'project-three-tabs': [],
     agents: [],
+    // Its two launches have a check of their own below.
+    plugins: [],
     // Its two launches and two numbers of files entries have a check of their own below.
     'crooked-ipc': [],
   };
@@ -469,7 +477,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
   };
   it('the files of D-034 are those of the baseline and the mark of the carry-over, nothing else', () => {
     for (const [session, steps] of Object.entries(NO_MARK)) {
-      if (session === 'crooked-ipc') continue;
+      if (session === 'crooked-ipc' || session === 'plugins') continue;
       const files = filesOf(session);
       const without = Object.keys(files).filter((name) => !('legacy-storage.done' in files[name]));
       expect(without, session).toEqual(steps);
@@ -523,6 +531,53 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
       expect(['D-034', 'D-036'], d.step).toContain(d.id);
       expect(d.add.files, d.step).toEqual({ ...was, ...added, 'legacy-storage.done': ['<time>'] });
     }
+  });
+  it('plugins differs by D-036, D-037, D-057 and D-058, by nothing else', () => {
+    const mine = entriesOf('plugins');
+    const files: Record<string, any> = {};
+    /** The commands of the two plugins in the baseline: each made one `list`. */
+    const asked: string[] = [];
+    let at = '';
+    for (const l of fs.readFileSync(path.join(TRANSCRIPTS, 'main', 'plugins.jsonl'), 'utf8').split('\n')) {
+      const r = l ? JSON.parse(l) : {};
+      if (r.k === 'launch') at = `${r.index} `;
+      if (r.k === 'step') at = `${at.split(' ')[0]} ${r.name}`;
+      if (r.k === 'files' && r.root === '<data>') files[at] = r.files;
+      const call = r.k === 'ipc' && r.ch === 'plugin:call' ? `${r.args[0]} ${r.args[1]}` : '';
+      if (['roadmap sync', 'history waitCount'].includes(call)) asked.push(`${at} ${call}`);
+    }
+    const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
+    const written = mine.filter((d: any) => d.add?.k === 'files');
+    expect(written.map((d: any) => [d.id, `${d.launch} ${d.step}`])).toEqual(
+      Object.keys(files).map((s) => ['D-036', s]),
+    );
+    for (const d of written)
+      expect(d.add.files, d.step).toEqual({ ...files[`${d.launch} ${d.step}`], 'window-prefs.json': prefs });
+    // D-057: only commands that the baseline has, only in the steps of the checkboxes, each with its one `list`.
+    const gone = mine.filter((d: any) => d.id === 'D-057');
+    for (const d of gone) {
+      expect(asked).toContain(`${d.launch} ${d.step} ${d.call}`);
+      expect(d.step).toMatch(/^[a-z]+-(on|off)$/);
+      expect([d.drop, d.lists]).toEqual(['plugin:call', 1]);
+    }
+    expect(gone).toHaveLength(48);
+    // The Roadmap switched on in the window still asks for its `sync` (#366).
+    expect(gone.map((d: any) => `${d.step} ${d.call}`)).not.toContain('roadmap-on roadmap sync');
+    const said = mine
+      .filter((d: any) => d.add?.k !== 'files' && d.id !== 'D-057' && d.add?.ch !== 'settings:first')
+      .map((d: any) => [d.id, d.launch, d.step ?? d.steps.length, d.add ? (d.add.ch ?? d.add.lines.join()) : d.ch]);
+    const carried = '[<pid>] настройки окна: перенесены из localStorage (0 ключей)';
+    expect(said.map((x: any) => x.join(' ')).sort()).toEqual(
+      [
+        ...['prefs:get', 'prefs:import', 'prefs:changed', carried].map((c) => `D-036 0 open ${c}`),
+        `D-036 1 open ${carried}`,
+        'D-037 0 27 settings:dict',
+        'D-037 1 1 settings:dict',
+        'D-058 0 browser-off term:sleepState',
+      ].sort(),
+    );
+    const first = mine.filter((d: any) => d.add?.ch === 'settings:first');
+    expect(new Set(first.map((d: any) => d.id))).toEqual(new Set(['D-036']));
   });
   it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')

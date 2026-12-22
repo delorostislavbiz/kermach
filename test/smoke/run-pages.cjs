@@ -117,8 +117,20 @@ const held = (run) => {
     return e.code !== 'ENOENT';
   }
 };
-/** The exit code of a start; of one that was cut off (SMOKE_CUT in pages-next.cjs) the code it would have had. */
-const codeOf = (status, text) => Number(/^cut (\d)$/m.exec(text)?.[1] ?? status);
+/**
+ * The exit code of a start; of one that was cut off (SMOKE_CUT in pages-next.cjs) the code it would have had. A process
+ * killed at the limit of its phase, or that did not start, has no code: null, never 0, so it is not taken for a success.
+ */
+const codeOf = (status, text) => {
+  const cut = /^cut (\d)$/m.exec(text);
+  return cut ? Number(cut[1]) : status;
+};
+/** How a start ended, for its title: `exit 1`, `killed after 300 s`, or the signal or the error it ended with. */
+const endOf = (r, status, limit) => {
+  if (status !== null) return `exit ${status}`;
+  if (r.error?.code === 'ETIMEDOUT') return `killed after ${limit / 1000} s`;
+  return r.signal ? `ended by ${r.signal}` : `not started: ${r.error?.code || 'no reason given'}`;
+};
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /**
  * Before a start on a data folder: the storage process of the start before it must have ended. It may outlive the
@@ -191,6 +203,9 @@ const start = (run, phase, title, n = 1) => {
   const out = path.join(base, `result-${phase}-${n}.txt`);
   waitStore(run);
   const busy = held(run);
+  // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
+  // process for each command.
+  const limit = /^(side|agent)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -203,9 +218,7 @@ const start = (run, phase, title, n = 1) => {
       SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : SLOW === 'page' && n === 1 ? 'page' : '',
     },
     stdio: ['ignore', 'ignore', fd || 'ignore'],
-    // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
-    // process for each command.
-    timeout: /^(side|agent)/.test(phase) ? 300000 : 120000,
+    timeout: limit,
     windowsHide: true,
   });
   let text = '';
@@ -213,7 +226,7 @@ const start = (run, phase, title, n = 1) => {
     text = fs.readFileSync(out, 'utf8');
   } catch {}
   const status = codeOf(r.status, text);
-  console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (exit ${status})\n${text || 'no result file'}`);
+  console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (${endOf(r, status, limit)})\n${text || 'no result file'}`);
   if (status === NO_SNAPSHOT && n < STARTS) {
     console.log(
       `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
