@@ -22,6 +22,8 @@ const PHASES = [
   { name: 'live-refused' },
   { name: 'own-old' },
   { name: 'own-new', after: 'own-old' },
+  { name: 'browser-old' },
+  { name: 'browser-new' },
 ];
 
 /**

@@ -813,6 +813,33 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
       }),
     );
   });
+
+  it('B12: the button of the strip is there while the plugin has its item "Browser", and a press does what the item does, once', async () => {
+    await open(LIST, (page) =>
+      Effect.gen(function* () {
+        page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
+        yield* page.wait();
+        const plugins = () => page.mounts('Plugins').at(-1);
+        const hidden = () => page.byId('tbBrowser')?.attrs['hidden'];
+        const pressed = () => (plugins()?.mount.args as { pressed?: unknown } | undefined)?.pressed;
+        // The item of another plugin does not bring the button.
+        plugins()?.answer({ what: 'button', id: 'addPrompts', label: 'Prompts', icon: 'plus', color: '#8D91A5' });
+        yield* page.wait();
+        expect(hidden()).toBe('');
+        plugins()?.answer({ what: 'button', id: 'addBrowser', label: 'Browser', icon: 'globe', color: '#2091F6' });
+        yield* page.wait();
+        expect(hidden()).toBeUndefined();
+        const button = page.byId('tbBrowser');
+        if (button) Locator.fire(button, 'click', {});
+        yield* page.wait();
+        expect(pressed()).toEqual({ id: 'addBrowser', n: 1 });
+        // "Browser" turned off in Settings: its item goes, and the button with it.
+        plugins()?.answer({ what: 'unbutton', id: 'addBrowser' });
+        yield* page.wait();
+        expect(hidden()).toBe('');
+      }),
+    );
+  });
 });
 
 describe('renderer/next: a page tab in a layout, request 16 of S7', () => {
