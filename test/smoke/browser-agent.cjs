@@ -588,30 +588,46 @@ const steps = async (p, d) => {
     })()`);
   await settled(blink, (b) => !b.busy);
   const idle = await blink();
+  // The clock is the page's: main tells it when a command begins and ends (KermachBrowserBusy), and the process of the
+  // command may end a second or two later than that.
+  await js(`(() => {
+    const busy = window.KermachBrowserBusy;
+    const log = (window.__icon = { ends: [], off: 0 });
+    window.KermachBrowserBusy = (guest, on) => {
+      const known = busy(guest, on);
+      if (!on) log.ends.push(Date.now());
+      return known;
+    };
+    let was = false;
+    const watch = new MutationObserver(() => {
+      const now = !!document.querySelector('${tabAt(mine)}')?.classList.contains('busy');
+      if (was && !now) log.off = Date.now();
+      was = now;
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    window.__iconStop = () => { watch.disconnect(); window.KermachBrowserBusy = busy; };
+  })()`);
+  const icon = () => js('window.__icon');
   const short = kermach(['wait', '--ms', '300', '--tab', N]);
   const long = kermach(['wait', '--ms', '8000', '--tab', N]);
   const began = await settled(blink, (b) => b.busy);
-  const shortEnd = (await short).at;
+  const [shortEnd] = (await settled(icon, (x) => x.ends.length > 0)).ends;
   await sleep(Math.max(0, shortEnd + 4800 - Date.now()));
-  let longOver = false;
-  void long.then(() => (longOver = true));
-  await sleep(0);
-  const between = { ...(await blink()), longOver };
-  const longEnd = await long;
-  await sleep(2500);
-  const soon = await blink();
-  await until(async () => !(await blink()).busy);
-  const offAfter = Date.now() - longEnd.at;
-  seen('the icon', { idle, began, between, soon, end: await blink() });
+  const between = { ...(await blink()), ends: (await icon()).ends.length };
+  const waited = [await short, await long];
+  const { ends, off: offAt } = await settled(icon, (x) => x.ends.length === 2 && x.off > x.ends[1]);
+  await js('window.__iconStop()');
+  const offAfter = offAt - ends[1];
+  seen('the icon', { idle, began, between, codes: codes(waited), end: await blink() });
   check(
     'B9: the icon blinks while a command runs, the end of the first of two does not stop it',
-    !idle.busy && !idle.drawn && began.busy && began.drawn && between.busy && between.drawn && !between.longOver,
+    !idle.busy && !idle.drawn && began.busy && began.drawn && between.busy && between.drawn && between.ends === 1,
     JSON.stringify({ idle, began, between }),
   );
   check(
     'B9: the icon stops 4 s after the last command',
-    soon.busy && offAfter > 3300 && offAfter < 6500 && !(await blink()).busy,
-    JSON.stringify({ soon, offAfter }),
+    codes(waited) === '0,0' && ends.length === 2 && offAfter > 3900 && offAfter < 6500 && !(await blink()).busy,
+    JSON.stringify({ ends, offAt, offAfter }),
   );
   // A command that begins and never ends. The limit is 60 s: only a timer of exactly 60000 ms is made short, and all others stay.
   const real = !!process.env.SMOKE_REAL_MINUTE;
