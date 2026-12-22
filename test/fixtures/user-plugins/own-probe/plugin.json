@@ -1,0 +1,5 @@
+{
+  "name": "Own probe",
+  "window": "window.js",
+  "main": "main.js"
+}

@@ -2,7 +2,7 @@
 // checks that each key list covers its interface, and this test checks that the code has exactly those keys.
 // - the ctx of a main part: a real instance made by main/plugin-bridge.js (callOutside, no Electron needed);
 // - the host of a user plugin: renderer/plugin-worker.js run in a vm with a fake Worker global;
-// - the Worker messages: the tags the Worker and the window (renderer/project-page.js loadOwn) read and send;
+// - the Worker messages: the tags the Worker and the window (renderer/project-page.js loadOwn, renderer/next/src/plugins/own.ts) read and send;
 // - plugin.json: the fields main/plugins.js and main/i18n.js read.
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort();
-const tags = (text: string, re: RegExp) => sorted([...text.matchAll(re)].map((m) => String(m[1])));
+const tags = (text: string, re: RegExp) => sorted([...text.matchAll(re)].map((m) => String(m[1] ?? m[2])));
 
 describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () => {
   it('MainCtx: the keys of a real main-part ctx', async () => {
@@ -100,6 +100,10 @@ describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () =
     // The window to the Worker: what the Worker reads, and what the window sends.
     expect(tags(worker, /d\.t === '(\w+)'/g)).toEqual(sorted(WINDOW_TO_WORKER));
     expect(tags(loadOwn, /send\(\{ t: '(\w+)'/g)).toEqual(sorted(WINDOW_TO_WORKER));
+    // The new project page sends and reads the same.
+    const own = read('renderer/next/src/plugins/own.ts');
+    expect(tags(own, /send\(\{ t: '(\w+)'/g)).toEqual(sorted(WINDOW_TO_WORKER));
+    expect(tags(own, /d\['t'\] === '(\w+)'|case '(\w+)':/g)).toEqual(sorted(WORKER_TO_WINDOW));
     // The Worker to the window: what the Worker posts, and what the window reads.
     expect(tags(worker, /post\(\{ t: '(\w+)'/g)).toEqual(sorted(WORKER_TO_WINDOW));
     expect(tags(loadOwn, /d\.t === '(\w+)'/g)).toEqual(sorted(WORKER_TO_WINDOW));
