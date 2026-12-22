@@ -41,8 +41,8 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
 /**
  * The rows of S7 that have a test of their number, and parts that are not done: the row -> those parts, each in the words
  * of its cell before `NOT_ON_THE_PAGE`. The pull request that builds a part takes the words out of the cell and the part out
- * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; of the styles of
- * its part 2 only the one of P34 is here: those of the browser belong to B1, a row of S8, and the test of the styles holds them.
+ * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
+ * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   P14: ['the weaker mark `.vis` of the tabs seen in other parts, in the list and the strip'],
@@ -50,7 +50,6 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   P29: ['a new tab in a layout starting with the size of the focused part'],
   P34: [
     'a press or the focus inside a page tab making its part the focused one',
-    'the style of a divider being dragged, under which a site ignores the mouse',
     'a new tab in a layout starting with the size of the focused part',
     "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
     '"Files" open or closed, kept in a preset and applied by it',
