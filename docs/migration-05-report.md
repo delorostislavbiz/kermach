@@ -2596,6 +2596,7 @@ Open: #309, #312, #280.
 | — | the watchers of the plugins hear of new icons, a lost link and a carried tab; a tab a plugin opens is being made (a list on its way does not bring it before its answer) | #326 | `c200447` | 50916729032 | green, attempt 1; 0 and 0 |
 | — | the owners' dependency PR 1: the toolchain | #328 | `6b0d3ec` | 50919671679 | attempt 1 **red** (#329, fixed by #330), attempt 2 green; 0 and 0 |
 | — | `t141-own` counts the launches of PowerShell (fixes #329) | #330 | `c15b312` | 50925042446 | green, attempt 1; 0 and 0 |
+| — | the owners' dependency PR 2: `electron` 45.8.2 | #331 | `46bc5c1` | 50927806938 | green, attempt 1; 0 and 0 |
 
 The rows are in the order of the merges. #317 changed `package.json`, so its merge also ran `release-win` (50900512044) and `release-stable` (50900512106), both green.
 
@@ -2612,7 +2613,7 @@ of the new probe was red with all its points passed; the exit code was not saved
 
 **Red runs of pull requests.** One: 50904890886 (#322, `9c79163`), jobs `scenarios (electron)` and `checks`: the digits of the hook port stood inside a sha256, and the
 normalizer replaced the port first (#323). #322 touches neither the daemon nor `test/golden`. The run was not restarted: `main` with #324 came into the branch.
-The lead and his helpers restarted no run of 21.12 by hand (as of 21.12, 23:34 UTC); the one restart of that day is the attempt 2 of 50919671679 above.
+The lead and his helpers restarted no run of 21.12 or 22.12 by hand (as of 22.12, 12:33 UTC); the one restart of these two days is the attempt 2 of 50919671679 above.
 
 - **Changes to CI and to shared checks.**
   - #317: a fifth leg of the smoke in `ci.yml`; 10 minutes on the step «App smoke test, the scripts of this leg» and 20 on the job `smoke` (answers-05-fcp §5.2);
@@ -2647,7 +2648,10 @@ as `main` (1270), `dist/` of main and the daemon byte-identical. Beside the expe
 in content; the meaning of the minified code was not compared), and the unit output has a new line of vite-plus about a direct `vitest` import in
 `test/unit/renderer-inventory.test.mts`. The test is not changed: the owners asked to change nothing else.
 
-TBD: PR 2 (electron 45.8.2): number, merge commit, the `ci`, `release-win` and `release-stable` runs after the merge.
+**PR 2, #331** (`electron` 45.7.0 → 45.8.2, alone), merge `46bc5c1`. Inside Electron, Node goes from 24.23.0 to 24.24.0 and Chromium from 156.0.8078.129 to
+156.0.8078.159. One package moved in the lockfile. After the merge: `ci` 50927806938, `release-win` 50927806921 and `release-stable` 50927806937, all green in attempt 1;
+the scheduled `ci` 51002967941 on the same commit is green too. Before the merge, on a real Electron 45.8.2: `node-pty` loads and spawns without a rebuild, the twin of
+`start` and the smoke were green. No speed was measured.
 
 ## Install smoke with --pages=next (15.12.2026)
 
