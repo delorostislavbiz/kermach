@@ -44,13 +44,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
  * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
  */
-const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P34: [
-    "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
-    'the header of each terminal in a layout (`.phead`, D-9)',
-    'the icon on the buttons of an empty part',
-  ],
-};
+const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.
