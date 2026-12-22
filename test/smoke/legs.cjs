@@ -36,8 +36,9 @@ const LEGS = [
   ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project,browser ${PAGES}`],
   // 215 s
   [CHANNEL_NEXT, `SMOKE_ONLY=list ${PAGES}`],
-  // 219 s
-  [`SMOKE_ONLY=settings,side,term ${PAGES}`],
+  // 176 s in CI run 51138504614 (22.12.2026), and the two starts of browser-agent.cjs (about 100 s on a laptop: not timed in
+  // CI yet)
+  [`SMOKE_ONLY=settings,side,term,agent ${PAGES}`],
   // Both new pages: 182 s in CI run 51123934926 (22.12.2026): run.cjs 148, the two starts of live-next.cjs 20 and the two of
   // user-plugin.cjs 14. The run of plugins-pre04 came after it: not timed yet.
   [

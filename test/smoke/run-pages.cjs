@@ -43,7 +43,8 @@ const guard = require('../guard.cjs');
  * and `side-new` for the same two pages and what a person does in the column and with the groups, `menu-old` and `menu-new` for
  * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
  * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
- * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs.
+ * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs, `agent-old`
+ * and `agent-new` for those of browser-agent.cjs.
  */
 const PHASES = [
   'next',
@@ -63,6 +64,8 @@ const PHASES = [
   'own-new',
   'browser-old',
   'browser-new',
+  'agent-old',
+  'agent-new',
 ];
 const runs = PHASES.map((name) => {
   const data = path.join(base, `data-${name}`);
@@ -79,6 +82,9 @@ const runs = PHASES.map((name) => {
   env.SMOKE_LEGACY = path.join(base, `legacy-${name.split('-')[0]}.json`);
   env.SMOKE_WORK = path.join(base, name === 'menu-old' ? 'work-ab' : 'work-ba');
   if (name.startsWith('menu')) fs.mkdirSync(env.SMOKE_WORK);
+  // The screenshots of the command `kermach browser` go to the temporary folder, and each of them removes old ones there:
+  // the phase has a temporary folder of its own, the folder of this run (the guard asks for the data inside it).
+  if (name.startsWith('agent')) Object.assign(env, { TEMP: base, TMP: base, SMOKE_TEMP: base });
   delete env.ELECTRON_RUN_AS_NODE;
   return { name, data, pipe, env };
 });
@@ -151,6 +157,8 @@ const SCRIPT = {
   'own-new': 'user-plugin.cjs',
   'browser-old': 'browser-next.cjs',
   'browser-new': 'browser-next.cjs',
+  'agent-old': 'browser-agent.cjs',
+  'agent-new': 'browser-agent.cjs',
 };
 const start = (run, phase, title, n = 1) => {
   // Not a throw: the cleanup below stops the daemons of the phases before.
@@ -173,8 +181,9 @@ const start = (run, phase, title, n = 1) => {
       SMOKE_SLOW: SLOW === 'always' || (SLOW === 'first' && n === 1) ? '1' : SLOW === 'page' && n === 1 ? 'page' : '',
     },
     stdio: 'ignore',
-    // The steps of `side` are made one after another, and each waits for the answer of the page.
-    timeout: phase.startsWith('side') ? 300000 : 120000,
+    // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
+    // process for each command.
+    timeout: /^(side|agent)/.test(phase) ? 300000 : 120000,
     windowsHide: true,
   });
   let text = '';
@@ -246,6 +255,8 @@ start(runs[13], 'own-old', 'the plugins of a person in the project window of 1.3
 start(runs[14], 'own-new', 'the same plugins in the new one, against it');
 start(runs[15], 'browser-old', 'the browser in the project window of 1.3.0');
 start(runs[16], 'browser-new', 'the browser in the new project window');
+start(runs[17], 'agent-old', 'the agent in the browser of the project window of 1.3.0');
+start(runs[18], 'agent-new', 'the agent in the browser of the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
