@@ -2633,7 +2633,17 @@ The lead and his helpers restarted no run of 21.12 or 22.12 by hand (as of 22.12
   and companion; "keep the cache warm", the context window and "connecting…"; a folded group and a changed list of the background; a list that brings nothing new;
   a layout that keeps the tab on the screen when no page tab is open. Read afterwards: only the changed list of the background is to be mended, in its own request after this report.
 - **Red on the author's machine of #322, cause not established:** `tray.test.mts` (2) and `output-order.test.mts` (1) in one full run; `renderer-terminal-keys` X4,
-  `renderer-projects-drag` W8 and `test/main-domain/limits-poll` in two others. Alone each file passed, and the later full unit runs are green.
+  `renderer-projects-drag` W8 and `test/main-domain/limits-poll` in two others (the EPERM of its cleanup is #320; its `rmSync` now retries). Alone each file passed, and the later full unit runs are green.
+
+### The owners' answer of 22.12 (`docs/answers-05-s7-parts.md`, on #316–#334)
+
+- **The rule of the twins' comparison (#322) is the owners' decision now** (§1.3): «**The comparison rule of #322: yes.**
+  `term:write` of a window on its new page is compared per terminal.» It is in renderer-design §7.3, main-design §7.5 and
+  the head of `test/transcripts/meaning.cjs`.
+- **#330 is accepted** (§1.4): «**#330.** The check meant one launch, and now it counts launches.»
+- **P40 closes** (§1.6): «**#334: P40 closes.** The five lines of a user plugin wait for S8, held by the test that names
+  them.»
+- **Two wanted differences got their rows** (§4): D-056 and D-057.
 
 ### The dependencies (the owners' word of 21.12)
 
