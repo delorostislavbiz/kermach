@@ -24,6 +24,8 @@ const PHASES = [
   { name: 'own-new', after: 'own-old' },
   { name: 'browser-old' },
   { name: 'browser-new' },
+  { name: 'agent-old' },
+  { name: 'agent-new' },
   { name: 'views-old' },
   { name: 'views-new' },
 ];

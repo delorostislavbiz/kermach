@@ -53,8 +53,8 @@ fs.mkdirSync(BIN, { recursive: true });
 for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
 
-/** The reads of the catalogue by the page; the next one fails when `failNext` is set. */
-const catalogue = { reads: 0, failNext: false };
+/** The reads of the catalogue by the page and the time of each; the next one fails when `failNext` is set. */
+const catalogue = { reads: 0, at: [], failNext: false };
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, fn) =>
   handle(
@@ -62,6 +62,7 @@ ipcMain.handle = (channel, fn) =>
     channel === 'agents:list'
       ? (...args) => {
           catalogue.reads++;
+          catalogue.at.push(performance.now());
           if (!catalogue.failNext) return fn(...args);
           catalogue.failNext = false;
           throw new Error('not now');
@@ -133,15 +134,16 @@ const steps = async (p, d) => {
     return id ? webContents.fromId(id) : null;
   };
   const loaded = (guest, address) => until(() => guest && guest.getURL() === address && !guest.isLoading());
-  /** A new site tab with the page `name`. */
+  /** A new site tab with the page `name`; `asked` is the time just before the window is asked to open it. */
   const site = async (name) => {
     const before = await strip();
+    const asked = performance.now();
     await js(`window.KermachBrowserOpen('${url(name)}')`);
     const now = await settled(strip, (o) => o.some((s) => !before.includes(s)));
     const sid = now.find((s) => !before.includes(s)) || '';
     const guest = await guestOf(sid);
     await loaded(guest, url(name));
-    return { sid, guest };
+    return { sid, guest, asked };
   };
   const key = (target, keyCode, modifiers = []) => {
     target.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
@@ -158,19 +160,25 @@ const steps = async (p, d) => {
   const atStart = catalogue.reads;
   catalogue.failNext = true;
   const tab = await site('a');
-  const readsAtOnce = catalogue.reads - atStart;
   const generic = await title(tab.sid, 'shot');
   await until(() => catalogue.reads > atStart, 50);
   await sleep(500);
-  const early = { reads: catalogue.reads - atStart, shot: await title(tab.sid, 'shot') };
+  // Counted from the opening, not from the end of the load: on a slow machine the page may load for longer than 2 s. The
+  // window starts its timer after `asked`, so the time is never under 2000 ms.
+  const early = {
+    reads: catalogue.reads - atStart,
+    after: Math.round(catalogue.at[atStart] - tab.asked),
+    shot: await title(tab.sid, 'shot'),
+  };
   await js(`document.querySelector('${button(tab.sid, 'shot')}').dispatchEvent(new MouseEvent('mouseenter'))`);
   const shotTitle = await settled(() => title(tab.sid, 'shot'), named);
   const pickTitle = await title(tab.sid, 'pick');
-  seen('tooltips', { pics, atStart, readsAtOnce, generic, early, shotTitle, pickTitle });
+  seen('tooltips', { pics, atStart, generic, early: { ...early, after: early.after >= 2000 }, shotTitle, pickTitle });
+  info(`the catalogue was read ${early.after} ms after the site tab was asked for`);
   check(
-    'B13: the catalogue is not read for the tooltips when the site tab opens, only about 2 s later',
-    readsAtOnce === 0 && early.reads === 1 && !named(generic),
-    JSON.stringify({ readsAtOnce, early, generic }),
+    'B13: the catalogue is not read for the tooltips when the site tab opens, only 2 s later, and once',
+    early.reads === 1 && early.after >= 2000 && !named(generic),
+    JSON.stringify({ early, generic }),
   );
   check(
     'B13: after a read that failed, a hover reads again, and the tooltips of "Screenshot" and "Pick element" name the agents',
