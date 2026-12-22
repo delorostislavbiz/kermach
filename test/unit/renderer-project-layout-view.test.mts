@@ -55,6 +55,10 @@ type Page = {
   readonly item: (id: string) => TestHost.TestElement | undefined;
   /** A divider tells where it was dragged to. */
   readonly drag: (i: number, v: number, end?: boolean) => Effect.Effect<void>;
+  /** The panel tells that "Files" is there, open or not, and the look of the window. */
+  readonly files: (on: boolean) => Effect.Effect<void>;
+  /** The last ask of the panel: what, and the row of the plugin. */
+  readonly asked: () => readonly unknown[];
   readonly type: (value: string) => Effect.Effect<void>;
   readonly dialogs: () => readonly string[];
   /** The cross of the i-th tab. */
@@ -144,6 +148,28 @@ describe('renderer/next: the layouts of the project page', () => {
               ?.answer({ i, v, end });
             return wait();
           }),
+        files: (on) =>
+          Effect.suspend(() => {
+            const right = host
+              .mounts()
+              .filter((m) => m.mount.name === 'RightPanel')
+              .at(-1);
+            right?.answer({ what: 'sized', mainW: 1600, sideW: 250, ui: 'kermach' });
+            right?.answer({
+              what: 'rows',
+              rows: { shown: on, tabs: [{ op: 'plugin-files', text: 'Files', on }], more: [], badge: null },
+            });
+            return wait();
+          }),
+        asked: () => {
+          const act = (
+            host
+              .mounts()
+              .filter((m) => m.mount.name === 'RightPanel')
+              .at(-1)?.mount.args as any
+          ).act;
+          return [act.n, act.what, act.id];
+        },
         type: (value) =>
           Effect.suspend(() => {
             for (const el of all('dialog.field').slice(0, 1)) fire(el, 'input', { value });
@@ -416,11 +442,12 @@ describe('renderer/next: the layouts of the project page', () => {
       (page) =>
         Effect.gen(function* () {
           yield* page.measured();
+          yield* page.files(false);
           yield* page.press('layoutBtn');
           expect(page.items()).toEqual(['k:one', 'k:cols2', 'k:cols3', 'k:one2', 'k:grid4', 'p:0', 'del']);
           yield* page.click(page.item('p:0'));
           expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
-          // "Files": the width of the right panel is the preset's; opening the panel is request 15 of S7.
+          // "Files": the width of the right panel is the preset's.
           expect(page.args('prefs:set')).toEqual([[{ rightWidth: 520 }]]);
           yield* page.wait(450);
           expect(page.args(SET)).toEqual([
@@ -486,6 +513,56 @@ describe('renderer/next: the layouts of the project page', () => {
           expect(page.args('settings:set')).toEqual([]);
           expect(page.dialogs()).toHaveLength(1);
           expect(page.dialogs()[0]).toContain('20');
+        }),
+    );
+  });
+
+  it('P34: a preset opens or closes "Files" by the row of the plugin, and is saved with "Files" as it is now (project-page.js:1874, :1910)', async () => {
+    const parts = ['terminal', 'claude'];
+    const presets = [
+      { name: 'Open', kind: 'cols2', fr: [0.5], parts, files: { open: true, width: 520 } },
+      { name: 'Shut', kind: 'cols2', fr: [0.5], parts, files: { open: false, width: 300 } },
+    ];
+    await open(
+      {
+        'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {}, layoutPresets: presets }),
+        'settings:set': () => ({ ok: true }),
+        // No width was chosen: the one of the look is kept in the preset.
+        'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {} }),
+      },
+      (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          const item = (id: string) =>
+            Effect.gen(function* () {
+              yield* page.press('layoutBtn');
+              yield* page.click(page.item(id));
+            });
+          const saved = (name: string) =>
+            Effect.gen(function* () {
+              yield* item('save');
+              yield* page.type(name);
+              yield* page.click(page.byClass('ok')[0]);
+              const last = page.args('settings:set').at(-1)?.[0] as { layoutPresets: { files: unknown }[] };
+              return last.layoutPresets.at(-1)?.files;
+            });
+          // The plugin "Files" is not on the page: neither its panel nor the width is touched.
+          yield* item('p:0');
+          expect([page.asked()[0], page.args('prefs:set')]).toEqual([0, []]);
+          yield* page.files(false);
+          expect(yield* saved('A')).toEqual({ open: false, width: 380 });
+          // Closed already: nothing is pressed, and the width of a preset with "Files" closed is not taken.
+          yield* item('p:1');
+          expect([page.asked()[0], page.args('prefs:set')]).toEqual([0, []]);
+          yield* item('p:0');
+          expect([page.asked(), page.args('prefs:set')]).toEqual([[1, 'row', 'plugin-files'], [[{ rightWidth: 520 }]]]);
+          yield* page.files(true);
+          expect(yield* saved('B')).toEqual({ open: true, width: 520 });
+          // Open already: no press.
+          yield* item('p:0');
+          expect(page.asked()[0]).toBe(1);
+          yield* item('p:1');
+          expect(page.asked()).toEqual([2, 'row', 'plugin-files']);
         }),
     );
   });
