@@ -45,9 +45,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P29: ['a new tab in a layout starting with the size of the focused part'],
   P34: [
-    'a new tab in a layout starting with the size of the focused part',
     "an agent's tab that a plugin shows going beside the page, not in its place (t398)",
     'the header of each terminal in a layout (`.phead`, D-9)',
     'the icon on the buttons of an empty part',
