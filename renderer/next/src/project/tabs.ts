@@ -240,6 +240,14 @@ export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
   return onScreen(next, order[Math.min(Math.max(0, now.order.indexOf(now.active)), order.length - 1)] ?? '');
 };
 
+/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind. */
+export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
+  a.length === b.length &&
+  a.every((x, i) => {
+    const y = b[i];
+    return !!y && x.sid === y.sid && x.title === y.title && x.state === y.state && x.kind === y.kind;
+  });
+
 /** Main asks to show a tab. */
 export const shown = (now: Tabs, sid: string): Tabs => {
   const next = { ...now, leaving: without(now.leaving, sid) };

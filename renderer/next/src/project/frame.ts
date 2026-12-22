@@ -176,6 +176,7 @@ import {
   pageChanged,
   refused,
   reorderOf,
+  sameBackground,
   shown,
   strip as stripKeys,
   Tabs,
@@ -473,6 +474,12 @@ const pluginTabs = (panes: Tabs['panes']) =>
       ...(p.claudeSessionId && { claudeSessionId: p.claudeSessionId }),
       ...(p.codexSessionId && { codexSessionId: p.codexSessionId }),
     }));
+/**
+ * `draws` after a change of the background: the plugins do not see its tabs in `terminals()`, but the legacy page draws
+ * again when its list changed (project-page.js:1952), and the plugins ask main then. The same list is no redraw.
+ */
+const redrawn = (draws: number, before: Tabs['background'], after: Tabs['background']): number =>
+  sameBackground(before, after) ? draws : draws + 1;
 /**
  * A tab leaves the page (hidden, or closed by a plugin): in a layout the tab that takes its place is one that is not in
  * view in another part (P19), and the file is written when its keys changed.
@@ -1035,10 +1042,13 @@ const ProjectNoDeps = Html.component({
         case 'key':
         case 'failed':
           return $.model;
-        case 'unbackground':
+        case 'unbackground': {
+          const background = tabs.background.filter((b) => b.sid !== told.sid);
           return $.evolve({
-            tabs: { ...tabs, background: tabs.background.filter((b) => b.sid !== told.sid) },
+            tabs: { ...tabs, background },
+            draws: redrawn($.model.draws, tabs.background, background),
           });
+        }
         default: {
           if (closed(tabs, told.sid) === tabs) return $.model;
           const { fields, cmds } = gone($.model, told.sid);
@@ -1064,6 +1074,7 @@ const ProjectNoDeps = Html.component({
         tabs,
         layout: w.layout,
         held,
+        draws: redrawn($.model.draws, $.model.tabs.background, tabs.background),
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
         mate: ask.mate,
