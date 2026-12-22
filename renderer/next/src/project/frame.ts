@@ -66,7 +66,18 @@ import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
 import { Plugins, PluginPlace, PluginTold } from '../plugins/places.ts';
-import { created, errorSid, failedTab, Launch, launchOf, NewTab, pluginOpened } from './create.ts';
+import {
+  created,
+  errorSid,
+  failedTab,
+  Launch,
+  launchOf,
+  NewTab,
+  type Part,
+  partOf,
+  PartSize,
+  pluginOpened,
+} from './create.ts';
 import { bgList, unhide, unhideRefused } from './background.ts';
 import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
@@ -224,6 +235,7 @@ const Msg = UiSchema.TaggedEnum({
   Measured: { measured: Measured },
   /** The first list came: whether it has tabs. A list that failed has none. */
   Revived: { some: Schema.Boolean },
+  FirstSized: { size: Schema.Struct({ cols: Schema.Finite, rows: Schema.Finite }) },
   /** Main says that the tabs changed. */
   Changed: {},
   Listed: {},
@@ -430,17 +442,41 @@ const iconChanges = Stream.callback<void>((queue: Queue.Queue<void, Cause.Done>)
 const say = (line: string) => Journal.make({ line });
 /** The settings of the section "Projects" to main, whole (P7, D-036); `prefs:changed` answers with the same. */
 const writeRail = (rail: RailCfg) => PrefsWrite.make({ patch: { rail } }).pipe(Command.match(done));
+/** The first list of the window, with the size its tabs will have. */
+const revive = ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
+  Revive.make({ cols, rows }).pipe(
+    Command.match({
+      onSuccess: (tabs) => Msg.Revived({ some: tabs.length > 0 }),
+      // Main's answer `{ error }` gets an "Error" tab; a call that failed is told in the journal, as a later
+      // list (the legacy page has no `try` there and draws nothing). The sid is made where the failure is
+      // heard: `update` makes no time.
+      onFailure: (error) =>
+        errorText(error)
+          ? Msg.FirstFailed({ text: errorText(error), sid: errorSid() })
+          : Msg.ListFailed({ text: textOf(error) }),
+    }),
+  );
 /** What a new tab is made with: the font and the colours of the page, and the first measure of the area. */
 const pageOf = ($: {
   readonly reads: { readonly look: Parameters<typeof themeOf>[0]; readonly settings: Parameters<typeof fontPx>[0] };
-  readonly model: { readonly measured: Measured | null };
-}) => ({ font: fontPx($.reads.settings), theme: themeOf($.reads.look), measured: $.model.measured });
+  readonly model: { readonly measured: Measured | null; readonly layout: LayoutModel };
+}) => ({
+  font: fontPx($.reads.settings),
+  theme: themeOf($.reads.look),
+  measured: $.model.measured,
+  part: partOf($.model.layout.lay),
+});
 /**
  * A new tab of the kind of `launch`, with the font and the colours of the page and the first measure of the area. The
  * sid of an "Error" tab is made where the refusal is heard.
  */
 const create = (
-  page: { readonly font: number; readonly theme: Record<string, string>; readonly measured: Measured | null },
+  page: {
+    readonly font: number;
+    readonly theme: Record<string, string>;
+    readonly measured: Measured | null;
+    readonly part: Part;
+  },
   launch: Launch,
   first: boolean,
 ) =>
@@ -450,6 +486,7 @@ const create = (
     theme: page.theme,
     cols: page.measured?.cols ?? 80,
     rows: page.measured?.rows ?? 24,
+    part: page.part,
   }).pipe(
     Command.match({
       onSuccess: (tab) => Msg.Created({ tab, first }),
@@ -848,25 +885,22 @@ const ProjectNoDeps = Html.component({
     LayoutRead: ($, { saved }) => {
       const { measured } = $.model;
       const layout = readLayout(saved);
-      return $.evolve({ layout }).run(
-        ...(measured
-          ? [
-              Revive.make({ cols: measured.cols, rows: measured.rows }).pipe(
-                Command.match({
-                  onSuccess: (tabs) => Msg.Revived({ some: tabs.length > 0 }),
-                  // Main's answer `{ error }` gets an "Error" tab; a call that failed is told in the journal, as a later
-                  // list (the legacy page has no `try` there and draws nothing). The sid is made where the failure is
-                  // heard: `update` makes no time.
-                  onFailure: (error) =>
-                    errorText(error)
-                      ? Msg.FirstFailed({ text: errorText(error), sid: errorSid() })
-                      : Msg.ListFailed({ text: textOf(error) }),
-                }),
-              ),
-            ]
-          : []),
-      );
+      const next = $.evolve({ layout });
+      if (!measured) return next;
+      // In a layout the tabs of the first list are started with the size of its focused part (P29).
+      const part = partOf(layout.lay);
+      return part
+        ? next.run(
+            PartSize.make({ font: fontPx($.reads.settings), theme: themeOf($.reads.look), part }).pipe(
+              Command.match({
+                onSuccess: (size) => Msg.FirstSized({ size: size ?? measured }),
+                onFailure: () => Msg.FirstSized({ size: measured }),
+              }),
+            ),
+          )
+        : next.run(revive(measured));
     },
+    FirstSized: ($, { size }) => $.evolve({}).run(revive(size)),
     // Tabs of the file that never came do not hold their parts, but their keys are still written (t398).
     Late: ($) => $.evolve({ layout: { ...$.model.layout, late: true } }),
     Revived: ($, { some }) => {
@@ -1680,6 +1714,7 @@ const ProjectNoDeps = Html.component({
       theme,
       cols: model.measured?.cols ?? 80,
       rows: model.measured?.rows ?? 24,
+      part: partOf(lay),
     }).pipe(Mount.map(toldOf));
     return h.div
       .attr('data-testid', TESTID.projectRoot)
@@ -2075,6 +2110,7 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       LayoutSpot.layer,
       FilesWidth.layer,
       NewTab.layer,
+      PartSize.layer,
       PrefsRead.layer,
       PrefsWrite.layer,
       SideClass.layer,

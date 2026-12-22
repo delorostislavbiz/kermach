@@ -17,7 +17,7 @@ import { RawBridge, type Raw } from '../adapter/raw.ts';
 import { Tab, tabOf } from '../adapter/terminals.ts';
 import { langAtom, translator } from '../shared/i18n.ts';
 import { settingsAtom, settingsFailAtom } from '../shared/settings.ts';
-import { measureNow } from '../project/create.ts';
+import { measureNow, Part } from '../project/create.ts';
 import type { HostPage } from './host.ts';
 import { startPlugins } from './loader.ts';
 import { makePages } from './pages.ts';
@@ -158,6 +158,7 @@ export const Plugins = Mount.makeStream(
       theme: Schema.Record(Schema.String, Schema.String),
       cols: Schema.Finite,
       rows: Schema.Finite,
+      part: Part,
     },
   },
   (_root: HTMLElement, first, changes) =>
@@ -183,7 +184,7 @@ export const Plugins = Mount.makeStream(
               openFor(
                 raw,
                 (told) => void Queue.offerUnsafe(queue, told),
-                measureNow(now.font, now.theme) ?? { cols: now.cols, rows: now.rows },
+                measureNow(now.font, now.theme, now.part) ?? { cols: now.cols, rows: now.rows },
                 kind,
                 options,
                 focus,
