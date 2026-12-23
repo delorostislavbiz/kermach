@@ -2782,8 +2782,8 @@ in the step that builds that row.» Counted on `3c9c319`:
 
 Five rows are counted in two or three steps: S4, S6, S12, S14 and S26. S5 has `Case` values, but they are named by screens,
 not by rows. The terminal of S6 has no `Case` at all.
-The rows of S7 without a `Case` stand in `S7_NO_CASE`; S5 and S6 have no such list. We found no answer that takes the
-condition back. For the browser rows (B1–B13) the screen is not drawn by a component of ours, so there is nothing to write
+On 22.12 the rows of S7 without a `Case` stood in `S7_NO_CASE`; S5 and S6 had no such list, and no answer had taken the
+condition back yet. For the browser rows (B1–B13) the screen is not drawn by a component of ours, so there is nothing to write
 a `Case` from.
 
 #### Changes to CI and to shared checks since #332
