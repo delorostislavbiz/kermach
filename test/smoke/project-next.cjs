@@ -20,15 +20,13 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 // The sizes main was asked for, by channel: recorded before main registers its handlers.
 const asked = [];
-// What each page told main first (P12): that Git and Limits run (their lines of the journal), or the ask for its first list.
-const told = [];
+const { record, orderOf } = require('./bottom-order.cjs');
+record(electron.ipcMain);
 for (const how of ['handle', 'on']) {
   const own = electron.ipcMain[how].bind(electron.ipcMain);
   electron.ipcMain[how] = (ch, fn) =>
     own(ch, (e, ...args) => {
       if (ch === 'term:create' || ch === 'term:resize') asked.push({ ch, args });
-      const plugin = ch === 'term:log' && /плагин (git|limits): включён/.exec(String(args[0]));
-      if (plugin || ch === 'term:list') told.push({ id: e.sender.id, what: plugin ? plugin[1] : 'list' });
       return fn(e, ...args);
     });
 }
@@ -877,12 +875,8 @@ const run = async () => {
       s.rows.join(','),
     );
     // P12: the own items of the bottom line come at the first list, around those of the plugins (Git, Limits), as on the
-    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden. Plugins
-    // that run only after the list was asked for (500 ms, t277) may stand around the own items, there too.
-    const first = told.filter((x) => x.id === w.webContents.id).map((x) => x.what);
-    const inTime = ['git', 'limits'].every((x) => first.includes(x) && first.indexOf(x) < first.indexOf('list'));
-    const usual = 'cacheLeft plugin-git plugin-limits plugin-limits-continue tabCount';
-    const around = 'plugin-git cacheLeft tabCount plugin-limits plugin-limits-continue';
+    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden. Which
+    // order is right when the plugins come late: bottom-order.cjs.
     for (let i = 0; i < 80; i++) {
       if (await w.webContents.executeJavaScript("document.getElementById('bottom').children.length === 5")) break;
       await new Promise((r) => setTimeout(r, 100));
@@ -893,17 +887,18 @@ const run = async () => {
       const one = (id) => { const e = document.getElementById(id); return e && { at: kids.indexOf(e), hidden: e.hidden, order: getComputedStyle(e).order }; };
       return { ids: kids.map((c) => c.id), cache: one('cacheLeft'), count: one('tabCount'), shown: kids.some((c) => !c.hidden), hidden: b.hidden, waiting: document.body.classList.contains('waiting') };
     })()`);
+    const order = orderOf(w.webContents.id, line.ids);
     check(
       'P12: #bottom has the cache label, Git, Limits and its "continue", and the counter, in this order; the label and the counter hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
       !!line.cache &&
         !!line.count &&
-        (line.ids.join(' ') === usual || (!inTime && line.ids.join(' ') === around)) &&
+        order.ok &&
         line.cache.hidden &&
         line.count.hidden &&
         (!['kermach', 'termius'].includes(s.ui) || line.count.order === '9') &&
         line.hidden === !line.shown &&
         line.waiting === false,
-      JSON.stringify({ inTime, told: first, ...line }),
+      JSON.stringify({ ...order, ...line }),
     );
     // P8: the sections of the header in their order; Tasks and Automations follow the rows of their plugins in the
     // hidden #sideFoot. With no row of Tasks, a row is put there as its plugin does: the section gets its text and dot,
