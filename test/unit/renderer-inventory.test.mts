@@ -44,7 +44,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
  * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
  * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found nine: eight are built, and B5 is D-060.
- * The drawn runs of renderer-project-list-legacy.test.mts with more steps found the ones below: the next request builds them.
+ * The drawn runs of renderer-project-list-legacy.test.mts with more steps found five more, of P24, P34 and P35: #398 built them.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
