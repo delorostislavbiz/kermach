@@ -150,7 +150,8 @@ const steps = async (p, d) => {
   const choose = async (id) => {
     const items = await menuItems();
     if (!items.some((i) => i.id === id)) throw new Error(`no item ${id} in the menu: ${JSON.stringify(items)}`);
-    if (!(await hit(`.dlg-menu .item[data-id="${id}"]`))) throw new Error(`the item ${id} of the menu cannot be pressed`);
+    if (!(await hit(`.dlg-menu .item[data-id="${id}"]`)))
+      throw new Error(`the item ${id} of the menu cannot be pressed`);
     if (!(await until(() => js("!document.querySelector('.dlg-menu')"))))
       throw new Error(`the menu stayed after a press on ${id}`);
   };
@@ -308,7 +309,8 @@ const steps = async (p, d) => {
   await typeInAsk('make it red');
   key('Return');
   await settled(notes, (n) => n.rows.length === 1);
-  // Each of the two refuses in words when its part did not happen: an empty line after it then has one cause less.
+  // `openSend` and `choose` throw when the menu did not open or the item could not be pressed: an empty line after them
+  // has another cause.
   const openSend = async () => {
     if (!(await hit(`${pane(sid)} .bnhead [data-a="send"]`))) throw new Error('"Send to agent" is not on the screen');
     if (!(await until(() => js("!!document.querySelector('.dlg-menu .item')"))))
@@ -344,12 +346,32 @@ const steps = async (p, d) => {
   );
 
   // The agent is closed while the menu is open.
+  const tabOf = (a) => `document.querySelector('#tabs .tab[data-sid="${a}"]')`;
+  /** Where the item of an agent stands in the open menu, and whether a press in its middle would reach it; null: no item. */
+  const menuPlace = (a) =>
+    js(`(() => {
+      const i = document.querySelector('.dlg-menu .item[data-id="a:${a}"]');
+      if (!i) return null;
+      const r = i.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, top: i.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+    })()`);
   await show(sid);
   await hush(sid);
   const offered = await openSend();
+  const before = await menuPlace(agentTwo);
+  const from = Date.now();
   await d.c.request('kill', { sid: agentTwo });
-  await sleep(1500);
+  // The answer to `kill` comes at once, the end of the program later: on Windows the daemon first asks PowerShell whose
+  // the process is. Until the end the tab is alive for the window and for main, and a paste into it is taken.
+  const ended = await until(() => js(`${tabOf(agentTwo)}?.dataset.state === 'exited'`), 150);
+  const ms = Date.now() - from;
   const still = await menuItems();
+  const after = await menuPlace(agentTwo);
+  check(
+    'B6: the menu of "Send to agent" stays open and in its place when an agent in it ends',
+    !!ended && !!before?.top && JSON.stringify(after) === JSON.stringify(before),
+    JSON.stringify({ ended, ms, before, after }),
+  );
   await choose(`a:${agentTwo}`);
   const closed = await settled(
     () => line(sid),
