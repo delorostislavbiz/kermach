@@ -24,7 +24,7 @@ const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 // smoke (4) is about 420 s.
 /** @type {string[][]} */
 const LEGS = [
-  // 251 s in CI run 51254708267 (23.12.2026), and the two starts `order` of parts-next.cjs (not timed in CI yet)
+  // 367 s in CI run 51260287381 (23.12.2026), with the two starts `order` of parts-next.cjs
   [
     'node test/smoke/run.cjs',
     'node test/smoke/run-update.cjs',
