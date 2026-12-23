@@ -4,7 +4,7 @@
 // so from the second opening the icon is there at once and not after the page loads.
 // The window's place and size are handled by window-state.js.
 // Site tabs (the bundled Browser plugin, plugins\browser\) use the webview tag; its protection is set by plugins\browser\main.js.
-import { BrowserWindow, nativeImage } from 'electron';
+import { app, BrowserWindow, nativeImage } from 'electron';
 // The channels of the groups projects and windows (contract/ipc/) go through main's IPC adapter (Migration 04 S6).
 // The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
 import { emit, part } from './ipc/adapter.ts';
@@ -12,6 +12,7 @@ import * as sender from './sender.ts';
 import * as appScheme from './app-scheme.ts';
 import * as legacyStorage from './legacy-storage.ts';
 import * as pages from './pages.ts';
+import * as startWatch from './start-watch.ts';
 import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
@@ -156,8 +157,12 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
   // The page is the legacy one or the new one of renderer/dist/ (Migration 05, main/pages.ts), read when the window opens.
-  const page = pages.choose('project', c.log) === 'next' ? pages.NEXT_PAGE.project : 'index.html';
+  const kind = pages.choose('project', c.log);
+  const page = kind === 'next' ? pages.NEXT_PAGE.project : 'index.html';
+  // No ready-to-show for long: the journal says why (D-063).
+  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, page: kind, disk: false, log: c.log, app });
   void legacyStorage.take().then(() => {
+    step('перенос localStorage пройден');
     if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl(page));
   });
   c.log(`окно проекта ${p.path}`);

@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { TARGETS } from './paths.ts';
 import { pathToFileURL } from 'url';
+import * as startWatch from './start-watch.ts';
 
 export const SCHEME = 'kermach-app';
 /** The start of the address: the whole project window is one origin, otherwise 'self' in the CSP would not let plugin code in. */
@@ -69,6 +70,8 @@ export const pageUrl = (page: string): string => `${ORIGIN}/renderer/${page}`;
 /** The scheme handler, once, after the app is ready. */
 export function register(c: { dataDir: string; log: (m: string) => void }): void {
   protocol.handle(SCHEME, (req) => {
+    // null unless a window waits for its first picture (D-063).
+    const answered = startWatch.asked(req.url);
     const file = fileOf(req.url, c.dataDir);
     let ok = false;
     try {
@@ -77,9 +80,16 @@ export function register(c: { dataDir: string; log: (m: string) => void }): void
       // no such file: 404 below
     }
     if (!ok) {
+      answered?.('404');
       c.log(`схема: не отдан ${String(req.url).slice(0, 300)}`);
       return new Response('', { status: 404 });
     }
-    return net.fetch(pathToFileURL(file).href);
+    const answer = net.fetch(pathToFileURL(file).href);
+    if (answered)
+      void answer.then(
+        (r) => answered(String(r.status)),
+        () => answered('ошибка'),
+      );
+    return answer;
   });
 }
