@@ -337,8 +337,8 @@ pooled, 18 values a side. §6 above is the measure of 16.12 under the older rule
   the laptop. These lines change neither the verdict nor the exit code.
 
 **main is pinned to the legacy page** (`docs/answers-05-fcp.md` §3). Since #252, main staged with `--channel next` opens the new
-projects page by default, and the page has its own A/B (§8). So `run` passes `--pages legacy` to main's side only; 1.1.1 and 1.2.0
-know no `--pages` and show the legacy page anyway. `--show` is never passed here: the windows stay hidden, as measured since 16.12.
+projects page by default, and since the flip after S8 the new project page too; the pages have their own A/B (§8, §11). So `run`
+passes `--pages legacy` to main's side only; 1.1.1 and 1.2.0 know no `--pages` and show the legacy page anyway. `--show` is never passed here: the windows stay hidden, as measured since 16.12.
 Nothing was measured between #252 and this change, so no result changes.
 
 The sittings are the same as in §3 and `sum` reads their files, so a folder measured before this change can be summed again. Checked by
