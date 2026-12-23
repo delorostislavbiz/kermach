@@ -94,6 +94,8 @@ export const Tabs = Schema.Struct({
   active: Schema.String,
   /** The tabs that were on the screen, the last one at the end. */
   recent: Schema.Array(Schema.String),
+  /** The agent chosen last: a screenshot goes to it (B5, the legacy `lastAgent`). One that Ctrl+Tab only passed is not (divergence: D-060). */
+  agent: Schema.String,
   /** A tab that main asked to show before the list had it. */
   wanted: Schema.String,
   /** Tabs gone to the background that a list on its way may still have as shown. */
@@ -116,6 +118,7 @@ export const NO_TABS: Tabs = {
   order: [],
   active: '',
   recent: [],
+  agent: '',
   wanted: '',
   leaving: [],
   background: [],
@@ -143,13 +146,12 @@ export const strip = (now: Tabs): readonly string[] => {
 /** The panes in the order of the strip and of the list. */
 export const inStrip = (now: Tabs): readonly Pane[] =>
   strip(now).flatMap((sid) => now.panes.filter((p) => p.sid === sid));
+/** Tab `sid` was shown: an agent that understands images is the one shown last (project-page.js:591, :709). */
+export const noted = (now: Tabs, sid: string): Tabs =>
+  now.agent !== sid && now.panes.some((p) => p.sid === sid && p.pics) ? { ...now, agent: sid } : now;
 /** `sid` is on the screen, '' none. A choice of the person or of main ends a walk, as the legacy `show`. */
-const onScreen = (now: Tabs, sid: string): Tabs => ({
-  ...now,
-  walk: null,
-  active: sid,
-  recent: sid ? [...without(now.recent, sid), sid] : now.recent,
-});
+const onScreen = (now: Tabs, sid: string): Tabs =>
+  noted({ ...now, walk: null, active: sid, recent: sid ? [...without(now.recent, sid), sid] : now.recent }, sid);
 const changePane = (now: Tabs, sid: string, change: (p: Pane) => Pane): Tabs => ({
   ...now,
   panes: now.panes.map((p) => (p.sid === sid ? change(p) : p)),
@@ -257,7 +259,12 @@ export const taken = (now: Tabs, list: readonly Tab[], making = false): Tabs => 
     .filter((t) => t.hidden && t.alive && !has(now.panes, t.sid))
     .map(({ sid, title, state, kind }) => ({ sid, title: title || sid, state, kind }));
   const active = has(panes, now.active) ? now.active : '';
-  return { ...now, panes, order, leaving, background, active, recent: now.recent.filter((sid) => has(panes, sid)) };
+  // An agent recognised in a terminal that was shown later than the agent shown last takes its place (project-page.js:2232).
+  let { agent } = now;
+  for (const { sid, pics } of here)
+    if (pics && has(now.panes, sid) && now.recent.lastIndexOf(sid) > now.recent.lastIndexOf(agent)) agent = sid;
+  const recent = now.recent.filter((sid) => has(panes, sid));
+  return { ...now, panes, order, leaving, background, active, recent, agent };
 };
 
 /** The tab on the screen, if its agent finishes with this list (t1470): it is told as looked at once more; '' none. */
@@ -347,6 +354,7 @@ export const closed = (now: Tabs, sid: string): Tabs => {
       ),
     order: without(now.order, sid),
     recent: without(now.recent, sid),
+    agent: now.agent === sid ? '' : now.agent,
     walk: null,
   };
   if (now.active !== sid) return next;
