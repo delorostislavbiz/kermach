@@ -1,7 +1,8 @@
 // The built-in parts of the project window that no check drew on the new page (Migration 05 S8): "Stream scene" (off by
 // default), and what Credits, Limits, Git and the words of Program translation draw. The same steps run on the legacy
 // page (`parts-old`) and on the new one (`parts-new`), and each asks for the same: what EXPECTED says is what the legacy
-// page draws.
+// page draws. They also ask for the order of the bottom line: its own items (the cache mark, the counter of the
+// terminals) stand around those of the plugins.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=parts); env as in browser-views.cjs.
 'use strict';
 const fs = require('fs');
@@ -11,19 +12,58 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 // A home of the run: the plugins read conversations and credentials under it, and with those they would go to the network.
+// Its two folders of the user are where Windows looks for them under a profile: else PowerShell writes its cache into the
+// current folder, the copy of the repository.
 const HOME = path.join(String(process.env.SMOKE_TEMP), 'home');
 for (const [name, dir] of Object.entries({
   USERPROFILE: HOME,
   HOME,
-  APPDATA: path.join(HOME, 'appdata'),
-  LOCALAPPDATA: path.join(HOME, 'localappdata'),
+  APPDATA: path.join(HOME, 'AppData', 'Roaming'),
+  LOCALAPPDATA: path.join(HOME, 'AppData', 'Local'),
 })) {
   fs.mkdirSync(dir, { recursive: true });
   process.env[name] = dir;
 }
 for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS']) delete process.env[name];
 
-const { check, info, sleep, until, settled, run, OLD, DATA, PROJECT } = require('./browser-common.cjs');
+const {
+  app,
+  check,
+  info,
+  sleep,
+  until,
+  settled,
+  run,
+  openWindow,
+  OLD,
+  DATA,
+  PROJECT,
+} = require('./browser-common.cjs');
+
+// The kind "claude" is started from the PATH: a stand-in, never the real one.
+const BIN = path.join(DATA, 'bin');
+fs.mkdirSync(BIN, { recursive: true });
+for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
+process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
+
+/** In each page from its "dom-ready": when the first item of a plugin came to the bottom line. */
+const HOOK = `(() => {
+  // The new page draws #bottom after "dom-ready": the whole document is watched.
+  const t = (window.__line = { at: performance.now(), first: null });
+  const watch = new MutationObserver(() => look());
+  const look = () => {
+    if (![...(document.getElementById('bottom')?.children ?? [])].some((c) => c.id.startsWith('plugin-'))) return;
+    t.first = performance.now();
+    watch.disconnect();
+  };
+  watch.observe(document.documentElement, { childList: true, subtree: true });
+  look();
+})()`;
+app.on('web-contents-created', (_e, wc) =>
+  wc.on('dom-ready', () => {
+    wc.executeJavaScript(HOOK).catch(() => {});
+  }),
+);
 
 /** What main tried to reach outside this computer. */
 const outside = [];
@@ -183,6 +223,24 @@ const EXPECTED = {
   'words ru': later({ 'credits-panel': CREDITS }),
 };
 
+/** The bottom line as the page has it, and what of it is seen from the left to the right. */
+const LINE = `(() => {
+  const kids = [...document.getElementById('bottom').children];
+  const name = (c) => c.id.replace('plugin-', '');
+  const x = (c) => c.getBoundingClientRect().left;
+  const t = window.__line;
+  return {
+    page: kids.map(name).join(' '),
+    screen: kids.filter((c) => c.getClientRects().length).sort((a, z) => x(a) - x(z)).map(name).join(' '),
+    after: t && t.first !== null ? Math.round(t.first - t.at) : null,
+  };
+})()`;
+/** The order of the line, in the page and on the screen: the items that are not seen are only left out of the second. */
+const ORDER = ['cacheLeft', 'git', 'limits', 'limits-continue', 'tabCount'];
+// Both pages give the plugins this long before they draw the window; later than that even the legacy page draws its
+// counter before their items.
+const PLUGINS_WAIT = 500;
+
 /** The parts of `got` that are not as `want` says. */
 const differ = (got, want) =>
   Object.keys(want).filter((k) => {
@@ -210,6 +268,45 @@ const steps = async (p, d) => {
   };
   const panelSeen = () => js("!!document.getElementById('plugin-stream-panel')?.getClientRects().length");
   const address = () => js("document.querySelector('#plugin-stream-panel .su')?.textContent || ''");
+
+  /**
+   * The five items stand in their order, and those that must be seen are. A wrong order with plugins that came in time
+   * is red at once; with late ones the window is opened again, three openings at the most.
+   */
+  const order = async (name, own, again) => {
+    const want = ORDER.filter((id) => !['cacheLeft', 'tabCount'].includes(id) || own.includes(id)).join(' ');
+    const right = (x) => x.page === ORDER.join(' ') && x.screen === want;
+    let got;
+    for (let i = 1; i <= 3; i++) {
+      got = await settled(() => js(LINE), right);
+      if (right(got)) break;
+      info(`bottom line ${name}, opening ${i}: ${JSON.stringify(got)}`);
+      if (i === 3 || (got.after !== null && got.after <= PLUGINS_WAIT)) break;
+      wc.reload();
+      await sleep(400);
+      await openWindow();
+      await sleep(1500);
+      await again?.();
+    }
+    check(`the order of the bottom line: ${name}`, right(got), JSON.stringify(got));
+  };
+  const look = async (ui) => {
+    await set({ ui });
+    await until(() => js(`document.documentElement.dataset.ui === ${JSON.stringify(ui)}`));
+    await sleep(500);
+  };
+  // The two looks differ in the rule of the counter: ui-kermach-project.css:202 gives it `order: 9` in "termius" and
+  // "kermach" alike, so "kermach" is not run apart.
+  const inBothLooks = async (name, own, again) => {
+    for (const ui of ['studio', 'termius']) {
+      await look(ui);
+      await order(`${name}, ${ui}`, own, again);
+    }
+    await look('studio');
+  };
+
+  await sleep(1500);
+  await inBothLooks('a window with no tab', []);
 
   // ---- the scene ----
   await drawn('off');
@@ -311,13 +408,28 @@ const steps = async (p, d) => {
     );
   }
 
-  // With terminals the program's own items of the bottom line are on the screen too: what stands where, left to right.
-  // Printed only: the order to ask for comes with its repair.
+  // ---- the bottom line with tabs ----
   for (const name of ['one', 'two']) await d.tab(name, 'shell');
-  await sleep(3000);
-  const line = await js(`[...document.getElementById('bottom').children].filter((c) => c.getClientRects().length)
-    .map((c) => c.id + ' ' + Math.round(c.getBoundingClientRect().left)).join(', ')`);
-  info(`bottom with terminals: ${line}`);
+  await sleep(2000);
+  await inBothLooks('two terminals', ['tabCount']);
+  // Enter makes the title of the stand-in say "works", the letter `d` "done", as Claude: the cache mark is for those.
+  const sid = await d.tab('agent', 'claude', {
+    args: [
+      '-e',
+      "process.stdin.setRawMode(true);process.stdin.on('data',(x)=>{if(String(x).includes('\\r'))process.stdout.write('\\x1b]0;\\u25d0 agent\\x07');if(String(x)==='d')process.stdout.write('\\x1b]0;\\u2733 agent\\x07')});console.log('ready')",
+    ],
+  });
+  const front = async () => {
+    await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
+    await until(() => js("!!document.getElementById('cacheLeft')?.getClientRects().length"));
+  };
+  await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
+  await sleep(1000);
+  d.c.send('write', { sid, data: '\r' });
+  await sleep(1500);
+  d.c.send('write', { sid, data: 'd' });
+  await front();
+  await inBothLooks('a tab of Claude with the cache mark', ['cacheLeft', 'tabCount'], front);
 
   check('nothing went outside this computer', !outside.length, outside.join(' '));
 };
