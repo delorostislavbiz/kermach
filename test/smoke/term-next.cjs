@@ -52,6 +52,7 @@ process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
 const guard = require('../guard.cjs');
+const { taken, stillRunning } = require('./tab-ends.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'term-next');
 guard.installNetGuard();
 guard.adopt(String(process.env.KERMACH_PIPE));
@@ -295,19 +296,14 @@ const run = async () => {
   const tabs = [];
   endTabs = async () => {
     for (const t of tabs) await c.request('kill', { sid: t.sid }).catch(() => {});
-    const alive = () =>
-      tabs.filter((t) => {
-        try {
-          return process.kill(t.pid, 0);
-        } catch {
-          return false;
-        }
-      });
-    await until(() => !alive().length, 40);
-    const pids = tabs.map((t) => `${t.name} pid ${t.pid}`).join(', ');
-    check('the processes of the tabs have ended', !alive().length, pids);
+    await until(() => !tabs.some((t) => taken(t.pid)), 40);
+    const { alive, others } = await stillRunning(tabs);
+    const named = (some) => some.map((t) => `${t.name} pid ${t.pid}`).join(', ');
+    if (others.length) lines.push(`info another program has the number of an ended tab: ${named(others)}`);
+    check('the processes of the tabs have ended', !alive.length, named(alive.length ? alive : tabs));
   };
   for (const name of ['one', 'two']) {
+    const from = Date.now();
     const made = await c.request('create', {
       kind: 'shell',
       file: String(process.env.SMOKE_NODE),
@@ -318,7 +314,7 @@ const run = async () => {
       rows: 30,
       title: name,
     });
-    tabs.push({ name, sid: made.session.sid, pid: made.session.pid });
+    tabs.push({ name, sid: made.session.sid, pid: made.session.pid, from, to: Date.now() });
   }
   const sidOf = (name) => tabs.find((t) => t.name === name).sid;
   /** The text the daemon has of a tab, and how many numbered lines are in it. */
@@ -1747,6 +1743,7 @@ const run = async () => {
     () => {},
   );
   w.destroy();
+  const startedFrom = Date.now();
   await projects.webContents.executeJavaScript(`window.kermach.projects.open(${JSON.stringify(info.id)})`);
   w = await ready(PAGE.project);
   check('the project window is open on its saved tabs', !!w);
@@ -1764,7 +1761,8 @@ const run = async () => {
     );
   }, 80);
   const started = (await c.request('list')).sessions.filter((x) => !tabs.some((t) => t.sid === x.sid));
-  for (const x of started) tabs.push({ name: `started ${x.title}`, sid: x.sid, pid: x.pid });
+  for (const x of started)
+    tabs.push({ name: `started ${x.title}`, sid: x.sid, pid: x.pid, from: startedFrom, to: Date.now() });
   const saved = await savedState();
   const firstAnswer = listsOf(savedWc.id)[0]?.answer?.sessions ?? [];
   check(

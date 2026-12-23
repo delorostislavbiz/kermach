@@ -3,7 +3,8 @@
 // (Limits, Git: `host.bottom`), and the counter of the terminals last ("N terminals · N waiting for you").
 // - #bottom is a place of the plugins (plugins/places.ts): the view gives it no children and controls none of its
 //   attributes. So the two own items are put in by this mount, by hand, as the legacy page puts them: #cacheLeft first,
-//   #tabCount last (the style sheets know them by their ids, ui-kermach-project.css:202).
+//   #tabCount last (the style sheets know them by their ids, ui-kermach-project.css:202), and at the first list, not
+//   before (project-page.js:192, :921): by then the plugins have put in theirs, and these stand between the two.
 // - The line is hidden when it has no visible child, the rule of the loader too (loader.ts `visible`).
 // - The body has the class `waiting` while a tab waits (d234: the Frame plugin makes the frame blink by it).
 // - The countdown is drawn again every 15 s and with each change of the page; the texts come from the view, so a new
@@ -74,11 +75,18 @@ export const BottomArgs = Schema.Struct({
   /** The tab on the screen, null when it is not a terminal. */
   tab: Schema.NullOr(CacheTab),
   words: CacheWords,
+  /** The first list has come (or a terminal, when it was refused): before it the line is left to the plugins. */
+  drawn: Schema.Boolean,
 });
 export type BottomArgs = typeof BottomArgs.Type;
 
 /** The args of the line: the strip of the page (the same panes as the count over the list, tab-list.ts `liveCount`). */
-export const bottomArgs = (strip: readonly Pane[], active: string, { t, form }: Translator): BottomArgs => {
+export const bottomArgs = (
+  strip: readonly Pane[],
+  active: string,
+  { t, form }: Translator,
+  ready: boolean,
+): BottomArgs => {
   const agents = strip.filter((p) => !p.page);
   // Ended tabs are not counted (d407, t1274).
   const terms = agents.filter((p) => p.alive).length;
@@ -92,6 +100,7 @@ export const bottomArgs = (strip: readonly Pane[], active: string, { t, form }: 
   return {
     count: need ? `${word} · ${t('page.tabCount.waiting', '{n} waiting for you', { n: need })}` : (word ?? ''),
     terms,
+    drawn: ready || agents.length > 0,
     waiting: need > 0,
     tab: open
       ? {
@@ -141,6 +150,7 @@ const own = (line: Line, id: string): Item | undefined => Array.from(line.childr
 
 /** Draws the two own items of the line and its `hidden`; an item changes only when its text or look differs. */
 export const paintBottom = (line: Line, doc: Doc, a: BottomArgs, now: number): void => {
+  if (!a.drawn) return;
   let cache = own(line, 'cacheLeft');
   if (!cache) {
     cache = doc.createElement('div');
@@ -169,7 +179,7 @@ export const paintBottom = (line: Line, doc: Doc, a: BottomArgs, now: number): v
   doc.body.classList.toggle('waiting', a.waiting);
 };
 
-/** #bottom: the line is drawn at once, after each change of the page, and every 15 s for the countdown. */
+/** #bottom: the line is drawn from the first list on, after each change of the page, and every 15 s for the countdown. */
 export const BottomLine = Mount.make('BottomLine', { args: BottomArgs.fields }, (node: HTMLElement, first, changes) =>
   Effect.gen(function* () {
     let now = first;
