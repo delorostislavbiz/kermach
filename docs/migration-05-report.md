@@ -58,8 +58,8 @@ window has the user plugin Worker and most of the browser's rows of S8 too (see 
   - Done: `ru.json` (S3; the texts of the projects window in #161, of the project window in #310), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
-  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` 8c54aa7 is green
-    (51216847159).
+  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` e950344 is green
+    (51225399860).
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
@@ -81,7 +81,7 @@ window has the user plugin Worker and most of the browser's rows of S8 too (see 
 - [ ] **Releases:** both flips are published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-058), the inventory (#120); `for-context.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-059), the inventory (#120); `for-context.md`
     pulled on 15.12 (#119). Missing: ADR 0009 and the new pages in `architecture.md`.
 
 ## Before S0 (15.12.2026)
@@ -2831,11 +2831,11 @@ of S8 a `Case` cannot be written.
 
 ## S8. The plugin host (from 22.12.2026)
 
-**S8 is not closed.** State on 23.12.2026, on `a845000`. Open are:
+**S8 is not closed.** State on 23.12.2026, on `e950344`. Open are:
 
 - the marks and bookmarks of the browser (B6, B7, K15 and the rest of N14): pull request #383, not merged;
-- the owners' §3.1 (#339), §3.2 (the phase `after`, #280), §3.3 (a hidden window with no frame, #216 and #230) and §3.5 (D-059,
-  which comes with the change for #362);
+- the owners' §3.1 (#339; pull request #386, not merged), §3.2 (the phase `after`, #280) and §3.3 (a hidden window with no frame,
+  #216 and #230);
 - one more look for missing parts of the page (§4.1).
 
 The project window is still `legacy` by default in both channels.
@@ -2852,7 +2852,7 @@ The project window is still `legacy` by default in both channels.
 | The browser: permissions and the agent at work (B8, B9, a part of N14) | #360 | `browser-agent.cjs`, both pages, with the real command `kermach browser` |
 | The twin of the session `plugins` | #373 | `test/transcripts/next/plugins.cjs`: 45 steps, every built-in plugin off and on |
 
-### The requests merged from #348 to #381 (22.12–23.12, UTC)
+### The requests merged from #348 to #384 (22.12–23.12, UTC)
 
 | PR | What it did | Merge commit | Main run | Colour |
 |---|---|---|---|---|
@@ -2881,8 +2881,9 @@ The project window is still `legacy` by default in both channels.
 | #379 | the browser phases say which script failed | `d31165a` | 51215228321 | green |
 | #380 | the walk of the tabs is cancelled when the person leaves the window from a site | `8c54aa7` | 51216847159 | green |
 | #381 | the owners' answer `docs/answers-05-s8.md` (theirs) | `a845000` | none, only `.md` files | — |
+| #384 | the folder of a cancelled download is removed again when it comes back; D-059 | `e950344` | 51225399860 | green |
 
-The rows are in the order of the merges. These are 22 runs: 17 green, 5 red. Every run is attempt 1: none was started again.
+The rows are in the order of the merges. These are 23 runs: 18 green, 5 red. Every run is attempt 1: none was started again.
 Inside the runs no replay needed a second start and there was no wait for the store.
 
 ### The five red runs of `main`
@@ -2903,7 +2904,7 @@ Inside the runs no replay needed a second start and there was no wait for the st
 | The Roadmap switched on in «Settings» did not start its main part: a card «in work» whose tab was gone stayed so (#366) | the new page | #370 |
 | The walk of Ctrl+Tab was not cancelled when the person left the window from a site (#374) | the new page | #380 |
 | A broken download was cancelled from inside its own event (#363) | the browser plugin, both pages | #368 |
-| The temporary folder of a download was removed once and the error was ignored (#362) | the browser plugin, both pages | not yet. #364 repeats the removal, which was not enough. The cause: the cancel comes before Chromium has moved the file into our folder, and Chromium makes the removed folder again. In an experiment 112 of 600 cancels left an empty folder. The next change of the program is not merged |
+| The temporary folder of a download was removed once and the error was ignored (#362) | the browser plugin, both pages | #364 repeats the removal, which was not enough. The cause: the cancel comes before Chromium has moved the file into our folder, and Chromium makes the removed folder again. #384 looks for the folder of a cancelled download for 10 s and removes it again: in an experiment 112 of 600 cancels left an empty folder without it and none with it. A program that ends within those 10 s can leave the folder |
 | A temporary folder stayed after another program had held its file (run 51188110007 of #369) | the browser plugin | no. The cause above does not explain it; issue #382 |
 | A smoke phase killed at its limit counted as green | the runner | #369. It hid nothing in the 17 finished runs of main that were looked at |
 
@@ -2942,7 +2943,9 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 - **D-058, new:** the open «Settings» ask `term:sleepState` twice when main itself switches «Browser» off. A person sees nothing.
 - **D-057 is extended:** the plugins are not told of the tabs after a change of the settings that touches neither the language nor
   the look; a plugin that is switched on is told at its start and once more.
-- **D-059** (the browser's downloads, #364 and #368; the owners' §3.5) is not written yet. It comes with the change for #362.
+- **D-059, new** (#364, #368, #384; the owners' §3.5): the browser's downloads on both pages differ from 1.2.0. The temporary folder
+  is removed with repeats and once more when it comes back, a folder that stayed gets a line in the journal, and a broken download
+  is cancelled after its event.
 
 ### What the checks do not see
 
