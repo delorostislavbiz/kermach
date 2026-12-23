@@ -121,8 +121,11 @@ describe('ci.yml', () => {
     expect(CI).not.toMatch(/^ *continue-on-error/m);
   });
   // The window checks T4 and T5 (app-smoke.cjs and listeners.cjs, both by run.cjs) on the new project page.
-  it('the smoke of both new pages runs in a leg', () => {
-    expect(LEGS.flat()).toContain('node test/smoke/run.cjs --pages=projects:next,project:next');
+  // Without the switch the run is on the default of channel stable, both new pages (smoke-pages-of-run.test.mts holds the
+  // default); the legacy pages, the way back, are run by the switch.
+  it('the smoke of both new pages runs in a leg, and the smoke of both legacy pages', () => {
+    expect(LEGS.flat()).toContain('node test/smoke/run.cjs');
+    expect(LEGS.flat()).toContain('node test/smoke/run.cjs --pages=legacy');
   });
   // docs/answers-05-fcp.md §5.2: a slow setup of a runner does not read as a hang.
   it('the 10 minutes are on the scripts of the leg, and the job has 20', () => {
