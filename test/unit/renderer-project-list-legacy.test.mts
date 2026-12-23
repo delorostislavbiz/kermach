@@ -2,8 +2,9 @@
 // docs/answers-05-s8.md §4.1). `sync` of renderer/project-page.js is cut out whole, as text, with the functions it calls —
 // `show`, `place`, `focusPart`, `keyOf`, `findKey`, `restoreStep`, `setLayout`, `dropTab`, the walk — and runs on the same
 // steps as the new page: with a layout and without one, with page tabs in the strip, with tabs that the daemon starts again
-// under another sid, and with a clock. After every step the strip, the tab on the screen, the recent tabs, the walk, the
-// parts, the keys that wait and what the file is given are equal.
+// under another sid, with tabs that go to the background, in the themes with the new frame and in the others, and with a
+// clock. After every step the strip, the tab on the screen, the recent tabs, the walk, the parts, the keys that wait and
+// what the file is given are equal.
 // The other comparisons hold each function alone: renderer-project-tabs-legacy.test.mts and renderer-project-layout.test.mts.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +25,16 @@ import {
   walkedIn,
   walkEndedIn,
 } from '../../renderer/next/src/project/layout-view.ts';
-import { closed, closing, NO_TABS, pageAdded, shown, strip, type Tabs } from '../../renderer/next/src/project/tabs.ts';
+import {
+  closed,
+  closing,
+  hidden,
+  NO_TABS,
+  pageAdded,
+  shown,
+  strip,
+  type Tabs,
+} from '../../renderer/next/src/project/tabs.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -52,6 +62,8 @@ type Step =
   | readonly ['show', string]
   | readonly ['closing', string]
   | readonly ['close', string]
+  | readonly ['hide', string]
+  | readonly ['frame', boolean]
   | readonly ['part', number]
   | readonly ['layout', string]
   | readonly ['walk', 1 | -1]
@@ -87,7 +99,7 @@ async function legacy(saved: unknown) {
     const KermachSwitch = { setLog() {}, begin() {}, step(_n, f) { f(); } };
     const isAgent = () => false; const colorOf = (c) => c; const markSeen = () => {}; const paintBg = () => {}; const syncSoon = () => {};
     const paint = () => {}; const paintWalk = () => {}; const saveLayout = () => {}; const refocus = () => {}; const fitVisible = () => {};
-    const frameOn = () => false;
+    let framed = false; const frameOn = () => framed;
     const addTab = (s) => { const x = { sid: s.sid, kind: s.kind, page: null, x: term(), pane: pane(), alive: true }; tabs.set(s.sid, x); return x; };
     const render = () => { restoreStep(); };
     ${cut('const ordered = () => {', AFTER_ORDERED)}
@@ -123,9 +135,12 @@ async function legacy(saved: unknown) {
           if (!listed) { listed = true; render(); restoreUntil = Date.now() + 5000; }
         } else if (s[0] === 'page') {
           if (!tabs.has(s[1])) { tabs.set(s[1], { sid: s[1], kind: 'browser', page: { focus() {} }, x: null, pane: pane(), url: '', pos: s[2] ?? ordered().length }); render(); }
-        } else if (s[0] === 'show') { if (tabs.has(s[1])) show(s[1]); else wantShow = s[1]; }
+        } else if (s[0] === 'show') { hiding.delete(s[1]); if (tabs.has(s[1])) show(s[1]); else wantShow = s[1]; }
         else if (s[0] === 'closing') { if (tabs.has(s[1])) closing.add(s[1]); }
         else if (s[0] === 'close') dropTab(s[1]);
+        // onHide (project-page.js:2349-2355).
+        else if (s[0] === 'hide') { if (tabs.has(s[1])) { hiding.add(s[1]); dropTab(s[1]); } }
+        else if (s[0] === 'frame') framed = s[1];
         else if (s[0] === 'part') focusPart(lay && s[1] < lay.parts.length ? s[1] : -1);
         else if (s[0] === 'layout') setLayout(s[1]);
         else if (s[0] === 'walk') walkRecent(s[1]);
@@ -179,6 +194,7 @@ function model(saved: unknown) {
   let tabs: Tabs = NO_TABS;
   let layout: LayoutModel = readLayout(saved);
   let revived = false;
+  let framed = false;
   let now = 0;
   let until = Infinity;
   const take = (next: { readonly tabs: Tabs; readonly layout: LayoutModel }) => {
@@ -202,6 +218,8 @@ function model(saved: unknown) {
     else if (s[0] === 'closing') {
       if (tabs.panes.some((p) => p.sid === s[1])) tabs = closing(tabs, s[1]);
     } else if (s[0] === 'close') take(leftIn(tabs, closed(tabs, s[1]), s[1], layout, revived));
+    else if (s[0] === 'hide') take(leftIn(tabs, hidden(tabs, s[1]), s[1], layout, revived));
+    else if (s[0] === 'frame') framed = s[1];
     else if (s[0] === 'part') {
       if (layout.lay && s[1] < layout.lay.parts.length && s[1] !== layout.lay.focus)
         settle(merged(tabs, layout, focused(stateOf(tabs, layout), s[1])));
@@ -209,7 +227,7 @@ function model(saved: unknown) {
     else if (s[0] === 'walk') settle(walkedIn(tabs, layout, s[1]));
     else if (s[0] === 'commit') settle(walkEndedIn(tabs, layout));
     else if (s[0] === 'cancel') settle(walkCancelledIn(tabs, layout));
-    else if (s[0] === 'step') settle(steppedIn(tabs, layout, s[1]));
+    else if (s[0] === 'step') settle(steppedIn(tabs, layout, s[1], framed));
     else {
       now += s[1];
       if (now > until) layout = { ...layout, late: true };
@@ -262,8 +280,20 @@ function drawn(seed: number, n: number): Step[] {
   const any = () => [...world.map((r) => r.sid), ...pages][rnd(world.length + pages.length)] as string;
   const out: Step[] = [['list', world]];
   while (out.length < n) {
-    const r = rnd(31);
-    if (r === 30) {
+    const r = rnd(35);
+    if (r === 34) out.push(['frame', !rnd(2)]);
+    else if (r > 31) {
+      // A tab goes to the background; the next list may not say so yet, and a tab asked for comes back.
+      const t = world[rnd(world.length || 1)];
+      if (!t) continue;
+      out.push(['hide', t.sid]);
+      if (rnd(3)) world = world.map((x) => (x === t ? { ...x, hidden: true } : x));
+    } else if (r === 31) {
+      const t = world.find((x) => x.hidden);
+      if (!t) continue;
+      world = world.map((x) => (x === t ? { ...x, hidden: false } : x));
+      out.push(['show', t.sid], ['list', world]);
+    } else if (r === 30) {
       // A tab leaves the list and stays on the page.
       const lost = rnd(world.length || 1);
       world = world.filter((_, i) => i !== lost);
@@ -389,6 +419,32 @@ describe('a new list on the new page against the legacy page', () => {
       ['show', 'b'],
     ];
     expect(await same([...start, ['list', [sh('a'), sh('b'), sh('x')]]])).toMatchObject({ active: 'x' });
+  });
+
+  it('P19: a tab goes to the background: a page tab to the right moves by one place, the neighbour of the strip opens, the walk ends', async () => {
+    const start: Step[] = [
+      ['list', [sh('a'), sh('b'), sh('c')]],
+      ['page', 'P', 1],
+    ];
+    expect(await same([...start, ['hide', 'a']])).toMatchObject({ strip: ['P', 'b', 'c'], active: 'P' });
+    expect(await same([...start, ['walk', 1], ['hide', 'c']])).toMatchObject({ walk: null });
+    await same([...start, COLS2, ['part', 1], ['show', 'b'], ['hide', 'b']]);
+  });
+
+  it('P36: in the themes with the new frame the step goes through the agents and then the pages, in a layout too', async () => {
+    const start: Step[] = [
+      ['list', [sh('a'), sh('b'), sh('c')]],
+      ['page', 'P', 1],
+    ];
+    expect(await same([...start, ['step', 1]])).toMatchObject({ active: 'P' });
+    const framed: Step[] = [...start, ['frame', true]];
+    expect(await same([...framed, ['step', 1]])).toMatchObject({ active: 'b' });
+    expect(await same([...framed, ['step', -1]])).toMatchObject({ active: 'P' });
+    // The page tab is in the second part, and the step passes over it.
+    expect(await same([...framed, COLS2, ['show', 'c'], ['step', 1]])).toMatchObject({
+      active: 'a',
+      parts: ['a', 'P'],
+    });
   });
 
   it('P19, P34, P35, P36: 200 drawn runs of 60 steps', async () => {

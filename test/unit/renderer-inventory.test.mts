@@ -47,10 +47,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   P14: ['the reason of a failed start in the tooltip of an "Error" tab'],
-  P19: ['a page tab to the right moves by one place when a tab goes to the background, and the walk of Ctrl+Tab ends'],
   P24: ['an agent that finishes in the tab on the screen is told as looked at (t1470)'],
-  P36: ['Ctrl+PgUp and PgDn follow the left list in the themes Kermach and Termius Dark (t2108)'],
-  K4: ['F2 does nothing on a page tab (t739)'],
   N7: ['Esc in the menu gives the focus back to the terminal'],
 };
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
@@ -62,13 +59,7 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
  * of this list in its own pull request, and the row is then required to have a test with its number: a unit test, or for
  * the rows of `LIVE` also a live check (`liveProved`). A row that stands here and has such a test is red too.
  */
-const S8_NOT_DONE: Record<string, string> = {
-  B6: 'request 5',
-  B7: 'request 5',
-  K15: 'requests 3 and 5',
-  // Done: the views and custom sizes (browser-views.cjs, B3) and the menu "..." of the tab panel (browser-agent.cjs, B8).
-  N14: 'request 5: bookmarks, folders, agent choice',
-};
+const S8_NOT_DONE: Record<string, string> = {};
 /** As `S7_PARTS_NOT_DONE`, for the rows of S8 that have a test of their number. */
 const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   B5: ['the agent that a cancelled Ctrl+Tab passed last gets the screenshot'],
@@ -385,9 +376,12 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
   });
 
   it('S8: the rule names a row taken out of the list without a test, and a name that is no row', () => {
-    const without = (id: string) => Object.fromEntries(Object.entries(S8_NOT_DONE).filter(([k]) => k !== id));
-    expect(s8Wrong(read, without('B6'))).toEqual([expect.stringMatching(/^B6: a row without a test/)]);
-    expect(s8Wrong(read, { ...S8_NOT_DONE, B99: 'request 99' })).toEqual(['B99: not a row of S8']);
+    // As for S7: the text of the tests with the number made another stands for a lost test.
+    const lost = (file: string) => read(file).replaceAll('B6', 'B0');
+    expect(s8Wrong(lost, S8_NOT_DONE)).toEqual([expect.stringMatching(/^B6: a row without a test/)]);
+    expect(s8Wrong(lost, { B6: 'request 5' })).toEqual([]);
+    expect(s8Wrong(read, { B6: 'request 5' })).toEqual([expect.stringMatching(/^B6: has a test of its number/)]);
+    expect(s8Wrong(read, { B99: 'request 99' })).toEqual(['B99: not a row of S8']);
   });
 
   it('S8: a live check proves a row of the browser only by the name of a check, in a script that CI runs', () => {
@@ -407,7 +401,7 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
       file === LEGS ? named(file).replaceAll('run-pages.cjs', 'run-theme.cjs') : named(file);
     // The rows that the live checks of the browser alone prove go red with them.
     expect(s8Wrong(unrun, list, table)).toEqual(
-      ['B1', 'B2', 'B3', 'B4', 'B5', 'B8', 'B9', 'B10', 'B11', 'B13'].map((id) =>
+      ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B13', 'K15', 'N14'].map((id) =>
         expect.stringMatching(new RegExp(`^${id}: a row without a test`)),
       ),
     );

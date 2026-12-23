@@ -46,8 +46,8 @@ const guard = require('../guard.cjs');
  * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
  * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
  * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs,
- * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs, the
- * last four each with a temporary folder of its own.
+ * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs,
+ * `marks-old` and `marks-new` for those of browser-marks.cjs; `agent` and `views` each with a temporary folder of its own.
  */
 const PHASES = [
   'next',
@@ -73,12 +73,24 @@ const PHASES = [
   'views-new',
   'restart-old',
   'restart-new',
+  'step-kermach-old',
+  'step-kermach-new',
+  'step-none-old',
+  'step-none-new',
+  'empty-old',
+  'empty-new',
+  'hide-old',
+  'hide-new',
+  'rename-old',
+  'rename-new',
+  'marks-old',
+  'marks-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart)/.test(name) ? path.join(base, `temp-${name}`) : '';
+  const temp = /^(views|agent|restart|step|empty|hide|rename)/.test(name) ? path.join(base, `temp-${name}`) : '';
   if (temp) fs.mkdirSync(temp);
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -171,7 +183,8 @@ const stopDaemon = (run) => {
 };
 /**
  * The run of a phase with a new data folder, pipe and daemon; its daemon is stopped with the others at the end. The folder
- * of projects of the phase keeps its path, which is on the screen, and begins empty.
+ * of projects of the phase keeps its path, which is on the screen, and begins empty. Only for phases that read nothing
+ * from their data folder.
  */
 const fresh = (run, phase, n) => {
   const data = path.join(path.dirname(run.data), `${path.basename(run.data)}-${n}`);
@@ -202,6 +215,16 @@ const SCRIPT = {
   look: 'pages-look.cjs',
   'restart-old': 'parts-next.cjs',
   'restart-new': 'parts-next.cjs',
+  'step-kermach-old': 'parts-next.cjs',
+  'step-kermach-new': 'parts-next.cjs',
+  'step-none-old': 'parts-next.cjs',
+  'step-none-new': 'parts-next.cjs',
+  'empty-old': 'parts-next.cjs',
+  'empty-new': 'parts-next.cjs',
+  'hide-old': 'parts-next.cjs',
+  'hide-new': 'parts-next.cjs',
+  'rename-old': 'parts-next.cjs',
+  'rename-new': 'parts-next.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
@@ -222,6 +245,8 @@ const SCRIPT = {
   'agent-new': 'browser-agent.cjs',
   'views-old': 'browser-views.cjs',
   'views-new': 'browser-views.cjs',
+  'marks-old': 'browser-marks.cjs',
+  'marks-new': 'browser-marks.cjs',
 };
 /**
  * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
@@ -247,8 +272,8 @@ const start = (run, phase, title, n = 1) => {
   waitStore(run);
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
-  // process for each command.
-  const limit = /^(side|agent)/.test(phase) ? 300000 : 120000;
+  // process for each command, and `marks` starts agents.
+  const limit = /^(side|agent|marks)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -270,6 +295,12 @@ const start = (run, phase, title, n = 1) => {
   } catch {}
   const status = codeOf(r.status, text);
   console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (${endOf(r, status, limit)})\n${text || 'no result file'}`);
+  // Before a repeat of the start: each one closes its file and has its own output searched.
+  const wrong = errors ? errorOutput(fd, errors) : '';
+  if (wrong) {
+    failed = true;
+    console.log(`FAIL ${wrong}\n`);
+  }
   if (status === NO_SNAPSHOT && n < STARTS) {
     console.log(
       `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
@@ -285,8 +316,6 @@ const start = (run, phase, title, n = 1) => {
     console.log(`the window drew nothing: start ${n + 1} of ${STARTS} on a new data folder\n`);
     return start(fresh(run, phase, n + 1), phase, title, n + 1);
   }
-  const wrong = errors ? errorOutput(fd, errors) : '';
-  if (wrong) console.log(`FAIL ${wrong}\n`);
   if (status !== 0 || !/RESULT: ok/.test(text) || wrong) {
     failed = true;
     console.log(`info the localStorage of this data folder was held by another process at the start: ${busy}\n`);
@@ -350,6 +379,18 @@ start(runs[19], 'views-old', 'the views, pictures and downloads of the browser i
 start(runs[20], 'views-new', 'the same in the new project window');
 start(runs[21], 'restart-old', 'the tabs of a layout after the daemon began again, in the project window of 1.3.0');
 start(runs[22], 'restart-new', 'the same in the new project window');
+start(runs[23], 'step-kermach-old', 'Ctrl+PgUp and Ctrl+PgDn in the look Kermach, in the project window of 1.3.0');
+start(runs[24], 'step-kermach-new', 'the same in the new project window');
+start(runs[25], 'step-none-old', 'the same keys with no look chosen, in the project window of 1.3.0');
+start(runs[26], 'step-none-new', 'the same in the new project window');
+start(runs[27], 'empty-old', 'an empty part of a layout and a new tab, in the project window of 1.3.0');
+start(runs[28], 'empty-new', 'the same in the new project window');
+start(runs[29], 'hide-old', 'a tab that goes to the background, in the project window of 1.3.0');
+start(runs[30], 'hide-new', 'the same in the new project window');
+start(runs[31], 'rename-old', 'F2 on a site tab, in the project window of 1.3.0');
+start(runs[32], 'rename-new', 'the same in the new project window');
+start(runs[33], 'marks-old', 'the marks and bookmarks of the browser in the project window of 1.3.0');
+start(runs[34], 'marks-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

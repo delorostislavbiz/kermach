@@ -30,6 +30,18 @@ const PHASES = [
   { name: 'views-new' },
   { name: 'restart-old' },
   { name: 'restart-new' },
+  { name: 'step-kermach-old' },
+  { name: 'step-kermach-new' },
+  { name: 'step-none-old' },
+  { name: 'step-none-new' },
+  { name: 'empty-old' },
+  { name: 'empty-new' },
+  { name: 'hide-old' },
+  { name: 'hide-new' },
+  { name: 'rename-old' },
+  { name: 'rename-new' },
+  { name: 'marks-old' },
+  { name: 'marks-new' },
 ];
 
 /**
