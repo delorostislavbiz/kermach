@@ -40,6 +40,7 @@ process.env.KERMACH_DATA = DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
 const guard = require('../guard.cjs');
+const { taken, stillRunning } = require('./tab-ends.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: DATA }, 'browser-next');
 guard.installNetGuard();
 guard.adopt(String(process.env.KERMACH_PIPE));
@@ -208,24 +209,18 @@ const daemon = async () => {
   if (!c) return null;
   guard.guardClient(c, process.env.KERMACH_PIPE);
   const made = [];
-  const alive = () =>
-    made.filter((t) => {
-      try {
-        return process.kill(t.pid, 0);
-      } catch {
-        return false;
-      }
-    });
   endTabs = async () => {
     for (const t of made) await c.request('kill', { sid: t.sid }).catch(() => {});
-    await until(() => !alive().length, 100);
-    check(
-      'the programs of the tabs have ended',
-      !alive().length,
-      alive()
-        .map((t) => t.pid)
-        .join(),
-    );
+    await until(() => !made.some((t) => taken(t.pid)), 100);
+    const { alive, others } = await stillRunning(made);
+    if (others.length)
+      lines.push(`info another program has the number of an ended tab: ${others.map((t) => t.pid).join()}`);
+    check('the programs of the tabs have ended', !alive.length, alive.map((t) => t.pid).join());
+  };
+  /** A tab that the page made: its program must end with the others. `from` is the time before it was asked for. */
+  const own = async (sid, from) => {
+    const s = (await c.request('list', {})).sessions.find((x) => x.sid === sid);
+    made.push({ sid, pid: s.pid, from, to: Date.now() });
   };
   /** The program of a tab keeps all it gets in `<name>.got`; at Enter its title says that it works, as the title of Claude. */
   const got = (name) => {
@@ -237,6 +232,7 @@ const daemon = async () => {
   };
   const tab = async (name, kind, more = {}) => {
     const program = `process.stdin.setRawMode(true);process.stdin.on('data',(d)=>require('fs').appendFileSync(${JSON.stringify(`${name}.got`)},d));process.stdin.on('data',(d)=>{if(String(d).includes('\\r'))process.stdout.write('\\x1b]0;\\u25d0 agent\\x07')});console.log('ready')`;
+    const from = Date.now();
     const r = await c.request('create', {
       kind,
       meta: { kind },
@@ -249,11 +245,11 @@ const daemon = async () => {
       title: name,
       ...more,
     });
-    made.push({ sid: r.session.sid, pid: r.session.pid });
+    made.push({ sid: r.session.sid, pid: r.session.pid, from, to: Date.now() });
     await until(async () => String((await c.request('read', { sid: r.session.sid })).text).includes('ready'));
     return r.session.sid;
   };
-  return { c, tab, got };
+  return { c, tab, own, got };
 };
 
 /** The checks of one start; the app and its end as in live-next.cjs. @param {(p: any, d: any) => Promise<void>} steps */
