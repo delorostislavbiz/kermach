@@ -592,8 +592,9 @@ const steps = async (p, d) => {
     await until(() => p.middle(docScreen));
     const screen = await until(() =>
       js(`window.KermachTermBuffer(${JSON.stringify(docs)}).then((r) => {
-        const row = r.lines.findIndex((l) => l.text.trim() === ${JSON.stringify(name)});
-        return row < 0 ? null : { row, cols: r.cols, rows: r.rows };
+        const rowOf = (text) => r.lines.findIndex((l) => l.text.trim() === text);
+        const row = rowOf(${JSON.stringify(name)}), idle = rowOf('ready');
+        return row < 0 || idle < 0 ? null : { row, idle, cols: r.cols, rows: r.rows };
       })`),
     );
     if (!screen) return null;
@@ -601,18 +602,19 @@ const steps = async (p, d) => {
       `(() => { const r = document.querySelector('${docScreen}').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`,
     );
     const zoom = wc.getZoomFactor();
-    const at = {
+    const cell = (row) => ({
       x: Math.round((box.x + (box.w / screen.cols) * 1.5) * zoom),
-      y: Math.round((box.y + (box.h / screen.rows) * (screen.row + 0.5)) * zoom),
-    };
-    // Away first: the terminal asks for the links of a row when the mouse comes to it.
-    wc.sendInputEvent({ type: 'mouseMove', x: at.x, y: at.y + 200 });
-    await sleep(100);
-    // The hint of the link before may still stand.
-    await js(`document.querySelector('${docScreen}').removeAttribute('title')`);
+      y: Math.round((box.y + (box.h / screen.rows) * (row + 0.5)) * zoom),
+    });
+    const at = cell(screen.row);
+    const hinted = () => js(`!!document.querySelector('${docScreen}').title`);
+    // Away first, to the row "ready", which is no link: the terminal asks for the links of a row when the mouse comes to
+    // it, and the page takes the hint of the link before away itself.
+    wc.sendInputEvent({ type: 'mouseMove', ...cell(screen.idle) });
+    const clear = await until(async () => !(await hinted()), 30);
     wc.sendInputEvent({ type: 'mouseMove', ...at });
-    const link = await until(() => js(`!!document.querySelector('${docScreen}').title`), 30);
-    return { at, link: !!link };
+    const link = await until(hinted, 30);
+    return { at, link: !!link, clear: !!clear };
   };
   const pressAt = (at) => {
     for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
@@ -623,6 +625,7 @@ const steps = async (p, d) => {
   const pressName = async (name) => {
     const h = await hover(name);
     if (!h) return { link: false, found: false };
+    if (!h.clear) return { link: false, found: true, hintStayed: true };
     pressAt(h.at);
     await until(async () => (await shownDoc()) || (await offDialog()), 30);
     return { link: h.link, found: true, doc: !!(await shownDoc()), dialog: await offDialog() };
