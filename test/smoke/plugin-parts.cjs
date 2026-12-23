@@ -26,19 +26,10 @@ for (const [name, dir] of Object.entries({
 }
 for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS']) delete process.env[name];
 
-const {
-  app,
-  check,
-  info,
-  sleep,
-  until,
-  settled,
-  run,
-  openWindow,
-  OLD,
-  DATA,
-  PROJECT,
-} = require('./browser-common.cjs');
+// Before main registers its handlers: what the page told main, and when (the order of the bottom line).
+const bottom = require('./bottom-order.cjs');
+bottom.record(require('electron').ipcMain);
+const { check, sleep, until, settled, run, OLD, DATA, PROJECT } = require('./browser-common.cjs');
 
 // The kind "claude" is started from the PATH: a stand-in, never the real one.
 const BIN = path.join(DATA, 'bin');
@@ -46,29 +37,10 @@ fs.mkdirSync(BIN, { recursive: true });
 for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
 
-/** In each page from its "dom-ready": when the first item of a plugin came to the bottom line. */
-const HOOK = `(() => {
-  // The new page draws #bottom after "dom-ready": the whole document is watched.
-  const t = (window.__line = { at: performance.now(), first: null });
-  const watch = new MutationObserver(() => look());
-  const look = () => {
-    if (![...(document.getElementById('bottom')?.children ?? [])].some((c) => c.id.startsWith('plugin-'))) return;
-    t.first = performance.now();
-    watch.disconnect();
-  };
-  watch.observe(document.documentElement, { childList: true, subtree: true });
-  look();
-})()`;
-app.on('web-contents-created', (_e, wc) =>
-  wc.on('dom-ready', () => {
-    wc.executeJavaScript(HOOK).catch(() => {});
-  }),
-);
-
 /** What main tried to reach outside this computer. */
 const outside = [];
 const local = (host) => !host || ['127.0.0.1', 'localhost', '::1'].includes(String(host));
-const connect = net.Socket.prototype.connect;
+const connect = Reflect.get(net.Socket.prototype, 'connect');
 net.Socket.prototype.connect = function (...args) {
   const first = Array.isArray(args[0]) ? args[0][0] : args[0];
   const host = first && typeof first === 'object' ? first.host : typeof args[1] === 'string' ? args[1] : '';
@@ -79,8 +51,18 @@ net.Socket.prototype.connect = function (...args) {
   return connect.apply(this, args);
 };
 
-// The stream scene has a fixed port, and the Kermach of a person may hold it: one of this run.
-const PORT = 40000 + (process.pid % 20000);
+// The stream scene has a fixed port, and the Kermach of a person may hold it: a free one that the system gives (never one
+// below its range of such ports, 49152 and on).
+const PORT = Number(
+  execFileSync(
+    process.execPath,
+    [
+      '-e',
+      "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})",
+    ],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true },
+  ),
+);
 const settingsFile = path.join(DATA, 'settings.json');
 fs.writeFileSync(
   settingsFile,
@@ -160,6 +142,8 @@ const open = (over) => on({ 'stream-panel': SCENE, right: 'stream-panel', ...ove
 const later = (over) => ({ ...PLAIN, right: 'roadmap-panel', ...over });
 const CREDITS =
   'Кредиты · project Запустить очередь Добавить задание Потрачено за месяц $N,N по журналу Kermach, ходов: N…';
+const LIMITS_DIALOG =
+  'Продолжать после сброса лимита Агент упёрся в лимит подписки — через N секунд после сброса программа сама напишет ему это сообщение, один раз. Работает во вкладках Claude и Codex, пока окно проекта открыто. Ничего не отправит, если агент работает, ждёт ответа или в поле ввода есть текст. Включить Текст сообщения Закрыть';
 const words = (credits, panel, claude, cont, git) =>
   later({
     credits,
@@ -198,7 +182,8 @@ const EXPECTED = {
     'git-panel': 'Гит ветка main ИЗМЕНЕНИЯ N +N −N M kept.txt +N −N ТОЧКИ ВОЗВРАТА…',
     right: 'roadmap-panel git-panel',
   }),
-  'limits pressed': later({ 'credits-panel': CREDITS }),
+  'limits dialog': later({ 'credits-panel': CREDITS, 'limits-dlg': LIMITS_DIALOG }),
+  'limits closed': later({ 'credits-panel': CREDITS }),
   'words uk': words(
     'Кредити',
     'Кредити · project Запустити чергу Додати завдання…',
@@ -223,23 +208,15 @@ const EXPECTED = {
   'words ru': later({ 'credits-panel': CREDITS }),
 };
 
-/** The bottom line as the page has it, and what of it is seen from the left to the right. */
+/** The ids of the bottom line as the page has them, and those of them that are seen from the left to the right. */
 const LINE = `(() => {
   const kids = [...document.getElementById('bottom').children];
-  const name = (c) => c.id.replace('plugin-', '');
   const x = (c) => c.getBoundingClientRect().left;
-  const t = window.__line;
   return {
-    page: kids.map(name).join(' '),
-    screen: kids.filter((c) => c.getClientRects().length).sort((a, z) => x(a) - x(z)).map(name).join(' '),
-    after: t && t.first !== null ? Math.round(t.first - t.at) : null,
+    page: kids.map((c) => c.id),
+    screen: kids.filter((c) => c.getClientRects().length).sort((a, z) => x(a) - x(z)).map((c) => c.id).join(' '),
   };
 })()`;
-/** The order of the line, in the page and on the screen: the items that are not seen are only left out of the second. */
-const ORDER = ['cacheLeft', 'git', 'limits', 'limits-continue', 'tabCount'];
-// Both pages give the plugins this long before they draw the window; later than that even the legacy page draws its
-// counter before their items.
-const PLUGINS_WAIT = 500;
 
 /** The parts of `got` that are not as `want` says. */
 const differ = (got, want) =>
@@ -270,25 +247,25 @@ const steps = async (p, d) => {
   const address = () => js("document.querySelector('#plugin-stream-panel .su')?.textContent || ''");
 
   /**
-   * The five items stand in their order, and those that must be seen are. A wrong order with plugins that came in time
-   * is red at once; with late ones the window is opened again, three openings at the most.
+   * The five items stand in the order the rule of bottom-order.cjs allows. In the usual one the mark is left of Git on
+   * the screen and the counter right of all; `own` names those of the two that must be seen.
    */
-  const order = async (name, own, again) => {
-    const want = ORDER.filter((id) => !['cacheLeft', 'tabCount'].includes(id) || own.includes(id)).join(' ');
-    const right = (x) => x.page === ORDER.join(' ') && x.screen === want;
-    let got;
-    for (let i = 1; i <= 3; i++) {
-      got = await settled(() => js(LINE), right);
-      if (right(got)) break;
-      info(`bottom line ${name}, opening ${i}: ${JSON.stringify(got)}`);
-      if (i === 3 || (got.after !== null && got.after <= PLUGINS_WAIT)) break;
-      wc.reload();
-      await sleep(400);
-      await openWindow();
-      await sleep(1500);
-      await again?.();
-    }
-    check(`the order of the bottom line: ${name}`, right(got), JSON.stringify(got));
+  const order = async (name, own) => {
+    const want = bottom.USUAL.split(' ')
+      .filter((id) => !['cacheLeft', 'tabCount'].includes(id) || own.includes(id))
+      .join(' ');
+    const got = await settled(
+      async () => {
+        const line = await js(LINE);
+        return { ...bottom.orderOf(wc.id, line.page), screen: line.screen };
+      },
+      (x) => x.ok && (x.order !== bottom.USUAL || x.screen === want),
+    );
+    check(
+      `the order of the bottom line: ${name} (inTime ${got.inTime}, ${got.waited} ms, ${got.order})`,
+      got.ok && (got.order !== bottom.USUAL || got.screen === want),
+      `on the screen: ${got.screen}`,
+    );
   };
   const look = async (ui) => {
     await set({ ui });
@@ -297,10 +274,10 @@ const steps = async (p, d) => {
   };
   // The two looks differ in the rule of the counter: ui-kermach-project.css:202 gives it `order: 9` in "termius" and
   // "kermach" alike, so "kermach" is not run apart.
-  const inBothLooks = async (name, own, again) => {
+  const inBothLooks = async (name, own) => {
     for (const ui of ['studio', 'termius']) {
       await look(ui);
-      await order(`${name}, ${ui}`, own, again);
+      await order(`${name}, ${ui}`, own);
     }
     await look('studio');
   };
@@ -388,12 +365,26 @@ const steps = async (p, d) => {
   await drawn('git open');
   await hit('#plugin-git');
   await sleep(500);
-  check('a press on Limits', await hit('#plugin-limits'));
-  await sleep(1500);
-  await drawn('limits pressed');
-  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
-  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
-  await sleep(500);
+  // The window of the limits is opened by "continue after reset", not by the line of the limits. Nothing is turned on.
+  const key = (keyCode) => {
+    wc.sendInputEvent({ type: 'keyDown', keyCode });
+    wc.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  const outsideOfIt = () => {
+    for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x: 8, y: 8, button: 'left', clickCount: 1 });
+  };
+  for (const [how, close] of [
+    ['Esc', () => key('Escape')],
+    ['its button', () => hit('#limitsContinueClose')],
+    ['a press outside of it', outsideOfIt],
+  ]) {
+    check(`a press on "continue after reset", to close by ${String(how)}`, await hit('#plugin-limits-continue button'));
+    await drawn('limits dialog');
+    const turnedOn = await js("document.getElementById('limitsContinueOn')?.checked");
+    check(`the continuing is off in the window, to close by ${String(how)}`, turnedOn === false, String(turnedOn));
+    await close();
+    await drawn('limits closed');
+  }
 
   // ---- the words of Program translation ----
   for (const lang of ['uk', 'en', 'de', 'ru']) {
@@ -419,17 +410,13 @@ const steps = async (p, d) => {
       "process.stdin.setRawMode(true);process.stdin.on('data',(x)=>{if(String(x).includes('\\r'))process.stdout.write('\\x1b]0;\\u25d0 agent\\x07');if(String(x)==='d')process.stdout.write('\\x1b]0;\\u2733 agent\\x07')});console.log('ready')",
     ],
   });
-  const front = async () => {
-    await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
-    await until(() => js("!!document.getElementById('cacheLeft')?.getClientRects().length"));
-  };
   await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
   await sleep(1000);
   d.c.send('write', { sid, data: '\r' });
   await sleep(1500);
   d.c.send('write', { sid, data: 'd' });
-  await front();
-  await inBothLooks('a tab of Claude with the cache mark', ['cacheLeft', 'tabCount'], front);
+  await until(() => js("!!document.getElementById('cacheLeft')?.getClientRects().length"));
+  await inBothLooks('a tab of Claude with the cache mark', ['cacheLeft', 'tabCount']);
 
   check('nothing went outside this computer', !outside.length, outside.join(' '));
 };
