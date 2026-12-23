@@ -316,7 +316,7 @@ const Msg = UiSchema.TaggedEnum({
   ActKept: { sid: Schema.String, text: Schema.String },
   ActDropped: { sid: Schema.String },
   /** The close of a page tab: its plugin decides (t220). */
-  ActPageClose: { sid: Schema.String },
+  ActPageClose: { sid: Schema.String, back: Schema.Boolean },
   ActPageLook: { sid: Schema.String, color: Schema.String, icon: Schema.String },
   ActWarmed: { sid: Schema.String, on: Schema.Boolean },
   ActCtxSet: { sid: Schema.String, value: Schema.String },
@@ -584,7 +584,9 @@ const toldOf = (told: PluginTold) =>
           ? Msg.ActClosing({ sid: told.sid })
           : told.what === 'kept'
             ? Msg.ActKept({ sid: told.sid, text: told.text })
-            : Msg.PluginTold({ told });
+            : told.what === 'refocus'
+              ? Msg.Refocus()
+              : Msg.PluginTold({ told });
 /**
  * A key of a page tab of the browser (`host.tabKey`, project-page.js:2758): its close is of the tab that sent it, else of
  * the one on the screen; Ctrl+Tab walks, its release and Esc end the walk, Ctrl+PgUp and PgDn step.
@@ -757,7 +759,7 @@ const ProjectNoDeps = Html.component({
     buttons: Schema.Array(PlusButton),
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
     /** The page tab whose close went to its plugin last, with the count of them. */
-    closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+    closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite, back: Schema.Boolean }),
     /** The look chosen last for a page tab, for its plugin (P17), and how many there were. */
     looking: Schema.Struct({ sid: Schema.String, color: Schema.String, icon: Schema.String, n: Schema.Finite }),
     /** The rows of the plugins for the sections of the header, and the row pressed last with how many presses (P8). */
@@ -865,7 +867,7 @@ const ProjectNoDeps = Html.component({
     bgOpen: false,
     buttons: [],
     pressed: { id: '', n: 0 },
-    closing: { sid: '', n: 0 },
+    closing: { sid: '', n: 0, back: false },
     looking: { sid: '', color: '', icon: '', n: 0 },
     made: [],
     making: 0,
@@ -1124,6 +1126,7 @@ const ProjectNoDeps = Html.component({
         case 'show':
         case 'key':
         case 'failed':
+        case 'refocus':
           return $.model;
         case 'unbackground': {
           const background = tabs.background.filter((b) => b.sid !== told.sid);
@@ -1381,7 +1384,7 @@ const ProjectNoDeps = Html.component({
       const { fields, cmds } = gone($.model, sid);
       return $.evolve(fields).run(...cmds);
     },
-    ActPageClose: ($, { sid }) => $.evolve({ closing: { sid, n: $.model.closing.n + 1 } }),
+    ActPageClose: ($, { sid, back }) => $.evolve({ closing: { sid, n: $.model.closing.n + 1, back } }),
     ActPageLook: ($, { sid, color, icon }) =>
       $.evolve({
         tabs: updated($.model.tabs, sid, { color, icon }),
@@ -2147,7 +2150,7 @@ const ProjectNoDeps = Html.component({
                 Closing: ({ sid: s }) => Msg.ActClosing({ sid: s }),
                 Kept: ({ sid: s, text }) => Msg.ActKept({ sid: s, text }),
                 Dropped: ({ sid: s }) => Msg.ActDropped({ sid: s }),
-                PageClose: ({ sid: s }) => Msg.ActPageClose({ sid: s }),
+                PageClose: ({ sid: s, back }) => Msg.ActPageClose({ sid: s, back }),
                 PageLook: ({ sid: s, color, icon }) => Msg.ActPageLook({ sid: s, color, icon }),
                 Warmed: ({ sid: s, on }) => Msg.ActWarmed({ sid: s, on }),
                 Mained: ({ sid: s }) => Msg.ActMained({ sid: s }),

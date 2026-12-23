@@ -108,8 +108,8 @@ export const TabActEvents = UiSchema.TaggedEnum({
   Closing: { sid: Schema.String },
   Kept: { sid: Schema.String, text: Schema.String },
   Dropped: { sid: Schema.String },
-  /** The close of a page tab, for its plugin. */
-  PageClose: { sid: Schema.String },
+  /** The close of a page tab, for its plugin; with `back` the focus comes back when the plugin has answered. */
+  PageClose: { sid: Schema.String, back: Schema.Boolean },
   /** The colour and the icon chosen for a page tab, for the page and then its plugin. */
   PageLook: { sid: Schema.String, color: Schema.String, icon: Schema.String },
   Warmed: { sid: Schema.String, on: Schema.Boolean },
@@ -125,10 +125,14 @@ const textOf = (error: Parameters<typeof errorText>[0]): string => errorText(err
 const Start = Schema.Literals(['menu', 'close', 'rename', 'shut']);
 const waiting = { stage: Stage.cases.Waiting.make({}) };
 
-/** The close after its question, or without one: the "Error" tab only leaves the page, any other goes to main. */
+/**
+ * The close after its question, or without one: the "Error" tab only leaves the page, any other goes to main. A page tab
+ * may ask its own question (a document with unsaved changes), and that has the focus: only the close by Ctrl+Shift+W gives
+ * it back, after the answer (project-page.js:1207, :1220).
+ */
 const closing = (tab: Pane, start: typeof Start.Type) =>
   tab.page
-    ? { events: [Say.PageClose({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
+    ? { events: [Say.PageClose({ sid: tab.sid, back: start === 'shut' }), Say.Ended({ focus: false })], commands: [] }
     : onlyHere(tab.sid)
       ? { events: [Say.Dropped({ sid: tab.sid }), Say.Ended({ focus: start !== 'close' })], commands: [] }
       : {
