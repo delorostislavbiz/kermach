@@ -17,8 +17,8 @@ section 13. What was not checked in the code is in section 11.
 ## Where this note departs from the plan
 
 1. **The setting is not called `ui`.** `ui` is already the interface theme in `settings.json` (`main/settings.ts:83`,
-   `:180`; `Settings.ui` in `contract/shapes.ts`). The setting is `pages`, with a value per window, because the two
-   windows flip in different releases (S9). Section 4, Q1.
+   `:180`; `Settings.ui` in `contract/shapes.ts`). The setting is `pages`, with a value per window: in next the two
+   windows got the new page at different steps (S5 and S8); in stable both flip in one release (S9). Section 4, Q1.
 2. **The preload and `contract/bridge.ts` get new members** for the first read and the preferences. Plan §1 (3) lists
    `main/` parts and `contract/` parts, but not `main/preload.ts`. Without the members the adapter cannot call the new
    channels. Section 2.4, Q3.
@@ -896,7 +896,7 @@ the typecheck, as the spike's was.
 
 1. **The setting's name and shape.**
    - (a) **Recommended:** `pages: { projects, project }`, each `legacy` or `next`, absent by default, not settable by
-     `settings:set` (section 4). `ui` already holds the interface theme. The windows flip in different releases, so one
+     `settings:set` (section 4). `ui` already holds the interface theme. Each window has its own default, so one
      value cannot serve both.
    - (b) One `pages: "legacy" or "next"` for both windows. Then the projects window cannot flip alone.
    - (c) Rename the theme's `ui`. That changes every `settings.json` and the plugins that read it.

@@ -63,7 +63,7 @@
 | Bad payloads | Report mode through 05. Refusing is decided at the removal of the legacy pages, from the journals | §3.12 |
 | Devtools | A browser workbench with the fake adapter. Not in the Electron window; never in a build | §3.13 |
 | Perf | The rule of 14.12 for main's start; an A/B of the setting on the stable flip build: only a row more than 50 % worse than the legacy page stops | §4.1, answers-05-s9 §3 |
-| Releases | `main` stays releasable. A window flips in a release; its legacy page goes in the release after | §5.2 |
+| Releases | `main` stays releasable. Both windows flip in stable in one release (the owners, 23.12.2026: «Prepare the stable flip as a draft PR, both windows in one release»); a window's legacy page goes in the release after | §5.2 |
 
 ### 0.3 Not in this plan
 
@@ -314,7 +314,7 @@ The flake policy, the leftover guard and the quarantine are those of ADR 0006.
   - **The check of a pull request** that touches main's start is a trace in its description: the modules loaded before
     the first window, with their own time, against 1.2.0's.
   - **The timing** is run by the owners on their desktop, at the end of each step that merged such a pull request and on
-    each flip build before its tag: `scripts/perf-gate.cjs`, whose `sum` prints this verdict first and ends with 1 when
+    the stable flip build before its tag: `scripts/perf-gate.cjs`, whose `sum` prints this verdict first and ends with 1 when
     it does not pass. A row over +3 % stops the next step until the owners decide.
   - **1.1.1 is reported, not gated.** Until 16.12.2026 the rule was +10 % against a fresh 1.1.1.
 - **The new pages: an A/B of the setting.** It runs on the same build, in the same sitting, alternating, with the quiet
@@ -398,7 +398,7 @@ code changes.
 - The A/B of §4.
 - Its parity list is green, or the drops are OK'd by Rostyslav.
 
-The window may then flip in stable in the next release (S9 applies to it alone).
+Its stable flip waits for the project window: both windows flip in one release (S9).
 
 **S6 — The terminal island** (§2.7), inside a minimal new project page.
 - The attach test, red first.
@@ -414,14 +414,14 @@ walk, the dialogs, the keys and the menus (inventory §2, §3, §7). Each row ge
 - The second driver runs the `plugins` and `project-three-tabs` sessions.
 - The A/B of §4 for the project window is not part of S8: it is measured on the stable flip build (`docs/answers-05-s9.md` §3.2).
 
-**S9 — The flips.** A window flips in stable when:
+**S9 — The flips.** Both windows flip in stable in one release. Each window is ready when:
 - its parity list is green;
 - its A/B is within the limit;
 - the memory hour passes (the project window);
 - Rostyslav has answered the list `docs/migration-05-parity.uk.md`, and the `next-v*` build has been used
   (`docs/answers-05-s9.md` §5.6).
 
-The flip is a release:
+The flip is one release:
 - the owners tag it;
 - Rostyslav installs the draft's installer by hand and uses it for a couple of hours;
 - the install smoke updates from 1.0.9, 1.1.1 and 1.2.0;
@@ -440,7 +440,7 @@ The flip is a release:
   first, or kept in report mode with the reason.
 - **The legacy window checks** and their twins become one set, on the new pages.
 
-**S11 — Docs:**
+**S11 — Docs** (it does not have to wait for the flips: the owners, 23.12.2026):
 - the report in English and Ukrainian;
 - ADR 0009, the renderer: Effect UI, the adapter, the setting and the workbench;
 - `docs/architecture.md`;
@@ -453,13 +453,13 @@ The flip is a release:
 
 ## 6. Releases during 05 (answers §5.2)
 
-- **`main` stays releasable,** with stable on the legacy pages until a window flips. The owners may tag a release from
+- **`main` stays releasable,** with stable on the legacy pages until the stable flip. The owners may tag a release from
   `main` at any step; 1.3.0 also ships items 21–22.
 - **A hotfix of 1.2.x** is made on `release/1.2.x` from `v1.2.0` and cherry-picked to `main`.
 - **Every release's install smoke** updates from 1.0.9, 1.1.1 and 1.2.0. Once a release is published, it joins the
   `--from` list.
-- **Each flip, and each removal, is its own release.** Its Ukrainian notes say what changed for the person and how to
-  go back (the setting while the legacy page exists, the previous installer after).
+- **The stable flip of both windows is one release, and each removal is its own release.** Its Ukrainian notes say what
+  changed for the person and how to go back (the setting while the legacy page exists, the previous installer after).
 
 ---
 
@@ -494,12 +494,12 @@ The flip is a release:
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
 - [ ] **Perf:**
-  - [ ] no row of the A/B of a flip build is more than 50 % worse than legacy, for both windows; the rows over +10 % are
+  - [ ] no row of the A/B of the stable flip build is more than 50 % worse than legacy, for both windows; the rows over +10 % are
     in the `after-05` issue;
   - [ ] the main-start rule held on every pull request that touched the start;
-  - [ ] the flip builds' numbers against 1.1.1 are reported;
+  - [ ] the stable flip build's numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
-- [ ] **Releases:** both flips are published, and the removals are published.
+- [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
 
