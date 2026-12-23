@@ -40,6 +40,8 @@ const PHASES = [
   { name: 'hide-new' },
   { name: 'rename-old' },
   { name: 'rename-new' },
+  { name: 'marks-old' },
+  { name: 'marks-new' },
 ];
 
 /**
