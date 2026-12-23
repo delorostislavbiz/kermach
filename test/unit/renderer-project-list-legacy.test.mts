@@ -697,6 +697,17 @@ describe('a new list on the new page against the legacy page', () => {
     expect(await same(steps, laid(gone, a))).toMatchObject({ active: 'm', parts: ['m', 'a'], told: ['m'] });
   });
 
+  it('P35: when main asks to show a tab, a part that waits takes its tab before the part of the one started again does', async () => {
+    const steps: Step[] = [
+      ['list', [sh('a', true)]],
+      ['show', 'Q'],
+      ['page', 'Q'],
+      ['list', [sh('a2')]],
+    ];
+    const waits = laid({ sid: 'a', kind: 'shell', n: 0 }, { sid: 'gone', kind: 'shell', n: 0 });
+    expect(await same(steps, waits)).toMatchObject({ active: 'Q', parts: ['Q', 'a2'] });
+  });
+
   it('P34: a plugin that asks to show a tab that is not on the page: nothing, now and when it comes', async () => {
     const steps: Step[] = [
       ['list', [sh('a')]],
