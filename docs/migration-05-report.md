@@ -6,7 +6,7 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 Ticked only when checked, with the step that did it. State on 23.12.2026, at the close of S8. The parts ticked are held by a
 test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
-window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is not the default in any channel.
+window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is the default in channel `next` since #406.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -68,7 +68,9 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
   - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` e950344 is green
     (51225399860).
 - [ ] **Perf:**
-  - [ ] the A/B is within +10 % for both windows on every row;
+  - [ ] on each stable flip build, no row of the pages A/B or of the terminal A/B is more than 50 % worse than the legacy
+    page; the rows from +10 % to +50 % are in one issue with the label `after-05`, with both numbers
+    (`docs/answers-05-s9.md` §3.2, §3.3);
   - [ ] the main-start rule held on every pull request that touched the start;
     - **S4: met on 16.12, with the warm row accepted** (docs/answers-05-gate.md §1,
       docs/migration-05-measure-desktop.md). The owners ran it on their desktop. The laptop sittings of 16.12 on
@@ -77,18 +79,22 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
       desktop (`scripts/perf-gate.cjs`). Every PR that touches main's start carries a trace in its description: the
       modules loaded before the first window against 1.2.0's, with their own time (the method of the S4 trace).
       No timing sittings run on the laptop.
+    - **Since 23.12, answers-05-s9 §3.5:** main's start stays within +3 % of 1.2.0 and is measured on the flip build only; a
+      pull request that touches it still carries the trace.
     - **The PRs that touched main's start, with their trace:** #152 (`window-prefs.ts` at the first call), #162 (`contract/`),
       #161 (`ru.json`, read under Russian for the first window's title, grew),
       S6 the attach mark (`main/terminals/dispatch.ts`, 214 bytes more) and the Russian texts of the terminal (`ru.json`,
       1,199 bytes more), S7 #252 (`main/pages.ts`) and #310 (`ru.json`). Without a trace: #170 (`ru.json`, 311 bytes more).
   - [ ] the flip builds' numbers against 1.1.1 are reported;
-  - [ ] the memory hour passed.
+  - [ ] the memory hour passed: the end within +10 % of minute 10, listeners and timers back to their start
+    (`docs/answers-05-s9.md` §3.5).
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B of the terminal
-    is within +10 % (#243). The project window is measured in S8.
+    is within +10 % (#243), on the minimal page. The project window has not been measured yet. Channel `next` has no speed
+    gate; both windows are measured on the stable flip build (`docs/answers-05-s9.md` §3.1, §3.2).
 - [ ] **Releases:** both flips are published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-059), the inventory (#120); `for-context.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-062), the inventory (#120); `for-context.md`
     pulled on 15.12 (#119). Missing: ADR 0009 and the new pages in `architecture.md`.
 
 ## Before S0 (15.12.2026)
@@ -2846,7 +2852,8 @@ of S8 a `Case` cannot be written.
 **S8 is closed** on 23.12.2026, on `01e694c`. #383, #397, #398, #399, #400 and #401 are merged, and so are the answers to §3.1 (#339;
 #386, #396), §3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`.
 
-The project window is still `legacy` by default in both channels.
+The new project window is the default in channel `next` since #406, with no speed gate (`docs/answers-05-s9.md` §3.1). In stable it is
+still `legacy`, until S9.
 
 ### What S8 has done
 
@@ -2938,7 +2945,8 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
   add: «This is read in the code, not seen in a window.»
 - **#280 and the flip** (§2.7): «#280 does not hold the flip any more», «The issue stays open for its cause.» The flip itself (§4.3):
   «When the A/B passes and S8 is closed, a pull request sets `DEFAULTS.next.project` to `next`. It does not wait for us. If a row is
-  over +10 %, the flip stops and we decide.»
+  over +10 %, the flip stops and we decide.» Replaced by `docs/answers-05-s9.md` §3: channel `next` has no speed gate, and a
+  row stops a stable flip only when the new page is more than 50 % worse.
 - **After 05** (§2.8): #354 (the rename in the daemon), #351 (a user plugin whose `setup` throws) and #361 («Mobile» is 980 px wide).
   «All three are in 1.2.0 too.»
 - **A hidden window with no frame** (§3.3): a phase may begin again, «only when `stuck.cjs` has measured it». Done: #390. What it
@@ -3108,8 +3116,8 @@ cause not found. No other repeat was printed.
 
 ### The commit that closes S8
 
-`01e694c`, the merge of #401, the last request with code (main run 51317996235, green). The owners' desktop session runs on it
-(`docs/answers-05-s8-close.md` §5).
+`01e694c`, the merge of #401, the last request with code (main run 51317996235, green). The owners look at the speed of the project
+window on it or on a later commit when convenient, and nothing waits for that (`docs/answers-05-s9.md` §4.1).
 
 ### What the checks do not see
 
