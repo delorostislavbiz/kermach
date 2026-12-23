@@ -610,9 +610,16 @@ const steps = async (p, d) => {
     const at = cell(screen.row);
     const hinted = () => js(`!!document.querySelector('${docScreen}').title`);
     // Away first, to the row "ready", which is no link: the terminal asks for the links of a row when the mouse comes to
-    // it, and the page takes the hint of the link before away itself.
-    wc.sendInputEvent({ type: 'mouseMove', ...cell(screen.idle) });
-    const clear = await until(async () => !(await hinted()), 30);
+    // it, and the page takes the hint of the link before away itself. The next move waits until the screen has got this
+    // one. A dialog over the pane has already taken the hint away while xterm still keeps the cell of the last link, so
+    // "no hint" alone is true at once; two moves sent together reach the page as the last one only, and xterm asks for no
+    // links in the same cell.
+    const idle = cell(screen.idle);
+    await js(
+      `(() => { window.smokeAway = false; const e = document.querySelector('${docScreen}'); const seen = (m) => { if (Math.abs(m.clientY - ${idle.y / zoom}) < 2) { window.smokeAway = true; e.removeEventListener('mousemove', seen); } }; e.addEventListener('mousemove', seen); return 0; })()`,
+    );
+    wc.sendInputEvent({ type: 'mouseMove', ...idle });
+    const clear = await until(async () => (await js('window.smokeAway')) && !(await hinted()), 30);
     wc.sendInputEvent({ type: 'mouseMove', ...at });
     const link = await until(hinted, 30);
     return { at, link: !!link, clear: !!clear };
@@ -626,7 +633,7 @@ const steps = async (p, d) => {
   const pressName = async (name) => {
     const h = await hover(name);
     if (!h) return { link: false, found: false };
-    if (!h.clear) return { link: false, found: true, hintStayed: true };
+    if (!h.clear) return { link: false, found: true, notAway: true };
     pressAt(h.at);
     await until(async () => (await shownDoc()) || (await offDialog()), 30);
     return { link: h.link, found: true, doc: !!(await shownDoc()), dialog: await offDialog() };
