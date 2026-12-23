@@ -462,20 +462,20 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 | 4. Terminal (X1 to X12) | 12 | 11 | 11; a part: 1 | 0 |
 | 5. Projects window (W1 to W20) | 20 | 17 | 0; a part: 1 (W18: main's side, unchanged) | 0; a part: 1 (W18, as before) |
 | 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 | 24; a part: 24 (the project window) | 0; a part: 25 (the project window; `filePath`) |
-| 7.1 Keys | 16 | 16 | 10; a part: 1 | 2 (K15, K16) |
-| 7.2 Menus | 14 | 13 | 9 | 0; a part: 1 (N14) |
+| 7.1 Keys | 16 | 16 | 10; a part: 1 | 1 (K16) |
+| 7.2 Menus | 14 | 13 | 9 | 0 |
 | 7.3 `localStorage` keys | 9 | 7 | 6 | 1 (L9) |
 | 7.4 Sync reads | 6 | not applicable (no test reads them) | not applicable | not applicable |
 | 7.5 Globals, events, element ids | 13 | 11 | 9; a part: 1 | 6; a part: 1 |
 | 8.1 Host members | 10 | 4 | 4 | 0 |
 | 8.2 Capabilities | 8 | 8 | 8 | 0 |
 | 8.3 Worker rows (H1 to H3) | 3 | 0 | 0 | 0 |
-| 9. Browser window part (B1 to B13) | 13 | 12 | 12 | 1 (B7); B6: only the daemon's side has one |
+| 9. Browser window part (B1 to B13) | 13 | 12 | 12 | 0 |
 | 10. `macos` branch (M1 to M13) | 13 | not applicable (no code on `main`) | not applicable | not applicable (no code on `main`) |
 
 **At the close of S5 (17.12.2026):** 60 of the 114 behaviour rows have no test, and 130 of the 253 rows of every kind. How they are counted: a row is without a test when its cell `Test` begins with `none`; a row whose cell names a test and then a part with `none` is in "a part". The tests of S5 run the **new** pages; the legacy pages are only what they are compared with. `test/unit/renderer-inventory.test.mts` holds the rows S1–S26 and W1–W20: each has a test with its number in the name, and what has none is listed there by name.
 
-**On 23.12.2026, S8 not closed yet:** by the same count, 1 of the 114 behaviour rows has no test (B7), and 10 of the 253 rows of every kind (1 + 2 + 1 + 6: B7, K15 and K16, L9, six globals). Not closed in S8: B6, B7, K15 and a part of N14 (bookmarks, folders, the agent choice).
+**On 23.12.2026, S8 not closed yet:** by the same count, none of the 114 behaviour rows is without a test, and 8 of the 253 rows of every kind are (1 + 1 + 6: K16, L9, six globals). The rows B1 to B13 (except B12), K15 and N14 have live checks instead of unit tests: the browser draws them itself, not the new page.
 
 **The snapshot of 15.12.2026:** rows without a test: 98 of the 114 behaviour rows (S, P, X, W, B and H). Counting also the call rows, keys, menus, storage keys, globals, host members and capabilities, 216 of 253 rows have no test (98 + 59 + 16 + 13 + 7 + 11 + 4 + 8). A row with a test is covered only as the table says (a DOM read, a count in main, a static check). No test did then what the new page has to do, which is to draw the page and answer a click.
 
