@@ -10,14 +10,14 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
-- [ ] **The adapter:**
+- [x] **The adapter:**
   - [x] only `src/adapter/` reads `window.kermach` (S4, #149: `test/unit/renderer-adapter-only.test.mts`);
   - [x] the lift is one helper with its type test (S4, #149: `adapter/lift.ts`, `lift.typecheck.ts`);
   - [x] no write is retried (S4, #149: `test/unit/renderer-adapter.test.mts`);
   - [x] `renderer/next/` makes no `sendSync`, apart from those of §2.4, if the numbers kept them (S4, #149: none at all;
     the adapter-only test).
   - `term:data` and `raw.ts`, which were still to come, are in: `adapter/term-stream.ts` since S6, `adapter/raw.ts` since S7.
-    The item as a whole was to be ticked with what comes in S6–S8, so it waits for S8.
+    The item as a whole was to be ticked with what comes in S6–S8; S8 is closed, and nothing of it is left.
   - Done before: the bridge's members without fields no longer take `never[]`; `contract/bridge.test-d.ts` pins it (#131).
 - [ ] **The preferences:** the four are in main, imported once, followed across windows. The plugins' `localStorage` is
       untouched.
@@ -3087,19 +3087,24 @@ cause not found. No other repeat was printed.
 
 1. **A refused `settings:get`.** The new project page still asks for its terminals; the legacy page does not. There is no row in the
    register. May it stay as it is? Our advice: yes.
+   **The owners' answer** (`docs/answers-05-s9.md` §2): «A refused `settings:get`: it stays as it is. The window has its terminals, and the legacy one has none.» D-061.
 2. **Ctrl released on a plain terminal** (from the description of #397). You wrote about a *cancelled* Ctrl+Tab only. The same holds
    when Ctrl is released on a plain terminal: the legacy page gives the screenshot to an agent passed on the way, the new page to the
    one chosen before. Is that right too? Our advice, not your decision: yes, keep the new behaviour, for the same reason as in
    D-060: the person gets the agent they chose.
+   **The owners' answer** (`docs/answers-05-s9.md` §2): «Ctrl released on a plain terminal: yes, the new behaviour. Add the case to the row of D-060.» D-060.
 3. **The measure scripts and the home folder.** `scripts/perf-baseline.cjs` (run by `perf-gate.cjs`) and `scripts/perf-term.cjs`
    do not replace the home folder; this is seen in the code: `guard.scrub(process.env)` (`perf-baseline.cjs:79`, `perf-term.cjs:85`)
    drops only some `KERMACH_` and `TERMINALUS_` variables, and by default the plugin History reads the agents' folders under `os.homedir()`
    (`plugins/history/main.js:120-125`). That the plugin did read journals in these runs was not measured separately. Both pages
    run in the same conditions, but live journals can add noise. We have not changed the scripts. Should they replace the home folder, or stay as they are so that
    the numbers compare with 1.2.0? Our advice: do not change them before your measures.
+   **The owners' answer** (`docs/answers-05-s9.md` §2): «The measure scripts and the home folder: no change. The numbers must compare with 1.2.0. We close our own agents for the
+   sittings.»
 4. **The browser's tag that never answers** (#396). On the legacy page it is a plain `<script>` that holds the parser, so the window has
    no terminals at all. The new page waits for the tag at most 500 ms after the list of plugins and the settings, so the first
    `term:list` goes 1 s after the list at the latest. There is no row in the register. Our advice: keep the new behaviour.
+   **The owners' answer** (`docs/answers-05-s9.md` §2): «The browser's tag that never answers: it stays as it is.» D-062.
 
 ### The commit that closes S8
 

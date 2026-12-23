@@ -42,6 +42,7 @@ const world = async (
   } as unknown as Raw;
   let now: Settings = more.settings === undefined ? { plugins: {} } : more.settings;
   const subs = new Set<(s: Settings) => void>();
+  const refusals = new Set<(why: string) => void>();
   // The area: the first `term:list` of the page goes when it has told its size.
   vi.stubGlobal('document', { fonts: { load: () => Promise.resolve([]), check: () => true } });
   Effect.runFork(
@@ -60,7 +61,11 @@ const world = async (
       raw,
       { project: PROJECT } as unknown as HostPage,
       { document: doc as never, window: win as never },
-      { now: () => now, subscribe: (cb) => (subs.add(cb), () => void subs.delete(cb)) },
+      {
+        now: () => now,
+        subscribe: (cb) => (subs.add(cb), () => void subs.delete(cb)),
+        failure: (cb) => (refusals.add(cb), () => void refusals.delete(cb)),
+      },
       more.browser ? ({} as never) : undefined,
     );
   });
@@ -81,6 +86,10 @@ const world = async (
     read: (s: Settings) => {
       now = s;
       for (const cb of subs) cb(s);
+    },
+    /** `settings:get` is refused: no settings come. */
+    refused: () => {
+      for (const cb of refusals) cb('refused');
     },
   };
 };
@@ -125,6 +134,17 @@ describe('renderer/next: when the 500 ms of the first terminal request begin (#3
     expect(w.seen).toEqual(['plugins:list', 'term:list']);
   });
 
+  // divergence: D-061
+  it('a refused settings:get: the window still asks for its terminals, 500 ms after the refusal', async () => {
+    const w = await world({ settings: null });
+    await w.wait(100);
+    w.refused();
+    await w.wait(499);
+    expect(w.seen).toEqual(['plugins:list']);
+    await w.wait(1);
+    expect(w.seen).toEqual(['plugins:list', 'term:list']);
+  });
+
   it("the clock begins when the browser's tag has run", async () => {
     const w = await world({ browser: true });
     await w.wait(400);
@@ -143,6 +163,7 @@ describe('renderer/next: when the 500 ms of the first terminal request begin (#3
     expect(w.seen).toEqual(['plugins:list', 'term:list']);
   });
 
+  // divergence: D-062
   it("the browser's tag never answers: the window still asks for its terminals, 1 s after the list", async () => {
     const w = await world({ browser: true });
     await w.wait(999);
