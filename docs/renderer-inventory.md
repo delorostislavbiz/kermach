@@ -197,7 +197,7 @@ The kind and the channel are from the table `BRIDGE` in `contract/bridge.ts` (in
 | Member | Kind and channel | Called from (file:line) | Window | Call site test |
 |---|---|---|---|---|
 | `win.minimize`, `win.maximize`, `win.close` | send `win:min`, `win:max`, `win:close` | `project-page.js:20-22`; `projects-page.js:69-71` | B | the new Projects window: `renderer-projects-list.test.mts`; the project window: none |
-| `win.onBlur` | on `win:blur` | `project-page.js:1043`, `:2630` (caps) | P | none |
+| `win.onBlur` | on `win:blur` | `project-page.js:1043`, `:2630` (caps) | P | the new page: `renderer-project-keys.test.mts` (K1: with the focus in a site it cancels the walk; #374), `browser-next.cjs` (the same on both pages; the probe emits the `blur` of the hidden window itself, nobody really leaves it); the plugins: `renderer-plugin-host.test.mts` |
 | `win.onFocus` | on `win:focus` | `project-page.js:420`, `:2631` (caps) | P | the new page: `renderer-project-rail.test.mts` (P7: the section is asked again); the plugins: `renderer-plugin-host.test.mts`. The event is a fake one, not a real focus |
 | `app.stopAll` | invoke `app:stop-all` | `dialogs.js:1560`; `projects-page.js:916` | B | the new Projects window: `renderer-projects-header.test.mts`, `renderer-settings.test.mts`; the project window: none |
 | `app.autostart` | invoke `app:autostart` | `project-page.js:2806` | P | the new page: `renderer-project-plus.test.mts` (P27: asked once, in an empty window). The answer is a fake one, not the variable of the environment |
@@ -461,7 +461,7 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 | 3. Project window (P1 to P40) | 40 | 35 | 35; a part: 1 | 0 |
 | 4. Terminal (X1 to X12) | 12 | 11 | 11; a part: 1 | 0 |
 | 5. Projects window (W1 to W20) | 20 | 17 | 0; a part: 1 (W18: main's side, unchanged) | 0; a part: 1 (W18, as before) |
-| 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 | 24; a part: 24 (the project window) | 1 (`win.onBlur`, #374); a part: 25 (the project window; `filePath`) |
+| 6. `window.kermach` call rows | 69 rows (all members of `BRIDGE`, some rows hold several) | 59 | 24; a part: 24 (the project window) | 0; a part: 25 (the project window; `filePath`) |
 | 7.1 Keys | 16 | 16 | 10; a part: 1 | 2 (K15, K16) |
 | 7.2 Menus | 14 | 13 | 9 | 0; a part: 1 (N14) |
 | 7.3 `localStorage` keys | 9 | 7 | 6 | 1 (L9) |
@@ -475,7 +475,7 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 
 **At the close of S5 (17.12.2026):** 60 of the 114 behaviour rows have no test, and 130 of the 253 rows of every kind. How they are counted: a row is without a test when its cell `Test` begins with `none`; a row whose cell names a test and then a part with `none` is in "a part". The tests of S5 run the **new** pages; the legacy pages are only what they are compared with. `test/unit/renderer-inventory.test.mts` holds the rows S1–S26 and W1–W20: each has a test with its number in the name, and what has none is listed there by name.
 
-**On 23.12.2026, S8 not closed yet:** by the same count, 1 of the 114 behaviour rows has no test (B7), and 11 of the 253 rows of every kind (1 + 1 + 2 + 1 + 6: B7, `win.onBlur`, K15 and K16, L9, six globals). Not closed in S8: B6, B7, K15 and a part of N14 (bookmarks, folders, the agent choice).
+**On 23.12.2026, S8 not closed yet:** by the same count, 1 of the 114 behaviour rows has no test (B7), and 10 of the 253 rows of every kind (1 + 2 + 1 + 6: B7, K15 and K16, L9, six globals). Not closed in S8: B6, B7, K15 and a part of N14 (bookmarks, folders, the agent choice).
 
 **The snapshot of 15.12.2026:** rows without a test: 98 of the 114 behaviour rows (S, P, X, W, B and H). Counting also the call rows, keys, menus, storage keys, globals, host members and capabilities, 216 of 253 rows have no test (98 + 59 + 16 + 13 + 7 + 11 + 4 + 8). A row with a test is covered only as the table says (a DOM read, a count in main, a static check). No test did then what the new page has to do, which is to draw the page and answer a click.
 
