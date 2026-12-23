@@ -508,6 +508,32 @@ const steps = async (p, d) => {
   );
   leftBehind(begun, answered);
 
+  // A tab closed as soon as its download starts: Chromium has not yet moved the file into the temporary folder (#362).
+  begun = Date.now();
+  let downloads = 0;
+  for (let i = 0; i < 20; i++) {
+    const cut = await site(`cut${i}`);
+    // Added after the program's listener, so the program already waits for the answer about this download.
+    cut.guest.session.once('will-download', () => {
+      downloads++;
+      setImmediate(() => key(cut.guest, 'W', ['control', 'shift']));
+    });
+    cut.guest.focus();
+    await start(cut.guest, 'left.txt');
+    await until(async () => !(await strip()).includes(cut.sid));
+  }
+  answered = Date.now();
+  // A folder that came back is removed again within half a second: two looks, a second apart.
+  await until(() => temps() === 0, 120);
+  await sleep(1000);
+  await until(() => temps() === 0, 20);
+  check(
+    'B10: tabs closed as their downloads start leave no temporary folder',
+    downloads === 20 && temps() === 0,
+    JSON.stringify({ downloads, temps: temps(), kept: kept() }),
+  );
+  leftBehind(begun, answered);
+
   // B5. Two agents: the one selected last takes the picture and the description.
   const nameOne = `one-${process.env.SMOKE_PHASE}`;
   const nameTwo = `two-${process.env.SMOKE_PHASE}`;
