@@ -34,7 +34,7 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
     (the owners, 17.12.2026).
   - S6 and S7: every row of the terminal and of the project window has a test with its number (`S6_NOT_DONE` and
     `S7_NOT_DONE` are empty). The second search of 23.12.2026 found nine parts of rows that the new page did not
-    have; the ones that are not built yet are listed in `S7_PARTS_NOT_DONE` and `S8_PARTS_NOT_DONE`. A `Case` of each row is not asked for any
+    have; all of them are built (#393, #394, #397, #398) but one of B5, which is D-060. A `Case` of each row is not asked for any
     more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
   - S8: H1–H3, B1–B13, K15 and N14 are proven (#383 the last of them). S8 is not closed (see «S8»).
 - [x] **The island:**
@@ -2837,11 +2837,10 @@ of S8 a `Case` cannot be written.
 
 ## S8. The plugin host (from 22.12.2026)
 
-**S8 is not closed.** State on 23.12.2026, on `75125ca`. #383 and #397 are merged, and so are the answers to §3.1 (#339; #386, #396),
+**S8 is not closed.** State on 23.12.2026, on `e0a0d74`. #383, #397 and #398 are merged, and so are the answers to §3.1 (#339; #386, #396),
 §3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`. Open are:
 
-- a fourth request for the five parts that are left after #397, the third one for the parts of the second search;
-- `m05/s8-tab-ends-2`: the check of the ended tabs in `live-next.cjs` and `term-next.cjs`.
+- #399 (`m05/s8-tab-ends-2`, tests only): the check of the ended tabs in `live-next.cjs` and `term-next.cjs`. Its merge closes S8.
 
 The project window is still `legacy` by default in both channels.
 
@@ -2972,9 +2971,12 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #386 | a replay whose plugins started late begins again (#339) | `7121c88` | 51253779929 | green |
 | #383 | the marks and bookmarks of the browser, live (B6, B7, K15, the rest of N14) | `513e0eb` | 51255688765 | green |
 | #397 | looked at, the reason of an error, the focus after Esc (P14, P24, N7, P18); D-060 | `75125ca` | 51257833033 | green |
+| #398 | the five parts left: the layout after a move, a tab that is asked for before it is there (P24, P34, P35) | `e0a0d74` | 51261716692 | green |
 
-The rows are in the order of the merges. These are 12 more runs of `main`, all green in attempt 1. From #348 to #397 that is
-35 runs: 30 green, 5 red.
+The rows are in the order of the merges. These are 13 more runs of `main`, all green in attempt 1. From #348 to #398 that is
+36 runs: 31 green, 5 red.
+
+TODO: the row of #399, when it merges.
 
 ### The second search for lost parts (§4.1)
 
@@ -2991,14 +2993,30 @@ without a layout and without page tabs.
 |---|---|
 | P34, P35 | built, #393 |
 | P19, P36, K4 | built, #394 |
-| P14, P24, N7 | built, #397; one more piece of P24 is left for the fourth request |
+| P14, P24, N7 | built, #397 |
+| P24, P34, P35: the five parts left after #397 | built, #398 |
 | B5 | not built: D-060 |
+
+**What the finding rests on.** The tables that set the legacy page against the new one were checked by reading the code. Of the table
+of the focus after a menu, only the menu «⋯», the close of a page tab and a press outside the menu of a terminal tab were run on both
+pages; its other lines were read in the code only.
+
+**Small differences that stay, none of which a person sees:** nobody asks for `window.RTabsNeed`; the keys of the tabs and F2 on the
+new page also stop the event; the programs' own plugins do not use `KermachSwitch`, `Layout`, `States`, `Keys`, `AgentLogos` and the
+other windows of `Dialogs` on `window`, and a plugin of the person runs in a Worker and does not see `window`.
 
 **The drawn test** (`renderer-project-list-legacy.test.mts`: the legacy functions run beside the new page) found more. Nine small
 differences came with its first form, all fixed in #393. With the stubs taken out and the missing steps added (§4.3) it found
-differences that #397 fixed, and #397 also mends the focus of the question of an unsaved document (P18). Five parts are left for a
-fourth request, in `S7_PARTS_NOT_DONE`: one of P34, three of P35, one of P24. 200 drawn runs of 60 steps are in the test; the
-description of #397 reports 8000 more on a laptop, in a copy of the test that is not in the repository, that found nothing.
+differences that #397 fixed; one of them: when main sends no state for an ended program, the new page wiped the state, the legacy
+page keeps the one before. #397 also mends the focus of the question of an unsaved document (P18).
+
+It left five parts, of P24, P34 and P35; #398 builds them, and `S7_PARTS_NOT_DONE` is empty. With the steps of #398, 8000 runs
+found one more difference (700140: main asks for a tab while another part waits), fixed there. After that 16000 runs found nothing:
+2000 from each of eight seeds. These runs were on a laptop, in a copy of the test that is not in the repository (the description of
+#398). 200 drawn runs of 60 steps are in the test.
+
+**The layout after a move, in the real window, before the mend of #398:** the legacy page wrote the file of the layout again, the new
+one did not. After the daemon began again the tabs stood in their own parts on both pages: no harm to a saved layout was seen.
 
 ### #339: the first terminals and the plugins
 
@@ -3026,8 +3044,8 @@ In the register since #397. The owners (`docs/answers-05-s8-close.md` §4.2): «
 
 **GitHub.** All runs of the workflow `ci` created on 23.12 from 02:00 UTC, on `main` and on pull requests; the log of each
 (`gh run view <id> --log`) searched by a script for the printed lines of the four repeats: a window that drew nothing, the phase
-`after`, the snapshot of `localStorage`, a replay that begins again. 35 runs, 34 with a log; 51227915682 was cancelled and has none.
-The rule of §3.3 was in the code of 25 of these runs, that of §3.2 in 22, that of #339 in 9.
+`after`, the snapshot of `localStorage`, a replay that begins again. 38 runs, 37 with a log; 51227915682 was cancelled and has none.
+The rule of §3.3 was in the code of 28 of these runs, that of §3.2 in 25, that of #339 in 12.
 
 **One printed start:** run 51237431778 (`main`, the merge of #392), `smoke (3)`, 03:30 UTC, the phase of the sections, the groups and
 the drags of the legacy projects window: the window drew nothing, the second start passed, the run is green. Why it drew nothing:
