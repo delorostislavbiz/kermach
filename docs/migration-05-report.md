@@ -45,7 +45,10 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
 - [ ] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
       unchanged.
   - The new project page loads the built-in window parts since S7 (requests 16 and 16b). In S8 the user plugins run in the
-    Worker (#352) and the pre-04 fixture has its twin (#353). To be ticked at the close of S8.
+    Worker (#352) and the pre-04 fixture has its twin (#353). Not ticked: the built-in window parts are not all proven (see «S8»).
+  - The pre-04 fixture: `run-plugins-pre04.cjs` is green on both kinds of pages (#353).
+  - User plugins in the Worker: `user-plugin.cjs` is green: the host of a user plugin and no more; network, page, bridge, `eval` and `import()` are out of reach (#352).
+  - The v1 host is unchanged: from `194ee57` (the first commit of the plan) to `e0a0d74`, `renderer/` without `renderer/next`, `contract/plugin.ts`, `contract/ipc/plugins.ts`, `docs/plugins-api.md`, `main/plugins.ts` and `main/plugin-windows.ts` have no difference; `main/plugin-bridge.ts` has one line, the English default of one error text (#140).
 - [ ] **Security:**
   - [x] the sender list accepts exactly the app's pages (S4, #143: `test/main-domain/sender-check.test.mts`; the legacy
     two leave it in S10);
@@ -2840,7 +2843,9 @@ of S8 a `Case` cannot be written.
 **S8 is not closed.** State on 23.12.2026, on `e0a0d74`. #383, #397 and #398 are merged, and so are the answers to §3.1 (#339; #386, #396),
 §3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`. Open are:
 
-- #399 (`m05/s8-tab-ends-2`, tests only): the check of the ended tabs in `live-next.cjs` and `term-next.cjs`. Its merge closes S8.
+- #399 (`m05/s8-tab-ends-2`, tests only): the check of the ended tabs in `live-next.cjs` and `term-next.cjs`.
+- The built-in window parts that the twin of the session `plugins` does not switch on (`stream`), and the comparison of what
+  `credits`, `limits`, `translate` and `git` draw on both pages (`m05/s8-plugin-parts`). Its merge closes S8.
 
 The project window is still `legacy` by default in both channels.
 
@@ -2854,7 +2859,7 @@ The project window is still `legacy` by default in both channels.
 | The browser: tabs, links, keys, on and off (B1, B2, B11, B12) | #355 | `browser-next.cjs`, both pages |
 | The browser: views, panel, screenshot, element, downloads (B3, B4, B5, B10, B13) | #357 | `browser-views.cjs`, both pages |
 | The browser: permissions and the agent at work (B8, B9, a part of N14) | #360 | `browser-agent.cjs`, both pages, with the real command `kermach browser` |
-| The twin of the session `plugins` | #373 | `test/transcripts/next/plugins.cjs`: 45 steps, every built-in plugin off and on |
+| The twin of the session `plugins` | #373 | `test/transcripts/next/plugins.cjs`: 45 steps, the built-in plugins of its list off and on (`stream` and `themes` are not in it) |
 | The browser: marks and bookmarks (B6, B7, K15, the rest of N14) | #383 | `browser-marks.cjs`, both pages |
 
 ### The requests merged from #348 to #384 (22.12–23.12, UTC)
@@ -3014,6 +3019,10 @@ It left five parts, of P24, P34 and P35; #398 builds them, and `S7_PARTS_NOT_DON
 found one more difference (700140: main asks for a tab while another part waits), fixed there. After that 16000 runs found nothing:
 2000 from each of eight seeds. These runs were on a laptop, in a copy of the test that is not in the repository (the description of
 #398). 200 drawn runs of 60 steps are in the test.
+
+**The window parts of the plugins.** The twin of the session `plugins` says «Every built-in plugin», and its list has no `stream`
+and no `themes`. Both are off by default, so on the new page they were loaded and never switched on. `themes` has no window code of
+its own. This was found when the four parts of the item «Plugins» of the checklist were proven one by one.
 
 **The layout after a move, in the real window, before the mend of #398:** the legacy page wrote the file of the layout again, the new
 one did not. After the daemon began again the tabs stood in their own parts on both pages: no harm to a saved layout was seen.
