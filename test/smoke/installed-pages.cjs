@@ -1,6 +1,6 @@
 // The new pages in an INSTALLED app (Migration 05 S4, docs/plan-migration-05.md §5 S4/S5): the install smoke starts the
-// installed Kermach.exe with `--pages=next` and checks that both windows load their page of renderer/dist/ from the
-// scheme, before S5 flips the default of channel next. test/smoke/pages-next.cjs does the same for the tree's main
+// installed Kermach.exe with no `--pages` and checks that both windows load their page of renderer/dist/ from the scheme:
+// the default of the channel is what the person gets (main/pages.ts). test/smoke/pages-next.cjs does it for the tree's main
 // inside the tree's Electron; here the program is the exe that was installed, so the exe is not ours to patch.
 //
 // How it looks inside without product code: the exe is started with `--inspect-brk=127.0.0.1:<port>` (the Electron
@@ -158,7 +158,7 @@ const under = (root) => {
   const env = { ...guard.scrub(process.env), KERMACH_DATA: DATA, KERMACH_PIPE: PIPE };
   for (const k of ['KERMACH_CHANNEL', 'ELECTRON_RUN_AS_NODE', 'KERMACH_SOUND', 'KERMACH_AUTOSTART']) delete env[k];
   Object.assign(env, { KERMACH_CODEX_LIMITS: '0', KERMACH_AGENT_LIMITS: '0' });
-  const child = spawn(EXE, [`--inspect-brk=127.0.0.1:${port}`, '--pages=next', '--project', PROJECT], {
+  const child = spawn(EXE, [`--inspect-brk=127.0.0.1:${port}`, '--project', PROJECT], {
     env,
     stdio: 'ignore',
     windowsHide: true,
