@@ -1,6 +1,7 @@
-// The twin of sessions/plugins.cjs on both new pages (docs/renderer-design.md §7.3): every built-in plugin switched off and
-// on from "Settings" of the project window, the calls of the bridge, and the windows of three plugins opened from the header
-// of the projects window. The windows of the plugins are pages of their own, the same with either kind of page, so their
+// The twin of sessions/plugins.cjs on both new pages (docs/renderer-design.md §7.3): the built-in plugins switched off and
+// on from "Settings" of the project window, all but `stream` and `themes` (plugins-calls.cjs PLUGINS says why;
+// test/smoke/plugin-parts.cjs switches `stream`), the calls of the bridge, and the windows of three plugins opened from the
+// header of the projects window. The windows of the plugins are pages of their own, the same with either kind of page, so their
 // steps are the session's.
 'use strict';
 const session = require('../sessions/plugins.cjs');
