@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { System } from '../../main/start-report.ts';
 
@@ -255,6 +256,19 @@ describe('the record (main/start-report.ts)', () => {
     expect(t).toContain('ошибка: Render frame was disposed');
     expect(t).toContain('сеть Chromium: ошибка: no session');
     expect(t).toContain('другие процессы: ошибка: no metrics');
+  });
+
+  it('a document that has no root element yet has a state, and no mark', async () => {
+    // The question itself is run here, on a document as it is right after the navigation.
+    const document = { readyState: 'loading', documentElement: null };
+    answers = async (code) =>
+      code.includes('requestAnimationFrame')
+        ? 0
+        : runInNewContext(code, { location: { href: 'kermach-app://app/x.html' }, document });
+    const t = await text({});
+    expect(t).toContain('readyState: loading');
+    expect(t).toContain('отметка data-ready: нет;');
+    expect(t).toContain('процесс страницы: 77, отвечает');
   });
 
   it('the legacy page has no data-ready, and the one from the disk no files of the scheme', async () => {
