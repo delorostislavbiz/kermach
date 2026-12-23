@@ -44,6 +44,25 @@ const LOADING = `JSON.stringify({
   slowOver500ms: performance.getEntriesByType('resource').filter((e) => e.duration > 500).map((e) => e.name.slice(0, 200) + ' ' + Math.round(e.duration) + ' ms'),
 })`;
 
+/** The line of a report about a window that was measured to draw nothing: the runner reads it (run-pages.cjs). */
+const FROZEN = 'info stuck: the window draws no frame and gives no picture';
+/**
+ * No animation frame in 1 s and no answer from `capturePage`, both measured. A call that failed is not silence.
+ * @param {{ v?: unknown, no?: string }} frames
+ * @param {{ no?: string }} picture
+ */
+const frozen = (frames, picture) => frames.v === 0 && String(picture.no).startsWith('no answer');
+/**
+ * Whether a start ended by such a window: the report is there, and no check or error stands before it. Only such a phase
+ * may begin again (docs/answers-05-s8.md §3.3).
+ * @param {string} text the result file of the start
+ */
+function frozenStart(text) {
+  const lines = text.split(/\r?\n/);
+  const at = lines.indexOf(FROZEN);
+  return at >= 0 && !lines.slice(0, at).some((l) => /^(FAIL |error:)/.test(l));
+}
+
 /**
  * A 2 s trace of the window through the DevTools protocol (`contentTracing` of Electron 45 writes a binary file, not
  * to be read here), with a frame asked for and a `mouseMove` sent inside it. The recording itself is not printed.
@@ -147,7 +166,8 @@ async function deeper(w, within) {
  *   which `what` happened: whether the page is visible, what it has painted and when, whether it draws frames now,
  *   whether a picture of it is answered, and the GPU process. With `move`, also whether the page hears a `mouseMove`
  *   sent now: to call after the failure is written, it presses nothing. Each call of the page has its own limit, so that
- *   a stuck one does not hang the phase. It changes no result. The first failure of a probe gets more lines
+ *   a stuck one does not hang the phase. It turns no result: for a window measured to draw nothing it adds the line
+ *   FROZEN, and the runner starts such a phase again. The first failure of a probe gets more lines
  *   (`deeper`), all within 20 s or what is left of the time of the phase.
  */
 function watch(app) {
@@ -198,9 +218,10 @@ function watch(app) {
     const line =
       `info ${what}: the page is ${seen.no ?? seen.v}; paint: ${painted.no ?? painted.v}; ` +
       `${frames.no ?? `${frames.v} animation frames in 1 s`}; capturePage ${picture.no ?? 'answered'}; ` +
-      `GPU ${before}, 1 s later ${second}; child processes gone: ${gone.join(', ') || 'none'}${moved}`;
+      `GPU ${before}, 1 s later ${second}; child processes gone: ${gone.join(', ') || 'none'}${moved}` +
+      (frozen(frames, picture) ? `\n${FROZEN}` : '');
     return deep ? `${line}\n${await deeper(w, within)}` : line;
   };
 }
 
-module.exports = { watch };
+module.exports = { FROZEN, frozen, frozenStart, watch };
