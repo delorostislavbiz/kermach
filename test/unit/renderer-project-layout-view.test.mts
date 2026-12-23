@@ -628,6 +628,49 @@ describe('renderer/next: the layouts of the project page', () => {
       );
   });
 
+  /** A tab as main gives it to a plugin that opened it. */
+  const openedTab = (sid: string, kind: string) => ({
+    ...{ sid, kind, title: sid, color: '', runs: '', icon: '', bypass: false, warm: false, warmLast: null },
+    ...{ ctxWin: '', ctxRun: '', card: false, state: '', alive: true, hidden: false, connecting: false },
+    ...{ failed: false, notice: '' },
+  });
+
+  it('P35: a part that waits for its tab takes one that a plugin opened and does not show, at once; the keys stay (project-page.js:759)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('gone', 'claude', 1)], focus: 0 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const keys = page.given('a').focus;
+        expect(page.byClass('lslot')).toHaveLength(1);
+        yield* page.told({ what: 'opened', tab: openedTab('quiet', 'claude'), focus: false });
+        expect(page.panes()).toContainEqual(['a', true, true]);
+        expect(page.panes()).toContainEqual(['quiet', true, false]);
+        expect(page.byClass('lslot')).toHaveLength(0);
+        expect(page.given('a').focus).toBe(keys);
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([{ ...saved, parts: [key('a', 'shell', 0), key('quiet', 'claude', 1)] }]);
+      }),
+    );
+  });
+
+  it('P34: `host.pages.show` of a tab that is not on the page does nothing, and does not show it when it comes (project-page.js:2390)', async () => {
+    let sessions = THREE;
+    await open({ [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.wait(300);
+        const lists = page.args(LIST).length;
+        yield* page.told({ what: 'show', sid: 'd' });
+        yield* page.wait(300);
+        expect(page.args(LIST)).toHaveLength(lists);
+        sessions = [...THREE, tab('d')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.panes().filter(([, on]) => on)).toEqual([['a', true, false]]);
+      }),
+    );
+  });
+
   it('P34: a tab a plugin opened takes the focused part, and with `focus: false` it takes none and the keys stay (t706)', async () => {
     const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
     await open({ [GET]: () => saved }, (page) =>

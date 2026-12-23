@@ -70,10 +70,12 @@ function legacy(sids: readonly string[]): Legacy {
     const tabs = new Map();
     const pane = () => ({ remove() {}, classList: { toggle() {} } });
     for (const sid of sids) tabs.set(sid, { sid, x: null, page: null, pane: pane() });
-    const document = { hasFocus: () => focused };
+    const document = { hasFocus: () => focused, documentElement: { dataset: { ui: '' } } };
     const t = { log() {}, term: { seen: (sid) => seen.push(sid), reorder: (o) => { reorders.push(o); return Promise.resolve({}); } } };
     const KermachSwitch = { setLog() {}, begin() {}, step(_n, f) { f(); } };
-    const isAgent = () => false; const inOther = () => false; const frameOn = () => false;
+    ${cut('const isAgent = (x)', '\n')}
+    ${cut('const inOther = (sid)', '\n')}
+    ${cut('const frameOn = () =>', '\n')}
     const place = () => {}; const paintWalk = () => {}; const paint = () => {}; const saveLayout = () => {};
     const ordered = () => [...tabs.values()];
     const render = () => { ${SEEN_LINE} };

@@ -454,6 +454,36 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
       );
     });
 
+    it('P35: a tab moved in the strip is written to the file, which knows a terminal by its place among its kind (project-page.js:855)', async () => {
+      await open(LAID, (page) =>
+        Effect.gen(function* () {
+          yield* page.mouse.down(page.el('a'), 250, 20);
+          yield* page.mouse.move(490, 20);
+          yield* page.mouse.up(490, 20);
+          expect(page.args('term:reorder')).toEqual([[['b', 'c', 'a']]]);
+          expect(page.panes()).toEqual(['a*', 'b*', 'c']);
+          yield* page.wait(450);
+          expect(page.args('layout:set').at(-1)).toEqual([
+            { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 2), key('b', 'shell', 0)], focus: 0 },
+          ]);
+        }),
+      );
+    });
+
+    it('P35: a part that waits for the first shell takes the one that a move makes the first, at once (project-page.js:759)', async () => {
+      const waits = { ...saved, parts: [key('a', 'shell', 0), key('gone', 'shell', 0)] };
+      await open({ ...ABC, 'layout:get': () => waits }, (page) =>
+        Effect.gen(function* () {
+          expect(page.panes()).toEqual(['a*', 'b', 'c']);
+          yield* page.mouse.down(page.el('a'), 250, 20);
+          yield* page.mouse.move(490, 20);
+          yield* page.mouse.up(490, 20);
+          expect(page.strip()).toEqual(['b', 'c', 'a']);
+          expect(page.panes()).toEqual(['a*', 'b*', 'c']);
+        }),
+      );
+    });
+
     it('P20: gone over the parts and let go outside the strip, the tab moves nowhere; back in the strip it moves again', async () => {
       await open(LAID, (page) =>
         Effect.gen(function* () {
