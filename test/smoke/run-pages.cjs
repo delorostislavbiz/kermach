@@ -93,12 +93,14 @@ const PHASES = [
   'order-new',
   'marks-old',
   'marks-new',
+  'parts-old',
+  'parts-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order)/.test(name)
+  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts)/.test(name)
     ? path.join(base, `temp-${name}`)
     : '';
   if (temp) fs.mkdirSync(temp);
@@ -243,6 +245,8 @@ const SCRIPT = {
   'error-new': 'parts-next.cjs',
   'order-old': 'parts-next.cjs',
   'order-new': 'parts-next.cjs',
+  'parts-old': 'plugin-parts.cjs',
+  'parts-new': 'plugin-parts.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
@@ -291,7 +295,7 @@ const start = (run, phase, title, n = 1) => {
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
   // process for each command, and `marks` starts agents.
-  const limit = /^(side|agent|marks)/.test(phase) ? 300000 : 120000;
+  const limit = /^(side|agent|marks|parts)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -417,6 +421,8 @@ start(runs[39], 'order-old', 'a tab moved in the strip and the file of the layou
 start(runs[40], 'order-new', 'the same in the new project window');
 start(runs[41], 'marks-old', 'the marks and bookmarks of the browser in the project window of 1.3.0');
 start(runs[42], 'marks-new', 'the same in the new project window');
+start(runs[43], 'parts-old', 'the stream scene in the project window of 1.3.0');
+start(runs[44], 'parts-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

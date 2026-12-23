@@ -33,8 +33,9 @@ const LEGS = [
     `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
-  // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet)
-  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project,browser ${PAGES}`],
+  // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet) and the two starts of
+  // plugin-parts.cjs (not timed in CI yet)
+  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project,browser,parts ${PAGES}`],
   // 215 s, and eight starts of parts-next.cjs (not timed in CI yet)
   [CHANNEL_NEXT, `SMOKE_ONLY=list,restart,hide,ends,more ${PAGES}`],
   // 176 s in CI run 51138504614 (22.12.2026), and the two starts of browser-agent.cjs (about 100 s on a laptop: not timed in
