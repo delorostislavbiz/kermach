@@ -22,7 +22,7 @@ const disk = (fails?: string) => {
   return { there, removed, fs };
 };
 
-describe('the temporary folder of a download', () => {
+describe('the temporary folder of a download (divergence: D-059)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
