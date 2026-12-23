@@ -6,7 +6,7 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 Ticked only when checked, with the step that did it. State on 23.12.2026, at the close of S8. The parts ticked are held by a
 test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
-window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is not the default in any channel.
+window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is the default in channel `next` since #406.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -2846,7 +2846,8 @@ of S8 a `Case` cannot be written.
 **S8 is closed** on 23.12.2026, on `01e694c`. #383, #397, #398, #399, #400 and #401 are merged, and so are the answers to §3.1 (#339;
 #386, #396), §3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`.
 
-The project window is still `legacy` by default in both channels.
+The new project window is the default in channel `next` since #406, with no speed gate (`docs/answers-05-s9.md` §3.1). In stable it is
+still `legacy`, until S9.
 
 ### What S8 has done
 
