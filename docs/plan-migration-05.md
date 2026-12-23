@@ -105,6 +105,8 @@
    accepts gets a D-entry in `docs/divergence-register.md`, from D-032 on, with a test that was red first.
    - **A visible change** (look, text, a key, a menu, an order) also needs Rostyslav's OK. Ask for it in the Ukrainian
      report, in his words, with a picture where it helps.
+   - **The OK is required before the stable flip, not before channel `next`:** that is where he looks at the new window,
+     and nobody gets it until we cut a `next-v*` build (`docs/answers-05-s9.md` §3.1, §4.4, §5.6).
 3. **The scope fence:**
    - `renderer/next/`;
    - `renderer/` (the legacy pages only in S10, apart from the twins of §3);
@@ -415,7 +417,9 @@ walk, the dialogs, the keys and the menus (inventory §2, §3, §7). Each row ge
 **S9 — The flips.** A window flips in stable when:
 - its parity list is green;
 - its A/B is within the limit;
-- the memory hour passes (the project window).
+- the memory hour passes (the project window);
+- Rostyslav has answered the list `docs/migration-05-parity.uk.md`, and the `next-v*` build has been used
+  (`docs/answers-05-s9.md` §5.6).
 
 The flip is a release:
 - the owners tag it;

@@ -455,7 +455,7 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 
 ## 11. Counts, and what was not found
 
-| Part | Items | Without any test (`none`), 15.12.2026 | Without any test, the close of S5 (17.12.2026) | Without any test, 23.12.2026 (S8 is not closed) |
+| Part | Items | Without any test (`none`), 15.12.2026 | Without any test, the close of S5 (17.12.2026) | Without any test, 23.12.2026 (the close of S8) |
 |---|---|---|---|---|
 | 2. Shared layer (S1 to S26) | 26 | 23 | 2 (S12, S26: moved); a part: 3 (S4, S6, S14) | 0 |
 | 3. Project window (P1 to P40) | 40 | 35 | 35; a part: 1 | 0 |
