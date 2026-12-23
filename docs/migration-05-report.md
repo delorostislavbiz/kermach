@@ -68,7 +68,7 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
   - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` e950344 is green
     (51225399860).
 - [ ] **Perf:**
-  - [ ] on each stable flip build, no row of the pages A/B or of the terminal A/B is more than 50 % worse than the legacy
+  - [ ] on the stable flip build, no row of the pages A/B or of the terminal A/B is more than 50 % worse than the legacy
     page; the rows from +10 % to +50 % are in one issue with the label `after-05`, with both numbers
     (`docs/answers-05-s9.md` §3.2, §3.3);
   - [ ] the main-start rule held on every pull request that touched the start;
@@ -85,17 +85,18 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
       #161 (`ru.json`, read under Russian for the first window's title, grew),
       S6 the attach mark (`main/terminals/dispatch.ts`, 214 bytes more) and the Russian texts of the terminal (`ru.json`,
       1,199 bytes more), S7 #252 (`main/pages.ts`) and #310 (`ru.json`). Without a trace: #170 (`ru.json`, 311 bytes more).
-  - [ ] the flip builds' numbers against 1.1.1 are reported;
+  - [ ] the stable flip build's numbers against 1.1.1 are reported;
   - [ ] the memory hour passed: the end within +10 % of minute 10, listeners and timers back to their start
     (`docs/answers-05-s9.md` §3.5).
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B of the terminal
     is within +10 % (#243), on the minimal page. The project window has not been measured yet. Channel `next` has no speed
     gate; both windows are measured on the stable flip build (`docs/answers-05-s9.md` §3.1, §3.2).
-- [ ] **Releases:** both flips are published, and the removals are published.
+- [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
   - Done: this report and its Ukrainian copy, the register (D-032 to D-062), the inventory (#120); `for-context.md`
-    pulled on 15.12 (#119). Missing: ADR 0009 and the new pages in `architecture.md`.
+    pulled on 15.12 (#119). ADR 0009 (proposed) and the new pages in `architecture.md`
+    (section 16) are written.
 
 ## Before S0 (15.12.2026)
 
@@ -2996,9 +2997,14 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #409 | docs after the flip of the project window in next | `0bfab99` | none, only `.md` files | — |
 | #410 | the new project window is the default in channel next | `bff9e11` | none, only `.md` files | — |
 | #413 | smoke: the hover of a link after a dialog | `15cd42f` | 51405239439 | green |
+| #414 | the shared layer in the parity list, the merges from #402 | `9cff697` | none, only `.md` files | — |
 
-The rows are in the order of the merges. These are 16 more runs of `main`, all green in attempt 1. From #348 to #401 that is
-39 runs: 34 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
+The rows are in the order of the merges. These are 20 more runs of `main`, all green in attempt 1. From #348 to #413 that is
+43 runs: 38 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
+
+**A red run on a tag, not on `main`** (so it is not in that count): 51397685880, the tag `next-v1.3.0-1` on `bff9e11`,
+attempt 1. `smoke (1)` failed in its phase `browser-old`, and `checks` with it. The cause was in the probe, not in the
+program (#411): the two mouse moves of a hover went together after a dialog. #413 mends the probe.
 
 ### The second search for lost parts (§4.1)
 

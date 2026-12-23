@@ -1,11 +1,11 @@
-# Kermach — architecture (main after Migration 04)
+# Kermach — architecture (main after Migration 04, the new pages of Migration 05)
 
 Written first as a snapshot of v1.0.9, the reference point before any refactoring (TypeScript, Effect, a UI
 framework). Describes what *is*, not what should be. Since the cutover (ADR 0005, 11.12.2026) the daemon is the
 Effect daemon: sections 3 and 4 describe it, section 13 lists what migrations 02 and 03 added around the app, and
 section 14 is the map of the daemon (S11 of plan 03, 12.12.2026). Section 15 is the map of main after Migration 04
-(14.12.2026, `main` after #77), and sections 3, 5 and 7 point at it. The other sections are the baseline of v1.0.9 and
-still hold for the renderer and the plugins' own code.
+(14.12.2026, `main` after #77), and sections 3, 5 and 7 point at it. Section 16 is the map of the new pages of Migration 05
+(23.12.2026). The other sections are the baseline of v1.0.9; they still hold for the legacy pages and the plugins' own code.
 
 ## 1. What the product actually is
 
@@ -23,6 +23,8 @@ So it is **terminal-first, observation-driven**, not chat-first. The "conversati
 agent CLI; Kermach sees summaries (`prompt`/`reply` text from hooks, ≤300 chars).
 
 ## 2. Size and shape
+
+A snapshot of v1.0.9; how the build and the checks in the repository stand today is in sections 13–16.
 
 ~72k lines of plain JavaScript (CommonJS), no build step, no bundler, no tests in the repo,
 no TypeScript config. 149 of 169 source files have `// @ts-check` + JSDoc (but nothing runs the checker).
@@ -132,6 +134,9 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 
 ## 6. Renderer
 
+This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which stable loads and which are still in
+the tree. Channel `next` loads the new pages of section 16.
+
 - No framework. Each page is an IIFE that reads `window.kermach`, builds DOM with
   `createElement`/`innerHTML` template strings (manual `esc()` escaping) and `onclick`/`addEventListener`.
   Roughly: renderer 76 `createElement`, 37 `innerHTML`; plugins 144 / 120.
@@ -141,6 +146,8 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 - State is scattered in closures, DOM and `localStorage`; re-render is manual ("repaint" functions).
 
 ## 7. Plugin system
+
+On the new project page the same plugin interface is hosted by `renderer/next/src/plugins/` (section 16).
 
 A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `enabled`, `lang`).
 
@@ -174,6 +181,8 @@ Kermach **polls** for changes.
 - Prompt templates (markdown, uk/en/de) for roadmap roles: orchestrator, grader, companion, compose, newcard…
 
 ## 10. Build, tooling, release
+
+A snapshot of v1.0.9; how the build, the checks and the release stand today is in sections 13–16.
 
 - `package.json`: 7 runtime deps (xterm family, node-pty), **no electron devDependency, no scripts**.
 - Installer (NSIS, `Kermach-Setup.exe`) and test suite ("проверки", `spikes\`) are referenced in comments
@@ -402,3 +411,79 @@ retry, exec-worker and hang-watch have one owner each in MainRuntime; the plugin
 **Left for later**, listed in `docs/plan-migration-05-outline.md`:
 - the target folders of `docs/main-architecture.md` §3;
 - `fetch` and `https.get` of the limit providers, and `ps()` of `telegram.ts`, past the adapters.
+
+## 16. The new pages (Migration 05, 23.12.2026)
+
+The decisions and their reasons are in ADR 0009; the design in `docs/renderer-design.md`; what differs from the legacy
+pages on purpose in `docs/divergence-register.md`, from D-032 on.
+
+**Where.** `renderer/next/` holds the sources: TypeScript on Effect UI, strict. Without the probe pages it is about 25,700
+lines. The build output is `renderer/dist/`, ignored by git.
+
+| Folder of `renderer/next/src/` | What |
+|---|---|
+| `project.ts`, `projects.ts`, `mount.ts`, `first-read.ts`, `frame.ts` | the two entries, the start of a page, the first read |
+| `adapter/` | the only reader of `window.kermach` |
+| `shared/` | what both windows use: look, language, icons, keys, menus, dialogs, «Settings» |
+| `projects/` | the projects window |
+| `project/` | the project window: frame, tab list, strip, layouts, panels, the menus of tabs |
+| `terminal/` | the terminal island |
+| `plugins/` | the host of the plugins |
+
+**Which page a window loads** (`main/pages.ts`). The choice is per window: the switch `--pages` of the launch, then `pages`
+in `settings.json`, then the default of the channel. No environment variable selects it. Today:
+
+| Window | Channel `next` | Stable |
+|---|---|---|
+| projects | new (`dist/projects.html`) | legacy (`projects.html`) |
+| project | new (`dist/project.html`) | legacy (`index.html`) |
+
+The new pages load from the scheme `kermach-app://app` only. `main/sender.ts` answers them from there and the two legacy
+pages, and no other file.
+
+**The start of a new page** (`mount.ts`). The body stays hidden until the root is mounted: the adapter's services, then the
+shared layer (one `settings:first` read: the look, the language, the icons, the settings), the root, `data-ready`. A failed
+first read mounts with the defaults.
+
+**The adapter** (`adapter/`).
+- `bridge.ts` is the only reader of `window.kermach`; `fake.ts` gives a fake bridge to tests and the workbench.
+- `clients.ts` and `lift.ts`: the six groups of `contract/`, each a flat client `(tag, payload) => Effect`. The lift moves
+  `{ error }` from the success onto the error channel (`Denied | IpcError`); `lift.typecheck.ts` proves the types.
+- `call.ts`: one call. A read whose invoke was rejected is tried twice more, 100 ms apart; a write never.
+- `events.ts`: one subscription per event channel, removed with its scope. A coarse «ask again» event invalidates by key.
+- `term-stream.ts`: `term:data` split by tab. The event `term:attached`, sent by main only to a new page, says where the
+  old output ends before a snapshot.
+- `raw.ts`: what the plugin host sees, with main's answers as they come.
+
+**The preferences of the window** (the right panel's width, the hidden left panel, the rail, the collapsed groups) are kept
+by main in `window-prefs.json` (`main/window-prefs.ts`; `prefs:get`, `prefs:set`, `prefs:import`, `prefs:changed`). The new
+project page imports them once from its own `localStorage`.
+
+**The terminal island** (`terminal/`). `island.ts` makes an xterm in the pane of a tab and closes it with the pane; the UI
+draws the pane and nothing inside it. The output goes from `term-stream.ts` into xterm with no timer and no batching.
+Hidden tabs keep streaming. `webgl.ts` gives a WebGL context to tabs on the screen only.
+
+**Plugins** (`plugins/`). The interface is v1 (ADR 0008). `loader.ts` adds the window parts as `<script>` tags in the order
+of `plugins:list`; `host.ts` and `caps.ts` are the host and the capabilities; `places.ts` mounts the places at the bottom,
+on the right and at the foot of the left panel; `pages.ts` the page tabs; `browser-host.ts` the richer host of the
+browser's window part, whose own code did not change; `own.ts` runs a user plugin in its Worker
+(`renderer/plugin-worker.js`, the same for both pages).
+
+**CSS.** The new pages link the same sheets as the legacy ones (`renderer/theme.css`, `renderer/ui.css`);
+the rules that lived in the legacy HTML and JavaScript are copies in `renderer/next/src/`.
+
+**The build.** `pnpm run build` is `vp pack` (main) and then `vp build -c renderer/next/vite.config.ts` (the two pages, ES
+modules, no source maps). `build/stage.mts` ships `renderer/dist/` and not `renderer/next/` (`build/app-files.mts`). In a
+working tree `build/stale-build.cjs` says when `renderer/dist/` is missing or older than `renderer/next/` or `contract/`;
+the installed app has no such check.
+
+**The workbench.** `pnpm run workbench` (`renderer/next/vite.dev.config.ts`) serves the screens over the fake bridge on
+loopback, with Effect UI's devtools and their MCP server. It is never built, and the app's windows never load it.
+
+**Checks.**
+- Unit and component tests `test/unit/renderer-*.test.mts`; `renderer-adapter-only.test.mts` holds the one reader of the
+  bridge.
+- The transcript sessions with a twin in `test/transcripts/next/` run a second time on the new pages (the step after the
+  legacy run in the job `transcripts`).
+- The window checks of the new pages are in `test/smoke/` (`run-pages.cjs` and its phases).
+- `renderer/next` is type-checked as strict by `scripts/typecheck.cjs`.
