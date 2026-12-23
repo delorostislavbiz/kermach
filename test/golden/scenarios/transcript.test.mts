@@ -39,8 +39,17 @@ describe(`transcript of one conversation (${IMPL})`, { timeout: 90000 }, () => {
     const sid = String(made.session.sid);
 
     await helper.request('write', { sid, data: 'set KERMACH_HOOK\r' });
-    await waitFor(async () => /KERMACH_HOOK_TOKEN=\S+/.test(await screen(helper, sid)));
-    const env = await screen(helper, sid);
+    // `set` prints the token before the port: both are waited for, and something after the port, so that it is whole.
+    let env = '';
+    const printed = await waitFor(async () => {
+      env = await screen(helper, sid);
+      return /KERMACH_HOOK_TOKEN=\S+/.test(env) && /KERMACH_HOOK_PORT=\d+\s+\S/.test(env);
+    });
+    if (!printed) {
+      // The names only: the screen holds the token.
+      const names = env.match(/KERMACH_\w+(?==)/g)?.join(', ') || 'none';
+      throw new Error(`the tab did not print its hook variables, names: ${names}`);
+    }
     const port = Number(/KERMACH_HOOK_PORT=(\d+)/.exec(env)?.[1]);
     const token = /KERMACH_HOOK_TOKEN=(\S+)/.exec(env)?.[1] ?? '';
     await helper.request('write', { sid, data: 'cls\r' });
