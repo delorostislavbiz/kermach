@@ -636,8 +636,15 @@ const steps = async (p, d) => {
   seen('360 on', { onPath, onBare, onNone, programs: programs.length });
   check(
     '360: with "Markdown" on, a press on a document opens its tab, and a bare name is a link only if the file is there',
-    onPath.link && onPath.doc && !onPath.dialog && onBare.link && onBare.doc && !onNone.link && !onNone.doc &&
-      tabsAfter === tabsThen && programs.length === 0,
+    onPath.link &&
+      onPath.doc &&
+      !onPath.dialog &&
+      onBare.link &&
+      onBare.doc &&
+      !onNone.link &&
+      !onNone.doc &&
+      tabsAfter === tabsThen &&
+      programs.length === 0,
     JSON.stringify({ onPath, onBare, onNone, tabsThen, tabsAfter, programs }),
   );
 
