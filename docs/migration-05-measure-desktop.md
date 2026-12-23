@@ -212,7 +212,7 @@ at `e21189c`, on this desktop, with the quiet rule of §3; the result is §8.1.
 
 **The decision of the owners, 16.12.2026:** measure what S5 ships, not all-next. The S5 sides are `--pages legacy` against
 `--pages projects:next,project:legacy`. The pages of the next side are a parameter, default `projects:next,project:legacy`
-(S7 did not change it); `next` (both windows new) is the measure of S8, §11. Each first-window row takes its key from the page that
+(S7 did not change it); `next` (both windows new) is the measure of the stable flip build, §11. Each first-window row takes its key from the page that
 window actually loads on that side.
 
 The two sides are one staged build. A block is the same `perf-baseline.cjs --rounds 3`. Sitting 1 is legacy, next, three times
@@ -395,7 +395,7 @@ The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-gate\` on the des
 
 Added in Migration 05 S6 (request 16a). It is checked by `test/unit/perf-term.test.mts` on made-up rows, and was first run on
 17–18.12.2026, at `e21189c`, on this desktop, with the quiet rule of §3; the result is §10.1. The verdict below is that of the made-up
-strings of the first terminal page; the repeat on the full window is S8.
+strings of the first terminal page; the repeat on the full window is on the stable flip build (`docs/answers-05-s9.md` §3.2).
 
 - **The sides** are one staged build (§2, with `pnpm run build`): `legacy` is the old terminal of the project page, `next` the new
   one. `perf-term.cjs --ui legacy` starts the app with `--pages=legacy`; `--ui next` with `--pages=projects:legacy,project:next`,
@@ -428,7 +428,7 @@ node scripts/perf-term-sum.cjs --ab pages --dir <folder>
   was not drawn or a pour did not parse to the end, whole (the side is left out, not only the key); the terminal has another size
   (cols × rows) on the two sides, or two sizes on one; the sides draw another way (the renderer of xterm, e.g. webgl against dom) or
   run in another render mode; a side has an `error` row; a block of the two sittings is missing.
-- **Not measured:** the throughput and the echo of the window with the real project page; S8 repeats it on the full window (§11).
+- **Not measured:** the throughput and the echo of the window with the real project page; it is repeated on the full window on the stable flip build (§11).
 
 ### 10.1 Measured 18.12.2026, at `e21189c`: within +10 % on every row
 
@@ -462,7 +462,7 @@ Each sitting points the same way:
 
 The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-term\` on the desktop.
 
-## 11. The measure of the project window (S8): the commands
+## 11. The measure of the project window (the stable flip build): the commands
 
 For the owners, on the desktop, when the project window is to become the default. Nothing here has been measured yet.
 

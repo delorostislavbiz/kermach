@@ -412,7 +412,7 @@ walk, the dialogs, the keys and the menus (inventory §2, §3, §7). Each row ge
 - Every built-in plugin's window part, the browser's among them (inventory §9).
 - The user plugin Worker and the pre-04 fixture: T6's twin.
 - The second driver runs the `plugins` and `project-three-tabs` sessions.
-- The A/B of §4 for the project window.
+- The A/B of §4 for the project window is not part of S8: it is measured on the stable flip build (`docs/answers-05-s9.md` §3.2).
 
 **S9 — The flips.** A window flips in stable when:
 - its parity list is green;
