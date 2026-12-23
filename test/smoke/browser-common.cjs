@@ -72,26 +72,35 @@ const PAGE = `kermach-app://app/renderer/${OLD ? 'index.html' : 'dist/project.ht
 /** The errors and warnings in the console of the page. */
 const said = [];
 /**
- * A script that fails in a page or in the page of a site says only "Script failed to execute": the error gets the start of
- * the script and the errors of that console. Every script of the phase, whoever calls it (#372).
+ * A script that fails in a page or in the page of a site says only "Script failed to execute". The failed scripts and the
+ * errors of the consoles are kept aside and printed only when the phase ends with an error (#372). The call stays as it
+ * was, for the phase and for the program, which the phase runs: the same promise, the same error.
  */
+const failed = [];
+const consoleErrors = [];
 const namedScripts = (wc) => {
-  const errorsOfIt = [];
   wc.on('console-message', (ev) => {
-    if (String(ev.level) === 'error') errorsOfIt.push(String(ev.message));
+    if (String(ev.level) === 'error')
+      consoleErrors.push({ at: Date.now(), url: wc.getURL(), message: String(ev.message).slice(0, 300) });
   });
   const run = wc.executeJavaScript.bind(wc);
-  wc.executeJavaScript = async (code, ...more) => {
-    const before = errorsOfIt.length;
-    try {
-      return await run(code, ...more);
-    } catch (e) {
-      // The console message comes apart from the answer of the script, sometimes after it.
-      await until(() => errorsOfIt.length > before, 10);
-      const heard = errorsOfIt.slice(before).join(' | ') || 'nothing';
-      throw new Error(`${e.message}\nthe script: ${String(code).slice(0, 200)}\nthe console: ${heard.slice(0, 600)}`);
-    }
+  wc.executeJavaScript = (code, ...more) => {
+    const url = wc.getURL();
+    const asked = run(code, ...more);
+    void asked.catch((e) => failed.push({ at: Date.now(), url, code: String(code).slice(0, 200), message: e.message }));
+    return asked;
   };
+};
+/** The last five failed scripts and console errors. Some are the program's own and expected: the cause is among the last. */
+const failures = async () => {
+  // The console message comes apart from the answer of the script, sometimes after it.
+  const last = failed.at(-1)?.at;
+  if (last) await until(() => (consoleErrors.at(-1)?.at || 0) >= last, 10);
+  const row = (x) => JSON.stringify({ ...x, at: new Date(x.at).toISOString() });
+  return [
+    ...failed.slice(-5).map((x) => `info failed script ${row(x)}`),
+    ...consoleErrors.slice(-5).map((x) => `info console error ${row(x)}`),
+  ];
 };
 app.on('web-contents-created', (_e, wc) => {
   namedScripts(wc);
@@ -266,6 +275,7 @@ const run = (steps) => {
       check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
     } catch (e) {
       lines.push(`error: ${(e && e.stack) || e}`);
+      lines.push(...(await failures()));
       ok = false;
     }
     lines.push(`info the checks took ${Math.round((Date.now() - from) / 1000)} s`);
