@@ -1,6 +1,7 @@
 // kermach-transcript session 6a `plugins` (docs/main-design.md §7.3 item 6, split in part 4 of S3; channel next, no
-// run in channel stable). Every built-in plugin switched off and on from Settings (the `.plg` checkboxes of the
-// project window's Settings); the windows of the plugins opened from the Projects window's own buttons; the channels
+// run in channel stable). The built-in plugins switched off and on from Settings (the `.plg` checkboxes of the project
+// window's Settings), all but `stream` and `themes` (plugins-calls.cjs PLUGINS says why; test/smoke/plugin-parts.cjs
+// switches `stream`); the windows of the plugins opened from the Projects window's own buttons; the channels
 // S5 moves (§8.2) called at least once each. No automation run: "Run now" and the catch-up are never reached, and
 // strictProcesses doubles every encoded or stdin powershell (record.cjs installProcesses).
 'use strict';
