@@ -439,7 +439,11 @@ describe('a new list on the new page against the legacy page', () => {
     const framed: Step[] = [...start, ['frame', true]];
     expect(await same([...framed, ['step', 1]])).toMatchObject({ active: 'b' });
     expect(await same([...framed, ['step', -1]])).toMatchObject({ active: 'P' });
-    expect(await same([...framed, COLS2, ['show', 'c'], ['step', 1]])).toMatchObject({ active: 'P' });
+    // The page tab is in the second part, and the step passes over it.
+    expect(await same([...framed, COLS2, ['show', 'c'], ['step', 1]])).toMatchObject({
+      active: 'a',
+      parts: ['a', 'P'],
+    });
   });
 
   it('P19, P34, P35, P36: 200 drawn runs of 60 steps', async () => {
