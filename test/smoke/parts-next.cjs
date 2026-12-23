@@ -164,6 +164,15 @@ const empty = async (p, d) => {
   const one = await arrived(p, d, 'one');
   await t.show(one);
   await columnsOf(p);
+  // The terminal of the first part is fitted at a frame, about once a second in a hidden window: until then its screen
+  // still lies over the empty part and takes the press.
+  const fitted = await until(() =>
+    p.js(`(() => {
+      const width = (s) => document.querySelector(s).getBoundingClientRect().width;
+      return width('#panes > .pane.on .xterm-screen') <= width('#panes > .pane.on');
+    })()`),
+  );
+  check('P34: the terminal of the first part is fitted to its part', !!fitted);
   await until(() => p.hit('#panes > .lslot'));
   // Every state of the focus after the press, so that a focus that went away again is seen.
   const focuses = [];
