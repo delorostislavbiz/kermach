@@ -171,7 +171,8 @@ const stopDaemon = (run) => {
 };
 /**
  * The run of a phase with a new data folder, pipe and daemon; its daemon is stopped with the others at the end. The folder
- * of projects of the phase keeps its path, which is on the screen, and begins empty.
+ * of projects of the phase keeps its path, which is on the screen, and begins empty. Only for phases that read nothing
+ * from their data folder.
  */
 const fresh = (run, phase, n) => {
   const data = path.join(path.dirname(run.data), `${path.basename(run.data)}-${n}`);
