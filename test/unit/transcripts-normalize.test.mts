@@ -17,7 +17,7 @@ const ipc = (n: number, ch: string, answer: unknown) => ({
   args: [],
   answer,
 });
-const answers = (records: unknown[], pid = PID) => {
+const normalized = (records: unknown[], pid = PID) => {
   const run = {
     name: 'no-such-session',
     dirs: { data: 'C:/r/data', tmp: 'C:/r/tmp', home: 'C:/r/home' },
@@ -29,10 +29,10 @@ const answers = (records: unknown[], pid = PID) => {
     launches: [{ pid: 1234, code: 0, records }],
     versions: [],
   };
-  return normalize(run)
-    .filter((r: { k: string }) => r.k === 'ipc')
-    .map((r: { answer: unknown }) => r.answer);
+  return normalize(run).filter((r: { k: string }) => r.k === 'ipc');
 };
+const answers = (records: unknown[], pid = PID) => normalized(records, pid).map((r: { answer: unknown }) => r.answer);
+const argsOf = (records: unknown[], pid: number) => normalized(records, pid).map((r: { args: unknown }) => r.args);
 
 describe("normalize: a pid under 100 (main's run 49986779543: the daemon was process 8)", () => {
   const one = (text: string) => answers([ipc(1, 'term:text', text)], 8)[0];
@@ -107,5 +107,34 @@ describe('normalize: a path and a duration in a journal line (the run 5014489938
   // It guards the order: with the pids before the durations this one would be «за <pid> мс».
   it('a duration equal to a pid of the run is a duration', () => {
     expect(both('[4000] готово за 4000 мс')).toEqual(twice('[<pid>] готово за <ms>'));
+  });
+});
+
+describe("normalize: a number the normalization writes itself is not a pid (main's run 51191255165: a process 2000)", () => {
+  it('the length of a folded string stays when a process has that number', () => {
+    const said = (n: number) => answers([ipc(1, 'term:text', `[${n}] ${'x'.repeat(2000)} end`)], n)[0];
+    expect(said(2000)).toBe('[<pid>] <x × 2000> end');
+  });
+  it('the size of a folded picture stays when a process has that number', () => {
+    const png = Buffer.alloc(24);
+    png.write('IHDR', 12, 'latin1');
+    png.writeUInt32BE(256, 16);
+    png.writeUInt32BE(256, 20);
+    const icon = {
+      n: 1,
+      k: 'ipc',
+      win: 'projects',
+      ch: 'win:icon',
+      kind: 'send',
+      args: [`data:image/png;base64,${png.toString('base64')}`],
+    };
+    expect(answers([ipc(2, 'term:text', 'pid 256')], 256)).toEqual(['pid <pid>']);
+    expect(argsOf([icon], 256)).toEqual([['<png 256×256>']]);
+  });
+});
+
+describe('normalize: a folded string after a path', () => {
+  it('a path of no known folder ends before the folded string', () => {
+    expect(answers([ipc(1, 'term:text', `C:\\nowhere\\${'x'.repeat(2000)}`)])).toEqual(['<path><x × 2000>']);
   });
 });

@@ -260,8 +260,10 @@ function textOf(cx, withPids = true) {
   return (s) => {
     let out = String(s);
     // The 100 kB string of the crooked-ipc session (sessions/crooked-ipc.cjs BAD) and every cut or echo of it: its
-    // length stays, its bytes are the session's own (§7.5, added in part 3 of S3).
-    if (out.length >= 1000) out = out.replace(/x{1000,}/g, (m) => `<x × ${m.length}>`);
+    // length stays, its bytes are the session's own (§7.5, added in part 3 of S3). Folded first, so that no rule below
+    // reads 100 kB; the `_` keeps the length from the pid rule until the end: a process of the run may have that number
+    // (main's run 51191255165: a process 2000).
+    if (out.length >= 1000) out = out.replace(/x{1000,}/g, (m) => `<x × _${m.length}>`);
     out = namePaths(cx, out);
     for (const [sid, name] of cx.sids) out = out.split(sid).join(name);
     for (const [id, name] of cx.ids) out = out.split(id).join(name);
@@ -277,7 +279,7 @@ function textOf(cx, withPids = true) {
     if (pidRe) out = out.replace(pidRe, '<pid>');
     if (smallRe) out = out.replace(smallRe, '<pid>');
     if (verRe) out = out.replace(verRe, '<version>');
-    return out;
+    return out.replace(/<x × _(\d+)>/g, '<x × $1>');
   };
 }
 
@@ -370,12 +372,16 @@ function normalize(run) {
         out.push({ k: 'files', root: text(rest.root), files });
         continue;
       }
-      // The same raster as it leaves the page: kept as its size, which is the page's choice; the pixels are not.
-      if (rest.k === 'ipc' && rest.ch === 'win:icon' && Array.isArray(rest.args) && typeof rest.args[0] === 'string')
-        rest.args = [pngSize(rest.args[0]), ...rest.args.slice(1)];
       if (rest.k === 'ipc' && rest.ch === 'settings:version' && typeof rest.answer === 'string')
         rest.answer = '<version>';
-      out.push(walk(rest, '', false, rest.k === 'ipc' && WORDS_OF.test(rest.ch) ? rest.ch : ''));
+      const done = walk(rest, '', false, rest.k === 'ipc' && WORDS_OF.test(rest.ch) ? rest.ch : '');
+      // The same raster as it leaves the page: kept as its size, which is the page's choice; the pixels are not. Set after
+      // the walk: the size is a number written here, and a process of the run may have it.
+      if (rest.k === 'ipc' && rest.ch === 'win:icon' && Array.isArray(rest.args) && typeof rest.args[0] === 'string') {
+        const size = pngSize(rest.args[0]);
+        if (size !== rest.args[0]) done.args[0] = size;
+      }
+      out.push(done);
     }
   });
   return out;
