@@ -24,13 +24,13 @@ const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 // smoke (4) is about 420 s.
 /** @type {string[][]} */
 const LEGS = [
-  // 201 s, and eight starts of parts-next.cjs (not timed in CI yet)
+  // 251 s in CI run 51254708267 (23.12.2026), and the two starts `order` of parts-next.cjs (not timed in CI yet)
   [
     'node test/smoke/run.cjs',
     'node test/smoke/run-update.cjs',
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-plugins-pre04.cjs',
-    `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error ${PAGES}`,
+    `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
   // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet)

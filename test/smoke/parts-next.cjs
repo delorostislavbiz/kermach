@@ -78,11 +78,17 @@ const openSite = async (p) => {
 
 // P35: two columns, the daemon ends and a new one comes; the tab of the part without the focus has a new id.
 const restart = async (p, d) => {
-  const { js, hit } = p;
   const t = tools(p);
   const one = await d.tab('one', 'shell');
   const two = await d.tab('two', 'shell');
   for (const sid of [one, two]) await t.opened(sid);
+  await twoParts(p, t, one, two);
+  await begunAgain(p, d, one, two, 'after the restart of the daemon');
+};
+
+/** Two columns, `one` in the first part and `two` in the second, which has the focus. */
+const twoParts = async (p, t, one, two) => {
+  const { js, hit } = p;
   await t.show(one);
   await p.press('#layoutBtn');
   await until(() => p.press('.dlg-menu .item[data-id="k:cols2"]'));
@@ -92,6 +98,12 @@ const restart = async (p, d) => {
   await until(async () => (await layout()).focus === 1);
   await t.show(two);
   await sleep(800);
+};
+
+/** The daemon ends, a new one comes, the window opens again: each part has its tab, by the names. */
+const begunAgain = async (p, d, one, two, when) => {
+  const { js } = p;
+  const layout = () => js('window.kermach.layout.get()');
   const state = async () => ({
     layout: await layout(),
     on: await js(
@@ -138,7 +150,7 @@ const restart = async (p, d) => {
     const named = after.layout.parts.map((k) => (k && k.sid ? name(k.sid) : k));
     seen('P35, after', { ...after, named, list: list.map((s) => ({ sid: s.sid, title: s.title })) });
     check(
-      'P35: after the restart of the daemon each part has its tab again',
+      `P35: ${when} each part has its tab again`,
       after.on.length === 2 && after.slots === 0 && named.join() === 'one,two',
       JSON.stringify({ before: before.layout, after: after.layout, on: after.on, slots: after.slots, named }),
     );
@@ -153,6 +165,101 @@ const restart = async (p, d) => {
       last.close();
     }
   }
+};
+
+/** The layout as it is in the file of the project. */
+const layoutFile = () => {
+  const dir = path.join(DATA, 'tabs');
+  const name = fs.readdirSync(dir).find((n) => n.endsWith('.layout.json'));
+  return name ? path.join(dir, name) : '';
+};
+/** A tab dragged in the strip with the mouse, to the far side of the tab `to`. */
+const dragged = async (p, sid, to) => {
+  const at = (x) => p.middle(`#tabs .tab[data-sid="${x}"]`);
+  const from = await at(sid);
+  const goal = await at(to);
+  const end = { x: goal.x + Math.round((goal.w / 2 - 4) * Math.sign(goal.x - from.x)), y: goal.y };
+  const mouse = (type, { x, y }) =>
+    p.wc.sendInputEvent({
+      type,
+      x,
+      y,
+      button: 'left',
+      clickCount: type === 'mouseMove' ? 0 : 1,
+      modifiers: type === 'mouseUp' ? [] : ['leftButtonDown'],
+    });
+  mouse('mouseDown', from);
+  for (let i = 1; i <= 6; i++) {
+    mouse('mouseMove', { x: Math.round(from.x + ((end.x - from.x) * i) / 6), y: from.y });
+    await sleep(30);
+  }
+  mouse('mouseUp', end);
+};
+
+// P35: a tab moved in the strip. The number of a terminal in the strip is its key in the file of the layout, and a part
+// that waits for its tab may find it by the new order.
+const order = async (p, d) => {
+  const { js } = p;
+  const t = tools(p);
+  const one = await d.tab('one', 'shell');
+  const two = await d.tab('two', 'shell');
+  for (const sid of [one, two]) await t.opened(sid);
+  const names = { [one]: 'one', [two]: 'two' };
+  await twoParts(p, t, one, two);
+  const inFile = () =>
+    JSON.parse(fs.readFileSync(layoutFile(), 'utf8')).parts.map((k) => k && `${names[k.sid] || 'gone'} ${k.n}`);
+  const inParts = async () =>
+    (await js('window.kermach.layout.get()')) &&
+    js(`[...document.querySelectorAll('#panes > .pane.on')].map((x) => x.dataset.sid)`);
+
+  // The second part waits for the first terminal of the strip, which stands in the first part; with "two" before it, it is "two".
+  const file = JSON.parse(fs.readFileSync(layoutFile(), 'utf8'));
+  file.parts = [
+    { sid: one, kind: 'shell', n: 0 },
+    { sid: 'gone', kind: 'shell', n: 0 },
+  ];
+  file.focus = 0;
+  fs.writeFileSync(layoutFile(), JSON.stringify(file));
+  p.wc.reload();
+  await sleep(200);
+  await until(async () => (await stripNames(p, names)).join() === 'one,two', 200);
+  await until(() => js("document.querySelectorAll('#panes > .lslot').length === 1"));
+  const waits = { strip: await stripNames(p, names), parts: await inParts(), ms: await js('performance.now()') };
+  await dragged(p, one, two);
+  const moved = await until(async () => (await stripNames(p, names)).join() === 'two,one', 20);
+  await sleep(300);
+  const taken = { moved: !!moved, parts: await inParts(), ms: await js('performance.now()') };
+  seen('P35, a part that waits', { waits, taken });
+  check(
+    'P35: a part that waits for its tab takes it when a tab is moved in the strip',
+    waits.parts.length === 1 && taken.moved && taken.parts.length === 2,
+    JSON.stringify({ waits, taken }),
+  );
+
+  const q = await openWindow();
+  check('the window opens again after the reload', !!q);
+  if (!q) return;
+  await sleep(5500);
+  await t.show(one);
+  await p.press('#layoutBtn');
+  await until(() => p.press('.dlg-menu .item[data-id="k:one"]'));
+  await until(() => js("!document.getElementById('panes').classList.contains('split')"));
+  await sleep(500);
+  await twoParts(p, t, one, two);
+  const before = { strip: await stripNames(p, names), file: inFile() };
+  await dragged(p, before.strip[0] === 'one' ? one : two, before.strip[0] === 'one' ? two : one);
+  await sleep(1500);
+  const after = { strip: await stripNames(p, names), file: inFile() };
+  seen('P35, the file after a move', { before, after });
+  const wanted = (x) => ['one', 'two'].map((n) => `${n} ${x.strip.indexOf(n)}`).join();
+  check(
+    'P35: a tab moved in the strip is written to the file of the layout',
+    before.strip.join() !== after.strip.join() &&
+      before.file.join() === wanted(before) &&
+      after.file.join() === wanted(after),
+    JSON.stringify({ before, after }),
+  );
+  await begunAgain(p, d, one, two, 'after a move in the strip and the restart of the daemon');
 };
 
 /** A key of the tabs pressed with the focus outside a terminal and outside a site. */
@@ -565,5 +672,5 @@ if (PHASE.startsWith('ends')) {
   for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(bin, `${n}.cmd`), '@exit /b 0\r\n');
   process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
 }
-const STEPS = { restart, empty, step, hide, rename, ends, more, error };
+const STEPS = { restart, order, empty, step, hide, rename, ends, more, error };
 run(STEPS[PHASE.split('-')[0]]);
