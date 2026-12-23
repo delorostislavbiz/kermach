@@ -43,14 +43,12 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * of its cell before `NOT_ON_THE_PAGE`. The pull request that builds a part takes the words out of the cell and the part out
  * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
  * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
- * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found the parts below.
+ * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found seven; the ones below are left.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   P14: ['the reason of a failed start in the tooltip of an "Error" tab'],
   P19: ['a page tab to the right moves by one place when a tab goes to the background, and the walk of Ctrl+Tab ends'],
   P24: ['an agent that finishes in the tab on the screen is told as looked at (t1470)'],
-  P34: ['an empty part with the focus stays empty when a list comes (t397)'],
-  P35: ['a tab that the daemon started again under a new sid goes back into its part (t192, t398)'],
   P36: ['Ctrl+PgUp and PgDn follow the left list in the themes Kermach and Termius Dark (t2108)'],
   K4: ['F2 does nothing on a page tab (t739)'],
 };

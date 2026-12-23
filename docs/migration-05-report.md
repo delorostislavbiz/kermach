@@ -33,8 +33,8 @@ window has the user plugin Worker and most of the browser's rows of S8 too (see 
   - S5: the rows W1–W20 and S1–S26 have tests with their numbers; the rest of W18 is main's handler, which 05 does not change
     (the owners, 17.12.2026).
   - S6 and S7: every row of the terminal and of the project window has a test with its number (`S6_NOT_DONE` and
-    `S7_NOT_DONE` are empty). Seven parts of rows are not on the new page yet: the second search of 23.12.2026 found them, and
-    they are listed in `S7_PARTS_NOT_DONE`. A `Case` of each row is not asked for any more (the owners, 23.12.2026:
+    `S7_NOT_DONE` are empty). The second search of 23.12.2026 found seven parts of rows that the new page did not
+    have; the ones that are not built yet are listed in `S7_PARTS_NOT_DONE`. A `Case` of each row is not asked for any more (the owners, 23.12.2026:
     `docs/answers-05-s8.md` §2.2).
   - S8: H1–H3, B1–B5 and B8–B13 are proven. Open: B6, B7, K15 and the rest of N14 (#383, not merged).
 - [x] **The island:**
@@ -2718,8 +2718,8 @@ a request of S7. The request numbers that stay in the cells say where a test com
 One condition of the plan is not met: see «`Case` for each row».
 
 **Added on 23.12.2026.** The second search for lost parts (`docs/answers-05-s8.md` §4.1) went from the code of the legacy page
-and not from the rows. It found seven parts that the new page does not have: in P14, P19, P24, P34, P35, P36 and K4. They are in
-`S7_PARTS_NOT_DONE` and in the cells of these rows, and they are built before the close of S8.
+and not from the rows. It found seven parts that the new page did not have: in P14, P19, P24, P34, P35, P36 and K4. A part is in
+`S7_PARTS_NOT_DONE` and in the cell of its row until it is built, and all are built before the close of S8.
 
 #### The nine parts of `docs/answers-05-s7-parts.md`
 
