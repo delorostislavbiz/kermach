@@ -4,9 +4,9 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 23.12.2026, in S8, which is not closed. The parts ticked are held by a
+Ticked only when checked, with the step that did it. State on 23.12.2026, at the close of S8. The parts ticked are held by a
 test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
-window has the user plugin Worker and most of the browser's rows of S8 too (see «S8»); it is not the default in any channel.
+window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is not the default in any channel.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -34,18 +34,24 @@ window has the user plugin Worker and most of the browser's rows of S8 too (see 
     (the owners, 17.12.2026).
   - S6 and S7: every row of the terminal and of the project window has a test with its number (`S6_NOT_DONE` and
     `S7_NOT_DONE` are empty). The second search of 23.12.2026 found nine parts of rows that the new page did not
-    have; the ones that are not built yet are listed in `S7_PARTS_NOT_DONE` and `S8_PARTS_NOT_DONE`. A `Case` of each row is not asked for any
+    have; all of them are built (#393, #394, #397, #398) but one of B5, which is D-060. A `Case` of each row is not asked for any
     more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
-  - S8: H1–H3, B1–B5 and B8–B13 are proven. Open: B6, B7, K15 and the rest of N14 (#383, not merged).
+  - S8: H1–H3, B1–B13, K15 and N14 are proven (#383 the last of them). S8 is closed (see «S8»).
 - [x] **The island:**
   - [x] the attach test (red first) is green (S6, #201: `renderer-term-stream.test.mts`, «the attach order»);
   - [x] hidden tabs stream (S6: `test/smoke/term-next.cjs`, «a tab not on the screen gets its output before it is shown»);
   - [x] WebGL is used only on screen (S6, #209: `renderer-terminal-webgl.test.mts`);
   - [x] the X rows are kept (S6: `S6_NOT_DONE` is empty).
-- [ ] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
+- [x] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
       unchanged.
   - The new project page loads the built-in window parts since S7 (requests 16 and 16b). In S8 the user plugins run in the
-    Worker (#352) and the pre-04 fixture has its twin (#353). To be ticked at the close of S8.
+    Worker (#352) and the pre-04 fixture has its twin (#353).
+  - The built-in window parts: they load with no error of a plugin (`project-next.cjs`), the twin of the session `plugins`
+    switches those of its list off and on (#373), and `plugin-parts.cjs` checks Stream scene, Limits, Credits, Git and the bottom
+    line on both pages (#401). `themes` has no window code of its own.
+  - The pre-04 fixture: `run-plugins-pre04.cjs` is green on both kinds of pages (#353).
+  - User plugins in the Worker: `user-plugin.cjs` is green: the host of a user plugin and no more; network, page, bridge, `eval` and `import()` are out of reach (#352).
+  - The v1 host is unchanged: from `194ee57` (the first commit of the plan) to `01e694c`, `renderer/` without `renderer/next`, `contract/plugin.ts`, `contract/ipc/plugins.ts`, `docs/plugins-api.md`, `main/plugins.ts` and `main/plugin-windows.ts` have no difference; `main/plugin-bridge.ts` has one line, the English default of one error text (#140).
 - [ ] **Security:**
   - [x] the sender list accepts exactly the app's pages (S4, #143: `test/main-domain/sender-check.test.mts`; the legacy
     two leave it in S10);
@@ -2837,12 +2843,8 @@ of S8 a `Case` cannot be written.
 
 ## S8. The plugin host (from 22.12.2026)
 
-**S8 is not closed.** State on 23.12.2026, on `e950344`. Open are:
-
-- the marks and bookmarks of the browser (B6, B7, K15 and the rest of N14): pull request #383, not merged;
-- the owners' §3.1 (#339; pull request #386, not merged), §3.2 (the phase `after`, #280) and §3.3 (a hidden window with no frame,
-  #216 and #230);
-- one more look for missing parts of the page (§4.1).
+**S8 is closed** on 23.12.2026, on `01e694c`. #383, #397, #398, #399, #400 and #401 are merged, and so are the answers to §3.1 (#339;
+#386, #396), §3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`.
 
 The project window is still `legacy` by default in both channels.
 
@@ -2856,7 +2858,8 @@ The project window is still `legacy` by default in both channels.
 | The browser: tabs, links, keys, on and off (B1, B2, B11, B12) | #355 | `browser-next.cjs`, both pages |
 | The browser: views, panel, screenshot, element, downloads (B3, B4, B5, B10, B13) | #357 | `browser-views.cjs`, both pages |
 | The browser: permissions and the agent at work (B8, B9, a part of N14) | #360 | `browser-agent.cjs`, both pages, with the real command `kermach browser` |
-| The twin of the session `plugins` | #373 | `test/transcripts/next/plugins.cjs`: 45 steps, every built-in plugin off and on |
+| The twin of the session `plugins` | #373 | `test/transcripts/next/plugins.cjs`: 45 steps, the built-in plugins of its list off and on (`stream` and `themes` are not in it) |
+| The browser: marks and bookmarks (B6, B7, K15, the rest of N14) | #383 | `browser-marks.cjs`, both pages |
 
 ### The requests merged from #348 to #384 (22.12–23.12, UTC)
 
@@ -2912,6 +2915,8 @@ Inside the runs no replay needed a second start and there was no wait for the st
 | A broken download was cancelled from inside its own event (#363) | the browser plugin, both pages | #368 |
 | The temporary folder of a download was removed once and the error was ignored (#362) | the browser plugin, both pages | #364 repeats the removal, which was not enough. The cause: the cancel comes before Chromium has moved the file into our folder, and Chromium makes the removed folder again. #384 looks for the folder of a cancelled download for 10 s and removes it again: in experiments 112 of 600 cancels, and 54 of 200 under load, left an empty folder without it and none with it. A program that ends within those 10 s can leave the folder |
 | A temporary folder stayed after another program had held its file (run 51188110007 of #369) | the browser plugin | no. The cause above does not explain it; issue #382 |
+| The new page began the 500 ms of the first terminals before it asked for the plugins (#339) | new page | #396 |
+| Marks sent to an agent whose tab is being closed are lost without a word (#385) | the browser plugin, both pages | no: after 05 (the owners, `docs/answers-05-s8-close.md` §1) |
 | A smoke phase killed at its limit counted as green | the runner | #369. It hid nothing in the 17 finished runs of main that were looked at |
 
 ### The owners' answers of 23.12 (`docs/answers-05-s8.md`)
@@ -2919,7 +2924,7 @@ Inside the runs no replay needed a second start and there was no wait for the st
 They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what we had asked or decided ourselves:
 
 - **#339, plugins later than 500 ms** (§2.1): «begin the launch again, and read the reason from the record», «No new journal
-  line, and no change to either page.» How to do it is in their §3.1. Not done yet.
+  line, and no change to either page.» How to do it is in their §3.1. Done: #386. «no change to either page» was replaced by `docs/answers-05-s8-close.md` §3 (#396).
 - **A `Case` for each row** (§2.2): «we take the condition back», «What proves a row is a test with its number. That stays, with
   no exception.» Also: «The report counts 116 rows without one, and nobody will add them now.» So `S7_NO_CASE` and its test are gone,
   and the plan's §5 does not ask for a `Case` any more.
@@ -2936,7 +2941,7 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
   over +10 %, the flip stops and we decide.»
 - **After 05** (§2.8): #354 (the rename in the daemon), #351 (a user plugin whose `setup` throws) and #361 («Mobile» is 980 px wide).
   «All three are in 1.2.0 too.»
-- **A hidden window with no frame** (§3.3): a phase may begin again, «only when `stuck.cjs` has measured it». Not done yet. What it
+- **A hidden window with no frame** (§3.3): a phase may begin again, «only when `stuck.cjs` has measured it». Done: #390. What it
   can hide, in their words: «a page that stops drawing in one start of three. The printed starts are counted in the report.»
 
 | Rule of #373, only for the twin of `plugins` | What the check no longer catches |
@@ -2953,10 +2958,162 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
   is removed with repeats and once more when it comes back, a folder that stayed gets a line in the journal, and a broken download
   is cancelled after its event.
 
+### The requests merged after #384 (23.12, UTC)
+
+| PR | What it did | Merge commit | Main run | Colour |
+|---|---|---|---|---|
+| #388 | the S8 section of both reports, the words that follow from the owners' answers | `fa76aeb` | 51229291060 | green |
+| #387 | t333 counts the writes of `sessions.json` without holding the file (#309) | `903738d` | 51230863222 | green |
+| #390 | a phase whose window draws nothing starts again, three starts at most (§3.3) | `e117f78` | 51232281047 | green |
+| #389 | a live check of the browser knows its own tab by the number and the start time | `ab08c74` | 51233711719 | green |
+| #391 | the phase `after` starts once more when its page read null and nothing was imported (§3.2) | `99f7237` | 51235863149 | green |
+| #392 | the three functions of Markdown for the links of a terminal, live on both pages | `d84f720` | 51237431778 | green |
+| #393 | a new list keeps the parts of the layout (P34, P35); the nine parts go on the list | `ef72fb8` | 51241502498 | green |
+| #395 | the owners' answer `docs/answers-05-s8-close.md` (theirs) | `6659007` | none, only `.md` files | — |
+| #394 | a tab in the background, the steps in the new frame, F2 on a site tab (P19, P36, K4) | `84a5037` | 51245987899 | green |
+| #396 | the first terminals wait for the plugins as long as on the legacy page (#339) | `18b369f` | 51250507004 | green |
+| #386 | a replay whose plugins started late begins again (#339) | `7121c88` | 51253779929 | green |
+| #383 | the marks and bookmarks of the browser, live (B6, B7, K15, the rest of N14) | `513e0eb` | 51255688765 | green |
+| #397 | looked at, the reason of an error, the focus after Esc (P14, P24, N7, P18); D-060 | `75125ca` | 51257833033 | green |
+| #398 | the five parts left: the layout after a move, a tab that is asked for before it is there (P24, P34, P35) | `e0a0d74` | 51261716692 | green |
+| #399 | the live and terminal checks know their own tabs by the number and the start time (tests only) | `6399832` | 51265582058 | green |
+| #400 | the script of the memory hour: preparation of S9 | `10ceebc` | 51267680275 | green |
+| #401 | the bottom line of the project window (P12) in the order of the legacy page, and a live check of the plugin parts | `01e694c` | 51317996235 | green |
+
+The rows are in the order of the merges. These are 16 more runs of `main`, all green in attempt 1. From #348 to #401 that is
+39 runs: 34 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
+
+### The second search for lost parts (§4.1)
+
+It went from the code of the legacy project page and not from the rows of the inventory, and found **nine parts** that the new page
+did not have: seven by reading the code, two more when the doubtful places were tried in the real window (#393). The owners:
+«We had compared names, ids, texts, listeners and styles, and those cannot show what the page does.» (`docs/answers-05-s8-close.md` §2).
+
+**Why the inventory did not show them.** A row has one test with its number, and that test did not have to reach every part of the
+row. P36 named the order of the list on the left for Ctrl+Tab only; P19 did not try a tab that goes to the background; in the test of
+P24 a tab never changed its state while open; K4 said nothing of a site tab. The test of the tabs compared the functions one by one,
+without a layout and without page tabs.
+
+| Parts | State |
+|---|---|
+| P34, P35 | built, #393 |
+| P19, P36, K4 | built, #394 |
+| P14, P24, N7 | built, #397 |
+| P24, P34, P35: the five parts left after #397 | built, #398 |
+| B5 | not built: D-060 |
+
+**What the finding rests on.** The tables that set the legacy page against the new one were checked by reading the code. Of the table
+of the focus after a menu, only the menu «⋯», the close of a page tab and a press outside the menu of a terminal tab were run on both
+pages; its other lines were read in the code only.
+
+**Small differences that stay, none of which a person sees:** nobody asks for `window.RTabsNeed`; the keys of the tabs and F2 on the
+new page also stop the event; the programs' own plugins do not use `KermachSwitch`, `Layout`, `States`, `Keys`, `AgentLogos` and the
+other windows of `Dialogs` on `window`, and a plugin of the person runs in a Worker and does not see `window`.
+
+**The drawn test** (`renderer-project-list-legacy.test.mts`: the legacy functions run beside the new page) found more. Nine small
+differences came with its first form, all fixed in #393. With the stubs taken out and the missing steps added (§4.3) it found
+differences that #397 fixed; one of them: when main sends no state for an ended program, the new page wiped the state, the legacy
+page keeps the one before. #397 also mends the focus of the question of an unsaved document (P18).
+
+It left five parts, of P24, P34 and P35; #398 builds them, and `S7_PARTS_NOT_DONE` is empty. With the steps of #398, 8000 runs
+found one more difference (700140: main asks for a tab while another part waits), fixed there. After that 16000 runs found nothing:
+2000 from each of eight seeds. These runs were on a laptop, in a copy of the test that is not in the repository (the description of
+#398). 200 drawn runs of 60 steps are in the test.
+
+**The window parts of the plugins.** The twin of the session `plugins` says «Every built-in plugin», and its list has no `stream`
+and no `themes`. Both are off by default, so on the new page they were loaded and never switched on. `themes` has no window code of
+its own. This was found when the four parts of the item «Plugins» of the checklist were proven one by one.
+
+The live check of #401 (`plugin-parts.cjs`, the same steps on both pages) found Stream scene, Credits, Limits with the window
+«continue after reset», Git and their words in four languages the same on both, and one difference, mended there: the bottom
+line (P12). The counter of the terminals stood between Git and Limits in the looks without an `order` for it, and the label of
+the cache after Git in every look measured. The unit test of the wait for the plugins made up that wait itself and could not
+see it lost; it runs the real `terminal/area.ts` now. The first run of the request (51278617619) was red in `smoke (1)`: the
+probe shared its project folder with the phases `project` and `browser`, and the panel of Git showed their files; mended in
+`74b1ae3`, the program was not at fault.
+
+**The layout after a move, in the real window, before the mend of #398:** the legacy page wrote the file of the layout again, the new
+one did not. After the daemon began again the tabs stood in their own parts on both pages: no harm to a saved layout was seen.
+
+### #339: the first terminals and the plugins
+
+- **The cause.** The new page began its 500 ms before it asked `plugins:list`; the legacy page begins them after. The owners read
+  this in the code (§3: «This is read in the code, not measured.»). On a laptop: the new page began 9–13 ms before the question;
+  with `project:info` delayed by 600 ms it was red 3 of 3, the legacy page green 3 of 3.
+- **The mend.** #396: the clock begins when `plugins:list` is asked, the settings are read and the browser's tag has run or failed.
+  #386: a replay whose plugins started late begins again, three starts at most.
+- **The count, on a laptop** (not in GitHub CI), session `project-three-tabs`, five runs of each page:
+
+| | legacy, by first start | next/next, by first start | next/next, by launches |
+|---|---|---|---|
+| before #396 | 0 of 5 | 1 of 5 | 3 of 7 |
+| after #396 | 0 of 5 | 0 of 5 | 0 of 5 |
+
+- **What the proof stands on:** the test of #396, red first (6 of 7 on the old code), and the experiment with the delay. Five runs
+  alone are few. The red run of CI that opened the issue (51078215860) was on the legacy page; what took more than 500 ms there is
+  not known.
+
+### D-060
+
+In the register since #397. The owners (`docs/answers-05-s8-close.md` §4.2): «On the legacy page an agent that a cancelled Ctrl+Tab only passed gets the next screenshot. The new page gives it to the agent the person chose last, and that is what they expect.»
+
+### The printed repeat starts
+
+**GitHub.** All runs of the workflow `ci` created on 23.12 from 02:00 UTC to 51317996235 (the run of the merge of #401), on `main` and on pull requests; the log of each
+(`gh run view <id> --log`) searched by a script for the printed lines of the four repeats: a window that drew nothing, the phase
+`after`, the snapshot of `localStorage`, a replay that begins again. 45 runs, 44 with a log; 51227915682 was cancelled and has
+none. The daily run by the schedule of 23.12 (51276948287) is not among them; it printed none.
+The rule of §3.3 was in the code of 35 of these runs, that of §3.2 in 32, that of #339 in 19.
+
+**One printed start:** run 51237431778 (`main`, the merge of #392), `smoke (3)`, 03:30 UTC, the phase of the sections, the groups and
+the drags of the legacy projects window: the window drew nothing, the second start passed, the run is green. Why it drew nothing:
+cause not found. No other repeat was printed.
+
+**Laptop**, from the records we kept (not every run leaves one; the probes with a deliberate fault are not counted):
+
+| When (UTC) | Session | Reason | End |
+|---|---|---|---|
+| 23.12, about 02:36 | `project-three-tabs`, next/next, the branch of #386 | the window measured its place before the plugins had started: starts 2 and 3 | red |
+| 23.12, about 04:33 | `project-three-tabs`, next/next | the snapshot of `localStorage` was not taken in 3 s: start 2 | green |
+
+### Causes that are not found
+
+- #372, `agent-old` stops with «Script failed to execute» and does not say which script: cause not found.
+- #216, the menu of a project does not open once on the legacy projects page: cause not found.
+- #230, the hidden window of the legacy projects page does not take a new width: cause not found.
+- #280, the phase `after` read null from a `localStorage` that the legacy page had written: cause not found.
+
+### Questions for the owners
+
+1. **A refused `settings:get`.** The new project page still asks for its terminals; the legacy page does not. There is no row in the
+   register. May it stay as it is? Our advice: yes.
+2. **Ctrl released on a plain terminal** (from the description of #397). You wrote about a *cancelled* Ctrl+Tab only. The same holds
+   when Ctrl is released on a plain terminal: the legacy page gives the screenshot to an agent passed on the way, the new page to the
+   one chosen before. Is that right too? Our advice, not your decision: yes, keep the new behaviour, for the same reason as in
+   D-060: the person gets the agent they chose.
+3. **The measure scripts and the home folder.** `scripts/perf-baseline.cjs` (run by `perf-gate.cjs`) and `scripts/perf-term.cjs`
+   do not replace the home folder; this is seen in the code: `guard.scrub(process.env)` (`perf-baseline.cjs:79`, `perf-term.cjs:85`)
+   drops only some `KERMACH_` and `TERMINALUS_` variables, and by default the plugin History reads the agents' folders under `os.homedir()`
+   (`plugins/history/main.js:120-125`). That the plugin did read journals in these runs was not measured separately. Both pages
+   run in the same conditions, but live journals can add noise. We have not changed the scripts. Should they replace the home folder, or stay as they are so that
+   the numbers compare with 1.2.0? Our advice: do not change them before your measures.
+4. **The browser's tag that never answers** (#396). On the legacy page it is a plain `<script>` that holds the parser, so the window has
+   no terminals at all. The new page waits for the tag at most 500 ms after the list of plugins and the settings, so the first
+   `term:list` goes 1 s after the list at the latest. There is no row in the register. Our advice: keep the new behaviour.
+
+### The commit that closes S8
+
+`01e694c`, the merge of #401, the last request with code (main run 51317996235, green). The owners' desktop session runs on it
+(`docs/answers-05-s8-close.md` §5).
+
 ### What the checks do not see
 
 - **B4:** the developer panel is not opened. Its three functions are replaced and the calls are counted.
 - **B5:** drawing in the screenshot editor is not checked.
+- **B7:** a project has one window, so what the windows of one project share is not checked by two windows; a drag is begun by
+  the mouse and its drop events are sent from the probe.
+- **The plugin parts (#401):** the network is closed in the main process only, not in the page; «continue after reset» was not
+  turned on; the look Glass, which is there on macOS only.
 - **B10:** the five minutes without an answer to «Save the file?» were not run.
 - **#374:** the window of the probe is hidden, so the probe emits its `blur` itself. Nobody really left a window.
 - **#370:** a card whose agent is alive, a wave and the checker were not tried.
