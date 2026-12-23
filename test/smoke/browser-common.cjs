@@ -56,6 +56,9 @@ for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) Browse
 /** What the program asked the browser of Windows to open. */
 const opened = [];
 shell.openExternal = async (url) => void opened.push(String(url));
+/** The files the program asked the system to open with its own program; none is started. */
+const programs = [];
+shell.openPath = async (file) => (programs.push(String(file)), '');
 /** The questions of the program; each is answered with its first button, and no dialog is drawn. */
 const asked = [];
 electron.dialog.showMessageBox = async (...args) => {
@@ -300,6 +303,7 @@ module.exports = {
   siteTabs,
   asked,
   opened,
+  programs,
   openWindow,
   run,
   BrowserWindow,
