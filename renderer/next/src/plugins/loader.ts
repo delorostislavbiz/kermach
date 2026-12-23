@@ -10,7 +10,11 @@
 //   start and stop it (t220). Its stop function, its watchers of the tabs and its subscriptions go with the stop.
 // - A user plugin (a user folder) has no tag: it runs in a Web Worker (H1, own.ts). While it is off its code is not
 //   loaded at all; that is done when the person turns it on in the settings (H2, t855).
-// - `settled()` is how long the first terminal request waits for the tags: until they ran, or 500 ms (t277).
+// - `settled()` is how long the first terminal request waits for the tags: until they ran, or 500 ms (t277). The 500 ms
+//   begin when `plugins:list` is asked, the settings are read and the browser's tag has run or failed, as on the legacy
+//   page (#339). A window whose project never comes starts no loader, so it asks for no terminals
+//   (project-page.js:40). The legacy browser is a plain tag: one that never answers holds the whole page there; here the
+//   clock begins 500 ms later without it.
 // - The browser's window part (§6.4, request 16б) has no plugin.json: its tag goes in first, and once it ran
 //   `KermachBrowser` is started with its own host (browser-host.ts), when the settings came and do not turn it off (t188).
 //   Its tag is not under the check of t1671 and its errors are not named, as the fixed tag of renderer/index.html:215.
@@ -61,9 +65,12 @@ export const PLUGINS_WAIT_MS = 500;
 let settledNow: Promise<void> | null = null;
 let settle: () => void = () => undefined;
 const settling = (): Promise<void> => (settledNow ??= new Promise<void>((r) => void (settle = r)));
-/** The tags ran, or failed to load, or 500 ms went by. */
-export const settled = (): Promise<void> =>
-  Promise.race([settling(), new Promise<void>((r) => setTimeout(r, PLUGINS_WAIT_MS))]);
+let beganNow: Promise<void> | null = null;
+let begin: () => void = () => undefined;
+const beginning = (): Promise<void> => (beganNow ??= new Promise<void>((r) => void (begin = r)));
+const wait = (): Promise<void> => new Promise<void>((r) => setTimeout(r, PLUGINS_WAIT_MS));
+/** The tags ran, or failed to load, or 500 ms went by since the clock began. */
+export const settled = (): Promise<void> => Promise.race([settling(), beginning().then(wait)]);
 
 /** An error as the legacy journal writes it: its stack, else its text. */
 const why = (e: unknown): string => (e instanceof Error && e.stack) || String(e);
@@ -252,7 +259,15 @@ export const startPlugins = (
       for (const p of watchers.filter((one) => one.id === id)) tell(p);
     }
   };
-  const unsubscribe = settings.subscribe(apply);
+  let read: () => void = () => undefined;
+  const settingsRead = new Promise<void>((done) => void (read = done));
+  const unsubscribe = settings.subscribe((s) => {
+    apply(s);
+    if (s) read();
+  });
+  if (settings.now()) read();
+  // A refusal is an answer too: what waits for the settings does not wait for good.
+  const stopRead = settings.failure?.(() => read());
   let stopFailure: () => void = () => undefined;
 
   const onError = (ev: Event) => {
@@ -379,6 +394,14 @@ export const startPlugins = (
       settle();
     });
 
+  // `plugins:list` is asked above; now the settings and the browser's tag, and the clock of `settled()` begins.
+  void settingsRead
+    .then(() => Promise.race([browserRan, wait()]))
+    .then(() => {
+      void beginning();
+      begin();
+    });
+
   return {
     loaded,
     /** The tabs of the page changed: the plugins' watchers are told. */
@@ -388,6 +411,7 @@ export const startPlugins = (
     },
     dispose: () => {
       unsubscribe();
+      stopRead?.();
       stopFailure();
       for (const wk of workers) wk.terminate();
       w.removeEventListener('error', onError);
