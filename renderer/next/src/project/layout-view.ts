@@ -36,7 +36,6 @@ import type { TabLook } from './tab-list.ts';
 import {
   inStrip,
   listed,
-  noted,
   type Pane,
   stepOrder,
   stepped,
@@ -120,12 +119,10 @@ export const stateOf = (tabs: Tabs, lm: LayoutModel): State => ({
 });
 /** What a layout.ts function made, put back. A walk of Ctrl+Tab ends with a choice. */
 export const merged = (tabs: Tabs, lm: LayoutModel, st: State): { tabs: Tabs; layout: LayoutModel } => ({
-  tabs: noted(
+  tabs:
     st.active === tabs.active && st.recent === tabs.recent && !tabs.walk
       ? tabs
       : { ...tabs, active: st.active, recent: [...st.recent], walk: null },
-    st.chosen ?? '',
-  ),
   layout: { ...lm, lay: st.lay, restoring: st.restoring, prevFocus: st.prevFocus },
 });
 export { NO_LAYOUT };
@@ -171,9 +168,7 @@ export const leftIn = (
     stripOf(before).map((x) => x.sid),
     sid,
   );
-  // The neighbour that `out` shows is that of a page with no layout: it is not the agent shown last here.
-  const kept = { ...out, agent: before.agent === sid ? '' : before.agent };
-  const next = merged(kept, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+  const next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
   return settled(next.tabs, next.layout, revived);
 };
 

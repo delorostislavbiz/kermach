@@ -395,7 +395,7 @@ start(runs[29], 'hide-old', 'a tab that goes to the background, in the project w
 start(runs[30], 'hide-new', 'the same in the new project window');
 start(runs[31], 'rename-old', 'F2 on a site tab, in the project window of 1.3.0');
 start(runs[32], 'rename-new', 'the same in the new project window');
-start(runs[33], 'ends-old', 'an agent that ends in the open tab, and a screenshot, in the project window of 1.3.0');
+start(runs[33], 'ends-old', 'an agent that ends in the open tab, in the project window of 1.3.0');
 start(runs[34], 'ends-new', 'the same in the new project window');
 start(runs[35], 'more-old', 'the menu "⋯" of the right panel closed by Esc, in the project window of 1.3.0');
 start(runs[36], 'more-new', 'the same in the new project window');

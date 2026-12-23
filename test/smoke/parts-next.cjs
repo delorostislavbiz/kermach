@@ -9,7 +9,6 @@ const path = require('path');
 const {
   app,
   webContents,
-  BrowserWindow,
   ipcMain,
   check,
   info,
@@ -321,7 +320,7 @@ const rename = async (p, d) => {
 const agentProgram = (name) =>
   `process.stdin.setRawMode(true);process.stdin.on('data',(d)=>{require('fs').appendFileSync(${JSON.stringify(`${name}.got`)},d);if(String(d).includes('\\r'))process.stdout.write('\\x1b]0;\\u25d0 agent\\x07');if(String(d)==='d')process.stdout.write('\\x1b]0;\\u2733 agent\\x07')});console.log('ready')`;
 
-// P24, B5: "looked at" when an agent ends, and who gets a screenshot after a cancelled Ctrl+Tab.
+// P24: "looked at" when an agent ends.
 const ends = async (p, d) => {
   const { js } = p;
   const t = tools(p);
@@ -364,51 +363,6 @@ const ends = async (p, d) => {
     'P24, control: an agent that ends in a tab that is not open stays not looked at',
     away.worked && away.done && !away.active && away.looked === 0 && away.unseen === true,
     JSON.stringify(away),
-  );
-
-  const page = await openSite(p);
-  await t.show(two);
-  await t.show(one);
-  await t.show(page);
-  const key = (type, key, ctrl) =>
-    js(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('${type}',
-      { key: '${key}', code: '${key}', ctrlKey: ${ctrl}, bubbles: true, cancelable: true }))`);
-  await js('document.activeElement && document.activeElement.blur()');
-  await key('keydown', 'Tab', true);
-  await sleep(300);
-  const first = await t.active();
-  await key('keydown', 'Tab', true);
-  await sleep(300);
-  const second = await t.active();
-  await key('keydown', 'Escape', true);
-  await key('keyup', 'Control', false);
-  await sleep(500);
-  const back = await t.active();
-  const walk = { first: first === one, second: second === two, back: back === page };
-  await until(() => p.press(`${t.pane(page)} [data-b="shot"]:not(.off)`));
-  const editor = () =>
-    BrowserWindow.getAllWindows().find(
-      (w) => !w.isDestroyed() && w.webContents.getURL().endsWith('browser/editor.html'),
-    );
-  const w = await until(async () => {
-    const x = editor();
-    return (
-      x &&
-      !x.webContents.isLoading() &&
-      (await x.webContents.executeJavaScript(
-        "!document.getElementById('send').disabled && document.getElementById('view').width > 50",
-      )) &&
-      x
-    );
-  });
-  if (w) for (const type of ['keyDown', 'keyUp']) w.webContents.sendInputEvent({ type, keyCode: 'Return' });
-  const got = (name) => (d.got(`${name}-${PHASE}`).includes('.png') ? name : '');
-  const to = (await until(() => got('one') || got('two'))) || 'nobody';
-  seen('B5', { walk, editor: !!w, to });
-  check(
-    'B5: after a cancelled Ctrl+Tab the screenshot goes to the agent the choice passed last ("two")',
-    walk.first && walk.second && walk.back && to === 'two',
-    JSON.stringify({ walk, to }),
   );
 };
 
