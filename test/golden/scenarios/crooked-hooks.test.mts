@@ -199,11 +199,23 @@ describe(`wrong hook bodies (${IMPL})`, { timeout: 120000 }, () => {
     for (const ev of ['hook', 'state', 'updated']) c.on(ev, (m: any) => events.push({ ev, ...m }));
     sid = (await c.request('create', shellTab({ title: 'claude', meta: { kind: 'claude' } }))).session.sid;
     sid2 = (await c.request('create', shellTab({ title: 'codex', meta: { kind: 'codex' } }))).session.sid;
-    await c.request('write', { sid, data: 'set KERMACH_\r' });
-    await waitFor(async () => /KERMACH_HOOK_TOKEN=\S+/.test(await screen(c, sid)));
-    const text = await screen(c, sid);
+    // `set` prints the variables one by one, the token before the port: wait for the line after them (`^` keeps the typed
+    // command from matching it). The port read too early was 80 (ECONNREFUSED 127.0.0.1:80).
+    await c.request('write', { sid, data: 'set KERMACH_&echo env-^end\r' });
+    let text = '';
+    const printed = await waitFor(async () => {
+      text = await screen(c, sid);
+      return /env-end/.test(text);
+    });
     port = Number(/KERMACH_HOOK_PORT=(\d+)/.exec(text)?.[1]);
     token = /KERMACH_HOOK_TOKEN=(\S+)/.exec(text)?.[1] ?? '';
+    if (!printed || !port || !token) {
+      // The names only: the screen holds the token, and a long value wraps to a second line.
+      const names = text.match(/KERMACH_\w+(?==)/g)?.join(', ') || 'none';
+      throw new Error(
+        `the tab did not print its hook variables: env-end ${printed ? 'came' : 'did not come'}, names: ${names}`,
+      );
+    }
   });
   afterAll(async () => {
     await c.request('shutdown', {}).catch(() => {});
