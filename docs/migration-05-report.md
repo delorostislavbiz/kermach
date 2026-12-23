@@ -34,8 +34,8 @@ window has the user plugin Worker and most of the browser's rows of S8 too (see 
     (the owners, 17.12.2026).
   - S6 and S7: every row of the terminal and of the project window has a test with its number (`S6_NOT_DONE` and
     `S7_NOT_DONE` are empty). The second search of 23.12.2026 found seven parts of rows that the new page did not
-    have; the ones that are not built yet are listed in `S7_PARTS_NOT_DONE`. A `Case` of each row is not asked for any more (the owners, 23.12.2026:
-    `docs/answers-05-s8.md` §2.2).
+    have; the ones that are not built yet are listed in `S7_PARTS_NOT_DONE`. A `Case` of each row is not asked for any
+    more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
   - S8: H1–H3, B1–B5 and B8–B13 are proven. Open: B6, B7, K15 and the rest of N14 (#383, not merged).
 - [x] **The island:**
   - [x] the attach test (red first) is green (S6, #201: `renderer-term-stream.test.mts`, «the attach order»);
