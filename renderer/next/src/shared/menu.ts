@@ -1,7 +1,7 @@
 // The context menu, the one of the program (docs/renderer-inventory.md S7: t666, t2081, t2143), from renderer/dialogs.js
 // `menu`. The parent draws it while it is open and closes it on `Closed`:
 //   model.menu && Menu(h, { props: { x, y, items }, onEmit: { Closed: ({ id }) => Msg.ClosedMenu({ id }) } })
-// `id` is the chosen item, or null: Esc, a press outside, or another menu or dialog took its place.
+// `id` is the chosen item, or null: Esc (then `esc` too), a press outside, or another menu or dialog took its place.
 import { Effect, Schema } from 'effect';
 import { Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -56,8 +56,10 @@ export const Place = Mount.make('Place', { args: { x: Schema.Finite, y: Schema.F
   }),
 );
 
-const MenuMessage = UiSchema.TaggedEnum({ Chose: { id: Schema.String }, Left: {} });
-export const MenuEvents = UiSchema.TaggedEnum({ Closed: { id: Schema.NullOr(Schema.String) } });
+const MenuMessage = UiSchema.TaggedEnum({ Chose: { id: Schema.String }, Left: {}, Escaped: {} });
+export const MenuEvents = UiSchema.TaggedEnum({
+  Closed: { id: Schema.NullOr(Schema.String), esc: Schema.optionalKey(Schema.Boolean) },
+});
 
 export const Menu = Html.component({
   name: 'Menu',
@@ -72,6 +74,7 @@ export const Menu = Html.component({
     MenuMessage.match(message, {
       Chose: ({ id }) => $.emit(MenuEvents.Closed({ id })),
       Left: () => $.emit(MenuEvents.Closed({ id: null })),
+      Escaped: () => $.emit(MenuEvents.Closed({ id: null, esc: true })),
     }),
   view: (h) => {
     const { x, y, items } = h.props;
@@ -95,7 +98,11 @@ export const Menu = Html.component({
     return backdrop(h, 'dlg-menu-back')
       .on('mousedown', MenuMessage.Left())
       .on('contextmenu', MenuMessage.Left(), { preventDefault: true })
-      .onMount(Surface({ enter: false }).pipe(Mount.map(() => MenuMessage.Left())))
+      .onMount(
+        Surface({ enter: false }).pipe(
+          Mount.map((say) => (say === 'esc' ? MenuMessage.Escaped() : MenuMessage.Left())),
+        ),
+      )
       .children(
         h.div
           .class('dlg-menu', 'pop')

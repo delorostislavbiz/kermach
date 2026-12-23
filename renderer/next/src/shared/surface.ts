@@ -13,8 +13,8 @@ import { HtmlSubscription, type Html } from 'effect/ui/html';
 import './css/dialogs.css';
 import './top-layer.css';
 
-/** What a surface tells its component. */
-export type SurfaceSays = 'close' | 'enter';
+/** What a surface tells its component: Esc, another surface in its place, Enter. */
+export type SurfaceSays = 'esc' | 'close' | 'enter';
 
 type Open = { readonly close: () => void };
 /** The surface that is open in a document. */
@@ -42,7 +42,7 @@ const hold = (node: HTMLElement, enter: boolean, say: (what: SurfaceSays) => voi
   const key = (ev: KeyboardEvent): void => {
     const what =
       ev.key === 'Escape'
-        ? 'close'
+        ? 'esc'
         : ev.key === 'Enter' && enter && (ev.target as HTMLElement | null)?.tagName !== 'BUTTON'
           ? 'enter'
           : null;

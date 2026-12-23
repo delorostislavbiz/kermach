@@ -275,4 +275,34 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
       }),
     );
   });
+
+  it('P24: an agent that finishes in the tab on the screen is told as looked at (t1470), only with the focus of the window', async () => {
+    let focused = true;
+    vi.stubGlobal('document', { ...globalThis.document, addEventListener: () => {}, hasFocus: () => focused });
+    let sessions = [tab('a', { state: 'working' }), tab('b', { state: 'working' })];
+    await open({ 'term:list': () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.wait(50);
+        yield* page.glance(true);
+        const states = (a: string, b: string) => {
+          sessions = [tab('a', { state: a }), tab('b', { state: b })];
+          page.fake.fire('term:changed');
+          return page.wait(300);
+        };
+        expect(page.args('term:seen')).toEqual([['a']]);
+        // The other tab: its mark stays.
+        yield* states('working', 'done');
+        expect(page.args('term:seen')).toEqual([['a']]);
+        yield* states('done', 'done');
+        expect(page.args('term:seen')).toEqual([['a'], ['a']]);
+        // Told once.
+        yield* states('done', 'done');
+        expect(page.args('term:seen')).toEqual([['a'], ['a']]);
+        focused = false;
+        yield* states('working', 'done');
+        yield* states('done', 'done');
+        expect(page.args('term:seen')).toEqual([['a'], ['a']]);
+      }),
+    );
+  });
 });

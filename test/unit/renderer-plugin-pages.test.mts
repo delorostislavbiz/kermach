@@ -443,9 +443,13 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
 
   /**
    * The work of `Plugins` itself with one plugin: its tag runs `setup`, and `next` gives the work the arguments of the
-   * next draw. The answer is what reached the window as an error of the code.
+   * next draw; what it tells the page goes to `told`. The answer is what reached the window as an error of the code.
    */
-  const working = async (setup: (host: any) => void, use: (next: (more: object) => Promise<void>) => Promise<void>) => {
+  const working = async (
+    setup: (host: any) => void,
+    use: (next: (more: object) => Promise<void>) => Promise<void>,
+    told: { readonly what: string }[] = [],
+  ) => {
     const { doc, win } = stubPage();
     const tags: any[] = [];
     Object.assign(doc, {
@@ -475,7 +479,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
       focus: 0,
       draws: 0,
       pressed: { id: '', n: 0 },
-      closing: { sid: '', n: 0 },
+      closing: { sid: '', n: 0, back: false },
       looking: { sid: '', color: '', icon: '', n: 0 },
       font: 16,
       theme: {},
@@ -497,7 +501,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
               node: {} as never,
               args: args as never,
               changes: Stream.fromQueue(queue),
-              send: () => Effect.void,
+              send: (what) => Effect.sync(() => void told.push(what as { readonly what: string })),
             }),
           );
           yield* Effect.promise(async () => {
@@ -560,7 +564,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
       },
       async (next) => {
         await next({ draws: 1 });
-        await next({ closing: { sid: 'md:1', n: 1 } });
+        await next({ closing: { sid: 'md:1', n: 1, back: false } });
         expect(close).toHaveBeenCalledTimes(1);
         const before = watch.mock.calls.length;
         await next({ draws: 2 });
@@ -568,6 +572,33 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
       },
     );
     expect(faults).toEqual([]);
+  });
+
+  it('P18: the page hears that the focus may come back only when the plugin has answered the close of a key (project-page.js:1207)', async () => {
+    const answers: ((ok: boolean) => void)[] = [];
+    const told: { readonly what: string }[] = [];
+    const backs = () => told.filter((x) => x.what === 'refocus').length;
+    await working(
+      (host) => host.pages.addTab({ ...page('md:1'), close: () => new Promise<boolean>((r) => void answers.push(r)) }),
+      async (next) => {
+        // Ctrl+Shift+W: the question of the plugin is open, and the focus is its own until it is answered.
+        await next({ closing: { sid: 'md:1', n: 1, back: true } });
+        expect([answers.length, backs()]).toEqual([1, 0]);
+        answers[0]?.(false);
+        await next({ draws: 1 });
+        expect(backs()).toBe(1);
+        // The menu and the cross never ask for it.
+        await next({ closing: { sid: 'md:1', n: 2, back: false } });
+        answers[1]?.(false);
+        await next({ draws: 2 });
+        expect([answers.length, backs()]).toEqual([2, 1]);
+        await next({ closing: { sid: 'md:1', n: 3, back: true } });
+        answers[2]?.(true);
+        await next({ draws: 3 });
+        expect(told.slice(-2).map((x) => x.what)).toEqual(['dropped', 'refocus']);
+      },
+      told,
+    );
   });
 
   const open = <A,>(

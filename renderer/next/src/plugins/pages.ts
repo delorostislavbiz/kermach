@@ -230,19 +230,20 @@ export const makePages = (
   return {
     api,
     has: (sid: string): boolean => held.has(sid),
-    /** The page asks to close a page tab. */
-    close: async (sid: string): Promise<void> => {
+    /** The page asks to close a page tab; false when the plugin threw. */
+    close: async (sid: string): Promise<boolean> => {
       const h = held.get(sid);
-      if (!h) return;
+      if (!h) return true;
       let ok: unknown;
       try {
         ok = await h.ask.close?.();
       } catch {
-        return;
+        return false;
       }
-      if (ok === false || held.get(sid) !== h) return;
+      if (ok === false || held.get(sid) !== h) return true;
       drop(sid);
       tell({ what: 'dropped', sid });
+      return true;
     },
     /** The page told its page tabs with their places, the tab on the screen, and its count of asks for the focus. */
     seen: (pages: readonly PageSeen[], active: string, focus: number): void => {

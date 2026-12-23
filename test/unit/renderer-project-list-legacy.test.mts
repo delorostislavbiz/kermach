@@ -4,13 +4,16 @@
 // steps as the new page: with a layout and without one, with page tabs in the strip, with tabs that the daemon starts again
 // under another sid, with tabs that go to the background, in the themes with the new frame and in the others, and with a
 // clock. After every step the strip, the tab on the screen, the recent tabs, the walk, the parts, the keys that wait and
-// what the file is given are equal.
+// what the file is given are equal, and so are the tab that gets the screenshot (B5), but for D-060, and the tabs the
+// daemon is told about as looked at (P24).
 // The other comparisons hold each function alone: renderer-project-tabs-legacy.test.mts and renderer-project-layout.test.mts.
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 import type { Tab } from '../../renderer/next/src/adapter/terminals.ts';
-import { changed, dataOf, focused } from '../../renderer/next/src/project/layout.ts';
+import { agentTargetOf } from '../../renderer/next/src/plugins/browser-host.ts';
+import { created } from '../../renderer/next/src/project/create.ts';
+import { changed, dataOf, dropped, focused } from '../../renderer/next/src/project/layout.ts';
 import {
   type LayoutModel,
   leftIn,
@@ -28,9 +31,14 @@ import {
 import {
   closed,
   closing,
+  exited,
+  finished,
   hidden,
+  inStrip,
+  looked,
   NO_TABS,
   pageAdded,
+  pageChanged,
   shown,
   strip,
   type Tabs,
@@ -55,10 +63,26 @@ const AFTER_ORDERED = SRC.slice(
 );
 
 /** A terminal as main lists it. */
-type Row = { readonly sid: string; readonly kind: string; readonly connecting?: boolean; readonly hidden?: boolean };
+type Row = {
+  readonly sid: string;
+  readonly kind: string;
+  readonly connecting?: boolean;
+  readonly hidden?: boolean;
+  readonly state?: string;
+  /** An agent that understands images; absent: a tab of Claude is one. */
+  readonly pics?: boolean;
+};
 type Step =
   | readonly ['list', readonly Row[]]
   | readonly ['page', string, number?]
+  /** A new address of a page tab. */
+  | readonly ['url', string, string]
+  /** A tab made here. */
+  | readonly ['new', Row]
+  /** Dropped into a part. */
+  | readonly ['drop', string, number]
+  /** `host.pages.show` of a plugin: an agent goes beside the page. */
+  | readonly ['beside', string]
   | readonly ['show', string]
   | readonly ['closing', string]
   | readonly ['close', string]
@@ -69,6 +93,8 @@ type Step =
   | readonly ['walk', 1 | -1]
   | readonly ['commit']
   | readonly ['cancel']
+  | readonly ['exit', string]
+  | readonly ['window', boolean]
   | readonly ['step', 1 | -1]
   | readonly ['wait', number];
 type Seen = {
@@ -81,27 +107,42 @@ type Seen = {
   readonly prevFocus: number;
   readonly restoring: unknown;
   readonly data: unknown;
+  /** The tab that gets the screenshot. */
+  readonly target: string;
+  /** The tabs the daemon was told about in this step. */
+  readonly told: readonly string[];
 };
+/** The kind of a page tab: the browser, or a plugin whose tabs are found by their address. */
+const kindOfPage = (sid: string) => (sid === 'Q' ? 'markdown' : 'browser');
 /** Keys that are all found are no keys: the legacy page empties the array at its next draw. */
 const waiting = (keys: readonly unknown[] | null): unknown => (keys?.some((k) => k) ? keys : null);
 
-/** The legacy page with the layout of the file `saved`, before its first list. */
-async function legacy(saved: unknown) {
-  const body = `
+/**
+ * The legacy page with the layout of the file `saved`, before its first list. `passing`: as it is, a step of Ctrl+Tab makes
+ * the agent it passes the last one (`lastAgent`). Without it such a step does not, and the rest is as it is: the one
+ * difference the comparison allows (divergence: D-060).
+ */
+async function legacy(saved: unknown, passing = false) {
+  const text = `
     let active = ''; let recent = []; let walk = null; let lay = null; let lastAgent = ''; let restoring = null; let restoreUntil = Infinity;
     let prevFocus = -1; let listed = false; let gripsFor = ''; let wantShow = ''; let bg = [];
-    let creating = false; let syncing = false; let dirty = false; let lastSync = 0;
+    let creating = 0; let syncing = false; let dirty = false; let lastSync = 0;
     const L = Layout; const tabs = new Map(); const hiding = new Set(); const closing = new Set();
     const pane = () => ({ remove() {}, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, style: {} });
     const term = () => ({ term: { dispose() {}, reset() {}, cols: 80, rows: 24 }, fit() {}, focus() {}, notice() {} });
-    const t = { log() {}, term: { list: async () => ({ sessions: world.map((s) => ({ alive: true, ...s })) }), attach: async () => ({}) } };
+    const t = { log() {}, term: { list: async () => ({ sessions: world.map((s) => ({ alive: true, pics: s.kind === 'claude', ...s })) }), attach: async () => ({}), seen: (sid) => told.push(sid), create: async (kind, _c, _r, row) => ({ session: { alive: true, pics: kind === 'claude', ...row } }) } };
+    const size = () => ({ cols: 80, rows: 24 });
+    let told = []; let seenSid = ''; let focus = true; const document = { hasFocus: () => focus };
     let world = [];
     const KermachSwitch = { setLog() {}, begin() {}, step(_n, f) { f(); } };
-    const isAgent = () => false; const colorOf = (c) => c; const markSeen = () => {}; const paintBg = () => {}; const syncSoon = () => {};
+    const colorOf = (c) => c; const paintBg = () => {}; const syncSoon = () => {};
     const paint = () => {}; const paintWalk = () => {}; const saveLayout = () => {}; const refocus = () => {}; const fitVisible = () => {};
     let framed = false; const frameOn = () => framed;
-    const addTab = (s) => { const x = { sid: s.sid, kind: s.kind, page: null, x: term(), pane: pane(), alive: true }; tabs.set(s.sid, x); return x; };
-    const render = () => { restoreStep(); };
+    const addTab = (s) => { const x = { sid: s.sid, kind: s.kind, page: null, x: term(), pane: pane(), alive: true, state: String(s.state || ''), pics: !!s.pics }; tabs.set(s.sid, x); return x; };
+    ${cut('const isAgent = (x)', '\n')}
+    ${cut('function markSeen() {', "window.addEventListener('focus'")}
+    ${cut('function agentTarget() {', '/** The agent input line')}
+    const render = () => { ${cut('if (active !== seenSid)', '\n')} restoreStep(); };
     ${cut('const ordered = () => {', AFTER_ORDERED)}
     ${cut('function show(sid, walking, beside) {', '/**')}
     ${cut('const setFocus = (j)', '\n')}
@@ -119,6 +160,12 @@ async function legacy(saved: unknown) {
     ${cut('function walkCommit() {', '/** Esc')}
     ${cut('function walkCancel() {', '// The Ctrl release')}
     ${cut('function stepTab(dir) {', '// A right click')}
+    ${cut('function dropInPart(sid, j) {', "document.addEventListener('mouseup'")}
+    ${cut('async function create(kind, opts', '// The "+" menu')}
+    const pageApi = {
+      ${cut('setTab: (sid, f) => {', '// A plugin asks to show')}
+      ${cut('show: (/** @type {string} */ sid)', 'isActive:')}
+    };
     ${cut('async function sync() {', '/**\n   * A list refresh')}
     // The layout from the file, as the page reads it before the first tabs (project-page.js:221-228).
     if (saved) {
@@ -128,14 +175,19 @@ async function legacy(saved: unknown) {
     }
     return {
       async run(s) {
+        told = [];
         if (s[0] === 'list') {
           world = s[1];
           await sync();
           // The end of the start (project-page.js:2809-2814).
           if (!listed) { listed = true; render(); restoreUntil = Date.now() + 5000; }
         } else if (s[0] === 'page') {
-          if (!tabs.has(s[1])) { tabs.set(s[1], { sid: s[1], kind: 'browser', page: { focus() {} }, x: null, pane: pane(), url: '', pos: s[2] ?? ordered().length }); render(); }
+          if (!tabs.has(s[1])) { tabs.set(s[1], { sid: s[1], kind: s[1] === 'Q' ? 'markdown' : 'browser', page: { focus() {} }, x: null, pane: pane(), alive: true, url: '', pos: s[2] ?? ordered().length }); render(); }
         } else if (s[0] === 'show') { hiding.delete(s[1]); if (tabs.has(s[1])) show(s[1]); else wantShow = s[1]; }
+        else if (s[0] === 'url') pageApi.setTab(s[1], { url: s[2] });
+        else if (s[0] === 'beside') pageApi.show(s[1]);
+        else if (s[0] === 'new') await create(s[1].kind, s[1], true);
+        else if (s[0] === 'drop') dropInPart(s[1], s[2]);
         else if (s[0] === 'closing') { if (tabs.has(s[1])) closing.add(s[1]); }
         else if (s[0] === 'close') dropTab(s[1]);
         // onHide (project-page.js:2349-2355).
@@ -147,12 +199,20 @@ async function legacy(saved: unknown) {
         else if (s[0] === 'commit') walkCommit();
         else if (s[0] === 'cancel') walkCancel();
         else if (s[0] === 'step') stepTab(s[1]);
+        // onExit, and the focus of the window (project-page.js:87).
+        else if (s[0] === 'exit') { const x = tabs.get(s[1]); if (x && !x.page && !closing.has(s[1])) { x.alive = false; render(); } }
+        else if (s[0] === 'window') { focus = s[1]; if (focus) markSeen(); }
+        // A tab that took its part inside a draw is told by the next draw, which comes with any event: here it comes at once.
+        ${cut('if (active !== seenSid)', '\n')}
       },
       seen: () => ({
         strip: ordered().map((x) => x.sid), active, recent: [...recent], walk: walk && { list: [...walk.list], i: walk.i, from: walk.from },
-        parts: lay && [...lay.parts], focus: lay ? lay.focus : 0, prevFocus, restoring: restoring && [...restoring], data: layoutData(),
+        parts: lay && [...lay.parts], focus: lay ? lay.focus : 0, prevFocus, restoring: restoring && [...restoring], data: layoutData(), target: agentTarget(), told,
       }),
     };`;
+  const shows = 'if (isAgent(tab)) lastAgent = sid;';
+  if (text.split(shows).length !== 2) throw new Error(`${shows} is not where it was in renderer/project-page.js`);
+  const body = passing ? text : text.replace(shows, 'if (isAgent(tab) && !walking) lastAgent = sid;');
   let now = 0;
   const layoutJs = new Function('window', `${read('renderer/layout.js')}\nreturn window.Layout;`)({}) as unknown;
   const page = new Function('saved', 'Layout', 'Date', body)(saved, layoutJs, { now: () => now }) as {
@@ -162,7 +222,7 @@ async function legacy(saved: unknown) {
   return {
     run: async (s: Step) => {
       if (s[0] === 'wait') now += s[1];
-      else await page.run(s);
+      await page.run(s);
     },
     seen: (): Seen => {
       const s = page.seen();
@@ -171,7 +231,7 @@ async function legacy(saved: unknown) {
   };
 }
 
-const tabOf = ({ sid, kind, connecting = false, hidden = false }: Row): Tab => ({
+const tabOf = ({ sid, kind, connecting = false, hidden = false, state = '', pics = kind === 'claude' }: Row): Tab => ({
   sid,
   kind,
   title: sid,
@@ -181,12 +241,13 @@ const tabOf = ({ sid, kind, connecting = false, hidden = false }: Row): Tab => (
   bypass: false,
   warm: false,
   warmLast: null,
-  state: '',
+  state,
   alive: true,
   hidden,
   connecting,
   failed: false,
   notice: '',
+  ...(pics && { pics }),
 });
 
 /** The new page on the same steps: the functions its messages call (frame.ts). */
@@ -197,6 +258,8 @@ function model(saved: unknown) {
   let framed = false;
   let now = 0;
   let until = Infinity;
+  let focus = true;
+  let told: string[] = [];
   const take = (next: { readonly tabs: Tabs; readonly layout: LayoutModel }) => {
     ({ tabs, layout } = next);
   };
@@ -204,18 +267,34 @@ function model(saved: unknown) {
   const settle = (out: { readonly tabs: Tabs; readonly layout: LayoutModel }) => {
     if (out.tabs !== tabs || out.layout !== layout) take(settled(out.tabs, out.layout, revived));
   };
-  const run = (s: Step): void => {
+  const step = (s: Step): void => {
     if (s[0] === 'list') {
+      // `Listed` of frame.ts: the end of an agent is asked of the tabs before the list.
+      const end = finished(tabs, s[1].map(tabOf));
       const next = listedIn(tabs, layout, s[1].map(tabOf), !revived);
+      if (focus) told.push(end, next.passed);
       take(next);
       // The first list and a part that waits again start the 5 s (`LayoutWait`).
       if (!revived || next.waits) until = now + 5000;
       revived = true;
     } else if (s[0] === 'page') {
-      const page = { sid: s[1], kind: 'browser', title: '', color: '', icon: '' };
+      const page = { sid: s[1], kind: kindOfPage(s[1]), title: '', color: '', icon: '' };
       take(settled(pageAdded(tabs, page, s[2]), layout, revived));
     } else if (s[0] === 'show') take(settled(shown(tabs, s[1]), layout, revived));
-    else if (s[0] === 'closing') {
+    else if (s[0] === 'url') take(settled(pageChanged(tabs, s[1], { url: s[2] }), layout, revived));
+    else if (s[0] === 'beside') {
+      // Only a tab that is on the page: a plugin asks for the page it has just added, or for `agentTarget`.
+      if (!tabs.panes.some((p) => p.sid === s[1])) return;
+      const beside = tabs.panes.some((p) => p.sid === s[1] && p.pics);
+      take(settled(shown(tabs, s[1]), layout, revived, beside));
+    } else if (s[0] === 'new') take(settled(created(tabs, tabOf(s[1])), layout, revived));
+    else if (s[0] === 'drop') {
+      // The mouse drops only what is in the strip, and only on a part that is there (`ended` of drag.ts).
+      if (layout.lay && s[2] < layout.lay.parts.length && strip(tabs).includes(s[1])) {
+        const out = merged(tabs, layout, dropped(stateOf(tabs, layout), stripOf(tabs), s[1], s[2]).state);
+        take(settled(out.tabs, out.layout, revived));
+      }
+    } else if (s[0] === 'closing') {
       if (tabs.panes.some((p) => p.sid === s[1])) tabs = closing(tabs, s[1]);
     } else if (s[0] === 'close') take(leftIn(tabs, closed(tabs, s[1]), s[1], layout, revived));
     else if (s[0] === 'hide') take(leftIn(tabs, hidden(tabs, s[1]), s[1], layout, revived));
@@ -228,11 +307,24 @@ function model(saved: unknown) {
     else if (s[0] === 'commit') settle(walkEndedIn(tabs, layout));
     else if (s[0] === 'cancel') settle(walkCancelledIn(tabs, layout));
     else if (s[0] === 'step') settle(steppedIn(tabs, layout, s[1], framed));
-    else {
+    else if (s[0] === 'exit') tabs = exited(tabs, s[1], '', '');
+    else if (s[0] === 'window') {
+      focus = s[1];
+      if (focus) told.push(tabs.active);
+    } else {
       now += s[1];
       if (now > until) layout = { ...layout, late: true };
     }
   };
+  /** `Glanced` of frame.ts after each step; a page tab is not told. */
+  const run = (s: Step): void => {
+    told = [];
+    step(s);
+    const out = looked(tabs, focus);
+    tabs = out.tabs;
+    told = [...told, out.tell].filter((sid) => tabs.panes.some((p) => p.sid === sid && !p.page));
+  };
+  const agents = () => inStrip(tabs).filter((p) => !p.page && p.alive && p.pics);
   return {
     run,
     seen: (): Seen =>
@@ -247,6 +339,8 @@ function model(saved: unknown) {
           prevFocus: layout.prevFocus,
           restoring: waiting(layout.restoring),
           data: dataOf(stateOf(tabs, layout), stripOf(tabs)),
+          target: agentTargetOf(agents(), tabs.recent, tabs.active, tabs.agent),
+          told,
         }),
       ) as Seen,
   };
@@ -280,8 +374,33 @@ function drawn(seed: number, n: number): Step[] {
   const any = () => [...world.map((r) => r.sid), ...pages][rnd(world.length + pages.length)] as string;
   const out: Step[] = [['list', world]];
   while (out.length < n) {
-    const r = rnd(35);
-    if (r === 34) out.push(['frame', !rnd(2)]);
+    const r = rnd(51);
+    if (r > 48) {
+      // The answer of `term:create` comes before the list that has the tab.
+      const row = { sid: `m${++made}`, kind: rnd(2) ? 'shell' : 'claude' };
+      world = [...world, row];
+      out.push(['new', row]);
+      if (rnd(2)) out.push(['list', world]);
+    } else if (r > 45) out.push(['url', pages[rnd(2)] as string, ['', 'one', 'two'][rnd(3)] as string]);
+    else if (r > 42) out.push(['drop', any(), rnd(4)]);
+    else if (r > 40) out.push(['beside', any()]);
+    else if (r > 37) {
+      // The agents work, ask and finish; an agent started by hand in a terminal is recognised, and it ends.
+      world = world.map((t) => {
+        const d = rnd(4);
+        return d === 3
+          ? { ...t, pics: !(t.pics ?? t.kind === 'claude') }
+          : d
+            ? { ...t, state: ['', 'working', 'waiting', 'done'][rnd(4)] as string }
+            : t;
+      });
+      out.push(['list', world]);
+    } else if (r === 37) out.push(['window', !!rnd(3)]);
+    else if (r === 36) out.push(['exit', any()]);
+    else if (r === 35) {
+      // An agent, then a page tab, a walk over the others and Esc.
+      out.push(['show', any()], ['show', pages[rnd(2)] as string], ['walk', 1], ['walk', 1], ['cancel']);
+    } else if (r === 34) out.push(['frame', !rnd(2)]);
     else if (r > 31) {
       // A tab goes to the background; the next list may not say so yet, and a tab asked for comes back.
       const t = world[rnd(world.length || 1)];
@@ -447,7 +566,67 @@ describe('a new list on the new page against the legacy page', () => {
     });
   });
 
-  it('P19, P34, P35, P36: 200 drawn runs of 60 steps', async () => {
+  it('P24: an agent that finishes in the tab on the screen is told as looked at, not without the focus of the window', async () => {
+    const at = (state: string): Step => [
+      'list',
+      [
+        { ...cl('a'), state },
+        { ...cl('b'), state },
+      ],
+    ];
+    expect(await same([at('working'), at('done')])).toMatchObject({ active: 'a', told: ['a'] });
+    expect(await same([at('working'), at('done'), at('done')])).toMatchObject({ told: [] });
+    expect(await same([at('working'), at('done'), at('working'), at('done')])).toMatchObject({ told: ['a'] });
+    expect(await same([at('working'), ['window', false], at('done')])).toMatchObject({ told: [] });
+    // The focus that comes back tells it.
+    expect(await same([at('working'), ['window', false], at('done'), ['window', true]])).toMatchObject({ told: ['a'] });
+  });
+
+  // divergence: D-060
+  it('D-060: an agent that a cancelled Ctrl+Tab only passed does not get the screenshot, the one chosen last does', async () => {
+    const start: Step[] = [
+      ['list', [cl('a'), cl('b'), cl('c')]],
+      ['page', 'P'],
+      ['show', 'b'],
+      ['show', 'a'],
+      ['show', 'P'],
+    ];
+    expect(await same(start)).toMatchObject({ active: 'P', target: 'a' });
+    // P, a, b: the walk stands on "b" when it is taken back. The legacy page as it is gives it to "b".
+    const back: Step[] = [...start, ['walk', 1], ['walk', 1], ['cancel']];
+    const old = await legacy(null, true);
+    for (const s of back) await old.run(s);
+    expect(old.seen()).toMatchObject({ active: 'P', target: 'b' });
+    expect(await same(back)).toMatchObject({ active: 'P', target: 'a' });
+    // Ctrl released on a plain terminal: the agents passed on the way were not chosen either.
+    const start2: Step[] = [
+      ['list', [cl('a'), cl('b'), sh('c')]],
+      ['page', 'P'],
+      ...(['c', 'b', 'a', 'P'] as const).map((sid): Step => ['show', sid]),
+    ];
+    const onto: Step[] = [...start2, ['walk', 1], ['walk', 1], ['walk', 1], ['commit']];
+    const asIs = await legacy(null, true);
+    for (const s of onto) await asIs.run(s);
+    expect(asIs.seen()).toMatchObject({ active: 'c', target: 'b' });
+    expect(await same(onto)).toMatchObject({ active: 'c', target: 'a' });
+    // The one the walk ended on is chosen, on both pages.
+    const chosen: Step[] = [...start, ['walk', 1], ['walk', 1], ['commit'], ['show', 'P']];
+    expect(await same(chosen)).toMatchObject({ active: 'P', target: 'b' });
+  });
+
+  it('B5: an agent recognised in a terminal shown later than the last agent gets the screenshot', async () => {
+    const steps: Step[] = [
+      ['list', [cl('a'), sh('b')]],
+      ['page', 'P'],
+      ['show', 'a'],
+      ['show', 'b'],
+      ['show', 'P'],
+    ];
+    expect(await same(steps)).toMatchObject({ target: 'a' });
+    expect(await same([...steps, ['list', [cl('a'), { ...sh('b'), pics: true }]]])).toMatchObject({ target: 'b' });
+  });
+
+  it('P19, P24, P34, P35, P36, B5: 200 drawn runs of 60 steps', async () => {
     // Every other run opens with a layout of the file: sids of a daemon that is gone, or that lives, and a page tab that
     // comes before the first list or after it.
     const file = (seed: number) => ({

@@ -49,6 +49,9 @@ type Page = {
   readonly leave: () => Effect.Effect<void>;
   readonly type: (value: string) => Effect.Effect<void>;
   readonly given: (sid: string) => any;
+  /** The arguments of the place of the plugins, and what it tells the page. */
+  readonly plugins: () => any;
+  readonly toldPage: (told: object) => Effect.Effect<void>;
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
@@ -152,6 +155,8 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
             if (el) fire(el, 'input', { value });
           }),
         given: (sid) => mount('Xterm', sid)?.mount.args,
+        plugins: () => mount('Plugins')?.mount.args,
+        toldPage: (told) => then(() => mount('Plugins')?.answer(told)),
         byId: (id) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined,
         wait,
       });
@@ -318,6 +323,30 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
     } finally {
       off();
     }
+  });
+
+  it('P17, P18: the close of a page tab leaves the focus to its plugin: none after the menu, after Ctrl+Shift+W when the plugin has answered (project-page.js:1207, :1220)', async () => {
+    await open(list(tab('a')), (page) =>
+      Effect.gen(function* () {
+        const one = { what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 };
+        yield* page.toldPage(one);
+        yield* page.toldPage({ what: 'show', sid: 'md:1' });
+        expect(page.plugins()).toMatchObject({ active: 'md:1' });
+        const { focus } = page.plugins();
+        yield* page.menu('md:1', 'tab');
+        expect(page.items()).toEqual(['close']);
+        yield* page.choose('close');
+        expect(page.plugins()).toMatchObject({ closing: { sid: 'md:1', n: 1, back: false }, focus });
+        yield* page.toldPage({ what: 'key', kind: 'close', shift: true, sid: 'md:1' });
+        expect(page.plugins()).toMatchObject({ closing: { sid: 'md:1', n: 2, back: true }, focus });
+        yield* page.toldPage({ what: 'refocus' });
+        expect(page.plugins()).toMatchObject({ active: 'md:1', focus: focus + 1 });
+        // Esc in the menu of a page tab gives the focus back at once.
+        yield* page.menu('md:1', 'tab');
+        yield* page.leave();
+        expect(page.plugins().focus).toBe(focus + 2);
+      }),
+    );
   });
 
   it('P4, N8: a right click on the head of the left panel has "Turn on change history" while it can be turned on (project-page.js:1359)', async () => {

@@ -143,8 +143,8 @@ const ERROR_COLOR = '#F24E50';
 /** A new sid of an "Error" tab, made where its failure is heard, not in `update`. */
 export const errorSid = (): string => `-${Date.now()}`;
 
-/** The "Error" tab, on the screen: a shell that did not start and has no terminal of main. */
-export const failedTab = (now: Tabs, sid: string, title: string): Tabs => {
+/** The "Error" tab, on the screen: a shell that did not start and has no terminal of main; `why` is the tooltip of its state. */
+export const failedTab = (now: Tabs, sid: string, title: string, why: string): Tabs => {
   const pane = {
     ...paneOf({
       sid,
@@ -166,7 +166,7 @@ export const failedTab = (now: Tabs, sid: string, title: string): Tabs => {
       failed: true,
       notice: '',
     }),
-    notice: '',
+    why,
   };
   return shown({ ...now, panes: [...now.panes, pane] }, sid);
 };

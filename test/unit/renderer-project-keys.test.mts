@@ -123,6 +123,8 @@ type Page = {
   readonly panes: () => readonly string[];
   /** The rows of the list "where I will switch", the chosen one with a star; null when there is no list. */
   readonly switcher: () => readonly string[] | null;
+  /** The drawing of a tab in that list. */
+  readonly switcherIcon: (sid: string) => string;
   readonly questions: () => readonly string[];
   /** The island of a tab tells the page something. */
   readonly tells: (sid: string, told: object) => Effect.Effect<void>;
@@ -222,6 +224,11 @@ describe('renderer/next: the keys of the project window, on the page', () => {
             return (p.attrs['class'] ?? '').split(' ').includes('on') ? `${sid}*` : sid;
           }),
         switcher: rows,
+        switcherIcon: (sid) =>
+          JSON.stringify(
+            page.all(Locator.inside(Locator.attr('id', 'tabSwitcher'), Locator.attr('data-sid', sid))),
+            (k, v) => (k === 'parent' ? undefined : v),
+          ),
         questions: () => all('dialog.root').map(textOf),
         tells: (sid, what) =>
           Effect.suspend(() => {
@@ -255,6 +262,17 @@ describe('renderer/next: the keys of the project window, on the page', () => {
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
   const ctrl = { ctrlKey: true };
+
+  it('K1: the list of Ctrl+Tab draws the icon of Codex in the colour of its tab, as the legacy list (project-page.js:1014)', async () => {
+    const codex = tab('b', { kind: 'codex', color: '#ECA855', icon: 'cpu' });
+    await open(list(tab('a'), codex, tab('c')), (p) =>
+      Effect.gen(function* () {
+        yield* p.key('keydown', 'Tab', 'Tab', { ...ctrl, shiftKey: true });
+        expect(p.switcher()).toEqual(['a', 'b', 'c*']);
+        expect(p.switcherIcon('b')).toContain('#ECA855');
+      }),
+    );
+  });
 
   it('K1, P36: Ctrl+Tab walks to the recent tab with a list; the release of Ctrl keeps it; Shift goes back', async () => {
     await open(list(tab('a'), tab('b'), tab('c')), (p) =>

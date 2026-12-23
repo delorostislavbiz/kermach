@@ -3,7 +3,8 @@
 // window has the focus; the focus of the window tells the open tab again. A page tab of a plugin is not told. The model
 // of it is `looked` (tabs.ts); this mount gives it the moments and the focus of the window.
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
-import { Mount } from 'effect/ui';
+import { Command, Mount } from 'effect/ui';
+import { AdapterError } from '../adapter/errors.ts';
 
 /** What the mount says: a redraw with another tab on the screen, or the focus of the window (`refocus`). */
 export const Glance = Schema.Struct({ focused: Schema.Boolean, refocus: Schema.Boolean });
@@ -38,3 +39,11 @@ export const Looked = Mount.makeStream(
       }),
     ),
 );
+
+/** Whether the window has the focus now: asked when an agent finishes in the tab on the screen (project-page.js:85, :2229). */
+export class WindowFocused extends Command.Service<WindowFocused>()('kermach/WindowFocused', {
+  success: Schema.Boolean,
+  error: AdapterError,
+}) {
+  static readonly layer = this.toLayer(Effect.succeed(() => Effect.sync(() => document.hasFocus())));
+}
