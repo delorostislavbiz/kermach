@@ -46,11 +46,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found nine: eight are built, and B5 is D-060.
  * The drawn runs of renderer-project-list-legacy.test.mts with more steps found five more, of P24, P34 and P35: #398 built them.
  */
-const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P12: [
-    'the own items come at the first list, after those of the plugins that are there: the cache label first, the counter last',
-  ],
-};
+const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.

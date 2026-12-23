@@ -872,9 +872,8 @@ const run = async () => {
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
       s.rows.join(','),
     );
-    // P12: the own items of the bottom line among those of the plugins (Git puts its item first, Limits after the
-    // counter, as on the legacy page); the style sheet puts the counter last on the screen. No terminal and no tab: both
-    // hidden.
+    // P12: the own items of the bottom line come at the first list, around those of the plugins (Git, Limits), as on the
+    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden.
     const line = await w.webContents.executeJavaScript(`(() => {
       const b = document.getElementById('bottom');
       const kids = [...b.children];

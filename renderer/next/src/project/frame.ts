@@ -1967,7 +1967,7 @@ const ProjectNoDeps = Html.component({
             h.div.id('right').onMount(PluginPlace()),
           ),
         // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
-        h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr))),
+        h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr, model.ready))),
         // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
         // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
         h.div
