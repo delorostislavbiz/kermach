@@ -787,7 +787,9 @@ describe('the step "open" of start waits for the start calls by name (#284)', ()
  * docs/answers-05-s8.md §2.4). Only the numbers differ, or both sides are one whole address.
  */
 const numberOrAddress = ({ from, to }: { from: string; to: string }): boolean => {
-  return !!from && !!to;
+  const bare = (s: string) => s.replace(/\d+/g, '0');
+  const address = (s: string) => /^(<app>\/|[a-z][a-z-]*:\/\/)\S+$/.test(s);
+  return bare(from) === bare(to) || (address(from) && address(to));
 };
 
 describe('divergences.json: a replaced part of a journal line', () => {
