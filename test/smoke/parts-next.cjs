@@ -412,6 +412,38 @@ const ends = async (p, d) => {
   );
 };
 
+/** The menu of the tab of a terminal closed by a press outside: where the focus is then. Printed only. */
+const outside = async (p, t, sid) => {
+  const { js, hit, wc } = p;
+  const menu = () => js("!!document.querySelector('.dlg-menu .item')");
+  const [width, height] = await js('[innerWidth, innerHeight]');
+  const zoom = wc.getZoomFactor();
+  const places = { corner: [4, 4], middle: [Math.round((width * zoom) / 2), Math.round((height * zoom) / 2)] };
+  for (const [name, [x, y]] of Object.entries(places)) {
+    await hit(`${t.pane(sid)} .xterm-screen`);
+    await sleep(300);
+    const before = await t.focused();
+    await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
+    const open = await until(menu);
+    await sleep(200);
+    const during = await t.focused();
+    const at = await js(`document.elementFromPoint(${x / zoom}, ${y / zoom})?.className || ''`);
+    wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    const gone = await until(async () => !(await menu()));
+    await sleep(500);
+    seen(`the menu of a tab, a press outside (${name})`, {
+      open: !!open,
+      at,
+      before,
+      during,
+      gone: !!gone,
+      after: await t.focused(),
+    });
+  }
+};
+
 /**
  * P18: a document with unsaved changes asks before its tab closes. While the question is open the focus is on its button
  * "Save": an Enter must not go to the text under it. After Ctrl+Shift+W the document gets the focus back.
@@ -473,7 +505,8 @@ const unsaved = async (p, t) => {
     if (how === 'key')
       check('P18: after Ctrl+Shift+W and Esc the document has the focus back', got.after === text, JSON.stringify(got));
   }
-  await by.key();
+  // The menu does not ask for the focus: the tab that takes the place of the document must take it itself.
+  await by.menu();
   await until(asked);
   await js("document.querySelector('.dlg-back button.drop').click()");
   const left = await until(() => js(`!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
@@ -481,7 +514,7 @@ const unsaved = async (p, t) => {
   const last = { left: !!left, active: await t.active(), focus: await t.focused() };
   seen('P18, not saved', last);
   check(
-    'P18: a document that is not saved closes, and the terminal that takes its place has the focus',
+    'P18: a document closed by the menu and not saved goes, and the terminal that takes its place has the focus',
     last.left && !!last.active && last.focus.endsWith(` in ${last.active}`),
     JSON.stringify(last),
   );
@@ -535,6 +568,7 @@ const more = async (p, d) => {
     }
   } else
     check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
+  await outside(p, t, one);
   await unsaved(p, t);
 };
 
