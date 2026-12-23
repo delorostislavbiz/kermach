@@ -43,7 +43,10 @@ type Script = {
 type Place = { hidden: boolean; children: { hidden: boolean }[] };
 
 /** A fake page and bridge for the loader: the journal, the tags put in, the calls, the settings. */
-const world = (list: unknown[], more: { settings?: unknown; call?: (...a: unknown[]) => unknown } = {}) => {
+const world = (
+  list: unknown[],
+  more: { settings?: unknown; call?: (...a: unknown[]) => unknown; start?: typeof startPlugins } = {},
+) => {
   const journal: string[] = [];
   const calls: unknown[][] = [];
   const offs: string[] = [];
@@ -124,7 +127,7 @@ const world = (list: unknown[], more: { settings?: unknown; call?: (...a: unknow
   };
   let now = (more.settings ?? null) as { plugins?: Record<string, unknown> } | null;
   const settingsSubs = new Set<(s: typeof now) => void>();
-  const loader = startPlugins(
+  const loader = (more.start ?? startPlugins)(
     raw,
     page,
     { document: doc as never, window: win as never },
@@ -539,8 +542,13 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
   });
 
   it('t277: the first terminal request waits for the tags at most 500 ms', async () => {
+    // A loader of its own: the one of the file has settled already. The clock begins when the list is asked and the
+    // settings are read (#339); no tag of this world ever runs.
+    vi.resetModules();
+    const fresh = await import('../../renderer/next/src/plugins/loader.ts');
+    world(LIST, { settings: { plugins: {} }, start: fresh.startPlugins });
     const at = Date.now();
-    await settled();
+    await fresh.settled();
     expect(Date.now() - at).toBeLessThan(PLUGINS_WAIT_MS + 200);
   });
 });
