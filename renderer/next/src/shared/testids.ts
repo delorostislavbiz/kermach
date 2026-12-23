@@ -30,6 +30,8 @@ export const TESTID = {
   /** "In background: N" after "Layout" (#bgBtn), and a tab of its list, with data-sid (#bgList button[data-sid]). */
   projectBg: 'project.bg',
   projectBgItem: 'project.bg.item',
+  /** "Settings" at the foot of the left panel (#sideSet), for the steps of the session plugins. */
+  projectSettings: 'project.settings',
   /** An item of the menu, with its `data-id` (menu.ts). */
   menuItem: 'menu.item',
   /** A dialog with the dimmed page under it: none of it is there when no dialog is open (modal.ts). */

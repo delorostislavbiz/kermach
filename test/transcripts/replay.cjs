@@ -36,7 +36,9 @@
 //       baseline's calls of that old channel from that window in that step are gone (D-027: several channels of the
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
 //       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
-//       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
+//       not made. A drop of plugin:call names the command, "call": "<id> <cmd>" (D-057): all the calls of the plugins at
+//       once cannot be dropped. "lists": <n> beside it takes away that many `list` calls of main without sessions, which
+//       that command made; fewer in the step is refused. An answer entry may say "threw": null, the call no longer throws (D-016),
 //       and leave "answer" out for a send. In an answer entry, and in the "answer" of an added ipc record (add.answer),
 //       {"$file": "<path>"} in the place of a value is the content
 //       of that JSON file of the repository (D-037: the dictionary is plugins/translate/ru.json); the path is from the
@@ -67,7 +69,7 @@ const { spawnSync } = require('child_process');
 const { runSession } = require('./session.cjs');
 const { STARTS, noSnapshot, inStarts } = require('./starts.cjs');
 const { normalize, TIME, WIN_PATH } = require('./normalize.cjs');
-const { meaning } = require('./meaning.cjs');
+const { meaning, limitsLists, MAIN_CONN } = require('./meaning.cjs');
 const { pagesOf, twinNames, twinPages, twinProblems, fold, TWINS } = require('./next-pages.cjs');
 
 const HERE = __dirname;
@@ -199,6 +201,37 @@ function withFiles(v) {
 }
 
 /**
+ * The `list` calls of main that the dropped commands of plugins made ("lists"), with their answers: the first ones of the
+ * step on main's connection that say there are no sessions. Fewer than the entries name is an error.
+ * @param {any[]} records @param {any[]} drops
+ */
+function listsOf(records, drops) {
+  const gone = new Set();
+  for (const d of drops) {
+    if (!d.lists) continue;
+    let left = d.lists;
+    let step = '';
+    let launch = 0;
+    for (const r of records) {
+      if (!left) break;
+      if (r.k === 'launch') [launch, step] = [r.index, ''];
+      else if (r.k === 'step') step = r.name;
+      if (launch !== d.launch || step !== d.step || gone.has(r)) continue;
+      if (r.k !== 'daemon' || r.conn !== MAIN_CONN || r.dir !== 'c2d' || r.msg?.cmd !== 'list') continue;
+      const reply = records.find(
+        (x, i) =>
+          i > records.indexOf(r) && x.k === 'daemon' && x.conn === r.conn && x.dir === 'd2c' && x.msg?.id === r.msg.id,
+      );
+      if (!Array.isArray(reply?.msg.sessions) || reply.msg.sessions.length) continue;
+      gone.add(r).add(reply);
+      left--;
+    }
+    if (left) throw new Error(`divergences.json: fewer "list" in the step than the drop names: ${JSON.stringify(d)}`);
+  }
+  return gone;
+}
+
+/**
  * The baseline after the rename map and the divergences.
  * @param {string} session @param {any[]} records
  * @param {any[]} [moved] test/transcripts/moved.json @param {any[]} [all] test/transcripts/divergences.json
@@ -234,6 +267,12 @@ function adjusted(
       throw new Error(
         `divergences.json: a drop without the old channel, the window or the launch: ${JSON.stringify(d)}`,
       );
+    else if ((d.drop === 'plugin:call') !== (typeof d.call === 'string' && !!d.call))
+      throw new Error(
+        `divergences.json: a drop of plugin:call without "call", or "call" of another channel: ${JSON.stringify(d)}`,
+      );
+    else if ('lists' in d && !(d.call && Number.isInteger(d.lists) && d.lists > 0))
+      throw new Error(`divergences.json: "lists" is a number of a dropped command's own: ${JSON.stringify(d)}`);
   /** How many baseline records each drop entry took away. */
   const dropped = new Map(drops.map((d) => [d, 0]));
   // A journal line the app now writes in another form (D-022: a page's long line is cut): "relog": { "from", "to" }
@@ -274,11 +313,13 @@ function adjusted(
   let step = '';
   let launch = 0;
   const out = [];
+  const gone = listsOf(records, drops);
   /** The added records of the step that just ended. */
   const flush = () => {
     for (const d of adds) if ((d.launch || 0) === launch && d.step === step) out.push(d.add);
   };
   for (const r0 of records) {
+    if (gone.has(r0)) continue;
     if (r0.k === 'step' || r0.k === 'launch') {
       flush();
       if (r0.k === 'launch') {
@@ -288,7 +329,14 @@ function adjusted(
     }
     const drop =
       r0.k === 'ipc' &&
-      drops.find((d) => d.launch === launch && d.step === step && d.win === r0.win && d.drop === r0.ch);
+      drops.find(
+        (d) =>
+          d.launch === launch &&
+          d.step === step &&
+          d.win === r0.win &&
+          d.drop === r0.ch &&
+          (!d.call || (Array.isArray(r0.args) && `${r0.args[0]} ${r0.args[1]}` === d.call)),
+      );
     if (drop) {
       dropped.set(drop, (dropped.get(drop) || 0) + 1);
       continue;
@@ -606,6 +654,7 @@ async function main() {
       failed = true;
       continue;
     }
+    if (twin) limitsLists(name, baseline, mine, o.pages.isNext);
     const d = firstDifference(name, baseline, mine);
     // §7.6: every call of the run is decoded with the contract's schemas; one that does not fit is a defect of the
     // contract. A session with no answer checked proves nothing about the schemas, so it is red too.
