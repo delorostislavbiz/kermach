@@ -2995,6 +2995,7 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #407 | the list of parity for the person, in Ukrainian | `ca0b0b2` | none, only `.md` files | — |
 | #409 | docs after the flip of the project window in next | `0bfab99` | none, only `.md` files | — |
 | #410 | the new project window is the default in channel next | `bff9e11` | none, only `.md` files | — |
+| #413 | smoke: the hover of a link after a dialog | `15cd42f` | 51405239439 | green |
 
 The rows are in the order of the merges. These are 16 more runs of `main`, all green in attempt 1. From #348 to #401 that is
 39 runs: 34 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
