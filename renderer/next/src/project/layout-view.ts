@@ -225,7 +225,8 @@ export const listedIn = (
   let { walk } = tabs;
   if (here(out.wanted)) {
     passed.push(out.wanted);
-    st = shownIn(st, strip, out.wanted);
+    // `show` draws, so a part that waits looks for its tab before the ones started again do.
+    st = restored(shownIn(st, strip, out.wanted), strip, !first, lm.late).state;
     out = { ...out, wanted: '' };
     walk = null;
   }
