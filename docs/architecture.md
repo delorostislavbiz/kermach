@@ -128,7 +128,7 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 | `worktree.js` | git worktree copies |
 | `plugins.js`, `plugin-bridge.js` | Plugin discovery and main-side plugin host |
 | `settings.js`, `i18n.js`, `ui-themes.js` | Settings bag, translations, themes |
-| `update.js`, `single-instance.js`, `stop-all.js`, `hang-watch.js` | Lifecycle & robustness |
+| `update.js`, `single-instance.js`, `stop-all.js`, `hang-watch.js`, `start-watch.ts` (a window without `ready-to-show`, D-063) | Lifecycle & robustness |
 
 ## 6. Renderer
 

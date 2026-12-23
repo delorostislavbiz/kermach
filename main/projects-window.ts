@@ -3,7 +3,7 @@
 // The project list is main\projects.js; the terminal count comes from the daemon, and the list updates itself on its events.
 // A click on a project opens its window (main\project-window.js through ctx.openProject); the Projects window stays open.
 // Which groups are collapsed and the "list / tiles" view are in projects-view.json in the data folder (as Orca keeps collapsedGroups in the view settings and not in the list).
-import { BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 import type { OpenDialogOptions } from 'electron';
 // The channels of the group projects (contract/ipc/projects.ts) go through main's IPC adapter (Migration 04 S6).
 // The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
@@ -16,6 +16,7 @@ import { TARGETS } from './paths.ts';
 import * as appScheme from './app-scheme.ts';
 import * as legacyStorage from './legacy-storage.ts';
 import * as pages from './pages.ts';
+import * as startWatch from './start-watch.ts';
 import * as projects from './projects.ts';
 import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';
@@ -799,11 +800,21 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
   // The page (Migration 05, main/pages.ts, docs/renderer-design.md §4.3): the legacy page stays on file://, as it is. The
   // new one comes from the scheme, after the localStorage snapshot of t1409: this window is usually the first, and the
   // preload of the first kermach-app page takes the snapshot.
-  if (pages.choose('projects', c.log) === 'next') {
+  const page = pages.choose('projects', c.log);
+  // No ready-to-show for long: the journal says why (D-063).
+  const step = startWatch.watch(win, {
+    name: 'окно «Проекты»',
+    page,
+    disk: page === 'legacy',
+    log: c.log,
+    app,
+  });
+  if (page === 'next') {
     const w = win;
     // The carry-over's channels (storage:legacy, which the preload reads): the project window registers them too.
     legacyStorage.register(c);
     void legacyStorage.take().then(() => {
+      step('перенос localStorage пройден');
       if (!w.isDestroyed()) void w.loadURL(appScheme.pageUrl(pages.NEXT_PAGE.projects));
     });
   } else void win.loadFile(TARGETS.projectsPage);
