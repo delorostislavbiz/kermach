@@ -17,6 +17,7 @@ const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const { PHASES: LISTED, pick } = require('./pages-phases.cjs');
 const { emptyStart } = require('./after-start.cjs');
+const { frozenStart } = require('./stuck.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
@@ -97,9 +98,10 @@ const runs = PHASES.map((name) => {
 });
 
 /**
- * The starts a phase may take. Only exit 3 is started again (pages-next.cjs): the phase failed and main.log says the
- * snapshot of t1409 was not taken in 3 s, so the program itself puts the carry-over off to the next start on the same
- * data folder. Any other failure is final at once; a snapshot that is never taken stays a failure.
+ * The starts a phase may take. Two things are started again. Exit 3 (pages-next.cjs): the phase failed and main.log says
+ * the snapshot of t1409 was not taken in 3 s, so the program itself puts the carry-over off to the next start on the same
+ * data folder. A window measured to draw nothing (stuck.cjs, frozenStart; #216, #230): a start on a new data folder. Any
+ * other failure is final at once; a snapshot that is never taken and a window that never draws stay a failure.
  */
 const STARTS = 3;
 const NO_SNAPSHOT = 3;
@@ -154,6 +156,40 @@ const holdStore = (run) => {
   spawn('powershell', ['-NoProfile', '-Command', hold], { stdio: 'ignore', windowsHide: true });
   for (let i = 0; i < 100 && !held(run); i++) pause(100);
   console.log(`the store of the run ${run.name} is held for ${s} s: ${held(run)}\n`);
+};
+
+const stopDaemon = (run) => {
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'stop-daemon.cjs')], {
+    env: { ...run.env, KERMACH_DATA: run.data, KERMACH_PIPE: run.pipe, ELECTRON_RUN_AS_NODE: '1' },
+    encoding: 'utf8',
+    timeout: 30000,
+    windowsHide: true,
+  });
+  console.log(`daemon of the run ${run.name}: ${String(r.stdout || '').trim() || `no answer (exit ${r.status})`}`);
+};
+/**
+ * The run of a phase with a new data folder, pipe and daemon; its daemon is stopped with the others at the end. The folder
+ * of projects of the phase keeps its path, which is on the screen, and begins empty.
+ */
+const fresh = (run, phase, n) => {
+  const data = path.join(path.dirname(run.data), `${path.basename(run.data)}-${n}`);
+  fs.mkdirSync(data);
+  const pipe = guard.mintPipe('smoke');
+  guard.assertIsolated({ pipe, data }, 'smoke');
+  if (phase.startsWith('menu')) {
+    // The daemon of the start before may stand in a folder of a project.
+    stopDaemon(run);
+    try {
+      fs.rmSync(run.env.SMOKE_WORK, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      fs.mkdirSync(run.env.SMOKE_WORK);
+    } catch (e) {
+      // Not a throw: the cleanup at the end stops the daemons of the phases before. The checks say what they see.
+      console.log(`the folder of projects was not emptied: ${e.message}\n`);
+    }
+  }
+  const next = { name: `${phase}, start ${n}`, data, pipe, env: { ...run.env, SMOKE_DATA: data, SMOKE_PIPE: pipe } };
+  runs.push(next);
+  return next;
 };
 
 let failed = false;
@@ -241,6 +277,10 @@ const start = (run, phase, title, n = 1) => {
     console.log('the page read null and nothing was imported: this phase starts once more on the same data folder\n');
     return start(run, phase, title, n + 1);
   }
+  if (status !== 0 && frozenStart(text) && n < STARTS) {
+    console.log(`the window drew nothing: start ${n + 1} of ${STARTS} on a new data folder\n`);
+    return start(fresh(run, phase, n + 1), phase, title, n + 1);
+  }
   const wrong = errors ? errorOutput(fd, errors) : '';
   if (wrong) console.log(`FAIL ${wrong}\n`);
   if (status !== 0 || !/RESULT: ok/.test(text) || wrong) {
@@ -312,15 +352,7 @@ if (missed.length) {
 }
 
 // Cleanup, step 1: ask the daemon of each data dir to stop on its own pipe (test/smoke/run.cjs says why).
-for (const run of runs) {
-  const r = spawnSync(process.execPath, [path.join(__dirname, 'stop-daemon.cjs')], {
-    env: { ...run.env, KERMACH_DATA: run.data, KERMACH_PIPE: run.pipe, ELECTRON_RUN_AS_NODE: '1' },
-    encoding: 'utf8',
-    timeout: 30000,
-    windowsHide: true,
-  });
-  console.log(`daemon of the run ${run.name}: ${String(r.stdout || '').trim() || `no answer (exit ${r.status})`}`);
-}
+for (const run of runs) stopDaemon(run);
 // Step 2: what is found by the data dir on the command line, killed as a tree by PID. Never by name.
 // The query's own powershell has the folder in its command line too: `$PID` leaves it out (#267).
 if (process.platform === 'win32') {
