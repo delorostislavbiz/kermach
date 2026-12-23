@@ -58,6 +58,23 @@ describe('the temporary folder of a download (divergence: D-059)', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('is not removed again while the removal before has not answered', () => {
+    const d = disk();
+    const answers: ((e: unknown) => void)[] = [];
+    d.fs.rm = (p, _o, done) => {
+      d.removed.push(p);
+      answers.push(done);
+    };
+    removeTemp(DIR, { cancelled: true, log: vi.fn(), fs: d.fs });
+    vi.advanceTimersByTime(2000);
+    expect(d.removed).toEqual([DIR]);
+    answers[0](null);
+    vi.advanceTimersByTime(500);
+    expect(d.removed).toEqual([DIR, DIR]);
+    vi.advanceTimersByTime(10_000);
+    expect(d.removed).toEqual([DIR, DIR]);
+  });
+
   it('that cannot be removed is named in the log once', () => {
     const d = disk('EBUSY');
     const log = vi.fn();
