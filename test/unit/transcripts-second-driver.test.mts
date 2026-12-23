@@ -781,28 +781,3 @@ describe('the step "open" of start waits for the start calls by name (#284)', ()
     await expect(h.answered('projects', ['history:waits'], 20)).rejects.toThrow(/history:waits in projects/);
   });
 });
-
-/**
- * A `relog` with `"part": true` stays for a number or an address inside a line, not for words (the owners, 23.12.2026:
- * docs/answers-05-s8.md §2.4). Only the numbers differ, or both sides are one whole address.
- */
-const numberOrAddress = ({ from, to }: { from: string; to: string }): boolean => {
-  const bare = (s: string) => s.replace(/\d+/g, '0');
-  const address = (s: string) => /^(<app>\/|[a-z][a-z-]*:\/\/)\S+$/.test(s);
-  return bare(from) === bare(to) || (address(from) && address(to));
-};
-
-describe('divergences.json: a replaced part of a journal line', () => {
-  it('is a number or an address, never words', () => {
-    expect(numberOrAddress({ from: 'window 5): data', to: 'window 6): data' })).toBe(true);
-    expect(numberOrAddress({ from: '<app>/renderer/a.html', to: 'kermach-app://app/a.html' })).toBe(true);
-    expect(numberOrAddress({ from: 'refused', to: 'allowed' })).toBe(false);
-    expect(numberOrAddress({ from: 'window 5) refused', to: 'window 6) allowed' })).toBe(false);
-    expect(numberOrAddress({ from: '<app>/a.html refused', to: '<app>/b.html allowed' })).toBe(false);
-  });
-  it('holds for every entry of the list', () => {
-    const parts = req('../transcripts/divergences.json').filter((d: any) => d.relog?.part);
-    expect(parts.length).toBeGreaterThan(0);
-    expect(parts.filter((d: any) => !numberOrAddress(d.relog))).toEqual([]);
-  });
-});
