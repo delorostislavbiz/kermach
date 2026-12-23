@@ -508,6 +508,28 @@ const steps = async (p, d) => {
   );
   leftBehind(begun, answered);
 
+  // A download cancelled at its start: Chromium has not yet moved its file into the temporary folder (#362).
+  const atOnce = (_e, item) => setTimeout(() => item.cancel(), 15);
+  tab.guest.session.on('will-download', atOnce);
+  begun = Date.now();
+  for (let i = 0; i < 20; i++) {
+    const over = new Promise((ended) =>
+      tab.guest.session.once('will-download', (_e, item) => item.once('done', ended)),
+    );
+    await start(tab.guest, 'no.txt');
+    await over;
+  }
+  answered = Date.now();
+  tab.guest.session.off('will-download', atOnce);
+  await sleep(2000);
+  check(
+    'B10: downloads cancelled at their start leave no temporary folder',
+    temps() === 0,
+    JSON.stringify({ temps: temps(), kept: kept() }),
+  );
+  leftBehind(begun, answered);
+  await hush(tab.sid);
+
   // B5. Two agents: the one selected last takes the picture and the description.
   const nameOne = `one-${process.env.SMOKE_PHASE}`;
   const nameTwo = `two-${process.env.SMOKE_PHASE}`;

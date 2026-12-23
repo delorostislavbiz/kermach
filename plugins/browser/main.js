@@ -31,6 +31,7 @@ const cli = require('./cli');
 const marks = require('./marks');
 const perms = require('./perms');
 const shared = require('./shared');
+const { removeTemp } = require('./temp-gone');
 
 /**
  * @typedef {{ dataDir: string, log: (m: string) => void }} Ctx
@@ -377,13 +378,9 @@ function download(item, wc) {
   const tell = (m) => { if (wc && !wc.isDestroyed()) wc.send('browser:download', m); };
   const name = safeName(item.getFilename());
   let dir = '';
-  // Another program (an antivirus) can hold the file for a moment: the removal is retried, and a folder that stayed is named in the log.
-  const drop = () => {
-    if (!dir) return;
-    const gone = dir;
-    fs.rm(gone, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }, (e) => {
-      if (e) c.log(`браузер: временная папка загрузки не удалена (${e.code}): ${gone}`);
-    });
+  /** @param {boolean} [cancelled] the download was cancelled: Chromium can still bring its folder back (temp-gone.js) */
+  const drop = (cancelled = false) => {
+    if (dir) removeTemp(dir, { cancelled, log: c.log });
   };
   try {
     dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'kermach-dl-'));
