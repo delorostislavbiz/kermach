@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
 
 const req = createRequire(import.meta.url);
-const { NO_SNAPSHOT, noSnapshot, inStarts } = req('../transcripts/starts.cjs');
+const { NO_SNAPSHOT, noSnapshot, pluginsLate, inStarts } = req('../transcripts/starts.cjs');
 
 const log = (line: string, file = 'main.log') => ({ k: 'log', file, lines: ['[<pid>] язык', `[<pid>] ${line}`] });
 const TAKEN = [log('перенос localStorage: снято ключей 0')];
@@ -48,5 +48,35 @@ describe('transcripts: the starts of a session', () => {
     const src = readFileSync(new URL('../../main/legacy-storage.ts', import.meta.url), 'utf8');
     expect(src).toContain('`перенос localStorage: не снят (${why})`');
     expect(src).toContain("finish(null, 'нет ответа за 3 с'), 3000");
+  });
+});
+
+const launch = { k: 'launch', index: 0, code: 0 };
+const ipc = (ch: string, args: unknown[], win = 'project:<p1>') => ({ k: 'ipc', win, ch, args });
+const call = (plugin: string, method: string, win?: string) => ipc('plugin:call', [plugin, method, []], win);
+const list = (win?: string) => ipc('term:list', [{ open: true, cols: 69, rows: 20 }], win);
+
+describe('transcripts: plugins that started after the window measured its place (#339)', () => {
+  const BASE = [launch, call('git', 'status'), call('tasks', 'summary'), list(), call('git', 'log')];
+
+  it('the first open term:list before a call that is before it in the baseline is late', () => {
+    expect(pluginsLate(BASE, [launch, call('git', 'status'), list(), call('tasks', 'summary')])).toBe(true);
+  });
+  it('the order of the baseline is not, whatever else differs', () => {
+    const other = [launch, call('tasks', 'summary'), call('git', 'status'), list(), call('git', 'diff')];
+    expect(pluginsLate(BASE, BASE)).toBe(false);
+    expect(pluginsLate(BASE, other)).toBe(false);
+  });
+  it('a call that the run never makes is another failure', () => {
+    expect(pluginsLate(BASE, [launch, call('git', 'status'), list()])).toBe(false);
+  });
+  it('counts each call, each window and each launch by itself', () => {
+    const two = [launch, call('git', 'status'), call('git', 'status'), list()];
+    expect(pluginsLate(two, [launch, call('git', 'status'), list(), call('git', 'status')])).toBe(true);
+    const b = 'project:<p2>';
+    expect(pluginsLate(BASE, [...BASE, list(b), call('tasks', 'summary', b)])).toBe(false);
+    const again = [launch, call('git', 'status'), list()];
+    expect(pluginsLate([...BASE, ...again], [...BASE, launch, list(), call('git', 'status')])).toBe(true);
+    expect(pluginsLate([...BASE, ...again], [...BASE, ...again])).toBe(false);
   });
 });
