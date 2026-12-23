@@ -47,10 +47,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
   P14: ['the reason of a failed start in the tooltip of an "Error" tab'],
-  P19: ['a page tab to the right moves by one place when a tab goes to the background, and the walk of Ctrl+Tab ends'],
   P24: ['an agent that finishes in the tab on the screen is told as looked at (t1470)'],
-  P36: ['Ctrl+PgUp and PgDn follow the left list in the themes Kermach and Termius Dark (t2108)'],
-  K4: ['F2 does nothing on a page tab (t739)'],
   N7: ['Esc in the menu gives the focus back to the terminal'],
 };
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a

@@ -574,9 +574,10 @@ const steps = async (p, d) => {
   );
   server.close();
 
-  // Row 360 of the inventory: the three functions that the plugin "Markdown" puts on the window for the links of a
-  // terminal, the real ones. `KermachMarkdownHas` makes a bare name a link, `KermachMarkdownOpen` opens a document tab,
-  // `KermachMarkdownOff` asks what to do while the plugin is off. The page reads them at each press.
+  // The row of window.KermachMarkdownHas, Open, Off in docs/renderer-inventory.md: the three functions that the plugin
+  // "Markdown" puts on the window for the links of a terminal, the real ones. `KermachMarkdownHas` makes a bare name a link,
+  // `KermachMarkdownOpen` opens a document tab, `KermachMarkdownOff` asks what to do while the plugin is off. The page reads
+  // them at each press.
   fs.mkdirSync(path.join(PROJECT, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(PROJECT, 'docs', 'plan360.md'), '# plan360\n');
   fs.writeFileSync(path.join(PROJECT, 'real360.md'), '# real360\n');
@@ -638,7 +639,7 @@ const steps = async (p, d) => {
   const tabsAfter = (await strip()).length;
   seen('360 on', { onPath, onBare, onNone, programs: programs.length });
   check(
-    '360: with "Markdown" on, a press on a document opens its tab, and a bare name is a link only if the file is there',
+    'window.KermachMarkdownOpen, KermachMarkdownHas: with "Markdown" on, a press on a document opens its tab, and a bare name is a link only if the file is there',
     onPath.link &&
       onPath.doc &&
       !onPath.dialog &&
@@ -659,7 +660,7 @@ const steps = async (p, d) => {
   await sleep(200);
   seen('360 off', { offPath, programs: programs.length });
   check(
-    '360: with "Markdown" off, the same press asks in the window of the plugin, and no program of the system is started',
+    'window.KermachMarkdownOff: with "Markdown" off, the same press asks in the window of the plugin, and no program of the system is started',
     offPath.link && offPath.dialog && !offPath.doc && programs.length === 0,
     JSON.stringify({ offPath, programs }),
   );
@@ -669,7 +670,7 @@ const steps = async (p, d) => {
   const againPath = await pressName('docs/plan360.md');
   seen('360 on again', { againPath, programs: programs.length });
   check(
-    '360: turned on again on the open page, the same press opens the tab again',
+    'window.KermachMarkdownOpen: turned on again on the open page, the same press opens the tab again',
     againPath.link && againPath.doc && !againPath.dialog && programs.length === 0,
     JSON.stringify({ againPath, programs }),
   );

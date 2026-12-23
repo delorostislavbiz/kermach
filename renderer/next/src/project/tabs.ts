@@ -288,21 +288,6 @@ export const shown = (now: Tabs, sid: string): Tabs => {
   return has(now.panes, sid) ? onScreen(next, sid) : { ...next, wanted: sid };
 };
 
-/** A tab goes to the background. The one that was open before it is shown, else its neighbour. */
-export const hidden = (now: Tabs, sid: string): Tabs => {
-  if (!has(now.panes, sid)) return now;
-  const next: Tabs = {
-    ...now,
-    panes: now.panes.filter((p) => p.sid !== sid),
-    order: without(now.order, sid),
-    recent: without(now.recent, sid),
-    leaving: [...now.leaving, sid],
-  };
-  if (now.active !== sid) return next;
-  const at = now.order.indexOf(sid);
-  return onScreen(next, next.recent.at(-1) ?? now.order[at + 1] ?? now.order[at - 1] ?? next.panes[0]?.sid ?? '');
-};
-
 /** Main refused to attach a tab. */
 export const refused = (now: Tabs, sid: string, notice: string): Tabs =>
   changePane(now, sid, (p) => ({ ...p, alive: false, notice }));
@@ -356,6 +341,10 @@ export const closed = (now: Tabs, sid: string): Tabs => {
   return after ? onScreen(next, after) : { ...next, active: '' };
 };
 
+/** A tab goes to the background (`onHide`): the page drops it as a closed one, and it is not shown again until main has hidden it. */
+export const hidden = (now: Tabs, sid: string): Tabs =>
+  has(now.panes, sid) ? { ...closed(now, sid), leaving: [...now.leaving, sid] } : now;
+
 /**
  * Ctrl+Tab, or with Shift back (P36, `walkRecent`): a step through the tabs from the recent to the old, then the ones never
  * opened. The first step needs two tabs. The tab on the screen changes, the recent ones do not, until the walk ends.
@@ -385,9 +374,17 @@ export const walkCancelled = (now: Tabs): Tabs => {
   return has(now.panes, sid) ? onScreen(back, sid) : back;
 };
 
-/** Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in the strip, wrapping; nothing with fewer than two tabs. */
-export const stepped = (now: Tabs, dir: 1 | -1): Tabs => {
+/** The tabs in the order of the steps: the strip; in the new frame the list on the left, "Agents" and then "Pages" (t2108). */
+export const stepOrder = (now: Tabs, framed: boolean): readonly string[] => {
   const keys = strip(now);
+  if (!framed) return keys;
+  const page = (sid: string): boolean => isPage(now.panes.find((p) => p.sid === sid));
+  return [...keys.filter((sid) => !page(sid)), ...keys.filter(page)];
+};
+
+/** Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in that order, wrapping; nothing with fewer than two tabs. */
+export const stepped = (now: Tabs, dir: 1 | -1, framed = false): Tabs => {
+  const keys = stepOrder(now, framed);
   if (keys.length < 2) return now;
   const i = keys.indexOf(now.active);
   const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;

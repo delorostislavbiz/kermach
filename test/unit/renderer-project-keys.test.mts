@@ -126,6 +126,8 @@ type Page = {
   readonly questions: () => readonly string[];
   /** The island of a tab tells the page something. */
   readonly tells: (sid: string, told: object) => Effect.Effect<void>;
+  /** The place of the page tabs tells the page something. */
+  readonly toldPage: (told: object) => Effect.Effect<void>;
   /** A key on the window; says whether the page stopped it. */
   readonly key: (
     type: 'keydown' | 'keyup',
@@ -224,6 +226,11 @@ describe('renderer/next: the keys of the project window, on the page', () => {
         tells: (sid, what) =>
           Effect.suspend(() => {
             mount('Xterm', sid)?.answer(what);
+            return wait();
+          }),
+        toldPage: (what) =>
+          Effect.suspend(() => {
+            mount('Plugins')?.answer(what);
             return wait();
           }),
         key: (type, key, code, more = {}) =>
@@ -436,6 +443,48 @@ describe('renderer/next: the keys of the project window, on the page', () => {
       Effect.gen(function* () {
         yield* p.key('keydown', 'PageDown', 'PageDown', ctrl);
         expect(p.panes()).toEqual(['a*']);
+      }),
+    );
+  });
+
+  it('P36: Ctrl+PageDown in Termius Dark and Kermach goes through the agents, then the pages; in another theme by the strip (project-page.js:1072)', async () => {
+    const page = { what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 };
+    const goes = (ui: string | null, sids: readonly string[]) =>
+      open(
+        {
+          ...list(tab('a'), tab('b')),
+          'settings:first': () => ({
+            look: ui && { id: ui, ui, kind: 'dark', window: {}, terminal: {}, vars: {} },
+            dict: null,
+            tabIcons: [],
+            prefs: { imported: true },
+          }),
+        },
+        (p) =>
+          Effect.gen(function* () {
+            yield* p.toldPage(page);
+            const seen: string[] = [];
+            for (const key of ['PageDown', 'PageDown', 'PageDown', 'PageUp']) {
+              yield* p.key('keydown', key, key, ctrl);
+              seen.push(p.panes().find((s) => s.endsWith('*')) ?? 'page');
+            }
+            expect(seen).toEqual(sids);
+          }),
+      );
+    // No theme is Termius Dark.
+    await goes(null, ['b*', 'page', 'a*', 'page']);
+    await goes('kermach', ['b*', 'page', 'a*', 'page']);
+    await goes('studio', ['page', 'b*', 'a*', 'b*']);
+  });
+
+  it('K4: F2 does nothing on a page tab (project-page.js:1212)', async () => {
+    await open(list(tab('a')), (p) =>
+      Effect.gen(function* () {
+        yield* p.toldPage({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 });
+        yield* p.key('keydown', 'PageDown', 'PageDown', ctrl);
+        expect(p.panes()).toEqual(['a']);
+        expect(yield* p.key('keydown', 'F2', 'F2')).toBe(true);
+        expect(p.questions()).toEqual([]);
       }),
     );
   });

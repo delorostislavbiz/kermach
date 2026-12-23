@@ -33,7 +33,18 @@ import {
   tookPart,
 } from './layout.ts';
 import type { TabLook } from './tab-list.ts';
-import { inStrip, listed, type Pane, stepped, taken, type Tabs, walkCancelled, walkEnded, walked } from './tabs.ts';
+import {
+  inStrip,
+  listed,
+  type Pane,
+  stepOrder,
+  stepped,
+  taken,
+  type Tabs,
+  walkCancelled,
+  walkEnded,
+  walked,
+} from './tabs.ts';
 
 // ---- What the page keeps ----------------------------------------------------------------------------------------
 
@@ -269,13 +280,16 @@ export const walkCancelledIn = (tabs: Tabs, lm: LayoutModel): { tabs: Tabs; layo
   return merged(base, lm, shownIn(stateOf(base, lm), stripOf(base), sid));
 };
 
-/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour in the strip among the tabs not seen in another part. */
-export const steppedIn = (tabs: Tabs, lm: LayoutModel, dir: 1 | -1): { tabs: Tabs; layout: LayoutModel } => {
-  if (!lm.lay) return { tabs: stepped(tabs, dir), layout: lm };
+/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour among the tabs not seen in another part. `framed`: see `stepOrder`. */
+export const steppedIn = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  dir: 1 | -1,
+  framed: boolean,
+): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs: stepped(tabs, dir, framed), layout: lm };
   const st = stateOf(tabs, lm);
-  const keys = stripOf(tabs)
-    .map((t) => t.sid)
-    .filter((sid) => !inOther(st, sid));
+  const keys = stepOrder(tabs, framed).filter((sid) => !inOther(st, sid));
   if (keys.length < (!st.active ? 1 : 2)) return { tabs, layout: lm };
   const i = keys.indexOf(st.active);
   const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;

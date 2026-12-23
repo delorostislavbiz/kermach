@@ -48,7 +48,7 @@ import { guarded } from '../shared/failed.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { OwnIcons } from '../shared/icons.ts';
-import { Look } from '../shared/look.ts';
+import { isNewLook, Look } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { LayoutGet } from '../adapter/layout.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
@@ -1212,7 +1212,7 @@ const ProjectNoDeps = Html.component({
         m,
         key === 'recent'
           ? walkedIn(m.tabs, m.layout, shift ? -1 : 1)
-          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1),
+          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1, isNewLook($.reads.look)),
       );
       return k ? $.evolve(k.fields).run(...k.cmds) : m;
     },
@@ -1229,13 +1229,14 @@ const ProjectNoDeps = Html.component({
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
     Stepped: ($, { dir }) => {
-      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir));
+      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir, isNewLook($.reads.look)));
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
-    // Not an "Error" tab for a rename (it has no terminal to name).
+    // For a rename neither an "Error" tab nor a page tab: they have no terminal to name (`tabCommand`).
     KeyedTab: ($, { start }) => {
       const sid = $.model.tabs.active;
-      if (!sid || (start === 'rename' && sid.startsWith('-'))) return $.model;
+      const page = $.model.tabs.panes.some((p) => p.sid === sid && p.page);
+      if (!sid || (start === 'rename' && (page || sid.startsWith('-')))) return $.model;
       const next = act($, sid, start, 0, 0, false);
       return next ? $.evolve(next) : $.model;
     },

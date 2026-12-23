@@ -73,12 +73,22 @@ const PHASES = [
   'views-new',
   'restart-old',
   'restart-new',
+  'step-kermach-old',
+  'step-kermach-new',
+  'step-none-old',
+  'step-none-new',
+  'empty-old',
+  'empty-new',
+  'hide-old',
+  'hide-new',
+  'rename-old',
+  'rename-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart)/.test(name) ? path.join(base, `temp-${name}`) : '';
+  const temp = /^(views|agent|restart|step|empty|hide|rename)/.test(name) ? path.join(base, `temp-${name}`) : '';
   if (temp) fs.mkdirSync(temp);
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -171,7 +181,8 @@ const stopDaemon = (run) => {
 };
 /**
  * The run of a phase with a new data folder, pipe and daemon; its daemon is stopped with the others at the end. The folder
- * of projects of the phase keeps its path, which is on the screen, and begins empty.
+ * of projects of the phase keeps its path, which is on the screen, and begins empty. Only for phases that read nothing
+ * from their data folder.
  */
 const fresh = (run, phase, n) => {
   const data = path.join(path.dirname(run.data), `${path.basename(run.data)}-${n}`);
@@ -202,6 +213,16 @@ const SCRIPT = {
   look: 'pages-look.cjs',
   'restart-old': 'parts-next.cjs',
   'restart-new': 'parts-next.cjs',
+  'step-kermach-old': 'parts-next.cjs',
+  'step-kermach-new': 'parts-next.cjs',
+  'step-none-old': 'parts-next.cjs',
+  'step-none-new': 'parts-next.cjs',
+  'empty-old': 'parts-next.cjs',
+  'empty-new': 'parts-next.cjs',
+  'hide-old': 'parts-next.cjs',
+  'hide-new': 'parts-next.cjs',
+  'rename-old': 'parts-next.cjs',
+  'rename-new': 'parts-next.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
@@ -350,6 +371,16 @@ start(runs[19], 'views-old', 'the views, pictures and downloads of the browser i
 start(runs[20], 'views-new', 'the same in the new project window');
 start(runs[21], 'restart-old', 'the tabs of a layout after the daemon began again, in the project window of 1.3.0');
 start(runs[22], 'restart-new', 'the same in the new project window');
+start(runs[23], 'step-kermach-old', 'Ctrl+PgUp and Ctrl+PgDn in the look Kermach, in the project window of 1.3.0');
+start(runs[24], 'step-kermach-new', 'the same in the new project window');
+start(runs[25], 'step-none-old', 'the same keys with no look chosen, in the project window of 1.3.0');
+start(runs[26], 'step-none-new', 'the same in the new project window');
+start(runs[27], 'empty-old', 'an empty part of a layout and a new tab, in the project window of 1.3.0');
+start(runs[28], 'empty-new', 'the same in the new project window');
+start(runs[29], 'hide-old', 'a tab that goes to the background, in the project window of 1.3.0');
+start(runs[30], 'hide-new', 'the same in the new project window');
+start(runs[31], 'rename-old', 'F2 on a site tab, in the project window of 1.3.0');
+start(runs[32], 'rename-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
