@@ -8,6 +8,7 @@ import { Command, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ProjectsClient } from '../adapter/clients.ts';
 import { AdapterError } from '../adapter/errors.ts';
+import type { Tab } from '../adapter/terminals.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { iconView, safeColor } from '../shared/icons.ts';
 import type { MenuEntry } from '../shared/menu.ts';
@@ -15,18 +16,21 @@ import {
   type Layout,
   type State,
   type Strip,
+  closedIn,
   fromSaved,
   inOther,
   kindOf,
   lineAt,
   lines,
   NO_LAYOUT,
+  placed,
   placeIn,
   rects,
+  restored,
   shownIn,
 } from './layout.ts';
 import type { TabLook } from './tab-list.ts';
-import { inStrip, type Pane, stepped, type Tabs, walkCancelled, walkEnded, walked } from './tabs.ts';
+import { inStrip, listed, type Pane, stepped, type Tabs, walkCancelled, walkEnded, walked } from './tabs.ts';
 
 // ---- What the page keeps ----------------------------------------------------------------------------------------
 
@@ -99,6 +103,55 @@ export const merged = (tabs: Tabs, lm: LayoutModel, st: State): { tabs: Tabs; la
   layout: { ...lm, lay: st.lay, restoring: st.restoring, prevFocus: st.prevFocus },
 });
 export { NO_LAYOUT };
+
+/**
+ * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
+ * they come, and the tab on the screen is in a part (P19, P35).
+ */
+export const settled = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  revived: boolean,
+  beside = false,
+): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs, layout: lm };
+  const alive = new Set(tabs.panes.map((p) => p.sid));
+  const lay = { ...lm.lay, parts: lm.lay.parts.map((s) => (alive.has(s) ? s : '')) };
+  const strip = stripOf(tabs);
+  let st: State = restored(stateOf(tabs, { ...lm, lay }), strip, revived, lm.late).state;
+  if (st.active) st = placed(st, strip, st.active, beside);
+  return merged(tabs, lm, st);
+};
+
+/** A tab left the page (`dropTab`): `out` are the tabs without it. In a layout one that is not in view in another part takes its place (P19). */
+export const leftIn = (
+  before: Tabs,
+  out: Tabs,
+  sid: string,
+  lm: LayoutModel,
+  revived: boolean,
+): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs: out, layout: lm };
+  const after = stripOf(out);
+  const r = closedIn(
+    stateOf(before, lm),
+    after,
+    stripOf(before).map((x) => x.sid),
+    sid,
+  );
+  const next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+  return settled(next.tabs, next.layout, revived);
+};
+
+/** A new list (`sync`). `waits`: a part waits for its tab again, 5 s from now. */
+export const listedIn = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  list: readonly Tab[],
+): { tabs: Tabs; layout: LayoutModel; waits: boolean } => ({
+  ...settled(listed(tabs, list), lm, true),
+  waits: false,
+});
 
 // ---- The keys of the tabs inside a layout (P36) -------------------------------------------------------------------
 

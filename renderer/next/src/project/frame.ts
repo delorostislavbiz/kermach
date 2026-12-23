@@ -128,19 +128,7 @@ import {
   withGroup,
   withSide,
 } from './side-prefs.ts';
-import {
-  changed,
-  chosenInSlot,
-  closedIn,
-  dataOf,
-  dragged,
-  dropped,
-  focused,
-  placed,
-  restored,
-  shownIn,
-  type State,
-} from './layout.ts';
+import { changed, chosenInSlot, dataOf, dragged, dropped, focused } from './layout.ts';
 import {
   grips,
   LayoutModel,
@@ -164,6 +152,9 @@ import {
   walkCancelledIn,
   walkedIn,
   walkEndedIn,
+  leftIn,
+  listedIn,
+  settled,
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
 import { Looked } from './looked.ts';
@@ -188,7 +179,6 @@ import {
   hidden,
   inStrip,
   kept,
-  listed,
   looked,
   lost,
   moved,
@@ -532,18 +522,7 @@ const redrawn = (draws: number, before: Tabs['background'], after: Tabs['backgro
  * view in another part (P19), and the file is written when its keys changed.
  */
 const leaving = (before: Tabs, out: Tabs, sid: string, lm: LayoutModel, revived: boolean) => {
-  let next = { tabs: out, layout: lm };
-  if (lm.lay) {
-    const after = stripOf(out);
-    const r = closedIn(
-      stateOf(before, lm),
-      after,
-      stripOf(before).map((x) => x.sid),
-      sid,
-    );
-    next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
-    next = settled(next.tabs, next.layout, revived);
-  }
+  const next = leftIn(before, out, sid, lm, revived);
   const w = writing(next.tabs, next.layout, revived, false);
   return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
 };
@@ -664,24 +643,6 @@ const madeOne = (before: number, had: readonly string[], sid: string) => {
     : { making, held: [], cmds: [TermListAgain.make()] };
 };
 
-/**
- * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
- * they come, and the tab on the screen is in a part (P19, P35).
- */
-const settled = (
-  tabs: Tabs,
-  lm: LayoutModel,
-  revived: boolean,
-  beside = false,
-): { tabs: Tabs; layout: LayoutModel } => {
-  if (!lm.lay) return { tabs, layout: lm };
-  const alive = new Set(tabs.panes.map((p) => p.sid));
-  const lay = { ...lm.lay, parts: lm.lay.parts.map((s) => (alive.has(s) ? s : '')) };
-  const strip = stripOf(tabs);
-  let st: State = restored(stateOf(tabs, { ...lm, lay }), strip, revived, lm.late).state;
-  if (st.active) st = placed(st, strip, st.active, beside);
-  return merged(tabs, lm, st);
-};
 /** The call that writes the layout: the file, 300 ms after the change (P35). */
 const write = (data: unknown, sig: string) =>
   LayoutWrite.make({ data }).pipe(
@@ -1172,7 +1133,7 @@ const ProjectNoDeps = Html.component({
           ? list.value.filter((t) => !t.hidden && !$.model.tabs.panes.some((p) => p.sid === t.sid)).map((t) => t.sid)
           : [];
       const known = list.value.filter((t) => !held.includes(t.sid));
-      const next = settled(listed($.model.tabs, known), $.model.layout, true);
+      const next = listedIn($.model.tabs, $.model.layout, known);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
       const ask = mateAsk($.model.mate);
