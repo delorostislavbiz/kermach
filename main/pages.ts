@@ -13,10 +13,11 @@ export const WINDOWS: readonly PageWindow[] = ['projects', 'project'];
 const KINDS: readonly PageKind[] = ['legacy', 'next'];
 
 /**
- * The default of each channel, changed by the steps that flip a window (docs/renderer-design.md §4.2): the projects
- * window went to `next` in channel next at the end of S5 (docs/answers-05-pages-ab.md §3.1), the project window after the
- * close of S8 and its A/B (docs/answers-05-s8.md §4.3); stable flips in S9 (§3.2: the projects window once its
- * first-window rows are within +10 %).
+ * The default of each channel, changed by the steps that flip a window (docs/renderer-design.md §4.2). In channel next both
+ * windows are on `next`: the projects window since the end of S5 (docs/answers-05-pages-ab.md §3.1), the project window
+ * since the close of S8, with no speed gate (docs/answers-05-s9.md §3.1). Stable flips in S9, each window after one
+ * measurement on the build that ships: a row more than 50 % worse than the legacy page stops the flip, and one from
+ * +10 % to +50 % is written down, not fixed (§3.2, §3.3).
  */
 export const DEFAULTS: { readonly next: Pages; readonly stable: Pages } = {
   next: { projects: 'next', project: 'next' },

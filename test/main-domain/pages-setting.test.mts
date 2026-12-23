@@ -71,8 +71,8 @@ describe('main/pages.ts: the switch --pages', () => {
 describe('main/pages.ts: the choice', () => {
   // divergence: D-034
   it('the channel default: in next both windows open the new page, in stable the legacy one (S5, S8)', () => {
-    // docs/answers-05-pages-ab.md §3.1 and docs/answers-05-s8.md §4.3: the projects window flipped in channel next at the end
-    // of S5, the project window after the close of S8 and its A/B; stable stays legacy until S9 (answers-05-pages-ab §3.2).
+    // docs/answers-05-pages-ab.md §3.1 and docs/answers-05-s9.md §3.1: the projects window flipped in channel next at the end
+    // of S5, the project window after the close of S8; stable stays legacy until S9 (answers-05-s9 §3.2, §5.6).
     const none = { switch: null, setting: undefined };
     for (const win of ['projects', 'project'] as const) {
       expect(pages.pick(win, { ...none, channel: 'next' }), win).toBe('next');
