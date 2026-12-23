@@ -475,7 +475,7 @@ The Mac line also changes `main/` (Conversation reader, preload members, Keychai
 
 **At the close of S5 (17.12.2026):** 60 of the 114 behaviour rows have no test, and 130 of the 253 rows of every kind. How they are counted: a row is without a test when its cell `Test` begins with `none`; a row whose cell names a test and then a part with `none` is in "a part". The tests of S5 run the **new** pages; the legacy pages are only what they are compared with. `test/unit/renderer-inventory.test.mts` holds the rows S1–S26 and W1–W20: each has a test with its number in the name, and what has none is listed there by name.
 
-**On 23.12.2026, S8 not closed yet:** by the same count, none of the 114 behaviour rows is without a test, and 8 of the 253 rows of every kind are (1 + 1 + 6: K16, L9, six globals). The rows B1 to B13 (except B12), K15 and N14 have live checks instead of unit tests: the browser draws them itself, not the new page.
+**On 23.12.2026, at the close of S8 (`01e694c`):** counted again the same way, none of the 114 behaviour rows is without a test, and 8 of the 253 rows of every kind are (1 + 1 + 6: K16, L9, six globals). The rows B1 to B13 (except B12), K15 and N14 have live checks instead of unit tests: the browser draws them itself, not the new page.
 
 **The snapshot of 15.12.2026:** rows without a test: 98 of the 114 behaviour rows (S, P, X, W, B and H). Counting also the call rows, keys, menus, storage keys, globals, host members and capabilities, 216 of 253 rows have no test (98 + 59 + 16 + 13 + 7 + 11 + 4 + 8). A row with a test is covered only as the table says (a DOM read, a count in main, a static check). No test did then what the new page has to do, which is to draw the page and answer a click.
 
