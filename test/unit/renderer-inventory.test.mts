@@ -43,12 +43,19 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * of its cell before `NOT_ON_THE_PAGE`. The pull request that builds a part takes the words out of the cell and the part out
  * of this list. S7 is done when both lists are empty. The parts are those of docs/answers-05-s7-parts.md §2; its part 2, the
  * styles, is built: renderer-project-css.test.mts holds them, those of the browser (B1, a row of S8) too.
- * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found nine; the ones below, and in `S8_PARTS_NOT_DONE`, are left.
+ * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found nine: eight are built, and B5 is D-060.
+ * The drawn runs of renderer-project-list-legacy.test.mts with more steps found the ones below: the next request builds them.
  */
 const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P14: ['the reason of a failed start in the tooltip of an "Error" tab'],
-  P24: ['an agent that finishes in the tab on the screen is told as looked at (t1470)'],
-  N7: ['Esc in the menu gives the focus back to the terminal'],
+  P24: [
+    'with a layout of the file and a tab that main asks to show in the first list, the tab that took the focused part for a moment is told as looked at too',
+  ],
+  P34: ['`host.pages.show` of a tab that is not on the page does nothing, and does not show it when it comes'],
+  P35: [
+    'a part that waits for its tab takes it at once when a tab is moved in the strip',
+    'a part that waits for its tab takes it at once when a plugin opens one and does not show it',
+    'the layout is written after a tab is moved in the strip',
+  ],
 };
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
@@ -61,9 +68,7 @@ const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
  */
 const S8_NOT_DONE: Record<string, string> = {};
 /** As `S7_PARTS_NOT_DONE`, for the rows of S8 that have a test of their number. */
-const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  B5: ['the agent that a cancelled Ctrl+Tab passed last gets the screenshot'],
-};
+const S8_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 /** The keys K1–K16 (§7.1), the menus N1–N14 (§7.2) and the storage keys L1–L9 (§7.3) that are not asked of S7, and whose they are. */
 const NOT_S7: Record<string, string> = {
   K7: 'the terminal (X rows of S6)',

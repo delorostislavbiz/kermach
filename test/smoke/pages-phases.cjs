@@ -40,6 +40,12 @@ const PHASES = [
   { name: 'hide-new' },
   { name: 'rename-old' },
   { name: 'rename-new' },
+  { name: 'ends-old' },
+  { name: 'ends-new' },
+  { name: 'more-old' },
+  { name: 'more-new' },
+  { name: 'error-old' },
+  { name: 'error-new' },
   { name: 'marks-old' },
   { name: 'marks-new' },
 ];

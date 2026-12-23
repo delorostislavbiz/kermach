@@ -6,7 +6,19 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { app, webContents, check, info, sleep, until, openWindow, mainLog, run, DATA } = require('./browser-common.cjs');
+const {
+  app,
+  webContents,
+  ipcMain,
+  check,
+  info,
+  sleep,
+  until,
+  openWindow,
+  mainLog,
+  run,
+  DATA,
+} = require('./browser-common.cjs');
 
 const PHASE = String(process.env.SMOKE_PHASE);
 const TEMP = String(process.env.SMOKE_TEMP || '');
@@ -16,6 +28,10 @@ if (!TEMP || fs.realpathSync.native(os.tmpdir()).toLowerCase() !== fs.realpathSy
   app.exit(1);
   process.exit(1);
 }
+/** What the page told the daemon it looked at (`term:seen`), in order. */
+const looked = [];
+ipcMain.on('term:seen', (_e, a) => looked.push(a && a.sid));
+const REFUSAL = 'the list is refused by the check';
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 
 const tools = (p) => {
@@ -28,7 +44,14 @@ const tools = (p) => {
     await sleep(300);
   };
   const opened = (sid) => until(() => js(`!!document.querySelector('${pane(sid)} .xterm')`));
-  return { active, show, opened };
+  const focused = () =>
+    js(`(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body) return 'body';
+      const at = e.closest('#panes > .pane');
+      return e.tagName + '.' + String(e.className).split(' ')[0] + (at ? ' in ' + at.dataset.sid : '');
+    })()`);
+  return { pane, active, show, opened, focused };
 };
 
 /** A site tab with a real page of 127.0.0.1 in it; its sid. */
@@ -293,12 +316,254 @@ const rename = async (p, d) => {
   check('K4: F2 on a site tab opens no dialog', !!onTerminal && got.active && onPage === '', JSON.stringify(got));
 };
 
+/** A program that keeps what it gets; Enter makes its title say "works", the letter `d` says "done", as Claude. */
+const agentProgram = (name) =>
+  `process.stdin.setRawMode(true);process.stdin.on('data',(d)=>{require('fs').appendFileSync(${JSON.stringify(`${name}.got`)},d);if(String(d).includes('\\r'))process.stdout.write('\\x1b]0;\\u25d0 agent\\x07');if(String(d)==='d')process.stdout.write('\\x1b]0;\\u2733 agent\\x07')});console.log('ready')`;
+
+// P24: "looked at" when an agent ends.
+const ends = async (p, d) => {
+  const { js } = p;
+  const t = tools(p);
+  const agentTab = (name) => d.tab(name, 'claude', { args: ['-e', agentProgram(`${name}-${PHASE}`)] });
+  const one = await agentTab('one');
+  const two = await agentTab('two');
+  for (const sid of [one, two]) await t.opened(sid);
+
+  const state = async (sid) => (await d.c.request('list', {})).sessions.find((s) => s.sid === sid);
+  const finish = async (sid) => {
+    await d.c.request('write', { sid, data: '\r' });
+    const worked = await until(async () => (await state(sid)).state === 'working');
+    await sleep(700);
+    looked.length = 0;
+    await d.c.request('write', { sid, data: 'd' });
+    const done = await until(async () => (await state(sid)).state === 'done');
+    await sleep(2000);
+    const s = await state(sid);
+    return {
+      worked: !!worked,
+      done: !!done,
+      looked: looked.filter((x) => x === sid).length,
+      unseen: s.unseen,
+      active: (await t.active()) === sid,
+      hasFocus: await js('document.hasFocus()'),
+    };
+  };
+  await t.show(one);
+  await sleep(1000);
+  const open = await finish(one);
+  seen('P24, the open tab', open);
+  check(
+    'P24: an agent that ends in the open tab is told to the daemon as looked at',
+    open.worked && open.done && open.active && open.looked > 0 && open.unseen === false,
+    JSON.stringify(open),
+  );
+  const away = await finish(two);
+  seen('P24, a tab not open', away);
+  check(
+    'P24, control: an agent that ends in a tab that is not open stays not looked at',
+    away.worked && away.done && !away.active && away.looked === 0 && away.unseen === true,
+    JSON.stringify(away),
+  );
+};
+
+/** The menu of the tab of a terminal closed by a press outside: where the focus is then. Printed only. */
+const outside = async (p, t, sid) => {
+  const { js, hit, wc } = p;
+  const menu = () => js("!!document.querySelector('.dlg-menu .item')");
+  const [width, height] = await js('[innerWidth, innerHeight]');
+  const zoom = wc.getZoomFactor();
+  const places = { corner: [4, 4], middle: [Math.round((width * zoom) / 2), Math.round((height * zoom) / 2)] };
+  for (const [name, [x, y]] of Object.entries(places)) {
+    await hit(`${t.pane(sid)} .xterm-screen`);
+    await sleep(300);
+    const before = await t.focused();
+    await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
+    const open = await until(menu);
+    await sleep(200);
+    const during = await t.focused();
+    const at = await js(`document.elementFromPoint(${x / zoom}, ${y / zoom})?.className || ''`);
+    wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    const gone = await until(async () => !(await menu()));
+    await sleep(500);
+    seen(`the menu of a tab, a press outside (${name})`, {
+      open: !!open,
+      at,
+      before,
+      during,
+      gone: !!gone,
+      after: await t.focused(),
+    });
+  }
+};
+
+/**
+ * P18: a document with unsaved changes asks before its tab closes. While the question is open the focus is on its button
+ * "Save": an Enter must not go to the text under it. After Ctrl+Shift+W the document gets the focus back.
+ */
+const unsaved = async (p, t) => {
+  const { js, wc } = p;
+  await p.press('#addMarkdownNew');
+  await until(() => js("!!document.querySelector('input.field')"));
+  await js(`(() => {
+    const f = document.querySelector('input.field');
+    f.value = ${JSON.stringify(`${PHASE}.md`)};
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    f.closest('.dlg').querySelector('button.ok').click();
+  })()`);
+  const doc = '#panes > .pane.page.mdpane.on';
+  const opened = await until(() => js(`!!document.querySelector('${doc} textarea')`));
+  check('P18: a new document opens as a page tab', !!opened);
+  if (!opened) return;
+  await sleep(500);
+  const sid = await js(`document.querySelector('${doc}').dataset.sid`);
+  await js(`document.querySelector('${doc} .mdseg [data-v="edit"]').click()`);
+  await js(`(() => {
+    const e = document.querySelector('${doc} textarea');
+    e.value = 'changed';
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+    e.focus();
+  })()`);
+  await sleep(300);
+  const asked = () => js("!!document.querySelector('.dlg-back button.save')");
+  const text = `TEXTAREA.mded in ${sid}`;
+  const by = {
+    menu: async () => {
+      await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
+      await until(() => p.press('.dlg-menu .item[data-id="close"]'));
+    },
+    key: () =>
+      js(`document.querySelector('${doc} textarea').dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'W', code: 'KeyW', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))`),
+  };
+  for (const how of ['menu', 'key']) {
+    await js(`document.querySelector('${doc} textarea').focus()`);
+    const before = await t.focused();
+    await by[how]();
+    const open = await until(asked);
+    await sleep(500);
+    const during = await t.focused();
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    const gone = await until(async () => !(await asked()));
+    await sleep(500);
+    const got = { before, open: !!open, during, gone: !!gone, after: await t.focused() };
+    seen(`P18, the close by the ${how}`, got);
+    check(
+      `P18: the question about unsaved changes keeps the focus, the close by the ${how}`,
+      got.before === text && got.open && got.during === 'BUTTON.ok' && got.gone,
+      JSON.stringify(got),
+    );
+    if (how === 'key')
+      check('P18: after Ctrl+Shift+W and Esc the document has the focus back', got.after === text, JSON.stringify(got));
+  }
+  // The menu does not ask for the focus: the tab that takes the place of the document must take it itself.
+  await by.menu();
+  await until(asked);
+  await js("document.querySelector('.dlg-back button.drop').click()");
+  const left = await until(() => js(`!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
+  await sleep(500);
+  const last = { left: !!left, active: await t.active(), focus: await t.focused() };
+  seen('P18, not saved', last);
+  check(
+    'P18: a document closed by the menu and not saved goes, and the terminal that takes its place has the focus',
+    last.left && !!last.active && last.focus.endsWith(` in ${last.active}`),
+    JSON.stringify(last),
+  );
+};
+
+// N7, in the look with the new frame: the menu "⋯" of the right panel closed without a choice.
+const more = async (p, d) => {
+  const { js, hit, wc } = p;
+  const t = tools(p);
+  const one = await d.tab('one', 'shell');
+  await t.opened(one);
+  await t.show(one);
+  await p.press('#rightShow');
+  const button = '[data-act="more"]';
+  const there = await until(() => js(`!!document.querySelector('${button}')?.offsetParent`));
+  const menu = () => js("[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.textContent.trim())");
+  const closed = async (how) => {
+    // The focus is in the terminal before the press, as after work in it.
+    await hit(`${t.pane(one)} .xterm-screen`);
+    await sleep(300);
+    const before = await t.focused();
+    await hit(button);
+    const items = await until(async () => {
+      const x = await menu();
+      return x.length && x;
+    });
+    await sleep(200);
+    const during = await t.focused();
+    if (how === 'Esc') {
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    } else {
+      wc.sendInputEvent({ type: 'mouseDown', x: 4, y: 4, button: 'left', clickCount: 1 });
+      wc.sendInputEvent({ type: 'mouseUp', x: 4, y: 4, button: 'left', clickCount: 1 });
+    }
+    const gone = await until(async () => !(await menu()).length);
+    await sleep(500);
+    return { items, before, during, after: await t.focused(), gone: !!gone };
+  };
+  if (there) {
+    for (const how of ['Esc', 'a press outside']) {
+      const got = await closed(how);
+      seen(`N7, ${how}`, got);
+      // A press outside leaves the focus on the body in the legacy page too: it is printed only.
+      if (how !== 'Esc') continue;
+      check(
+        `N7: the menu "⋯" closed by ${how} gives the focus back to the terminal`,
+        !!got.items && got.gone && got.before.includes(one) && got.after === got.before,
+        JSON.stringify(got),
+      );
+    }
+  } else
+    check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
+  await outside(p, t, one);
+  await unsaved(p, t);
+};
+
+// P14: the tooltip of the tab "Error" says why.
+const error = async (p) => {
+  await until(() => p.js("!!document.querySelector('#tabs .tab')"));
+  await sleep(1000);
+  const got = await p.js(`({
+    tabs: [...document.querySelectorAll('#tabs .tab')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
+    tips: [...document.querySelectorAll('[title]')].map((x) => x.title).filter((x) => x.includes(${JSON.stringify(REFUSAL)})),
+  })`);
+  seen('P14', got);
+  check(
+    'P14: a tooltip of the tab "Error" holds the reason',
+    got.tabs.length === 1 && got.tips.length > 0,
+    JSON.stringify(got),
+  );
+};
+
 // browser-common.cjs chose a look without the new frame. No look at all is Termius Dark.
 const theme = /^step-(kermach)-/.exec(PHASE)?.[1];
-if (PHASE.startsWith('step'))
+if (PHASE.startsWith('step') || PHASE.startsWith('more'))
   fs.writeFileSync(
     path.join(DATA, 'settings.json'),
     JSON.stringify(theme ? { ui: theme, lang: 'ru' } : { lang: 'ru' }),
   );
-const STEPS = { restart, empty, step, hide, rename };
+// The first list of the window is refused: the page then makes its tab "Error".
+if (PHASE.startsWith('error')) {
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, fn) =>
+    handle(
+      channel,
+      channel === 'term:list' ? (e, ...args) => (args[0]?.open ? { error: REFUSAL } : fn(e, ...args)) : fn,
+    );
+}
+// The kind "claude" is started from the PATH: a stand-in, never the real one.
+if (PHASE.startsWith('ends')) {
+  const bin = path.join(DATA, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(bin, `${n}.cmd`), '@exit /b 0\r\n');
+  process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+}
+const STEPS = { restart, empty, step, hide, rename, ends, more, error };
 run(STEPS[PHASE.split('-')[0]]);

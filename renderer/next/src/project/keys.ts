@@ -15,9 +15,8 @@
 import { Effect, Queue, Stream, type Cause } from 'effect';
 import type { Html } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
-import { iconView, type Own } from '../shared/icons.ts';
+import { iconView, type Own, safeColor } from '../shared/icons.ts';
 import { isMac, project, tab, tabCmd, type KeyLetter } from '../shared/keys.ts';
-import { colorOfTab } from './tab-list.ts';
 import type { Pane, Walk } from './tabs.ts';
 
 /** What a key of the window means. */
@@ -189,7 +188,7 @@ export const switcher = <M>(h: Html.H<M>, own: Own, walk: Walk | null, panes: re
               ...(on && { background: 'var(--accent,#2091F6)', color: 'var(--on-accent,#fff)' }),
             })
             .children(
-              iconView(h, own, p.icon, { color: on ? '#fff' : colorOfTab(p), size: 14 }),
+              iconView(h, own, p.icon, { color: on ? '#fff' : safeColor(p.color), size: 14 }),
               h.span.style({ overflow: 'hidden', textOverflow: 'ellipsis' }).children(p.title),
             ),
         ];

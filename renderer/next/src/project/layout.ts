@@ -175,6 +175,8 @@ export interface State {
   readonly prevFocus: number;
   readonly active: string;
   readonly recent: readonly string[];
+  /** The tab `show` or `focusPart` put on the screen last, not one that took a part by itself or that a walk passes; absent: none did. */
+  readonly chosen?: string;
 }
 export const NO_LAYOUT: State = { lay: null, restoring: null, prevFocus: -1, active: '', recent: [] };
 
@@ -238,7 +240,9 @@ export const placed = (now: State, strip: Strip, sid: string, beside = false): S
 /** `show` of a tab in a layout: the tab is on the screen, it is the recent one unless a walk goes (`walking`), and it is placed. */
 export const shownIn = (now: State, strip: Strip, sid: string, walking = false, beside = false): State => {
   if (!has(strip, sid)) return now;
-  const next: State = { ...now, active: sid, recent: walking ? now.recent : recently(now.recent, sid) };
+  const next: State = walking
+    ? { ...now, active: sid }
+    : { ...now, active: sid, recent: recently(now.recent, sid), chosen: sid };
   return placed(next, strip, sid, beside);
 };
 
@@ -260,7 +264,7 @@ export const changed = (now: State, strip: Strip, kind: string, fr?: unknown, ki
   if (!COUNT[kind] || kind === 'one') {
     const first = strip.find((t) => !t.page) ?? strip[0];
     const a = now.active && has(strip, now.active) ? now.active : (first?.sid ?? '');
-    return { ...base, lay: null, active: a, recent: a ? recently(now.recent, a) : now.recent };
+    return { ...base, lay: null, active: a, recent: a ? recently(now.recent, a) : now.recent, chosen: a };
   }
   const n = COUNT[kind] as number;
   const parts: string[] = new Array<string>(n).fill('');
@@ -303,6 +307,7 @@ export const focused = (now: State, j: number): State => {
     prevFocus: f.prevFocus,
     active: sid,
     recent: sid ? recently(now.recent, sid) : now.recent,
+    chosen: sid,
   };
 };
 

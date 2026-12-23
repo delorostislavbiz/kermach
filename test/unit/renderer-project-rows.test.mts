@@ -281,16 +281,16 @@ describe('renderer/next: the rows of the project window, played from their cases
         const closing = () => (plugins().mount.args as { closing?: unknown }).closing;
         plugins().answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 });
         yield* wait();
-        expect(closing()).toEqual({ sid: '', n: 0 });
+        expect(closing()).toEqual({ sid: '', n: 0, back: false });
         expect(all(root, inside(byId('tabs'), Locator.className('tab')))[1]?.attrs['data-sid']).toBe('md:1');
         yield* cross('md:1');
         expect(questions()).toEqual([]);
-        expect(closing()).toEqual({ sid: 'md:1', n: 1 });
+        expect(closing()).toEqual({ sid: 'md:1', n: 1, back: false });
         // The plugin keeps it (it has not dropped it): the tab is still there; its menu, then "Close tab".
         yield* menu('md:1');
         expect(items()).toEqual(['close']);
         yield* press(and(testId('menu.item'), attr('data-id', 'close')));
-        expect(closing()).toEqual({ sid: 'md:1', n: 2 });
+        expect(closing()).toEqual({ sid: 'md:1', n: 2, back: false });
         expect(sids()).toContain('md:1');
         plugins().answer({ what: 'dropped', sid: 'md:1' });
         yield* wait();
@@ -381,6 +381,33 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(all(root, testId('menu.item'))).toEqual([]);
         // The panel on the screen stays.
         expect(dom.open()).toEqual(['plugin-roadmap-panel']);
+      }),
+    );
+  });
+
+  it('N7: Esc in the menu "..." gives the focus back to the terminal, a press outside leaves it (project-page.js:2145)', async () => {
+    await panel(ProjectRowCases.N7)((p) =>
+      Effect.gen(function* () {
+        const { root, act, press } = p;
+        const { host } = yield* TestHost.TestHost;
+        const last = (name: string) =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === name)
+            .at(-1)!;
+        const focus = () => (last('Xterm').mount.args as { focus: number }).focus;
+        yield* press(byId('rightShow'));
+        const before = focus();
+        yield* press(act('more'));
+        Locator.fire(all(root, Locator.className('dlg-menu-back'))[0]!, 'mousedown', { button: 0 });
+        yield* wait();
+        expect(all(root, testId('menu.item'))).toEqual([]);
+        expect(focus()).toBe(before);
+        yield* press(act('more'));
+        last('Surface').answer('esc');
+        yield* wait();
+        expect(all(root, testId('menu.item'))).toEqual([]);
+        expect(focus()).toBe(before + 1);
       }),
     );
   });

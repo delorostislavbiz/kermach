@@ -61,6 +61,8 @@ export const PluginTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('closing'), sid: Schema.String }),
   /** Main refused the close: the tab stays, with the words of main. */
   Schema.Struct({ what: Schema.Literal('kept'), sid: Schema.String, text: Schema.String }),
+  /** The plugin of a page tab has answered its close by Ctrl+Shift+W: the focus comes back (project-page.js:1207). */
+  Schema.Struct({ what: Schema.Literal('refocus') }),
   /** A tab of the background that `kermach tab close` closed (project/cli.ts): it leaves the list of the background. */
   Schema.Struct({ what: Schema.Literal('unbackground'), sid: Schema.String }),
   /** A page tab (`host.pages.addTab`) at its place in the strip (tabs.ts `PAGE_END`: always at the end). */
@@ -156,6 +158,8 @@ export const Plugins = Mount.makeStream(
       /** The live agents that understand images, in strip order, and the tabs shown, the latest last (the browser's). */
       agents: Schema.Array(Schema.Struct({ sid: Schema.String, title: Schema.String })),
       recent: Schema.Array(Schema.String),
+      /** The agent shown last, '' none. */
+      agent: Schema.String,
       /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
       pages: Schema.Array(
         Schema.Struct({
@@ -172,8 +176,8 @@ export const Plugins = Mount.makeStream(
       draws: Schema.Finite,
       /** The item of a plugin in "+" pressed last, and how many presses there were. */
       pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
-      /** The page tab whose close came last, and how many there were. */
-      closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite }),
+      /** The page tab whose close came last, how many there were, and whether the focus comes back after the answer. */
+      closing: Schema.Struct({ sid: Schema.String, n: Schema.Finite, back: Schema.Boolean }),
       /** The colour and the icon chosen last for a page tab, and how many choices there were. */
       looking: Schema.Struct({ sid: Schema.String, color: Schema.String, icon: Schema.String, n: Schema.Finite }),
       /** For the size of a tab a plugin opens: the font and colours of the page, and the first measure of the area. */
@@ -242,6 +246,7 @@ export const Plugins = Mount.makeStream(
               {
                 agents: () => now.agents,
                 recent: () => now.recent,
+                agent: () => now.agent,
                 active: () => now.active,
                 tabKey: (kind, shift, sid) => void Queue.offerUnsafe(queue, { what: 'key', kind, shift, sid }),
                 failed: (kind, text) => void Queue.offerUnsafe(queue, { what: 'failed', kind, text }),
@@ -273,7 +278,10 @@ export const Plugins = Mount.makeStream(
                 // Its action is the code of a plugin. What it throws is an error of the window, as in the click of the
                 // legacy item (the journal names the plugin by its file), and must not end this stream for every plugin.
                 if (press) queueMicrotask(() => pages.pressed(press));
-                if (shut) void pages.close(shut);
+                if (shut)
+                  void pages.close(shut).then((answered) => {
+                    if (answered && next.closing.back) Queue.offerUnsafe(queue, { what: 'refocus' });
+                  });
                 // After each change of the page, as the legacy page tells them after each render. A redraw that changes no
                 // other argument is a change of `draws`; one that changes both is one change.
                 const told = (): void => loader?.told();

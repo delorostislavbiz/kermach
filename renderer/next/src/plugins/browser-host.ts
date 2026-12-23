@@ -24,6 +24,8 @@ export type BrowserWindow = {
   readonly agents: () => readonly { readonly sid: string; readonly title: string }[];
   /** The tabs the person showed, the latest last. */
   readonly recent: () => readonly string[];
+  /** The agent the person was shown last, '' none; it may have ended. */
+  readonly agent: () => string;
   /** The tab on the screen. */
   readonly active: () => string;
   /** A key of a page tab; `sid` is the tab that sent it, '' the one on the screen. */
@@ -46,16 +48,18 @@ const KEYS: readonly string[] = ['close', 'recent', 'up', 'cancel', 'next', 'pre
 
 /**
  * Where a snapshot and a chosen element go (t38, t39): the tab on the screen, if it is an agent; otherwise the agent shown
- * last; otherwise the first agent in the strip. The legacy `lastAgent` is the agent tab shown last, and the legacy third
- * step, the most recent agent of the walk list, is the same tab: both are read here from the list of recent tabs.
+ * last (`last`; one that Ctrl+Tab only passed is not, divergence: D-060); otherwise the most recent agent; otherwise the first
+ * agent in the strip.
  */
 export const agentTargetOf = (
   agents: readonly { readonly sid: string }[],
   recent: readonly string[],
   active: string,
+  last: string,
 ): string => {
   const agent = (sid: string) => agents.some((a) => a.sid === sid);
   if (agent(active)) return active;
+  if (agent(last)) return last;
   for (const sid of [...recent].reverse()) if (agent(sid)) return sid;
   return agents[0]?.sid ?? '';
 };
@@ -104,7 +108,7 @@ export const browserHost = (raw: Raw, page: HostPage, win: BrowserWindow, act: A
     on: (event: string, cb: (payload: unknown) => void) => raw.plugin.on('browser', event, cb),
     icons: win.icons(),
     ...page.pages,
-    agentTarget: () => agentTargetOf(win.agents(), win.recent(), win.active()),
+    agentTarget: () => agentTargetOf(win.agents(), win.recent(), win.active(), win.agent()),
     // 'close' closes the tab whose page sent the key, not the one on the screen: in a layout they may be in different parts.
     tabKey: (kind: string, shift: boolean, sid?: string) => {
       if (KEYS.includes(kind)) win.tabKey(kind as BrowserKey, !!shift, sid || '');

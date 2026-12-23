@@ -36,6 +36,7 @@ import type { TabLook } from './tab-list.ts';
 import {
   inStrip,
   listed,
+  noted,
   type Pane,
   stepOrder,
   stepped,
@@ -119,10 +120,12 @@ export const stateOf = (tabs: Tabs, lm: LayoutModel): State => ({
 });
 /** What a layout.ts function made, put back. A walk of Ctrl+Tab ends with a choice. */
 export const merged = (tabs: Tabs, lm: LayoutModel, st: State): { tabs: Tabs; layout: LayoutModel } => ({
-  tabs:
+  tabs: noted(
     st.active === tabs.active && st.recent === tabs.recent && !tabs.walk
       ? tabs
       : { ...tabs, active: st.active, recent: [...st.recent], walk: null },
+    st.chosen ?? '',
+  ),
   layout: { ...lm, lay: st.lay, restoring: st.restoring, prevFocus: st.prevFocus },
 });
 export { NO_LAYOUT };
@@ -168,7 +171,9 @@ export const leftIn = (
     stripOf(before).map((x) => x.sid),
     sid,
   );
-  const next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+  // The neighbour that `out` shows is that of a page with no layout: it is not the agent shown last here.
+  const kept = { ...out, agent: before.agent === sid ? '' : before.agent };
+  const next = merged(kept, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
   return settled(next.tabs, next.layout, revived);
 };
 
@@ -177,7 +182,8 @@ export const leftIn = (
  * that the daemon started again comes under another sid (t192): it takes the part of the old one, found by its kind and its
  * place among them, both read before the old one leaves (t398). When it is not in this list, its key waits in the part.
  * `first`: the first list of the window. `making`: see `taken`. `waits`: such a key waits, 5 s from now, and the keys of the
- * file with it (`restoreUntil`).
+ * file with it (`restoreUntil`). `passed`: a tab that main asked to show and that lost the focused part to such a tab at
+ * once; the legacy page tells it as looked at all the same (P24), '' none.
  */
 export const listedIn = (
   tabs: Tabs,
@@ -185,8 +191,8 @@ export const listedIn = (
   list: readonly Tab[],
   first: boolean,
   making = false,
-): { tabs: Tabs; layout: LayoutModel; waits: boolean } => {
-  if (!lm.lay) return { tabs: listed(tabs, list, making), layout: lm, waits: false };
+): { tabs: Tabs; layout: LayoutModel; waits: boolean; passed: string } => {
+  if (!lm.lay) return { tabs: listed(tabs, list, making), layout: lm, waits: false, passed: '' };
   let out = taken(tabs, list, making);
   // The new tabs come one by one, with the ones they replace still there, and a key that waited may take each. In the first
   // list only a tab with the same sid is found so: a place among its kind says nothing until all are here.
@@ -213,7 +219,9 @@ export const listedIn = (
   };
   // A tab that main asked to show comes first; one that was started again takes its part back from it, as in `sync`.
   let { walk } = tabs;
+  let passed = '';
   if (here(out.wanted)) {
+    passed = out.wanted;
     st = shownIn(st, strip, out.wanted);
     out = { ...out, wanted: '' };
     walk = null;
@@ -231,7 +239,8 @@ export const listedIn = (
   }
   const next = merged(out, lm, st);
   const layout = waits ? { ...next.layout, late: false, wait: lm.wait + 1 } : next.layout;
-  return { ...settled({ ...next.tabs, walk }, layout, true), waits };
+  const { tabs: seen, layout: laid } = settled({ ...next.tabs, walk }, layout, true);
+  return { tabs: seen, layout: laid, waits, passed: passed === seen.active ? '' : passed };
 };
 
 // ---- The keys of the tabs inside a layout (P36) -------------------------------------------------------------------
