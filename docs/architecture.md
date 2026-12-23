@@ -134,8 +134,8 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 
 ## 6. Renderer
 
-This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which stable loads and which are still in
-the tree. Channel `next` loads the new pages of section 16.
+This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which are still in the tree as the way
+back (`--pages=legacy`, or the key `pages` of `settings.json`). Both channels load the new pages of section 16.
 
 - No framework. Each page is an IIFE that reads `window.kermach`, builds DOM with
   `createElement`/`innerHTML` template strings (manual `esc()` escaping) and `onclick`/`addEventListener`.
