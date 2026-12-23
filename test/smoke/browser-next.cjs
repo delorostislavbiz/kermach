@@ -15,8 +15,12 @@ const {
   webContents,
   asked,
   opened,
+  programs,
   run,
+  PROJECT,
 } = require('./browser-common.cjs');
+const fs = require('fs');
+const path = require('path');
 
 /** What a start saw, printed for the comparison of the two pages. */
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
@@ -569,6 +573,107 @@ const steps = async (p, d) => {
     JSON.stringify({ chosen, clickedAt }),
   );
   server.close();
+
+  // The row of window.KermachMarkdownHas, Open, Off in docs/renderer-inventory.md: the three functions that the plugin
+  // "Markdown" puts on the window for the links of a terminal, the real ones. `KermachMarkdownHas` makes a bare name a link,
+  // `KermachMarkdownOpen` opens a document tab, `KermachMarkdownOff` asks what to do while the plugin is off. The page reads
+  // them at each press.
+  fs.mkdirSync(path.join(PROJECT, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(PROJECT, 'docs', 'plan360.md'), '# plan360\n');
+  fs.writeFileSync(path.join(PROJECT, 'real360.md'), '# real360\n');
+  const names = ['docs/plan360.md', 'real360.md', 'nope360.md'];
+  const docs = await d.tab('docs360', 'shell', {
+    args: ['-e', `console.log(${JSON.stringify(names.join('\n'))});console.log('ready');setInterval(()=>{},1e6)`],
+  });
+  const docScreen = `${pane(docs)} .xterm-screen`;
+  await until(() => js(`!!document.querySelector('#tabs .tab[data-sid="${docs}"]')`));
+  /** The mouse on the second cell of the row that reads `name`, as a hand: there, and whether the row is a link. */
+  const hover = async (name) => {
+    await press(`#tabs .tab[data-sid="${docs}"]`);
+    await until(() => p.middle(docScreen));
+    const screen = await until(() =>
+      js(`window.KermachTermBuffer(${JSON.stringify(docs)}).then((r) => {
+        const rowOf = (text) => r.lines.findIndex((l) => l.text.trim() === text);
+        const row = rowOf(${JSON.stringify(name)}), idle = rowOf('ready');
+        return row < 0 || idle < 0 ? null : { row, idle, cols: r.cols, rows: r.rows };
+      })`),
+    );
+    if (!screen) return null;
+    const box = await js(
+      `(() => { const r = document.querySelector('${docScreen}').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`,
+    );
+    const zoom = wc.getZoomFactor();
+    const cell = (row) => ({
+      x: Math.round((box.x + (box.w / screen.cols) * 1.5) * zoom),
+      y: Math.round((box.y + (box.h / screen.rows) * (row + 0.5)) * zoom),
+    });
+    const at = cell(screen.row);
+    const hinted = () => js(`!!document.querySelector('${docScreen}').title`);
+    // Away first, to the row "ready", which is no link: the terminal asks for the links of a row when the mouse comes to
+    // it, and the page takes the hint of the link before away itself.
+    wc.sendInputEvent({ type: 'mouseMove', ...cell(screen.idle) });
+    const clear = await until(async () => !(await hinted()), 30);
+    wc.sendInputEvent({ type: 'mouseMove', ...at });
+    const link = await until(hinted, 30);
+    return { at, link: !!link, clear: !!clear };
+  };
+  const pressAt = (at) => {
+    for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+  };
+  const shownDoc = () => js("(document.querySelector('#panes > .pane.mdpane.on') || {}).dataset?.sid || ''");
+  const offDialog = () => js("document.body.textContent.includes('Встроенный редактор выключен')");
+  /** Press on the name: what came of it, a document tab or the dialog of the plugin that is off. */
+  const pressName = async (name) => {
+    const h = await hover(name);
+    if (!h) return { link: false, found: false };
+    if (!h.clear) return { link: false, found: true, hintStayed: true };
+    pressAt(h.at);
+    await until(async () => (await shownDoc()) || (await offDialog()), 30);
+    return { link: h.link, found: true, doc: !!(await shownDoc()), dialog: await offDialog() };
+  };
+
+  const onPath = await pressName('docs/plan360.md');
+  const onBare = await pressName('real360.md');
+  const tabsThen = (await strip()).length;
+  const onNone = await pressName('nope360.md');
+  const tabsAfter = (await strip()).length;
+  seen('360 on', { onPath, onBare, onNone, programs: programs.length });
+  check(
+    'window.KermachMarkdownOpen, KermachMarkdownHas: with "Markdown" on, a press on a document opens its tab, and a bare name is a link only if the file is there',
+    onPath.link &&
+      onPath.doc &&
+      !onPath.dialog &&
+      onBare.link &&
+      onBare.doc &&
+      !onNone.link &&
+      !onNone.doc &&
+      tabsAfter === tabsThen &&
+      programs.length === 0,
+    JSON.stringify({ onPath, onBare, onNone, tabsThen, tabsAfter, programs }),
+  );
+
+  await js('window.kermach.settings.set({ plugins: { markdown: false } }).then(() => 0)');
+  await until(() => js("typeof window.KermachMarkdownOpen !== 'function'"));
+  const offPath = await pressName('docs/plan360.md');
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0");
+  await until(async () => !(await offDialog()));
+  await sleep(200);
+  seen('360 off', { offPath, programs: programs.length });
+  check(
+    'window.KermachMarkdownOff: with "Markdown" off, the same press asks in the window of the plugin, and no program of the system is started',
+    offPath.link && offPath.dialog && !offPath.doc && programs.length === 0,
+    JSON.stringify({ offPath, programs }),
+  );
+
+  await js('window.kermach.settings.set({ plugins: { markdown: true } }).then(() => 0)');
+  await until(() => js("typeof window.KermachMarkdownOpen === 'function'"));
+  const againPath = await pressName('docs/plan360.md');
+  seen('360 on again', { againPath, programs: programs.length });
+  check(
+    'window.KermachMarkdownOpen: turned on again on the open page, the same press opens the tab again',
+    againPath.link && againPath.doc && !againPath.dialog && programs.length === 0,
+    JSON.stringify({ againPath, programs }),
+  );
 };
 
 run(steps);

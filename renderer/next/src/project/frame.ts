@@ -48,7 +48,7 @@ import { guarded } from '../shared/failed.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { OwnIcons } from '../shared/icons.ts';
-import { Look } from '../shared/look.ts';
+import { isNewLook, Look } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { LayoutGet } from '../adapter/layout.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
@@ -128,19 +128,7 @@ import {
   withGroup,
   withSide,
 } from './side-prefs.ts';
-import {
-  changed,
-  chosenInSlot,
-  closedIn,
-  dataOf,
-  dragged,
-  dropped,
-  focused,
-  placed,
-  restored,
-  shownIn,
-  type State,
-} from './layout.ts';
+import { changed, chosenInSlot, dataOf, dragged, dropped, focused } from './layout.ts';
 import {
   grips,
   LayoutModel,
@@ -164,6 +152,9 @@ import {
   walkCancelledIn,
   walkedIn,
   walkEndedIn,
+  leftIn,
+  listedIn,
+  settled,
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
 import { Looked } from './looked.ts';
@@ -188,7 +179,6 @@ import {
   hidden,
   inStrip,
   kept,
-  listed,
   looked,
   lost,
   moved,
@@ -354,8 +344,8 @@ const Msg = UiSchema.TaggedEnum({
   ClosedAgents: {},
   /** The layout of the file (P35): what `layout:get` gave, null when there is none. Then the first list is asked. */
   LayoutRead: { saved: Schema.Unknown },
-  /** 5 s after the first list: a tab that comes later does not go into its part by the file. */
-  Late: {},
+  /** 5 s after the first list, or after the loss of a tab in a part: one that comes later does not go into the part. */
+  Late: { wait: Schema.Finite },
   /** The button "Layout" (N4), and the place under it. */
   OpenedLayout: {},
   LayoutAt: { x: Schema.Finite, y: Schema.Finite },
@@ -532,18 +522,7 @@ const redrawn = (draws: number, before: Tabs['background'], after: Tabs['backgro
  * view in another part (P19), and the file is written when its keys changed.
  */
 const leaving = (before: Tabs, out: Tabs, sid: string, lm: LayoutModel, revived: boolean) => {
-  let next = { tabs: out, layout: lm };
-  if (lm.lay) {
-    const after = stripOf(out);
-    const r = closedIn(
-      stateOf(before, lm),
-      after,
-      stripOf(before).map((x) => x.sid),
-      sid,
-    );
-    next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
-    next = settled(next.tabs, next.layout, revived);
-  }
+  const next = leftIn(before, out, sid, lm, revived);
   const w = writing(next.tabs, next.layout, revived, false);
   return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
 };
@@ -585,7 +564,8 @@ const partFocused = (
   j: number,
 ) => {
   if (!layout.lay || j < 0 || j === layout.lay.focus) return { tabs, layout, cmds: [] };
-  const next = merged(tabs, layout, focused(stateOf(tabs, layout), j));
+  const out = merged(tabs, layout, focused(stateOf(tabs, layout), j));
+  const next = settled(out.tabs, out.layout, revived);
   const w = writing(next.tabs, next.layout, revived, true);
   return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
 };
@@ -664,24 +644,11 @@ const madeOne = (before: number, had: readonly string[], sid: string) => {
     : { making, held: [], cmds: [TermListAgain.make()] };
 };
 
-/**
- * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
- * they come, and the tab on the screen is in a part (P19, P35).
- */
-const settled = (
-  tabs: Tabs,
-  lm: LayoutModel,
-  revived: boolean,
-  beside = false,
-): { tabs: Tabs; layout: LayoutModel } => {
-  if (!lm.lay) return { tabs, layout: lm };
-  const alive = new Set(tabs.panes.map((p) => p.sid));
-  const lay = { ...lm.lay, parts: lm.lay.parts.map((s) => (alive.has(s) ? s : '')) };
-  const strip = stripOf(tabs);
-  let st: State = restored(stateOf(tabs, { ...lm, lay }), strip, revived, lm.late).state;
-  if (st.active) st = placed(st, strip, st.active, beside);
-  return merged(tabs, lm, st);
-};
+/** The keys of the parts wait for their tabs 5 s (`restoreUntil`). */
+const lateAfter = (wait: number) =>
+  LayoutWait.make({ ms: 5000 }).pipe(
+    Command.match({ onSuccess: () => Msg.Late({ wait }), onFailure: () => Msg.Late({ wait }) }),
+  );
 /** The call that writes the layout: the file, 300 ms after the change (P35). */
 const write = (data: unknown, sig: string) =>
   LayoutWrite.make({ data }).pipe(
@@ -712,8 +679,9 @@ const keyed = (
   out: { readonly tabs: Tabs; readonly layout: LayoutModel },
 ) => {
   if (out.tabs === model.tabs && out.layout === model.layout) return null;
-  const w = writing(out.tabs, out.layout, model.revived, false);
-  return { fields: { tabs: out.tabs, layout: w.layout, focus: model.focus + 1 }, cmds: w.cmds };
+  const next = settled(out.tabs, out.layout, model.revived);
+  const w = writing(next.tabs, next.layout, model.revived, false);
+  return { fields: { tabs: next.tabs, layout: w.layout, focus: model.focus + 1 }, cmds: w.cmds };
 };
 
 /**
@@ -959,13 +927,14 @@ const ProjectNoDeps = Html.component({
     },
     FirstSized: ($, { size }) => $.evolve({}).run(revive(size)),
     // Tabs of the file that never came do not hold their parts, but their keys are still written (t398).
-    Late: ($) => $.evolve({ layout: { ...$.model.layout, late: true } }),
+    Late: ($, { wait }) => {
+      const { layout } = $.model;
+      return wait === layout.wait ? $.evolve({ layout: { ...layout, late: true } }) : $.model;
+    },
     Revived: ($, { some }) => {
       // With tabs the window is ready when their list has come (the legacy `await sync()` before `listed`).
       const next = $.evolve({ revived: true, listing: some || $.model.changed });
-      const wait = LayoutWait.make({ ms: 5000 }).pipe(
-        Command.match({ onSuccess: () => Msg.Late(), onFailure: () => Msg.Late() }),
-      );
+      const wait = lateAfter($.model.layout.wait);
       // A call that fails opens nothing, as the legacy `.catch(() => '')`.
       return some
         ? next.run(wait)
@@ -1127,9 +1096,14 @@ const ProjectNoDeps = Html.component({
           }).run(...at.cmds, ...cmds);
         }
         case 'page':
-          return $.evolve({ tabs: pageAdded(tabs, told, told.pos) });
-        case 'pageSet':
-          return $.evolve({ tabs: pageChanged(tabs, told.sid, told) });
+        case 'pageSet': {
+          // The page of the file goes into its part when it comes, and a new address of one in a part is written (`render`).
+          const page = told.what === 'page' ? pageAdded(tabs, told, told.pos) : pageChanged(tabs, told.sid, told);
+          const next = settled(page, $.model.layout, $.model.revived);
+          const w = writing(next.tabs, next.layout, $.model.revived, false);
+          const asked = next.tabs.active === tabs.active ? $.model.asked : 0;
+          return $.evolve({ tabs: next.tabs, layout: w.layout, asked }).run(...w.cmds);
+        }
         case 'focused': {
           const { cmds, ...rest } = partFocused($.model, $.model.layout.lay?.parts.indexOf(told.sid) ?? -1);
           return $.evolve(rest).run(...cmds);
@@ -1172,7 +1146,7 @@ const ProjectNoDeps = Html.component({
           ? list.value.filter((t) => !t.hidden && !$.model.tabs.panes.some((p) => p.sid === t.sid)).map((t) => t.sid)
           : [];
       const known = list.value.filter((t) => !held.includes(t.sid));
-      const next = settled(listed($.model.tabs, known), $.model.layout, true);
+      const next = listedIn($.model.tabs, $.model.layout, known, !$.model.ready, held.length > 0);
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
       const ask = mateAsk($.model.mate);
@@ -1184,7 +1158,7 @@ const ProjectNoDeps = Html.component({
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
         mate: ask.mate,
-      }).run(...w.cmds, ...ask.cmds);
+      }).run(...w.cmds, ...(next.waits ? [lateAfter(w.layout.wait)] : []), ...ask.cmds);
     },
     // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
@@ -1238,7 +1212,7 @@ const ProjectNoDeps = Html.component({
         m,
         key === 'recent'
           ? walkedIn(m.tabs, m.layout, shift ? -1 : 1)
-          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1),
+          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1, isNewLook($.reads.look)),
       );
       return k ? $.evolve(k.fields).run(...k.cmds) : m;
     },
@@ -1255,13 +1229,14 @@ const ProjectNoDeps = Html.component({
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
     Stepped: ($, { dir }) => {
-      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir));
+      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir, isNewLook($.reads.look)));
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
-    // Not an "Error" tab for a rename (it has no terminal to name).
+    // For a rename neither an "Error" tab nor a page tab: they have no terminal to name (`tabCommand`).
     KeyedTab: ($, { start }) => {
       const sid = $.model.tabs.active;
-      if (!sid || (start === 'rename' && sid.startsWith('-'))) return $.model;
+      const page = $.model.tabs.panes.some((p) => p.sid === sid && p.page);
+      if (!sid || (start === 'rename' && (page || sid.startsWith('-')))) return $.model;
       const next = act($, sid, start, 0, 0, false);
       return next ? $.evolve(next) : $.model;
     },
@@ -1341,7 +1316,7 @@ const ProjectNoDeps = Html.component({
     Unheard: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     Show: ($, { sid, at, plugin }) => {
       const tabs = shown($.model.tabs, sid);
-      if (!tabs.wanted) {
+      if (tabs.panes.some((p) => p.sid === sid)) {
         // An agent that a plugin shows after a snapshot goes beside its page, which stays in view (t398, project-page.js:2390).
         const beside = plugin === true && tabs.panes.some((p) => p.sid === sid && p.pics);
         const { fields, cmds } = put($.model, tabs, at, beside);
@@ -1561,7 +1536,8 @@ const ProjectNoDeps = Html.component({
     PickedIn: ($, { j, sid }) => {
       const { tabs, layout } = $.model;
       if (!layout.lay) return $.model;
-      const next = merged(tabs, layout, chosenInSlot(stateOf(tabs, layout), stripOf(tabs), j, sid));
+      const out = merged(tabs, layout, chosenInSlot(stateOf(tabs, layout), stripOf(tabs), j, sid));
+      const next = settled(out.tabs, out.layout, $.model.revived);
       const w = writing(next.tabs, next.layout, $.model.revived, true);
       return $.evolve({ tabs: next.tabs, layout: w.layout }).run(...w.cmds);
     },
@@ -1582,7 +1558,8 @@ const ProjectNoDeps = Html.component({
       if (!drop) return $.evolve({ drag: null });
       if (drop.drop === 'part') {
         const d = dropped(stateOf(tabs, layout), stripOf(tabs), drag.sid, drop.j);
-        const next = merged(tabs, layout, d.state);
+        const out = merged(tabs, layout, d.state);
+        const next = settled(out.tabs, out.layout, $.model.revived);
         const w = writing(next.tabs, next.layout, $.model.revived, true);
         return $.evolve({ drag: null, tabs: next.tabs, layout: w.layout }).run(
           ...w.cmds,

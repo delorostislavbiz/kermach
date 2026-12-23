@@ -187,6 +187,7 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
   delete process.env[k];
 
 const { CSP } = require('../../build/renderer-check.cjs');
+const { EMPTY } = require('./after-start.cjs');
 const { app, BrowserWindow, session } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 const SLOW = process.env.SMOKE_SLOW;
@@ -586,6 +587,8 @@ const afterRun = async () => {
     await sleep(1000);
     const imported = mainLog().filter((l) => IMPORTED.test(l));
     const file = readPrefs();
+    // The one case in which run-pages.cjs makes this start once more (#280).
+    if (width === null && !imported.length && !file?.imported) lines.push(EMPTY);
     check(
       'after: the project page imports once, the changed width',
       imported.length === 1 && !!file && file.imported === true && file.rightWidth === 433,

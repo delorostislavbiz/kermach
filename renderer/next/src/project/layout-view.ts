@@ -8,6 +8,7 @@ import { Command, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ProjectsClient } from '../adapter/clients.ts';
 import { AdapterError } from '../adapter/errors.ts';
+import type { Tab } from '../adapter/terminals.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { iconView, safeColor } from '../shared/icons.ts';
 import type { MenuEntry } from '../shared/menu.ts';
@@ -15,23 +16,40 @@ import {
   type Layout,
   type State,
   type Strip,
+  closedIn,
+  found,
   fromSaved,
   inOther,
+  keyOf,
   kindOf,
   lineAt,
   lines,
   NO_LAYOUT,
+  placed,
   placeIn,
   rects,
+  restored,
   shownIn,
+  tookPart,
 } from './layout.ts';
 import type { TabLook } from './tab-list.ts';
-import { inStrip, type Pane, stepped, type Tabs, walkCancelled, walkEnded, walked } from './tabs.ts';
+import {
+  inStrip,
+  listed,
+  type Pane,
+  stepOrder,
+  stepped,
+  taken,
+  type Tabs,
+  walkCancelled,
+  walkEnded,
+  walked,
+} from './tabs.ts';
 
 // ---- What the page keeps ----------------------------------------------------------------------------------------
 
 const KeyS = Schema.Struct({
-  sid: Schema.String,
+  sid: Schema.optional(Schema.String),
   kind: Schema.String,
   url: Schema.optional(Schema.String),
   n: Schema.optional(Schema.Finite),
@@ -52,11 +70,20 @@ export const LayoutModel = Schema.Struct({
   prevFocus: Schema.Finite,
   /** The waiting is over (5 s after the first list): tabs that come later do not go into their parts by the file. */
   late: Schema.Boolean,
+  /** The number of the wait that goes now: the end of one before it says nothing. */
+  wait: Schema.Finite,
   /** What was given to be written last, as text; '' nothing yet. */
   written: Schema.String,
 });
 export type LayoutModel = typeof LayoutModel.Type;
-export const NO_LAYOUT_MODEL: LayoutModel = { lay: null, restoring: null, prevFocus: -1, late: false, written: '' };
+export const NO_LAYOUT_MODEL: LayoutModel = {
+  lay: null,
+  restoring: null,
+  prevFocus: -1,
+  late: false,
+  wait: 0,
+  written: '',
+};
 
 /** The dialogs and menus of the layout that are on the page. */
 export const LayoutUi = Schema.Struct({
@@ -93,12 +120,119 @@ export const stateOf = (tabs: Tabs, lm: LayoutModel): State => ({
 /** What a layout.ts function made, put back. A walk of Ctrl+Tab ends with a choice. */
 export const merged = (tabs: Tabs, lm: LayoutModel, st: State): { tabs: Tabs; layout: LayoutModel } => ({
   tabs:
-    st.active === tabs.active && st.recent === tabs.recent
+    st.active === tabs.active && st.recent === tabs.recent && !tabs.walk
       ? tabs
       : { ...tabs, active: st.active, recent: [...st.recent], walk: null },
   layout: { ...lm, lay: st.lay, restoring: st.restoring, prevFocus: st.prevFocus },
 });
 export { NO_LAYOUT };
+
+/**
+ * After a change of the tabs, inside a layout: a tab that is gone leaves its part, the tabs of the file take their parts as
+ * they come, and the tab on the screen is in a part (P19, P35).
+ */
+export const settled = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  revived: boolean,
+  beside = false,
+): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs, layout: lm };
+  const alive = new Set(tabs.panes.map((p) => p.sid));
+  const lay = { ...lm.lay, parts: lm.lay.parts.map((s) => (alive.has(s) ? s : '')) };
+  const strip = stripOf(tabs);
+  let st: State = stateOf(tabs, { ...lm, lay });
+  // The order of the legacy page: `place` in `show`, then `restoreStep` in `render`.
+  if (st.active) st = placed(st, strip, st.active, beside);
+  st = restored(st, strip, revived, lm.late).state;
+  const next = merged(tabs, lm, st);
+  // A tab that takes its part by itself is no choice: a walk of Ctrl+Tab goes on (`restoreStep`).
+  return { tabs: { ...next.tabs, walk: tabs.walk }, layout: next.layout };
+};
+
+/** A tab left the page (`dropTab`): `out` are the tabs without it. In a layout one that is not in view in another part takes its place (P19). */
+export const leftIn = (
+  before: Tabs,
+  out: Tabs,
+  sid: string,
+  lm: LayoutModel,
+  revived: boolean,
+): { tabs: Tabs; layout: LayoutModel } => {
+  // It was not here.
+  if (out === before) return { tabs: before, layout: lm };
+  if (!lm.lay) return { tabs: out, layout: lm };
+  const after = stripOf(out);
+  const r = closedIn(
+    stateOf(before, lm),
+    after,
+    stripOf(before).map((x) => x.sid),
+    sid,
+  );
+  const next = merged(out, lm, r.show ? shownIn(r.state, after, r.show) : r.state);
+  return settled(next.tabs, next.layout, revived);
+};
+
+/**
+ * A new list (`sync`). In a layout the page chooses no tab by itself: an empty part with the focus stays empty (t397). A tab
+ * that the daemon started again comes under another sid (t192): it takes the part of the old one, found by its kind and its
+ * place among them, both read before the old one leaves (t398). When it is not in this list, its key waits in the part.
+ * `first`: the first list of the window. `making`: see `taken`. `waits`: such a key waits, 5 s from now, and the keys of the
+ * file with it (`restoreUntil`).
+ */
+export const listedIn = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  list: readonly Tab[],
+  first: boolean,
+  making = false,
+): { tabs: Tabs; layout: LayoutModel; waits: boolean } => {
+  if (!lm.lay) return { tabs: listed(tabs, list, making), layout: lm, waits: false };
+  let out = taken(tabs, list, making);
+  // The new tabs come one by one, with the ones they replace still there, and a key that waited may take each. In the first
+  // list only a tab with the same sid is found so: a place among its kind says nothing until all are here.
+  let st: State = stateOf(tabs, lm);
+  let mid = tabs;
+  for (const p of out.panes) {
+    if (tabs.panes.some((x) => x.sid === p.sid)) continue;
+    mid = { ...mid, panes: [...mid.panes, p] };
+    st = restored(st, stripOf(mid), !first, lm.late).state;
+  }
+  const before = stripOf(mid);
+  const strip = stripOf(out);
+  const here = (sid: string): boolean => strip.some((t) => t.sid === sid);
+  const held = st.lay?.parts ?? [];
+  const gone = before.flatMap(({ sid }) => {
+    const key = held.includes(sid) && !here(sid) ? keyOf(before, sid) : null;
+    return key ? [{ j: held.indexOf(sid), key: { kind: key.kind, n: key.n } }] : [];
+  });
+  st = {
+    ...st,
+    lay: st.lay && { ...st.lay, parts: held.map((sid) => (here(sid) ? sid : '')) },
+    active: here(st.active) ? st.active : '',
+    recent: st.recent.filter(here),
+  };
+  // A tab that main asked to show comes first; one that was started again takes its part back from it, as in `sync`.
+  let { walk } = tabs;
+  if (here(out.wanted)) {
+    st = shownIn(st, strip, out.wanted);
+    out = { ...out, wanted: '' };
+    walk = null;
+  }
+  let waits = false;
+  for (const { j, key } of gone) {
+    if (!st.lay) break;
+    const sid = found(strip, st.lay.parts, key, !first);
+    if (sid) st = tookPart(st, j, sid);
+    else {
+      const wait = st.restoring ?? st.lay.parts.map(() => null);
+      st = { ...st, restoring: wait.map((k, i) => (i === j ? key : k)) };
+      waits = true;
+    }
+  }
+  const next = merged(out, lm, st);
+  const layout = waits ? { ...next.layout, late: false, wait: lm.wait + 1 } : next.layout;
+  return { ...settled({ ...next.tabs, walk }, layout, true), waits };
+};
 
 // ---- The keys of the tabs inside a layout (P36) -------------------------------------------------------------------
 
@@ -127,7 +261,8 @@ export const walkedIn = (tabs: Tabs, lm: LayoutModel, dir: 1 | -1): { tabs: Tabs
 /** Ctrl is released (`walkCommit`): the chosen tab becomes the recent one, and it is placed. */
 export const walkEndedIn = (tabs: Tabs, lm: LayoutModel): { tabs: Tabs; layout: LayoutModel } => {
   if (!tabs.walk) return { tabs, layout: lm };
-  if (!lm.lay) return { tabs: walkEnded(tabs), layout: lm };
+  // The tab went meanwhile and its part is empty: the legacy `show('')` does nothing, and the walk stays.
+  if (!lm.lay || !tabs.active) return { tabs: walkEnded(tabs), layout: lm };
   return merged({ ...tabs, walk: null }, lm, shownIn(stateOf(tabs, lm), stripOf(tabs), tabs.active));
 };
 
@@ -145,13 +280,16 @@ export const walkCancelledIn = (tabs: Tabs, lm: LayoutModel): { tabs: Tabs; layo
   return merged(base, lm, shownIn(stateOf(base, lm), stripOf(base), sid));
 };
 
-/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour in the strip among the tabs not seen in another part. */
-export const steppedIn = (tabs: Tabs, lm: LayoutModel, dir: 1 | -1): { tabs: Tabs; layout: LayoutModel } => {
-  if (!lm.lay) return { tabs: stepped(tabs, dir), layout: lm };
+/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour among the tabs not seen in another part. `framed`: see `stepOrder`. */
+export const steppedIn = (
+  tabs: Tabs,
+  lm: LayoutModel,
+  dir: 1 | -1,
+  framed: boolean,
+): { tabs: Tabs; layout: LayoutModel } => {
+  if (!lm.lay) return { tabs: stepped(tabs, dir, framed), layout: lm };
   const st = stateOf(tabs, lm);
-  const keys = stripOf(tabs)
-    .map((t) => t.sid)
-    .filter((sid) => !inOther(st, sid));
+  const keys = stepOrder(tabs, framed).filter((sid) => !inOther(st, sid));
   if (keys.length < (!st.active ? 1 : 2)) return { tabs, layout: lm };
   const i = keys.indexOf(st.active);
   const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;

@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const { watchSaves } = require('../_lib/watch-saves.js');
 
 // With the --daemon <file> flag - the same on another daemon (t210: a daemon with a planted attach error, spikes\t210-t85\faulty), writes result-other.txt.
 const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
@@ -48,8 +49,8 @@ process.env.KERMACH_DATA = DATA;
 const { connect } = require(path.join(ROOT, 'daemon', 'client.js'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const waitFor = async (fn, ms = 8000) => {
-  for (let t = 0; t < ms; t += 20) { if (await Promise.resolve().then(fn).catch(() => false)) return true; await sleep(20); }
+const waitFor = async (fn, ms = 8000, step = 20) => {
+  for (let t = 0; t < ms; t += step) { if (await Promise.resolve().then(fn).catch(() => false)) return true; await sleep(step); }
   return false;
 };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -100,43 +101,14 @@ async function main() {
   listen(c);
   const cl = await openFake(c, { kind: 'claude' });
   await sleep(1300);
-  // The writes are seen by the events of the data folder, not by reading the file again and again: on Windows the daemon's
-  // rename over sessions.json fails with EPERM while anyone holds the file open (#309). It is open only for the read after an event.
-  const seen = new Set();
-  let watchError = '';
-  // A read that fails (someone else holds the file) is tried again in 10 ms, for 500 ms at most; the file is not held between
-  // the tries. One such wait at a time: an event that comes during it asks for one more read after it.
-  let reading = false;
-  let again = false;
-  let read = Promise.resolve();
-  const look = () => {
-    if (reading) { again = true; return; }
-    reading = true;
-    read = (async () => {
-      do {
-        again = false;
-        const limit = Date.now() + 500;
-        let j = readJson(SESSIONS);
-        while (!j && Date.now() < limit) { await sleep(10); j = readJson(SESSIONS); }
-        if (!j) watchError = watchError || 'sessions.json не читается 500 мс после события';
-        else if (j.savedAt) seen.add(j.savedAt);
-      } while (again);
-      reading = false;
-    })();
-  };
-  // An event with no name (the buffer of the watch overflowed) may be one of sessions.json too.
-  const watcher = fs.watch(DATA, (_event, name) => { if (!name || name === 'sessions.json') look(); });
-  watcher.on('error', (er) => { watchError = watchError || String((er && er.message) || er); });
+  const saves = watchSaves(DATA);
   const t0 = Date.now();
   const before0 = updated.get(cl.sid) || 0;
   cl.say('burst');
   await waitFor(() => cl.out.includes('burst готов'), 10000);
   const burstMs = Date.now() - t0;
   await sleep(1500);
-  await read;
-  watcher.close();
-  look();
-  await read;
+  const { seen, error: watchError } = await saves();
   if (watchError) ok(false, `наблюдение за папкой данных: ${watchError}`);
   const writes = [...seen].map((s) => Date.parse(s)).filter((x) => x >= t0 - 5).sort((a, b) => a - b);
   const gaps = writes.slice(1).map((x, i) => x - writes[i]);
@@ -150,7 +122,9 @@ async function main() {
 
   // A stop right after two topic changes: the second still waits for its second - the stop must write it out.
   cl.say('title ✳ до остановки 1');
-  await waitFor(() => (readJson(SESSIONS)?.sessions || []).some((x) => x.autoTitle === 'до остановки 1'), 3000);
+  // Read rarely: while the check holds the file, the daemon cannot rename over it (#309).
+  ok(await waitFor(() => (readJson(SESSIONS)?.sessions || []).some((x) => x.autoTitle === 'до остановки 1'), 3000, 100),
+    'первая тема перед остановкой записана в sessions.json');
   cl.say('title ✳ до остановки 2');
   await sleep(150);
   const pendingBefore = (readJson(SESSIONS)?.sessions || []).find((x) => x.sid === cl.sid);
