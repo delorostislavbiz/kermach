@@ -392,7 +392,7 @@ function download(item, wc) {
   }
   if (!dir || !wc || wc.isDestroyed() || !wc.hostWebContents) {
     item.cancel();
-    drop();
+    drop(true);
     tell({ state: 'failed', name });
     return;
   }
@@ -459,7 +459,7 @@ function download(item, wc) {
     }
     asking.delete(id);
     if (rec.timer) clearTimeout(rec.timer);
-    drop();
+    drop(true);
     if (broken) return;
     if (rec.yes) c.log(`браузер: загрузка не закончилась (${state}): ${name}`);
     tell({ state, name });

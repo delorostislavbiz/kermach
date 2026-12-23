@@ -508,27 +508,27 @@ const steps = async (p, d) => {
   );
   leftBehind(begun, answered);
 
-  // A download cancelled at its start: Chromium has not yet moved its file into the temporary folder (#362).
-  const atOnce = (_e, item) => setTimeout(() => item.cancel(), 15);
-  tab.guest.session.on('will-download', atOnce);
+  // A tab closed as soon as its download starts: Chromium has not yet moved the file into the temporary folder (#362).
   begun = Date.now();
   for (let i = 0; i < 20; i++) {
-    const over = new Promise((ended) =>
-      tab.guest.session.once('will-download', (_e, item) => item.once('done', ended)),
-    );
-    await start(tab.guest, 'no.txt');
-    await over;
+    const cut = await site(`cut${i}`);
+    // Added after the program's listener, so the program already waits for the answer about this download.
+    cut.guest.session.once('will-download', () => setImmediate(() => key(cut.guest, 'W', ['control', 'shift'])));
+    cut.guest.focus();
+    await start(cut.guest, 'left.txt');
+    await until(async () => !(await strip()).includes(cut.sid));
   }
   answered = Date.now();
-  tab.guest.session.off('will-download', atOnce);
-  await sleep(2000);
+  // A folder that came back is removed again within half a second: two looks, a second apart.
+  await until(() => temps() === 0, 120);
+  await sleep(1000);
+  await until(() => temps() === 0, 20);
   check(
-    'B10: downloads cancelled at their start leave no temporary folder',
+    'B10: tabs closed as their downloads start leave no temporary folder',
     temps() === 0,
     JSON.stringify({ temps: temps(), kept: kept() }),
   );
   leftBehind(begun, answered);
-  await hush(tab.sid);
 
   // B5. Two agents: the one selected last takes the picture and the description.
   const nameOne = `one-${process.env.SMOKE_PHASE}`;
