@@ -23,19 +23,19 @@ const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 // 6 min 17 s.
 /** @type {string[][]} */
 const LEGS = [
-  // 201 s
+  // 201 s, and six starts of parts-next.cjs (not timed in CI yet)
   [
     'node test/smoke/run.cjs',
     'node test/smoke/run-update.cjs',
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-plugins-pre04.cjs',
-    `SMOKE_ONLY=next,mixed,after,look,dialogs ${PAGES}`,
+    `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
   // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet)
   ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project,browser ${PAGES}`],
-  // 215 s
-  [CHANNEL_NEXT, `SMOKE_ONLY=list ${PAGES}`],
+  // 215 s, and four starts of parts-next.cjs (not timed in CI yet)
+  [CHANNEL_NEXT, `SMOKE_ONLY=list,restart,hide ${PAGES}`],
   // 176 s in CI run 51138504614 (22.12.2026), and the two starts of browser-agent.cjs (about 100 s on a laptop: not timed in
   // CI yet)
   [`SMOKE_ONLY=settings,side,term,agent ${PAGES}`],
