@@ -66,7 +66,7 @@ describe('renderer/next: the menu (S7)', () => {
       ).run;
     expect(await closed((p) => p.click(item('open')))).toEqual(['open']);
     expect(await closed((p) => p.click(item('remove')))).toEqual(['remove']);
-    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([null]);
+    for (const how of ['close', 'esc'] as const) expect(await closed((p) => p.mounted(Surface, how))).toEqual([null]);
     const back = Locator.className('dlg-menu-back');
     expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([null]);
     expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([null]);
@@ -534,7 +534,7 @@ describe('renderer/next: the keys and the focus of a surface', () => {
         expect(press(doc, 'Enter')).toEqual([true, 1]);
         expect(press(doc, 'Escape')).toEqual([true, 1]);
         yield* Effect.sleep(5);
-        expect(s.told).toEqual(['enter', 'close']);
+        expect(s.told).toEqual(['enter', 'esc']);
         yield* s.close;
         expect(press(doc, 'Escape')).toEqual([false, 0]);
         const menu = yield* open(doc, false);

@@ -385,6 +385,33 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
+  it('N7: Esc in the menu "..." gives the focus back to the terminal, a press outside leaves it (project-page.js:2145)', async () => {
+    await panel(ProjectRowCases.N7)((p) =>
+      Effect.gen(function* () {
+        const { root, act, press } = p;
+        const { host } = yield* TestHost.TestHost;
+        const last = (name: string) =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === name)
+            .at(-1)!;
+        const focus = () => (last('Xterm').mount.args as { focus: number }).focus;
+        yield* press(byId('rightShow'));
+        const before = focus();
+        yield* press(act('more'));
+        Locator.fire(all(root, Locator.className('dlg-menu-back'))[0]!, 'mousedown', { button: 0 });
+        yield* wait();
+        expect(all(root, testId('menu.item'))).toEqual([]);
+        expect(focus()).toBe(before);
+        yield* press(act('more'));
+        last('Surface').answer('esc');
+        yield* wait();
+        expect(all(root, testId('menu.item'))).toEqual([]);
+        expect(focus()).toBe(before + 1);
+      }),
+    );
+  });
+
   it('P9: "Expand" widens the panel and back', async () => {
     await panel(ProjectRowCases.P9)((p) =>
       Effect.gen(function* () {

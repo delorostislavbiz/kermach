@@ -115,6 +115,8 @@ type Page = {
   /** What the mount of the plugins was last given. */
   readonly plugins: () => any;
   readonly questions: () => readonly string[];
+  /** The tooltips of the state "failed". */
+  readonly tips: () => readonly (string | undefined)[];
   readonly answer: (yes: boolean) => Effect.Effect<void>;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
@@ -198,6 +200,8 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         given: (sid) => mount('Xterm', sid)?.mount.args,
         plugins: () => mount('Plugins')?.mount.args,
         questions: () => all('dialog.root').map(Locator.textOf),
+        tips: () =>
+          page.all(Locator.attr('data-state', 'failed')).map((e) => (e as TestHost.TestElement).attrs['title']),
         answer: (yes) =>
           Effect.suspend(() => {
             const [button] = all(yes ? 'dialog.ok' : 'dialog.cancel');
@@ -291,6 +295,16 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         yield* page.press('addAgent-grok');
         expect(page.args('term:create')).toEqual([['agent:grok', 120, 40, { human: true }]]);
       }),
+    );
+  });
+
+  it('N3: an item with no colour of its own is drawn in the grey of the theme (project-page.js:1673)', async () => {
+    const drawn = (page: Page) =>
+      JSON.stringify(page.byId('addAgentsDlg')?.children[0], (k, v) => (k === 'parent' ? undefined : v));
+    const look = { id: 'x', kind: 'dark', ui: 'kermach', window: { muted: '#123456' }, terminal: null };
+    const first = () => ({ look, dict: null, tabIcons: [], prefs: { imported: true } });
+    await open({ 'agents:named': () => NAMED, 'settings:first': first }, (page) =>
+      Effect.sync(() => expect(drawn(page)).toContain('#123456')),
     );
   });
 
@@ -468,6 +482,8 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(on).toBe(true);
         expect(page.given(sid ?? '')).toMatchObject({ failure: 'claude.exe not found', notice: '' });
         expect(page.byId('curTab')?.children.map(words).join('')).toContain('Error');
+        // P14: the reason stands in the tooltip of the state, in the strip and in the list (project-page.js:866-868).
+        expect(page.tips()).toEqual(['failed to start: claude.exe not found', 'failed to start: claude.exe not found']);
         expect(page.args('term:log')).toContainEqual(['не открыл claude: claude.exe not found']);
         expect(page.args('term:attach').map(([s]) => s)).not.toContain(sid);
       }),
@@ -482,6 +498,10 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(panes).toHaveLength(1);
         expect(panes[0]?.[1]).toBe(true);
         expect(page.given(panes[0]?.[0] ?? '')).toMatchObject({ failure: 'the daemon did not start' });
+        expect(page.tips()).toEqual([
+          'failed to start: the daemon did not start',
+          'failed to start: the daemon did not start',
+        ]);
         expect(page.byId('empty')?.attrs['hidden']).toBe('');
         expect(page.args('app:autostart')).toEqual([]);
       }),
