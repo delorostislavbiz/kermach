@@ -4,7 +4,7 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 23.12.2026, in S8, which is not closed. The parts ticked are held by a
+Ticked only when checked, with the step that did it. State on 23.12.2026, at the close of S8. The parts ticked are held by a
 test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
 window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is not the default in any channel.
 
@@ -36,19 +36,22 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
     `S7_NOT_DONE` are empty). The second search of 23.12.2026 found nine parts of rows that the new page did not
     have; all of them are built (#393, #394, #397, #398) but one of B5, which is D-060. A `Case` of each row is not asked for any
     more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
-  - S8: H1–H3, B1–B13, K15 and N14 are proven (#383 the last of them). S8 is not closed (see «S8»).
+  - S8: H1–H3, B1–B13, K15 and N14 are proven (#383 the last of them). S8 is closed (see «S8»).
 - [x] **The island:**
   - [x] the attach test (red first) is green (S6, #201: `renderer-term-stream.test.mts`, «the attach order»);
   - [x] hidden tabs stream (S6: `test/smoke/term-next.cjs`, «a tab not on the screen gets its output before it is shown»);
   - [x] WebGL is used only on screen (S6, #209: `renderer-terminal-webgl.test.mts`);
   - [x] the X rows are kept (S6: `S6_NOT_DONE` is empty).
-- [ ] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
+- [x] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
       unchanged.
   - The new project page loads the built-in window parts since S7 (requests 16 and 16b). In S8 the user plugins run in the
-    Worker (#352) and the pre-04 fixture has its twin (#353). Not ticked: the built-in window parts are not all proven (see «S8»).
+    Worker (#352) and the pre-04 fixture has its twin (#353).
+  - The built-in window parts: they load with no error of a plugin (`project-next.cjs`), the twin of the session `plugins`
+    switches those of its list off and on (#373), and `plugin-parts.cjs` checks Stream scene, Limits, Credits, Git and the bottom
+    line on both pages (#401). `themes` has no window code of its own.
   - The pre-04 fixture: `run-plugins-pre04.cjs` is green on both kinds of pages (#353).
   - User plugins in the Worker: `user-plugin.cjs` is green: the host of a user plugin and no more; network, page, bridge, `eval` and `import()` are out of reach (#352).
-  - The v1 host is unchanged: from `194ee57` (the first commit of the plan) to `e0a0d74`, `renderer/` without `renderer/next`, `contract/plugin.ts`, `contract/ipc/plugins.ts`, `docs/plugins-api.md`, `main/plugins.ts` and `main/plugin-windows.ts` have no difference; `main/plugin-bridge.ts` has one line, the English default of one error text (#140).
+  - The v1 host is unchanged: from `194ee57` (the first commit of the plan) to `01e694c`, `renderer/` without `renderer/next`, `contract/plugin.ts`, `contract/ipc/plugins.ts`, `docs/plugins-api.md`, `main/plugins.ts` and `main/plugin-windows.ts` have no difference; `main/plugin-bridge.ts` has one line, the English default of one error text (#140).
 - [ ] **Security:**
   - [x] the sender list accepts exactly the app's pages (S4, #143: `test/main-domain/sender-check.test.mts`; the legacy
     two leave it in S10);
@@ -2840,12 +2843,8 @@ of S8 a `Case` cannot be written.
 
 ## S8. The plugin host (from 22.12.2026)
 
-**S8 is not closed.** State on 23.12.2026, on `e0a0d74`. #383, #397 and #398 are merged, and so are the answers to §3.1 (#339; #386, #396),
-§3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`. Open are:
-
-- #399 (`m05/s8-tab-ends-2`, tests only): the check of the ended tabs in `live-next.cjs` and `term-next.cjs`.
-- The built-in window parts that the twin of the session `plugins` does not switch on (`stream`), and the comparison of what
-  `credits`, `limits`, `translate` and `git` draw on both pages (`m05/s8-plugin-parts`). Its merge closes S8.
+**S8 is closed** on 23.12.2026, on `01e694c`. #383, #397, #398, #399, #400 and #401 are merged, and so are the answers to §3.1 (#339;
+#386, #396), §3.2 (#391) and §3.3 (#390) of `docs/answers-05-s8.md`.
 
 The project window is still `legacy` by default in both channels.
 
@@ -2977,11 +2976,12 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #383 | the marks and bookmarks of the browser, live (B6, B7, K15, the rest of N14) | `513e0eb` | 51255688765 | green |
 | #397 | looked at, the reason of an error, the focus after Esc (P14, P24, N7, P18); D-060 | `75125ca` | 51257833033 | green |
 | #398 | the five parts left: the layout after a move, a tab that is asked for before it is there (P24, P34, P35) | `e0a0d74` | 51261716692 | green |
+| #399 | the live and terminal checks know their own tabs by the number and the start time (tests only) | `6399832` | 51265582058 | green |
+| #400 | the script of the memory hour: preparation of S9 | `10ceebc` | 51267680275 | green |
+| #401 | the bottom line of the project window (P12) in the order of the legacy page, and a live check of the plugin parts | `01e694c` | 51317996235 | green |
 
-The rows are in the order of the merges. These are 13 more runs of `main`, all green in attempt 1. From #348 to #398 that is
-36 runs: 31 green, 5 red.
-
-TODO: the row of #399, when it merges.
+The rows are in the order of the merges. These are 16 more runs of `main`, all green in attempt 1. From #348 to #401 that is
+39 runs: 34 green, 5 red. One run is counted for each merge; the daily runs by the schedule are not counted.
 
 ### The second search for lost parts (§4.1)
 
@@ -3024,6 +3024,12 @@ found one more difference (700140: main asks for a tab while another part waits)
 and no `themes`. Both are off by default, so on the new page they were loaded and never switched on. `themes` has no window code of
 its own. This was found when the four parts of the item «Plugins» of the checklist were proven one by one.
 
+The live check of #401 (`plugin-parts.cjs`, the same steps on both pages) found Stream scene, Credits, Limits with the window
+«continue after reset», Git and their words in four languages the same on both, and one difference, mended there: the bottom
+line (P12). The counter of the terminals stood between Git and Limits in the looks without an `order` for it, and the label of
+the cache after Git in every look measured. The unit test of the wait for the plugins made up that wait itself and could not
+see it lost; it runs the real `terminal/area.ts` now. The first run of the request (51278617619) was red in `smoke (1)`: the probe shared its project folder with the phases `project` and `browser`, and the panel of Git showed their files; mended in `74b1ae3`, the program was not at fault.
+
 **The layout after a move, in the real window, before the mend of #398:** the legacy page wrote the file of the layout again, the new
 one did not. After the daemon began again the tabs stood in their own parts on both pages: no harm to a saved layout was seen.
 
@@ -3053,8 +3059,8 @@ In the register since #397. The owners (`docs/answers-05-s8-close.md` §4.2): «
 
 **GitHub.** All runs of the workflow `ci` created on 23.12 from 02:00 UTC, on `main` and on pull requests; the log of each
 (`gh run view <id> --log`) searched by a script for the printed lines of the four repeats: a window that drew nothing, the phase
-`after`, the snapshot of `localStorage`, a replay that begins again. 38 runs, 37 with a log; 51227915682 was cancelled and has none.
-The rule of §3.3 was in the code of 28 of these runs, that of §3.2 in 25, that of #339 in 12.
+`after`, the snapshot of `localStorage`, a replay that begins again. 45 runs, 44 with a log; 51227915682 was cancelled and has none.
+The rule of §3.3 was in the code of 35 of these runs, that of §3.2 in 32, that of #339 in 19.
 
 **One printed start:** run 51237431778 (`main`, the merge of #392), `smoke (3)`, 03:30 UTC, the phase of the sections, the groups and
 the drags of the legacy projects window: the window drew nothing, the second start passed, the run is green. Why it drew nothing:
@@ -3094,7 +3100,8 @@ cause not found. No other repeat was printed.
 
 ### The commit that closes S8
 
-TODO: name it when S8 is closed (`docs/answers-05-s8-close.md` §5). The owners' desktop session runs on it.
+`01e694c`, the merge of #401, the last request with code (main run 51317996235, green). The owners' desktop session runs on it
+(`docs/answers-05-s8-close.md` §5).
 
 ### What the checks do not see
 
@@ -3102,6 +3109,8 @@ TODO: name it when S8 is closed (`docs/answers-05-s8-close.md` §5). The owners'
 - **B5:** drawing in the screenshot editor is not checked.
 - **B7:** a project has one window, so what the windows of one project share is not checked by two windows; a drag is begun by
   the mouse and its drop events are sent from the probe.
+- **The plugin parts (#401):** the network is closed in the main process only, not in the page; «continue after reset» was not
+  turned on; the look Glass, which is there on macOS only.
 - **B10:** the five minutes without an answer to «Save the file?» were not run.
 - **#374:** the window of the probe is hidden, so the probe emits its `blur` itself. Nobody really left a window.
 - **#370:** a card whose agent is alive, a wave and the checker were not tried.
