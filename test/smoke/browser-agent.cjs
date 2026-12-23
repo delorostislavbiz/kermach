@@ -831,8 +831,10 @@ const steps = async (p, d) => {
   if (WIN) {
     const out = path.join(PROJECT, `from-tab-${OLD ? 'old' : 'new'}.txt`);
     const were = await strip();
+    const from = Date.now();
     await press('#addShell');
     const terminal = (await settled(strip, (o) => o.length === were.length + 1)).find((sid) => !were.includes(sid));
+    await d.own(terminal, from);
     await until(
       async () => /PS .*>\s*$/.test(String((await d.c.request('read', { sid: terminal })).text).trimEnd()),
       300,
@@ -850,7 +852,6 @@ const steps = async (p, d) => {
       /code 0/.test(told) && told.includes(url('home')) && !told.includes('another channel'),
       told.slice(0, 600),
     );
-    await d.c.request('kill', { sid: terminal });
   }
   info(`the commands: ${commands}`);
   for (const s of servers) {
