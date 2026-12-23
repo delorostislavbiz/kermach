@@ -276,6 +276,27 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
     );
   });
 
+  it('P24: with a layout of the file, the tab that has the focused part for a moment before the one main asked to show is told too (project-page.js:851)', async () => {
+    vi.stubGlobal('document', { ...globalThis.document, addEventListener: () => {}, hasFocus: () => true });
+    const part = (sid: string, n: number) => ({ sid, kind: 'shell', n });
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [part('a', 0), part('b', 1)], focus: 0 };
+    let answer: (v: unknown) => void = () => {};
+    const first = new Promise((r) => void (answer = r));
+    await open({ 'layout:get': () => saved, 'term:list': () => first }, (page) =>
+      Effect.gen(function* () {
+        yield* page.wait(50);
+        yield* page.glance(true);
+        page.fake.fire('term:show', 'c');
+        yield* page.wait(50);
+        answer({ sessions: [tab('a'), tab('b'), tab('c')] });
+        yield* page.wait(300);
+        expect(page.args('term:seen')).toEqual([['a']]);
+        yield* page.glance(true);
+        expect(page.args('term:seen')).toEqual([['a'], ['c']]);
+      }),
+    );
+  });
+
   it('P24: an agent that finishes in the tab on the screen is told as looked at (t1470), only with the focus of the window', async () => {
     let focused = true;
     vi.stubGlobal('document', { ...globalThis.document, addEventListener: () => {}, hasFocus: () => focused });

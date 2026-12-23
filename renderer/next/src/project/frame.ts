@@ -529,6 +529,15 @@ const leaving = (before: Tabs, out: Tabs, sid: string, lm: LayoutModel, revived:
   const w = writing(next.tabs, next.layout, revived, false);
   return { tabs: next.tabs, layout: w.layout, cmds: w.cmds };
 };
+/**
+ * The tabs changed and none was asked for: in a layout a part that waits for its tab may find it now, and the file is
+ * written when its keys changed, as the legacy `render` does each time (project-page.js:853-855, P35).
+ */
+const redrawnIn = (tabs: Tabs, lm: LayoutModel, revived: boolean) => {
+  const next = settled(tabs, lm, revived);
+  const w = writing(next.tabs, next.layout, revived, false);
+  return { fields: { tabs: next.tabs, layout: w.layout }, cmds: w.cmds };
+};
 /** A tab closed, by main or by its plugin: what the model takes, and the write of the layout. */
 const gone = <
   M extends {
@@ -1091,8 +1100,9 @@ const ProjectNoDeps = Html.component({
         case 'opened': {
           const { cmds, ...rest } = madeOne($.model.making, $.model.held, told.tab.sid);
           const next = pluginOpened(tabs, told.tab, told.focus);
-          // Not shown (`focus: false`): the layout and the keys stay where they are.
-          const at = next.active === told.tab.sid ? put($.model, next, 0) : { fields: { tabs: next }, cmds: [] };
+          // Not shown (`focus: false`): the keys stay where they are, and it goes only into a part that waits for it.
+          const at =
+            next.active === told.tab.sid ? put($.model, next, 0) : redrawnIn(next, $.model.layout, $.model.revived);
           return $.evolve({
             ...rest,
             ...at.fields,
@@ -1157,7 +1167,7 @@ const ProjectNoDeps = Html.component({
       const w = writing(tabs, next.layout, true, false);
       const ask = mateAsk($.model.mate);
       // The tabs told as looked at beside the one that `Glanced` tells (P24).
-      const saw = [finished($.model.tabs, known), next.passed]
+      const saw = [finished($.model.tabs, known), ...next.passed]
         .filter((sid) => tabs.panes.some((p) => p.sid === sid && !p.page))
         .map((sid) =>
           WindowFocused.make().pipe(
@@ -1339,6 +1349,8 @@ const ProjectNoDeps = Html.component({
         const { fields, cmds } = put($.model, tabs, at, beside);
         return $.evolve(fields).run(...cmds);
       }
+      // A plugin shows only what is on the page (`host.pages.show`, project-page.js:2390).
+      if (plugin) return $.model;
       // It is not here yet: the list is asked, now or as soon as the first one has answered.
       return $.model.listing
         ? $.evolve({ tabs }).run(TermListAgain.make())
@@ -1586,7 +1598,9 @@ const ProjectNoDeps = Html.component({
       }
       const order = moved(tabs, drag.sid, drop.at);
       if (order === tabs) return $.evolve({ drag: null });
-      return $.evolve({ drag: null, tabs: order, draws: $.model.draws + 1 }).run(
+      const at = redrawnIn(order, layout, $.model.revived);
+      return $.evolve({ drag: null, ...at.fields, draws: $.model.draws + 1 }).run(
+        ...at.cmds,
         TermReorder.make({ sids: reorderOf(order) }).pipe(
           Command.match({
             onSuccess: () => Msg.Reordered({ text: '' }),
