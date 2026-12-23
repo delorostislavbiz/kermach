@@ -60,7 +60,7 @@ const failHint = (tr: Translator, why: string): string => {
 };
 /** The tooltip of a state: its word, for a tab that did not start its reason too. */
 export const stateHint = (tr: Translator, p: Pane, k: StateName): string =>
-  k === 'failed' ? failHint(tr, p.notice) : stateWord(tr, k);
+  k === 'failed' ? failHint(tr, p.why ?? '') : stateWord(tr, k);
 
 /** The drawing of a state (`glyph`). */
 export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) =>

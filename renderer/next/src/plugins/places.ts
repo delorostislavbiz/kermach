@@ -156,6 +156,8 @@ export const Plugins = Mount.makeStream(
       /** The live agents that understand images, in strip order, and the tabs shown, the latest last (the browser's). */
       agents: Schema.Array(Schema.Struct({ sid: Schema.String, title: Schema.String })),
       recent: Schema.Array(Schema.String),
+      /** The agent shown last, '' none. */
+      agent: Schema.String,
       /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
       pages: Schema.Array(
         Schema.Struct({
@@ -242,6 +244,7 @@ export const Plugins = Mount.makeStream(
               {
                 agents: () => now.agents,
                 recent: () => now.recent,
+                agent: () => now.agent,
                 active: () => now.active,
                 tabKey: (kind, shift, sid) => void Queue.offerUnsafe(queue, { what: 'key', kind, shift, sid }),
                 failed: (kind, text) => void Queue.offerUnsafe(queue, { what: 'failed', kind, text }),

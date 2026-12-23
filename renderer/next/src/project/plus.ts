@@ -24,6 +24,7 @@ import { Journal } from '../adapter/terminals.ts';
 import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
+import { colorOf, Look } from '../shared/look.ts';
 import { TESTID } from '../shared/testids.ts';
 
 /** An item of a plugin: its id, its words without "+", its icon and colour. */
@@ -123,7 +124,7 @@ export const itemFace = <M>(h: Html.H<M>, icon: string, color: string, label: st
   h.span.children(label),
 ];
 
-/** The grey of an item without a colour of its own (`Theme.color('muted')` of the legacy page). */
+/** The grey of an item without a colour of its own, when the theme has none (`Theme.color('muted')` of the legacy page). */
 const MUTED = '#8D91A5';
 /** The three items the empty window has as buttons, with their icon and colour. */
 export const MAIN_ITEMS = [
@@ -278,7 +279,7 @@ const PlusNoDeps = Html.component({
   }),
   message: Msg,
   events: PlusEvents,
-  reads: { lang: Lang },
+  reads: { lang: Lang, look: Look },
 }).make({
   init: ($) =>
     $.set({
@@ -368,7 +369,7 @@ const PlusNoDeps = Html.component({
           ...(hide && { hidden: '' }),
         })
         .on('click', msg)
-        .children(...itemFace(h, icon, color ?? MUTED, label));
+        .children(...itemFace(h, icon, color ?? (colorOf(h.reads.look, 'muted') || MUTED), label));
     const pick = (id: string) => Msg.PressedItem({ id });
     const sep = (id: string, hide = false) =>
       h.div

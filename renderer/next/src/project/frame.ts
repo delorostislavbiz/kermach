@@ -157,7 +157,7 @@ import {
   settled,
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
-import { Looked } from './looked.ts';
+import { Looked, WindowFocused } from './looked.ts';
 import { layoutName, PlusRef, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import {
   Companion,
@@ -179,6 +179,7 @@ import {
   hidden,
   inStrip,
   kept,
+  finished,
   looked,
   lost,
   moved,
@@ -338,7 +339,7 @@ const Msg = UiSchema.TaggedEnum({
   PressedRight: { what: Schema.Literals(['wide', 'close', 'last', 'badge']) },
   PressedRightMore: {},
   AskedRightMore: { x: Schema.Finite, y: Schema.Finite },
-  ChoseRightMore: { id: Schema.NullOr(Schema.String) },
+  ChoseRightMore: { id: Schema.NullOr(Schema.String), esc: Schema.Boolean },
   ClosedSettings: {},
   OpenedAgents: { focus: Schema.String },
   ClosedAgents: {},
@@ -371,6 +372,8 @@ const Msg = UiSchema.TaggedEnum({
   Unhidden: { sid: Schema.String, from: Schema.Literals(['list', 'group']), text: Schema.String },
   /** The tab on the screen changed, or the window got the focus (P24, looked.ts). */
   Glanced: { focused: Schema.Boolean, refocus: Schema.Boolean },
+  /** The window has the focus: this tab is looked at, though the tab on the screen did not change. */
+  Saw: { sid: Schema.String },
   /** A divider moves, and `end`: it was let go. */
   Gripped: { i: Schema.Finite, v: Schema.Finite, end: Schema.Boolean },
   /** The file was written, or not (`text` says why). */
@@ -959,7 +962,7 @@ const ProjectNoDeps = Html.component({
       // It is shown as any other tab (`errorTab`): in a layout it takes the focused part, and that is written.
       const { fields, cmds } = put(
         { ...$.model, revived: true },
-        failedTab($.model.tabs, sid, t('page.oshibka', 'Error')),
+        failedTab($.model.tabs, sid, t('page.oshibka', 'Error'), text),
         0,
       );
       return $.evolve({
@@ -1007,7 +1010,7 @@ const ProjectNoDeps = Html.component({
       const { making, held, cmds } = said
         ? { making: $.model.making, held: $.model.held, cmds: [] }
         : madeOne($.model.making, $.model.held, '');
-      const at = put($.model, failedTab($.model.tabs, sid, t('page.oshibka', 'Error')), 0);
+      const at = put($.model, failedTab($.model.tabs, sid, t('page.oshibka', 'Error'), text), 0);
       const next = $.evolve({
         ...at.fields,
         failures: { ...$.model.failures, [sid]: text },
@@ -1150,6 +1153,17 @@ const ProjectNoDeps = Html.component({
       const { tabs } = next;
       const w = writing(tabs, next.layout, true, false);
       const ask = mateAsk($.model.mate);
+      // The tabs told as looked at beside the one that `Glanced` tells (P24).
+      const saw = [finished($.model.tabs, known), next.passed]
+        .filter((sid) => tabs.panes.some((p) => p.sid === sid && !p.page))
+        .map((sid) =>
+          WindowFocused.make().pipe(
+            Command.match({
+              onSuccess: (on) => (on ? Msg.Saw({ sid }) : Msg.Done()),
+              onFailure: () => Msg.Done(),
+            }),
+          ),
+        );
       return $.evolve({
         tabs,
         layout: w.layout,
@@ -1158,7 +1172,7 @@ const ProjectNoDeps = Html.component({
         asked: tabs.active === $.model.tabs.active ? $.model.asked : 0,
         ready: true,
         mate: ask.mate,
-      }).run(...w.cmds, ...(next.waits ? [lateAfter(w.layout.wait)] : []), ...ask.cmds);
+      }).run(...saw, ...w.cmds, ...(next.waits ? [lateAfter(w.layout.wait)] : []), ...ask.cmds);
     },
     // A first list that failed leaves the window not ready, as the legacy page; a later one ends the wait of `Revived`.
     ListFailed: ($, { text }) =>
@@ -1437,9 +1451,10 @@ const ProjectNoDeps = Html.component({
       ),
     AskedRightMore: ($, { x, y }) =>
       $.model.panel.rows.more.length ? $.evolve({ panel: { ...$.model.panel, more: { x, y } } }) : $.model,
-    ChoseRightMore: ($, { id }) => {
+    // Esc gives the focus back (project-page.js:2145); a press outside takes it from the terminal itself.
+    ChoseRightMore: ($, { id, esc }) => {
       const p = { ...$.model.panel, more: null };
-      return $.evolve({ panel: id ? asked(p, 'row', id) : p });
+      return $.evolve({ panel: id ? asked(p, 'row', id) : p, focus: $.model.focus + (esc ? 1 : 0) });
     },
     ClosedSettings: ($) => $.evolve({ settings: false }),
     OpenedAgents: ($, { focus }) => $.evolve({ settings: false, agents: focus, plus: null }),
@@ -1587,6 +1602,7 @@ const ProjectNoDeps = Html.component({
       if (out.tabs !== tabs) return $.evolve({ tabs: out.tabs }).run(...tell);
       return tell.length ? $.run(...tell) : $.model;
     },
+    Saw: ($, { sid }) => $.run(TermSeen.make({ sid }).pipe(Command.match(done))),
     PressedBg: ($) => $.evolve({ bgOpen: !$.model.bgOpen }),
     ClosedBg: ($) => ($.model.bgOpen ? $.evolve({ bgOpen: false }) : $.model),
     // "show" closes the list at once, before main answers (project-page.js:1969-1971).
@@ -1742,6 +1758,7 @@ const ProjectNoDeps = Html.component({
       active,
       agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
       recent: model.tabs.recent,
+      agent: model.tabs.agent,
       pages: panes.flatMap((p) => {
         if (!p.page) return [];
         const j = lay ? lay.parts.indexOf(p.sid) : -1;
@@ -1964,7 +1981,7 @@ const ProjectNoDeps = Html.component({
               y: model.panel.more.y,
               items: model.panel.rows.more.map((r) => ({ id: r.id, label: r.label, icon: 'grid' })),
             },
-            onEmit: { Closed: ({ id }) => Msg.ChoseRightMore({ id }) },
+            onEmit: { Closed: ({ id, esc }) => Msg.ChoseRightMore({ id, esc: !!esc }) },
           }),
         switcher(h, h.reads.own, model.tabs.walk, panes),
         ProjectHeader(h, {
@@ -2172,6 +2189,7 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       LayoutWrite.layer,
       LayoutWait.layer,
       LayoutSpot.layer,
+      WindowFocused.layer,
       NewTab.layer,
       PartSize.layer,
       PrefsRead.layer,

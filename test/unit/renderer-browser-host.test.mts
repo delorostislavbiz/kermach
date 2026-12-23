@@ -66,6 +66,7 @@ const world = (more: { settings?: Settings; fail?: string; refuse?: string } = {
     { sid: 'b', title: 'b' },
   ];
   let recent: string[] = [];
+  let agent = '';
   let active = 'p';
   const raw = {
     log: (line: string) => void journal.push(line),
@@ -122,6 +123,7 @@ const world = (more: { settings?: Settings; fail?: string; refuse?: string } = {
     {
       agents: () => agents,
       recent: () => recent,
+      agent: () => agent,
       active: () => active,
       tabKey: (...a) => void keys.push(a),
       failed: (...a) => void failed.push(a),

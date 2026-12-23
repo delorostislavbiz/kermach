@@ -30,6 +30,7 @@ import {
   closed,
   closing,
   exited,
+  finished,
   hidden,
   inStrip,
   looked,
@@ -238,7 +239,9 @@ function model(saved: unknown) {
   const step = (s: Step): void => {
     if (s[0] === 'list') {
       // `Listed` of frame.ts: the end of an agent is asked of the tabs before the list.
+      const end = finished(tabs, s[1].map(tabOf));
       const next = listedIn(tabs, layout, s[1].map(tabOf), !revived);
+      if (focus) told.push(end, next.passed);
       take(next);
       // The first list and a part that waits again start the 5 s (`LayoutWait`).
       if (!revived || next.waits) until = now + 5000;
@@ -292,7 +295,7 @@ function model(saved: unknown) {
           prevFocus: layout.prevFocus,
           restoring: waiting(layout.restoring),
           data: dataOf(stateOf(tabs, layout), stripOf(tabs)),
-          target: agentTargetOf(agents(), tabs.recent, tabs.active),
+          target: agentTargetOf(agents(), tabs.recent, tabs.active, tabs.agent),
           told,
         }),
       ) as Seen,
