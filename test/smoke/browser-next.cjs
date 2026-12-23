@@ -574,8 +574,8 @@ const steps = async (p, d) => {
   );
   server.close();
 
-  // The row of window.KermachMarkdownHas, Open, Off in docs/renderer-inventory.md: the three functions that the plugin "Markdown" puts on the window for the links of a
-  // terminal, the real ones. `KermachMarkdownHas` makes a bare name a link, `KermachMarkdownOpen` opens a document tab,
+  // The row of window.KermachMarkdownHas, Open, Off in docs/renderer-inventory.md: the three functions that the plugin
+  // "Markdown" puts on the window for the links of a terminal, the real ones. `KermachMarkdownHas` makes a bare name a link, `KermachMarkdownOpen` opens a document tab,
   // `KermachMarkdownOff` asks what to do while the plugin is off. The page reads them at each press.
   fs.mkdirSync(path.join(PROJECT, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(PROJECT, 'docs', 'plan360.md'), '# plan360\n');
