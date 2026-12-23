@@ -326,6 +326,98 @@ describe('renderer/next: the layouts of the project page', () => {
     );
   });
 
+  it('P35: a tab that the daemon started again goes back into its part and takes the focus; its key waits 5 s from the loss (t192, t398)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
+    const waits = { alive: false, connecting: true };
+    let sessions = [tab('a', waits), tab('b', { kind: 'claude', ...waits }), tab('c')];
+    await open({ [GET]: () => saved, [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.wait(3000);
+        // `a` is back in the same list. `b` is not: its part is empty, it keeps the focus, and the file keeps its kind and place.
+        sessions = [tab('a2'), tab('c')];
+        page.fake.fire('term:changed');
+        yield* page.wait(500);
+        expect(page.panes()).toEqual([
+          ['c', false, false],
+          ['a2', true, false],
+        ]);
+        expect(page.byClass('lslot')).toHaveLength(1);
+        yield* page.wait(500);
+        const kept = { v: 1, kind: 'cols2', fr: [0.5], focus: 1 };
+        expect(page.args(SET).at(-1)).toEqual([{ ...kept, parts: [key('a2', 'shell', 0), { kind: 'claude', n: 0 }] }]);
+        // 6 s after the first list, 3 s after the loss: the end of the first wait does not end this one.
+        yield* page.wait(2000);
+        sessions = [tab('a2'), tab('b2', { kind: 'claude' }), tab('c')];
+        page.fake.fire('term:changed');
+        yield* page.wait(500);
+        expect(page.panes()).toEqual([
+          ['c', false, false],
+          ['a2', true, false],
+          ['b2', true, true],
+        ]);
+        expect(page.given('b2').focus).toBeGreaterThan(0);
+        yield* page.wait(500);
+        expect(page.args(SET).at(-1)).toEqual([{ ...kept, parts: [key('a2', 'shell', 0), key('b2', 'claude', 0)] }]);
+      }),
+    );
+  }, 20000);
+
+  it('P34: an empty part with the focus stays empty when the lists come, the first one too (project-page.js:2296)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), null], focus: 1 };
+    let sessions = THREE;
+    await open({ [GET]: () => saved, [LIST]: () => ({ sessions }) }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const shown = () => page.panes().filter(([, on]) => on);
+        expect(shown()).toEqual([['a', true, false]]);
+        expect(page.byClass('lslot')).toHaveLength(1);
+        sessions = [...THREE, tab('d')];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.panes()).toHaveLength(4);
+        expect(shown()).toEqual([['a', true, false]]);
+      }),
+    );
+  });
+
+  it('P35: a page tab of the file that comes after the list goes into its part, and its new address is written (project-page.js:492, :2387)', async () => {
+    const part = { sid: 'md:1', kind: 'md', url: 'a.md' };
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [part, key('a', 'shell', 0)], focus: 1 };
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.told({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 3 });
+        expect(page.pageOn('md:1')).toBe(true);
+        yield* page.told({ what: 'pageSet', sid: 'md:1', url: 'b.md' });
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([{ ...saved, parts: [{ ...part, url: 'b.md' }, saved.parts[1]] }]);
+      }),
+    );
+  });
+
+  it('P35, P25: while a tab is being made, one that waited for its start stays until its new one is known (project-page.js:2245)', async () => {
+    const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 1 };
+    let sessions = [tab('a', { alive: false, connecting: true }), tab('b', { kind: 'claude' })];
+    let made: (v: unknown) => void = () => {};
+    const create = () => new Promise((r) => void (made = r));
+    await open({ [GET]: () => saved, [LIST]: () => ({ sessions }), 'term:create': create }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        yield* page.press('addShell');
+        sessions = [tab('a2'), tab('b', { kind: 'claude' })];
+        page.fake.fire('term:changed');
+        yield* page.wait(300);
+        expect(page.panes().map(([sid]) => sid)).toEqual(['a', 'b']);
+        sessions = [...sessions, tab('new')];
+        made({ session: tab('new') });
+        yield* page.wait(400);
+        const at = Object.fromEntries(page.panes().map(([sid, on, focus]) => [sid, [on, focus]]));
+        expect(at).toEqual({ a2: [true, false], b: [false, false], new: [true, true] });
+      }),
+    );
+  });
+
   it('P34: a part with no tab shows the tabs not in view; a choice puts the tab there and gives the part the focus', async () => {
     const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), null], focus: 0 };
     await open({ [GET]: () => saved }, (page) =>

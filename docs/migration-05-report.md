@@ -32,9 +32,10 @@ window has the user plugin Worker and most of the browser's rows of S8 too (see 
   - Done before: the inventory of the two windows is `docs/renderer-inventory.md` (#120).
   - S5: the rows W1–W20 and S1–S26 have tests with their numbers; the rest of W18 is main's handler, which 05 does not change
     (the owners, 17.12.2026).
-  - S6 and S7: every row of the terminal and of the project window has a test with its number, and no part of a row is listed
-    as not on the new page (`S6_NOT_DONE`, `S7_NOT_DONE`, `S7_PARTS_NOT_DONE` are empty). A `Case`
-    of each row is not asked for any more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
+  - S6 and S7: every row of the terminal and of the project window has a test with its number (`S6_NOT_DONE` and
+    `S7_NOT_DONE` are empty). The second search of 23.12.2026 found nine parts of rows that the new page did not
+    have; the ones that are not built yet are listed in `S7_PARTS_NOT_DONE` and `S8_PARTS_NOT_DONE`. A `Case` of each row is not asked for any
+    more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
   - S8: H1–H3, B1–B5 and B8–B13 are proven. Open: B6, B7, K15 and the rest of N14 (#383, not merged).
 - [x] **The island:**
   - [x] the attach test (red first) is green (S6, #201: `renderer-term-stream.test.mts`, «the attach order»);
@@ -2715,6 +2716,11 @@ description).
 S7, the project window, is built: `S7_NOT_DONE` and `S7_PARTS_NOT_DONE` are empty, and no Test cell of the inventory promises
 a request of S7. The request numbers that stay in the cells say where a test comes from. The page is still not the default.
 One condition of the plan is not met: see «`Case` for each row».
+
+**Added on 23.12.2026.** The second search for lost parts (`docs/answers-05-s8.md` §4.1) went from the code of the legacy page
+and not from the rows. It found nine parts that the new page did not have: in P14, P19, P24, P34, P35, P36, K4, N7 and B5. Those of P24, P35, N7
+and B5 were seen in the real window too. A part is in `S7_PARTS_NOT_DONE` (B5: in `S8_PARTS_NOT_DONE`) and in the cell of
+its row until it is built, and all are built before the close of S8.
 
 #### The nine parts of `docs/answers-05-s7-parts.md`
 

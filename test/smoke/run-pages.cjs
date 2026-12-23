@@ -71,12 +71,14 @@ const PHASES = [
   'agent-new',
   'views-old',
   'views-new',
+  'restart-old',
+  'restart-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent)/.test(name) ? path.join(base, `temp-${name}`) : '';
+  const temp = /^(views|agent|restart)/.test(name) ? path.join(base, `temp-${name}`) : '';
   if (temp) fs.mkdirSync(temp);
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -198,6 +200,8 @@ const started = new Set();
 let emptyRepeated = false;
 const SCRIPT = {
   look: 'pages-look.cjs',
+  'restart-old': 'parts-next.cjs',
+  'restart-new': 'parts-next.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
@@ -344,6 +348,8 @@ start(runs[17], 'agent-old', 'the agent in the browser of the project window of 
 start(runs[18], 'agent-new', 'the agent in the browser of the new project window');
 start(runs[19], 'views-old', 'the views, pictures and downloads of the browser in the project window of 1.3.0');
 start(runs[20], 'views-new', 'the same in the new project window');
+start(runs[21], 'restart-old', 'the tabs of a layout after the daemon began again, in the project window of 1.3.0');
+start(runs[22], 'restart-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

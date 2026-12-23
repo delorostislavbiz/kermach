@@ -221,8 +221,12 @@ export const paneOf = ({
   ...(ids.pics ? { pics: true } : {}),
 });
 
-/** A new list. It came, so the link is there. */
-export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
+/**
+ * The tabs of a new list, before one of them is chosen. It came, so the link is there. A tab on the screen that is gone
+ * leaves `active` empty. `making`: a new tab was held back, it may be the one that `term:create` makes now; until it is known
+ * no tab that waits for its start is taken out (the legacy `sync` stops there).
+ */
+export const taken = (now: Tabs, list: readonly Tab[], making = false): Tabs => {
   const leaving = now.leaving.filter((sid) => !list.some((t) => t.sid === sid && (t.hidden || !t.alive)));
   // A tab in the background gets no pane; one that has a pane keeps it.
   const here = list.filter(
@@ -231,21 +235,42 @@ export const listed = (now: Tabs, list: readonly Tab[]): Tabs => {
   const kept = now.panes
     .map((p) => {
       const t = here.find((one) => one.sid === p.sid);
-      return { p: relisted(p, t), stays: !!t || !p.connecting };
+      // One that is being closed is in the list until main has closed it, and it changes no more.
+      const ends = now.closing.includes(p.sid) && list.some((x) => x.sid === p.sid);
+      const same = p.lost ? { ...p, lost: false } : p;
+      return { p: ends ? same : relisted(p, t), stays: !!t || !p.connecting || ends || making };
     })
     // A tab that waited for its start comes back with another sid. Any other that left the list stays, with its text.
     .filter(({ stays }) => stays)
     .map(({ p }) => p);
   const panes = [...kept, ...here.filter((t) => !has(now.panes, t.sid)).map(paneOf)];
-  const order = here.map((t) => t.sid);
+  // It keeps its place: the page tabs to its right move by it when it goes.
+  const listed = list.filter((t) => has(panes, t.sid)).map((t) => t.sid);
+  // Those that left the list come after it, in the order they had (project-page.js:2275).
+  const left = strip(now).filter((sid) => !listed.includes(sid) && panes.some((p) => p.sid === sid && !p.page));
+  const order = [...listed, ...left];
   const background = list
     .filter((t) => t.hidden && t.alive && !has(now.panes, t.sid))
     .map(({ sid, title, state, kind }) => ({ sid, title: title || sid, state, kind }));
-  const next: Tabs = { ...now, panes, order, leaving, background, recent: now.recent.filter((sid) => has(panes, sid)) };
-  if (has(panes, now.wanted)) return onScreen({ ...next, wanted: '' }, now.wanted);
-  if (has(panes, now.active)) return next;
-  // The one that took the place of the shown one; else the first.
-  return onScreen(next, order[Math.min(Math.max(0, now.order.indexOf(now.active)), order.length - 1)] ?? '');
+  const active = has(panes, now.active) ? now.active : '';
+  return { ...now, panes, order, leaving, background, active, recent: now.recent.filter((sid) => has(panes, sid)) };
+};
+
+/** A new list with no layout: a tab is always on the screen. */
+export const listed = (now: Tabs, list: readonly Tab[], making = false): Tabs => {
+  const next = taken(now, list, making);
+  if (has(next.panes, now.wanted)) return onScreen({ ...next, wanted: '' }, now.wanted);
+  if (next.active) return next;
+  // The one that took the place of the shown one, in the strip with its page tabs; else the first terminal, else the first page.
+  const keys = strip(next);
+  // Its place is counted without the ones before it that are gone too: `sync` takes them out one by one.
+  const all = strip(now);
+  const before = all.slice(0, Math.max(0, all.indexOf(now.active)));
+  const left = now.panes.filter((p) => !before.includes(p.sid) || has(next.panes, p.sid));
+  const at = strip({ ...now, panes: left }).indexOf(now.active);
+  const first = keys.find((sid) => !isPage(next.panes.find((p) => p.sid === sid))) ?? keys[0] ?? '';
+  const sid = at < 0 ? first : keys[Math.min(at, keys.length - 1)];
+  return sid ? onScreen(next, sid) : next;
 };
 
 /** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind. */
@@ -259,7 +284,8 @@ export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
 /** Main asks to show a tab. */
 export const shown = (now: Tabs, sid: string): Tabs => {
   const next = { ...now, leaving: without(now.leaving, sid) };
-  return has(now.panes, sid) ? onScreen({ ...next, wanted: '' }, sid) : { ...next, wanted: sid };
+  // One that main asked for before and that has not come yet is still shown when it comes (`wantShow`).
+  return has(now.panes, sid) ? onScreen(next, sid) : { ...next, wanted: sid };
 };
 
 /** A tab goes to the background. The one that was open before it is shown, else its neighbour. */
@@ -348,7 +374,7 @@ export const walked = (now: Tabs, dir: 1 | -1): Tabs => {
 };
 
 /** Ctrl is released (`walkCommit`): the chosen tab becomes the recent one. */
-export const walkEnded = (now: Tabs): Tabs => (now.walk ? onScreen(now, now.active) : now);
+export const walkEnded = (now: Tabs): Tabs => (now.walk && now.active ? onScreen(now, now.active) : now);
 
 /** Esc, or the window lost its focus (`walkCancel`): back to the tab the walk began on, if it is still there. */
 export const walkCancelled = (now: Tabs): Tabs => {

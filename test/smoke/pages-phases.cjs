@@ -28,6 +28,8 @@ const PHASES = [
   { name: 'agent-new' },
   { name: 'views-old' },
   { name: 'views-new' },
+  { name: 'restart-old' },
+  { name: 'restart-new' },
 ];
 
 /**

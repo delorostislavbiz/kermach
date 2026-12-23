@@ -142,7 +142,7 @@ export const lineAt = (l: Pick<Line, 'dir' | 'at' | 'from' | 'to'>) =>
 
 /** The key of a tab in the file of the layout (`keyOf`): a page tab by its sid and address, a terminal by its kind and its index among the same kind. */
 export interface Key {
-  readonly sid: string;
+  readonly sid?: string | undefined;
   readonly kind: string;
   readonly url?: string | undefined;
   readonly n?: number | undefined;
@@ -388,6 +388,16 @@ export const found = (strip: Strip, parts: readonly string[], k: Key, listed: bo
   }
   return '';
 };
+
+/** A tab that came takes part `j`, without a move of the focus: in the focused part it is on the screen, and the recent one. */
+export const tookPart = (now: State, j: number, sid: string): State =>
+  now.lay
+    ? {
+        ...now,
+        lay: { ...now.lay, parts: withPart(now.lay.parts, j, sid) },
+        ...(j === now.lay.focus && { active: sid, recent: recently(now.recent, sid) }),
+      }
+    : now;
 
 /**
  * The tabs from the file go into parts as soon as they arrive (`restoreStep`). `late` is the time of waiting being over
