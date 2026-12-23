@@ -1,9 +1,11 @@
 // App smoke test (plan Phase 1 acceptance): the app starts from the source tree and works as before.
 // Runs the real main/main.js inside Electron with its own data dir and daemon pipe; no window is ever shown.
-// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2,
+// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2|back,
 // SMOKE_PAGES: the value of the app's switch --pages, for the new pages; without it the app gets no switch)
 // Phase 1: windows load, daemon starts, a shell tab is created and answers. Phase 2 (second start, same data dir):
-// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down.
+// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down. Phase back (channel next, no
+// switch): settings.json has `"pages": { "project": "legacy" }`, the way back of a person who starts the app by its
+// shortcut: the project window is on its legacy page, the Projects window still on the default of the channel.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -28,6 +30,8 @@ const PHASE = process.env.SMOKE_PHASE || '1';
 const PAGES = process.env.SMOKE_PAGES || '';
 // Whether each window of this run is on its new page: the switch, or else the default of the channel (pages-of-run.cjs).
 const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
+// Phase back: the setting that run.cjs has written names the project window alone.
+if (PHASE === 'back') NEW.project = false;
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
@@ -56,6 +60,34 @@ app.whenReady().then(async () => {
   const check = (name, cond, extra = '') => {
     lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
     if (!cond) ok = false;
+  };
+  /**
+   * Which page each window is on: a run on the new pages that opened a legacy one would check nothing.
+   * @param {Electron.BrowserWindow | undefined} projectPage the project window of this run
+   */
+  const checkPagesOf = (projectPage) => {
+    const url = wins()
+      .map((w) => w.webContents.getURL())
+      .find((u) => /projects\.html/.test(u));
+    const isNew = /\/dist\/projects\.html/.test(String(url));
+    check(
+      `the Projects window is on its ${NEW.projects ? 'new' : 'legacy'} page`,
+      !!url && isNew === NEW.projects,
+      String(url).split('/').slice(-3).join('/'),
+    );
+    const own = String(projectPage && projectPage.webContents.getURL()).split('?')[0];
+    check(
+      `the project window is on its ${NEW.project ? 'new' : 'legacy'} page`,
+      (NEW.project ? /\/dist\/project\.html$/ : /renderer\/index\.html$/).test(own),
+      own.split('/').slice(-3).join('/'),
+    );
+  };
+  /** The project window opens the Projects window, as its header button does. @param {Electron.BrowserWindow[]} loaded */
+  const openProjects = async (loaded) => {
+    const projectPage = loaded.find((w) => /kermach-app:|index\.html/.test(w.webContents.getURL()));
+    if (projectPage)
+      await projectPage.webContents.executeJavaScript('window.kermach.projects.window()').catch(() => {});
+    return projectPage;
   };
   try {
     // Windows: wait until at least one window has finished loading.
@@ -139,9 +171,7 @@ app.whenReady().then(async () => {
       // The run-time half of the channel-set test (docs/main-design.md §1.8, Migration 04 S6): main registers its
       // channels lazily per kind of window, so the Projects window is opened too (from the project page, as its header
       // button does); then every channel of the contract is registered through the adapter, with the contract's kind.
-      const projectPage = loaded.find((w) => /kermach-app:|index\.html/.test(w.webContents.getURL()));
-      if (projectPage)
-        await projectPage.webContents.executeJavaScript('window.kermach.projects.window()').catch(() => {});
+      const projectPage = await openProjects(loaded);
       let missing = null;
       // The table of main's channels (main/ipc/channels.ts), which a unit test holds equal to the contract.
       const channelCount = Object.keys(
@@ -158,24 +188,14 @@ app.whenReady().then(async () => {
         !!missing && !missing.length && ipcAdapter.registered().size === channelCount,
         `registered ${ipcAdapter.registered().size} of ${channelCount}${missing && missing.length ? `, missing ${missing.join(' ')}` : ''}`,
       );
-      // Which page the Projects window is on: a run on the new pages that opened the legacy one would check nothing.
-      const url = wins()
-        .map((w) => w.webContents.getURL())
-        .find((u) => /projects\.html/.test(u));
-      const isNew = /\/dist\/projects\.html/.test(String(url));
-      check(
-        `the Projects window is on its ${NEW.projects ? 'new' : 'legacy'} page`,
-        !!url && isNew === NEW.projects,
-        String(url).split('/').slice(-3).join('/'),
-      );
-      // The same for the project window: it gave the shell tab its size above, so it is the page that was checked.
-      const own = String(projectPage && projectPage.webContents.getURL()).split('?')[0];
-      check(
-        `the project window is on its ${NEW.project ? 'new' : 'legacy'} page`,
-        (NEW.project ? /\/dist\/project\.html$/ : /renderer\/index\.html$/).test(own),
-        own.split('/').slice(-3).join('/'),
-      );
+      // The project window gave the shell tab its size above, so it is the page that was checked.
+      checkPagesOf(projectPage);
       fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);
+    } else if (PHASE === 'back') {
+      const projectPage = await openProjects(loaded);
+      for (let i = 0; i < 20 && !wins().some((w) => /projects\.html/.test(w.webContents.getURL())); i++)
+        await sleep(500);
+      checkPagesOf(projectPage);
     } else {
       const [sid, oldPid] = fs.readFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), 'utf8').split(' ');
       check(
