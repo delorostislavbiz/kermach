@@ -211,8 +211,9 @@ Added in Migration 05 S5 (PR 15, #165) and changed by the owners' decision of 16
 at `e21189c`, on this desktop, with the quiet rule of §3; the result is §8.1.
 
 **The decision of the owners, 16.12.2026:** measure what S5 ships, not all-next. The S5 sides are `--pages legacy` against
-`--pages projects:next,project:legacy`. The pages of the next side are a parameter, default `projects:next,project:legacy` until S7;
-`next` (both windows new) stays for S8. Each first-window row takes its key from the page that window actually loads on that side.
+`--pages projects:next,project:legacy`. The pages of the next side are a parameter, default `projects:next,project:legacy`
+(S7 did not change it); `next` (both windows new) is the measure of S8, §11. Each first-window row takes its key from the page that
+window actually loads on that side.
 
 The two sides are one staged build. A block is the same `perf-baseline.cjs --rounds 3`. Sitting 1 is legacy, next, three times
 (A B A B A B); sitting 2 is the reverse; 18 values a side pooled. Sitting 0 is one throwaway block a side. The driver passes `--pages`

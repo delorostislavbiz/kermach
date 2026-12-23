@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const req = createRequire(import.meta.url);
 const { adjusted, firstDifference } = req('../transcripts/replay.cjs');
-const { meaning } = req('../transcripts/meaning.cjs');
+const { meaning, limitsLists } = req('../transcripts/meaning.cjs');
 
 const launch = (index: number) => ({ k: 'launch', index, code: 0 });
 const step = (name: string) => ({ k: 'step', name });
@@ -340,6 +340,93 @@ describe('replay: dropped records (D-027)', () => {
     expect(() => adjusted('s', base, merged, [{ ...DROP[0], drop: 'auto:look' }])).toThrow(/takes away nothing/);
     const { win: _w, ...noWin } = DROP[0];
     expect(() => adjusted('s', base, merged, [noWin])).toThrow(/divergences.json/);
+  });
+});
+
+/** A `list` of main over its connection, with the answer. */
+const list = (id: number, sessions: unknown[] = [], conn = 'window:main <pid>') => [
+  { k: 'daemon', conn, dir: 'c2d', msg: { id, cmd: 'list' } },
+  { k: 'daemon', conn, dir: 'd2c', msg: { id, ok: true, sessions } },
+];
+const plugin = (id: string, cmd: string, win = 'project:<p1>') => ipc(win, 'plugin:call', [id, cmd, []], {});
+
+// divergence: D-057
+describe('replay: a dropped command of a plugin and its `list` (D-057)', () => {
+  const base = [launch(0), step('a'), plugin('roadmap', 'sync'), ...list(1), plugin('git', 'status2'), step('b')];
+  const now = [launch(0), step('a'), plugin('git', 'status2'), step('b')];
+  const DROP = {
+    id: 'D-057',
+    session: 's',
+    launch: 0,
+    step: 'a',
+    win: 'project:<p1>',
+    drop: 'plugin:call',
+    call: 'roadmap sync',
+    lists: 1,
+  };
+  it('takes away that command and its `list`, and no other command', () => {
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, [], [DROP])).toBeNull();
+    // The other command stays compared.
+    expect(diff(base, [launch(0), step('a'), step('b')], [], [DROP])).not.toBeNull();
+  });
+  it('a drop of plugin:call without its command is refused: it would take away the calls of every plugin', () => {
+    const { call: _c, ...all } = DROP;
+    expect(() => adjusted('s', base, [], [all])).toThrow(/a drop of plugin:call without "call"/);
+    expect(() => adjusted('s', base, [], [{ ...DROP, call: 'roadmap lists' }])).toThrow(/takes away nothing/);
+  });
+  it('a `list` that the command does not account for stays; one that is not there, or has a session, is refused', () => {
+    const { lists: _l, ...bare } = DROP;
+    expect(diff(base, now, [], [bare])).toMatchObject({ channel: 'list' });
+    expect(diff([...base.slice(0, 5), ...list(2), ...base.slice(5)], now, [], [DROP])).toMatchObject({
+      channel: 'list',
+    });
+    expect(() => adjusted('s', base, [], [{ ...DROP, lists: 2 }])).toThrow(/fewer "list"/);
+    const held = [launch(0), step('a'), plugin('roadmap', 'sync'), ...list(1, [{ sid: 'x' }]), step('b')];
+    expect(() => adjusted('s', held, [], [DROP])).toThrow(/fewer "list"/);
+    expect(() => adjusted('s', base, [], [{ ...DROP, lists: 0 }])).toThrow(/"lists"/);
+  });
+});
+
+describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js:514)', () => {
+  const isNext = (win: string) => win.startsWith('project:');
+  const limits = plugin('limits', 'get');
+  const quiet = [launch(0), step('a'), limits, step('b')];
+  const compare = (a: unknown[], b: unknown[], session = 'plugins', next = isNext) => {
+    const [x, y] = [meaning(a, next), meaning(b, next)];
+    limitsLists(session, x, y, next);
+    return firstDifference(session, x, y);
+  };
+  it('is not compared in the step of `limits get`, on either side, and no longer holds the step it falls into', () => {
+    const early = [launch(0), step('a'), limits, ...list(1), ...list(2), step('b')];
+    const late = [launch(0), step('a'), step('b'), limits, ...list(1), ...list(2)];
+    expect(compare(early, late)).toBeNull();
+    expect(compare(late, early)).toBeNull();
+    expect(firstDifference('plugins', meaning(early, isNext), meaning(late, isNext))).toMatchObject({
+      channel: 'list',
+    });
+  });
+  it('a `list` in a step without `limits get` is red', () => {
+    expect(compare(quiet, [...quiet, ...list(1)])).toMatchObject({ channel: 'list' });
+    // A `limits get` of the other side does not count.
+    expect(compare([launch(0), step('a'), limits], [launch(0), step('a'), ...list(1)])).toMatchObject({
+      channel: 'list',
+    });
+  });
+  it('a `list` with a session, another command of the daemon and another connection are red', () => {
+    const at = (...r: unknown[]) => [launch(0), step('a'), limits, ...r, step('b')];
+    expect(compare(quiet, at(...list(1, [{ sid: 'x' }])))).toMatchObject({ channel: 'list' });
+    expect(compare(quiet, at(...list(1, [{ sid: 'x' }]), ...list(2)))).toMatchObject({ channel: 'list' });
+    const other = { k: 'daemon', conn: 'window:main <pid>', dir: 'c2d', msg: { id: 1, cmd: 'create' } };
+    expect(compare(quiet, at(other))).toMatchObject({ channel: 'create' });
+    expect(compare(quiet, at(...list(1, [], 'cli <pid>')))).toMatchObject({ channel: 'list' });
+  });
+  it('both sides ask in that step: compared as before, and so are the other sessions and the legacy pages', () => {
+    const at = (...r: unknown[]) => [launch(0), step('a'), limits, ...r, step('b')];
+    expect(compare(at(...list(1)), at(...list(1)))).toBeNull();
+    expect(compare(at(...list(1, [{ sid: 'x' }])), at(...list(1)))).toMatchObject({ channel: 'list' });
+    expect(compare(quiet, at(...list(1)), 'agents')).toMatchObject({ channel: 'list' });
+    expect(compare(quiet, at(...list(1)), 'plugins', () => false)).toMatchObject({ channel: 'list' });
   });
 });
 
