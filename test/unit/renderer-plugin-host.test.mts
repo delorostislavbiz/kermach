@@ -20,7 +20,7 @@ import { PLUGINS_WAIT_MS, settled, startPlugins } from '../../renderer/next/src/
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { tabOf } from '../../renderer/next/src/adapter/terminals.ts';
-import { cacheLabel, paintBottom } from '../../renderer/next/src/project/bottom.ts';
+import { bottomArgs, cacheLabel, paintBottom } from '../../renderer/next/src/project/bottom.ts';
 import { navRows } from '../../renderer/next/src/project/nav.ts';
 import { listed, NO_TABS } from '../../renderer/next/src/project/tabs.ts';
 import { ROOT } from './legacy-page.mts';
@@ -1045,6 +1045,7 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
     waiting: false,
     tab: claude(),
     words,
+    drawn: true,
     ...more,
   });
 
@@ -1075,6 +1076,37 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
     expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'limits', 'tabCount']);
     expect([bottom.children[0]?.dataset['kind'], bottom.children[0]?.style['color']]).toEqual(['warn', '#E0A040']);
     expect(body.has('waiting')).toBe(false);
+  });
+
+  it('P12, d235: nothing is put in before the first list, so the plugins that came first stand between the two items', () => {
+    const bottom = node('bottom');
+    bottom.hidden = true;
+    const { doc: d, body } = doc();
+    paintBottom(bottom as never, d as never, args({ drawn: false, count: '0 terminals', terms: 0, tab: null }), NOW);
+    expect([bottom.children.length, bottom.hidden, body.size]).toEqual([0, true, 0]);
+    // Git puts its item first, Limits adds its own at the end (plugins/git/window.js, plugins/limits/window.js).
+    bottom.append(node('limits'));
+    bottom.prepend(node('git'));
+    paintBottom(bottom as never, d as never, args(), NOW);
+    expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'git', 'limits', 'tabCount']);
+  });
+
+  it('P12, d235: plugins that come after the first list stand around the two items, as on the legacy page', () => {
+    const bottom = node('bottom');
+    const { doc: d } = doc();
+    paintBottom(bottom as never, d as never, args(), NOW);
+    bottom.append(node('limits'));
+    bottom.prepend(node('git'));
+    paintBottom(bottom as never, d as never, args(), NOW);
+    expect(bottom.children.map((c) => c.id)).toEqual(['git', 'cacheLeft', 'tabCount', 'limits']);
+  });
+
+  it('P12: the line is drawn from the first list on, or from the first terminal when the list was refused', () => {
+    const tr = { t: (_k: string, text: string) => text, form: () => 0 } as never;
+    const pane = (more: object) => ({ sid: 'a', kind: 'shell', alive: true, state: '', runs: '', ...more });
+    const drawn = (strip: object[], ready: boolean) => bottomArgs(strip as never, '', tr, ready).drawn;
+    expect([drawn([], false), drawn([], true)]).toEqual([false, true]);
+    expect([drawn([pane({ page: { kind: 'browser' } })], false), drawn([pane({})], false)]).toEqual([false, true]);
   });
 
   it('P12, t1274: no live terminal hides the counter, no label hides the cache, and the line is hidden with no visible child', () => {
