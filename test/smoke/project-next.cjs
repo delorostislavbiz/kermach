@@ -20,6 +20,8 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 // The sizes main was asked for, by channel: recorded before main registers its handlers.
 const asked = [];
+const { record, orderOf } = require('./bottom-order.cjs');
+record(electron.ipcMain);
 for (const how of ['handle', 'on']) {
   const own = electron.ipcMain[how].bind(electron.ipcMain);
   electron.ipcMain[how] = (ch, fn) =>
@@ -872,26 +874,31 @@ const run = async () => {
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
       s.rows.join(','),
     );
-    // P12: the own items of the bottom line among those of the plugins (Git puts its item first, Limits after the
-    // counter, as on the legacy page); the style sheet puts the counter last on the screen. No terminal and no tab: both
-    // hidden.
+    // P12: the own items of the bottom line come at the first list, around those of the plugins (Git, Limits), as on the
+    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden. Which
+    // order is right when the plugins come late: bottom-order.cjs.
+    for (let i = 0; i < 80; i++) {
+      if (await w.webContents.executeJavaScript("document.getElementById('bottom').children.length === 5")) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     const line = await w.webContents.executeJavaScript(`(() => {
       const b = document.getElementById('bottom');
       const kids = [...b.children];
       const one = (id) => { const e = document.getElementById(id); return e && { at: kids.indexOf(e), hidden: e.hidden, order: getComputedStyle(e).order }; };
       return { ids: kids.map((c) => c.id), cache: one('cacheLeft'), count: one('tabCount'), shown: kids.some((c) => !c.hidden), hidden: b.hidden, waiting: document.body.classList.contains('waiting') };
     })()`);
+    const order = orderOf(w.webContents.id, line.ids);
     check(
-      'P12: #bottom has #cacheLeft before #tabCount, both hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
+      'P12: #bottom has the cache label, Git, Limits and its "continue", and the counter, in this order; the label and the counter hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
       !!line.cache &&
         !!line.count &&
-        line.cache.at < line.count.at &&
+        order.ok &&
         line.cache.hidden &&
         line.count.hidden &&
         (!['kermach', 'termius'].includes(s.ui) || line.count.order === '9') &&
         line.hidden === !line.shown &&
         line.waiting === false,
-      JSON.stringify(line),
+      JSON.stringify({ ...order, ...line }),
     );
     // P8: the sections of the header in their order; Tasks and Automations follow the rows of their plugins in the
     // hidden #sideFoot. With no row of Tasks, a row is put there as its plugin does: the section gets its text and dot,

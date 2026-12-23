@@ -597,7 +597,7 @@ describe('renderer/next: the rows of the project window, played from their cases
           .filter((m) => m.mount.name === 'BottomLine')
           .at(-1)!.mount.args as any;
         // Two live terminals (the ended one is not counted, d407), one of them waits.
-        expect(given).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true });
+        expect(given).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true, drawn: true });
         expect(given.tab).toEqual({
           kind: 'claude',
           runs: '',
