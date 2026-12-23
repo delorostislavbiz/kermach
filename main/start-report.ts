@@ -17,7 +17,7 @@ type Answer = { readonly v: unknown } | { readonly no: string };
 const STATE = `({
   blank: location.href === 'about:blank',
   readyState: document.readyState,
-  dataReady: document.documentElement.hasAttribute('data-ready'),
+  dataReady: !!document.documentElement && document.documentElement.hasAttribute('data-ready'),
 })`;
 /** How many animation frames the page gets in one second. */
 const FRAMES =
