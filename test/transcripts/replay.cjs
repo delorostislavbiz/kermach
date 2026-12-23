@@ -7,7 +7,8 @@
 //       main/SHA256SUMS, and on a run that left a process alive.
 //       Each launch gets the app's switch --pages=legacy, so the default page of the channel does not matter here.
 //       A session whose main.log says that the snapshot of localStorage was not taken in 3 s begins again, at most three
-//       starts (starts.cjs). Each further start is printed; the records of the one before stay in --out as
+//       starts (starts.cjs). The same when a project window measured its place before the plugins had started (#339).
+//       Each further start is printed; the records of the one before stay in --out as
 //       <session>.start-<n>.jsonl. Any other difference is red in the first start.
 //   node test/transcripts/replay.cjs --pages=projects:next,project:legacy [--session a,b] [...]
 //       the second driver (docs/renderer-design.md §7): the twins of the sessions, test/transcripts/next/ (the ones that
@@ -67,7 +68,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { runSession } = require('./session.cjs');
-const { STARTS, noSnapshot, inStarts } = require('./starts.cjs');
+const { STARTS, noSnapshot, pluginsLate, inStarts } = require('./starts.cjs');
 const { normalize, TIME, WIN_PATH } = require('./normalize.cjs');
 const { meaning, limitsLists, MAIN_CONN } = require('./meaning.cjs');
 const { pagesOf, twinNames, twinPages, twinProblems, fold, TWINS } = require('./next-pages.cjs');
@@ -608,6 +609,7 @@ async function main() {
       for (const l of run.launches) for (const line of l.diag.match(TOLD) || []) log(`${name}: ${line}`);
       return { run, records, secs };
     };
+    let why = '';
     const { run, records, secs } = await inStarts(
       once,
       // Only a run that is whole: an app that failed, or an answer the contract does not know, is red at once.
@@ -615,11 +617,15 @@ async function main() {
         !o.record &&
         r.run.launches.length > 0 &&
         r.run.launches.every((l) => l.code === 0) &&
-        noSnapshot(base, r.records) &&
+        !!(why = noSnapshot(base, r.records)
+          ? 'the snapshot of localStorage was not taken in 3 s'
+          : pluginsLate(base, r.records)
+            ? 'the window measured its place before the plugins had started'
+            : '') &&
         !schemaCheck(name, r.records).failures.length,
       (next) => {
         if (o.out) fs.renameSync(nowFile(), nowFile(`.start-${next - 1}`));
-        log(`${name}: start ${next} of ${STARTS} (the snapshot of localStorage was not taken in 3 s)`);
+        log(`${name}: start ${next} of ${STARTS} (${why})`);
       },
     );
     const bad = run.launches.filter((l) => l.code !== 0);

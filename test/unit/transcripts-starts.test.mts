@@ -1,5 +1,5 @@
-// A session of the transcripts begins again for one named reason only (test/transcripts/starts.cjs): the snapshot of
-// localStorage was not taken in 3 s.
+// A session of the transcripts begins again for two named reasons only (test/transcripts/starts.cjs): the snapshot of
+// localStorage was not taken in 3 s, and plugins that started after the window had measured its place (#339).
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vite-plus/test';
