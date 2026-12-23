@@ -113,6 +113,7 @@ const steps = async (p, d) => {
         (o) => o.length === before.length + 1,
       )
     ).find((x) => !before.includes(x));
+    if (!sid) throw new Error(`a press on "+ Browser" gave no new tab: ${before.length} tabs before it`);
     if (address) {
       await page.js(
         `(() => { const i = document.querySelector('${pane(sid)} input'); i.focus(); i.value = ${JSON.stringify(address)};
@@ -120,7 +121,7 @@ const steps = async (p, d) => {
       );
       await loaded(await guestOf(page, sid), address);
     }
-    return sid || '';
+    return sid;
   };
   /** The tab as the command and the window count it: its number and its marks. */
   const markOf = async (sid) => {
