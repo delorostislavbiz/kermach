@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const { watchSaves } = require('../_lib/watch-saves.js');
 
 // With the --daemon <file> flag - the same on another daemon (a probe of a fix before it reaches src), it writes result-other.txt.
 const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
@@ -91,19 +92,15 @@ async function main() {
   /** Play a set and count: the tab's updated events and the sessions.json writes from the start to 1.5 s after the end. */
   const play = async (t, set) => {
     await sleep(1300); // the sessions.json write caused by create has already happened
-    const seen = new Set();
-    let polling = true;
-    const poll = (async () => {
-      while (polling) { const j = readJson(SESSIONS); if (j && j.savedAt) seen.add(j.savedAt); await sleep(5); }
-    })();
+    const saves = watchSaves(DATA);
     const t0 = Date.now();
     const upd0 = (topics.get(t.sid) || []).length;
     t.say(`play ${set}`);
     await waitFor(() => t.out.includes(`${set} готов`), 20000);
     const ms = Date.now() - t0;
     await sleep(1500);
-    polling = false;
-    await poll;
+    const { seen, error } = await saves();
+    if (error) ok(false, `наблюдение за папкой данных: ${error}`);
     const writes = [...seen].map((s) => Date.parse(s)).filter((x) => x >= t0 - 5).length;
     const upd = (topics.get(t.sid) || []).slice(upd0);
     const list = (await c.request('list')).sessions.find((x) => x.sid === t.sid);
