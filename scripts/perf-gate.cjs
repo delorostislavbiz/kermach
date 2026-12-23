@@ -29,7 +29,7 @@
 //   node scripts/perf-gate.cjs sum --ab pages --dir <folder> [--next-pages <v>] [--leave-out three-tabs]
 // Sitting 1 is legacy, next, three times (A B A B A B); sitting 2 is the reverse; 18 values a side pooled; the same quiet
 // rule. The legacy side is `--pages legacy`; the next side is `--pages <v>`, where --next-pages <v> is `next` (both windows
-// new, S8) or `projects:K,project:K` (K is legacy or next), default `projects:next,project:legacy` until S7. The key of a
+// new, S8) or `projects:K,project:K` (K is legacy or next), default `projects:next,project:legacy`. The key of a
 // first-window row is the page that window loads on that side (cold and warm open the projects window, tabs the project
 // window): on both sides, legacy too, the later of window_ms and fcp_ms in each start (the window is shown at
 // ready-to-show, and the person sees its content at the page's first contentful paint, docs/answers-05-s7.md §5); the
