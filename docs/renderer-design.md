@@ -811,7 +811,7 @@ As plan §2.10, with `DevToolsVite.plugin({ overlay: true, hot: true, dispatch: 
 | S5 | the projects window (W1–W20) and the shared layer it uses (S1–S26: look, i18n, icons, menus, the dialogs, the Settings dialog with all its sections) | `start`, `settings`, `projects-window` | The Settings dialog (`dialogs.js`, 1,696 lines) is in this window, so S5 is the window plus the shared layer. That is larger than "the smallest window" |
 | S6 | the island (section 5) in a minimal project page; the attach test; the echo and throughput A/B | | as the plan |
 | S7 | the project window (P1–P40, the keys and menus of the project window) **and** the host's slots, page tabs, `addButton`, `terminals()` and the page surface of 6.3, with the built-in tags loaded | `project-three-tabs`, `agents`, `crooked-ipc` | P8, P9, P12 and P28 are drawn from the plugins' rows and buttons. Without the slots the frame cannot be checked against its rows |
-| S8 | the caps, `kermachPluginCore`, the browser's part (B1–B13), the user Worker (H1–H3), T6's twin, the A/B of the project window | `plugins` | the rest of the host |
+| S8 | the caps, `kermachPluginCore`, the browser's part (B1–B13), the user Worker (H1–H3), T6's twin | `plugins` | the rest of the host; the A/B of the project window is measured on the stable flip build (`docs/answers-05-s9.md` §3.2) |
 
 Q9.
 
