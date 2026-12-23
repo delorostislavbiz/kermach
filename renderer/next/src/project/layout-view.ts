@@ -183,7 +183,8 @@ export const leftIn = (
  * place among them, both read before the old one leaves (t398). When it is not in this list, its key waits in the part.
  * `first`: the first list of the window. `making`: see `taken`. `waits`: such a key waits, 5 s from now, and the keys of the
  * file with it (`restoreUntil`). `passed`: a tab that main asked to show and that lost the focused part to such a tab at
- * once; the legacy page tells it as looked at all the same (P24), '' none.
+ * once, and one that had the focused part for a moment before the one main asked to show; the legacy page tells them as
+ * looked at all the same (P24), in the order they came.
  */
 export const listedIn = (
   tabs: Tabs,
@@ -191,17 +192,20 @@ export const listedIn = (
   list: readonly Tab[],
   first: boolean,
   making = false,
-): { tabs: Tabs; layout: LayoutModel; waits: boolean; passed: string } => {
-  if (!lm.lay) return { tabs: listed(tabs, list, making), layout: lm, waits: false, passed: '' };
+): { tabs: Tabs; layout: LayoutModel; waits: boolean; passed: readonly string[] } => {
+  if (!lm.lay) return { tabs: listed(tabs, list, making), layout: lm, waits: false, passed: [] };
   let out = taken(tabs, list, making);
   // The new tabs come one by one, with the ones they replace still there, and a key that waited may take each. In the first
   // list only a tab with the same sid is found so: a place among its kind says nothing until all are here.
   let st: State = stateOf(tabs, lm);
   let mid = tabs;
+  const passed: string[] = [];
   for (const p of out.panes) {
     if (tabs.panes.some((x) => x.sid === p.sid)) continue;
     mid = { ...mid, panes: [...mid.panes, p] };
+    const had = st.active;
     st = restored(st, stripOf(mid), !first, lm.late).state;
+    if (st.active && st.active !== had) passed.push(st.active);
   }
   const before = stripOf(mid);
   const strip = stripOf(out);
@@ -219,9 +223,8 @@ export const listedIn = (
   };
   // A tab that main asked to show comes first; one that was started again takes its part back from it, as in `sync`.
   let { walk } = tabs;
-  let passed = '';
   if (here(out.wanted)) {
-    passed = out.wanted;
+    passed.push(out.wanted);
     st = shownIn(st, strip, out.wanted);
     out = { ...out, wanted: '' };
     walk = null;
@@ -240,7 +243,7 @@ export const listedIn = (
   const next = merged(out, lm, st);
   const layout = waits ? { ...next.layout, late: false, wait: lm.wait + 1 } : next.layout;
   const { tabs: seen, layout: laid } = settled({ ...next.tabs, walk }, layout, true);
-  return { tabs: seen, layout: laid, waits, passed: passed === seen.active ? '' : passed };
+  return { tabs: seen, layout: laid, waits, passed: passed.filter((sid) => sid !== seen.active) };
 };
 
 // ---- The keys of the tabs inside a layout (P36) -------------------------------------------------------------------

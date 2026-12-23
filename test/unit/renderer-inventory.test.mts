@@ -46,17 +46,7 @@ const NOT_ON_THE_PAGE = 'not on the new page yet';
  * On 23.12.2026 a second search, from the code of the legacy page and not from the rows, found nine: eight are built, and B5 is D-060.
  * The drawn runs of renderer-project-list-legacy.test.mts with more steps found the ones below: the next request builds them.
  */
-const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {
-  P24: [
-    'with a layout of the file and a tab that main asks to show in the first list, the tab that took the focused part for a moment is told as looked at too',
-  ],
-  P34: ['`host.pages.show` of a tab that is not on the page does nothing, and does not show it when it comes'],
-  P35: [
-    'a part that waits for its tab takes it at once when a tab is moved in the strip',
-    'a part that waits for its tab takes it at once when a plugin opens one and does not show it',
-    'the layout is written after a tab is moved in the strip',
-  ],
-};
+const S7_PARTS_NOT_DONE: Record<string, readonly string[]> = {};
 // Not a row of the list: the menus of the plugins have no row of their own. The "…" of the History search and the menu of a
 // History row (plugins/history/window.js:693 and :768, both through `showGroups` at :682) go through `Dialogs.menu` of the
 // page (request 17); renderer-page-surface.test.mts runs `showGroups` on it.
