@@ -1,7 +1,8 @@
 // The A/B of the terminal measure (docs/migration-05-measure-desktop.md §10, m05 S6 request 16a): scripts/perf-term.cjs `--ab pages`,
 // scripts/perf-term-ab.cjs and the verdict of scripts/perf-term-sum.cjs. Nothing here measures: the rows are made up, and no
 // app is started. The sides are one build, started with the old page and with the new one; the gate is the pooled median of the
-// new side, not worse than +10 % on the echo «key -> drawn» and on the throughput of one and of three tabs.
+// new side, not more than 50 % worse on the echo «key -> drawn» and on the throughput of one and of three tabs; a row over
+// 10 % worse is named (docs/answers-05-s9.md §3).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -174,31 +175,42 @@ describe('perf-term --ab pages: the arguments', () => {
 });
 
 describe('perf-term --ab pages: the verdict', () => {
-  it('equal sides are within +10 % on every row', () => {
+  it('equal sides are within +50 % on every row', () => {
     const v = pair({}, {});
     expect(v.verdict).toBe('within');
-    expect(v.lines.join('\n')).toMatch(/verdict: within \+10 % on every row/);
+    expect(v.lines.join('\n')).toMatch(/verdict: within \+50 % on every row/);
   });
-  it('the echo of the new side 11 % slower is not within, 9 % slower is', () => {
-    expect(pair({ echoMs: 100 }, { echoMs: 111 }).verdict).toBe('not-within');
-    expect(pair({ echoMs: 100 }, { echoMs: 109 }).verdict).toBe('within');
-    expect(pair({ echoMs: 100 }, { echoMs: 110 }).verdict).toBe('within');
+  const NAMED = /over 10 % and up to 50 % worse/;
+  it.each([
+    ['echo 10 % slower', { echoMs: 100 }, { echoMs: 110 }, 'within', false],
+    ['echo just over 10 % slower', { echoMs: 1000 }, { echoMs: 1101 }, 'within', true],
+    ['echo 50 % slower', { echoMs: 100 }, { echoMs: 150 }, 'within', true],
+    ['echo just over 50 % slower', { echoMs: 1000 }, { echoMs: 1501 }, 'not-within', false],
+    ['one tab 10 % less', { mbs1: 100 }, { mbs1: 90 }, 'within', false],
+    ['one tab just over 10 % less', { mbs1: 100 }, { mbs1: 89.9 }, 'within', true],
+    ['one tab 50 % less', { mbs1: 100 }, { mbs1: 50 }, 'within', true],
+    ['one tab just over 50 % less', { mbs1: 100 }, { mbs1: 49.9 }, 'not-within', false],
+    ['three tabs just over 10 % less', { mbs3: 100 }, { mbs3: 89.9 }, 'within', true],
+    ['three tabs 50 % less', { mbs3: 100 }, { mbs3: 50 }, 'within', true],
+    ['three tabs just over 50 % less', { mbs3: 100 }, { mbs3: 49.9 }, 'not-within', false],
+  ])('%s', (_name, legacy, next, verdict, named) => {
+    const v = pair(legacy, next);
+    expect(v.verdict).toBe(verdict);
+    expect(NAMED.test(v.lines.join('\n'))).toBe(named);
   });
-  it('the throughput of one tab and of three tabs 11 % lower is not within, 9 % lower is', () => {
-    expect(pair({ mbs1: 100 }, { mbs1: 89 }).verdict).toBe('not-within');
-    expect(pair({ mbs1: 100 }, { mbs1: 91 }).verdict).toBe('within');
-    expect(pair({ mbs3: 100 }, { mbs3: 89 }).verdict).toBe('not-within');
-    expect(pair({ mbs3: 100 }, { mbs3: 91 }).verdict).toBe('within');
+  it('a named row is in its own line with both numbers', () => {
+    const text = pair({ echoMs: 100 }, { echoMs: 111 }).lines.join('\n');
+    expect(text).toMatch(/over 10 % and up to 50 % worse[^\n]*echo, key → drawn, ms \(legacy 100, next 111\)/);
   });
   it('a faster new side is within, and a faster echo does not hide a slow pour', () => {
     expect(pair({ echoMs: 100, mbs1: 100, mbs3: 100 }, { echoMs: 50, mbs1: 200, mbs3: 200 }).verdict).toBe('within');
-    const v = pair({ echoMs: 100, mbs1: 100 }, { echoMs: 50, mbs1: 80 });
+    const v = pair({ echoMs: 100, mbs1: 100 }, { echoMs: 50, mbs1: 40 });
     expect(v.verdict).toBe('not-within');
     expect(v.failed).toEqual(['pour1']);
   });
   it('names each row with both medians, the change and the limit; the CPU of the page is printed with no verdict', () => {
-    const text = pair({ echoMs: 100 }, { echoMs: 111 }).lines.join('\n');
-    expect(text).toMatch(/echo, key → drawn, ms: legacy 100, next 111, \+11 %.*NOT WITHIN/);
+    const text = pair({ echoMs: 100 }, { echoMs: 151 }).lines.join('\n');
+    expect(text).toMatch(/echo, key → drawn, ms: legacy 100, next 151, \+51 %.*NOT WITHIN/);
     expect(text).toMatch(/pour1, MB\/s: legacy 100, next 100, 0 %.*within/);
     expect(text).toMatch(/renderer CPU ms per MB.*legacy.*next/);
   });
@@ -280,11 +292,11 @@ describe('perf-term-sum.cjs --ab pages --dir: the files of two sittings', () => 
     });
   it('pools the 18 starts of a side and prints the verdict; exit 0 when within', () => {
     const r = run(folder('within', { echoMs: 100 }, { echoMs: 105 }));
-    expect(r.stdout).toMatch(/verdict: within \+10 % on every row/);
+    expect(r.stdout).toMatch(/verdict: within \+50 % on every row/);
     expect(r.status).toBe(0);
   });
   it('exit 1 when not within, exit 3 when there is no verdict', () => {
-    const slow = run(folder('slow', { echoMs: 100 }, { echoMs: 120 }));
+    const slow = run(folder('slow', { echoMs: 100 }, { echoMs: 160 }));
     expect(slow.stdout).toMatch(/NOT WITHIN/);
     expect(slow.status).toBe(1);
     const sizes = run(folder('sizes', { cols: 120 }, { cols: 131 }));

@@ -99,13 +99,15 @@ function summarize(rows) {
   return out;
 }
 
-// The A/B of the pages (docs/migration-05-measure-desktop.md §10): the pooled median of the new side is not worse than +10 % than
-// the old side, on the echo «key → drawn» (longer is worse) and on MB/s of one tab and of three tabs (lower is worse). The CPU of the
+// The A/B of the pages (docs/migration-05-measure-desktop.md §10): the pooled median of the new side is not more than 50 % worse than
+// the old side, on the echo «key → drawn» (longer is worse) and on MB/s of one tab and of three tabs (lower is worse). A row more
+// than 10 % and up to 50 % worse is named with both numbers and stops nothing (docs/answers-05-s9.md §3). The CPU of the
 // page is printed beside it and has no verdict. A side that cannot be compared is no verdict, and the answer says why: 18 starts
 // a side and a kind are needed, every key drawn, every pour parsed whole, the same size of the terminal, the same way of drawing
 // (the renderer of the terminal and the render mode of the run).
 const MIN_STARTS = 18;
-const LIMIT = 10;
+const STOP = 50;
+const NAMED = 10;
 const SIDES = ['legacy', 'next'];
 const ROWS = [
   ['echo', 'echo, key → drawn, ms', true],
@@ -208,16 +210,19 @@ function verdict(legacy, next) {
   if (problems.length) return { verdict: 'none', failed: [], lines: problems };
 
   const failed = [];
+  const named = [];
   for (const [kind, name, longerIsWorse] of ROWS) {
     if (!kinds.includes(kind)) continue;
     const [l, n] = [m.legacy[kind].value, m.next[kind].value];
-    // whole numbers on both sides of the compare: exactly +10 % is within
-    const bad = longerIsWorse ? n * 100 > l * (100 + LIMIT) : n * 100 < l * (100 - LIMIT);
+    // How much worse in percent of the old side. The margin is for the MB/s, which are computed: exactly 10 % and 50 % are within.
+    const worse = ((longerIsWorse ? n - l : l - n) / l) * 100;
+    const bad = !(worse <= STOP + 1e-9);
     if (bad) failed.push(kind);
+    else if (worse > NAMED + 1e-9) named.push(`${name} (legacy ${r2(l)}, next ${r2(n)})`);
     const shown = Math.round(((n - l) / l) * 100);
     const word = bad ? 'NOT WITHIN' : 'within';
     lines.push(
-      `${name}: legacy ${r2(l)}, next ${r2(n)}, ${shown > 0 ? '+' : ''}${shown} %, limit ${longerIsWorse ? '+' : '-'}${LIMIT} %: ${word}`,
+      `${name}: legacy ${r2(l)}, next ${r2(n)}, ${shown > 0 ? '+' : ''}${shown} %, limit ${longerIsWorse ? '+' : '-'}${STOP} %: ${word}`,
     );
   }
   for (const kind of ['pour1', 'pour3'])
@@ -225,10 +230,14 @@ function verdict(legacy, next) {
       lines.push(
         `${kind}, renderer CPU ms per MB (no verdict): legacy ${r2(m.legacy.cpu[kind])}, next ${r2(m.next.cpu[kind])}`,
       );
+  if (named.length)
+    lines.push(
+      `over ${NAMED} % and up to ${STOP} % worse, written down and not a stop (answers-05-s9 §3.3): ${named.join('; ')}`,
+    );
   lines.push(
     failed.length
-      ? `verdict: NOT within +${LIMIT} % on ${failed.join(', ')}`
-      : `verdict: within +${LIMIT} % on every row`,
+      ? `verdict: NOT within +${STOP} % on ${failed.join(', ')}`
+      : `verdict: within +${STOP} % on every row`,
   );
   return { verdict: failed.length ? 'not-within' : 'within', failed, lines };
 }

@@ -198,40 +198,48 @@ describe('perf-gate: the verdict of the pages mode', () => {
     const v = verdict(pagesRows(even, (k) => ({ ...even(k), window_ms: 960 })));
     expect(v.passes).toBe(true);
     expect(at(v, 'first-cold').change).toBeCloseTo(0, 5);
-    expect(v.text).toMatch(/within \+10 %/);
+    expect(v.text).toMatch(/within \+50 %/);
   });
-  it('a next page 11 % slower on the first window fails that row only', () => {
-    const v = verdict(pagesRows(even, (k) => ({ ...even(k), fcp_ms: k === 'cold' ? 1110 : 1000 })));
+  // docs/answers-05-s9.md §3: only a row more than 50 % worse stops; from over +10 % to +50 % it is named; the gap is printed.
+  const cold = (ms: number) => verdict(pagesRows(even, (k) => ({ ...even(k), fcp_ms: k === 'cold' ? ms : 1000 })));
+  const NAMED = /over \+10 % and up to \+50 %[^\n]*/;
+  it('exactly +10 % passes and is not named', () => {
+    const v = cold(1100);
+    expect(v.passes).toBe(true);
+    expect(v.text).not.toMatch(NAMED);
+  });
+  it('just over +10 % passes, and the row is named with both numbers', () => {
+    const v = cold(1101);
+    expect(v.passes).toBe(true);
+    expect(at(v, 'first-cold').over).toBe(false);
+    expect(at(v, 'first-warm').named).toBe(false);
+    expect(v.text.match(NAMED)?.[0]).toMatch(/first window ready, cold, ms \+10\.1 % \(legacy 1000, next 1101\)/);
+  });
+  it('exactly +50 % passes and is named', () => {
+    const v = cold(1500);
+    expect(v.passes).toBe(true);
+    expect(v.text.match(NAMED)?.[0]).toMatch(/cold, ms \+50\.0 % \(legacy 1000, next 1500\)/);
+  });
+  it('just over +50 % stops that row only, with both numbers', () => {
+    const v = cold(1501);
     expect(v.passes).toBe(false);
     expect(at(v, 'first-cold').over).toBe(true);
+    expect(at(v, 'first-cold').named).toBe(false);
     expect(at(v, 'first-warm').over).toBe(false);
-    expect(v.text).toMatch(/OVER \+10 %.*first window ready, cold/);
-  });
-  it('exactly +10 % is within', () => {
-    const v = verdict(pagesRows(even, (k) => ({ ...even(k), fcp_ms: 1100 })));
-    expect(v.passes).toBe(true);
-  });
-  it('a gap over 100 ms is a question for the owners, 100 ms is not', () => {
-    const slow = verdict(pagesRows(gapOf(101), gapOf(101)));
-    expect(slow.question).toBe(true);
-    expect(slow.text).toMatch(/QUESTION FOR THE OWNERS/);
-    const edge = verdict(pagesRows(gapOf(100), gapOf(100)));
-    expect(edge.question).toBe(false);
-    expect(edge.text).not.toMatch(/QUESTION FOR THE OWNERS/);
-  });
-  it('the gap is its own line: over 100 ms is not a pass, and the +10 % line still says the rows are within', () => {
-    const v = verdict(pagesRows(gapOf(250), gapOf(250)));
-    expect(v.passes).toBe(false);
-    expect(v.question).toBe(true);
-    expect(v.text).toMatch(/within \+10 % on every counted row/);
+    expect(v.text).toMatch(/OVER \+50 %: first window ready, cold, ms \+50\.1 % \(legacy 1000, next 1501\)/);
     expect(v.text).toMatch(/does NOT pass/);
   });
-  it('a gap with fewer than 18 values is not a pass, and the output names it', () => {
+  it('a large gap changes nothing: it is printed, with no question and no line of its own', () => {
+    const v = verdict(pagesRows(gapOf(900), gapOf(900)));
+    expect(v.passes).toBe(true);
+    expect(v.text).toMatch(/\| cold \| yes \| 900 \| 18 \|/);
+    expect(v.text).not.toMatch(/QUESTION|over 100 ms|the gap is within/);
+    expect(v).not.toHaveProperty('question');
+  });
+  it('a start with no gap is a missing value of its row: not a pass', () => {
     const v = verdict(pagesRows(even, (k) => ({ ...even(k), fcp_ms: k === 'cold' ? undefined : 1000 })));
     expect(v.passes).toBe(false);
-    expect(v.question).toBe(false);
-    expect(v.text).toMatch(/NOT ENOUGH values.*gap, cold 0/);
-    expect(v.text).not.toMatch(/the gap is within/);
+    expect(v.text).toMatch(/NOT ENOUGH values[^\n]*first window ready, cold, ms 18\/0/);
   });
   it('fewer than 18 values a side is not a verdict', () => {
     const v = verdict(pagesRows(even, even, 1));
@@ -239,8 +247,7 @@ describe('perf-gate: the verdict of the pages mode', () => {
     expect(v.text).toMatch(/NOT ENOUGH/);
   });
 
-  const tabsSlow = (k: string): Row => (k === 'tabs' ? { ...even(k), fcp_ms: 1500, three_tabs_ms: 1500 } : even(k));
-  // The gap of the slow tabs start is 500 ms: a question unless its first-window row is left out too.
+  const tabsSlow = (k: string): Row => (k === 'tabs' ? { ...even(k), fcp_ms: 1600, three_tabs_ms: 1600 } : even(k));
   it('without the key every row counts, the three-tab ones too', () => {
     const v = verdict(pagesRows(even, tabsSlow));
     expect(v.passes).toBe(false);
@@ -259,7 +266,7 @@ describe('perf-gate: the verdict of the pages mode', () => {
   });
   it('the key leaves out nothing else: a slow cold row still fails', () => {
     const v = verdict(
-      pagesRows(even, (k) => ({ ...even(k), fcp_ms: 1500 })),
+      pagesRows(even, (k) => ({ ...even(k), fcp_ms: 1600 })),
       gate.parseLeaveOut('three-tabs'),
     );
     expect(v.passes).toBe(false);
@@ -294,14 +301,14 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
     expect(at(v, 'first-tabs').change).toBeCloseTo(0, 5);
     expect(v.text).not.toMatch(/NOT ENOUGH/);
   });
-  it('the first window of tabs is in the verdict: 11 % slower on window_ms fails it', () => {
-    const v = verdict(pagesRows(legacy, (k) => (k === 'tabs' ? { ...mixedNext(k), window_ms: 1110 } : mixedNext(k))));
+  it('the first window of tabs is in the verdict: 51 % slower on window_ms fails it', () => {
+    const v = verdict(pagesRows(legacy, (k) => (k === 'tabs' ? { ...mixedNext(k), window_ms: 1510 } : mixedNext(k))));
     expect(v.passes).toBe(false);
     expect(at(v, 'first-tabs').over).toBe(true);
     expect(at(v, 'first-cold').over).toBe(false);
   });
   it('the third tab and the memory rows count as they are', () => {
-    const v = verdict(pagesRows(legacy, (k) => ({ ...mixedNext(k), three_tabs_ms: 1100, app_ws_mb: 400 })));
+    const v = verdict(pagesRows(legacy, (k) => ({ ...mixedNext(k), three_tabs_ms: 1400, app_ws_mb: 460 })));
     expect(v.passes).toBe(false);
     const over = v.rows.filter((r: any) => r.over).map((r: any) => r.id);
     expect(over).toContain('third-tab');
@@ -313,59 +320,50 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
     const tabs = v.gaps.find((g: any) => g.kind === 'tabs');
     expect(tabs.applies).toBe(false);
     expect(v.gaps.find((g: any) => g.kind === 'cold').applies).toBe(true);
-    expect(v.question).toBe(false);
     expect(v.text).toMatch(/not applicable/);
-    // A gap of 500 ms on the legacy project window, painted as late on both sides: not a question.
-    const wide = verdict(
-      pagesRows(
-        (k) => (k === 'tabs' ? { ...legacy(k), fcp_ms: 1500 } : legacy(k)),
-        (k) => (k === 'tabs' ? { ...mixedNext(k), fcp_ms: 1500 } : mixedNext(k)),
-      ),
-    );
-    expect(wide.question).toBe(false);
+    // The median of a new page's gap is printed for cold, not for the legacy project window.
     const wideCold = verdict(
       pagesRows(
         (k) => ({ ...legacy(k), fcp_ms: 1110 }),
         (k) => (k === 'tabs' ? mixedNext(k) : { ...mixedNext(k), fcp_ms: 1110 }),
       ),
     );
-    expect(wideCold.question).toBe(true);
-    expect(wideCold.text).toMatch(/cold 150 ms/);
-    expect(wideCold.text).not.toMatch(/three tabs 150/);
+    expect(wideCold.text).toMatch(/\| cold \| yes \| 150 \| 18 \|/);
+    expect(wideCold.passes).toBe(true);
   });
   // docs/answers-05-pages-ab.md §2 and §4: the window is shown at ready-to-show, so the person sees the content at the
   // later of ready-to-show and the first contentful paint.
   const shownLate = (k: string): Row =>
     k === 'tabs'
       ? { window_ms: 1000, fcp_ms: 1000, three_tabs_ms: 900 }
-      : { window_ms: 1120, data_ms: 1060, fcp_ms: 1080 };
-  it('an fcp_ms 40 ms before a window_ms 12 % over legacy is not a pass (§4.4)', () => {
+      : { window_ms: 1520, data_ms: 1460, fcp_ms: 1480 };
+  it('an fcp_ms 40 ms before a window_ms 52 % over legacy is not a pass (§4.4)', () => {
     const v = verdict(pagesRows(legacy, shownLate));
     expect(v.passes).toBe(false);
     expect(at(v, 'first-cold').over).toBe(true);
-    expect(at(v, 'first-cold').change).toBeCloseTo(12, 5);
+    expect(at(v, 'first-cold').change).toBeCloseTo(52, 5);
     expect(at(v, 'first-warm').over).toBe(true);
-    expect(v.text).toMatch(/OVER \+10 %.*first window ready, cold/);
+    expect(v.text).toMatch(/OVER \+50 %.*first window ready, cold/);
   });
   it('the later of the two is taken per start, and the median of those', () => {
-    // Half the starts show the window later, half the content: per start the later is always 1200, each median is 1100.
+    // Half the starts show the window later, half the content: per start the later is always 1600, each median is 1300.
     const n: Record<string, number> = { cold: 0, warm: 0 };
     const v = verdict(
       pagesRows(legacy, (k) =>
         k === 'tabs'
           ? mixedNext(k)
           : n[k]++ % 2
-            ? { window_ms: 1200, fcp_ms: 1000 }
-            : { window_ms: 1000, fcp_ms: 1200 },
+            ? { window_ms: 1600, fcp_ms: 1000 }
+            : { window_ms: 1000, fcp_ms: 1600 },
       ),
     );
-    expect(at(v, 'first-cold').mNext).toBe(1200);
+    expect(at(v, 'first-cold').mNext).toBe(1600);
     expect(at(v, 'first-cold').over).toBe(true);
   });
   it('the table prints the three marks of each side beside the key (§4.2, answers-05-s7 §5)', () => {
     const v = verdict(pagesRows(legacy, shownLate));
     const line = v.text.split('\n').find((l: string) => l.startsWith('| first window ready, cold'));
-    expect(line).toMatch(/window_ms 1120, data_ms 1060, fcp_ms 1080/);
+    expect(line).toMatch(/window_ms 1520, data_ms 1460, fcp_ms 1480/);
     expect(line).toMatch(/window_ms 1000, data_ms NaN, fcp_ms 1000/);
   });
   it('every row counts and nothing is left out', () => {
@@ -399,25 +397,25 @@ describe('perf-gate: the first contentful paint is the mark of the first window 
   const verdict = (rows: Row[], next = 'next') => gate.pagesVerdict(rows, { leaveOut: [], next });
   const at = (v: any, id: string) => v.rows.find((r: any) => r.id === id);
   const legacy = (_k: string): Row => ({ window_ms: 1000, fcp_ms: 1000, three_tabs_ms: 900 });
-  // The window and the data are ready at 1080 (+8 %), the first frame with content comes 40 ms after both (+12 %).
-  const late = (_k: string): Row => ({ window_ms: 1080, data_ms: 1080, fcp_ms: 1120, three_tabs_ms: 900 });
+  // The window and the data are ready at 1480 (+48 %), the first frame with content comes 40 ms after both (+52 %).
+  const late = (_k: string): Row => ({ window_ms: 1480, data_ms: 1480, fcp_ms: 1520, three_tabs_ms: 900 });
   it('an fcp_ms of the new page 40 ms after both other marks is the value of the start', () => {
     const v = verdict(pagesRows(legacy, late));
-    expect(at(v, 'first-cold').mNext).toBe(1120);
-    expect(at(v, 'first-cold').change).toBeCloseTo(12, 5);
+    expect(at(v, 'first-cold').mNext).toBe(1520);
+    expect(at(v, 'first-cold').change).toBeCloseTo(52, 5);
     expect(at(v, 'first-cold').over).toBe(true);
     expect(v.passes).toBe(false);
   });
   it('the legacy side is the later of its window_ms and fcp_ms too', () => {
-    const v = verdict(pagesRows((k) => ({ ...legacy(k), fcp_ms: 1120 }), late));
-    expect(at(v, 'first-cold').mLegacy).toBe(1120);
+    const v = verdict(pagesRows((k) => ({ ...legacy(k), fcp_ms: 1520 }), late));
+    expect(at(v, 'first-cold').mLegacy).toBe(1520);
     expect(at(v, 'first-cold').change).toBeCloseTo(0, 5);
   });
   it('the gap is fcp_ms − window_ms of the new page, and the table prints the three marks', () => {
     const v = verdict(pagesRows(legacy, late));
     expect(v.gaps.find((g: any) => g.kind === 'cold').m).toBe(40);
     const line = v.text.split('\n').find((l: string) => l.startsWith('| first window ready, cold'));
-    expect(line).toMatch(/window_ms 1080, data_ms 1080, fcp_ms 1120/);
+    expect(line).toMatch(/window_ms 1480, data_ms 1480, fcp_ms 1520/);
   });
 });
 
@@ -496,11 +494,10 @@ describe('perf-gate: sum knows the pages of the run', () => {
     (side, kind, first) =>
       first ? coldNext(row)(side, kind, first) : {};
 
-  it('exit 1: one row 11 % slower', () => ends('code-slow', 1, NOT, coldNext({ window_ms: 1050, fcp_ms: 1110 })));
-  it('exit 0: exactly +10 %', () => ends('code-edge', 0, PASSES, coldNext({ window_ms: 1050, fcp_ms: 1100 })));
-  // The window of the new page is at 960: an fcp_ms of 1061 is a gap of 101 ms, 1060 is 100 ms (both within +10 %).
-  it('exit 1: the gap of the new page is 101 ms', () => ends('code-gap', 1, NOT, coldNext({ fcp_ms: 1061 })));
-  it('exit 0: the gap is exactly 100 ms', () => ends('code-gap-edge', 0, PASSES, coldNext({ fcp_ms: 1060 })));
+  it('exit 1: one row just over +50 %', () => ends('code-slow', 1, NOT, coldNext({ fcp_ms: 1501 })));
+  it('exit 0: exactly +50 %', () => ends('code-edge', 0, PASSES, coldNext({ fcp_ms: 1500 })));
+  // The window of the new page is at 960: an fcp_ms of 1400 is a gap of 440 ms, and +40 % on the row.
+  it('exit 0: a large gap does not change the code', () => ends('code-gap', 0, PASSES, coldNext({ fcp_ms: 1400 })));
   it('exit 1: one value of a row is not there', () => ends('code-short', 1, NOT, oneColdNext({ fcp_ms: null })));
   it('exit 1, and the start is named: a start without fcp_ms (answers-05-fcp §2.3)', () => {
     const r = sum(mk('code-no-fcp', MIXED, oneColdNext({ fcp_ms: null })));

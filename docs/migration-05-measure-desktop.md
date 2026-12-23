@@ -260,15 +260,16 @@ counted by the rules of another.
   §8.1 holds for `e21189c` by that key. `e21189c` has no `fcp_ms`, so it is not summed again by the new key: a run without `fcp_ms`
   prints `NO fcp_ms` with each start, and it is not a pass.
 
-  The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. Every pooled
-  median of the next side must be within +10 % of the legacy one.
+  The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. A row stops only
+  when the pooled median of the next side is more than 50 % over the legacy one (exactly +50 % passes); a row from over +10 % to +50 %
+  is named with both numbers and stops nothing (`docs/answers-05-s9.md` §3; until 23.12.2026 the limit was +10 %).
 - **The gap** is `fcp_ms − window_ms` of each start, the time the window shows only its background (Q4 of answers-05-s2; from the
   next sitting on, `docs/answers-05-s7.md` §5; before it was `gap_ms`, ready-to-show to data-ready). It is for the kinds whose first
-  window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». A median over 100 ms prints `QUESTION FOR THE OWNERS`, and the A/B does not pass (`docs/answers-05-s5.md` §7); the
-  line of the +10 % rule is apart and says only what the rows are. Exactly 100 ms is within.
+  window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». The gap is printed only: it has no verdict and does not change the exit code (`docs/answers-05-s9.md` §3.4; until
+  23.12.2026 a median over 100 ms was a question for the owners and not a pass).
 - **A start without `fcp_ms`** is an error of the run, not a missing value (answers-05-fcp §2.3): `NO fcp_ms` names each such start
   (sitting, block, round, kind), a start of a left-out row too, and the A/B does not pass (exit 1).
-- **Fewer than 18 values** of a row on a side, or of a gap, prints `NOT ENOUGH values` and is not a pass.
+- **Fewer than 18 values** of a row on a side prints `NOT ENOUGH values` and is not a pass.
 - **The exit code** is 0 when the last line is `the A/B PASSES` and 1 when it is `the A/B does NOT pass`; 2 is a refusal, with no
   verdict. Until 17.12.2026 `sum --ab pages` ended with 0 whatever the verdict was, and a wide gap or a missing gap still passed.
 - **`--leave-out`** (`three-tabs`, or rows one by one: `first-tabs,third-tab`) is still in the script. It is not used for S5: every row
@@ -418,9 +419,10 @@ node scripts/perf-term.cjs --ab pages --dir <folder> --sitting 2 --app <out/stag
 node scripts/perf-term-sum.cjs --ab pages --dir <folder>
 ```
 
-- **The verdict** is the pooled median of the new side against the old one, on three rows, each within +10 %:
+- **The verdict** is the pooled median of the new side against the old one, on three rows, each not more than 50 % worse:
   the echo «key → drawn» (`r − t0`, every key drawn; longer is worse), and MB/s of the pour of one tab and of three tabs (lower is
-  worse). Exactly +10 % is within. Each sitting is printed too. Exit 0 within, 1 not within, 3 no verdict.
+  worse). Exactly 50 % is within; a row more than 10 % worse is named with both numbers and stops nothing
+  (`docs/answers-05-s9.md` §3; until 23.12.2026 the limit was 10 %). Each sitting is printed too. Exit 0 within, 1 not within, 3 no verdict.
 - **The processor time** of the renderer per MB is printed beside the pour rows and has no verdict.
 - **No verdict, with the reason said**, when: fewer than 18 starts a side and a kind (`NOT ENOUGH`); a kind is missing on a side; a key
   was not drawn or a pour did not parse to the end, whole (the side is left out, not only the key); the terminal has another size

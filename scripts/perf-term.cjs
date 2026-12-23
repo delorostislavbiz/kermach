@@ -15,7 +15,7 @@
 //                              [--kinds echo,pour1,pour3] [--label b1] [--out rows.jsonl]
 //   node scripts/perf-term-sum.cjs rows.jsonl [more.jsonl ...]      the summary, pooled over files
 //   node scripts/perf-term.cjs --ab pages --dir <folder> --sitting <0|1|2> --app <app>     the A/B of the pages, scripts/perf-term-ab.cjs
-//   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+10 %), docs/migration-05-measure-desktop.md §10
+//   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+50 %), docs/migration-05-measure-desktop.md §10
 //
 // --ui: the side of the A/B, one build: `legacy` starts the app with `--pages=legacy`, `next` with
 // `--pages=projects:legacy,project:next` (scripts/perf-term-side.cjs). perf-term-main.cjs finds the project window of either page,
