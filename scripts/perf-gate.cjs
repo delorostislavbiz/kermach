@@ -33,12 +33,13 @@
 // first-window row is the page that window loads on that side (cold and warm open the projects window, tabs the project
 // window): on both sides, legacy too, the later of window_ms and fcp_ms in each start (the window is shown at
 // ready-to-show, and the person sees its content at the page's first contentful paint, docs/answers-05-s7.md §5); the
-// table prints window_ms, data_ms and fcp_ms beside it. The verdict is +10 % a row; the gap of the new page, fcp_ms −
-// window_ms of each start (the time the window shows only its background), is a line of its own for the kinds whose
-// first window is new, and over 100 ms it is a question for the owners and not a pass. Both sides get --show, so each
+// table prints window_ms, data_ms and fcp_ms beside it. A row stops only when the new page is more than 50 % worse than the
+// legacy one; a row over +10 % and up to +50 % is named with both numbers and stops nothing (docs/answers-05-s9.md §3).
+// The gap of the new page, fcp_ms − window_ms of each start (the time the window shows only its background), is printed
+// for the kinds whose first window is new, and has no verdict. Both sides get --show, so each
 // window is shown at its ready-to-show and paints (a window never shown has none, docs/answers-05-fcp.md §2). A start
 // without fcp_ms is an error of the run (answers-05-fcp §2.3): `NO fcp_ms` names it, and the A/B does not pass; a run of
-// e21189c, whose windows were hidden, is such a run. Fewer than 18 values of a row or of a gap is not a pass either. `sum` ends with 0
+// e21189c, whose windows were hidden, is such a run. Fewer than 18 values of a row is not a pass either. `sum` ends with 0
 // when the A/B passes and with 1 when it does not. `run` writes the value to <folder>/s<sitting>/pages.json; `sum` refuses a
 // run whose value is not the one it is given (code 2, as every refusal).
 // --leave-out names rows that stay out of the verdict (three-tabs: the two rows of the three-tab start; or first-tabs,
@@ -293,10 +294,13 @@ const PER_SIDE = 18;
 const EPS = 1e-9;
 // The report of 1.1.1, the rule of the gate until 16.12.2026: 1.2.0 against 1.1.1 on the laptop (docs/migration-04-measure.md,
 // «The quiet re-measure before v1.2.0»), in percent. The machine counted when none of its three rows was more than 3 points
-// below, and the limit was +10 %, which is still the limit of the pages mode.
+// below, and the limit was +10 %.
 const LAPTOP = { cold: 8.8, warm: 9.8, tabs: 8.7 };
 const POINTS = 3;
-const LIMIT = 10;
+const REPORT_LIMIT = 10;
+// The pages mode (docs/answers-05-s9.md §3): over STOP a row stops the flip, over NAMED it is only written down.
+const PAGES_STOP = 50;
+const PAGES_NAMED = 10;
 
 const pct = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)} %`;
 const num = (x) => String(Math.round(x * 10) / 10);
@@ -407,19 +411,19 @@ function sum() {
     );
   }
   const gate = pooled.filter((r) => r.gate);
-  const over = (pair) => gate.filter((r) => !(r.change[pair] <= LIMIT));
+  const over = (pair) => gate.filter((r) => !(r.change[pair] <= REPORT_LIMIT));
   const list = (rows, pair) => rows.map((r) => `${r.title} ${pct(r.change[pair])}`).join('; ');
   const over120 = over('v120/v111');
   const overMain = over('main/v111');
   console.log(
     over120.length
-      ? `1.2.0 itself is over +${LIMIT} % here (${list(over120, 'v120/v111')})`
-      : `1.2.0 itself is within +${LIMIT} % on every gate row`,
+      ? `1.2.0 itself is over +${REPORT_LIMIT} % here (${list(over120, 'v120/v111')})`
+      : `1.2.0 itself is within +${REPORT_LIMIT} % on every gate row`,
   );
   console.log(
     overMain.length
-      ? `main vs 1.1.1 is OVER +${LIMIT} %: ${list(overMain, 'main/v111')}`
-      : `main vs 1.1.1 is within +${LIMIT} % on every gate row`,
+      ? `main vs 1.1.1 is OVER +${REPORT_LIMIT} %: ${list(overMain, 'main/v111')}`
+      : `main vs 1.1.1 is within +${REPORT_LIMIT} % on every gate row`,
   );
   console.log(
     counts
@@ -449,7 +453,6 @@ const PAGE_ROWS = [
 /** Whether the first window of a kind loads the new page on the next side. */
 const firstIsNew = (kind, windows) => windows[FIRST_WINDOW[kind]] === 'next';
 const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
-const GAP_LIMIT_MS = 100;
 /** The gap of a start: fcp_ms − window_ms, not a field of a row. */
 const GAP = 'fcp_ms - window_ms';
 
@@ -511,7 +514,8 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
       mLegacy: med(a),
       mNext: med(b),
       change,
-      over: !(change <= LIMIT + EPS),
+      over: !(change <= PAGES_STOP + EPS),
+      named: change > PAGES_NAMED + EPS && change <= PAGES_STOP + EPS,
       ...parts,
     };
   });
@@ -553,12 +557,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
   const counted = result.filter((r) => r.counted);
   const short = counted.filter((r) => !r.enough);
   const over = counted.filter((r) => r.enough && r.over);
-  const countedGaps = gaps.filter((g) => g.applies && g.counted);
-  const shortGaps = countedGaps.filter((g) => g.n < PER_SIDE);
-  const missing = [
-    ...short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`),
-    ...shortGaps.map((g) => `gap, ${KIND[g.kind]} ${g.n}`),
-  ];
+  const missing = short.map((r) => `${r.title} ${r.nLegacy}/${r.nNext}`);
   // A start without fcp_ms is an error of the run, whatever its row (answers-05-fcp §2.3): the window was not shown, or
   // was hidden by the screen. Every such start is named, a left-out one too.
   const noFcp = rows.filter((r) => !Number.isFinite(r.fcp_ms));
@@ -567,21 +566,21 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
       `NO fcp_ms (a start without it is an error, answers-05-fcp §2.3): ${noFcp.map((r) => `sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}`).join('; ')}`,
     );
   if (missing.length) lines.push(`NOT ENOUGH values (need ${PER_SIDE} a side): ${missing.join('; ')}`);
+  const both = (rows) =>
+    rows.map((r) => `${r.title} ${pct(r.change)} (legacy ${num(r.mLegacy)}, next ${num(r.mNext)})`).join('; ');
   lines.push(
     over.length
-      ? `next vs legacy is OVER +${LIMIT} %: ${over.map((r) => `${r.title} ${pct(r.change)}`).join('; ')}`
-      : `next vs legacy is within +${LIMIT} % on every counted row`,
+      ? `next vs legacy is OVER +${PAGES_STOP} %: ${both(over)}`
+      : `next vs legacy is within +${PAGES_STOP} % on every counted row`,
   );
-  const wide = countedGaps.filter((g) => g.m > GAP_LIMIT_MS);
-  const question = wide.length > 0;
-  if (question)
+  const named = counted.filter((r) => r.enough && r.named);
+  if (named.length)
     lines.push(
-      `QUESTION FOR THE OWNERS: the gap is over ${GAP_LIMIT_MS} ms: ${wide.map((g) => `${KIND[g.kind]} ${num(g.m)} ms`).join('; ')}`,
+      `over +${PAGES_NAMED} % and up to +${PAGES_STOP} %, written down and not a stop (answers-05-s9 §3.3): ${both(named)}`,
     );
-  else if (!shortGaps.length) lines.push(`the gap is within ${GAP_LIMIT_MS} ms on every counted kind`);
-  const passes = !noFcp.length && !missing.length && !over.length && !question;
+  const passes = !noFcp.length && !missing.length && !over.length;
   lines.push(passes ? 'the A/B PASSES' : 'the A/B does NOT pass');
-  return { text: lines.join('\n'), rows: result, gaps, passes, question };
+  return { text: lines.join('\n'), rows: result, gaps, passes };
 }
 
 function sumPages(leaveOut, next) {
