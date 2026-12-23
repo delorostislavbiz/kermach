@@ -2981,7 +2981,7 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #401 | the bottom line of the project window (P12) in the order of the legacy page, and a live check of the plugin parts | `01e694c` | 51317996235 | green |
 
 The rows are in the order of the merges. These are 16 more runs of `main`, all green in attempt 1. From #348 to #401 that is
-39 runs: 34 green, 5 red. One run is counted for each merge; the daily runs by the schedule are not counted.
+39 runs: 34 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
 
 ### The second search for lost parts (§4.1)
 
@@ -3028,7 +3028,9 @@ The live check of #401 (`plugin-parts.cjs`, the same steps on both pages) found 
 «continue after reset», Git and their words in four languages the same on both, and one difference, mended there: the bottom
 line (P12). The counter of the terminals stood between Git and Limits in the looks without an `order` for it, and the label of
 the cache after Git in every look measured. The unit test of the wait for the plugins made up that wait itself and could not
-see it lost; it runs the real `terminal/area.ts` now. The first run of the request (51278617619) was red in `smoke (1)`: the probe shared its project folder with the phases `project` and `browser`, and the panel of Git showed their files; mended in `74b1ae3`, the program was not at fault.
+see it lost; it runs the real `terminal/area.ts` now. The first run of the request (51278617619) was red in `smoke (1)`: the
+probe shared its project folder with the phases `project` and `browser`, and the panel of Git showed their files; mended in
+`74b1ae3`, the program was not at fault.
 
 **The layout after a move, in the real window, before the mend of #398:** the legacy page wrote the file of the layout again, the new
 one did not. After the daemon began again the tabs stood in their own parts on both pages: no harm to a saved layout was seen.
@@ -3059,7 +3061,8 @@ In the register since #397. The owners (`docs/answers-05-s8-close.md` §4.2): «
 
 **GitHub.** All runs of the workflow `ci` created on 23.12 from 02:00 UTC, on `main` and on pull requests; the log of each
 (`gh run view <id> --log`) searched by a script for the printed lines of the four repeats: a window that drew nothing, the phase
-`after`, the snapshot of `localStorage`, a replay that begins again. 45 runs, 44 with a log; 51227915682 was cancelled and has none.
+`after`, the snapshot of `localStorage`, a replay that begins again. 45 runs, 44 with a log; 51227915682 was cancelled and has
+none. The daily run by the schedule of 23.12 (51276948287) is not among them; it printed none.
 The rule of §3.3 was in the code of 35 of these runs, that of §3.2 in 32, that of #339 in 19.
 
 **One printed start:** run 51237431778 (`main`, the merge of #392), `smoke (3)`, 03:30 UTC, the phase of the sections, the groups and
