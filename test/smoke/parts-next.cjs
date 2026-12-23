@@ -412,6 +412,81 @@ const ends = async (p, d) => {
   );
 };
 
+/**
+ * P18: a document with unsaved changes asks before its tab closes. While the question is open the focus is on its button
+ * "Save": an Enter must not go to the text under it. After Ctrl+Shift+W the document gets the focus back.
+ */
+const unsaved = async (p, t) => {
+  const { js, wc } = p;
+  await p.press('#addMarkdownNew');
+  await until(() => js("!!document.querySelector('input.field')"));
+  await js(`(() => {
+    const f = document.querySelector('input.field');
+    f.value = ${JSON.stringify(`${PHASE}.md`)};
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+    f.closest('.dlg').querySelector('button.ok').click();
+  })()`);
+  const doc = '#panes > .pane.page.mdpane.on';
+  const opened = await until(() => js(`!!document.querySelector('${doc} textarea')`));
+  check('P18: a new document opens as a page tab', !!opened);
+  if (!opened) return;
+  await sleep(500);
+  const sid = await js(`document.querySelector('${doc}').dataset.sid`);
+  await js(`document.querySelector('${doc} .mdseg [data-v="edit"]').click()`);
+  await js(`(() => {
+    const e = document.querySelector('${doc} textarea');
+    e.value = 'changed';
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+    e.focus();
+  })()`);
+  await sleep(300);
+  const asked = () => js("!!document.querySelector('.dlg-back button.save')");
+  const text = `TEXTAREA.mded in ${sid}`;
+  const by = {
+    menu: async () => {
+      await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
+      await until(() => p.press('.dlg-menu .item[data-id="close"]'));
+    },
+    key: () =>
+      js(`document.querySelector('${doc} textarea').dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'W', code: 'KeyW', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))`),
+  };
+  for (const how of ['menu', 'key']) {
+    await js(`document.querySelector('${doc} textarea').focus()`);
+    const before = await t.focused();
+    await by[how]();
+    const open = await until(asked);
+    await sleep(500);
+    const during = await t.focused();
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    const gone = await until(async () => !(await asked()));
+    await sleep(500);
+    const got = { before, open: !!open, during, gone: !!gone, after: await t.focused() };
+    seen(`P18, the close by the ${how}`, got);
+    check(
+      `P18: the question about unsaved changes keeps the focus, the close by the ${how}`,
+      got.before === text && got.open && got.during === 'BUTTON.ok' && got.gone,
+      JSON.stringify(got),
+    );
+    if (how === 'key')
+      check('P18: after Ctrl+Shift+W and Esc the document has the focus back', got.after === text, JSON.stringify(got));
+  }
+  await by.key();
+  await until(asked);
+  await js("document.querySelector('.dlg-back button.drop').click()");
+  const left = await until(() => js(`!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
+  await sleep(500);
+  const last = { left: !!left, active: await t.active(), focus: await t.focused() };
+  seen('P18, not saved', last);
+  check(
+    'P18: a document that is not saved closes, and the terminal that takes its place has the focus',
+    last.left && !!last.active && last.focus.endsWith(` in ${last.active}`),
+    JSON.stringify(last),
+  );
+};
+
 // N7, in the look with the new frame: the menu "⋯" of the right panel closed without a choice.
 const more = async (p, d) => {
   const { js, hit, wc } = p;
@@ -460,6 +535,7 @@ const more = async (p, d) => {
     }
   } else
     check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
+  await unsaved(p, t);
 };
 
 // P14: the tooltip of the tab "Error" says why.
