@@ -104,6 +104,10 @@ const runs = PHASES.map((name) => {
     ? path.join(base, `temp-${name}`)
     : '';
   if (temp) fs.mkdirSync(temp);
+  // plugin-parts.cjs asks for all that the panel of Git shows, and other phases leave files in the common folder: each of
+  // its phases has a project of its own, of the same name.
+  const own = name.startsWith('parts') ? path.join(base, name, 'project') : '';
+  if (own) fs.mkdirSync(own, { recursive: true });
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
@@ -112,7 +116,7 @@ const runs = PHASES.map((name) => {
     ...guard.scrub(process.env),
     SMOKE_DATA: data,
     SMOKE_PIPE: pipe,
-    SMOKE_PROJECT: project,
+    SMOKE_PROJECT: own || project,
     SMOKE_NODE: process.execPath,
   };
   env.SMOKE_LEGACY = path.join(base, `legacy-${name.split('-')[0]}.json`);
