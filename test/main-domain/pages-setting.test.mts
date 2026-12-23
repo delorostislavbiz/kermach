@@ -70,23 +70,35 @@ describe('main/pages.ts: the switch --pages', () => {
 
 describe('main/pages.ts: the choice', () => {
   // divergence: D-034
-  it('the channel default: in next the projects window opens the new page, in stable the legacy one (S5)', () => {
-    // docs/answers-05-pages-ab.md §3.1 and §3.2: the flip goes ahead in channel next; stable stays legacy until S9, and
-    // the project window stays legacy in both until S8.
+  it('the channel default: in next both windows open the new page, in stable the legacy one (S5, S8)', () => {
+    // docs/answers-05-pages-ab.md §3.1 and docs/answers-05-s8.md §4.3: the projects window flipped in channel next at the end
+    // of S5, the project window after the close of S8 and its A/B; stable stays legacy until S9 (answers-05-pages-ab §3.2).
     const none = { switch: null, setting: undefined };
-    expect(pages.pick('projects', { ...none, channel: 'next' })).toBe('next');
-    expect(pages.pick('projects', { ...none, channel: 'stable' })).toBe('legacy');
-    expect(pages.pick('project', { ...none, channel: 'next' })).toBe('legacy');
-    expect(pages.pick('project', { ...none, channel: 'stable' })).toBe('legacy');
+    for (const win of ['projects', 'project'] as const) {
+      expect(pages.pick(win, { ...none, channel: 'next' }), win).toBe('next');
+      expect(pages.pick(win, { ...none, channel: 'stable' }), win).toBe('legacy');
+    }
     expect(pages.DEFAULTS).toEqual({
-      next: { projects: 'next', project: 'legacy' },
+      next: { projects: 'next', project: 'next' },
       stable: { projects: 'legacy', project: 'legacy' },
     });
-    // The switch and the setting still come first: --pages=legacy and a setting of legacy keep the legacy page in next.
-    expect(pages.pick('projects', { switch: { projects: 'legacy' }, setting: undefined, channel: 'next' })).toBe(
-      'legacy',
-    );
-    expect(pages.pick('projects', { switch: null, setting: { projects: 'legacy' }, channel: 'next' })).toBe('legacy');
+  });
+
+  // divergence: D-034
+  it('the way back in channel next: the switch or the setting of legacy keeps the legacy page, for each window', () => {
+    for (const win of ['projects', 'project'] as const) {
+      const other = win === 'project' ? 'projects' : 'project';
+      const back = { [win]: 'legacy' as const };
+      for (const from of [
+        { switch: back, setting: undefined },
+        { switch: null, setting: back },
+        { switch: back, setting: { [win]: 'next' as const } },
+        { switch: pages.parseSwitch(['--pages=legacy']).pages, setting: undefined },
+      ])
+        expect(pages.pick(win, { ...from, channel: 'next' }), `${win}: ${JSON.stringify(from)}`).toBe('legacy');
+      // Only the window that is named goes back.
+      expect(pages.pick(other, { switch: null, setting: back, channel: 'next' }), other).toBe('next');
+    }
   });
 
   // divergence: D-034
