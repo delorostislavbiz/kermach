@@ -16,12 +16,18 @@ const TIMES = 20;
  */
 function removeTemp(dir, { cancelled, log, fs = require('fs') }) {
   let told = false;
-  const remove = () =>
+  // One removal at a time: it can go on for seconds while the file is held, and the next look comes back.
+  let busy = false;
+  const remove = () => {
+    if (busy) return;
+    busy = true;
     fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }, (e) => {
+      busy = false;
       if (!e || told) return;
       told = true;
       log(`браузер: временная папка загрузки не удалена (${e.code}): ${dir}`);
     });
+  };
   remove();
   if (!cancelled) return;
   let left = TIMES;

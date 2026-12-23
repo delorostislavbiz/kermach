@@ -510,10 +510,14 @@ const steps = async (p, d) => {
 
   // A tab closed as soon as its download starts: Chromium has not yet moved the file into the temporary folder (#362).
   begun = Date.now();
+  let downloads = 0;
   for (let i = 0; i < 20; i++) {
     const cut = await site(`cut${i}`);
     // Added after the program's listener, so the program already waits for the answer about this download.
-    cut.guest.session.once('will-download', () => setImmediate(() => key(cut.guest, 'W', ['control', 'shift'])));
+    cut.guest.session.once('will-download', () => {
+      downloads++;
+      setImmediate(() => key(cut.guest, 'W', ['control', 'shift']));
+    });
     cut.guest.focus();
     await start(cut.guest, 'left.txt');
     await until(async () => !(await strip()).includes(cut.sid));
@@ -525,8 +529,8 @@ const steps = async (p, d) => {
   await until(() => temps() === 0, 20);
   check(
     'B10: tabs closed as their downloads start leave no temporary folder',
-    temps() === 0,
-    JSON.stringify({ temps: temps(), kept: kept() }),
+    downloads === 20 && temps() === 0,
+    JSON.stringify({ downloads, temps: temps(), kept: kept() }),
   );
   leftBehind(begun, answered);
 
