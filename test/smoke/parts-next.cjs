@@ -93,7 +93,7 @@ const restart = async (p, d) => {
     seen('P35, after', { ...after, named, list: list.map((s) => ({ sid: s.sid, title: s.title })) });
     check(
       'P35: after the restart of the daemon each part has its tab again',
-      after.on.length === 2 && after.slots === 0,
+      after.on.length === 2 && after.slots === 0 && named.join() === 'one,two',
       JSON.stringify({ before: before.layout, after: after.layout, on: after.on, slots: after.slots, named }),
     );
   } finally {
