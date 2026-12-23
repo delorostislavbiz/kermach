@@ -83,12 +83,20 @@ const PHASES = [
   'hide-new',
   'rename-old',
   'rename-new',
+  'ends-old',
+  'ends-new',
+  'more-old',
+  'more-new',
+  'error-old',
+  'error-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart|step|empty|hide|rename)/.test(name) ? path.join(base, `temp-${name}`) : '';
+  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error)/.test(name)
+    ? path.join(base, `temp-${name}`)
+    : '';
   if (temp) fs.mkdirSync(temp);
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -223,6 +231,12 @@ const SCRIPT = {
   'hide-new': 'parts-next.cjs',
   'rename-old': 'parts-next.cjs',
   'rename-new': 'parts-next.cjs',
+  'ends-old': 'parts-next.cjs',
+  'ends-new': 'parts-next.cjs',
+  'more-old': 'parts-next.cjs',
+  'more-new': 'parts-next.cjs',
+  'error-old': 'parts-next.cjs',
+  'error-new': 'parts-next.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
@@ -381,6 +395,12 @@ start(runs[29], 'hide-old', 'a tab that goes to the background, in the project w
 start(runs[30], 'hide-new', 'the same in the new project window');
 start(runs[31], 'rename-old', 'F2 on a site tab, in the project window of 1.3.0');
 start(runs[32], 'rename-new', 'the same in the new project window');
+start(runs[33], 'ends-old', 'an agent that ends in the open tab, and a screenshot, in the project window of 1.3.0');
+start(runs[34], 'ends-new', 'the same in the new project window');
+start(runs[35], 'more-old', 'the menu "⋯" of the right panel closed by Esc, in the project window of 1.3.0');
+start(runs[36], 'more-new', 'the same in the new project window');
+start(runs[37], 'error-old', 'the tooltip of a tab that did not start, in the project window of 1.3.0');
+start(runs[38], 'error-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
