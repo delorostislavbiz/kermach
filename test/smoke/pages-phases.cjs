@@ -46,6 +46,8 @@ const PHASES = [
   { name: 'more-new' },
   { name: 'error-old' },
   { name: 'error-new' },
+  { name: 'order-old' },
+  { name: 'order-new' },
 ];
 
 /**

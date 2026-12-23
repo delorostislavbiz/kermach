@@ -89,12 +89,14 @@ const PHASES = [
   'more-new',
   'error-old',
   'error-new',
+  'order-old',
+  'order-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error)/.test(name)
+  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order)/.test(name)
     ? path.join(base, `temp-${name}`)
     : '';
   if (temp) fs.mkdirSync(temp);
@@ -237,6 +239,8 @@ const SCRIPT = {
   'more-new': 'parts-next.cjs',
   'error-old': 'parts-next.cjs',
   'error-new': 'parts-next.cjs',
+  'order-old': 'parts-next.cjs',
+  'order-new': 'parts-next.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
   'list-old': 'pages-list.cjs',
@@ -401,6 +405,8 @@ start(runs[35], 'more-old', 'the menu "⋯" of the right panel closed by Esc, in
 start(runs[36], 'more-new', 'the same in the new project window');
 start(runs[37], 'error-old', 'the tooltip of a tab that did not start, in the project window of 1.3.0');
 start(runs[38], 'error-new', 'the same in the new project window');
+start(runs[39], 'order-old', 'a tab moved in the strip and the file of the layout, in the project window of 1.3.0');
+start(runs[40], 'order-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
