@@ -3059,7 +3059,7 @@ In the register since #397. The owners (`docs/answers-05-s8-close.md` §4.2): «
 
 ### The printed repeat starts
 
-**GitHub.** All runs of the workflow `ci` created on 23.12 from 02:00 UTC, on `main` and on pull requests; the log of each
+**GitHub.** All runs of the workflow `ci` created on 23.12 from 02:00 UTC to 51317996235 (the run of the merge of #401), on `main` and on pull requests; the log of each
 (`gh run view <id> --log`) searched by a script for the printed lines of the four repeats: a window that drew nothing, the phase
 `after`, the snapshot of `localStorage`, a replay that begins again. 45 runs, 44 with a log; 51227915682 was cancelled and has
 none. The daily run by the schedule of 23.12 (51276948287) is not among them; it printed none.
