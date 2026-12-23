@@ -16,6 +16,7 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const { PHASES: LISTED, pick } = require('./pages-phases.cjs');
+const { emptyStart } = require('./after-start.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
@@ -157,6 +158,8 @@ const holdStore = (run) => {
 
 let failed = false;
 const started = new Set();
+/** The phase `after` has had its one repeat (#280). */
+let emptyRepeated = false;
 const SCRIPT = {
   look: 'pages-look.cjs',
   dialogs: 'dialogs-next.cjs',
@@ -231,6 +234,11 @@ const start = (run, phase, title, n = 1) => {
     console.log(
       `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
     );
+    return start(run, phase, title, n + 1);
+  }
+  if (phase === 'after' && !emptyRepeated && emptyStart(text)) {
+    emptyRepeated = true;
+    console.log('the page read null and nothing was imported: this phase starts once more on the same data folder\n');
     return start(run, phase, title, n + 1);
   }
   const wrong = errors ? errorOutput(fd, errors) : '';
