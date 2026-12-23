@@ -2,8 +2,9 @@
 // docs/answers-05-s8.md §4.1). `sync` of renderer/project-page.js is cut out whole, as text, with the functions it calls —
 // `show`, `place`, `focusPart`, `keyOf`, `findKey`, `restoreStep`, `setLayout`, `dropTab`, the walk — and runs on the same
 // steps as the new page: with a layout and without one, with page tabs in the strip, with tabs that the daemon starts again
-// under another sid, with tabs that go to the background, in the themes with the new frame and in the others, and with a clock. After every step the strip, the tab on the screen, the recent tabs, the walk, the
-// parts, the keys that wait and what the file is given are equal.
+// under another sid, with tabs that go to the background, in the themes with the new frame and in the others, and with a
+// clock. After every step the strip, the tab on the screen, the recent tabs, the walk, the parts, the keys that wait and
+// what the file is given are equal.
 // The other comparisons hold each function alone: renderer-project-tabs-legacy.test.mts and renderer-project-layout.test.mts.
 import fs from 'node:fs';
 import path from 'node:path';
