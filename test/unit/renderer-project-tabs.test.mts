@@ -62,7 +62,8 @@ describe('the tabs of the project page', () => {
     expect(sids(tabs)).toEqual(['a', 'c', 'b2']);
     expect(tabs.active).toBe('b2');
     const last = listed(shown(after(waits), 'b'), [tab('a')]);
-    expect(last.active).toBe('a');
+    // Its place in the strip is counted with `c`, which left the list and stays: renderer-project-list-legacy.test.mts.
+    expect(last.active).toBe('c');
   });
 
   it('P15: the strip has the tabs in the order of the list, then those that left it (project-page.js:2275)', () => {
@@ -107,12 +108,12 @@ describe('the tabs of the project page', () => {
     expect(after([tab('a', { notice: 'of a live one' })]).panes[0]).toMatchObject({ notice: '' });
   });
 
-  it('P38: a tab to show that is not here yet is shown when it comes; a later choice forgets it (t253)', () => {
+  it('P38: a tab to show that is not here yet is shown when it comes; a later choice does not forget it (t253)', () => {
     const waiting = shown(after([tab('a'), tab('b')]), 'c');
     expect(waiting).toMatchObject({ active: 'a', wanted: 'c' });
     expect(listed(waiting, [tab('a'), tab('b')])).toMatchObject({ active: 'a', wanted: 'c' });
     expect(listed(waiting, [tab('a'), tab('b'), tab('c')])).toMatchObject({ active: 'c', wanted: '' });
-    expect(shown(waiting, 'b')).toMatchObject({ active: 'b', wanted: '' });
+    expect(shown(waiting, 'b')).toMatchObject({ active: 'b', wanted: 'c' });
   });
 
   it('P22: after a lost link a tab of the new list is attached again, one that is not there has ended (t150)', () => {

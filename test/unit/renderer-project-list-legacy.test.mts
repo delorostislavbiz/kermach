@@ -24,7 +24,7 @@ import {
   walkedIn,
   walkEndedIn,
 } from '../../renderer/next/src/project/layout-view.ts';
-import { closed, NO_TABS, pageAdded, shown, strip, type Tabs } from '../../renderer/next/src/project/tabs.ts';
+import { closed, closing, NO_TABS, pageAdded, shown, strip, type Tabs } from '../../renderer/next/src/project/tabs.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -50,6 +50,7 @@ type Step =
   | readonly ['list', readonly Row[]]
   | readonly ['page', string, number?]
   | readonly ['show', string]
+  | readonly ['closing', string]
   | readonly ['close', string]
   | readonly ['part', number]
   | readonly ['layout', string]
@@ -123,6 +124,7 @@ async function legacy(saved: unknown) {
         } else if (s[0] === 'page') {
           if (!tabs.has(s[1])) { tabs.set(s[1], { sid: s[1], kind: 'browser', page: { focus() {} }, x: null, pane: pane(), url: '', pos: s[2] ?? ordered().length }); render(); }
         } else if (s[0] === 'show') { if (tabs.has(s[1])) show(s[1]); else wantShow = s[1]; }
+        else if (s[0] === 'closing') { if (tabs.has(s[1])) closing.add(s[1]); }
         else if (s[0] === 'close') dropTab(s[1]);
         else if (s[0] === 'part') focusPart(lay && s[1] < lay.parts.length ? s[1] : -1);
         else if (s[0] === 'layout') setLayout(s[1]);
@@ -182,9 +184,13 @@ function model(saved: unknown) {
   const take = (next: { readonly tabs: Tabs; readonly layout: LayoutModel }) => {
     ({ tabs, layout } = next);
   };
+  /** `keyed` and `partFocused` of frame.ts. */
+  const settle = (out: { readonly tabs: Tabs; readonly layout: LayoutModel }) => {
+    if (out.tabs !== tabs || out.layout !== layout) take(settled(out.tabs, out.layout, revived));
+  };
   const run = (s: Step): void => {
     if (s[0] === 'list') {
-      const next = listedIn(tabs, layout, s[1].map(tabOf));
+      const next = listedIn(tabs, layout, s[1].map(tabOf), !revived);
       take(next);
       // The first list and a part that waits again start the 5 s (`LayoutWait`).
       if (!revived || next.waits) until = now + 5000;
@@ -193,15 +199,17 @@ function model(saved: unknown) {
       const page = { sid: s[1], kind: 'browser', title: '', color: '', icon: '' };
       take(settled(pageAdded(tabs, page, s[2]), layout, revived));
     } else if (s[0] === 'show') take(settled(shown(tabs, s[1]), layout, revived));
-    else if (s[0] === 'close') take(leftIn(tabs, closed(tabs, s[1]), s[1], layout, revived));
+    else if (s[0] === 'closing') {
+      if (tabs.panes.some((p) => p.sid === s[1])) tabs = closing(tabs, s[1]);
+    } else if (s[0] === 'close') take(leftIn(tabs, closed(tabs, s[1]), s[1], layout, revived));
     else if (s[0] === 'part') {
       if (layout.lay && s[1] < layout.lay.parts.length && s[1] !== layout.lay.focus)
-        take(merged(tabs, layout, focused(stateOf(tabs, layout), s[1])));
+        settle(merged(tabs, layout, focused(stateOf(tabs, layout), s[1])));
     } else if (s[0] === 'layout') take(merged(tabs, layout, changed(stateOf(tabs, layout), stripOf(tabs), s[1])));
-    else if (s[0] === 'walk') take(walkedIn(tabs, layout, s[1]));
-    else if (s[0] === 'commit') take(walkEndedIn(tabs, layout));
-    else if (s[0] === 'cancel') take(walkCancelledIn(tabs, layout));
-    else if (s[0] === 'step') take(steppedIn(tabs, layout, s[1]));
+    else if (s[0] === 'walk') settle(walkedIn(tabs, layout, s[1]));
+    else if (s[0] === 'commit') settle(walkEndedIn(tabs, layout));
+    else if (s[0] === 'cancel') settle(walkCancelledIn(tabs, layout));
+    else if (s[0] === 'step') settle(steppedIn(tabs, layout, s[1]));
     else {
       now += s[1];
       if (now > until) layout = { ...layout, late: true };
@@ -254,8 +262,13 @@ function drawn(seed: number, n: number): Step[] {
   const any = () => [...world.map((r) => r.sid), ...pages][rnd(world.length + pages.length)] as string;
   const out: Step[] = [['list', world]];
   while (out.length < n) {
-    const r = rnd(30);
-    if (r < 3) {
+    const r = rnd(31);
+    if (r === 30) {
+      // A tab leaves the list and stays on the page.
+      const lost = rnd(world.length || 1);
+      world = world.filter((_, i) => i !== lost);
+      out.push(['list', world]);
+    } else if (r < 3) {
       // A daemon restart: some tabs wait for their start.
       world = world.map((t) => (rnd(2) ? { ...t, connecting: true } : t));
       out.push(['list', world]);
@@ -275,7 +288,8 @@ function drawn(seed: number, n: number): Step[] {
       const sid = any();
       world = world.filter((t) => t.sid !== sid);
       out.push(['close', sid]);
-    } else if (r < 21) out.push(['part', rnd(4)]);
+    } else if (r < 19) out.push(['closing', any()]);
+    else if (r < 21) out.push(['part', rnd(4)]);
     else if (r < 23) out.push(['layout', ['one', 'cols2', 'cols3', 'grid4'][rnd(4)] as string]);
     else if (r < 25) out.push(['walk', rnd(2) ? 1 : -1]);
     else if (r < 26) out.push(['commit']);
@@ -357,11 +371,45 @@ describe('a new list on the new page against the legacy page', () => {
     ]);
   });
 
+  it('P19: a tab that left the list stays, and it is the one in the place of a tab that is gone', async () => {
+    const seen = await same([
+      ['list', [sh('a'), sh('b', true), sh('c')]],
+      ['show', 'b'],
+      ['list', [sh('a')]],
+    ]);
+    expect(seen).toMatchObject({ strip: ['a', 'c'], active: 'c' });
+  });
+
   it('P34, P35: a tab that main asks to show comes with the list that replaces the one in the focused part', async () => {
     await same([['list', [sh('a', true), cl('b')]], COLS2, ['show', 'x'], ['list', [sh('a2'), cl('b'), cl('x')]]]);
+    // A click meanwhile does not take the wish back (`wantShow`).
+    const start: Step[] = [
+      ['list', [sh('a'), sh('b')]],
+      ['show', 'x'],
+      ['show', 'b'],
+    ];
+    expect(await same([...start, ['list', [sh('a'), sh('b'), sh('x')]]])).toMatchObject({ active: 'x' });
   });
 
   it('P19, P34, P35, P36: 200 drawn runs of 60 steps', async () => {
-    for (let seed = 1; seed <= 200; seed++) await same(drawn(seed, 60), null, `seed ${seed}, `);
+    // Every other run opens with a layout of the file: sids of a daemon that is gone, or that lives, and a page tab that
+    // comes before the first list or after it.
+    const file = (seed: number) => ({
+      v: 1,
+      kind: seed % 4 ? 'cols3' : 'grid4',
+      fr: [0.3, 0.6],
+      parts: [
+        { sid: seed % 3 ? 'z' : 'c', kind: 'shell', n: 1 },
+        { sid: 'P', kind: 'browser', url: '' },
+        { sid: seed % 5 ? 'b' : 'y', kind: 'claude', n: seed % 2 },
+        null,
+      ],
+      focus: seed % 3,
+    });
+    for (let seed = 1; seed <= 200; seed++) {
+      const steps = drawn(seed, 60);
+      if (seed % 3 === 0) steps.unshift(['page', 'P', seed % 5]);
+      await same(steps, seed % 2 ? null : file(seed), `seed ${seed}, `);
+    }
   });
 });
