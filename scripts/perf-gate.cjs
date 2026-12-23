@@ -7,7 +7,7 @@
 //   node scripts/perf-gate.cjs sum --dir <folder>
 //
 // A block is `perf-baseline.cjs --app <side> --rounds 3 --out <file>`: one warm-up start, then cold, warm, tabs × 3. Main's
-// side also gets `--pages legacy`: main of channel next opens the new projects page by default (#252), whose cost is the
+// side also gets `--pages legacy`: main of channel next opens the new pages by default (S5, S8), whose cost is the
 // pages A/B's (docs/answers-05-fcp.md §3). No side gets --show: the windows stay hidden, as measured since 16.12.
 // Sitting 1 is v111, v120, main three times; sitting 2 is the reverse order three times: nine rows of a kind a side a
 // sitting, 18 pooled. Sitting 0 is one throwaway block a side, never counted by `sum`. There is no third sitting.
@@ -116,7 +116,7 @@ function parseSides(args) {
  * What perf-baseline.cjs gets on a side, besides --app, --rounds and --out (docs/answers-05-fcp.md §2.2, §3). The pages
  * A/B: the page of the side and --show on both sides, so each window is shown at its ready-to-show and paints. The three
  * builds: never --show, as measured since 16.12; main alone gets --pages legacy, since main of channel next opens the
- * new projects page by default (#252) and 1.1.1 and 1.2.0 know no --pages and show the legacy page anyway.
+ * new pages by default (S5, S8) and 1.1.1 and 1.2.0 know no --pages and show the legacy page anyway.
  */
 function sideArgs(S, side) {
   if (S.mode === 'pages') return ['--pages', S.pages[side], '--show'];

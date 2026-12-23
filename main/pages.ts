@@ -14,12 +14,12 @@ const KINDS: readonly PageKind[] = ['legacy', 'next'];
 
 /**
  * The default of each channel, changed by the steps that flip a window (docs/renderer-design.md §4.2): the projects
- * window goes to `next` in channel next at the end of S5 (done: docs/answers-05-pages-ab.md §3.1), the project window not
- * before the A/B (docs/answers-05-s8.md §2.7, §4.3); stable flips in S9 (§3.2: the projects window once its
+ * window went to `next` in channel next at the end of S5 (docs/answers-05-pages-ab.md §3.1), the project window after the
+ * close of S8 and its A/B (docs/answers-05-s8.md §4.3); stable flips in S9 (§3.2: the projects window once its
  * first-window rows are within +10 %).
  */
 export const DEFAULTS: { readonly next: Pages; readonly stable: Pages } = {
-  next: { projects: 'next', project: 'legacy' },
+  next: { projects: 'next', project: 'next' },
   stable: { projects: 'legacy', project: 'legacy' },
 };
 
