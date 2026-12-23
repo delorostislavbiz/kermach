@@ -46,8 +46,8 @@ const guard = require('../guard.cjs');
  * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
  * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
  * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs,
- * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs, the
- * last four each with a temporary folder of its own.
+ * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs,
+ * `marks-old` and `marks-new` for those of browser-marks.cjs; `agent` and `views` each with a temporary folder of its own.
  */
 const PHASES = [
   'next',
@@ -91,6 +91,8 @@ const PHASES = [
   'error-new',
   'order-old',
   'order-new',
+  'marks-old',
+  'marks-new',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
@@ -261,6 +263,8 @@ const SCRIPT = {
   'agent-new': 'browser-agent.cjs',
   'views-old': 'browser-views.cjs',
   'views-new': 'browser-views.cjs',
+  'marks-old': 'browser-marks.cjs',
+  'marks-new': 'browser-marks.cjs',
 };
 /**
  * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
@@ -286,8 +290,8 @@ const start = (run, phase, title, n = 1) => {
   waitStore(run);
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
-  // process for each command.
-  const limit = /^(side|agent)/.test(phase) ? 300000 : 120000;
+  // process for each command, and `marks` starts agents.
+  const limit = /^(side|agent|marks)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -309,6 +313,12 @@ const start = (run, phase, title, n = 1) => {
   } catch {}
   const status = codeOf(r.status, text);
   console.log(`--- ${title}${n > 1 ? `, start ${n}` : ''} (${endOf(r, status, limit)})\n${text || 'no result file'}`);
+  // Before a repeat of the start: each one closes its file and has its own output searched.
+  const wrong = errors ? errorOutput(fd, errors) : '';
+  if (wrong) {
+    failed = true;
+    console.log(`FAIL ${wrong}\n`);
+  }
   if (status === NO_SNAPSHOT && n < STARTS) {
     console.log(
       `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
@@ -324,8 +334,6 @@ const start = (run, phase, title, n = 1) => {
     console.log(`the window drew nothing: start ${n + 1} of ${STARTS} on a new data folder\n`);
     return start(fresh(run, phase, n + 1), phase, title, n + 1);
   }
-  const wrong = errors ? errorOutput(fd, errors) : '';
-  if (wrong) console.log(`FAIL ${wrong}\n`);
   if (status !== 0 || !/RESULT: ok/.test(text) || wrong) {
     failed = true;
     console.log(`info the localStorage of this data folder was held by another process at the start: ${busy}\n`);
@@ -407,6 +415,8 @@ start(runs[37], 'error-old', 'the tooltip of a tab that did not start, in the pr
 start(runs[38], 'error-new', 'the same in the new project window');
 start(runs[39], 'order-old', 'a tab moved in the strip and the file of the layout, in the project window of 1.3.0');
 start(runs[40], 'order-new', 'the same in the new project window');
+start(runs[41], 'marks-old', 'the marks and bookmarks of the browser in the project window of 1.3.0');
+start(runs[42], 'marks-new', 'the same in the new project window');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
