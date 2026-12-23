@@ -62,7 +62,7 @@
 | Language | English is the source language: a scripted pass, in steps of its own | §3.11 |
 | Bad payloads | Report mode through 05. Refusing is decided at the removal of the legacy pages, from the journals | §3.12 |
 | Devtools | A browser workbench with the fake adapter. Not in the Electron window; never in a build | §3.13 |
-| Perf | The rule of 14.12 for main's start; an A/B of the setting for the new pages, within +10 % of the legacy page | §4.1 |
+| Perf | The rule of 14.12 for main's start; an A/B of the setting on the stable flip build: only a row more than 50 % worse than the legacy page stops | §4.1, answers-05-s9 §3 |
 | Releases | `main` stays releasable. A window flips in a release; its legacy page goes in the release after | §5.2 |
 
 ### 0.3 Not in this plan
@@ -322,13 +322,12 @@ The flake policy, the leftover guard and the quarantine are those of ADR 0006.
     - the third tab attached;
     - the memory 8 s after the first window;
     - the echo in the renderer and the throughput (S1).
-  - **The limit:** every pooled median of the new page is within +10 % of the legacy page's. A row over it stops that
-    window's flip. Optimizing is not a goal of 05.
-  - **When:**
-    - the end of S5 (the projects window);
-    - S6 (the echo and throughput of the island);
-    - the end of S8 (the project window);
-    - S9, on the flip build.
+  - **The limit (answers-05-s9 §3, 23.12.2026):** a row stops the flip only when the pooled median of the new page is more
+    than 50 % worse than the legacy page's; exactly 50 % passes. A row from over +10 % to +50 % is written down with both
+    numbers, goes into one issue with the label `after-05`, and nobody optimizes it in 05. The gap (`fcp_ms − window_ms`)
+    is printed and has no stop of its own. Optimizing is not a goal of 05.
+  - **When:** one measurement for each stable flip, on the build that ships. Channel next has no speed gate: a flip there
+    merges on green CI.
 - **The flip's build** is also measured against a fresh 1.1.1. That number is reported, not gated.
 
 ---
@@ -491,7 +490,8 @@ The flip is a release:
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
 - [ ] **Perf:**
-  - [ ] the A/B is within +10 % for both windows on every row;
+  - [ ] no row of the A/B of a flip build is more than 50 % worse than legacy, for both windows; the rows over +10 % are
+    in the `after-05` issue;
   - [ ] the main-start rule held on every pull request that touched the start;
   - [ ] the flip builds' numbers against 1.1.1 are reported;
   - [ ] the memory hour passed.
