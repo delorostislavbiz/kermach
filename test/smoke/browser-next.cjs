@@ -373,6 +373,33 @@ const steps = async (p, d) => {
     next === all[at + 1] && prev === all[at - 1],
     JSON.stringify({ next, prev, all }),
   );
+  // The person leaves the window with Ctrl held, and the walk has come to a site (t154, #374). The window is hidden, so the
+  // system does not say it: the window's own `blur` is emitted here, and main and the page do the rest.
+  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#tabs .tab[data-sid="${shell}"]`);
+  await settled(current, (s) => s === shell);
+  const walking = () =>
+    js(
+      "(() => { const b = document.getElementById('tabSwitcher'); return !!b && !b.hidden && b.childElementCount > 0; })()",
+    );
+  wc.focus();
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] });
+  key(wc, 'Tab', ['control']);
+  const reached = await settled(current, (s) => s === site);
+  const inSite = await settled(
+    () => js("(document.activeElement || {}).tagName === 'WEBVIEW'"),
+    (v) => v,
+  );
+  const listed = await walking();
+  require('electron').BrowserWindow.fromWebContents(wc).emit('blur');
+  const returned = await settled(current, (s) => s === shell);
+  const stays = await walking();
+  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+  check(
+    'B11: the walk is on a site and the person leaves the window: the list closes, and the tab it began on is shown (#374)',
+    reached === site && inSite && listed && returned === shell && !stays,
+    JSON.stringify({ reached: reached === site, inSite, open: listed, returned: returned === shell, stays }),
+  );
   await press(`#tabs .tab[data-sid="${fromTerminal}"]`);
   await settled(current, (s) => s === fromTerminal);
   const lastGuest = await guestOf(fromTerminal);

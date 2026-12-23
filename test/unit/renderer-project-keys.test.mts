@@ -138,14 +138,20 @@ type Page = {
 
 describe('renderer/next: the keys of the project window, on the page', () => {
   let stub: ReturnType<typeof stubPage>;
-  /** What the page asks the document: a dialog is open, the focus is in a terminal. */
-  const state = { dialog: false, terminal: false };
+  /** What the page asks the document: a dialog is open, the focus is in a terminal or in a site. */
+  const state = { dialog: false, terminal: false, site: false };
   beforeEach(() => {
     stub = stubPage();
     state.dialog = false;
     state.terminal = false;
+    state.site = false;
     Object.assign(stub.doc, {
-      activeElement: { closest: () => (state.terminal ? {} : null), tagName: 'DIV' },
+      activeElement: {
+        closest: () => (state.terminal ? {} : null),
+        get tagName() {
+          return state.site ? 'WEBVIEW' : 'DIV';
+        },
+      },
       querySelector: (sel: string) =>
         sel === '#tabSwitcher'
           ? switcherNow()
@@ -308,6 +314,58 @@ describe('renderer/next: the keys of the project window, on the page', () => {
         yield* p.wait();
         expect(p.switcher()).toBeNull();
         expect(p.panes()).toEqual(['a*', 'b']);
+      }),
+    );
+  });
+
+  // Main says that the person left the window (`win:blur`, t154): with the focus in a site the page's own `blur` cannot.
+  it('K1: with the focus in a site, `win:blur` cancels the walk, and the `blur` of the page does not (#374)', async () => {
+    const fake = await open(list(tab('a'), tab('b'), tab('c')), (p) =>
+      Effect.gen(function* () {
+        yield* p.key('keydown', 'Tab', 'Tab', ctrl);
+        yield* p.key('keyup', 'Control', 'ControlLeft');
+        yield* p.key('keydown', 'Tab', 'Tab', { ...ctrl, shiftKey: true });
+        expect(p.switcher()).toEqual(['b', 'a', 'c*']);
+        state.site = true;
+        stub.win.dispatchEvent(new Event('blur'));
+        yield* p.wait();
+        expect(p.switcher()).toEqual(['b', 'a', 'c*']);
+        p.fake.fire('win:blur');
+        yield* p.wait();
+        expect(p.switcher()).toBeNull();
+        expect(p.panes()).toEqual(['a', 'b*', 'c']);
+        expect(p.fake.listeners('win:blur')).toBe(1);
+        return p.fake;
+      }),
+    );
+    // The page is gone, and its listener with it.
+    expect(fake.listeners('win:blur')).toBe(0);
+  });
+
+  it('K1: `win:blur` without a walk does nothing, and after the `blur` of the page it cancels nothing more (#374)', async () => {
+    await open(list(tab('a'), tab('b'), tab('c')), (p) =>
+      Effect.gen(function* () {
+        yield* p.key('keydown', 'PageDown', 'PageDown', ctrl);
+        expect(p.panes()).toEqual(['a', 'b*', 'c']);
+        const quiet = p.fake.calls.length;
+        p.fake.fire('win:blur');
+        yield* p.wait();
+        expect(p.panes()).toEqual(['a', 'b*', 'c']);
+        expect(p.switcher()).toBeNull();
+        expect(p.fake.calls.length).toBe(quiet);
+        yield* p.key('keydown', 'Tab', 'Tab', ctrl);
+        expect(p.panes()).toEqual(['a*', 'b', 'c']);
+        stub.win.dispatchEvent(new Event('blur'));
+        yield* p.wait();
+        const cancelled = p.fake.calls.length;
+        expect(p.panes()).toEqual(['a', 'b*', 'c']);
+        p.fake.fire('win:blur');
+        yield* p.wait();
+        expect(p.panes()).toEqual(['a', 'b*', 'c']);
+        expect(p.fake.calls.length).toBe(cancelled);
+        // The order of the recent tabs is the one from before the walk.
+        yield* p.key('keydown', 'Tab', 'Tab', ctrl);
+        expect(p.switcher()).toEqual(['b', 'a*', 'c']);
       }),
     );
   });

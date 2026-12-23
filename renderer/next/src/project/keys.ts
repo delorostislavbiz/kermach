@@ -4,6 +4,8 @@
 //   the Mac keys are the ones of `tab` in shared/keys.ts. In a terminal the island tells the page, which does the same.
 // - The walk ends when Ctrl (or Tab without Ctrl) is released; Esc and a blur of the window cancel it. Esc during a walk
 //   stops there and does not reach the program of the tab, or it would interrupt Claude (K3).
+//   With the focus in a site page the page's `blur` does not say whether the person left the window, and the site gets
+//   the release of Ctrl: main says it with `win:blur` (project-page.js:1038-1043, t154).
 // - F2 renames the tab on the screen, Ctrl+Shift+W closes it (K4, K5). Not in a terminal (the program needs F2, the island
 //   catches Ctrl+Shift+W), not while a dialog or a menu is open, and F2 is not a rename in an input field.
 // - Ctrl+1...9 pick the row of "Projects" in the left panel (K6): caught before the terminal, in it too, and not while a
@@ -12,6 +14,7 @@
 // to the program. The state it needs is in the page: the open dialog is `.dlg-back, .dlg-menu-back`, the walk is `#tabSwitcher`.
 import { Effect, Queue, Stream, type Cause } from 'effect';
 import type { Html } from 'effect/ui/html';
+import { EventHub } from '../adapter/events.ts';
 import { iconView, type Own } from '../shared/icons.ts';
 import { isMac, project, tab, tabCmd, type KeyLetter } from '../shared/keys.ts';
 import { colorOfTab } from './tab-list.ts';
@@ -73,8 +76,8 @@ export const decided = (ev: Down, at: Where): { readonly press: Press; readonly 
 export const released = (ev: { readonly key: string; readonly ctrlKey: boolean }): boolean =>
   ev.key === 'Control' || (ev.key === 'Tab' && !ev.ctrlKey);
 
-/** What the page gets from the keys of the window, for as long as it runs. */
-export const projectKeys: Stream.Stream<Press> = Stream.callback<Press>((queue: Queue.Queue<Press, Cause.Done>) =>
+/** The keys and the `blur` of the page itself. */
+const pageKeys: Stream.Stream<Press> = Stream.callback<Press>((queue: Queue.Queue<Press, Cause.Done>) =>
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
     const mac = isMac();
@@ -130,6 +133,14 @@ export const projectKeys: Stream.Stream<Press> = Stream.callback<Press>((queue: 
     );
   }),
 );
+
+/** Main says that the person left the window, wherever the focus was in it. Without a walk the page does nothing with it. */
+const leaves = Stream.unwrap(EventHub.useSync((hub) => hub.stream('win:blur'))).pipe(
+  Stream.map((): Press => ({ what: 'cancel' })),
+);
+
+/** What the page gets from the keys of the window, for as long as it runs. */
+export const projectKeys = Stream.merge(pageKeys, leaves);
 
 /**
  * The list "where I will switch" over the window while Ctrl is held (d115, like the Orca RecentTabSwitcher): the tabs in the
