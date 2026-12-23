@@ -391,7 +391,7 @@ code changes.
 - **The gates:** the Build tests of §3, and the main-start measure.
 
 **S5 — The projects window to parity** (inventory §5, W1–W20, and the shared rows it uses).
-- Every row gets its test and its `Case`.
+- Every row gets a test with its number.
 - The second driver runs the `projects-window` session.
 - The twins of T1 and T2 cover its part.
 - The A/B of §4.
@@ -405,7 +405,7 @@ The window may then flip in stable in the next release (S9 applies to it alone).
 - The echo and throughput A/B of S1's script.
 
 **S7 — The project window:** the frame, the header and panels, the tab list and the strip, the layouts and the Ctrl+Tab
-walk, the dialogs, the keys and the menus (inventory §2, §3, §7). Each row gets its test and its `Case`.
+walk, the dialogs, the keys and the menus (inventory §2, §3, §7). Each row gets a test with its number.
 
 **S8 — The plugin host** (§2.8).
 - Every built-in plugin's window part, the browser's among them (inventory §9).

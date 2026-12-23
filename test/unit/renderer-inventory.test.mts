@@ -89,68 +89,6 @@ const NOT_S7: Record<string, string> = {
 const KNL = [...range('K', 16), ...range('N', 14), ...range('L', 9)];
 /** The rows of S7: the project window rows, the §7 rows that are its, and the parts moved from S5. */
 const S7_ROWS = [...range('P', 40), 'S12', 'S4', 'S6', 'S14', ...KNL.filter((id) => !(id in NOT_S7))];
-/**
- * The rows of S7 that have no `Case` with a Play yet (docs/answers-05-spikes.md §3, plan §5 S7). A row has one when
- * renderer/next/src/project/rows.cases.ts has a case named by its id and a test of its number plays it. The list only gets
- * shorter: a new row is not added here, and a row that has its Case is red while it stands here.
- */
-const S7_NO_CASE = [
-  'P1',
-  'P2',
-  'P3',
-  'P4',
-  'P5',
-  'P7',
-  'P8',
-  'P11',
-  'P13',
-  'P14',
-  'P15',
-  'P16',
-  'P17',
-  'P19',
-  'P20',
-  'P21',
-  'P22',
-  'P23',
-  'P24',
-  'P25',
-  'P26',
-  'P27',
-  'P28',
-  'P29',
-  'P30',
-  'P31',
-  'P32',
-  'P33',
-  'P34',
-  'P35',
-  'P36',
-  'P37',
-  'P38',
-  'P40',
-  'S12',
-  'S4',
-  'S6',
-  'S14',
-  'K1',
-  'K2',
-  'K3',
-  'K4',
-  'K5',
-  'K6',
-  'N1',
-  'N2',
-  'N3',
-  'N4',
-  'N5',
-  'N6',
-  'N8',
-  'L3',
-  'L4',
-  'L5',
-  'L6',
-];
 /** The rows of the other steps of the plan (§5): not asked of S5. Letter -> how many, and the step. */
 const OTHER_STEPS: Record<string, [number, string]> = {
   X: [12, 'S6, the terminal'],
@@ -245,7 +183,7 @@ const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 /** The rows asked of S8. */
 const S8_ROWS = [...range('H', 3), ...range('B', 13), 'K15', 'N14'];
 /**
- * The rows that a live check may prove too (a decision of the lead of S8, 22.12.2026; the owners have not seen it): what
+ * The rows that a live check may prove too (the owners, 23.12.2026: docs/answers-05-s8.md §2.3): what
  * they ask lives in a real `<webview>`, and a fake document would test the fake.
  */
 const LIVE = new Set([...range('B', 13), 'K15', 'N14']);
@@ -383,15 +321,6 @@ describe('the parity list of S5 (docs/renderer-inventory.md)', () => {
     ]);
     expect(s6Wrong(read, { ...S6_NOT_DONE, X99: 'request 99' })).toEqual(['X99: not a row of S6']);
     expect(s6Wrong(read, { ...S6_NOT_DONE, S14: 'request 12' })).toEqual([expect.stringMatching(/^S14: /)]);
-  });
-
-  it('S7: a row has a `Case` named by its id and a Play of it, or stands in the list of rows without one', () => {
-    const cases = read('renderer/next/src/project/rows.cases.ts');
-    const plays = read('test/unit/renderer-project-rows.test.mts');
-    const has = S7_ROWS.filter(
-      (id) => new RegExp(`^  ${id}: \\{ props`, 'm').test(cases) && plays.includes(`ProjectRowCases.${id})`),
-    );
-    expect(S7_ROWS.filter((id) => !has.includes(id))).toEqual(S7_NO_CASE);
   });
 
   it('S7: every row of the project window has a test of its number, or stands in the list of what is not done', () => {

@@ -4,10 +4,9 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 22.12.2026, at the close of S7. The parts ticked are held by a
+Ticked only when checked, with the step that did it. State on 23.12.2026, in S8, which is not closed. The parts ticked are held by a
 test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
-window is built as far as S7 goes; the browser's own part and the user plugin Worker are S8, and it is not the default in any
-channel.
+window has the user plugin Worker and most of the browser's rows of S8 too (see «S8»); it is not the default in any channel.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -34,8 +33,9 @@ channel.
   - S5: the rows W1–W20 and S1–S26 have tests with their numbers; the rest of W18 is main's handler, which 05 does not change
     (the owners, 17.12.2026).
   - S6 and S7: every row of the terminal and of the project window has a test with its number, and no part of a row is listed
-    as not on the new page (`S6_NOT_DONE`, `S7_NOT_DONE`, `S7_PARTS_NOT_DONE` are empty). Open: the rows of S8 (B and H),
-    and the `Case` of each row (see «The close of S7»).
+    as not on the new page (`S6_NOT_DONE`, `S7_NOT_DONE`, `S7_PARTS_NOT_DONE` are empty). A `Case`
+    of each row is not asked for any more (the owners, 23.12.2026: `docs/answers-05-s8.md` §2.2).
+  - S8: H1–H3, B1–B5 and B8–B13 are proven. Open: B6, B7, K15 and the rest of N14 (#383, not merged).
 - [x] **The island:**
   - [x] the attach test (red first) is green (S6, #201: `renderer-term-stream.test.mts`, «the attach order»);
   - [x] hidden tabs stream (S6: `test/smoke/term-next.cjs`, «a tab not on the screen gets its output before it is shown»);
@@ -43,7 +43,8 @@ channel.
   - [x] the X rows are kept (S6: `S6_NOT_DONE` is empty).
 - [ ] **Plugins:** every built-in window part, the pre-04 fixture and user plugins in the Worker work; the v1 host is
       unchanged.
-  - The new project page loads the built-in window parts since S7 (requests 16 and 16b). The Worker is S8.
+  - The new project page loads the built-in window parts since S7 (requests 16 and 16b). In S8 the user plugins run in the
+    Worker (#352) and the pre-04 fixture has its twin (#353). To be ticked at the close of S8.
 - [ ] **Security:**
   - [x] the sender list accepts exactly the app's pages (S4, #143: `test/main-domain/sender-check.test.mts`; the legacy
     two leave it in S10);
@@ -57,8 +58,8 @@ channel.
   - Done: `ru.json` (S3; the texts of the projects window in #161, of the project window in #310), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
       was re-recorded.
-  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` 2d58d0c is green
-    (51113990090).
+  - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` e950344 is green
+    (51225399860).
 - [ ] **Perf:**
   - [ ] the A/B is within +10 % for both windows on every row;
   - [ ] the main-start rule held on every pull request that touched the start;
@@ -80,7 +81,7 @@ channel.
 - [ ] **Releases:** both flips are published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-057), the inventory (#120); `for-context.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-059), the inventory (#120); `for-context.md`
     pulled on 15.12 (#119). Missing: ADR 0009 and the new pages in `architecture.md`.
 
 ## Before S0 (15.12.2026)
@@ -2740,7 +2741,10 @@ One condition of the plan is not met: see «`Case` for each row».
 `docs/answers-05-s7-parts.md` §1: «**The comparison rule of #322: yes.** `term:write` of a window on its new page is compared
 per terminal.» and «**#334: P40 closes.** The five lines of a user plugin wait for S8, held by the test that names them.»
 
-#### Decisions of the lead the owners have not seen
+#### Decisions of the lead, confirmed by the owners on 23.12
+
+The owners' words are in «S8» below (`docs/answers-05-s8.md` §2.3 and §2.4). A replaced part of a line stays for a number or an
+address, not for words.
 
 **Three changes of the comparison (#345):**
 
@@ -2762,7 +2766,10 @@ the browser's screen is drawn by a real `webview`. The first request of S8 chang
 - The test of D-056 (#338) was green from the start, as the owners' §4 said; proven by a mutation since: with the second
   `term:attach` asked only after the first is answered, that test alone is red.
 
-#### `Case` for each row: not met
+#### `Case` for each row: not met, and taken back by the owners on 23.12
+
+The owners took the condition back (`docs/answers-05-s8.md` §2.2), and the list `S7_NO_CASE` is gone. This is the count at the
+close of S7.
 
 `docs/answers-05-spikes.md` §3: «Every row of the inventory gets a `Case` with a Play on the new page, named by its row id,
 in the step that builds that row.» Counted on `3c9c319`:
@@ -2775,8 +2782,8 @@ in the step that builds that row.» Counted on `3c9c319`:
 
 Five rows are counted in two or three steps: S4, S6, S12, S14 and S26. S5 has `Case` values, but they are named by screens,
 not by rows. The terminal of S6 has no `Case` at all.
-The rows of S7 without a `Case` stand in `S7_NO_CASE`; S5 and S6 have no such list. We found no answer that takes the
-condition back. For the browser rows (B1–B13) the screen is not drawn by a component of ours, so there is nothing to write
+On 22.12 the rows of S7 without a `Case` stood in `S7_NO_CASE`; S5 and S6 had no such list, and no answer had taken the
+condition back yet. For the browser rows (B1–B13) the screen is not drawn by a component of ours, so there is nothing to write
 a `Case` from.
 
 #### Changes to CI and to shared checks since #332
@@ -2802,7 +2809,7 @@ What is left:
 - A real mouse inside a site while a divider is held (the computed style was checked).
 - Real presses on a desktop, macOS, a live Claude Code. No timings on the laptop.
 
-#### Two questions for the owners
+#### Two questions for the owners (answered on 23.12: `docs/answers-05-s8.md` §2.1 and §2.2, see «S8»)
 
 **First.**
 
@@ -2821,6 +2828,136 @@ of S8 a `Case` cannot be written.
 - #251 (the new Projects page: the time from data-ready to ready-to-show), #231 (a width that changes while a program writes),
   #179 (the carry-over of `localStorage` when the program ends at once).
 - #274 is a draft that waits for the owners' measure.
+
+## S8. The plugin host (from 22.12.2026)
+
+**S8 is not closed.** State on 23.12.2026, on `e950344`. Open are:
+
+- the marks and bookmarks of the browser (B6, B7, K15 and the rest of N14): pull request #383, not merged;
+- the owners' §3.1 (#339; pull request #386, not merged), §3.2 (the phase `after`, #280) and §3.3 (a hidden window with no frame,
+  #216 and #230);
+- one more look for missing parts of the page (§4.1).
+
+The project window is still `legacy` by default in both channels.
+
+### What S8 has done
+
+| Part of S8 | PR | How it is proven |
+|---|---|---|
+| The list of what S8 has not done, held by the inventory test | #350 | `renderer-inventory.test.mts`, red first |
+| A plugin of the person runs in its Worker (H1, H2, the five lines of P40) | #352 | `renderer-user-plugin.test.mts`, 17 tests with the real `plugin-worker.js`, red first; `user-plugin.cjs`: the same steps on both pages in three looks |
+| The twin of T6, plugins from before 04 | #353 | `run-plugins-pre04.cjs` on both pages: 14 checks and the same journal lines |
+| The browser: tabs, links, keys, on and off (B1, B2, B11, B12) | #355 | `browser-next.cjs`, both pages |
+| The browser: views, panel, screenshot, element, downloads (B3, B4, B5, B10, B13) | #357 | `browser-views.cjs`, both pages |
+| The browser: permissions and the agent at work (B8, B9, a part of N14) | #360 | `browser-agent.cjs`, both pages, with the real command `kermach browser` |
+| The twin of the session `plugins` | #373 | `test/transcripts/next/plugins.cjs`: 45 steps, every built-in plugin off and on |
+
+### The requests merged from #348 to #384 (22.12–23.12, UTC)
+
+| PR | What it did | Merge commit | Main run | Colour |
+|---|---|---|---|---|
+| #348 | the close of S7 in both reports | `54be2e8` | none, only `.md` files | — |
+| #349 | the commands for the owners' measure of the project window | `2fc531d` | none, only `.md` files | — |
+| #350 | the rows of the plugin host and the browser in the inventory test | `649d146` | 51121420991 | green |
+| #352 | a plugin of the person in its Worker | `1a32384` | 51125505705 | green |
+| #353 | the twin of T6 | `bd62c8e` | 51128722214 | green |
+| #355 | the browser, live; the button «Browser» is shown | `61ef7f0` | 51134900038 | green |
+| #356 | the test guard closes the pipe of the command `kermach` and drops its variables | `2c013ad` | 51138504614 | green |
+| #357 | the browser's views, screenshot, element and downloads, live | `a98773b` | 51148639092 | **red** |
+| #358 | a failed size of the Projects window says whether frames came | `474e958` | 51154638510 | **red** |
+| #359 | a menu wait in vain says what the hidden window did | `aa57f47` | 51165610732 | **red** |
+| #360 | the agent in the browser, live | `62ec2b7` | 51173155629 | green |
+| #364 | the removal of a download's temporary folder is repeated | `46d9fed` | 51178272856 | green |
+| #365 | t85 sees the writes of `sessions.json` by a watch of the folder | `a2443ab` | 51186468046 | green |
+| #367 | the smoke says where the frames of a hidden window stop | `f4c0c9a` | 51189588611 | green |
+| #368 | a broken download is cancelled after its event | `e817bc7` | 51191255165 | **red** |
+| #370 | a plugin that is switched on is told of the tabs | `386b9ff` | 51194228576 | green |
+| #369 | a smoke phase killed at its limit is red | `547144d` | 51196365498 | **red** |
+| #373 | the twin of the session `plugins` | `e5f9a3a` | 51200006276 | green |
+| #375 | a red B10 check says what is left of the temporary folder | `c76de82` | 51201764832 | green |
+| #376 | the comparison rules, the inventory, when the project window flips | `b9f641e` | 51203965446 | green |
+| #377 | the numbers of the normalization are kept from the pid rule | `af1f1bc` | 51205647922 | green |
+| #378 | the scenarios that read the hook variables of a tab wait for all of them | `d4da8db` | 51207823905 | green |
+| #379 | the browser phases say which script failed | `d31165a` | 51215228321 | green |
+| #380 | the walk of the tabs is cancelled when the person leaves the window from a site | `8c54aa7` | 51216847159 | green |
+| #381 | the owners' answer `docs/answers-05-s8.md` (theirs) | `a845000` | none, only `.md` files | — |
+| #384 | the folder of a cancelled download is removed again when it comes back; D-059 | `e950344` | 51225399860 | green |
+
+The rows are in the order of the merges. These are 23 runs: 18 green, 5 red. Every run is attempt 1: none was started again.
+Inside the runs no replay needed a second start and there was no wait for the store.
+
+### The five red runs of `main`
+
+| Run | What failed | State |
+|---|---|---|
+| 51148639092 | `list-old`: the size of a hidden window did not come (#230) | the cause is not found; #358 prints more |
+| 51154638510 | `menu-old`: a press was not heard (#216) | the cause is not found; #359 and #367 print more |
+| 51165610732 | `menu-old` (#216) and a temporary folder that stayed (#362) | #216: the window had 0 frames, why is not found. #362: the cause is found (below) |
+| 51191255165 | the length 2000 taken for a pid (#371); `agent-old` stopped with an error of a script (#372) | #371 is mended by #377; the cause of #372 is not found, #379 prints more |
+| 51196365498 | `views-old`, B10: a temporary folder that stayed (#362) | probably the same cause as below; the run did not print when the folder was made. The record the owners asked for (§3.4) is in #362 |
+
+### Faults the checks found
+
+| Fault | Where | Mended |
+|---|---|---|
+| The button «Browser» of the strip was always hidden | the new page | #355 |
+| The Roadmap switched on in «Settings» did not start its main part: a card «in work» whose tab was gone stayed so (#366) | the new page | #370 |
+| The walk of Ctrl+Tab was not cancelled when the person left the window from a site (#374) | the new page | #380 |
+| A broken download was cancelled from inside its own event (#363) | the browser plugin, both pages | #368 |
+| The temporary folder of a download was removed once and the error was ignored (#362) | the browser plugin, both pages | #364 repeats the removal, which was not enough. The cause: the cancel comes before Chromium has moved the file into our folder, and Chromium makes the removed folder again. #384 looks for the folder of a cancelled download for 10 s and removes it again: in experiments 112 of 600 cancels, and 54 of 200 under load, left an empty folder without it and none with it. A program that ends within those 10 s can leave the folder |
+| A temporary folder stayed after another program had held its file (run 51188110007 of #369) | the browser plugin | no. The cause above does not explain it; issue #382 |
+| A smoke phase killed at its limit counted as green | the runner | #369. It hid nothing in the 17 finished runs of main that were looked at |
+
+### The owners' answers of 23.12 (`docs/answers-05-s8.md`)
+
+They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what we had asked or decided ourselves:
+
+- **#339, plugins later than 500 ms** (§2.1): «begin the launch again, and read the reason from the record», «No new journal
+  line, and no change to either page.» How to do it is in their §3.1. Not done yet.
+- **A `Case` for each row** (§2.2): «we take the condition back», «What proves a row is a test with its number. That stays, with
+  no exception.» Also: «The report counts 116 rows without one, and nobody will add them now.» So `S7_NO_CASE` and its test are gone,
+  and the plan's §5 does not ask for a `Case` any more.
+- **A live check as the proof of B1–B13, K15 and N14** (#350, §2.3): «yes, on the terms you wrote: the number is in the name of the
+  check, and CI runs the script.»
+- **The three comparison changes of #345** (§2.4): «yes. A `relog` with `"part": true` stays for a number or an address inside a
+  line, not for words.»
+- **The two comparison rules of #373** (§2.5): «yes.» and «Both rules are for one session on the new page only.» What they no longer
+  catch is in the table below.
+- **The added part of D-057, and D-058** (§2.6): «yes.» The owners looked for a second #366 among the watchers of the plugins and
+  add: «This is read in the code, not seen in a window.»
+- **#280 and the flip** (§2.7): «#280 does not hold the flip any more», «The issue stays open for its cause.» The flip itself (§4.3):
+  «When the A/B passes and S8 is closed, a pull request sets `DEFAULTS.next.project` to `next`. It does not wait for us. If a row is
+  over +10 %, the flip stops and we decide.»
+- **After 05** (§2.8): #354 (the rename in the daemon), #351 (a user plugin whose `setup` throws) and #361 («Mobile» is 980 px wide).
+  «All three are in 1.2.0 too.»
+- **A hidden window with no frame** (§3.3): a phase may begin again, «only when `stuck.cjs` has measured it». Not done yet. What it
+  can hide, in their words: «a page that stops drawing in one start of three. The printed starts are counted in the report.»
+
+| Rule of #373, only for the twin of `plugins` | What the check no longer catches |
+|---|---|
+| The `list` of the plugin Limits is not compared in a step where the clock brought it (a timer of 30 s, `plugins/limits/window.js`) | In a step with a `limits get`, an empty `list` too many or missing |
+| An entry of D-057 that drops a call takes the one empty `list` of that call with it (`lists: 1`) | In those steps, that one empty `list` missing for another reason |
+
+### The differences (`docs/divergence-register.md`)
+
+- **D-058, new:** the open «Settings» ask `term:sleepState` twice when main itself switches «Browser» off. A person sees nothing.
+- **D-057 is extended:** the plugins are not told of the tabs after a change of the settings that touches neither the language nor
+  the look; a plugin that is switched on is told at its start and once more.
+- **D-059, new** (#364, #368, #384; the owners' §3.5): the browser's downloads on both pages differ from 1.2.0. The temporary folder
+  is removed with repeats and once more when it comes back, a folder that stayed gets a line in the journal, and a broken download
+  is cancelled after its event.
+
+### What the checks do not see
+
+- **B4:** the developer panel is not opened. Its three functions are replaced and the calls are counted.
+- **B5:** drawing in the screenshot editor is not checked.
+- **B10:** the five minutes without an answer to «Save the file?» were not run.
+- **#374:** the window of the probe is hidden, so the probe emits its `blur` itself. Nobody really left a window.
+- **#370:** a card whose agent is alive, a wave and the checker were not tried.
+- **Calls of `window.kermach`:** the real path of a dropped file (`filePath`); what the page does when main refuses `term.ctxWin`,
+  `term.ctxDefault` or `term.restart`.
+- A real agent (scripts stand in for it), the clipboard of the system, a person at the keyboard, macOS. No timings on the laptop.
+- The owners' measure of the project window (`docs/migration-05-measure-desktop.md` §11) has no result in the repository yet.
 
 ## Install smoke with --pages=next (15.12.2026)
 

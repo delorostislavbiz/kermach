@@ -413,7 +413,7 @@ import. The Ukrainian release notes say so. Q10.
 | Window | Channel `next` | Stable |
 |---|---|---|
 | projects | `legacy` until the end of S5, then `next` | `legacy` until its flip in S9 |
-| project | `legacy`; `next` not before #280 and the A/B (`docs/answers-05-s7-parts.md` §6.1) | `legacy` until its flip in S9 |
+| project | `legacy`; `next` not before the A/B (`docs/answers-05-s8.md` §2.7, §4.3) | `legacy` until its flip in S9 |
 
 No environment variable selects the page. The spike's `KERMACH_NEXT_PAGES` goes (plan §1 (4)).
 
@@ -699,14 +699,14 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
   independent terminals have no order between them. The order within a terminal, the number of the writes, their data
   and their terminal are compared exactly. Every other channel, `term:attach` too, and every legacy page keep the order
   of the window. What the check does not see any more: the order of `term:write` between two tabs of one window.
-- **The `list` of the plugin Limits is not compared in the twin of `plugins`** (`limitsLists` in `meaning.cjs`, S8, #373, the
-  lead's decision; the owners have not confirmed it yet). The plugin asks its main part on a timer of 30 s, and for each
+- **The `list` of the plugin Limits is not compared in the twin of `plugins`** (`limitsLists` in `meaning.cjs`, S8, #373,
+  confirmed by the owners on 23.12.2026, `docs/answers-05-s8.md` §2.5). The plugin asks its main part on a timer of 30 s, and for each
   `limits get` main asks the daemon for the `list` twice, so the clock says into which step that falls. The rule holds only
   for the session `plugins`, the new project page and main's connection, and only when the same side has a `limits get` in
   the step, no `list` of the step has a session, and the other side has no `list` there at all. What the check does not see
   any more: in such a step, an empty `list` too many or missing.
 - **A dropped call of a plugin may take its own `list` with it** (`lists` beside a `drop`, `listsOf` in `replay.cjs`, S8, #373,
-  the lead's decision; the owners have not confirmed it yet). Main asks the daemon for the `list` for each `roadmap sync` and
+  confirmed by the owners on 23.12.2026, `docs/answers-05-s8.md` §2.5). Main asks the daemon for the `list` for each `roadmap sync` and
   each `history waitCount`, so an entry of D-057 that drops the call names that one `list` too. If the step has fewer empty
   ones than the entries name, the run is refused; one too many stays red. What the check does not see any more: in those
   steps, that one empty `list` missing for another reason. The empty lists of a step are all the same, so the order decides
