@@ -15,7 +15,7 @@ const KINDS: readonly PageKind[] = ['legacy', 'next'];
 /**
  * The default of each channel, changed by the steps that flip a window (docs/renderer-design.md §4.2): the projects
  * window goes to `next` in channel next at the end of S5 (done: docs/answers-05-pages-ab.md §3.1), the project window not
- * before #280 and the A/B (docs/answers-05-s7-parts.md §6.1); stable flips in S9 (§3.2: the projects window once its
+ * before the A/B (docs/answers-05-s8.md §2.7, §4.3); stable flips in S9 (§3.2: the projects window once its
  * first-window rows are within +10 %).
  */
 export const DEFAULTS: { readonly next: Pages; readonly stable: Pages } = {
