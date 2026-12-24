@@ -328,10 +328,10 @@ const run = async () => {
           .map(([t, text]) => `info ${t - began} ms: ${named(text)}`),
       );
     };
-    /** An item is found by its words, as a person does. */
+    /** An item is found by its words, as a person does. The sign of a next menu is a character on the legacy page only (D-066). */
     const itemAt = async (words) => {
       const i = await js(
-        `[...document.querySelectorAll('.dlg-menu .item')].findIndex((x) => x.textContent.trim() === ${JSON.stringify(words)})`,
+        `[...document.querySelectorAll('.dlg-menu .item')].findIndex((x) => x.textContent.replace('▸', '').trim() === ${JSON.stringify(words)})`,
       );
       if (i < 0) throw new Error(`no item ${words}`);
       return js(
@@ -411,7 +411,7 @@ const run = async () => {
         await escape();
       }
       await menuOf('notes');
-      await choose('Move to group ▸');
+      await choose('Move to group');
       await need(
         'the groups',
         until(() => js(`document.querySelector('.dlg-menu').textContent.includes('Clients')`), 60),
@@ -649,7 +649,7 @@ const run = async () => {
     await need('the group is collapsed', has(`${clients}.shut`));
     asked();
     await menuOf('filler-12');
-    await choose('Move to group ▸');
+    await choose('Move to group');
     await need(
       'the groups',
       until(() => js(`document.querySelector('.dlg-menu').textContent.includes('Clients')`), 60),

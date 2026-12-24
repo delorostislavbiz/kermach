@@ -140,9 +140,9 @@ describe('renderer/next: the sections and the groups of the projects window', ()
           'run  Working 1',
           'all  All projects 6',
           'pin  Pinned 1',
-          'g:g1  Clients 2 ⋯',
-          'g:g2  Archive  1 ⋯',
-          'g:g3  Ideas 0 ⋯',
+          'g:g1  Clients 2',
+          'g:g2  Archive  1',
+          'g:g3  Ideas 0',
           'g:_none  No group 2',
         ]);
         expect(item(page, 'g:g1').attrs['title']).toBe('Clients · 1 agent');

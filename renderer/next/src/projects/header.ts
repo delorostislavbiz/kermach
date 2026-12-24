@@ -22,6 +22,7 @@ import { Lang, translator, type Translator } from '../shared/i18n.ts';
 import { isNewLook, Look } from '../shared/look.ts';
 import { Menu, MenuEntry } from '../shared/menu.ts';
 import { TESTID } from '../shared/testids.ts';
+import { sign } from '../shared/sign.ts';
 import { countersAgain } from './asks.ts';
 import { Fit, Fitted, isSection, Section, SECTIONS, Step } from './fit.ts';
 import { errorText } from './notice.ts';
@@ -246,7 +247,7 @@ export const ProjectsHeader = Html.component({
               'aria-haspopup': 'menu',
             })
             .on('click', Msg.ClickedMore())
-            .children('⋯', h.i.class('dot')),
+            .children(sign(h, 'more', 16), h.i.class('dot')),
           h.button
             .id('stopAll')
             .class('bbtn', 'danger')

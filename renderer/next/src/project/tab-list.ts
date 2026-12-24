@@ -19,6 +19,7 @@ import { DEFAULT_COLOR, iconView, type Own, safeColor } from '../shared/icons.ts
 import { colorOf, type LookValue } from '../shared/look.ts';
 import { stateShapes, stateColor, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
+import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
@@ -256,7 +257,7 @@ const group = <M>(
     .attr('data-grp', g)
     .on('click', fold)
     .children(
-      h.span.class('ch').children(off ? '▸' : '▾'),
+      h.span.class('ch').children(sign(h, off ? 'chevR' : 'chevD', 8)),
       name,
       h.span.class('k').children(`${n ?? ''}${wait ? ` · ${t('page.grpWait', '{n} waiting', { n: wait })}` : ''}`),
     );

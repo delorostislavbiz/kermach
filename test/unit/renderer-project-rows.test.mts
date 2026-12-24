@@ -657,7 +657,7 @@ describe('renderer/next: the rows of the project window, played from their cases
             yield* wait(50);
           });
         const head = () => [text('sideSet'), text('layoutBtn'), text('curTab')];
-        expect(head()).toEqual(['Settings', 'Layout: single ▾', 'Fix· needs a reply']);
+        expect(head()).toEqual(['Settings', 'Layout: single', 'Fix· needs a reply']);
         expect(yield* font).toBe(17);
         const before = tree(row);
         expect(before).not.toContain('#ff0000');
@@ -675,7 +675,7 @@ describe('renderer/next: the rows of the project window, played from their cases
             },
           },
         });
-        expect(head()).toEqual(['Налаштування', 'Розкладка: одна ▾', 'Fix· чекає']);
+        expect(head()).toEqual(['Налаштування', 'Розкладка: одна', 'Fix· чекає']);
         expect(all(root, byId('close'))[0]?.attrs['title']).toBe('Закрити');
         // The settings: the font of the terminals.
         yield* changed({}, 21);

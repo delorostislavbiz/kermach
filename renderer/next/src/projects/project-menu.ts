@@ -119,7 +119,8 @@ const itemsOf = (
       icon: p.bypass ? 'check' : 'bolt',
     },
     ...head(t('projects.menuGroup', 'Group')),
-    { id: 'move', label: t('projects.vGruppu', 'Move to group ▸'), icon: 'layers' },
+    // The text has the sign for the legacy page, which reads the same key; here the menu draws it.
+    { id: 'move', label: t('projects.vGruppu', 'Move to group ▸').replace(/\s*▸$/, ''), icon: 'layers', sub: true },
     { id: 'newGroup', label: t('projects.novayaGruppaMenu', 'New group…'), icon: 'plus' },
     ...(canCopy || history ? head(t('projects.menuGit', 'Git')) : []),
     ...(canCopy
