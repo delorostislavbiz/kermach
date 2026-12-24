@@ -12,6 +12,7 @@ import { mediaAtom } from '../../renderer/next/src/shared/media.ts';
 import { moveOldKeys } from '../../renderer/next/src/shared/moved.ts';
 import * as S from '../../renderer/next/src/shared/settings.ts';
 import { langOf, legacyPage } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 describe('renderer/next: the language', () => {
   const FORMS = ['{n} tab', '{n} tabs', '{n} tabs'] as const;
@@ -96,6 +97,47 @@ describe('renderer/next: the keys', () => {
       for (const selected of [true, false])
         expect(clip(ev, mac, selected), `${name} ${selected}`).toBe(Keys.clip(dom, mac, selected));
     });
+  });
+  // The record keeps every combination that is an answer, by its name; each one that is not in it is "nothing".
+  const record = recorded('keys');
+  /** `ask` over both sweeps above: the name of a combination -> its answer, without the empty ones. */
+  const answers = (ask: (what: string, ev: any, dom: any, mac: boolean) => unknown) => {
+    const out: Record<string, Record<string, unknown>> = {};
+    const put = (what: string, ev: any, dom: any, mac: boolean) => {
+      const got = ask(what, ev, dom, mac);
+      const held = [ev.ctrl && 'Ctrl', ev.meta && 'Meta', ev.alt && 'Alt', ev.shift && 'Shift'].filter(Boolean);
+      if (got || got === 0)
+        (out[`${what}, ${mac ? 'Mac' : 'Windows'}`] ??= {})[[...held, ev.key || ev.code].join('+')] = got;
+    };
+    const plus = ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'Digit0', 'Numpad0', 'Digit1', 'KeyC'];
+    for (const what of ['tab', 'tabCmd', 'clip', 'clip of a selection'])
+      each((ev, dom, mac) => put(what, ev, dom, mac));
+    for (const what of ['mod', 'zoom'])
+      for (const mac of [true, false])
+        for (let m = 0; m < 16; m++)
+          for (const code of plus) {
+            const ev = { key: '', code, ctrl: !!(m & 1), meta: !!(m & 2), alt: !!(m & 4), shift: !!(m & 8) };
+            const dom = { key: '', code, ctrlKey: ev.ctrl, metaKey: ev.meta, altKey: ev.alt, shiftKey: ev.shift };
+            put(what, ev, dom, mac);
+          }
+    return out;
+  };
+  it(`${LEGACY_SIDE}: the recorded keys are those of renderer/keys.js`, () => {
+    const { Keys } = legacyPage();
+    record.legacy(
+      answers((what, _ev, dom, mac) =>
+        what.startsWith('clip') ? Keys.clip(dom, mac, what !== 'clip') : Keys[what](dom, mac),
+      ),
+    );
+  });
+  it('S6: the recorded answer of mod, zoom, tab, clip and tabCmd on every set of modifiers, on both systems', () => {
+    const now = { mod, zoom, tab, tabCmd } as Record<string, (ev: any, mac: boolean) => unknown>;
+    record.sameAll(
+      answers((what, ev, _dom, mac) =>
+        what.startsWith('clip') ? clip(ev, mac, what !== 'clip') : now[what]!(ev, mac),
+      ),
+    );
+    expect(['MacIntel', 'Win32', ''].map(isMac)).toEqual([true, false, false]);
   });
   it('S6: the keys of the table of the inventory (X4): the tabs, the clipboard, F2 and Ctrl+Shift+W', () => {
     const k = (key: string, code: string, on: string) => ({
