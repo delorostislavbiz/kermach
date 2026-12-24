@@ -150,11 +150,13 @@ const SEEN = `(() => {
     };
   };
   const strip = document.getElementById('rtabs');
+  // divergence: D-066. The new page draws "more", the legacy one writes its character: the drawing is told as the character.
+  const wordOf = (el) => (el.querySelector(':scope > svg[data-sign="more"]') ? '⋯' : el.innerText);
   return {
     bottom: place('bottom'),
     right: place('right'),
     sideFoot: place('sideFoot'),
-    strip: strip.offsetWidth ? strip.innerText : '',
+    strip: strip.offsetWidth ? [...strip.children].map(wordOf).filter(Boolean) : [],
     foreign: document.querySelectorAll('#own-html, [data-key="by-hand"], [data-key="elsewhere"]').length,
     title: document.title === '1',
   };
