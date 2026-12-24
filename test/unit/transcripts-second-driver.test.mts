@@ -411,6 +411,7 @@ describe('second driver: the pages of a twin', () => {
       plugins: 'projects:next,project:next',
       'project-three-tabs': 'projects:next,project:next',
       'projects-window': 'projects:next,project:legacy',
+      schedule: 'projects:next,project:next',
       settings: 'projects:next,project:legacy',
       start: 'projects:next,project:legacy',
     });
@@ -421,6 +422,7 @@ describe('second driver: the pages of a twin', () => {
       'project-three-tabs',
       'agents',
       'plugins',
+      'schedule',
       'crooked-ipc',
     ]);
     expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
@@ -428,7 +430,7 @@ describe('second driver: the pages of a twin', () => {
       /the twin project-three-tabs runs on --pages=projects:next,project:next/,
     );
     expect(() => twinsOfRun('projects:next,project:next', ['projects-window'])).toThrow(/runs on --pages=/);
-    expect(() => twinsOfRun('projects:next,project:next', ['schedule'])).toThrow(/no twin of schedule/);
+    expect(() => twinsOfRun('projects:next,project:next', ['no-such'])).toThrow(/no twin of no-such/);
     expect(() => twinsOfRun('projects:legacy,project:next')).toThrow(/no twin to run/);
   });
 });
@@ -441,6 +443,8 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     start: ['open', 'quit'],
     'projects-window': ['open', 'add-folder-1', 'add-folder-2'],
     settings: req('../transcripts/sessions/settings.cjs').launches[0].steps.map((s: any) => s.name),
+    // No project window opens, so nothing carries over in the baseline.
+    schedule: req('../transcripts/sessions/schedule.cjs').launches[0].steps.map((s: any) => s.name),
     // The legacy project page carries over at its start as well.
     'project-three-tabs': [],
     agents: [],
@@ -578,6 +582,19 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     );
     const first = mine.filter((d: any) => d.add?.ch === 'settings:first');
     expect(new Set(first.map((d: any) => d.id))).toEqual(new Set(['D-036']));
+  });
+  it('schedule differs by D-034, D-036 and D-037 at its start, by nothing else', () => {
+    // The files are compared with the baseline above: the calls to the Task Scheduler in them are those of 1.1.1.
+    const said = entriesOf('schedule')
+      .filter((d: any) => d.add?.k !== 'files')
+      .map((d: any) => [d.id, d.step, d.add ? (d.add.ch ?? d.add.lines.length) : d.ch].join(' '));
+    expect(said.sort()).toEqual([
+      'D-034 open 2',
+      'D-034 open storage:legacy',
+      'D-034 open storage:legacy-done',
+      'D-036 open settings:first',
+      'D-037 open settings:dict',
+    ]);
   });
   it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')
