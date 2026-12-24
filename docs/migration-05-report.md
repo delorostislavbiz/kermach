@@ -94,8 +94,8 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
 - [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-062), the inventory (#120); `for-context.md`
-    pulled on 15.12 (#119). ADR 0009 (proposed) and the new pages in `architecture.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-066), the inventory (#120); `for-context.md`
+    pulled on 15.12 (#119). ADR 0009 (accepted 24.12) and the new pages in `architecture.md`
     (section 16) are written.
 
 ## Before S0 (15.12.2026)
@@ -2998,9 +2998,15 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #410 | the new project window is the default in channel next | `bff9e11` | none, only `.md` files | — |
 | #413 | smoke: the hover of a link after a dialog | `15cd42f` | 51405239439 | green |
 | #414 | the shared layer in the parity list, the merges from #402 | `9cff697` | none, only `.md` files | — |
+| #415 | ADR 0009, the new pages in `architecture.md`, one release for the stable flip | `8c512ad` | none, only `.md` files | — |
+| #416 | a window without `ready-to-show` says why in `main.log` (#408, D-063) | `bbbd3da` | 51445039492 | green |
+| #418 | the record of a hung start names the state of a document with no root element yet (D-063) | `f8df892` | 51457646985 | green |
+| #419 | the page process of a window that opens has the normal priority (D-064) | `bf3a3a7` | 51576228899 | green |
+| #420 | the project window is never shown without its frame (D-065) | `a26e7d3` | 51600683138 | green |
+| #421 | the start asks the system for no fallback font: the signs are icons (D-066) | `05a45b2` | 51607699049 | green |
 
-The rows are in the order of the merges. These are 20 more runs of `main`, all green in attempt 1. From #348 to #413 that is
-43 runs: 38 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
+The rows are in the order of the merges. These are 25 more runs of `main`, all green in attempt 1. From #348 to #421 that is
+48 runs: 43 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
 
 **A red run on a tag, not on `main`** (so it is not in that count): 51397685880, the tag `next-v1.3.0-1` on `bff9e11`,
 attempt 1. `smoke (1)` failed in its phase `browser-old`, and `checks` with it. The cause was in the probe, not in the

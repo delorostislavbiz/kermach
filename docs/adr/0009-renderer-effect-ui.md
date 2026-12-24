@@ -1,8 +1,9 @@
 # ADR 0009 — The renderer: Effect UI, one adapter, a setting per window, and the workbench
 
-Status: **Proposed, 23.12.2026**, in Migration 05 (the step S11 of `docs/plan-migration-05.md` §5). The decisions recorded
-here are the owners' answers of the files named below. In both channels both windows are on the new pages; the legacy
-pages are still in the tree, as the way back. Details: `docs/plan-migration-05.md` (the plan),
+Status: **Accepted by the owners, 24.12.2026** (proposed 23.12.2026), in Migration 05 (the step S11 of
+`docs/plan-migration-05.md` §5). The decisions recorded here are the owners' answers of the files named below. In both
+channels both windows are on the new pages; the legacy pages are still in the tree, as the way back. Details:
+`docs/plan-migration-05.md` (the plan),
 `docs/renderer-design.md` (the design), `docs/answers-05-*.md`, `docs/migration-05-report.md`.
 
 ## Context
@@ -12,8 +13,10 @@ JavaScript, about 8,100 lines (plan §0.1): pages that read `window.kermach` the
 in closures, the DOM and `localStorage` (`docs/architecture.md` §6). Of the 253 rows of `docs/renderer-inventory.md`, 216
 had no test, and no test clicked through either window (plan §0.1).
 
-The decisions of 05 hold no written comparison of Effect UI with other UI frameworks: the choice is inherited from
-`docs/plan-migration-04.md` §0.3 and §8. `docs/fraemwork-discuss.md` is a discussion, not a decision.
+The choice of Effect UI is inherited from `docs/plan-migration-04.md` §0.3 and §8. Its reason is one library from the
+daemon to the page: «the reason for Effect UI is one library from the daemon to the page» (the owners, 24.12.2026: their
+message; no file in `docs/` holds it). There is no written comparison with other UI frameworks;
+`docs/fraemwork-discuss.md` is a discussion, not a decision.
 
 ## Decision
 
@@ -90,7 +93,7 @@ MCP server for the executor's own session. It is development only: not in the El
   checks and the tests named after the inventory rows (plan §3).
 - `effect` is pinned; `effect/ui` is a preview, and an upgrade is asked for.
 - CSS that lives in JavaScript is copied to the new pages word for word, with an equality test until the legacy pages go.
-- The legacy pages go in a release after their flip is published (plan §5, S10). Errors move onto the wire, and the lift
-  goes, after 05.
+- Both legacy pages go in one release, after the stable flip is published: «S10 removes both legacy pages in one
+  release.» (the owners, 24.12.2026; plan §5, S10). Errors move onto the wire, and the lift goes, after 05.
 - A stable flip is measured once on the build that ships: only a row more than 50 % worse than the legacy page stops it
   (`docs/answers-05-s9.md` §3).
