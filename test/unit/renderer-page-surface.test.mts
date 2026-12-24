@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vite-plus/test';
 import { startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { ROOT } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8').replace(/\r\n/g, '\n');
 const PLUGINS = fs
@@ -159,6 +160,28 @@ describe('S7 request 17: kermach tab list and kermach tab close', () => {
     ['a hidden agent, force', 'h1', true],
     ['a hidden shell that main refuses to close', 'h2', undefined],
   ];
+  const record = recorded('term-tabs-close');
+  it(`${LEGACY_SIDE}: the recorded answers are those of its KermachTermTabs and KermachTermClose`, async () => {
+    const all: Record<string, unknown> = { tabs: legacy().w['KermachTermTabs']() };
+    for (const [name, sid, force] of cases) {
+      const old = legacy();
+      const answer = await old.w['KermachTermClose'](sid, force);
+      all[name] = { answer, closed: old.closed };
+    }
+    record.legacy(all);
+  });
+  it('KermachTermTabs and KermachTermClose: the recorded answers, and what main is asked to close', async () => {
+    const { closeOf, termTabs } = await import('../../renderer/next/src/project/cli.ts');
+    const all: Record<string, unknown> = { tabs: termTabs(known) };
+    for (const [name, sid, force] of cases) {
+      const closed: string[] = [];
+      const fails: Record<string, string> = { b: 'не закрылась', h2: 'нет' };
+      const close = async (s: string) => (closed.push(s), fails[s] ? { error: fails[s] } : { ok: true });
+      all[name] = { answer: await closeOf(known, { close, left: () => undefined }, sid, force), closed };
+    }
+    record.sameAll(all);
+  });
+
   for (const [name, sid, force] of cases)
     it(`KermachTermClose(${name}): the answer and the calls are the legacy ones`, async () => {
       const { closeOf } = await import('../../renderer/next/src/project/cli.ts');

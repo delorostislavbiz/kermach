@@ -1,0 +1,16 @@
+{
+"tabs": [{"sid":"a","kind":"terminal","title":"Terminal","alive":true,"page":false,"agent":false,"hidden":false},{"sid":"b","kind":"claude","title":"Claude 1","alive":true,"page":false,"agent":true,"hidden":false},{"sid":"c","kind":"codex","title":"Codex 1","alive":false,"page":false,"agent":false,"hidden":false},{"sid":"p","kind":"browser","title":"Site","alive":true,"page":true,"agent":false,"hidden":false},{"sid":"d","kind":"agent:amp","title":"Amp","alive":true,"page":false,"agent":true,"hidden":false},{"sid":"h1","kind":"claude","title":"Claude bg","alive":true,"page":false,"agent":true,"hidden":true},{"sid":"h2","kind":"terminal","title":"Shell bg","alive":true,"page":false,"agent":false,"hidden":true}],
+"a shell": {"answer":{"ok":true,"title":"Terminal"},"closed":["a"]},
+"a live Claude, no force: refused with the words of the command": {"answer":{"error":"«Claude 1»: Claude ещё работает — закрыть с остановкой: --force","code":4},"closed":[]},
+"a live Claude with force: true": {"answer":{"error":"не закрылась","code":4},"closed":["b"]},
+"a live Claude with force \"yes\": not a force": {"answer":{"error":"«Claude 1»: Claude ещё работает — закрыть с остановкой: --force","code":4},"closed":[]},
+"a stopped Codex": {"answer":{"ok":true,"title":"Codex 1"},"closed":["c"]},
+"a live agent of a plugin, no force": {"answer":{"error":"«Amp»: Amp ещё работает — закрыть с остановкой: --force","code":4},"closed":[]},
+"a page tab": {"answer":{"error":"это вкладка-страница, а не терминал — её закрывает человек","code":4},"closed":[]},
+"the Error tab": {"answer":{"error":"нет вкладки -1 в окне проекта — номера печатает kermach tab list","code":4},"closed":[]},
+"a sid nobody has": {"answer":{"error":"нет вкладки zz в окне проекта — номера печатает kermach tab list","code":4},"closed":[]},
+"a sid that is not a string": {"answer":{"error":"нет вкладки 7 в окне проекта — номера печатает kermach tab list","code":4},"closed":[]},
+"a hidden agent, no force": {"answer":{"error":"«Claude bg» (скрыта): Claude ещё работает — закрыть с остановкой: --force","code":4},"closed":[]},
+"a hidden agent, force": {"answer":{"ok":true,"title":"Claude bg"},"closed":["h1"]},
+"a hidden shell that main refuses to close": {"answer":{"error":"нет","code":4},"closed":["h2"]}
+}
