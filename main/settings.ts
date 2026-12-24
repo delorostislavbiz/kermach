@@ -459,7 +459,8 @@ function loadMain(dataDir: string) {
   mainDirty = false;
   let text;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    // A person may edit the file by hand, and an editor may save it with a byte order mark: JSON.parse does not take it (D-067).
+    text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   } catch {
     langUnset = true;
     return cur;
