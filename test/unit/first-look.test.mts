@@ -1,4 +1,4 @@
-// The first picture of the project page (D-065): what main/first-look.ts writes on <html> before the page's code runs is
+// The first picture of a new page (D-065, D-068): what main/first-look.ts writes on <html> before the page's code runs is
 // what the page itself writes after its first read (renderer/next/src/shared/look.ts), on every look of main.
 import vm from 'node:vm';
 import { describe, expect, it } from 'vite-plus/test';

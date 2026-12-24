@@ -56,14 +56,6 @@ function register(c: Ctx) {
   // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
   require('./tab-look').initIcons(c);
   windowButtons.register();
-  // The look of the new page before its first read (D-065); asked for when the page is already loading.
-  appScheme.setFirstLook(() => {
-    const off = [...byContents.values()].filter((p) => settings.sideOff(p.path)).map((p) => p.id);
-    return (require('./first-look') as typeof import('./first-look.ts')).script(settings.look(), {
-      mac: MAC,
-      sideOff: off,
-    });
-  });
   browser.register(c, projectOf);
   // The browser's commands behind plugin:call (docs/main-design.md §8.3): all 15; the Projects window registers only the three of the switch.
   pluginBridge.registerCore('browser', browser.core);
@@ -178,6 +170,15 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   return win;
 }
 
+/** The look of a new page before its first read (D-065, D-068); the scheme asks for it when the page is already loading. */
+function firstLook(): string {
+  const off = [...byContents.values()].filter((p) => settings.sideOff(p.path)).map((p) => p.id);
+  return (require('./first-look') as typeof import('./first-look.ts')).script(settings.look(), {
+    mac: MAC,
+    sideOff: off,
+  });
+}
+
 /** The project of the window that a call came from; null if it is not a project window. */
 const projectOf = (wc: import('electron').WebContents) => byContents.get(wc.id) || null;
 
@@ -241,4 +242,4 @@ function forgetIcons(dataDir: string, id: string) {
   return n;
 }
 
-export { open, projectOf, windowFor, showTab, forgetIcons };
+export { open, firstLook, projectOf, windowFor, showTab, forgetIcons };

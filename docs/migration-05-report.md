@@ -94,7 +94,7 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
 - [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-066), the inventory (#120); `for-context.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-068), the inventory (#120); `for-context.md`
     pulled on 15.12 (#119). ADR 0009 (accepted 24.12) and the new pages in `architecture.md`
     (section 16) are written.
 
@@ -3004,9 +3004,11 @@ They accept the close of S7 (§1.1) and S8 so far (§1.2). Their words on what w
 | #419 | the page process of a window that opens has the normal priority (D-064) | `bf3a3a7` | 51576228899 | green |
 | #420 | the project window is never shown without its frame (D-065) | `a26e7d3` | 51600683138 | green |
 | #421 | the start asks the system for no fallback font: the signs are icons (D-066) | `05a45b2` | 51607699049 | green |
+| #423 | the measure's gap is the first paint, not the texts | `363e654` | 51641976764 | green |
+| #424 | a `settings.json` with a byte order mark is read (D-067) | `790267b` | 51642005720 | green |
 
-The rows are in the order of the merges. These are 25 more runs of `main`, all green in attempt 1. From #348 to #421 that is
-48 runs: 43 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
+The rows are in the order of the merges. These are 27 more runs of `main`, all green in attempt 1. From #348 to #424 that is
+50 runs: 45 green, 5 red. One run is counted for each merge that started a run; the daily runs by the schedule are not counted.
 
 **A red run on a tag, not on `main`** (so it is not in that count): 51397685880, the tag `next-v1.3.0-1` on `bff9e11`,
 attempt 1. `smoke (1)` failed in its phase `browser-old`, and `checks` with it. The cause was in the probe, not in the
