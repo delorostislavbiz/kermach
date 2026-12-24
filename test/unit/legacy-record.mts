@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect } from 'vite-plus/test';
+import { afterAll, expect } from 'vite-plus/test';
 
 const DIR = path.join(import.meta.dirname, '..', 'fixtures', 'legacy-pages');
 const RECORDING = process.env.KERMACH_RECORD_LEGACY === '1';
@@ -79,3 +79,65 @@ export const digest = (v: unknown, size = 12): string =>
     .update(JSON.stringify(sorted(asData(v))))
     .digest('hex')
     .slice(0, size);
+
+type Seen = Readonly<Record<string, unknown>>;
+/** A run as it is read in the file: the state at the start, then each step with what it changed. */
+const story = (start: Seen, steps: readonly unknown[], states: readonly Seen[]): unknown => {
+  let was = asData(start) as Seen;
+  const told = steps.map((step, i) => {
+    const now = asData(states[i]) as Seen;
+    const diff = Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k]));
+    was = now;
+    return [step, Object.fromEntries(diff.map((k) => [k, now[k]]))];
+  });
+  return [start, ...told];
+};
+const STEP = 4;
+/** A drawn run in short: a digest of its steps, then four digits for the state at the start and after each step. */
+const brief = (start: Seen, steps: readonly unknown[], states: readonly Seen[]): string =>
+  `${digest(steps)} ${[start, ...states].map((s) => digest(s, STEP)).join('')}`;
+
+/**
+ * The runs of a model over steps, in one record: `legacy` first, then `now`, with the same key. The legacy runs are written
+ * when the whole file has run, so a record is made with the whole file. `drawn`: one of many drawn runs, kept in short.
+ */
+export const recordedRuns = (name: string) => {
+  const record = recorded(name);
+  const made: Answers = {};
+  if (RECORDING) afterAll(() => record.write(made));
+  const count = new Map<string, number>();
+  const want = (key: string): unknown => (RECORDING ? made[key] : record.get(key));
+  type Run = readonly [start: Seen, steps: readonly unknown[], states: readonly Seen[]];
+  const holdDrawn = (key: string, side: string, run: Run): void => {
+    const [had, now] = [want(key) as string, brief(...run)];
+    if (had === now) return;
+    const from = now.indexOf(' ') + 1;
+    expect(now.slice(0, from), `${name}: ${key}: the drawn steps are not the recorded ones`).toBe(had.slice(0, from));
+    const at = [run[0], ...run[2]].findIndex((_, i) => {
+      const digits = (s: string) => s.slice(from + i * STEP, from + (i + 1) * STEP);
+      return digits(had) !== digits(now);
+    });
+    const step = at > 0 ? `after step ${at}: ${JSON.stringify(run[1][at - 1])}` : 'at the start';
+    const state = JSON.stringify(at < 0 ? null : [run[0], ...run[2]][at]);
+    throw new Error(`${name}: ${key}${side}, ${step}: not the recorded state, but ${state}`);
+  };
+  const hold = (key: string, side: string, drawn: boolean, run: Run): void => {
+    if (drawn) holdDrawn(key, side, run);
+    else expect(asData(story(...run)), `${name}: ${key}${side}`).toEqual(want(key));
+  };
+  return {
+    /** The next name of a run in the test that is running: its own name and the number of the run. */
+    key: (): string => {
+      const test = (expect.getState().currentTestName ?? '').split(' > ').at(-1) ?? '';
+      const n = (count.get(test) ?? 0) + 1;
+      count.set(test, n);
+      return `${test} [${n}]`;
+    },
+    /** The run of the legacy code: written when asked, else held to the record. It goes with the legacy pages. */
+    legacy: (key: string, run: Run, drawn = false): void => {
+      if (RECORDING) made[key] = drawn ? brief(...run) : asData(story(...run));
+      else hold(key, ', the legacy page', drawn, run);
+    },
+    now: (key: string, run: Run, drawn = false): void => hold(key, '', drawn, run),
+  };
+};

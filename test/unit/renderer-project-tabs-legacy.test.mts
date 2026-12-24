@@ -26,6 +26,7 @@ import {
   walked,
   walkEnded,
 } from '../../renderer/next/src/project/tabs.ts';
+import { recordedRuns } from './legacy-record.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
@@ -186,8 +187,33 @@ const legacyRun = (old: Legacy, s: Step): void => {
   else old.blur();
 };
 
-/** Both on the same steps: equal after each. */
-const same = (sids: readonly string[], steps: readonly Step[]): void => {
+/** The states of a page over the steps, for the record: with what each step told and sent. */
+const states = (page: Pick<Legacy, 'state' | 'seen' | 'reorders'>, steps: readonly Step[], run: (s: Step) => void) => {
+  let [seen, reorders] = [0, 0];
+  const state = () => {
+    const out = { ...page.state(), looked: page.seen.slice(seen), sent: page.reorders.slice(reorders) };
+    [seen, reorders] = [page.seen.length, page.reorders.length];
+    return out;
+  };
+  const start = state();
+  return [start, steps, steps.map((s) => (run(s), state()))] as const;
+};
+const runs = recordedRuns('tabs-runs');
+
+/** The new page on the steps gives the recorded states; and, until S10, both pages on the same steps are equal after each. */
+const same = (sids: readonly string[], steps: readonly Step[], drawn = ''): void => {
+  const key = drawn || runs.key();
+  // What runs the legacy page goes with it (S10): from here to the next blank line, and all below `runs.now`.
+  const was = legacy(sids);
+  runs.legacy(
+    key,
+    states(was, steps, (s) => legacyRun(was, s)),
+    !!drawn,
+  );
+
+  const page = model(sids);
+  runs.now(key, states(page, steps, page.run), !!drawn);
+
   const old = legacy(sids);
   const now = model(sids);
   expect(now.state(), 'at the start').toEqual(old.state());
@@ -313,7 +339,9 @@ describe('the tab model against the legacy page', () => {
   });
 
   it('P19, P20, P24, P36: 40 drawn runs of 60 steps over five tabs', () => {
-    for (let seed = 1; seed <= 40; seed++) same(FIVE, drawn(seed, FIVE, 60));
+    for (let seed = 1; seed <= 40; seed++) same(FIVE, drawn(seed, FIVE, 60), `seed ${seed}`);
+    // One of them step by step, to be read.
+    same(FIVE, drawn(1, FIVE, 60));
   });
 });
 
