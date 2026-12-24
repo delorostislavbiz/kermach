@@ -98,32 +98,61 @@ const brief = (start: Seen, steps: readonly unknown[], states: readonly Seen[]):
   `${digest(steps)} ${[start, ...states].map((s) => digest(s, STEP)).join('')}`;
 
 /**
- * The runs of a model over steps, in one record: `legacy` first, then `now`, with the same key. The legacy runs are written
- * when the whole file has run, so a record is made with the whole file. `drawn`: one of many drawn runs, kept in short.
+ * A record made case by case, where each case is asked of both sides in one test: `legacy` first, then `now`, with the same
+ * key. It is written when the whole file has run, so it is made with the whole file.
  */
-export const recordedRuns = (name: string) => {
+export const recordedCases = (name: string) => {
   const record = recorded(name);
   const made: Answers = {};
   if (RECORDING) afterAll(() => record.write(made));
-  const count = new Map<string, number>();
   const want = (key: string): unknown => (RECORDING ? made[key] : record.get(key));
+  return {
+    want,
+    /** The answer of the legacy code: written when asked, else held to the record. It goes with the legacy pages. */
+    legacy: (key: string, old: unknown): void => {
+      if (RECORDING) made[key] = asData(old);
+      else expect(asData(old), `${name}: ${key}, the legacy page`).toEqual(want(key));
+    },
+    now: (key: string, now: unknown): void => expect(asData(now), `${name}: ${key}`).toEqual(want(key)),
+  };
+};
+
+type Drawn = string | { readonly tag: string; readonly attrs: object; readonly kids: readonly unknown[] };
+/**
+ * A drawing (a tree of elements) as lines to be read: the tag with its classes and attributes, its words, what is inside one
+ * step deeper. The shapes of an icon are a digest.
+ */
+export const drawingLines = (nodes: readonly unknown[], deep = ''): string[] =>
+  (nodes as readonly Drawn[]).flatMap((n) => {
+    if (typeof n === 'string') return [`${deep}"${n}"`];
+    const { class: classes = '', id = '', ...rest } = n.attrs as Record<string, string>;
+    const names = classes.split(' ').filter(Boolean);
+    const attrs = Object.entries(rest).map(([k, v]) => `[${k}=${v}]`);
+    const head = [deep, n.tag, id && `#${id}`, ...names.map((c) => `.${c}`), ...attrs].join('');
+    if (n.tag === 'svg') return [`${head} ${digest(n.kids, 8)}`];
+    if (n.kids.length === 1 && typeof n.kids[0] === 'string') return [`${head} "${n.kids[0]}"`];
+    return [head, ...drawingLines(n.kids, `${deep}  `)];
+  });
+
+/**
+ * The runs of a model over steps, in one record: as `recordedCases`. `drawn`: one of many drawn runs, kept in short.
+ */
+export const recordedRuns = (name: string) => {
+  const { want, legacy, now } = recordedCases(name);
+  const count = new Map<string, number>();
   type Run = readonly [start: Seen, steps: readonly unknown[], states: readonly Seen[]];
   const holdDrawn = (key: string, side: string, run: Run): void => {
-    const [had, now] = [want(key) as string, brief(...run)];
-    if (had === now) return;
-    const from = now.indexOf(' ') + 1;
-    expect(now.slice(0, from), `${name}: ${key}: the drawn steps are not the recorded ones`).toBe(had.slice(0, from));
+    const [had, got] = [want(key) as string, brief(...run)];
+    if (had === got) return;
+    const from = got.indexOf(' ') + 1;
+    expect(got.slice(0, from), `${name}: ${key}: the drawn steps are not the recorded ones`).toBe(had.slice(0, from));
     const at = [run[0], ...run[2]].findIndex((_, i) => {
       const digits = (s: string) => s.slice(from + i * STEP, from + (i + 1) * STEP);
-      return digits(had) !== digits(now);
+      return digits(had) !== digits(got);
     });
     const step = at > 0 ? `after step ${at}: ${JSON.stringify(run[1][at - 1])}` : 'at the start';
     const state = JSON.stringify(at < 0 ? null : [run[0], ...run[2]][at]);
     throw new Error(`${name}: ${key}${side}, ${step}: not the recorded state, but ${state}`);
-  };
-  const hold = (key: string, side: string, drawn: boolean, run: Run): void => {
-    if (drawn) holdDrawn(key, side, run);
-    else expect(asData(story(...run)), `${name}: ${key}${side}`).toEqual(want(key));
   };
   return {
     /** The next name of a run in the test that is running: its own name and the number of the run. */
@@ -133,11 +162,12 @@ export const recordedRuns = (name: string) => {
       count.set(test, n);
       return `${test} [${n}]`;
     },
-    /** The run of the legacy code: written when asked, else held to the record. It goes with the legacy pages. */
+    /** The run of the legacy code. It goes with the legacy pages. */
     legacy: (key: string, run: Run, drawn = false): void => {
-      if (RECORDING) made[key] = drawn ? brief(...run) : asData(story(...run));
-      else hold(key, ', the legacy page', drawn, run);
+      if (!drawn) legacy(key, story(...run));
+      else if (RECORDING) legacy(key, brief(...run));
+      else holdDrawn(key, ', the legacy page', run);
     },
-    now: (key: string, run: Run, drawn = false): void => hold(key, '', drawn, run),
+    now: (key: string, run: Run, drawn = false): void => (drawn ? holdDrawn(key, '', run) : now(key, story(...run))),
   };
 };

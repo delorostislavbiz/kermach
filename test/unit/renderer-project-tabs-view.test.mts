@@ -19,6 +19,7 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { EVERY_STATE, ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { langOf, legacyPage, ROOT } from './legacy-page.mts';
+import { drawingLines, recordedCases } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
@@ -233,6 +234,21 @@ function legacySlot(list: readonly Record<string, any>[], inPart: string) {
   return plain(treeOf(vm.runInContext(body, context, { filename: 'project-page.js (slots)' }) as string));
 }
 
+// Each drawing as the legacy page made it. The lines with `legacy` go with the legacy pages (S10).
+const record = recordedCases('tabs-drawings');
+/** What the new page drew is the recorded; and, until S10, the legacy page draws the same. */
+const same = (key: string, now: unknown, old: unknown): void => {
+  // The trees of the drawings are lines to be read, the rest is as it is.
+  const lines = (v: any): unknown => {
+    if (!v || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.some((n) => n?.tag) ? drawingLines(v) : v.map(lines);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, lines(x)]));
+  };
+  record.legacy(key, lines(old));
+  record.now(key, lines(now));
+  expect(now).toEqual(old);
+};
+
 type Page = {
   readonly fake: Fake;
   /** #list and #tabs as the new page draws them. */
@@ -313,6 +329,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
       Effect.sync(() => {
         const old = legacyRender(EVERY, 'w');
         const now = page.drawn();
+        same('every state', now, old);
         expect(old.list).toHaveLength(EVERY.length + 1);
         expect(old.tabs).toHaveLength(EVERY.length);
         expect(now.list).toHaveLength(EVERY.length + 1);
@@ -336,10 +353,10 @@ describe('renderer/next: the list of the tabs and the strip', () => {
   it('P34, D-9: each terminal has its header, the colour dot, the name and the state, as the legacy page writes it', async () => {
     await open(listOf(EVERY), (page) =>
       Effect.gen(function* () {
-        expect(headsOf(page)).toEqual(legacyHeads(EVERY));
+        same('the headers', headsOf(page), legacyHeads(EVERY));
         page.fake.fire('term:lost');
         yield* page.wait();
-        expect(headsOf(page)).toEqual(legacyHeads(EVERY, true));
+        same('the headers, no connection', headsOf(page), legacyHeads(EVERY, true));
       }),
     );
   });
@@ -354,7 +371,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     };
     await open({ ...listOf(EVERY), 'layout:get': () => saved }, (page) =>
       Effect.sync(() => {
-        expect(page.slots()).toEqual([legacySlot(EVERY, EVERY[0]!.sid)]);
+        same('an empty part', page.slots(), [legacySlot(EVERY, EVERY[0]!.sid)]);
       }),
     );
   });
@@ -368,7 +385,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     ];
     await open(listOf(two), (page) =>
       Effect.sync(() => {
-        expect(page.drawn().list[0]).toEqual(legacyRender(two, 'a').list[0]);
+        same('the head of "Agents"', [page.drawn().list[0]], [legacyRender(two, 'a').list[0]]);
         expect(Locator.textOf(page.byId('list')!.children[0] as TestHost.TestElement)).toBe('Agents4 · 2 waiting');
         expect(Locator.textOf(page.byId('termCount')!)).toBe('3');
       }),
@@ -382,7 +399,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         page.fake.fire('term:lost');
         yield* page.wait();
         const old = legacyRender(some, 'a', true);
-        expect(page.drawn()).toEqual(old);
+        same('no connection', page.drawn(), old);
         expect(page.all('project.tab')[0]?.attrs['title']).toBe('no connection');
         // The legacy page counts a tab without a link as alive: it is attached again when the link is back.
         expect(Locator.textOf(page.byId('termCount')!)).toBe('1');
@@ -401,7 +418,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         const bg = hidden.map((s) => ({ sid: s.sid, title: s.title, state: s.state, kind: s.kind }));
         const old = legacyRender(shown, 'a', false, bg);
         expect(old.list).toHaveLength(2 + 1 + hidden.length);
-        expect(page.drawn().list).toEqual(old.list);
+        same('in background', page.drawn().list, old.list);
         expect(Locator.textOf(page.byId('list')!.children[2] as TestHost.TestElement)).toBe(
           'In background6 · 1 waiting',
         );
@@ -473,7 +490,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* TestHost.settle;
         const kids = (id: string) =>
           plain(((page.root.all(Locator.attr('id', id))[0] as TestHost.TestElement).children ?? []).map(hostTree));
-        expect({ list: kids('list'), tabs: kids('tabs') }).toEqual(legacyRender(EVERY_STATE, 'w'));
+        same('the case "every state"', { list: kids('list'), tabs: kids('tabs') }, legacyRender(EVERY_STATE, 'w'));
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });
