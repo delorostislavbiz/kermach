@@ -167,3 +167,47 @@ describe('main/settings.ts: the key pages', () => {
     expect('pages' in onDisk(fresh)).toBe(false);
   });
 });
+
+// The way back of the release notes asks a person to edit settings.json by hand, and an editor may save it as «UTF-8 with BOM».
+describe('main/settings.ts: settings.json with a byte order mark', () => {
+  const BOM = '\uFEFF';
+  const own = { v: 1, lang: 'uk', uiZoom: 125, termFont: 22, pages: { projects: 'legacy', project: 'legacy' } };
+  /** A data folder with this text as settings.json, loaded. */
+  const text = (body: string) => {
+    const dir = loaded();
+    fs.writeFileSync(path.join(dir, 'settings.json'), body);
+    settings.load(dir);
+    return dir;
+  };
+
+  // divergence: D-067
+  it('is read as the same file without the mark: every setting is kept and the way back works', () => {
+    text(JSON.stringify(own));
+    const plain = structuredClone(settings.get());
+    text(BOM + JSON.stringify(own));
+    expect(settings.get()).toEqual(plain);
+    expect(settings.get()).toMatchObject({ lang: 'uk', uiZoom: 125, termFont: 22, pages: own.pages });
+    for (const win of ['projects', 'project'] as const)
+      expect(pages.pick(win, { switch: null, setting: settings.get().pages, channel: 'next' }), win).toBe('legacy');
+  });
+
+  // divergence: D-067
+  it('the next write keeps the settings and leaves the mark out', () => {
+    const dir = text(BOM + JSON.stringify(own));
+    settings.set({ termFont: 15 });
+    expect(onDisk(dir)).toMatchObject({ lang: 'uk', uiZoom: 125, termFont: 15, pages: own.pages });
+  });
+
+  // divergence: D-067
+  it('the automations of main read the same language from it', () => {
+    const { langOf } = req('../../plugins/automations/lang.js') as { langOf: (dir: string) => string };
+    expect(langOf(text(BOM + JSON.stringify(own)))).toBe('uk');
+  });
+
+  it('one mark only, at the start: a spoiled file is still the defaults', () => {
+    for (const bad of [`${BOM}${BOM}{ "uiZoom": 125 }`, `${BOM}{ "uiZoom": 125`, BOM]) {
+      text(bad);
+      expect(settings.get().uiZoom, JSON.stringify(bad)).toBe(100);
+    }
+  });
+});

@@ -13,7 +13,8 @@ const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (Object.prot
 /** Language code from settings.json in the data folder; '' means Russian. @param {string} dataDir */
 function langOf(dataDir) {
   try {
-    const l = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).lang;
+    // A person may save the file with a byte order mark: it is skipped, as main/settings.ts does (D-067).
+    const l = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8').replace(/^\uFEFF/, '')).lang;
     return typeof l === 'string' && /^[\w-]{1,16}$/.test(l) ? l : '';
   } catch { return ''; }
 }
