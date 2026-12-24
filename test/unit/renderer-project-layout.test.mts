@@ -448,29 +448,37 @@ function same(
   });
 }
 
-/** Steps drawn from a fixed seed, so a red run can be read again. */
-function drawn(seed: number, n: number): Step[] {
+/**
+ * Steps drawn from a fixed seed, so a red run can be read again. `kind` is the layout at the start: a click falls only on a
+ * part that is there.
+ */
+function drawn(seed: number, n: number, kind = 'one'): Step[] {
   let x = seed;
+  let parts = COUNT[kind] as number;
   const rnd = (k: number) => {
     x = (x * 1103515245 + 12345) % 2147483648;
-    return x % k;
+    // The low bits of such a generator hardly change: the high ones are drawn, as in renderer-project-list-legacy.test.mts.
+    return Math.floor(x / 65536) % k;
   };
   const sid = () => (TABS[rnd(TABS.length)] as Tab).sid;
   const kinds = ['one', 'cols2', 'cols3', 'one2', 'grid4'];
   const out: Step[] = [];
   for (let i = 0; i < n; i++) {
     const r = rnd(24);
-    if (r < 5) out.push(['layout', kinds[rnd(5)] as string]);
-    else if (r < 7)
-      out.push([
-        'layout',
-        kinds[1 + rnd(4)] as string,
-        [0.3 + rnd(40) / 100, 0.4 + rnd(40) / 100],
-        ['terminal', 'claude', '', 'codex'].slice(rnd(2)),
-      ]);
-    else if (r < 12) out.push(['show', sid(), rnd(3) === 0]);
+    if (r < 7) {
+      const to = r < 5 ? (kinds[rnd(5)] as string) : (kinds[1 + rnd(4)] as string);
+      parts = COUNT[to] as number;
+      if (r < 5) out.push(['layout', to]);
+      else
+        out.push([
+          'layout',
+          to,
+          [0.3 + rnd(40) / 100, 0.4 + rnd(40) / 100],
+          ['terminal', 'claude', '', 'codex'].slice(rnd(2)),
+        ]);
+    } else if (r < 12) out.push(['show', sid(), rnd(3) === 0]);
     else if (r < 15) out.push(['close', sid()]);
-    else if (r < 19) out.push(['part', rnd(4)]);
+    else if (r < 19) out.push(['part', rnd(parts)]);
     else if (r < 22) out.push(['drop', sid(), rnd(4)]);
     else out.push(['restore']);
   }
@@ -650,7 +658,7 @@ describe('the layouts of the new page against the legacy page', () => {
   it('P34, P35: a thousand steps drawn from a seed give the same layout, parts, focus and file on both pages', () => {
     for (const seed of [1, 2, 3, 4, 5, 6])
       same(
-        drawn(seed, 200),
+        drawn(seed, 200, seed % 2 ? 'one2' : 'one'),
         ALL,
         seed % 2
           ? {

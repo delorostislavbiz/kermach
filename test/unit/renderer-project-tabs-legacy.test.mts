@@ -232,7 +232,8 @@ function drawn(seed: number, sids: readonly string[], n: number): Step[] {
   let x = seed;
   const rnd = (k: number) => {
     x = (x * 1103515245 + 12345) % 2147483648;
-    return x % k;
+    // The low bits of such a generator hardly change: the high ones are drawn, as in renderer-project-list-legacy.test.mts.
+    return Math.floor(x / 65536) % k;
   };
   const pick = () => sids[rnd(sids.length)] as string;
   const out: Step[] = [];
