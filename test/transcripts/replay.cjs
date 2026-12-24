@@ -10,10 +10,10 @@
 //       starts (starts.cjs). The same when a project window measured its place before the plugins had started (#339).
 //       Each further start is printed; the records of the one before stay in --out as
 //       <session>.start-<n>.jsonl. Any other difference is red in the first start.
-//   node test/transcripts/replay.cjs --pages=projects:next,project:legacy [--session a,b] [...]
+//   node test/transcripts/replay.cjs --pages=projects:next,project:next [--session a,b] [...]
 //       the second driver (docs/renderer-design.md §7): the twins of the sessions, test/transcripts/next/ (the ones that
 //       drive these pages, or the named ones), on the new pages, against the same baselines. A twin named with other pages
-//       than its own is refused. The twins of the new project page run with --pages=projects:next,project:next.
+//       than its own is refused.
 //   node test/transcripts/replay.cjs --record --app-root <tree> [--session a,b] [--force]
 //       records the baselines on <tree> (the tag v1.1.1) and writes their sha256 into main/SHA256SUMS. An existing
 //       baseline is not recorded again without --force: recording again removes the oracle (§7.6), a session that has to

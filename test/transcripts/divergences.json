@@ -4524,7 +4524,7 @@
         "tabIcons": "<folded>",
         "pages": {
           "projects": "next",
-          "project": "legacy"
+          "project": "next"
         }
       }
     }
@@ -5057,7 +5057,7 @@
         "tabIcons": "<folded>",
         "pages": {
           "projects": "next",
-          "project": "legacy"
+          "project": "next"
         }
       }
     }
@@ -5069,6 +5069,2736 @@
     "step": "open",
     "pages": "next",
     "win": "projects",
+    "ch": "settings:dict",
+    "answer": {
+      "lang": "ru",
+      "dict": {
+        "$file": "plugins/translate/ru.json"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "look": "<folded>",
+        "dict": "<folded>",
+        "schemes": [
+          {
+            "id": "github-dark-default",
+            "name": "GitHub Dark Default",
+            "kind": "dark"
+          },
+          {
+            "id": "one-dark-pro",
+            "name": "One Dark Pro",
+            "kind": "dark"
+          },
+          {
+            "id": "dracula",
+            "name": "Dracula",
+            "kind": "dark"
+          },
+          {
+            "id": "atom-one-dark",
+            "name": "Atom One Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "ayu-dark",
+            "name": "Ayu Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "github-light-default",
+            "name": "GitHub Light Default",
+            "kind": "light"
+          }
+        ],
+        "version": "<version>",
+        "tabIcons": "<folded>",
+        "prefs": {
+          "imported": false,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "pages": {
+          "projects": "next",
+          "project": "next"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [{}],
+      "answer": {
+        "imported": true,
+        "prefs": {
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "event",
+      "win": "project:<p3>",
+      "ch": "prefs:changed",
+      "payload": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "event",
+      "win": "projects",
+      "ch": "prefs:changed",
+      "payload": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": ["[<pid>] настройки окна: перенесены из localStorage (0 ключей)"]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p4>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "look": "<folded>",
+        "dict": "<folded>",
+        "schemes": [
+          {
+            "id": "github-dark-default",
+            "name": "GitHub Dark Default",
+            "kind": "dark"
+          },
+          {
+            "id": "one-dark-pro",
+            "name": "One Dark Pro",
+            "kind": "dark"
+          },
+          {
+            "id": "dracula",
+            "name": "Dracula",
+            "kind": "dark"
+          },
+          {
+            "id": "atom-one-dark",
+            "name": "Atom One Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "ayu-dark",
+            "name": "Ayu Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "github-light-default",
+            "name": "GitHub Light Default",
+            "kind": "light"
+          }
+        ],
+        "version": "<version>",
+        "tabIcons": "<folded>",
+        "prefs": {
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "pages": {
+          "projects": "next",
+          "project": "next"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p4>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-add",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-rename",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-move",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            },
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-place",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "project-to-group",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "collapse",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "mode",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "section",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-remove",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "icons/<p4>-737373-folder.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project1>-копии\\alpha-1127-1200",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            },
+            {
+              "id": "<p4>",
+              "name": "alpha — копия",
+              "path": "<project1>-копии\\alpha-1127-1200",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "remove-copy",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "history",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "quit",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "projects": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-037",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "win": "project:<p3>",
+    "ch": "settings:dict",
+    "answer": {
+      "lang": "ru",
+      "dict": {
+        "$file": "plugins/translate/ru.json"
+      }
+    }
+  },
+  {
+    "id": "D-037",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "win": "project:<p4>",
     "ch": "settings:dict",
     "answer": {
       "lang": "ru",
@@ -6722,7 +9452,7 @@
         "tabIcons": "<folded>",
         "pages": {
           "projects": "next",
-          "project": "legacy"
+          "project": "next"
         }
       }
     }

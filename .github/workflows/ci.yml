@@ -307,8 +307,8 @@ jobs:
   # SESSIONS of replay.cjs, each once: a new session that is not put into a group fails every group, it is never skipped
   # (test/transcripts/groups.cjs).
   # The second driver (docs/renderer-design.md §7) is a second step of the same job: the sessions of the group that have a
-  # twin in test/transcripts/next/, on the new pages. A twin of no group fails every group too. The twins that drive the new
-  # project page have a step of their own: the others close the legacy one.
+  # twin in test/transcripts/next/, on the new pages. A twin of no group fails every group too. All the twins drive both new
+  # pages now: the step of the legacy project page has none.
   transcripts:
     needs: changes
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.

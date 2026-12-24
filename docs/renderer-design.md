@@ -680,6 +680,7 @@ The pre-04 fixture loads: that is T6's twin.
     `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
   - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs`, `agents`,
     `crooked-ipc` and `plugins` (S8) run with `projects:next,project:next`, the other twins as before.
+  - Before S10 every session has a twin, `schedule` too, and all of them run with `projects:next,project:next`.
   - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared
