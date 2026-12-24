@@ -28,6 +28,7 @@ import * as agents from './agents.ts';
 import * as tabs from './tabs.ts';
 import * as stop from './stop-all.ts';
 import * as osRules from './os-rules.ts';
+import * as pagePriority from './page-priority.ts';
 import * as i18n from './i18n.ts';
 import * as singleInstance from './single-instance.ts';
 import * as trayIcon from './tray.ts';
@@ -44,6 +45,8 @@ const MAC = process.platform === 'darwin';
 
 // Otherwise Chromium would put its cache and settings right in the data folder, next to sessions.json.
 app.setPath('userData', path.join(DATA_DIR, 'chromium'));
+// A window that opens does not wait for a page process of the lowest priority (#408, D-064).
+pagePriority.whileOpening(app);
 // The project window's own scheme (t1404): its privileges are set before the program is ready, and the handler after (start).
 appScheme.privileged();
 
