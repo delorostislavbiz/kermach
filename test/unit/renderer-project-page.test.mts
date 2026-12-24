@@ -16,6 +16,7 @@ import { mainOf, PLUGINS, SETTINGS } from '../../renderer/next/src/shared/settin
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { legacyLines, russianTexts } from './journal-lines.mts';
 import { ROOT } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 /** A tab as main gives it: the fields the page reads, and one it does not. */
@@ -869,6 +870,23 @@ describe('renderer/next: the minimal project page', () => {
     return ids;
   })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+  /** The same ids as data: test/smoke/ can read them too. */
+  const idsRecord = recorded('project-ids');
+  it(`${LEGACY_SIDE}: the recorded ids are those of renderer/index.html and renderer/project-page.js`, () => {
+    idsRecord.legacy({ ids: LEGACY_IDS });
+  });
+
+  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id, in its order', async () => {
+    for (const drawn of [ProjectFrameCases.threeTabs, ProjectFrameCases.empty])
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const page = yield* HtmlPlay.fromCase(drawn);
+          yield* sleep(30);
+          yield* TestHost.settle;
+          idsRecord.sameAll({ ids: page.root.all(Locator.attr('id')).map((el) => el.attrs['id']) });
+        }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+      );
+  });
 
   it('P25, P1, P2, P5, P11: the case "three tabs" draws every id of renderer/index.html, in its order', async () => {
     expect(LEGACY_IDS).toContain('sideFoot');
@@ -1090,8 +1108,18 @@ describe('renderer/next: the minimal project page', () => {
 // (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
 // below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
 // it. The tables are checked both ways: an entry that no longer matches the code is red too.
-describe('renderer/next: the journal lines of the project window against the legacy texts (P40)', () => {
-  const legacy = legacyLines(ROOT);
+// The legacy lines come from the code of the legacy page and from their record (test/fixtures/legacy-pages/journal-lines.json):
+// the second group stays when that page goes.
+const journal = recorded('journal-lines');
+journal.write({ lines: legacyLines(ROOT).map((l) => l.text) });
+it(`${LEGACY_SIDE}: the recorded journal lines are those of renderer/project-page.js`, () => {
+  journal.legacy({ lines: legacyLines(ROOT).map((l) => l.text) });
+});
+describe.each([
+  ['the legacy texts', () => legacyLines(ROOT).map((l) => l.text)],
+  ['the recorded texts', () => journal.get<(string | null)[]>('lines')],
+])('renderer/next: the journal lines of the project window against %s (P40)', (_name, linesOf) => {
+  const legacy = linesOf();
   const texts = russianTexts(
     ROOT,
     'renderer/next/src',
@@ -1100,7 +1128,7 @@ describe('renderer/next: the journal lines of the project window against the leg
     (f) =>
       f.endsWith('.cases.ts') || f.endsWith('/settings/fixtures.ts') || f.startsWith('renderer/next/src/terminal/'),
   );
-  const said = new Set(legacy.map((l) => l.text).filter((t): t is string => t !== null));
+  const said = new Set(legacy.filter((t): t is string => t !== null));
   /** A text of the new page with words of the legacy line in a substitution -> the legacy lines it writes. */
   const BY_WORDS: Record<string, string[]> = {
     '{} вызван не из кода плагина при загрузке — пропущен': [
@@ -1161,7 +1189,7 @@ describe('renderer/next: the journal lines of the project window against the leg
 
   it("reads every call of the legacy page: one passes the terminal's own lines, the rest have their text", () => {
     expect(legacy.length).toBe(51);
-    expect(legacy.filter((l) => l.text === null).map((l) => l.line)).toEqual([441]);
+    expect(legacy.filter((t) => t === null)).toHaveLength(1);
   });
   it('every journal line of the new page is a legacy text, or has its record', () => {
     const odd = texts
