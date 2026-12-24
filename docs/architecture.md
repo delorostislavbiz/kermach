@@ -431,9 +431,10 @@ lines. The build output is `renderer/dist/`, ignored by git.
 | `plugins/` | the host of the plugins |
 
 **Which page a window loads** (`main/pages.ts`). The choice is per window: the switch `--pages` of the launch, then `pages`
-in `settings.json`, then the default of the channel. No environment variable selects it. Today:
+in `settings.json`, then the default of the channel. No environment variable selects it. The defaults are the same in
+channel `next` and in stable:
 
-| Window | Channel `next` | Stable |
+| Window | Channel `next` and stable | The way back, until S10 |
 |---|---|---|
 | projects | new (`dist/projects.html`) | legacy (`projects.html`) |
 | project | new (`dist/project.html`) | legacy (`index.html`) |
