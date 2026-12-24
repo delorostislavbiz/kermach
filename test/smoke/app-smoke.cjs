@@ -10,6 +10,7 @@
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
@@ -113,6 +114,25 @@ app.whenReady().then(async () => {
       wins().every((w) => !w.isVisible()),
     );
     check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
+    // divergence: D-064 (main/page-priority.ts). Chromium starts a page process with the idle priority class until the
+    // document has come: on a busy computer a window came up to a minute late (#408). In a start that is a moment only; a
+    // window with paintWhenInitiallyHidden off keeps the class it was opened with, so it is read without a race.
+    // Windows only: the class is Chromium's way there.
+    if (process.platform === 'win32') {
+      const held = () => app.commandLine.hasSwitch('disable-renderer-backgrounding');
+      const free = async () => {
+        for (let i = 0; i < 100 && held(); i++) await sleep(100);
+        return !held();
+      };
+      check('no window opens: the priority of the pages is left to Chromium', await free());
+      const opening = new BrowserWindow({ show: false, paintWhenInitiallyHidden: false });
+      check('a window opens: the priority is held', held());
+      await opening.loadURL('data:text/html,<p>opening');
+      check('its document has come: the priority is left to Chromium again', await free());
+      const priority = os.getPriority(opening.webContents.getOSProcessId());
+      check('its page process was opened with the normal priority', priority === 0, `${priority} (0 normal, 19 idle)`);
+      opening.destroy();
+    }
 
     // Daemon: connect with the real client on the isolated pipe.
     const client = require(path.join(ROOT, 'daemon', 'client.js'));
