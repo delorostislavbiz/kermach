@@ -285,6 +285,40 @@ describe('the cache of "does this path exist" (X8, 3 s)', () => {
       expect(oldCalls.length).toBeGreaterThan(200);
     });
   }
+  /** The caches of the new page; the names that reach main go into `asked`. */
+  const caches = {
+    path: (asked: string[]) => pathExists(() => (name) => (asked.push(name), { has: true })),
+    document: (asked: string[]) => docExists(() => (name) => (asked.push(name), true)),
+  };
+  for (const [kind, make] of Object.entries(caches)) {
+    it(`X8: the answer about a ${kind} is kept 3 s from the question, not from its last use`, async () => {
+      const asked: string[] = [];
+      const exists = make(asked);
+      expect(await exists('a')).toBe(true);
+      vi.advanceTimersByTime(2000);
+      await exists('a');
+      vi.advanceTimersByTime(999);
+      await exists('a');
+      expect(asked).toEqual(['a']);
+      vi.advanceTimersByTime(1);
+      expect(await exists('a')).toBe(true);
+      expect(asked).toEqual(['a', 'a']);
+    });
+    it(`X8: more than 200 names of a ${kind} are thrown away together by the next one; 201 are all kept`, async () => {
+      const asked: string[] = [];
+      const exists = make(asked);
+      for (let i = 0; i < 201; i++) await exists(`n${i}`);
+      for (let i = 0; i < 201; i++) await exists(`n${i}`);
+      expect(asked).toHaveLength(201);
+      await exists('one more');
+      expect(asked).toHaveLength(202);
+      await exists('n0');
+      await exists('n200');
+      await exists('one more');
+      expect(asked.slice(202)).toEqual(['n0', 'n200']);
+    });
+  }
+
   it('X8: with no function to ask, the answer is "no" and nothing is asked', async () => {
     const old = oldExists({});
     const p = pathExists(() => undefined);
