@@ -85,9 +85,11 @@ const FIRST_ENTRY = (type, name) => `new Promise((done) => {
     if (e) { o.disconnect(); done(performance.timeOrigin + e.startTime); }
   }).observe({ type: ${JSON.stringify(type)}, buffered: true });
 })`;
-// A body with visibility: hidden paints no content, so on a new page the first contentful paint is the first frame
+// The first paint is the first frame that is more than the default background: on the project page its frame makes it
+// (D-065). A body with visibility: hidden paints no content, so on a new page the first contentful paint is the first frame
 // with content. A legacy page never makes the mark data-ready: no note of it.
 const ENTRIES = [
+  ['fp', FIRST_ENTRY('paint', 'first-paint')],
   ['fcp', FIRST_ENTRY('paint', 'first-contentful-paint')],
   ['data-ready', FIRST_ENTRY('mark', 'data-ready')],
 ];

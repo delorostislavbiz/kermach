@@ -16,10 +16,10 @@
 // --pages v (Migration 05 S4): the app is started with --pages=v (main/pages.ts).
 // --show (answers-05-fcp §2.1): the windows are shown at their ready-to-show, as the app does (PB_SHOW=1 of
 // perf-baseline-main.cjs); without it they stay hidden and have no first contentful paint.
-// Every row has `fcp_ms`, program start → the first window's page made its first contentful paint, and a row whose first
-// window is a new page has `data_ms`, program start → its mark `data-ready` (docs/renderer-design.md §2.6). Both are read
-// from the page's performance buffer (docs/answers-05-s7.md §5). The gap of perf-gate.cjs, fcp_ms − window_ms, is not a
-// field of the row.
+// Every row has `fp_ms` and `fcp_ms`, program start → the first window's page made its first paint and its first contentful
+// paint, and a row whose first window is a new page has `data_ms`, program start → its mark `data-ready`
+// (docs/renderer-design.md §2.6). All three are read from the page's performance buffer (docs/answers-05-s7.md §5). The gap
+// of perf-gate.cjs, fp_ms − window_ms, is not a field of the row.
 //
 // --first-only: one cold start and nothing else — no warm-up start, no warm and tabs starts (docs/main-design.md §10:
 // the start after a reboot, files not in the disk cache; scripts/perf-reboot.cjs runs it once per reboot).
@@ -219,6 +219,8 @@ async function start(kind) {
     // The first window's page: the first note of each mark after its ready-to-show.
     const dataReady = ready && /^\d+ \d+ data-ready (\d+)/m.exec(text);
     if (dataReady && row.data_ms === undefined) row.data_ms = Number(dataReady[1]) - t0;
+    const fp = ready && /^\d+ \d+ fp (\d+)/m.exec(text);
+    if (fp && row.fp_ms === undefined) row.fp_ms = Number(fp[1]) - t0;
     const fcp = ready && /^\d+ \d+ fcp (\d+)/m.exec(text);
     if (fcp && row.fcp_ms === undefined) row.fcp_ms = Number(fcp[1]) - t0;
     if (ready && !sampled && Date.now() - Number(ready[1]) >= SAMPLE_MS) {

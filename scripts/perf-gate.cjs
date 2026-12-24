@@ -35,9 +35,10 @@
 // ready-to-show, and the person sees its content at the page's first contentful paint, docs/answers-05-s7.md §5); the
 // table prints window_ms, data_ms and fcp_ms beside it. A row stops only when the new page is more than 50 % worse than the
 // legacy one; a row over +10 % and up to +50 % is named with both numbers and stops nothing (docs/answers-05-s9.md §3).
-// The gap of the new page, fcp_ms − window_ms of each start (the time the window has no text yet), is printed
-// for the kinds whose first window is new; its pooled median over 100 ms stops the flip (the owners, 24.12.2026, in
-// place of answers-05-s9 §3.4), and fewer than 18 values are not a pass. Both sides get --show, so each
+// The gap of the new page, fp_ms − window_ms of each start (the time the window is empty: to the page's first paint), is
+// printed for the kinds whose first window is new; its pooled median over 100 ms stops the flip (the owners, 24.12.2026, in
+// place of answers-05-s9 §3.4), and fewer than 18 values are not a pass. The time to the texts, fcp_ms − window_ms, is
+// printed beside it and stops nothing. Both sides get --show, so each
 // window is shown at its ready-to-show and paints (a window never shown has none, docs/answers-05-fcp.md §2). A start
 // without fcp_ms is an error of the run (answers-05-fcp §2.3): `NO fcp_ms` names it, and the A/B does not pass; a run of
 // e21189c, whose windows were hidden, is such a run. Fewer than 18 values of a row is not a pass either. `sum` ends with 0
@@ -454,8 +455,10 @@ const PAGE_ROWS = [
 /** Whether the first window of a kind loads the new page on the next side. */
 const firstIsNew = (kind, windows) => windows[FIRST_WINDOW[kind]] === 'next';
 const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
-/** The gap of a start: fcp_ms − window_ms, not a field of a row. */
-const GAP = 'fcp_ms - window_ms';
+/** The gap of a start, the time its window is empty: fp_ms − window_ms, not a field of a row. */
+const GAP = 'fp_ms - window_ms';
+/** The time of a start until its window has texts: printed beside the gap, it stops nothing. */
+const TEXTS = 'fcp_ms - window_ms';
 /** The gap stops the stable flip when its pooled median is over this, in ms (the owners, 24.12.2026). */
 const GAP_STOP = 100;
 
@@ -475,16 +478,14 @@ function parseLeaveOut(text) {
 /** The verdict of the pages mode on pooled rows ({side, kind, ...}). Pure: it prints nothing. */
 function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
   const windows = parseNextPages(next);
-  const value = (r, key) =>
-    key === LATER
-      ? Number.isFinite(r.window_ms) && Number.isFinite(r.fcp_ms)
-        ? Math.max(r.window_ms, r.fcp_ms)
-        : NaN
-      : key === GAP
-        ? Number.isFinite(r.window_ms) && Number.isFinite(r.fcp_ms)
-          ? r.fcp_ms - r.window_ms
-          : NaN
-        : r[key];
+  // A start without one of the two marks gives NaN, and `at` leaves it out.
+  const both = (a, b, f) => (Number.isFinite(a) && Number.isFinite(b) ? f(a, b) : NaN);
+  const value = (r, key) => {
+    if (key === LATER) return both(r.window_ms, r.fcp_ms, Math.max);
+    if (key === GAP) return both(r.fp_ms, r.window_ms, (paint, window) => paint - window);
+    if (key === TEXTS) return both(r.fcp_ms, r.window_ms, (paint, window) => paint - window);
+    return r[key];
+  };
   const at = (side, kind, key) =>
     rows
       .filter((r) => r.side === side && r.kind === kind)
@@ -531,6 +532,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
       counted: !leaveOut.includes(`first-${kind}`),
       n: v.length,
       m: med(v),
+      texts: med(at('next', kind, TEXTS)),
     };
   });
   const lines = [];
@@ -544,14 +546,14 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
     );
   lines.push(
     '',
-    '| Gap, fcp_ms − window_ms, next page (the window has no text yet) | Counts | median ms (limit 100) | values |',
-    '|---|---|---|---|',
+    '| Gap, fp_ms − window_ms, next page (the window is empty) | Counts | median ms (limit 100) | values | to its texts, fcp_ms − window_ms, median ms (no limit) |',
+    '|---|---|---|---|---|',
   );
   for (const g of gaps)
     lines.push(
       g.applies
-        ? `| ${KIND[g.kind]} | ${g.counted ? 'yes' : 'NOT COUNTED'} | ${num(g.m)} | ${g.n} |`
-        : `| ${KIND[g.kind]} | not applicable: the first window is the legacy page | - | - |`,
+        ? `| ${KIND[g.kind]} | ${g.counted ? 'yes' : 'NOT COUNTED'} | ${num(g.m)} | ${g.n} | ${num(g.texts)} |`
+        : `| ${KIND[g.kind]} | not applicable: the first window is the legacy page | - | - | - |`,
     );
   lines.push('', '## Verdict', '');
   const left = result.filter((r) => !r.counted);
@@ -569,17 +571,17 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
       `NO fcp_ms (a start without it is an error, answers-05-fcp §2.3): ${noFcp.map((r) => `sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}`).join('; ')}`,
     );
   if (missing.length) lines.push(`NOT ENOUGH values (need ${PER_SIDE} a side): ${missing.join('; ')}`);
-  const both = (rows) =>
+  const numbers = (rows) =>
     rows.map((r) => `${r.title} ${pct(r.change)} (legacy ${num(r.mLegacy)}, next ${num(r.mNext)})`).join('; ');
   lines.push(
     over.length
-      ? `next vs legacy is OVER +${PAGES_STOP} %: ${both(over)}`
+      ? `next vs legacy is OVER +${PAGES_STOP} %: ${numbers(over)}`
       : `next vs legacy is within +${PAGES_STOP} % on every counted row`,
   );
   const named = counted.filter((r) => r.enough && r.named);
   if (named.length)
     lines.push(
-      `over +${PAGES_NAMED} % and up to +${PAGES_STOP} %, written down and not a stop (answers-05-s9 §3.3): ${both(named)}`,
+      `over +${PAGES_NAMED} % and up to +${PAGES_STOP} %, written down and not a stop (answers-05-s9 §3.3): ${numbers(named)}`,
     );
   const gapsCounted = gaps.filter((g) => g.applies && g.counted);
   const gapShort = gapsCounted.filter((g) => g.n < PER_SIDE);
