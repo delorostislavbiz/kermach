@@ -23,6 +23,15 @@
       html:not([data-ready]) body {
         visibility: hidden;
       }
+      /* The frame of the first picture (D-065): over #app, so that it moves nothing there; the page takes it away when it
+         is ready (src/mount.ts). The sheets draw it by the ids. */
+      #first {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        visibility: visible;
+      }
       /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
       #app,
       #app > * {
@@ -32,6 +41,19 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- After #app: what looks for an id finds the page's own element first. -->
+    <div id="first" aria-hidden="true">
+      <div id="main">
+        <div id="side"></div>
+        <div id="center">
+          <div id="tabrow"></div>
+          <div id="panes"></div>
+        </div>
+        <div id="right" hidden></div>
+      </div>
+      <div id="bottom"></div>
+      <div id="title"><div id="sideHead"></div></div>
+    </div>
     <script type="module" src="./src/workbench-project.ts"></script>
   </body>
 </html>

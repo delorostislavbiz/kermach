@@ -8,6 +8,7 @@ import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isNewLook } from '../shared/look.ts';
 import { TESTID } from '../shared/testids.ts';
+import { sign } from '../shared/sign.ts';
 import { agentsOf } from './counts.ts';
 import { held, type Over } from './drag.ts';
 import { groupOf, inSection, needOf, NO_GROUP, ofGroup, totalsOf, type List } from './feed.ts';
@@ -123,7 +124,7 @@ export const sideList = <M>(
               title: d.tr.t('projects.secMore', 'Group menu'),
             })
             .on('click', act.more(section))
-            .children('⋯'),
+            .children(sign(h, 'more', 15)),
       );
   };
   return sectionsOf(d.list, d.section).flatMap((s) =>

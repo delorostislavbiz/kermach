@@ -4,6 +4,7 @@
 // the captions of an ellipsis get their title. The icons are never squeezed.
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
+import { sign } from '../shared/sign.ts';
 import { type Badge, type Rows, type Squeeze } from './right.ts';
 
 /** "...": the root measures it, for the place of its menu. */
@@ -86,7 +87,7 @@ export const rightStrip = <M>(h: Html.H<M>, p: StripProps<M>) => {
       .attr('title', t('page.more', 'More'))
       .ref(RightMore)
       .on('click', p.more)
-      .children('⋯'),
+      .children(sign(h, 'more', 16)),
     h.div.key('sp').class('sp'),
     h.div
       .key('wide')

@@ -7,6 +7,7 @@ import { Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { OwnIcons, iconView } from './icons.ts';
 import { Look } from './look.ts';
+import { sign } from './sign.ts';
 import { Surface, backdrop } from './surface.ts';
 import { TESTID } from './testids.ts';
 import { tone } from './tone.ts';
@@ -22,6 +23,8 @@ const MenuItem = Schema.Struct({
   disabled: Schema.optionalKey(Schema.Boolean),
   /** The tooltip of the item: a plugin says why an item is not available (History). */
   title: Schema.optionalKey(Schema.String),
+  /** Another menu comes after it: the sign of that after the label. */
+  sub: Schema.optionalKey(Schema.Boolean),
 });
 /** An item, the label of a group (t2143), or a line between items. */
 export const MenuEntry = Schema.Union([MenuItem, Schema.Struct({ head: Schema.String }), Schema.Literal('-')]);
@@ -92,7 +95,7 @@ export const Menu = Html.component({
         .attr('aria-disabled', it.disabled ? 'true' : undefined);
       return (it.disabled ? row : row.on('click', MenuMessage.Chose({ id: it.id }))).children(
         it.icon ? iconView(h, own, it.icon, { color, size: 14 }) : null,
-        h.span(it.label),
+        it.sub ? h.span(it.label, sign(h, 'chevR', 9, ' margin-left: 5px;')) : h.span(it.label),
       );
     };
     return backdrop(h, 'dlg-menu-back')

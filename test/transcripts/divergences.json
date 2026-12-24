@@ -11484,6 +11484,18 @@
     }
   },
   {
+    "id": "D-065",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "pages": "next",
+    "relog": {
+      "from": "kermach-app://app/renderer/dist/project.html",
+      "to": "kermach-app://app/renderer/dist/project.html?id=<p1>",
+      "part": true
+    }
+  },
+  {
     "id": "D-036",
     "session": "crooked-ipc",
     "launch": 0,

@@ -181,7 +181,7 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         expect(page.button()?.cls).toBe('ask open');
         expect(page.items()).toEqual(['Buildshow', 'Fixwaiting for replyshow']);
         // The same rows are the group "In background" on the left, with its head (project-page.js:896-898).
-        expect(page.bgHead()).toBe('▾In background2 · 1 waiting');
+        expect(page.bgHead()).toBe('In background2 · 1 waiting');
         expect(page.bgRows()).toHaveLength(2);
         yield* page.click('project.bg.item', 0);
         expect(page.args('term:unhide')).toEqual([['b']]);

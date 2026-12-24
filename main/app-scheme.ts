@@ -67,11 +67,22 @@ export const pluginUrl = (id: string, rel: string, own: boolean): string =>
 /** The address of the window page (index.html) in the scheme. */
 export const pageUrl = (page: string): string => `${ORIGIN}/renderer/${page}`;
 
+/** The address of the script with the look of the project page before its first read (main/first-look.ts, D-065). */
+const FIRST_LOOK = pageUrl('dist/first-look.js');
+let firstLook: (() => string) | null = null;
+/** Who writes that script: the project windows, which know the theme and the hidden left panels. */
+export const setFirstLook = (f: () => string): void => void (firstLook = f);
+
 /** The scheme handler, once, after the app is ready. */
 export function register(c: { dataDir: string; log: (m: string) => void }): void {
   protocol.handle(SCHEME, (req) => {
     // null unless a window waits for its first picture (D-063).
     const answered = startWatch.asked(req.url);
+    if (firstLook && req.url === FIRST_LOOK) {
+      const text = firstLook();
+      answered?.('200');
+      return new Response(text, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-store' } });
+    }
     const file = fileOf(req.url, c.dataDir);
     let ok = false;
     try {

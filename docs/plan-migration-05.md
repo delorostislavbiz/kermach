@@ -327,7 +327,7 @@ The flake policy, the leftover guard and the quarantine are those of ADR 0006.
   - **The limit (answers-05-s9 §3, 23.12.2026):** a row stops the flip only when the pooled median of the new page is more
     than 50 % worse than the legacy page's; exactly 50 % passes. A row from over +10 % to +50 % is written down with both
     numbers, goes into one issue with the label `after-05`, and nobody optimizes it in 05. The gap (`fcp_ms − window_ms`)
-    is printed and has no stop of its own. Optimizing is not a goal of 05.
+    stops the flip when its pooled median is over 100 ms (the owners, 24.12.2026, in place of answers-05-s9 §3.4). Optimizing is not a goal of 05.
   - **When:** one measurement for each stable flip, on the build that ships. Channel next has no speed gate: a flip there
     merges on green CI.
 - **The flip's build** is also measured against a fresh 1.1.1. That number is reported, not gated.

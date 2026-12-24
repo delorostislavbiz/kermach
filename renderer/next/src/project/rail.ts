@@ -24,6 +24,7 @@ import { ProjectArt, safeColor } from '../shared/icons.ts';
 import type { LookValue } from '../shared/look.ts';
 import type { MenuEntry } from '../shared/menu.ts';
 import { stateShapes } from '../shared/states.ts';
+import { sign } from '../shared/sign.ts';
 
 /** The settings of the section, as main keeps them (contract/shapes.ts Rail). */
 export const RailCfg = Schema.Struct({
@@ -215,6 +216,8 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
   const rows = railRows(p.rail, p.cfg);
   const waiting = p.rail.all.filter((r) => r.waiting > 0).length;
   const { height } = p.cfg;
+  // Main's list has come: it names the project of the window. Until then no "· 0" (D-065).
+  const listed = p.rail.me !== '' || rows.length > 0;
   const row = (r: RailRow, i: number) => {
     const c = safeColor(r.color);
     const code = r.waiting ? 'waiting' : r.working ? 'working' : '';
@@ -273,8 +276,8 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
         .attr('role', 'button')
         .on('click', p.fold)
         .children(
-          h.span.class('ch').children('▾'),
-          h.span.class('tx').children(`${t('page.railProjects', 'Projects')} · ${rows.length}`),
+          h.span.class('ch').children(sign(h, 'chevD', 9)),
+          h.span.class('tx').children(`${t('page.railProjects', 'Projects')}${listed ? ` · ${rows.length}` : ''}`),
           h.span.class('w').children(waiting ? t('page.railWaitN', '{n} waiting', { n: waiting }) : ''),
           h.span
             .class('more')
@@ -282,7 +285,7 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
             .ref(RailMore)
             .attrs({ role: 'button', title: t('page.railSettings', 'Section settings') })
             .on('click', p.more)
-            .children('⋯'),
+            .children(sign(h, 'more', 15)),
         ),
       h.div.id('sideProjList').children(...rows.map(row)),
     );

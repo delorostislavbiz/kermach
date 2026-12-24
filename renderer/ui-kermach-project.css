@@ -240,7 +240,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #curTab b { font-weight: 600; 
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab span { color: var(--muted); font-size: 12px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn { width: auto; gap: 6px; padding: 0 10px; margin-left: 0; font-size: var(--fs-btn, 12.5px); white-space: nowrap; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn .lt { display: inline; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn svg { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn > svg { display: none; }
 #layoutBtn .lt { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #tabMore, html:is([data-ui="kermach"], [data-ui="termius"]) #rightShow:not([hidden]) { order: 2; display: flex; align-items: center; justify-content: center; height: 30px; min-width: 30px; padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: 15px; flex-shrink: 0; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rightShow:not([hidden]) { font-size: var(--fs-btn, 12.5px); color: var(--text); }

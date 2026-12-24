@@ -11,6 +11,7 @@ import { Lang, translator, type Translator } from '../shared/i18n.ts';
 import type { LookValue } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { TESTID } from '../shared/testids.ts';
+import { sign } from '../shared/sign.ts';
 import { ProjectValue } from './feed.ts';
 import { NewProject, Presets } from './new-project.ts';
 import { errorText } from './notice.ts';
@@ -187,7 +188,7 @@ export const addButtons = <M>(
       .on('click', act.menu)
       .children(
         h.span.id('addMenuName').children(t('projects.addMenu', '+ Project')),
-        h.span.class('dd').children('▾'),
+        h.span.class('dd').children(sign(h, 'chevD', 9)),
       ),
     h.button
       .id('newProj')

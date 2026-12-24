@@ -228,7 +228,7 @@ function historySetup(host) {
   panel.innerHTML = `<div class="hh"><b></b><div class="ib" data-act="refresh">${ICON(I_REFRESH)}</div><div class="ib" data-act="full"></div>`
     + `<div class="ib" data-act="pmenu">${ICON(I_MORE)}</div><div class="ib" data-act="close">${ICON(I_CLOSE)}</div></div>`
     + `<div class="hq"><div class="hs">${ICON(I_SEARCH, 13)}<input type="text" spellcheck="false"><div class="ib" data-act="clear" hidden>${ICON(I_CLOSE, 12)}</div></div>`
-    + '<div class="hmore nw" role="button">⋯</div></div>'
+    + `<div class="hmore nw" role="button">${ICON(I_MORE, 16)}</div></div>`
     + '<div class="seg"><div><span data-scope="project"></span><span data-scope="all"></span><span data-scope="waiting"></span></div>'
     + '<div><select data-agent=""></select></div></div>'
     + '<div class="st" hidden><span></span><div class="bar"><i></i></div></div><div class="hl"></div>';

@@ -7,6 +7,7 @@
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isState, stateWord, type StateName } from '../shared/states.ts';
+import { sign } from '../shared/sign.ts';
 import { bgButton } from './background.ts';
 import { lineIcon, panelIcon, plusIcon } from './side.ts';
 import { strip, type StripProps } from './strip.ts';
@@ -157,7 +158,12 @@ export const tabrow = <M>(
             h.el('rect').attrs({ x: '3', y: '4', width: '18', height: '16', rx: '2' }),
             h.el('path').attrs({ d: 'M12 4v16' }),
           ),
-        h.span.class('lt').children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()} ▾`),
+        h.span
+          .class('lt')
+          .children(
+            `${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()}`,
+            sign(h, 'chevD', 9, ' margin-left: 5px;'),
+          ),
       ),
     ...(bg ? [bgButton(h, { tr, ...bg })] : []),
     h.div
@@ -196,7 +202,7 @@ export const tabrow = <M>(
       .ref(TabMore)
       .attr('title', t('page.more', 'More'))
       .on('click', more)
-      .children('⋯'),
+      .children(sign(h, 'more', 16)),
     button === undefined ? tb : tb.on('click', button),
   );
 };

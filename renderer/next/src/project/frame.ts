@@ -1762,6 +1762,7 @@ const ProjectNoDeps = Html.component({
     const drawn = {
       ...look,
       panes: strip,
+      listed: model.ready,
       active,
       parts: lay?.parts ?? [],
       acts,

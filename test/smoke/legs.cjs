@@ -29,6 +29,8 @@ const LEGS = [
     'node test/smoke/run.cjs --pages=legacy',
     'node test/smoke/run-update.cjs',
     'node test/smoke/run-theme.cjs',
+    'node test/smoke/run-first-picture.cjs',
+    'node test/smoke/run-fallback-font.cjs',
     'node test/smoke/run-plugins-pre04.cjs --pages=legacy',
     `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order ${PAGES}`,
     'node test/smoke/run-updater.mts',

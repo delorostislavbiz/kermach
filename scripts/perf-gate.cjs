@@ -35,8 +35,9 @@
 // ready-to-show, and the person sees its content at the page's first contentful paint, docs/answers-05-s7.md §5); the
 // table prints window_ms, data_ms and fcp_ms beside it. A row stops only when the new page is more than 50 % worse than the
 // legacy one; a row over +10 % and up to +50 % is named with both numbers and stops nothing (docs/answers-05-s9.md §3).
-// The gap of the new page, fcp_ms − window_ms of each start (the time the window shows only its background), is printed
-// for the kinds whose first window is new, and has no verdict. Both sides get --show, so each
+// The gap of the new page, fcp_ms − window_ms of each start (the time the window has no text yet), is printed
+// for the kinds whose first window is new; its pooled median over 100 ms stops the flip (the owners, 24.12.2026, in
+// place of answers-05-s9 §3.4), and fewer than 18 values are not a pass. Both sides get --show, so each
 // window is shown at its ready-to-show and paints (a window never shown has none, docs/answers-05-fcp.md §2). A start
 // without fcp_ms is an error of the run (answers-05-fcp §2.3): `NO fcp_ms` names it, and the A/B does not pass; a run of
 // e21189c, whose windows were hidden, is such a run. Fewer than 18 values of a row is not a pass either. `sum` ends with 0
@@ -455,6 +456,8 @@ const firstIsNew = (kind, windows) => windows[FIRST_WINDOW[kind]] === 'next';
 const LEAVE_OUT = { 'three-tabs': ['first-tabs', 'third-tab'] };
 /** The gap of a start: fcp_ms − window_ms, not a field of a row. */
 const GAP = 'fcp_ms - window_ms';
+/** The gap stops the stable flip when its pooled median is over this, in ms (the owners, 24.12.2026). */
+const GAP_STOP = 100;
 
 /** The value of --leave-out: row ids, or the name of a group of them. */
 function parseLeaveOut(text) {
@@ -541,7 +544,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
     );
   lines.push(
     '',
-    '| Gap, fcp_ms − window_ms, next page (the window shows only its background) | Counts | median ms | values |',
+    '| Gap, fcp_ms − window_ms, next page (the window has no text yet) | Counts | median ms (limit 100) | values |',
     '|---|---|---|---|',
   );
   for (const g of gaps)
@@ -578,7 +581,18 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
     lines.push(
       `over +${PAGES_NAMED} % and up to +${PAGES_STOP} %, written down and not a stop (answers-05-s9 §3.3): ${both(named)}`,
     );
-  const passes = !noFcp.length && !missing.length && !over.length;
+  const gapsCounted = gaps.filter((g) => g.applies && g.counted);
+  const gapShort = gapsCounted.filter((g) => g.n < PER_SIDE);
+  const gapOver = gapsCounted.filter((g) => g.n >= PER_SIDE && !(g.m <= GAP_STOP + EPS));
+  if (gapShort.length)
+    lines.push(`NOT ENOUGH gaps (need ${PER_SIDE}): ${gapShort.map((g) => `${KIND[g.kind]} ${g.n}`).join('; ')}`);
+  if (gapsCounted.length)
+    lines.push(
+      gapOver.length
+        ? `the gap is OVER ${GAP_STOP} ms: ${gapOver.map((g) => `${KIND[g.kind]} ${num(g.m)}`).join('; ')}`
+        : `the gap is within ${GAP_STOP} ms on every counted kind`,
+    );
+  const passes = !noFcp.length && !missing.length && !over.length && !gapShort.length && !gapOver.length;
   lines.push(passes ? 'the A/B PASSES' : 'the A/B does NOT pass');
   return { text: lines.join('\n'), rows: result, gaps, passes };
 }
