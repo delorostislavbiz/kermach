@@ -211,7 +211,7 @@ function start(asked: string) {
   terminals.register({ dataDir: DATA_DIR, log, daemon: daemonReady, link, t0 });
   plugins.register({ dataDir: DATA_DIR, log });
   // The scheme handler comes before the windows open: this then stands before the opening one below.
-  void app.whenReady().then(() => appScheme.register({ dataDir: DATA_DIR, log }));
+  void app.whenReady().then(() => appScheme.register({ dataDir: DATA_DIR, log, firstLook: projectWindow.firstLook }));
   // The number of today's tasks on the taskbar icon (t1186).
   require('./tasks-badge').start(log);
   // The Codex limits go to codex-rate-limits.json once in 5 minutes. The first read comes after 5 s: app-server (node and codex.exe)

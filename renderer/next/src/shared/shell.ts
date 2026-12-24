@@ -59,7 +59,7 @@ export const startShell = (page: Page) =>
 
     const first = yield* firstReadOf(page);
     // The writer runs once even without a look: data-ui and data-mode are always there.
-    // What main/first-look.ts wrote on the project page goes first: the theme may have changed since.
+    // What main/first-look.ts wrote goes first: the theme may have changed since.
     root.removeAttribute('style');
     writeLook(null);
     setLook(first?.look ?? null);

@@ -266,8 +266,8 @@ counted by the rules of another.
 - **The gap** is `fp_ms − window_ms` of each start: the time the window stands empty, from `ready-to-show` to the page's first
   paint (the owners, 24.12.2026). It is for the kinds whose first window is a new page, so in S5 its table has cold and warm; the
   three-tab line says «not applicable». A median over 100 ms stops the stable flip (in place of `docs/answers-05-s9.md` §3.4).
-  - On the project page the frame makes the first paint (D-065). Before it, the first paint came together with the texts, so the
-    old fault stops the gate. The projects page has no such frame: there the first paint still comes with the texts.
+  - The frame makes the first paint, on the project page since D-065 and on the projects page since D-068. Before it, the first
+    paint came together with the texts, so the old fault stops the gate.
   - The time to the texts, `fcp_ms − window_ms`, stands beside it in the table and stops nothing.
   - Rows taken before 24.12.2026 have no `fp_ms`: `sum` says `NOT ENOUGH gaps`, and it is not a pass.
   - Before: `gap_ms`, ready-to-show to data-ready (Q4 of answers-05-s2); then `fcp_ms − window_ms` (`docs/answers-05-s7.md` §5).

@@ -7,6 +7,8 @@
       content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'none'; connect-src 'none'"
     />
     <title>Kermach — Projects</title>
+    <!-- The look of the theme before the first read; the scheme writes it (main/first-look.ts), it is no file. -->
+    <script src="./first-look.js" vite-ignore></script>
     <!-- The legacy CSS, served by the scheme from renderer/ (docs/renderer-design.md §8.2): not bundled, not copied. -->
     <link rel="stylesheet" href="../theme.css" vite-ignore />
     <!-- The rules of the <style> of renderer/projects.html, between the two sheets as there: ui.css overrides them by its
@@ -18,6 +20,16 @@
     <link rel="stylesheet" href="../ui.css" vite-ignore />
     <style>
       html:not([data-ready]) body {
+        visibility: hidden;
+      }
+      /* The frame of the first picture (D-068): the sheets lay it out by the ids, as they do the page that takes its place
+         (src/mount.ts takes it away when the page is ready). */
+      #first {
+        display: contents;
+        visibility: visible;
+      }
+      /* Only the height of the row of buttons, which the older looks have above the list: its width depends on the texts. */
+      #first #search {
         visibility: hidden;
       }
       /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
@@ -43,6 +55,13 @@
   </head>
   <body class="projwin">
     <div id="app"></div>
+    <!-- After #app: what looks for an id finds the page's own element first. -->
+    <div id="first" aria-hidden="true">
+      <div id="title"></div>
+      <div id="bar"><div id="search"></div></div>
+      <div id="secs"></div>
+      <div id="list"></div>
+    </div>
     <script type="module" src="./src/projects.ts"></script>
   </body>
 </html>

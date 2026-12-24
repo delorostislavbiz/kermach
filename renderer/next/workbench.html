@@ -20,6 +20,16 @@
       html:not([data-ready]) body {
         visibility: hidden;
       }
+      /* The frame of the first picture (D-068): the sheets lay it out by the ids, as they do the page that takes its place
+         (src/mount.ts takes it away when the page is ready). */
+      #first {
+        display: contents;
+        visibility: visible;
+      }
+      /* Only the height of the row of buttons, which the older looks have above the list: its width depends on the texts. */
+      #first #search {
+        visibility: hidden;
+      }
       /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
       #app,
       #app > * {
@@ -43,6 +53,13 @@
   </head>
   <body class="projwin">
     <div id="app"></div>
+    <!-- After #app: what looks for an id finds the page's own element first. -->
+    <div id="first" aria-hidden="true">
+      <div id="title"></div>
+      <div id="bar"><div id="search"></div></div>
+      <div id="secs"></div>
+      <div id="list"></div>
+    </div>
     <script type="module" src="./src/workbench.ts"></script>
   </body>
 </html>

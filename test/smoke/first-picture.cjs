@@ -1,7 +1,8 @@
-// divergence: D-065
-// The first picture of the new project page: what a person sees when main shows the window, at `ready-to-show`,
-// and what they see when the page is ready and main has not told it the project yet. The answers are held on purpose, so
-// the check does not depend on how fast the computer is. Runner: run-first-picture.cjs.
+// divergence: D-065, D-068
+// The first picture of a new page, the project window's or the projects window's (SMOKE_WINDOW): what a person sees when
+// main shows the window, at `ready-to-show`, and what they see when the page is ready and main has not told it the project
+// or the list yet. The answers are held on purpose, so the check does not depend on how fast the computer is.
+// Runner: run-first-picture.cjs.
 'use strict';
 const electron = require('electron');
 const fs = require('fs');
@@ -39,6 +40,13 @@ const { app, BrowserWindow, ipcMain } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [UI, MODE, OFF] = String(process.env.SMOKE_LOOK).split('-');
+const LIST = process.env.SMOKE_WINDOW === 'projects';
+/** What the window's data is: main tells it last. */
+const TOLD = LIST ? 'projects:list' : 'project:info';
+/** The boxes the frame must have; the column of the sections is only in the newer looks. */
+const BOXES = LIST
+  ? { title: true, list: true, secs: UI === 'kermach' || UI === 'termius' }
+  : { title: true, center: true, bottom: true, side: !OFF };
 
 const gate = () => {
   let open = () => {};
@@ -48,13 +56,17 @@ const gate = () => {
 /** The first read waits until the window is shown; what tells of the project, until the page is ready. */
 const firstRead = gate();
 const data = gate();
-const DATA = new Set(['project:info', 'projects:list', 'projects:rail', 'term:list', 'layout:get', 'plugins:list']);
+const DATA = new Set([
+  ...['project:info', 'projects:list', 'projects:rail', 'term:list', 'layout:get', 'plugins:list'],
+  // The counts in the header of the projects window.
+  ...(LIST ? ['plugin:call'] : []),
+]);
 const held = new Set();
-const isProjectPage = (url) => url.includes('/dist/project.html');
+const isPage = (url) => url.includes(LIST ? '/dist/projects.html' : '/dist/project.html');
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, f) =>
   handle(channel, async (e, ...a) => {
-    if (isProjectPage(e.sender.getURL())) {
+    if (isPage(e.sender.getURL())) {
       if (channel === 'settings:first') await firstRead.passed;
       else if (DATA.has(channel)) {
         held.add(channel);
@@ -88,7 +100,7 @@ const LOOK = `(() => {
     ready: el.hasAttribute('data-ready'),
     look: [el.dataset.ui, el.dataset.mode].join('-'),
     body: getComputedStyle(document.body).backgroundColor,
-    frame: { title: of('title'), side: of('side'), center: of('center'), bottom: of('bottom') },
+    frame: Object.fromEntries(${JSON.stringify(Object.keys(BOXES))}.map((id) => [id, of(id)])),
     first: !!document.getElementById('first'),
     zeros: [...document.querySelectorAll('body *')].filter((e) => own(e).split(' ').includes('0') && seen(e)).map((e) => e.id || e.className),
     nameless: nameless.map((e) => e.id || e.className),
@@ -105,21 +117,38 @@ const moment = async (w, name) => {
   const [look, image] = await Promise.all([w.webContents.executeJavaScript(LOOK), w.webContents.capturePage()]);
   fs.writeFileSync(`${process.env.SMOKE_OUT}.${name}.png`, image.toPNG());
   lines.push(`${name}: ${JSON.stringify(look)}`);
-  const { side, center } = look.frame;
+  const wrong = Object.entries(BOXES).filter(([id, there]) => !!look.frame[id] !== there);
   check(
     `${name}: the frame is there`,
-    !!center && !!side === !OFF,
-    OFF ? 'the left panel is hidden for this project' : '',
+    !wrong.length,
+    wrong.map(([id, b]) => `${id} ${b ? 'missing' : 'extra'}`).join(', '),
   );
+  const pixels = new Set(new Uint32Array(Uint8Array.from(image.toBitmap()).buffer));
+  check(`${name}: the picture is not one colour`, pixels.size > 1, `${pixels.size}`);
   check(`${name}: in the look of the settings`, look.look === `${UI}-${MODE}`, look.look);
   check(`${name}: no false "0"`, !look.zeros.length, look.zeros.join(', '));
   check(`${name}: no empty name`, !look.nameless.length, look.nameless.join(', '));
-  return look;
+  // The colour of the places that have no text: the edges and the middle of the window.
+  const { width, height } = image.getSize();
+  const bitmap = image.toBitmap();
+  const at = (x, y) => {
+    const i = (Math.round(y * (height - 1)) * width + Math.round(x * (width - 1))) * 4;
+    return [bitmap[i + 2], bitmap[i + 1], bitmap[i]].join(',');
+  };
+  const places = {
+    title: [0.6, 0.003],
+    left: [0.003, 0.5],
+    middle: [0.6, 0.6],
+    bottom: [0.6, 0.997],
+    right: [0.997, 0.5],
+  };
+  const colours = Object.entries(places).map(([place, [x, y]]) => `${place} ${at(x, y)}`);
+  return { ...look, colours };
 };
 
 app.on('browser-window-created', (_e, w) => {
   w.once('ready-to-show', async () => {
-    if (!isProjectPage(w.webContents.getURL())) return;
+    if (!isPage(w.webContents.getURL())) return;
     const shown = await moment(w, 'shown');
     check('shown: the first read is still held', !shown.ready);
     firstRead.open();
@@ -130,19 +159,24 @@ app.on('browser-window-created', (_e, w) => {
     // What the page draws right after it is ready.
     await sleep(300);
     const ready = await moment(w, 'ready');
-    check('ready: the project is not told yet', ready.ready && held.has('project:info'), [...held].join(', '));
+    check(`ready: ${TOLD} is not answered yet`, ready.ready && held.has(TOLD), [...held].join(', '));
     check('ready: the frame of the first picture is gone', !ready.first);
     check('ready: the frame did not move', JSON.stringify(ready.frame) === JSON.stringify(shown.frame));
+    const other = ready.colours.filter((c, i) => c !== shown.colours[i]);
+    check('ready: the colours are those of the first picture', !other.length, `${other} (were ${shown.colours})`);
     data.open();
     await sleep(1500);
-    const name = await w.webContents.executeJavaScript(`(document.getElementById('sideName') || {}).textContent || ''`);
+    const name = await w.webContents.executeJavaScript(
+      `(document.querySelector('${LIST ? '#list .row .n' : '#sideName'}') || {}).textContent || ''`,
+    );
     check('the name comes with the data', name === 'project', name);
     done(ok);
   });
 });
 setTimeout(() => {
-  lines.push('the project window was not done in 40 s');
+  lines.push(`the ${LIST ? 'projects' : 'project'} window was not done in 40 s`);
   done(false);
 }, 40000);
-process.argv.push('--project', String(process.env.SMOKE_PROJECT), '--pages=projects:next,project:next');
+if (!LIST) process.argv.push('--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--pages=projects:next,project:next');
 require(require('../app-entry.cjs').appEntry(ROOT).entry);
