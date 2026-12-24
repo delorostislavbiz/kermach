@@ -13,8 +13,9 @@ const guard = require('../guard.cjs');
  * One start of a probe. Whether every check of it passed.
  * @param {string} probe the name of the file of the probe, without .cjs
  * @param {string} look kermach, termius, studio or deck; light or dark; off
+ * @param {'project' | 'projects'} [window] the window of the probe, SMOKE_WINDOW; `projects` has one project in its list
  */
-function start(probe, look) {
+function start(probe, look, window = 'project') {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), `kermach-${probe}-`));
   const data = path.join(base, 'data');
   const project = path.join(base, 'project');
@@ -29,7 +30,15 @@ function start(probe, look) {
     const prefs = { v: 1, imported: true, sideOff: { [project]: true }, grpOff: {} };
     fs.writeFileSync(path.join(data, 'window-prefs.json'), JSON.stringify(prefs));
   }
-  const out = process.env.SMOKE_KEEP ? `${process.env.SMOKE_KEEP}-${look}.txt` : path.join(base, 'out.txt');
+  if (window === 'projects') {
+    const one = { id: 'p1', name: 'project', path: project, color: '#21B568', icon: 'folder' };
+    fs.writeFileSync(
+      path.join(data, 'projects.json'),
+      JSON.stringify({ v: 2, groups: [], projects: [one], importedFromOrca: { at: '', count: 0 } }),
+    );
+  }
+  const kept = `${process.env.SMOKE_KEEP}-${window === 'project' ? '' : `${window}-`}${look}.txt`;
+  const out = process.env.SMOKE_KEEP ? kept : path.join(base, 'out.txt');
   const env = {
     ...guard.scrub(process.env),
     SMOKE_DATA: data,
@@ -37,6 +46,7 @@ function start(probe, look) {
     SMOKE_PROJECT: project,
     SMOKE_OUT: out,
     SMOKE_LOOK: look,
+    SMOKE_WINDOW: window,
   };
   delete env.ELECTRON_RUN_AS_NODE;
   const r = spawnSync(electron, [path.join(__dirname, `${probe}.cjs`)], {
@@ -50,7 +60,9 @@ function start(probe, look) {
   try {
     text = fs.readFileSync(out, 'utf8');
   } catch {}
-  console.log(`${probe}, ${look} (exit ${r.status ?? (r.error?.code || r.signal)})\n${text || 'no result file'}`);
+  console.log(
+    `${probe}, ${window}, ${look} (exit ${r.status ?? (r.error?.code || r.signal)})\n${text || 'no result file'}`,
+  );
   spawnSync(process.execPath, [path.join(__dirname, 'stop-daemon.cjs')], {
     env: { ...env, KERMACH_DATA: data, KERMACH_PIPE: pipe, ELECTRON_RUN_AS_NODE: '1' },
     timeout: 30000,

@@ -246,7 +246,7 @@ Main's channel table `main/ipc/channels.ts` gets a row for each new channel, as 
 ### 2.3 The page's start, in order
 
 1. The HTML has the CSP, the links to the CSS files (8.2), and one inline rule: `html:not([data-ready]) body { visibility: hidden }`.
-   The project page also has the frame of its first picture (`#first`, D-065), which is seen until step 8, and before the
+   Both pages also have the frame of their first picture (`#first`, D-065, D-068), which is seen until step 8, and before the
    sheets a script with the look, which the scheme answers itself (`main/first-look.ts`): no call of the bridge, no text.
 2. The entry runs `settings:first`.
 3. It applies the look: the CSS variables, `data-ui` and `data-mode` on `<html>` (S1, ported from `theme.js:28-122`).
@@ -287,7 +287,7 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
 - **No wrong colours (t257).** Main creates both windows with `show: false` and `backgroundColor: settings.background()`
   (`project-window.ts:120`, `projects-window.ts:773`), a colour taken from the same look. The page's body is hidden until
   step 8. So the first frame the person can see is that background, and then the frame drawn in the look's colours.
-  In the project window the first frame is the frame of the window in those colours (D-065).
+  On both new pages the first frame is the frame of the window in those colours (D-065, D-068).
 - **No untranslated frame (t258):** the text is drawn only after the dictionary is set.
 - **The window is shown at `ready-to-show`,** as today (no change to main's start). This design expected that on the new
   page the event could come before `data-ready`, with the blank background on screen. The order depends on the
@@ -306,8 +306,8 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
     attribute with a `MutationObserver` and noted a `data-ready` set before the injection at the time of the injection.
   - The table prints `ready-to-show`, `data-ready` and the first contentful paint beside the key.
   - The gap is the first paint − `ready-to-show`, the time the window stands empty. Over 100 ms it stops the stable flip (the
-    owners, 24.12.2026). The frame of the project window makes its first paint (D-065); it has no text and no image, so it is
-    no contentful paint. The time to the first contentful paint is printed beside the gap and stops nothing.
+    owners, 24.12.2026). The frame of a new page makes its first paint (D-065, D-068); it has no text and no image, so
+    it is no contentful paint. The time to the first contentful paint is printed beside the gap and stops nothing.
 
   - A window that is never shown (the perf script stubs `show`) gets no paint entry at all, `first-paint` neither,
     though the page reports itself visible (`document.visibilityState` "visible", `document.hidden` false) and main

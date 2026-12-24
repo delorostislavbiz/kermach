@@ -1,7 +1,7 @@
-// The look of the new project page before its code runs (D-065): a script that the scheme answers itself
-// (main/app-scheme.ts FIRST_LOOK) and the page has in its <head>. The window is shown at `ready-to-show`, which comes
-// before the page's first read; so the frame that project.html has in its markup is drawn in the colours of the theme and
-// without the left panel where a person has hidden it. The page writes the same look again after its first read
+// The look of a new page before its code runs (D-065, D-068): a script that the scheme answers itself
+// (main/app-scheme.ts FIRST_LOOK) and both pages have in their <head>. The window is shown at `ready-to-show`, which comes
+// before the page's first read; so the frame that the page has in its markup is drawn in the colours of the theme, and in
+// the project window without the left panel where a person has hidden it. The page writes the same look again after its first read
 // (renderer/next/src/shared/look.ts); test/unit/first-look.test.mts holds the two together on every look.
 import type { LookAnswer } from './settings.ts';
 
