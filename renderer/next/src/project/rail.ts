@@ -24,6 +24,7 @@ import { ProjectArt, safeColor } from '../shared/icons.ts';
 import type { LookValue } from '../shared/look.ts';
 import type { MenuEntry } from '../shared/menu.ts';
 import { stateShapes } from '../shared/states.ts';
+import { sign } from '../shared/sign.ts';
 
 /** The settings of the section, as main keeps them (contract/shapes.ts Rail). */
 export const RailCfg = Schema.Struct({
@@ -275,7 +276,7 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
         .attr('role', 'button')
         .on('click', p.fold)
         .children(
-          h.span.class('ch').children('▾'),
+          h.span.class('ch').children(sign(h, 'chevD', 9)),
           h.span.class('tx').children(`${t('page.railProjects', 'Projects')}${listed ? ` · ${rows.length}` : ''}`),
           h.span.class('w').children(waiting ? t('page.railWaitN', '{n} waiting', { n: waiting }) : ''),
           h.span
@@ -284,7 +285,7 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
             .ref(RailMore)
             .attrs({ role: 'button', title: t('page.railSettings', 'Section settings') })
             .on('click', p.more)
-            .children('⋯'),
+            .children(sign(h, 'more', 15)),
         ),
       h.div.id('sideProjList').children(...rows.map(row)),
     );

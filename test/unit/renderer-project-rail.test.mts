@@ -64,9 +64,16 @@ function treeOf(html: string): Node[] {
   if (stack.length !== 1) throw new Error(`<${stack.at(-1)!.tag}> is not closed`);
   return top.kids;
 }
+/** divergence: D-066. The character of the legacy page that a drawing of the new one stands for. */
+const SIGNS: Record<string, string> = { more: '⋯', chevD: '▾', chevR: '▸' };
+const signOf = (n: TestHost.TestElement): string | undefined => SIGNS[n.attrs['data-sign'] ?? ''];
 /** An element of the test host as the same tree. */
 const hostTree = (n: TestHost.TestNode): Node =>
-  n._tag === 'Text' ? n.text : { tag: n.tag, attrs: { ...n.attrs }, kids: n.children.map(hostTree) };
+  n._tag === 'Text'
+    ? n.text
+    : signOf(n)
+      ? String(signOf(n))
+      : { tag: n.tag, attrs: { ...n.attrs }, kids: n.children.map(hostTree) };
 /** What is compared: the classes in any order, a style without spaces, no testids, the text joined, no empty text. */
 function plain(nodes: readonly Node[]): unknown[] {
   const out: unknown[] = [];

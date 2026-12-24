@@ -1033,7 +1033,7 @@ describe('renderer/next: the minimal project page', () => {
         page.fake.fire('term:show', 'c');
         yield* page.wait();
         expect(page.textOf('curTab')).toBe('Old· failed to start');
-        expect(page.textOf('layoutBtn')).toBe('Layout: single ▾');
+        expect(page.textOf('layoutBtn')).toBe('Layout: single');
       }),
     );
   });

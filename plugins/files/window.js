@@ -22,6 +22,7 @@ function filesSetup(host) {
   const D = w.Dialogs;
   const POSIX = host.project.path.startsWith('/');
   const SEP = POSIX ? '/' : '\\';
+  const I_MORE = '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>';
   const ICON = (/** @type {string} */ d, size = 14) => `<svg class="fi" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const I_FOLDER = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>';
   const I_FILE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
@@ -83,8 +84,8 @@ function filesSetup(host) {
     ${FRAME} .frow:hover, ${FRAME} .frow.ctx { background: var(--selected); }
     ${FRAME} .ftree .frow { padding-left: calc(4px + var(--d) * 14px + 12px) !important; }
     ${FRAME} .ftree .frow[data-dir="1"] { padding-left: calc(4px + var(--d) * 14px) !important; }
-    ${FRAME} .ftree .frow[data-dir="1"]::before { content: '▸'; width: 8px; flex-shrink: 0; font-size: 8px; text-align: center; }
-    ${FRAME} .ftree .frow[data-open="1"]::before { content: '▾'; }
+    ${FRAME} .ftree .frow[data-dir="1"]::before { content: ''; width: 8px; height: 8px; background: currentColor; mask: var(--sign-r) center / contain no-repeat; flex-shrink: 0; }
+    ${FRAME} .ftree .frow[data-open="1"]::before { mask-image: var(--sign-d); }
     ${FRAME} .ftree .frow[data-open="1"] .n { font-weight: 700; }
     ${FRAME} .ftree .fstat { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 4px 2px calc(4px + var(--d) * 14px + 12px) !important; overflow-wrap: anywhere; box-sizing: border-box; }
     ${FRAME} .fres .frow { padding-left: 4px !important; }
@@ -112,7 +113,7 @@ function filesSetup(host) {
   panel.id = 'plugin-files-panel';
   panel.hidden = true;
   panel.innerHTML = `<div class="fh"><div class="t"></div><div class="fbtn" data-act="refresh">${ICON(I_REFRESH)}</div><div class="fbtn" data-act="close">${ICON(I_CLOSE)}</div></div>
-    <div class="fs"><div class="fq"><input type="text" spellcheck="false"><div class="fmore" role="button">⋯</div></div><label><input type="checkbox"><span></span></label></div>
+    <div class="fs"><div class="fq"><input type="text" spellcheck="false"><div class="fmore" role="button">${ICON(I_MORE, 16)}</div></div><label><input type="checkbox"><span></span></label></div>
     <div class="ftree"></div><div class="fres" hidden></div><div class="fstat" hidden></div><div class="fnote" hidden></div>`;
   // At the top of the column: the Git list (if open) goes under "Files".
   host.right.insertBefore(panel, host.right.firstChild);

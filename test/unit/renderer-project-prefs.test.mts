@@ -24,6 +24,8 @@ type Page = {
   readonly pressGroup: (g: string) => Effect.Effect<void>;
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly head: (g: string) => TestHost.TestElement | undefined;
+  /** Which sign the head of a group has: open or folded. */
+  readonly signOf: (g: string) => string | undefined;
   readonly sets: () => readonly (readonly unknown[])[];
   /** Another window changed the preferences. */
   readonly changed: (p: unknown) => Effect.Effect<void>;
@@ -77,6 +79,14 @@ describe('renderer/next: hiding the left panel and folding the groups', () => {
         pressGroup: (g) => click(head(g)),
         byId,
         head,
+        signOf: (g) => {
+          const signs = (e: TestHost.TestElement): string[] => [
+            ...(e.attrs['data-sign'] ? [e.attrs['data-sign']] : []),
+            ...e.children.flatMap((c) => ('attrs' in c ? signs(c as TestHost.TestElement) : [])),
+          ];
+          const el = head(g);
+          return el && signs(el)[0];
+        },
         sets: () => fake.calls.filter((c) => c.ch === 'prefs:set').map((c) => c.args),
         changed: (p) =>
           Effect.suspend(() => {
@@ -133,12 +143,12 @@ describe('renderer/next: hiding the left panel and folding the groups', () => {
         expect(p.sets()).toEqual([[{ grpOff: { agents: true } }]]);
         expect(p.byId('list')?.attrs['class']).toContain('g-agents');
         expect(p.head('agents')?.attrs['class']).toContain('off');
-        expect(Locator.textOf(p.head('agents') as TestHost.TestElement)).toContain('▸');
+        expect(p.signOf('agents')).toBe('chevR');
         yield* p.pressGroup('agents');
         // Whole map: main keeps only the folded ones (D-036), so an open group is a map without it.
         expect(p.sets().at(-1)).toEqual([{ grpOff: {} }]);
         expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-agents');
-        expect(Locator.textOf(p.head('agents') as TestHost.TestElement)).toContain('▾');
+        expect(p.signOf('agents')).toBe('chevD');
       }),
     );
   });

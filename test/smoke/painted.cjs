@@ -8,6 +8,28 @@
  * part itself is told. `xmlns` in the text of a legacy drawing says nothing in HTML.
  */
 const PAINTED = `(() => {
+  // divergence: D-066
+  // The new page draws the signs "more", "open" and "next menu", the legacy one writes characters. In these places, and in
+  // no other, a character of the legacy page gives way to the drawing of the new one (renderer/next/src/shared/sign.ts) with
+  // its size, and the rest is compared as it was. A character left on the new page has no drawing, and is a difference:
+  // only the legacy page is changed here.
+  const DRAWN = {
+    '⋯': { box: '0 0 24 24', body: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', name: 'more' },
+    '▾': { box: '5 5 14 14', body: '<path d="M6 9l6 6 6-6"/>', name: 'chevD' },
+    '▸': { box: '5 5 14 14', body: '<path d="M9 6l6 6-6 6"/>', name: 'chevR' },
+  };
+  const PLACES = [['#addMenu .dd', 9, ''], ['#navMore', 16, ''], ['#secList .more', 15, ''], ['#list .more', 15, ''], ['.dlg-menu .item span', 9, 'margin-left: 5px']];
+  if (!location.pathname.includes('/dist/'))
+    for (const [place, size, style] of PLACES)
+      for (const el of document.querySelectorAll(place))
+        for (const n of [...el.childNodes]) {
+          const d = n.nodeType === 3 && DRAWN[n.data.trim().slice(-1)];
+          if (!d) continue;
+          const t = document.createElement('template');
+          t.innerHTML = '<svg width="' + size + '" height="' + size + '" viewBox="' + d.box + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-sign="' + d.name + '" aria-hidden="true" style="display: inline-block; vertical-align: middle; flex-shrink: 0; ' + style + '">' + d.body + '</svg>';
+          n.data = n.data.trim().slice(0, -1).trim();
+          n.after(t.content);
+        }
   const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
     'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
     'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',

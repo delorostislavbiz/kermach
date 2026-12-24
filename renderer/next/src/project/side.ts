@@ -11,6 +11,7 @@ import type { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { TESTID } from '../shared/testids.ts';
+import { sign } from '../shared/sign.ts';
 import type { railView } from './rail.ts';
 import { liveCount, tabList, type TabListProps } from './tab-list.ts';
 
@@ -80,7 +81,10 @@ export const side = <M>(
         .class(newTabOpen && 'open')
         .on('click', newTab)
         .attrs({ title: t('page.novayaVkladka', 'New tab'), 'data-testid': TESTID.projectNewTab })
-        .children(h.span.id('newTabTx').children(t('page.newTabBtn', '+ New tab')), h.span.class('dd').children('▾')),
+        .children(
+          h.span.id('newTabTx').children(t('page.newTabBtn', '+ New tab')),
+          h.span.class('dd').children(sign(h, 'chevD', 9)),
+        ),
       h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).on('click', hide).children(panelIcon(h)),
     ),
     h.div

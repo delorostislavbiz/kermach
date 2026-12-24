@@ -104,6 +104,7 @@
     .bnbtn:hover { background: var(--hover); }
     .bnbtn.main { border-color: var(--accent); color: var(--accent); }
     .bnbtn[disabled] { opacity: .5; }
+    .bnsub { display: inline-block; width: 9px; height: 9px; margin-left: 5px; vertical-align: middle; background: currentColor; mask: var(--sign-d) center / contain no-repeat; }
     .bnitem { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; }
     .bnitem:hover { background: var(--hover); }
     .bnitem .n { flex-shrink: 0; min-width: 18px; height: 18px; border-radius: 9px; background: #21B568; color: #fff; text-align: center; font-weight: bold; font-size: 11px; line-height: 18px; }
@@ -832,7 +833,8 @@
       const send = document.createElement('button');
       send.className = 'bnbtn main';
       send.dataset.a = 'send';
-      send.textContent = `${I18n.t('browser.notesSend', 'Отправить агенту')} ▾`;
+      send.textContent = I18n.t('browser.notesSend', 'Отправить агенту');
+      send.insertAdjacentHTML('beforeend', '<i class="bnsub"></i>');
       send.disabled = !!s.sending;
       send.onclick = () => { sendNotes(s, send).catch((e) => host.log(`пометки: ${e}`)); };
       const clear = document.createElement('button');
