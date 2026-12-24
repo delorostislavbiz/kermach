@@ -4,8 +4,8 @@
 //   (its tables are those the script gave before S5), the order of its blocks, and its verdict: main against 1.2.0, +3 % a gate row;
 // - the sides come from the arguments: three builds, or one build with the two pages; both together or neither is refused;
 // - the order of the pages mode: A B A B A B, the reverse in sitting 2, throwaway sitting 0 is one block a side;
-// - the verdict of the pages mode: the later of window_ms and fcp_ms on both sides, +10 % a row (answers-05-s7 §5); the gap,
-//   fcp_ms − window_ms of the new page, over 100 ms is a question for the owners and not a pass; fewer than 18 values of a row or of a gap is not a pass; the rows left out are named and are
+// - the verdict of the pages mode: the later of window_ms and fcp_ms on both sides, +50 % a row (answers-05-s9 §3); the gap,
+//   fcp_ms − window_ms of the new page, over 100 ms is not a pass (the owners, 24.12.2026); fewer than 18 values of a row or of a gap is not a pass; the rows left out are named and are
 //   not counted; the exit code of `sum` says the same as its last line.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -200,8 +200,12 @@ describe('perf-gate: the verdict of the pages mode', () => {
     expect(at(v, 'first-cold').change).toBeCloseTo(0, 5);
     expect(v.text).toMatch(/within \+50 %/);
   });
-  // docs/answers-05-s9.md §3: only a row more than 50 % worse stops; from over +10 % to +50 % it is named; the gap is printed.
-  const cold = (ms: number) => verdict(pagesRows(even, (k) => ({ ...even(k), fcp_ms: k === 'cold' ? ms : 1000 })));
+  // docs/answers-05-s9.md §3: only a row more than 50 % worse stops; from over +10 % to +50 % it is named. The window
+  // of the slow row is as late as its paint, so the gap has no part in it.
+  const cold = (ms: number) =>
+    verdict(
+      pagesRows(even, (k) => ({ ...even(k), ...(k === 'cold' ? { window_ms: ms, fcp_ms: ms } : { fcp_ms: 1000 }) })),
+    );
   const NAMED = /over \+10 % and up to \+50 %[^\n]*/;
   it('exactly +10 % passes and is not named', () => {
     const v = cold(1100);
@@ -229,12 +233,23 @@ describe('perf-gate: the verdict of the pages mode', () => {
     expect(v.text).toMatch(/OVER \+50 %: first window ready, cold, ms \+50\.1 % \(legacy 1000, next 1501\)/);
     expect(v.text).toMatch(/does NOT pass/);
   });
-  it('a large gap changes nothing: it is printed, with no question and no line of its own', () => {
-    const v = verdict(pagesRows(gapOf(900), gapOf(900)));
+  // The owners, 24.12.2026, in place of answers-05-s9 §3.4: the window must not stand empty for more than 100 ms.
+  it('a gap of exactly 100 ms passes', () => {
+    const v = verdict(pagesRows(gapOf(100), gapOf(100)));
     expect(v.passes).toBe(true);
-    expect(v.text).toMatch(/\| cold \| yes \| 900 \| 18 \|/);
-    expect(v.text).not.toMatch(/QUESTION|over 100 ms|the gap is within/);
-    expect(v).not.toHaveProperty('question');
+    expect(v.text).toMatch(/the gap is within 100 ms on every counted kind/);
+  });
+  it('a gap over 100 ms stops the flip, also when every row is even, and each kind is named', () => {
+    const v = verdict(pagesRows(gapOf(101), gapOf(101)));
+    expect(v.rows.every((r: any) => !r.over)).toBe(true);
+    expect(v.passes).toBe(false);
+    expect(v.text).toMatch(/\| cold \| yes \| 101 \| 18 \|/);
+    expect(v.text).toMatch(/the gap is OVER 100 ms: cold 101; warm 101/);
+  });
+  it('the gap of a row that is left out stops nothing', () => {
+    const v = verdict(pagesRows(gapOf(900), gapOf(900)), ['first-cold', 'first-warm', 'first-tabs']);
+    expect(v.passes).toBe(true);
+    expect(v.text).not.toMatch(/the gap is/);
   });
   it('a start with no gap is a missing value of its row: not a pass', () => {
     const v = verdict(pagesRows(even, (k) => ({ ...even(k), fcp_ms: k === 'cold' ? undefined : 1000 })));
@@ -329,7 +344,9 @@ describe('perf-gate: the mixed side of S5 (projects:next,project:legacy)', () =>
       ),
     );
     expect(wideCold.text).toMatch(/\| cold \| yes \| 150 \| 18 \|/);
-    expect(wideCold.passes).toBe(true);
+    // It stops the flip; the legacy window of `tabs` has no gap to stop it.
+    expect(wideCold.passes).toBe(false);
+    expect(wideCold.text).toMatch(/the gap is OVER 100 ms: cold 150; warm 150\n/);
   });
   // docs/answers-05-pages-ab.md §2 and §4: the window is shown at ready-to-show, so the person sees the content at the
   // later of ready-to-show and the first contentful paint.
@@ -495,9 +512,10 @@ describe('perf-gate: sum knows the pages of the run', () => {
       first ? coldNext(row)(side, kind, first) : {};
 
   it('exit 1: one row just over +50 %', () => ends('code-slow', 1, NOT, coldNext({ fcp_ms: 1501 })));
-  it('exit 0: exactly +50 %', () => ends('code-edge', 0, PASSES, coldNext({ fcp_ms: 1500 })));
+  it('exit 0: exactly +50 %', () => ends('code-edge', 0, PASSES, coldNext({ window_ms: 1500, fcp_ms: 1500 })));
   // The window of the new page is at 960: an fcp_ms of 1400 is a gap of 440 ms, and +40 % on the row.
-  it('exit 0: a large gap does not change the code', () => ends('code-gap', 0, PASSES, coldNext({ fcp_ms: 1400 })));
+  it('exit 1: a gap over 100 ms, the row itself within the limit', () =>
+    ends('code-gap', 1, NOT, coldNext({ fcp_ms: 1400 })));
   it('exit 1: one value of a row is not there', () => ends('code-short', 1, NOT, oneColdNext({ fcp_ms: null })));
   it('exit 1, and the start is named: a start without fcp_ms (answers-05-fcp §2.3)', () => {
     const r = sum(mk('code-no-fcp', MIXED, oneColdNext({ fcp_ms: null })));

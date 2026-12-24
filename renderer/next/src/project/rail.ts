@@ -215,6 +215,8 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
   const rows = railRows(p.rail, p.cfg);
   const waiting = p.rail.all.filter((r) => r.waiting > 0).length;
   const { height } = p.cfg;
+  // Main's list has come: it names the project of the window. Until then no "· 0" (D-065).
+  const listed = p.rail.me !== '' || rows.length > 0;
   const row = (r: RailRow, i: number) => {
     const c = safeColor(r.color);
     const code = r.waiting ? 'waiting' : r.working ? 'working' : '';
@@ -274,7 +276,7 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
         .on('click', p.fold)
         .children(
           h.span.class('ch').children('▾'),
-          h.span.class('tx').children(`${t('page.railProjects', 'Projects')} · ${rows.length}`),
+          h.span.class('tx').children(`${t('page.railProjects', 'Projects')}${listed ? ` · ${rows.length}` : ''}`),
           h.span.class('w').children(waiting ? t('page.railWaitN', '{n} waiting', { n: waiting }) : ''),
           h.span
             .class('more')

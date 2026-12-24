@@ -23,7 +23,13 @@ export const fakeRoot = () => {
     style,
     dataset,
     lang: '',
-    removeAttribute: () => void (el.lang = ''),
+    removeAttribute: (name: string) => {
+      if (name === 'lang') el.lang = '';
+      if (name === 'style') {
+        vars.clear();
+        style.colorScheme = '';
+      }
+    },
     classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) },
   };
   return {

@@ -525,7 +525,7 @@ function apply(w: Page) {
  * look()'s last branch, the bare scheme without `ui` and `vars`, is not reached: `cur.ui` is always one of
  * uiThemes.UIS (clean(), on load and on set), and uiThemes.look answers every one of them but termius.
  */
-type LookAnswer = NonNullable<ReturnType<typeof uiThemes.look>> | uiThemes.TermiusLook;
+export type LookAnswer = NonNullable<ReturnType<typeof uiThemes.look>> | uiThemes.TermiusLook;
 
 /**
  * The colours of the current theme: Light, Dark and Nahorniak's themes have their own (main\ui-themes.js); Termius Dark is a Themes plugin scheme
@@ -977,6 +977,9 @@ const windowPrefs = (): typeof import('./window-prefs.ts') => {
   return prefsModule;
 };
 
+/** Whether the left panel of the project in this folder is hidden (the first picture of its new page, D-065). */
+const sideOff = (dir: string): boolean => windowPrefs().get().sideOff[dir] === true;
+
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */
 const langNow = () => cur.lang;
 /** The settings write number (t2082): it grows on every write of settings.json and on load, and i18n uses it to drop its remembered dictionary. */
@@ -995,6 +998,7 @@ export {
   look,
   schemes,
   background,
+  sideOff,
   dress,
   onChange,
   pluginOn,

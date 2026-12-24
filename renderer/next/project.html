@@ -7,6 +7,8 @@
       content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'none'"
     />
     <title>Kermach</title>
+    <!-- The look of the theme before the first read; the scheme writes it (main/first-look.ts), it is no file. -->
+    <script src="./first-look.js" vite-ignore></script>
     <!-- The order of the sheets is that of renderer/index.html: xterm's, theme.css, the page's own rules, ui.css. The sheets of
          renderer/ are served by the scheme (docs/renderer-design.md §8.2): not bundled, not copied. xterm's and the page's
          come from the build, as imports of a <style>: a <link> to a file of the build would land after ui.css. -->
@@ -22,6 +24,15 @@
       html:not([data-ready]) body {
         visibility: hidden;
       }
+      /* The frame of the first picture (D-065): over #app, so that it moves nothing there; the page takes it away when it
+         is ready (src/mount.ts). The sheets draw it by the ids. */
+      #first {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        visibility: visible;
+      }
       /* The sheets lay out the children of <body>. Here they are two levels down: in #app, then in the root. */
       #app,
       #app > * {
@@ -31,6 +42,19 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- After #app: what looks for an id finds the page's own element first. -->
+    <div id="first" aria-hidden="true">
+      <div id="main">
+        <div id="side"></div>
+        <div id="center">
+          <div id="tabrow"></div>
+          <div id="panes"></div>
+        </div>
+        <div id="right" hidden></div>
+      </div>
+      <div id="bottom"></div>
+      <div id="title"><div id="sideHead"></div></div>
+    </div>
     <script type="module" src="./src/project.ts"></script>
   </body>
 </html>

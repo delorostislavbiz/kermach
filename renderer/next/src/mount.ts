@@ -48,6 +48,8 @@ export const start = (
     Effect.gen(function* () {
       yield* startShell(name);
       yield* mount(root, yield* pageFallback(name));
+      // The frame of the first picture (project.html) gives way to the page in the same task.
+      document.getElementById('first')?.remove();
       document.documentElement.setAttribute('data-ready', '');
       // The moment for scripts/perf-baseline-main.cjs, read from the performance buffer (docs/answers-05-s7.md §5).
       performance.mark('data-ready');
