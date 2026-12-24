@@ -35,7 +35,7 @@
 // ready-to-show, and the person sees its content at the page's first contentful paint, docs/answers-05-s7.md §5); the
 // table prints window_ms, data_ms and fcp_ms beside it. A row stops only when the new page is more than 50 % worse than the
 // legacy one; a row over +10 % and up to +50 % is named with both numbers and stops nothing (docs/answers-05-s9.md §3).
-// The gap of the new page, fcp_ms − window_ms of each start (the time the window shows only its background), is printed
+// The gap of the new page, fcp_ms − window_ms of each start (the time the window has no text yet), is printed
 // for the kinds whose first window is new; its pooled median over 100 ms stops the flip (the owners, 24.12.2026, in
 // place of answers-05-s9 §3.4), and fewer than 18 values are not a pass. Both sides get --show, so each
 // window is shown at its ready-to-show and paints (a window never shown has none, docs/answers-05-fcp.md §2). A start
@@ -544,7 +544,7 @@ function pagesVerdict(rows, { leaveOut = [], next = 'next' } = {}) {
     );
   lines.push(
     '',
-    '| Gap, fcp_ms − window_ms, next page (the window shows only its background) | Counts | median ms (limit 100) | values |',
+    '| Gap, fcp_ms − window_ms, next page (the window has no text yet) | Counts | median ms (limit 100) | values |',
     '|---|---|---|---|',
   );
   for (const g of gaps)

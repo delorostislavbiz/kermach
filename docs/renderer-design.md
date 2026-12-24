@@ -305,7 +305,8 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
     `performance.mark('data-ready')` that `mount.ts` makes where it sets the attribute. Until then it waited for the
     attribute with a `MutationObserver` and noted a `data-ready` set before the injection at the time of the injection.
   - The table prints `ready-to-show`, `data-ready` and the paint beside the key; the gap is paint − `ready-to-show`, the
-    time the window shows only its background.
+    time the window has no text yet: the projects window shows its background, the project window its frame (D-065; the
+    frame has no text and no image, so it is no contentful paint). Over 100 ms it stops the stable flip (the owners, 24.12.2026).
 
   - A window that is never shown (the perf script stubs `show`) gets no paint entry at all, `first-paint` neither,
     though the page reports itself visible (`document.visibilityState` "visible", `document.hidden` false) and main

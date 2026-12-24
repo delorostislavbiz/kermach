@@ -265,8 +265,8 @@ counted by the rules of another.
   is named with both numbers and stops nothing (`docs/answers-05-s9.md` §3; until 23.12.2026 the limit was +10 %).
 - **The gap** is `fcp_ms − window_ms` of each start, the time the window shows only its background (Q4 of answers-05-s2; from the
   next sitting on, `docs/answers-05-s7.md` §5; before it was `gap_ms`, ready-to-show to data-ready). It is for the kinds whose first
-  window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». The gap is printed only: it has no verdict and does not change the exit code (`docs/answers-05-s9.md` §3.4; until
-  23.12.2026 a median over 100 ms was a question for the owners and not a pass).
+  window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». A median over 100 ms stops the stable flip (the owners, 24.12.2026,
+  in place of `docs/answers-05-s9.md` §3.4). Since D-065 the project window shows its frame in that time, not only its background.
 - **A start without `fcp_ms`** is an error of the run, not a missing value (answers-05-fcp §2.3): `NO fcp_ms` names each such start
   (sitting, block, round, kind), a start of a left-out row too, and the A/B does not pass (exit 1).
 - **Fewer than 18 values** of a row on a side prints `NOT ENOUGH values` and is not a pass.
