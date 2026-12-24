@@ -63,7 +63,7 @@
 | Bad payloads | Report mode through 05. Refusing is decided at the removal of the legacy pages, from the journals | §3.12 |
 | Devtools | A browser workbench with the fake adapter. Not in the Electron window; never in a build | §3.13 |
 | Perf | The rule of 14.12 for main's start; an A/B of the setting on the stable flip build: only a row more than 50 % worse than the legacy page stops | §4.1, answers-05-s9 §3 |
-| Releases | `main` stays releasable. Both windows flip in stable in one release (the owners, 23.12.2026: «Prepare the stable flip as a draft PR, both windows in one release»); a window's legacy page goes in the release after | §5.2 |
+| Releases | `main` stays releasable. Both windows flip in stable in one release (the owners, 23.12.2026: «Prepare the stable flip as a draft PR, both windows in one release»); S10 removes both legacy pages in one release after it (the owners, 24.12.2026) | §5.2 |
 
 ### 0.3 Not in this plan
 
@@ -326,8 +326,10 @@ The flake policy, the leftover guard and the quarantine are those of ADR 0006.
     - the echo in the renderer and the throughput (S1).
   - **The limit (answers-05-s9 §3, 23.12.2026):** a row stops the flip only when the pooled median of the new page is more
     than 50 % worse than the legacy page's; exactly 50 % passes. A row from over +10 % to +50 % is written down with both
-    numbers, goes into one issue with the label `after-05`, and nobody optimizes it in 05. The gap (`fcp_ms − window_ms`)
-    stops the flip when its pooled median is over 100 ms (the owners, 24.12.2026, in place of answers-05-s9 §3.4). Optimizing is not a goal of 05.
+    numbers, goes into one issue with the label `after-05`, and nobody optimizes it in 05. The gap guards
+    against an empty window: `fp_ms − window_ms`, from the window to the page's first paint, on both new pages. It stops the
+    flip when its pooled median is over 100 ms (the owners, 24.12.2026, in place of answers-05-s9 §3.4). The time to the
+    texts, `fcp_ms − window_ms`, is printed only. Optimizing is not a goal of 05.
   - **When:** one measurement for each stable flip, on the build that ships. Channel next has no speed gate: a flip there
     merges on green CI.
 - **The flip's build** is also measured against a fresh 1.1.1. That number is reported, not gated.
@@ -428,7 +430,7 @@ The flip is one release:
 - the flip build is measured against a fresh 1.1.1 and reported;
 - if `effect` has a newer release, the upgrade is asked for before the tag (answers §5.3).
 
-**S10 — The legacy pages removed,** each in the release after its flip is published.
+**S10 — The legacy pages removed,** both in one release, after the stable flip is published (the owners, 24.12.2026).
 - **Deleted:** the legacy page's HTML and scripts. `renderer/plugin-worker.js` stays, and so does the CSS the new pages
   use.
 - **The lint list:** take `renderer/next/src/shared/css/**` out of the lint `LEGACY` list (`vite.config.ts`). Once the legacy

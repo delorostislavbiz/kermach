@@ -263,10 +263,14 @@ counted by the rules of another.
   The third tab (`three_tabs_ms`) and the six memory rows are the same key on both sides. Every row is in the verdict. A row stops only
   when the pooled median of the next side is more than 50 % over the legacy one (exactly +50 % passes); a row from over +10 % to +50 %
   is named with both numbers and stops nothing (`docs/answers-05-s9.md` §3; until 23.12.2026 the limit was +10 %).
-- **The gap** is `fcp_ms − window_ms` of each start, the time the window shows only its background (Q4 of answers-05-s2; from the
-  next sitting on, `docs/answers-05-s7.md` §5; before it was `gap_ms`, ready-to-show to data-ready). It is for the kinds whose first
-  window is a new page, so in S5 its table has cold and warm; the three-tab line says «not applicable». A median over 100 ms stops the stable flip (the owners, 24.12.2026,
-  in place of `docs/answers-05-s9.md` §3.4). Since D-065 the project window shows its frame in that time, not only its background.
+- **The gap** is `fp_ms − window_ms` of each start: the time the window stands empty, from `ready-to-show` to the page's first
+  paint (the owners, 24.12.2026). It is for the kinds whose first window is a new page, so in S5 its table has cold and warm; the
+  three-tab line says «not applicable». A median over 100 ms stops the stable flip (in place of `docs/answers-05-s9.md` §3.4).
+  - On the project page the frame makes the first paint (D-065). Before it, the first paint came together with the texts, so the
+    old fault stops the gate. The projects page has no such frame: there the first paint still comes with the texts.
+  - The time to the texts, `fcp_ms − window_ms`, stands beside it in the table and stops nothing.
+  - Rows taken before 24.12.2026 have no `fp_ms`: `sum` says `NOT ENOUGH gaps`, and it is not a pass.
+  - Before: `gap_ms`, ready-to-show to data-ready (Q4 of answers-05-s2); then `fcp_ms − window_ms` (`docs/answers-05-s7.md` §5).
 - **A start without `fcp_ms`** is an error of the run, not a missing value (answers-05-fcp §2.3): `NO fcp_ms` names each such start
   (sitting, block, round, kind), a start of a left-out row too, and the A/B does not pass (exit 1).
 - **Fewer than 18 values** of a row on a side prints `NOT ENOUGH values` and is not a pass.

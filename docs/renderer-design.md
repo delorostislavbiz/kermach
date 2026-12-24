@@ -300,18 +300,19 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
   seen only from `ready-to-show`, and its content only from that paint: a body with `visibility: hidden` paints no
   content, so on the new page it is the first frame with content, which can come a frame after `data-ready` (#251: the
   font work of that frame is covered neither by `ready-to-show` nor by `data-ready`).
-  - The perf script reads both moments from the page's performance buffer, with a `PerformanceObserver` and
-    `buffered: true`, so the time of its injection does not matter: the `first-contentful-paint` entry, and the mark
-    `performance.mark('data-ready')` that `mount.ts` makes where it sets the attribute. Until then it waited for the
+  - The perf script reads the moments from the page's performance buffer, with a `PerformanceObserver` and
+    `buffered: true`, so the time of its injection does not matter: the entries `first-paint` and `first-contentful-paint`,
+    and the mark `performance.mark('data-ready')` that `mount.ts` makes where it sets the attribute. Until then it waited for the
     attribute with a `MutationObserver` and noted a `data-ready` set before the injection at the time of the injection.
-  - The table prints `ready-to-show`, `data-ready` and the paint beside the key; the gap is paint − `ready-to-show`, the
-    time the window has no text yet: the projects window shows its background, the project window its frame (D-065; the
-    frame has no text and no image, so it is no contentful paint). Over 100 ms it stops the stable flip (the owners, 24.12.2026).
+  - The table prints `ready-to-show`, `data-ready` and the first contentful paint beside the key.
+  - The gap is the first paint − `ready-to-show`, the time the window stands empty. Over 100 ms it stops the stable flip (the
+    owners, 24.12.2026). The frame of the project window makes its first paint (D-065); it has no text and no image, so it is
+    no contentful paint. The time to the first contentful paint is printed beside the gap and stops nothing.
 
   - A window that is never shown (the perf script stubs `show`) gets no paint entry at all, `first-paint` neither,
     though the page reports itself visible (`document.visibilityState` "visible", `document.hidden` false) and main
     reports the window not visible (`isVisible()` false). Seen on a laptop, 18.12.2026, on both pages
-    (`PB_DIAG` of `scripts/perf-baseline-main.cjs`). So `fcp_ms` is measured only where the window is shown.
+    (`PB_DIAG` of `scripts/perf-baseline-main.cjs`). So `fp_ms` and `fcp_ms` are measured only where the window is shown.
 
   History: Q4 compared legacy `ready-to-show` with new `data-ready` alone; on 18.12.2026 the key of the new page became
   the later of `ready-to-show` and `data-ready` (`docs/answers-05-pages-ab.md` §4), and §8.1 of the measure doc holds for
