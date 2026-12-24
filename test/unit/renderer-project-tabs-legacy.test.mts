@@ -388,14 +388,25 @@ describe('P37: the list is asked again at most once every 250 ms, as the legacy 
     await vi.advanceTimersByTimeAsync(until - at);
   };
 
-  const CASES: Array<[name: string, events: number[], takes: number]> = [
-    ['one event', [0], 30],
-    ['a burst of 20 in 100 ms, the list takes 400 ms', Array.from({ length: 20 }, (_, i) => i * 5), 400],
-    ['an event every 100 ms for a second, the list takes 50 ms', Array.from({ length: 11 }, (_, i) => i * 100), 50],
-    ['two events 300 ms apart', [0, 300], 20],
-    ['an event while the list is out, and one after it', [0, 100, 700], 200],
-    ['events 240 and 260 ms after the first', [0, 240, 260], 10],
+  /** `asks`: when the new page asks main, in ms from the start. */
+  const CASES: Array<[name: string, events: number[], takes: number, asks: number[]]> = [
+    ['one event', [0], 30, [0]],
+    ['a burst of 20 in 100 ms, the list takes 400 ms', Array.from({ length: 20 }, (_, i) => i * 5), 400, [0, 400]],
+    [
+      'an event every 100 ms for a second, the list takes 50 ms',
+      Array.from({ length: 11 }, (_, i) => i * 100),
+      50,
+      [0, 250, 500, 750, 1000, 1250],
+    ],
+    ['two events 300 ms apart', [0, 300], 20, [0, 300]],
+    ['an event while the list is out, and one after it', [0, 100, 700], 200, [0, 250, 700]],
+    ['events 240 and 260 ms after the first', [0, 240, 260], 10, [0, 250, 500]],
   ];
+
+  for (const [name, events, takes, asks] of CASES)
+    it(`P37: ${name}: main is asked at ${asks.join(', ')} ms`, async () => {
+      expect(await newAsks(events, takes, Math.max(...events) + 2000)).toEqual(asks);
+    });
 
   for (const [name, events, takes] of CASES)
     it(`P37: ${name}`, async () => {
