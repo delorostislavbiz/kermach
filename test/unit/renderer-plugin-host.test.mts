@@ -24,6 +24,7 @@ import { bottomArgs, cacheLabel, paintBottom } from '../../renderer/next/src/pro
 import { navRows } from '../../renderer/next/src/project/nav.ts';
 import { listed, NO_TABS } from '../../renderer/next/src/project/tabs.ts';
 import { ROOT } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -213,6 +214,32 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     ]);
     // The old name is the same function (plugin interface v1).
     expect(w.win['terminalusPlugin']).toBe(w.win['kermachPlugin']);
+  });
+
+  /** The caps of the legacy page: a group -> its members, in the order of `makeCaps`. */
+  const legacyCaps = () => {
+    const legacy = LEGACY.slice(LEGACY.indexOf('const makeCaps = '), LEGACY.indexOf('w.kermachPluginCore = '));
+    const groups = [...legacy.matchAll(/^ {6}(\w+): \{/gm)].map((m) => m[1]!);
+    return Object.fromEntries(
+      groups.map((g) => {
+        const from = legacy.indexOf(`      ${g}: {`);
+        const to = legacy.indexOf('\n      },', from);
+        return [g, [...legacy.slice(from, to).matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]!)];
+      }),
+    );
+  };
+  it(`${LEGACY_SIDE}: the recorded caps are those of its makeCaps`, () => {
+    recorded('plugin-caps').legacy(legacyCaps());
+  });
+  it('§6.1: a built-in plugin gets the recorded caps, each a function', async () => {
+    const w = world(LIST);
+    await tick();
+    let host: BuiltInHost | null = null;
+    w.run('roadmap', () => w.plugin((h) => void (host = h)));
+    const caps = Object.entries(host!.caps as unknown as Record<string, Record<string, unknown>>);
+    recorded('plugin-caps').sameAll(Object.fromEntries(caps.map(([g, members]) => [g, Object.keys(members)])));
+    for (const [g, members] of caps)
+      for (const [name, member] of Object.entries(members)) expect(typeof member, `${g}.${name}`).toBe('function');
   });
 
   it('§6.1: the host has the members of BuiltInHost, and the caps those of the legacy makeCaps', async () => {
