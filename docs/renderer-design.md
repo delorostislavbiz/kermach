@@ -246,6 +246,8 @@ Main's channel table `main/ipc/channels.ts` gets a row for each new channel, as 
 ### 2.3 The page's start, in order
 
 1. The HTML has the CSP, the links to the CSS files (8.2), and one inline rule: `html:not([data-ready]) body { visibility: hidden }`.
+   The project page also has the frame of its first picture (`#first`, D-065), which is seen until step 8, and before the
+   sheets a script with the look, which the scheme answers itself (`main/first-look.ts`): no call of the bridge, no text.
 2. The entry runs `settings:first`.
 3. It applies the look: the CSS variables, `data-ui` and `data-mode` on `<html>` (S1, ported from `theme.js:28-122`).
 4. It sets the dictionary (S3) and the own icons (S4).
@@ -253,7 +255,7 @@ Main's channel table `main/ipc/channels.ts` gets a row for each new channel, as 
    The plugins' keys need it (T1 checks `kermach.roadmapTab`), and so does the import.
 6. It runs the import of the preferences, if the first read says it is not done (3.3).
 7. It installs the page surface of section 6.3 (`window.I18n`, `window.Dialogs` and the others), before any plugin tag.
-8. It mounts the root (`BrowserHost.mountEffect`) and sets `data-ready` on `<html>`. The root has the `fallback` of
+8. It mounts the root (`BrowserHost.mountEffect`), takes `#first` away and sets `data-ready` on `<html>`. The root has the `fallback` of
    `shared/failed.ts` (#262, `docs/answers-05-s7.md` §4): a root whose view throws shows a short text (`t('page.failed', …)`)
    and writes one line with the cause in the journal (`bridge.log`); each child component of the project frame shows its
    own text in its place (`t('page.partFailed', …)`) and the frame writes the line. Until request 18b the dictionaries
@@ -285,6 +287,7 @@ This is an order constraint: S3 is on `main` before S5 makes the new projects pa
 - **No wrong colours (t257).** Main creates both windows with `show: false` and `backgroundColor: settings.background()`
   (`project-window.ts:120`, `projects-window.ts:773`), a colour taken from the same look. The page's body is hidden until
   step 8. So the first frame the person can see is that background, and then the frame drawn in the look's colours.
+  In the project window the first frame is the frame of the window in those colours (D-065).
 - **No untranslated frame (t258):** the text is drawn only after the dictionary is set.
 - **The window is shown at `ready-to-show`,** as today (no change to main's start). This design expected that on the new
   page the event could come before `data-ready`, with the blank background on screen. The order depends on the

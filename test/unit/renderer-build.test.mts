@@ -72,7 +72,9 @@ describe('renderer build (Migration 05 S4)', () => {
           add(path.join(path.dirname(file), to as string));
       };
       const html = fs.readFileSync(path.join(dist, page), 'utf8');
-      for (const [, src] of html.matchAll(/<script[^>]* src="([^"]+)"/g)) add(path.join(dist, src as string));
+      // The script of the first picture is no file: the scheme writes it (main/first-look.ts).
+      for (const [, src] of html.matchAll(/<script type="module"[^>]* src="([^"]+)"/g))
+        add(path.join(dist, src as string));
       expect(files.size, page).toBeGreaterThan(1);
       return [...files].map((f) => fs.readFileSync(f, 'utf8')).join('');
     };

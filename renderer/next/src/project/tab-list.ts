@@ -245,7 +245,7 @@ const group = <M>(
   { t }: Translator,
   g: string,
   name: string,
-  n: number,
+  n: number | null,
   wait: number,
   off: boolean,
   fold: () => M,
@@ -258,7 +258,7 @@ const group = <M>(
     .children(
       h.span.class('ch').children(off ? '▸' : '▾'),
       name,
-      h.span.class('k').children(`${n}${wait ? ` · ${t('page.grpWait', '{n} waiting', { n: wait })}` : ''}`),
+      h.span.class('k').children(`${n ?? ''}${wait ? ` · ${t('page.grpWait', '{n} waiting', { n: wait })}` : ''}`),
     );
 
 /** The place of `el` in `box` across (the strip) or down (the list); the first row of a group keeps its head in view. */
@@ -304,6 +304,8 @@ export const ListReveal = Mount.make(
 
 export type TabListProps<M> = TabLook & {
   readonly panes: readonly Pane[];
+  /** Main has told the tabs: until then no count is drawn, a "0" would say that there are none (D-065). */
+  readonly listed: boolean;
   readonly active: string;
   readonly acts: TabActs<M>;
   /** The groups folded (P13), and a click on the head of one. */
@@ -342,7 +344,7 @@ const bgRow = <M>(h: Html.H<M>, { tr, look }: TabLook, x: Bg, unhide: ((sid: str
 /** #list: the group "Agents" and its rows, in the order of the tabs, then the group "Pages" when there are pages. */
 export const tabList = <M>(
   h: Html.H<M>,
-  { panes, active, acts, folded, fold, bg = [], unhide, ...look }: TabListProps<M>,
+  { panes, listed, active, acts, folded, fold, bg = [], unhide, ...look }: TabListProps<M>,
 ) => {
   const agents = panes.filter((p) => !p.page);
   const pages = panes.filter((p) => p.page);
@@ -357,7 +359,7 @@ export const tabList = <M>(
         look.tr,
         'agents',
         look.tr.t('page.agenty', 'Agents'),
-        agents.length,
+        listed || agents.length ? agents.length : null,
         wait,
         folded['agents'] === true,
         () => fold('agents'),
@@ -397,4 +399,5 @@ export const tabList = <M>(
 };
 
 /** The number of the terminals in the head of the list (t1708): the ones that live, not the pages. */
-export const liveCount = (panes: readonly Pane[]): string => String(panes.filter((p) => p.alive && !p.page).length);
+export const liveCount = (panes: readonly Pane[], listed: boolean): string =>
+  listed || panes.length ? String(panes.filter((p) => p.alive && !p.page).length) : '';

@@ -182,6 +182,8 @@ const HeaderNoDeps = Html.component({
     const { t } = translator(h.reads.lang);
     const p = model.project;
     const color = safeColor(p?.color);
+    // Until main tells the project, no tile and no "— Kermach" stand without a name (D-065); the places stay.
+    const known = p ? {} : { visibility: 'hidden' };
     const art = (key: string, size: number) =>
       p ? [ProjectArt(h, { key, props: { icon: p.icon, image: p.image, color, size } })] : [];
     const button = (
@@ -197,6 +199,7 @@ const HeaderNoDeps = Html.component({
         .children(
           h.div
             .class('tile')
+            .style(known)
             .children(
               h.i.id('sideTint').style(p ? { background: color } : {}),
               h.span.id('sideIcon').children(...art('side', 17)),
@@ -248,6 +251,7 @@ const HeaderNoDeps = Html.component({
       ),
       h.div
         .class('name')
+        .style(known)
         .children(
           h.span.id('pColor').style(p ? { background: color } : {}),
           h.span.id('pIcon').children(...art('title', 14)),

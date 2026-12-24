@@ -85,7 +85,7 @@ export const side = <M>(
     ),
     h.div
       .class('cap')
-      .children(t('page.terminaly', 'Terminals'), h.span.id('termCount').children(liveCount(tabs.panes))),
+      .children(t('page.terminaly', 'Terminals'), h.span.id('termCount').children(liveCount(tabs.panes, tabs.listed))),
     tabList(h, tabs),
     h.div
       .id('sideAdds')

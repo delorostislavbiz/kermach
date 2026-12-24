@@ -56,6 +56,14 @@ function register(c: Ctx) {
   // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
   require('./tab-look').initIcons(c);
   windowButtons.register();
+  // The look of the new page before its first read (D-065); asked for when the page is already loading.
+  appScheme.setFirstLook(() => {
+    const off = [...byContents.values()].filter((p) => settings.sideOff(p.path)).map((p) => p.id);
+    return (require('./first-look') as typeof import('./first-look.ts')).script(settings.look(), {
+      mac: MAC,
+      sideOff: off,
+    });
+  });
   browser.register(c, projectOf);
   // The browser's commands behind plugin:call (docs/main-design.md §8.3): all 15; the Projects window registers only the three of the switch.
   pluginBridge.registerCore('browser', browser.core);
@@ -158,7 +166,8 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
   // The page is the legacy one or the new one of renderer/dist/ (Migration 05, main/pages.ts), read when the window opens.
   const kind = pages.choose('project', c.log);
-  const page = kind === 'next' ? pages.NEXT_PAGE.project : 'index.html';
+  // The new page has its project in the address: its first picture needs it (main/first-look.ts).
+  const page = kind === 'next' ? `${pages.NEXT_PAGE.project}?id=${encodeURIComponent(p.id)}` : 'index.html';
   // No ready-to-show for long: the journal says why (D-063).
   const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, page: kind, disk: false, log: c.log, app });
   void legacyStorage.take().then(() => {
