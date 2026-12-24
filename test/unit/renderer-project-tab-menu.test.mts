@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import { ctxShort, type MenuTab, type MenuWhere, tabMenuItems } from '../../renderer/next/src/project/tab-menu.ts';
 import { langOf, legacyPage, plain, ROOT } from './legacy-page.mts';
-import { LEGACY_SIDE } from './legacy-record.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
 /** The text of renderer/project-page.js from `from` up to (not with) `to`, the first one after it. */
@@ -85,6 +85,8 @@ const TABS: readonly (readonly [name: string, tab: MenuTab, where?: Partial<Menu
   ['a page tab without a look', tab('p', { kind: 'page', page: { look: false } })],
   ['a live Claude, "Roadmap" on', tab('c', { kind: 'claude' }), { roadmap: true }],
   ['the main tab, "Roadmap" on', tab('c', { kind: 'claude' }), { roadmap: true, main: 'c' }],
+  ['a live Codex, "Roadmap" on', tab('x', { kind: 'codex' }), { roadmap: true }],
+  ['a live Grok, "Roadmap" on', tab('g', { kind: 'agent:grok' }), { roadmap: true }],
   ['a shell, "Roadmap" on', tab('s'), { roadmap: true }],
   ['an exited Codex, "Roadmap" on', tab('x', { kind: 'codex', alive: false }), { roadmap: true }],
   ['a live Claude, "History" on', tab('c', { kind: 'claude' }), { history: true }],
@@ -102,6 +104,18 @@ describe('renderer/next: the menu of a tab (P17) against the legacy tabMenu', ()
     const where = { ...WIN, ...more };
     const [items] = await legacy(one, where);
     expect(plain(tabMenuItems(t, one, where))).toEqual(items);
+  });
+
+  const record = recorded('tab-menu');
+  it(`${LEGACY_SIDE}: the recorded menus are those of its tabMenu`, async () => {
+    const all: Record<string, unknown> = {};
+    for (const [name, one, more] of TABS) all[name] = (await legacy(one, { ...WIN, ...more }))[0];
+    record.legacy(all);
+  });
+  it('P17: the recorded menu for every kind of tab', () => {
+    record.sameAll(
+      Object.fromEntries(TABS.map(([name, one, more]) => [name, tabMenuItems(t, one, { ...WIN, ...more })])),
+    );
   });
 
   it('the short form of the window of the context: 400K, 1M, and rounded thousands', async () => {
