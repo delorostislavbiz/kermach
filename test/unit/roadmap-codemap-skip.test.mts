@@ -45,6 +45,17 @@ async function mapped(name: string, files: Record<string, string>, list?: unknow
   return root;
 }
 
+/** The folder becomes a git project, and all its files are in the index: git goes on naming them after they are deleted. */
+function tracked(root: string) {
+  for (const args of [
+    ['init', '-q'],
+    ['add', '-A'],
+  ]) {
+    const r = spawnSync('git', args, { cwd: root, env: envOf(), encoding: 'utf8', windowsHide: true });
+    expect(r.status, r.stderr).toBe(0);
+  }
+}
+
 /** A clean environment of the command, with these variables on top. */
 function envOf(vars: Record<string, string> = {}) {
   const env = guard.scrub(process.env);
@@ -227,7 +238,7 @@ describe('kermach code, folders left out of the map', { timeout: 120000 }, () =>
   it('a folder that had no code when the map was built is named with the files it has now', async () => {
     const r = await mapped(
       'filled',
-      { ...PROJECT, 'empty/notes.md': 'x\n', 'late/t1/notes.md': 'x\n', 'src/vendor/lib.css': 'a {}\n' },
+      { ...PROJECT, 'empty/notes.md': 'x\n', 'late/t1/notes.md': 'x\n', 'src/vendor/lib.txt': 'x\n' },
       { skip: ['late', 'empty', 'gone'] },
     );
     // Without code yet: the folders are named all the same, except the one that is not on the disk.
@@ -677,6 +688,63 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     expect(unread(code(r, ['callers', 'target']))).toEqual([one('.go', 1)]);
   });
 
+  it('a git project: files deleted from the disk are not counted, though git still names them', async () => {
+    const r = await mapped(
+      'other-deleted',
+      { ...MIXED, 'lib/a.js': caller(70), 'src/vendor/v1.js': caller(71), 'src/vendor/v2.js': caller(72) },
+      { skip: ['spikes'] },
+    );
+    tracked(r);
+    for (const f of ['native/b.rs', 'spikes/p1.js', 'src/vendor/v2.js', 'lib/a.js']) fs.rmSync(path.join(r, f));
+    fs.rmSync(path.join(r, 'srv'), { recursive: true });
+    const { head } = await cm.build(r);
+    expect(head.git).toBe(true);
+    expect(head.other).toEqual([
+      ['native', '.rs', 1],
+      ['native/deep', '.rs', 1],
+    ]);
+    expect(head.leftOut).toEqual({ list: [['spikes', 1]], vendor: [['src/vendor', 1]], built: 0 });
+    // Nor is a deleted file one that could not be parsed.
+    expect(head.skipped.failed).toEqual([]);
+  });
+
+  it('a folder left out that holds only such files is named with their number', async () => {
+    const r = await mapped(
+      'other-vendor',
+      {
+        'main.js': caller(73),
+        'vendor/q/x.go': 'package q\n',
+        'vendor/q/y.css': 'a {}\n',
+        'spikes/z.rs': rust,
+        'p/w.rs': rust,
+      },
+      { skip: ['spikes'] },
+    );
+    const line = 'не в карте кода (ищите там grep): vendor (файлов 2), spikes (файлов 1)';
+    expect(left(code(r, ['find', 'target']))).toEqual([line]);
+    expect(unread(code(r, ['find', 'target']))).toEqual([one('.rs', 1)]);
+    expect(code(r, ['find', 'target', '--in', 'vendor']).out).toContain('это чужие библиотеки');
+    expect(code(r, ['skip']).out).toMatch(/^ {2}vendor — файлов 2$/m);
+    // Written after the map: counted by the answer in the same way.
+    const late = await mapped('other-vendor-late', { 'main.js': caller(74), 'vendor/notes.md': 'x\n' });
+    write(late, { 'vendor/x.go': 'package q\n' });
+    expect(left(code(late, ['find', 'target']))).toEqual(['не в карте кода (ищите там grep): vendor (файлов 1)']);
+    // Added to the list after the map: the files counted by language go over to the folder.
+    setList(r, { skip: ['spikes', 'p'] });
+    const b = code(r, ['find', 'target']);
+    expect(left(b)).toEqual(['не в карте кода (ищите там grep): vendor (файлов 2), p (файлов 1), spikes (файлов 1)']);
+    expect(unread(b)).toEqual([]);
+  });
+
+  it('less usual languages, templates and relatives of PHP and Python are named too', async () => {
+    for (const ext of ['proto', 'pyi', 'phtml', 'inc', 'gradle', 'jsp', 'cshtml', 'tf', 'graphql', 'twig', 'ipynb']) {
+      const r = await mapped(`other-${ext}`, { [`src/a.${ext}`]: 'target\n' });
+      const a = code(r, ['find', 'target']);
+      expect(a.status, ext).toBe(6);
+      expect(unread(a), ext).toEqual([one(`.${ext}`, 1)]);
+    }
+  });
+
   it('--in: the files of its folder only', async () => {
     const r = await mapped('other-in', MIXED);
     const a = code(r, ['find', 'target', '--in', 'native']);
@@ -971,6 +1039,38 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
       expect(cm.readMap(mapFile(r)).head.other).toEqual((await cm.build(r)).head.other);
       fs.rmSync(path.join(r, 'native', 'b.rs'));
       await until('one file', () => counted() === JSON.stringify([['native', '.rs', 1]]));
+    } finally {
+      stop();
+    }
+  });
+
+  it('a git project: a deleted file goes out of the count at once, before git is told about it', async () => {
+    const r = await mapped('live-deleted', {
+      ...PROJECT,
+      'native/a.rs': 'fn a() {}\n',
+      'old/b.rs': 'fn b() {}\n',
+    });
+    tracked(r);
+    await build(r);
+    expect(cm.readMap(mapFile(r)).head.git).toBe(true);
+    const other = () => cm.readMap(mapFile(r))?.head.other;
+    let read = false;
+    const stop = host.watch(r, mapFile(r), (m: any) => {
+      read ||= m.type === 'map';
+      wake();
+    });
+    try {
+      await until('the first look', () => read);
+      fs.rmSync(path.join(r, 'old'), { recursive: true });
+      // The new file shows that the process has looked after the removal.
+      write(r, { 'src/new.js': caller(75) });
+      await until('the new file', () => inMap(r).includes('src/new.js'));
+      expect(other()).toEqual([['native', '.rs', 1]]);
+      // The last file of a folder is deleted, the folder stays: a file written there later is seen.
+      fs.rmSync(path.join(r, 'native', 'a.rs'));
+      await until('no files', () => other()?.length === 0);
+      write(r, { 'native/c.rs': 'fn c() {}\n' });
+      await until('one more file', () => JSON.stringify(other()) === JSON.stringify([['native', '.rs', 1]]));
     } finally {
       stop();
     }
