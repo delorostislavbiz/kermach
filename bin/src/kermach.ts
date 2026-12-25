@@ -407,7 +407,7 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        Для помощника главной в режиме «Конвейер». Из вкладки агента карты — отказ, код 5
   kermach roadmap --help              эта справка
 Номер следующий после самого большого на доске; счётчик counter.json программа ведёт сама. Номер занят — берётся следующий, чужой файл не затирается.
-У новой карты с похожим заголовком печатается «похоже на tNN» — проверьте, не дубль ли.
+У новой карты с похожим заголовком печатаются до трёх таких карт, «похоже на tNN», с состоянием и итогом (на языке доски) — проверьте, не дубль ли.
 Остальное — что сделать, файлы, проверку — допишите в созданный файл.
 
 Коды выхода: 0 — готово, 1 — не те аргументы, 2 — run не из терминала Kermach этого проекта, 3 — доски нет в этой папке и выше
@@ -2432,14 +2432,8 @@ async function roadmap(o: any) {
   const b = board.read(project);
   const file = path.join(board.root(project), `${id}.md`);
   const out = [`заведена ${id}: ${file}`];
-  if (o.kind === 't') {
-    const like = board.alike(b.cards, [id])[id];
-    const other = like ? b.cards.find((c: any) => c.id === like) : null;
-    if (other)
-      out.push(
-        `похоже на ${like} «${other.title}»${other.status === 'готово' ? ' (готово)' : ''} — проверьте, не дубль ли: та же задача — допишите находку в ${like}, а файл ${id}.md удалите`,
-      );
-  }
+  if (o.kind === 't')
+    out.push(...require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js')).likeNew(b, id));
   for (const w of b.warnings.filter((x: any) => x.file === `${id}.md`)) out.push(`замечание: ${w.reason}`);
   if (o.global)
     out.push(

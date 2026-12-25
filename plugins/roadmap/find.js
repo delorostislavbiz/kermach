@@ -1,5 +1,6 @@
 // @ts-check
-// Roadmap: a search by words over the cards of the board, the done ones too: `kermach roadmap find "words"`.
+// Roadmap: a search by words over the cards of the board, the done ones too: `kermach roadmap find "words"`, and the cards with
+// a title like the title of a card, for `roadmap new` and for the task of an agent.
 // It works on a board that board.js has already read and does not touch the disk. The search is by words, not by meaning.
 const board = require('./board.js');
 
@@ -7,6 +8,12 @@ const board = require('./board.js');
 const LIMIT = 10;
 /** A longer title is cut. */
 const TITLE_MAX = 90;
+/** No more cards with a similar title than this are named. */
+const SIMILAR = 3;
+/** The task of an agent grows by no more than this many characters for them, the head line and the line breaks included. */
+const TASK_MAX = 600;
+/** In a line about a similar card a longer title or result is cut. */
+const LIKE_TITLE_MAX = 70, RESULT_MAX = 120;
 /** A longer word is compared by its beginning (as for similar titles); the forms of shorter words are compared by their endings. */
 const STEM = 5;
 /** What two forms of one word have in common is no shorter than this. */
@@ -40,6 +47,20 @@ const TEXT = {
     'nicht gelesene Kartendateien: {n} — sie fehlen in der Suche',
   ],
   shown: ['показано {n} из {m}', 'показано {n} з {m}', 'shown {n} of {m}', 'angezeigt {n} von {m}'],
+  like: ['похоже на', 'схоже на', 'looks like', 'ähnelt'],
+  result: ['итог', 'підсумок', 'result', 'Ergebnis'],
+  duplicate: [
+    'проверьте, не дубль ли: та же задача — допишите находку в ту карту, а файл {file} удалите',
+    'перевірте, чи це не дубль: та сама задача — допишіть знахідку в ту картку, а файл {file} видаліть',
+    'check for a duplicate: if the task is the same, add the finding to that card and delete the file {file}',
+    'auf ein Duplikat prüfen: bei derselben Aufgabe den Fund in jener Karte ergänzen und die Datei {file} löschen',
+  ],
+  likeHead: [
+    'Похожие карты по названию — прочитай их до работы, чтобы не делать дважды:',
+    'Схожі картки за назвою — прочитай їх до роботи, щоб не робити двічі:',
+    'Cards with a similar title — read them before the work, so as not to do it twice:',
+    'Karten mit ähnlichem Titel — vor der Arbeit lesen, um nichts doppelt zu tun:',
+  ],
   noWords: [
     'roadmap find: нужны слова в кавычках, например kermach roadmap find "корзина доставка". Справка — kermach roadmap --help',
     'roadmap find: потрібні слова в лапках, наприклад kermach roadmap find "кошик доставка". Довідка — kermach roadmap --help',
@@ -48,7 +69,7 @@ const TEXT = {
   ],
 };
 
-/** @param {keyof typeof TEXT} key @param {string} lang @param {Record<string, number>} [vars] */
+/** @param {keyof typeof TEXT} key @param {string} lang @param {Record<string, number | string>} [vars] */
 function text(key, lang, vars = {}) {
   const t = TEXT[key][Math.max(0, board.LANGS.indexOf(lang))];
   return t.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? String(vars[n]) : m));
@@ -141,10 +162,10 @@ function find(cards, query) {
   return { cards: hits.map((h) => h.card), words: words.length, best };
 }
 
-/** @param {string} s */
-const cut = (s) => {
+/** One line no longer than max. @param {string} s @param {number} [max] */
+const cut = (s, max = TITLE_MAX) => {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
-  return t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1)}…` : t;
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
 /**
@@ -168,4 +189,51 @@ function lines(b, query) {
   return out;
 }
 
-module.exports = { LIMIT, find, lines, text };
+/**
+ * The cards with a title like the title of card id, the closest first. The measure and the threshold are those of the
+ * "similar to" mark (board.alike), so the card of the mark comes first here.
+ * @param {any[]} cards cards of a read board @param {string} id @param {string} [slot] the board folder, for the parsed titles it keeps
+ * @returns {any[]} no more than SIMILAR cards
+ */
+function similar(cards, id, slot = '') {
+  const own = cards.find((c) => c.id === id);
+  if (!own) return [];
+  const a = board.titleOf(slot, own.title);
+  const hits = [];
+  for (const card of cards) {
+    if (card.id === id) continue;
+    const z = board.titleOf(slot, card.title);
+    let n = 0;
+    for (const w of a.ws) if (z.ws.has(w)) n++;
+    const share = a.nt && a.nt === z.nt ? 1 : n ? n / (a.ws.size + z.ws.size - n) : 0;
+    if (share >= board.ALIKE) hits.push({ card, share });
+  }
+  // The sort is stable: of two equally close cards the one with the smaller number stays first, as in board.alike.
+  return hits.sort((x, y) => y.share - x.share).slice(0, SIMILAR).map((h) => h.card);
+}
+
+/** A similar card in one line: number, title, state and, if there is one, the result. @param {any} c @param {string} lang */
+function likeRow(c, lang) {
+  const result = cut(c.fields.done, RESULT_MAX);
+  const tail = result && !/^[—–-]$/.test(result) ? ` — ${text('result', lang)}: ${result}` : '';
+  return `${c.id} «${cut(c.title, LIKE_TITLE_MAX)}» (${board.say(c.status, lang)})${tail}`;
+}
+
+/** The lines of `roadmap new` about the cards like the new one; none if no card is like it. @param {any} b the result of board.read @param {string} id */
+function likeNew(b, id) {
+  const found = similar(b.cards, id, b.root);
+  if (!found.length) return [];
+  return [...found.map((c) => `${text('like', b.lang)} ${likeRow(c, b.lang)}`), text('duplicate', b.lang, { file: `${id}.md` })];
+}
+
+/** The block of the task of the agent of card id, shorter than TASK_MAX; '' if no card is like it. @param {any} b the result of board.read @param {string} id */
+function likeTask(b, id) {
+  const found = similar(b.cards, id, b.root);
+  if (!found.length) return '';
+  const head = text('likeHead', b.lang);
+  // Every card gets an equal share of what is left after the head and the line breaks: a long line is cut, a card is not dropped.
+  const room = Math.floor((TASK_MAX - 1 - head.length) / found.length) - 1;
+  return [head, ...found.map((c) => cut(`- ${likeRow(c, b.lang)}`, room))].join('\n');
+}
+
+module.exports = { LIMIT, find, lines, text, similar, likeNew, likeTask };

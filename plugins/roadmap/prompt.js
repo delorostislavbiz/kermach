@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const board = require('./board');
 const size = require('./size');
+const { likeTask } = require('./find');
 
 /** Built-in templates: the fallback text when there is no own copy. */
 const TEMPLATES = path.join(__dirname, 'prompt.md');
@@ -1236,6 +1237,9 @@ function build(project, ref, opts = {}) {
   fr.skipped.push(...pt.skipped);
   const nt = notes(bb, card, fr.shown);
   nt.text = [...fr.pacts, ...pt.lines, nt.text, ...fr.lines].join('\n');
+  // Cards with a title like this one, the done ones too: the agent sees what has been done before it starts.
+  const like = likeTask(b, card.id);
+  if (like) nt.text += `\n${like}`;
   let code = '';
   try { code = orient(project, card, b.lang); } catch (e) { warnings.push(`ориентир в коде не собран: ${e instanceof Error ? e.message : e}`); }
   if (code) nt.text += `\n\n${code}`;
