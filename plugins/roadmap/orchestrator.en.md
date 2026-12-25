@@ -131,7 +131,7 @@ Then run `kermach roadmap prompt t<N>` again: the first line will already show a
 Whether a card is accepted is shown by the `checked:` line in the header of its file: it holds the reviewer's verdict. No line — the reviewer is still running: the card is not accepted, and it is not "without a reviewer" either.
 
 You decide the cards' questions. A card is «awaiting answer» — read the question and decide yourself. Answer the card: `kermach roadmap answer t<N> --from session "answer"`.
-Write every decision as a line in the file `{папка}РЕШЕНО-БЕЗ-ВАС.md`: card, question, what you decided, why, how to undo. No file — create it.
+Write every decision as a line in the file `{проект}\.kermach\reports\РЕШЕНО-БЕЗ-ВАС.md`: card, question, what you decided, why, how to undo. No file — create it.
 
 Ask the human only about dangerous things:
 - deleting and overwriting files outside the project folder;
@@ -146,7 +146,7 @@ Look at the local clock. From 22:00 to 9:00 do not ask the human: collect the qu
 Log. After each card add a line to `{проект}\SESSION-now.md`, for example: «Conveyor: t12 done, next t13». So after the context is compressed you continue from the same place.
 Do not end a turn with «waiting», «I will continue when…». If you wait for helpers, wait for their notifications, not for the human.
 
-End of phase. All cards of the phase are done and each has a `checked:` line with the reviewer's verdict — write one page `{папка}ИТОГ-f<N>.md`:
+End of phase. All cards of the phase are done and each has a `checked:` line with the reviewer's verdict — write one page `{проект}\.kermach\reports\ИТОГ-f<N>.md`:
 - what was done, in plain words;
 - what was decided without the human (from `РЕШЕНО-БЕЗ-ВАС.md`);
 - what was not checked;

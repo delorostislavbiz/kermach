@@ -13,6 +13,8 @@ const DIR = path.join('.kermach', 'roadmap');
 /** If larger, the file is not read: "too large". */
 const MAX_SIZE = 256 * 1024;
 const NAME_RE = /^([tfd])(\d{1,6})\.md$/;
+/** The records of the "Conveyor" mode that a board folder may hold: not wrong names, not read. New ones are written to .kermach/reports/. */
+const RECORD_RE = /^(РЕШЕНО-БЕЗ-ВАС|ИТОГ-f\d{1,6})\.md$/;
 const REF_RE = /^(passport|[tfd]\d{1,6})$/;
 // The value runs to the end of the line together with \r: "." does not take it, and a \r at the line end (a file with \r\r\n) would break the header (t641).
 const KEY_RE = /^([A-Za-z_][\w-]*):([\s\S]*)$/;
@@ -1401,23 +1403,25 @@ function warmOf(dir, name, kind, p) {
   if (kind === 't' && p && p.r && p.r.item && typeof p.r.item.title === 'string') titleOf(dir, p.r.item.title);
 }
 
-/** Board files by kind: number → names; also wrong names. @param {string} dir */
+/** Board files by kind: number → names; also wrong names and the records. @param {string} dir */
 function scan(dir) {
   /** @type {Map<string, string[]>} */
   const byId = new Map();
   /** @type {string[]} */
   const wrong = [];
+  /** @type {string[]} */
+  const records = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ignored(e.name)) continue;
     if (e.name === 'passport.md' || e.name === 'counter.json') continue;
     const m = NAME_RE.exec(e.name);
-    if (!m || !e.isFile()) { wrong.push(e.name); continue; }
+    if (!m || !e.isFile()) { (e.isFile() && RECORD_RE.test(e.name) ? records : wrong).push(e.name); continue; }
     const id = `${m[1]}${Number(m[2])}`;
     // t1997: into the same array, not a new one per file: on a board of 10,000 files this is a noticeable part of a read.
     const had = byId.get(id);
     if (had) had.push(e.name); else byId.set(id, [e.name]);
   }
-  return { byId, wrong };
+  return { byId, wrong, records };
 }
 
 /**
@@ -1457,7 +1461,7 @@ function read(project, opts = {}) {
   try { ownRoot(project, dir); } catch (e) { b.errors.push({ file: DIR, reason: e instanceof Error ? e.message : String(e) }); return b; }
   b.exists = true;
   heldOf(dir, true);
-  const { byId, wrong } = scan(dir);
+  const { byId, wrong, records } = scan(dir);
   for (const n of wrong) b.errors.push({ file: n, reason: 'неверное имя: допустимы passport.md, counter.json, f<N>.md, t<N>.md, d<N>.md' });
   /** @type {Array<[string, number, string]>} */
   const todo = [];
@@ -1491,8 +1495,8 @@ function read(project, opts = {}) {
   }
   // Files no longer on the board go out of the parse (t1711) and out of TEXTS (t1997: overflow no longer clears it): memory does not grow from deleted cards.
   for (const f of PARSED.keys()) if (!seen.has(f) && path.dirname(f) === dir) PARSED.delete(f);
-  // From TEXTS only files not on disk: the key of a file with a wrong name or a paired number is needed by the first watch round (seed), otherwise it would give an extra event.
-  const onDisk = (/** @type {string} */ n) => { const m = NAME_RE.exec(n); return m ? (byId.get(`${m[1]}${Number(m[2])}`) || []).includes(n) : wrong.includes(n); };
+  // From TEXTS only files not on disk: the key of a file with a wrong name, a paired number or a record is needed by the first watch round (seed), otherwise it would give an extra event.
+  const onDisk = (/** @type {string} */ n) => { const m = NAME_RE.exec(n); return m ? (byId.get(`${m[1]}${Number(m[2])}`) || []).includes(n) : wrong.includes(n) || records.includes(n); };
   for (const f of TEXTS.keys()) if (!seen.has(f) && path.dirname(f) === dir && !onDisk(path.basename(f))) drop(f);
   const c = readCounter(dir);
   if (c.error) b.errors.push({ file: 'counter.json', reason: c.error });
@@ -2898,7 +2902,7 @@ function proofFiles(text, bases, card) {
 }
 
 /** Session journals and orchestrator records: fresh for any card, they say nothing about a check (t1680). */
-const PROOF_JOURNALS = /^(session(-[^\\/]*)?\.md|решения\.md)$/i;
+const PROOF_JOURNALS = /^(session(-[^\\/]*)?\.md|решения\.md|решено-без-вас\.md|итог-f\d{1,6}\.md)$/i;
 
 /**
  * A file from --proof is not proof for a "do" card (t1680): it lies in the board folder, is a session journal or is named in the "Files" field (edited code).

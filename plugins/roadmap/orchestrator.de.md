@@ -131,7 +131,7 @@ Dann führe `kermach roadmap prompt t<N>` erneut aus: Die erste Zeile zeigt scho
 Ob eine Karte abgenommen ist, zeigt die Zeile `checked:` im Kopf ihrer Datei: Dort steht das Ergebnis des Prüfers. Keine Zeile — der Prüfer läuft noch: Die Karte ist nicht abgenommen, aber auch nicht „ohne Prüfer“.
 
 Fragen der Karten entscheidest du. Eine Karte ist «wartet auf Antwort» — lies die Frage und entscheide selbst. Antworte der Karte: `kermach roadmap answer t<N> --from session "Antwort"`.
-Schreib jede Entscheidung als Zeile in die Datei `{папка}РЕШЕНО-БЕЗ-ВАС.md`: Karte, Frage, was du entschieden hast, warum, wie man es rückgängig macht. Keine Datei — leg sie an.
+Schreib jede Entscheidung als Zeile in die Datei `{проект}\.kermach\reports\РЕШЕНО-БЕЗ-ВАС.md`: Karte, Frage, was du entschieden hast, warum, wie man es rückgängig macht. Keine Datei — leg sie an.
 
 Frag den Menschen nur bei Gefährlichem:
 - Löschen und Überschreiben von Dateien außerhalb des Projektordners;
@@ -146,7 +146,7 @@ Schau auf die lokale Uhr. Von 22:00 bis 9:00 frag den Menschen nicht: Sammle die
 Protokoll. Schreib nach jeder Karte eine Zeile in `{проект}\SESSION-now.md`, zum Beispiel: «Fließband: t12 fertig, nächste t13». So machst du nach dem Verdichten des Kontexts an derselben Stelle weiter.
 Beende einen Zug nicht mit «ich warte», «ich mache weiter, wenn…». Wartest du auf Helfer, warte auf ihre Benachrichtigungen, nicht auf den Menschen.
 
-Ende der Phase. Alle Karten der Phase sind fertig und jede hat eine Zeile `checked:` mit dem Ergebnis des Prüfers — schreib eine Seite `{папка}ИТОГ-f<N>.md`:
+Ende der Phase. Alle Karten der Phase sind fertig und jede hat eine Zeile `checked:` mit dem Ergebnis des Prüfers — schreib eine Seite `{проект}\.kermach\reports\ИТОГ-f<N>.md`:
 - was gemacht wurde, in einfachen Worten;
 - was ohne den Menschen entschieden wurde (aus `РЕШЕНО-БЕЗ-ВАС.md`);
 - was nicht geprüft wurde;

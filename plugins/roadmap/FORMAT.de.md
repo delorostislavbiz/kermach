@@ -22,6 +22,8 @@ Die Projektübersicht ist `.kermach\обзор.md`, neben dem Board-Ordner, nich
 Namensregeln:
 - `<N>` — nur Ziffern. `t09.md` und `t9.md` sind dieselbe Nummer 9; zwei solche Dateien gleichzeitig sind ein Fehler in beiden.
 - Andere Namen im Ordner (`README.md`, `t12.bak`, `karte.md`, Unterordner) sind ein Fehler „falscher Name“.
+  Ausnahme sind `РЕШЕНО-БЕЗ-ВАС.md` und `ИТОГ-f<N>.md`, die Aufzeichnungen des Modus „Fließband“: sie sind kein Fehler, das Programm liest sie nicht.
+  Neue Dateien dieser Art kommen nicht hierher, sondern nach `.kermach\reports\`.
   Eine Datei mit Fehler zeigt und ändert das Programm nicht, die übrigen werden gelesen.
 - Namen mit einem Punkt am Anfang (`.t12.md.tmp`) oder mit `~` am Ende sind Hilfsdateien von Editoren, das Programm überspringt sie stillschweigend.
 - Eine Datei größer als 256 KB ist ein Fehler „zu groß“, das Programm liest sie nicht.

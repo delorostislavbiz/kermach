@@ -22,6 +22,8 @@ The project overview is `.kermach\обзор.md`, next to the board folder, not 
 Name rules:
 - `<N>` — digits only. `t09.md` and `t9.md` are the same number 9; two such files at once are an error in both.
 - Other names in the folder (`README.md`, `t12.bak`, `card.md`, subfolders) are a "wrong name" error.
+  The exceptions are `РЕШЕНО-БЕЗ-ВАС.md` and `ИТОГ-f<N>.md`, the records of the "Conveyor" mode: they are no error and the program does not read them.
+  New files of this kind are written to `.kermach\reports\`, not here.
   The program neither shows nor edits a file with an error; the others are read.
 - Names starting with a dot (`.t12.md.tmp`) or ending with `~` are editors' service files; the program skips them silently.
 - A file larger than 256 KB is a "too large" error; the program does not read it.
