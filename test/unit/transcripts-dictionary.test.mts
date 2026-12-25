@@ -125,8 +125,10 @@ describe('transcripts: the entries declare-texts.cjs writes', () => {
     ]) {
       const all = [...ENTRIES, { id: 'D-999', ...at, ...more }];
       expect(() => declaredBy('D-039', all)).toThrow(/page\.partFailed.*run it with D-999/);
-      // The advice holds: under the later id the same dictionary is declared.
-      expect(entriesOf('D-999', declaredBy('D-999', all), UK)).toEqual([]);
+      // The advice holds: the later id takes the next new key.
+      const old = declaredBy('D-999', all);
+      const insert = { field: 'dict', after: Object.keys(old).at(-1), keys: { 'zed.b': 'б' } };
+      expect(entriesOf('D-999', old, { ...old, 'zed.b': 'б' })).toEqual([{ id: 'D-999', ...at, insert }]);
     }
   });
 });
