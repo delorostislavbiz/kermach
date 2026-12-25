@@ -3,12 +3,12 @@
 // silent choice. An edit loses no condition: it changes the lines of its own field, and a condition leaves the count only as
 // dropped, with a reason. The words are read in any board language, so a change of the board language does not touch a goal.
 // `kermach roadmap goal` runs from dist/bin/kermach.cjs: the build is made before the tests (`pnpm run build`).
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -31,6 +31,9 @@ type Condition = {
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-goal-'));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 let count = 0;
 /** A project with a board of this language and goals: file name → text. No goals: no folder of goals either. */
@@ -44,6 +47,19 @@ function newProject(lang: Lang, goals: Record<string, string> = {}) {
   for (const [name, text] of Object.entries(goals)) fs.writeFileSync(path.join(folder, name), text);
   return { project, folder, file: (name: string) => fs.readFileSync(path.join(folder, name), 'utf8') };
 }
+/** The environment of a child process: its own pipe and data folder. */
+const named = (more: Record<string, string> = {}): NodeJS.ProcessEnv => {
+  const env = guard.scrub(process.env);
+  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
+  delete env.ELECTRON_RUN_AS_NODE;
+  return guard.childOptions({
+    ...env,
+    KERMACH_PIPE: guard.mintPipe('test'),
+    KERMACH_DATA: path.join(work, 'data'),
+    APPDATA: path.join(work, 'appdata'),
+    ...more,
+  });
+};
 const reasons = (list: { file: string; reason: string }[]) => list.map((x) => `${x.file}: ${x.reason}`);
 
 /** A goal as a person writes it: a foreign key, a foreign section and free text are in it too. */
@@ -293,6 +309,19 @@ describe('one goal is in force', () => {
     const { project } = newProject('ru', { 'g1.md': SHOP.replace('status: действует', 'status: идёт') });
     expect(() => goal.create(project, DATA)).toThrow('g1.md');
   });
+
+  it('nor is another one taken as the goal in force; a foreign name beside it hides nothing', () => {
+    const { project, folder } = newProject('ru', {
+      'g1.md': SHOP,
+      'g2.md': small([...condition('c1'), ...condition('c1')], ['id: g2', 'status: действует']),
+    });
+    const r = goal.read(project);
+    expect(r.active).toBeNull();
+    expect(r.goals.map((g: { id: string }) => g.id)).toEqual(['g1']);
+    expect(reasons(r.errors)).toEqual(['g2.md: номер условия c1 стоит дважды']);
+    fs.renameSync(path.join(folder, 'g2.md'), path.join(folder, 'g2.bak'));
+    expect(goal.read(project).active.id).toBe('g1');
+  });
 });
 
 describe('what is wrong in a goal is said', () => {
@@ -368,6 +397,8 @@ describe('what is wrong in a goal is said', () => {
     [[...condition('c1'), '  Состояние: снято — лишнее'], 'c1: строка «Состояние» стоит дважды'],
     [[...condition('c1'), '- без номера'], '«- без номера» — нужно «- c<номер>: текст»'],
     [[...condition('c1'), '```', '- c2: в блоке кода', '```'], '«- c2: в блоке кода» стоит в блоке кода'],
+    [[...condition('c1'), '### c2: Заголовком', '  Проверка: человек'], '«### c2: Заголовком» — нужно «- c<номер>'],
+    [[...condition('c1'), '## с2. Заголовком', '  Проверка: человек'], '«## с2. Заголовком» — нужно «- c<номер>'],
     [[], 'нет ни одного условия'],
   ])('%j: a remark', (lines, reason) => {
     const { project } = newProject('ru', { 'g1.md': small(lines) });
@@ -376,6 +407,37 @@ describe('what is wrong in a goal is said', () => {
     expect(r.active.id).toBe('g1');
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0].reason).toContain(reason);
+  });
+
+  it('a condition below a condition-like heading is still one, and a heading of a group is not a remark', () => {
+    const lines = ['### Оплата', ...condition('c1'), '## c2: Заголовком', ...condition('c3')];
+    const r = goal.read(newProject('ru', { 'g1.md': small(lines) }).project);
+    expect(r.active.conditions.map((c: Condition) => c.id)).toEqual(['c1', 'c3']);
+    expect(r.warnings).toHaveLength(1);
+  });
+
+  it.each([
+    ['uk', 'файл більший за 256 КБ', 'на місці папки цілей лежить файл', 'папка цілей веде за межі проєкту'],
+    ['en', 'the file is larger than 256 KB', 'there is a file in the place of the folder', 'leads out of the project'],
+    [
+      'de',
+      'die Datei ist größer als 256 KB',
+      'an der Stelle des Ordners der Ziele liegt eine Datei',
+      'führt aus dem Projekt hinaus',
+    ],
+  ] as const)('what cannot be read is named in the board language: %s', (lang, big, notFolder, outside) => {
+    const first = (p: { project: string }) => goal.read(p.project).errors[0].reason;
+    const large = newProject(lang, { 'g1.md': 'x'.repeat(board.MAX_SIZE + 1) });
+    expect(first(large)).toContain(big);
+    expect(() => goal.update(large.project, 'g1', { title: 'x' })).toThrow(big);
+    const plain = newProject(lang);
+    fs.writeFileSync(plain.folder, 'x');
+    expect(first(plain)).toContain(notFolder);
+    expect(() => goal.update(plain.project, 'g1', { title: 'x' })).toThrow(notFolder);
+    const away = newProject(lang);
+    fs.symlinkSync(newProject('ru', { 'g1.md': SHOP }).folder, away.folder, 'junction');
+    expect(first(away)).toContain(outside);
+    expect(() => goal.update(away.project, 'g1', { title: 'x' })).toThrow(outside);
   });
 
   it.each([
@@ -441,6 +503,7 @@ describe('a goal is created', () => {
     ['a condition of two lines', { ...DATA, conditions: [{ text: 'x\n- c9: y', by: 'человек' }] }],
     ['a command of two lines', { ...DATA, conditions: [{ text: 'x', by: 'программа', run: 'a\nb' }] }],
     ['an unknown field', { ...DATA, outcome: 'x' }],
+    ['a goal too large to be read', { ...DATA, result: 'я'.repeat(board.MAX_SIZE / 2) }],
   ])('%s: refused, no file is left', (_, data) => {
     const { project, folder } = newProject('ru');
     expect(() => goal.create(project, data)).toThrow();
@@ -558,16 +621,22 @@ describe('an edit loses no condition', () => {
     expect(file('g1.md')).toBe(SHOP);
   });
 
-  it('a new code block does not pair with a stray fence above the conditions', () => {
-    const text = SHOP.replace('- старые ссылки', '```\n- старые ссылки');
+  // The file has a fence without a pair above the conditions, and every value of the edit has its own pair.
+  it.each([
+    ['takes the heading of a section', '```', { avoid: '```\nкод\n```' }],
+    ['takes the conditions', '````', { result: '````\nкод\n````', avoid: '````\nкод\n````' }],
+  ])('a code block that pairs with a stray fence and %s is refused, the file is not touched', (_, fence, changes) => {
+    const text = SHOP.replace('- старые ссылки', `${fence}\n- старые ссылки`);
     const { project, file } = newProject('ru', { 'g1.md': text });
-    expect(goal.read(project).active.conditions).toHaveLength(3);
-    try {
-      goal.update(project, 'g1', { conditions: [{ id: 'c1', text: 'Иначе' }], avoid: '```\nкод\n```' });
-    } catch {
-      expect(file('g1.md')).toBe(text);
-    }
-    expect(goal.read(project).active.conditions.map((c: Condition) => c.id)).toEqual(['c1', 'c2', 'c4']);
+    expect(goal.read(project).active.conditions).toEqual(SHOP_CONDITIONS);
+    expect(() => goal.update(project, 'g1', changes)).toThrow('правка не записана');
+    expect(file('g1.md')).toBe(text);
+  });
+
+  it('an edit after which the file is too large to be read is refused, the file is not touched', () => {
+    const { project, file } = newProject('ru', { 'g1.md': SHOP });
+    expect(() => goal.update(project, 'g1', { result: 'я'.repeat(board.MAX_SIZE / 2) })).toThrow('256 КБ');
+    expect(file('g1.md')).toBe(SHOP);
   });
 
   it('CRLF and the mark at the start of the file stay', () => {
@@ -619,6 +688,98 @@ describe('an edit loses no condition', () => {
   });
 });
 
+describe('others write at the same moment', () => {
+  const OTHER = `${SHOP}- c5: Чужое\n  Проверка: человек\n  Состояние: открыто\n`;
+
+  it('a file changed after it was read: the edit is made on the new text', () => {
+    const { project, folder, file } = newProject('ru', { 'g1.md': SHOP });
+    vi.spyOn(board, 'readSmall').mockImplementationOnce(() => {
+      fs.writeFileSync(path.join(folder, 'g1.md'), OTHER);
+      return SHOP;
+    });
+    const now = goal.update(project, 'g1', { conditions: [{ text: 'Своё', by: 'человек' }] });
+    expect(now.conditions.map((c: Condition) => c.text).slice(-2)).toEqual(['Чужое', 'Своё']);
+    expect(file('g1.md')).toBe(`${OTHER}- c6: Своё\n  Проверка: человек\n  Состояние: открыто\n`);
+  });
+
+  it('a file that keeps changing: a refusal in the board language, the foreign text stays', () => {
+    const { project, folder, file } = newProject('en', { 'g1.md': SHOP });
+    vi.spyOn(board, 'readSmall').mockImplementation(() => {
+      fs.writeFileSync(path.join(folder, 'g1.md'), OTHER);
+      return SHOP;
+    });
+    expect(() => goal.update(project, 'g1', { title: 'Mine' })).toThrow('the file was changed');
+    expect(file('g1.md')).toBe(OTHER);
+    expect(fs.readdirSync(folder)).toEqual(['g1.md']);
+  });
+
+  it('a goal made between the check and the write: no second one is put in force', () => {
+    const { project, folder, file } = newProject('ru');
+    const write = fs.writeFileSync;
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((to, data, options) => {
+      if (String(to).endsWith('g1.md') && !fs.existsSync(String(to))) write(to, SHOP);
+      write(to, data, options);
+    });
+    expect(() => goal.create(project, DATA)).toThrow('уже действует g1');
+    expect(fs.readdirSync(folder)).toEqual(['g1.md']);
+    expect(file('g1.md')).toBe(SHOP);
+  });
+
+  /** Three processes that start together run this code; what they put in `said` is returned. */
+  const three = async (project: string, code: string): Promise<string[]> => {
+    const script = path.join(project, 'child.cjs');
+    const at = path.join(ROOT, 'plugins', 'roadmap', 'goal.js');
+    fs.writeFileSync(
+      script,
+      `const fs = require('fs');
+const goal = require(${JSON.stringify(at)});
+const [, , project, me] = process.argv;
+const go = require('path').join(project, 'go');
+const said = [];
+fs.writeFileSync(go + me, '');
+while (![0, 1, 2].every((n) => fs.existsSync(go + n)));
+${code}
+console.log(JSON.stringify(said));
+`,
+    );
+    const one = (me: string) =>
+      new Promise<string[]>((resolve, reject) => {
+        execFile(
+          process.execPath,
+          [script, project, me],
+          { env: named(), windowsHide: true, timeout: 40000 },
+          (e, out) => (e ? reject(e) : resolve(JSON.parse(out))),
+        );
+      });
+    return (await Promise.all(['0', '1', '2'].map(one))).flat();
+  };
+
+  it('three processes add conditions: every one that was said to be written is there', { timeout: 60000 }, async () => {
+    const { project, folder } = newProject('ru', { 'g1.md': SHOP });
+    const said = await three(
+      project,
+      `for (let i = 0; i < 20; i++) {
+  const text = me + '-' + i;
+  try { goal.update(project, 'g1', { conditions: [{ text, by: 'человек' }] }); said.push(text); } catch {}
+}`,
+    );
+    const texts = goal.read(project).active.conditions.map((c: Condition) => c.text);
+    expect(said.filter((t) => !texts.includes(t))).toEqual([]);
+    expect([said.length, texts.length]).toEqual([60, 63]);
+    expect(fs.readdirSync(folder)).toEqual(['g1.md']);
+  });
+
+  it('three processes create a goal: one is made, the others are refused', { timeout: 60000 }, async () => {
+    const { project, folder } = newProject('ru');
+    const said = await three(
+      project,
+      `try { said.push(goal.create(project, ${JSON.stringify(DATA)})); } catch (e) { said.push(e.message); }`,
+    );
+    expect(said.sort()).toEqual(['g1', ...Array(2).fill('уже действует g1: сначала закройте её')]);
+    expect(fs.readdirSync(folder)).toEqual(['g1.md']);
+  });
+});
+
 describe('the samples and the description of the format', () => {
   it.each(LANGS)('%s: the sample is a goal without remarks, in the words of its language', (lang) => {
     const name = lang === 'ru' ? 'samples-goals' : `samples-goals.${lang}`;
@@ -648,18 +809,6 @@ describe('the samples and the description of the format', () => {
 });
 
 describe('kermach roadmap goal', { timeout: 60000 }, () => {
-  const named = (more: Record<string, string>): NodeJS.ProcessEnv => {
-    const env = guard.scrub(process.env);
-    for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
-    delete env.ELECTRON_RUN_AS_NODE;
-    return guard.childOptions({
-      ...env,
-      KERMACH_PIPE: guard.mintPipe('test'),
-      KERMACH_DATA: path.join(work, 'data'),
-      APPDATA: path.join(work, 'appdata'),
-      ...more,
-    });
-  };
   const run = (project: string, args: string[] = [], more: Record<string, string> = {}) => {
     const r = spawnSync(process.execPath, [CLI, 'roadmap', 'goal', ...args], {
       cwd: project,
@@ -718,6 +867,20 @@ describe('kermach roadmap goal', { timeout: 60000 }, () => {
     expect(run(project).out).toContain('g2 (действует) ');
     expect(run(project).out).toContain('Другие цели: g1 (закрыта)');
     expect(run(project, ['g7']).status).toBe(4);
+  });
+
+  it('a goal in force beside a file that is not read: code 4, and none is printed as the goal', () => {
+    const { project } = newProject('ru', {
+      'g1.md': SHOP,
+      'g2.md': SHOP.replace('id: g1', 'id: g2').replace('- c2:', '- c1:'),
+    });
+    const r = run(project);
+    expect(r.status).toBe(4);
+    expect(r.out).toContain('Какая цель действует, непонятно');
+    expect(r.out).toContain('g2.md: номер условия c1 стоит дважды');
+    expect(r.out).toContain('Другие цели: g1 (действует)');
+    expect(r.out).not.toContain('Условия: выполнено');
+    expect(run(project, ['g1']).status).toBe(0);
   });
 
   it('a foreign file in the folder is named, but it is not a goal: with no goal in force the code is 0', () => {
