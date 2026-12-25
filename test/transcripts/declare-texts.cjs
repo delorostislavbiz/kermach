@@ -63,6 +63,7 @@ function entriesOf(id, old, now) {
 
 /**
  * A value as the formatter writes it: an object in lines, a list of texts on one line if it fits there with the comma.
+ * A sign two columns wide (⏳, 中) is counted here as one: a list with it at the very edge needs `vp check --fix`.
  * @param {any} value @param {string} indent of its line @param {number} taken the signs of the line beside the value
  * @returns {string}
  */
