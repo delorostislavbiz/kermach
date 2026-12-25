@@ -153,6 +153,21 @@ async function dirTimes(root, dirs) {
   return out;
 }
 
+/** A folder time that no folder has: the next look takes a new list. */
+const LOOK_AGAIN = -2;
+/** A folder changed this shortly before a list was begun may have changed after it too: file systems write the time with a step of up to 2 s. */
+const STEP_MS = 2000;
+/**
+ * Times of the folders of a list, as they were before the list was taken. A change made while it was being taken may be not in it, and by the time after it
+ * nobody would know: the wrong count, or a file missing from the map, would stay until some other folder changes.
+ * @param {string} root @param {Iterable<string>} dirs @param {number} begun when the list was begun @param {Map<string, number>} [before] times looked at before it
+ */
+async function timesFor(root, dirs, begun, before = new Map()) {
+  const out = await dirTimes(root, dirs);
+  for (const [d, t] of out) out.set(d, before.get(d) ?? (t < begun - STEP_MS ? t : LOOK_AGAIN));
+  return out;
+}
+
 /**
  * The map folder leads outside the project (t873): .kermach or .kermach\codemap is a link or junction outward. Returns the real path outside or ''.
  * Like board.ownRoot: real paths are compared. A map in the program data folder (the 'data' policy) is not checked; if the folder does not exist yet, it is not outside.
@@ -320,6 +335,7 @@ async function start(root) {
     const lk = takeLock(r, root);
     if (lk === 'busy') { r.timer = setTimeout(() => begin(root), PERIOD_MS); return; }
     let map;
+    const begun = Date.now();
     try {
       // Another copy could have finished writing the map and released the lock while we read: take its map, do not build a second one.
       if (lk === 'mine' && fits(await cm.readMapAsync(r.file), root)) { dropLock(r); begin(root); return; }
@@ -328,7 +344,7 @@ async function start(root) {
       r.map = map;
       save(r, root);
     } finally { dropLock(r); }
-    r.dirs = await dirTimes(root, codeOf((await entriesOrHang(root, () => r.gone)).entries, listOf(map)).dirs);
+    r.dirs = await timesFor(root, codeOf((await entriesOrHang(root, () => r.gone)).entries, listOf(map)).dirs, begun);
     send({ type: 'map', root, how: had ? 'rebuild' : 'build', files: map.files.length, symbols: map.head.symbols, changed: map.files.length, ms: Math.round(performance.now() - t0), ...cost() });
   }
   // The polling period comes from the round without parsing (stat of folders and files), not from the first build: otherwise the first round would be 20 builds late.
@@ -351,8 +367,11 @@ async function refresh(root, r, full) {
   const byFile = new Map(map.files.map((f) => [f.file, f]));
   const skip = await skipNow(root, r);
   let relist = full || JSON.stringify([...skip].sort()) !== JSON.stringify(listOf(map).sort());
+  const begun = Date.now();
+  /** @type {Map<string, number> | undefined} */
+  let now;
   if (!relist) {
-    const now = await dirTimes(root, r.dirs.keys());
+    now = await dirTimes(root, r.dirs.keys());
     for (const [d, t] of now) if (r.dirs.get(d) !== t) { relist = true; break; }
     if (!relist) r.missing = false;
   }
@@ -366,11 +385,12 @@ async function refresh(root, r, full) {
   let dirs = null;
   const was = skips.leftOf(map.head);
   let leftOut = was;
-  // Files without a parser are counted by a new list only: a file comes or goes with a change of its folder.
+  // Files without a parser are counted by a new list only: a file comes or goes with a change of its folder. The list is of the files on the disk
+  // (projectFiles): a deletion that git is not told about yet is counted right now, and git add and commit change no folder.
   let other = map.head.other;
   if (relist) {
     // The folder did not answer (t870): an error marked hung: the map would take an incomplete list for a full one, and files would vanish from the map.
-    listed = await entriesOrHang(root, () => r.gone);
+    listed = await cm.projectFiles(root, () => r.gone);
     if (r.gone) return 0;
     // The project folder is missing (deleted, renamed, the disk disconnected): an empty list with missing (t861). Without this line the map would become empty,
     // and the write would create the project folder again for the sake of .kermach\codemap. The map stays as it is, the error comes once; when the folder returns, the next round finds it.
@@ -385,7 +405,7 @@ async function refresh(root, r, full) {
     leftOut = skips.leftOf(c);
     other = c.other;
     // Into r.dirs only after a successful round (t891): if the round failed, the next one takes the list again and does not lose new files.
-    dirs = await dirTimes(root, c.dirs);
+    dirs = await timesFor(root, c.dirs, begun, now);
   }
   const skipped = { big: /** @type {string[]} */ ([]), minified: /** @type {string[]} */ ([]), links: /** @type {string[]} */ ([]), failed: /** @type {string[]} */ ([]) };
   if (!relist) skipped.minified.push(...(sk.minified || []));

@@ -31,6 +31,7 @@ const VENDOR_DIR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)(?=\/)/i;
  * What of the project goes into the map, by path alone: code files outside the listed folders and foreign code. What is left out is counted, not listed:
  * a folder of probes may have tens of thousands of files, and the header is read whole. Shared by build and the map process (worker.js).
  * Code of a language without a parser (OTHER_CODE) is counted too, by folder and extension, so an answer can send the agent to ordinary search.
+ * The files are counted by name, so the list has to hold only those that are on the disk (projectFiles).
  * @param {string[]} skip folders of the list (skip.js)
  */
 function sieve(skip) {
@@ -45,7 +46,7 @@ function sieve(skip) {
   return {
     /** Is the entry for the map; for a folder, whether code of the map may lie in it. @param {string} rel with forward slashes @param {boolean} dir */
     takes(rel, dir) {
-      const code = dir || !LANG_OF[path.extname(rel).toLowerCase()] ? 0 : 1;
+      const code = !dir && isCode(rel) ? 1 : 0;
       const own = listed(rel);
       if (own) { list.set(own, /** @type {number} */ (list.get(own)) + code); return false; }
       const m = VENDOR_DIR.exec(dir ? `${rel}/` : rel);
@@ -56,15 +57,13 @@ function sieve(skip) {
         return false;
       }
       if (dir) return true;
-      if (code && VENDOR.test(rel)) { built++; return false; }
-      if (!code) {
-        const ext = path.extname(rel).toLowerCase();
-        if (OTHER_CODE.has(ext)) {
-          const key = `${ext}/${rel.slice(0, Math.max(0, rel.lastIndexOf('/')))}`;
-          other.set(key, (other.get(key) || 0) + 1);
-        }
-      }
-      return !!code;
+      if (!code) return false;
+      if (VENDOR.test(rel)) { built++; return false; }
+      const ext = path.extname(rel).toLowerCase();
+      if (!OTHER_CODE.has(ext)) return true;
+      const key = `${ext}/${rel.slice(0, Math.max(0, rel.lastIndexOf('/')))}`;
+      other.set(key, (other.get(key) || 0) + 1);
+      return false;
     },
     /** For the map header. @returns {import('./skip').LeftOut} */
     leftOut: () => ({ list: [...list], vendor: [...vendor].sort((a, b) => (a[0] < b[0] ? -1 : 1)), built }),
@@ -99,6 +98,45 @@ function summed(rows) {
   }
   return out;
 }
+/**
+ * The project files that are on the disk. git names a deleted file until it is told about the deletion, and telling it changes no folder of the project,
+ * so the map process would not look again. The folders stay as git names them: a file may come back into a folder whose last file was deleted.
+ * One read per folder instead of one lstat per file: a folder of probes may have tens of thousands of files.
+ * @param {string} root @param {() => boolean} stop
+ */
+async function projectFiles(root, stop) {
+  const list = await entriesOrHang(root, stop);
+  // A walk names only what it has just read from the disk.
+  if (!list.git) return list;
+  /** @type {Map<string, Set<string> | null>} folder → the names in it; null when it could not be read, and then its files are believed to be there */
+  const names = new Map();
+  const entries = [];
+  let last = performance.now();
+  for (const e of list.entries) {
+    if (stop()) break;
+    if (e.dir) { entries.push(e); continue; }
+    const dir = path.dirname(e.rel);
+    let has = names.get(dir);
+    if (has === undefined) {
+      const full = path.join(root, dir);
+      const p = fs.promises.readdir(full).then((l) => new Set(l), (err) => (['ENOENT', 'ENOTDIR'].includes(err.code) ? new Set() : null));
+      const got = await within(p);
+      if (got === HUNG) throw hungError(`папка ${full}`, p);
+      has = /** @type {Set<string> | null} */ (got);
+      names.set(dir, has);
+    }
+    if (!has || has.has(path.basename(e.rel)) || (has.size && await exists(path.join(root, e.rel)))) entries.push(e);
+    if (performance.now() - last > YIELD_MS) { await breathe(); last = performance.now(); }
+  }
+  return { ...list, entries };
+}
+/** git may write a name in another letter case or Unicode form than the disk: the disk itself is asked. @param {string} full */
+async function exists(full) {
+  const p = fs.promises.lstat(full).then(() => true, (e) => !['ENOENT', 'ENOTDIR'].includes(e.code));
+  const got = await within(p);
+  if (got === HUNG) throw hungError(`файл ${full}`, p);
+  return got;
+}
 /** A declaration signature: the first line, no longer than this. */
 const SIG_MAX = 120;
 /** Rename attempts when writing the map; a pause up to 20·i ms, in total no more than 0.6 s (t856). */
@@ -108,8 +146,12 @@ const RENAME_TRIES = 8;
 const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py' };
 const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm' };
 /** Extensions of code the map may have no parser for; data, texts and pictures are not here. A language that gets a parser leaves by itself. */
-const OTHER_CODE = new Set(('rs go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas f90 asm sol '
-  + 'sh bash zsh fish ps1 psm1 bat cmd sql vue svelte astro html htm css scss sass less').split(' ').map((e) => `.${e}`).filter((e) => !(e in LANG_OF)));
+const OTHER_CODE = new Set(('rs go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas asm sol '
+  + 'proto thrift graphql gql prisma pyi pyw pyx pxd ipynb phtml inc twig jsp cshtml razor erb ejs hbs gradle cmake mk tf hcl nix gd coffee tcl awk d v sv vhd vhdl '
+  + 'f f77 f90 f95 f03 for s rkt lisp el scm ss glsl vert frag hlsl wgsl metal wat cu ino adb ads cob cbl bas vbs xaml odin gleam purs '
+  + 'sh bash zsh ksh fish ps1 psm1 bat cmd sql vue svelte astro html htm css scss sass less styl').split(' ').map((e) => `.${e}`).filter((e) => !(e in LANG_OF)));
+/** Is it a code file, by its name; the map may have no parser for it. @param {string} name */
+const isCode = (name) => { const ext = path.extname(name).toLowerCase(); return ext in LANG_OF || OTHER_CODE.has(ext); };
 /** @typedef {[string, string, number, 1?]} Unparsed folder ('' is the project folder), extension, number of files; 1 when the files of its subfolders are summed in */
 
 /** The counts of the map header. The header may come from another version or from a foreign repository: only rows of the known shape are taken. @param {any} head @returns {Unparsed[]} */
@@ -611,7 +653,7 @@ async function build(root, o = {}) {
   const t0 = performance.now();
   const stop = o.cancelled || (() => false);
   // The folder did not answer (t870): an error marked hung: an incomplete list would give an incomplete map. Repeat when the read returns (worker.js begin).
-  const list = await entriesOrHang(root, stop);
+  const list = await projectFiles(root, stop);
   // No folder: an empty list with missing (t854, t861): the map would come out empty instead of an error.
   if (list.missing) throw new Error(`нет папки ${root}`);
   const now = await skips.load(root);
@@ -758,4 +800,4 @@ async function readMapAsync(file) {
   return typeof got === 'string' ? parseMap(got) : null;
 }
 
-module.exports = { build, extract, fill, openParser, toJsonl, writeMap, moveOver, readMap, readMapAsync, inside, sieve, otherOf, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };
+module.exports = { build, extract, fill, openParser, toJsonl, writeMap, moveOver, readMap, readMapAsync, inside, sieve, projectFiles, isCode, otherOf, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };

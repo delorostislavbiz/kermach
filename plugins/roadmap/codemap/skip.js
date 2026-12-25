@@ -182,16 +182,17 @@ function leftOf(head) {
  * A map by the list as it is now, even when the map was built by another one (the window is closed or has not looked yet):
  * the files of a folder added to the list are dropped, and a folder taken off it is named in back: its files are not in the map yet.
  * A count of 0 is what the builder saw: the folder may have got files since then (counting).
- * @param {{ head: any, files: any[] }} map @param {string[]} skip
+ * @param {{ head: any, files: any[] }} map @param {string[]} skip @param {import('./index').Unparsed[]} [other] files without a parser: they go over to the folder too
  * @returns {{ files: any[], left: LeftOut, back: [string, number][] }}
  */
-function apply(map, skip) {
+function apply(map, skip, other = []) {
   const was = leftOf(map.head);
   const of = finder(skip);
   /** @type {Map<string, number>} */
   const count = new Map(skip.map((d) => [d, 0]));
   const add = (/** @type {string} */ d, /** @type {number} */ n) => count.set(d, /** @type {number} */ (count.get(d)) + n);
   const files = map.files.filter((r) => { const d = of(r.file); if (d) add(d, 1); return !d; });
+  for (const [dir, , n] of other) { const d = of(dir); if (d) add(d, n); }
   for (const [dir, n] of was.list) { const d = of(dir); if (d) add(d, n); }
   const vendor = was.vendor.filter(([dir, n]) => { const d = of(dir); if (d) add(d, n); return !d; });
   return { files, left: { list: [...count], vendor, built: was.built }, back: was.list.filter(([dir]) => !of(dir)) };
