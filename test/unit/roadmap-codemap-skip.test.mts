@@ -697,6 +697,8 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     tracked(r);
     for (const f of ['native/b.rs', 'spikes/p1.js', 'src/vendor/v2.js', 'lib/a.js']) fs.rmSync(path.join(r, f));
     fs.rmSync(path.join(r, 'srv'), { recursive: true });
+    // Another letter case than in git: on Windows and macOS it is the same file, on Linux git names the new one too.
+    fs.renameSync(path.join(r, 'native', 'a.rs'), path.join(r, 'native', 'A.rs'));
     const { head } = await cm.build(r);
     expect(head.git).toBe(true);
     expect(head.other).toEqual([
@@ -717,6 +719,7 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
         'vendor/q/y.css': 'a {}\n',
         'spikes/z.rs': rust,
         'p/w.rs': rust,
+        'p/w.js': caller(77),
       },
       { skip: ['spikes'] },
     );
@@ -732,7 +735,7 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     // Added to the list after the map: the files counted by language go over to the folder.
     setList(r, { skip: ['spikes', 'p'] });
     const b = code(r, ['find', 'target']);
-    expect(left(b)).toEqual(['не в карте кода (ищите там grep): vendor (файлов 2), p (файлов 1), spikes (файлов 1)']);
+    expect(left(b)).toEqual(['не в карте кода (ищите там grep): p (файлов 2), vendor (файлов 2), spikes (файлов 1)']);
     expect(unread(b)).toEqual([]);
   });
 
@@ -883,7 +886,23 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
   let host: any;
   let off = () => {};
   let root = '';
+  /** The file named here is deleted by the map process itself, right after it has read the folder of that file: a deletion in the middle of a look. */
+  const victim = path.join(work, 'victim.txt');
+  const deleting = path.join(work, 'deleting.cjs');
+  const options = process.env.NODE_OPTIONS;
   beforeAll(() => {
+    fs.writeFileSync(
+      deleting,
+      `const fs = require('fs'); const path = require('path'); const real = fs.promises.readdir;
+fs.promises.readdir = async (dir, ...more) => {
+  const names = await real(dir, ...more);
+  const file = fs.existsSync(${JSON.stringify(victim)}) ? fs.readFileSync(${JSON.stringify(victim)}, 'utf8') : '';
+  if (file && path.dirname(file) === dir) { fs.rmSync(file); fs.rmSync(${JSON.stringify(victim)}); }
+  return names;
+};
+`,
+    );
+    process.env.NODE_OPTIONS = `${options || ''} --require "${deleting.replaceAll(path.sep, '/')}"`;
     process.env.T840_PERIOD_MS = '50';
     // By default the pause is 20 times the last look: one slow look on a busy machine would make the test wait for minutes.
     process.env.T840_PERIOD_X = '1';
@@ -900,6 +919,8 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
   afterAll(async () => {
     delete process.env.T840_PERIOD_MS;
     delete process.env.T840_PERIOD_X;
+    if (options === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = options;
     off();
     await host.stop();
     expect(host.running()).toBe(false);
@@ -1073,6 +1094,40 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
       await until('one more file', () => JSON.stringify(other()) === JSON.stringify([['native', '.rs', 1]]));
     } finally {
       stop();
+    }
+  });
+
+  it('a file deleted while the process looks at the project goes out of the count by the next look', async () => {
+    for (const built of [true, false]) {
+      const r = path.join(work, `live-middle-${built}`);
+      fs.mkdirSync(path.join(r, '.kermach', 'codemap'), { recursive: true });
+      write(r, { ...PROJECT, 'native/a.rs': 'fn a() {}\n', 'native/b.rs': 'fn b() {}\n' });
+      // As in a project that is open for long: the map is not in git, and no folder has changed lately. Otherwise one more look comes by itself.
+      fs.writeFileSync(path.join(r, '.kermach', 'codemap', '.gitignore'), '*\n');
+      tracked(r);
+      if (built) await build(r);
+      const ago = new Date(Date.now() - 60000);
+      for (const d of ['src/spikes', 'src', 'spikes/deep', 'spikes', 'spikes2', 'native', ''])
+        fs.utimesSync(path.join(r, d), ago, ago);
+      let read = false;
+      const arm = () => fs.writeFileSync(victim, path.join(r, 'native', 'b.rs'));
+      if (!built) arm();
+      const stop = host.watch(r, mapFile(r), (m: any) => {
+        read ||= m.type === 'map';
+        wake();
+      });
+      try {
+        await until('the first look', () => read);
+        if (built) {
+          arm();
+          write(r, { 'src/new.js': caller(76) });
+        }
+        await until('the deletion', () => !fs.existsSync(victim));
+        await until('one file', () => JSON.stringify(cm.readMap(mapFile(r))?.head.other) === '[["native",".rs",1]]');
+      } finally {
+        stop();
+        fs.rmSync(victim, { force: true });
+      }
     }
   });
 
