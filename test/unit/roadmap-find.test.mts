@@ -90,6 +90,22 @@ const SPECIAL: Record<number, CardText> = {
   // A file with these words in another order of weight: the title beats the text.
   21: { title: 'Разное', what: 'поправить гирлянду в шапке.', status: 'готово', closed: `${day(28)} 09:00` },
   22: { title: 'Гирлянда в шапке', status: 'готово', closed: `${day(2)} 09:00` },
+  23: { title: 'Путь к папке в чате', status: 'готово', closed: `${day(1)} 09:00` },
+  24: { title: 'Два окна рядом' },
+  25: { title: 'Карты памяти' },
+  26: { title: 'Куски вывода' },
+  27: { title: 'Вікно і картка' },
+  28: { title: 'Cards and copies' },
+  29: { title: 'Karte für den Tag' },
+  30: { title: 'Приём оплаты' },
+  31: { title: 'Отчёт при закрытии' },
+  // The same beginning and the same extension as terminals.js, but not the file.
+  32: { title: 'Вкладки', files: '`src/tabs/terminals.js`' },
+  33: { title: 'Terminal: терминал', files: '`src/terminal.js`, `src/subterminals.js`', closed: `${day(29)} 09:00` },
+  34: { title: 'UI магазина' },
+  35: { title: 'UID покупателя' },
+  36: { title: 'Достижения покупателя' },
+  37: { title: `Очень ${'длинное '.repeat(20)}название` },
 };
 
 let project = '';
@@ -122,6 +138,51 @@ describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, ()
 
   it('reads other forms of a word, and words given as separate arguments', () => {
     expect(answer(project, 'КОРЗИНЕ', 'доставки').ids).toEqual(['t17']);
+  });
+
+  it.each([
+    ['t23', ['папка', 'папки', 'папку', 'папкой', 'папками', 'папок']],
+    ['t24', ['окно', 'окну', 'окном', 'окон']],
+    ['t25', ['карта', 'карте', 'картами']],
+    ['t26', ['кусок', 'куска', 'кусков']],
+    ['t27', ['вікна', 'вікон', 'картки', 'картці', 'карток']],
+    ['t28', ['card', 'copy']],
+    ['t29', ['Karten', 'Tage']],
+  ])('finds a card by any form of a short word: %s', (id, forms) => {
+    expect(forms.map((w) => [w, answer(project, w).ids])).toEqual(forms.map((w) => [w, [id]]));
+  });
+
+  it('takes a short word for the beginning of a longer one too', () => {
+    expect(answer(project, 'карт').ids).toEqual(['t19', 't27', 't25']);
+  });
+
+  it('does not take a short word for another one with the same beginning', () => {
+    // An ending is not cut down to a preposition, two letters and numbers are compared as a whole, five letters and not three.
+    expect(answer(project, 'прием').ids).toEqual(['t30']);
+    expect(answer(project, 'ui').ids).toEqual(['t34']);
+    expect(answer(project, 'шаг 4').ids).toEqual(['t4']);
+    expect(answer(project, 'доставка').ids).toEqual(['t17']);
+  });
+
+  it('finds a file by its whole name, not by the words of the name', () => {
+    expect(answer(project, 'terminals.js').ids).toEqual(['t32']);
+    expect(answer(project, 'Terminals.js вкладка').ids).toEqual(['t32']);
+    expect(answer(project, 'src/tabs/terminals.js').ids).toEqual(['t32']);
+    expect(answer(project, 'src\\tabs\\terminals.js').ids).toEqual(['t32']);
+    expect(answer(project, 'terminals.ts').lines).toEqual([
+      'по этим словам карточек не нашлось (карточек на доске 300)',
+      'показано 0 из 0',
+    ]);
+  });
+
+  it('does not look for prepositions when there are other words', () => {
+    expect(answer(project, 'корзина и на доставку').lines.at(0)).toMatch(/^t17 /);
+  });
+
+  it('cuts a long title', () => {
+    const [row] = answer(project, 'длинное').rows;
+    expect(row).toMatch(/^t37 .*…$/);
+    expect(row.split('  ').at(-1)).toHaveLength(90);
   });
 
   it('searches the title, the task, the result and the files', () => {
