@@ -316,6 +316,28 @@ const WHO_LINE: Record<Lang, string> = {
   de: 'Wer entscheidet, dass die Arbeit stimmt (check_by): ',
 };
 
+/** What the agent is told right after the command. */
+const DO_NOT_CHANGE: Record<Lang, string> = {
+  ru: 'Не меняй ни команду, ни ключи `check_run`, `check_by` и `check_heavy`',
+  uk: 'Не змінюй ні команду, ні ключі `check_run`, `check_by` і `check_heavy`',
+  en: 'Change neither the command nor the keys `check_run`, `check_by` and `check_heavy`',
+  de: 'Ändere weder den Befehl noch die Schlüssel `check_run`, `check_by` und `check_heavy`',
+};
+/** A command that does not start or checks the wrong thing is not a reason to edit it. */
+const ASK_INSTEAD: Record<Lang, string> = {
+  ru: 'не правь её, а спроси',
+  uk: 'не виправляй її, а спитай',
+  en: 'do not edit it, ask',
+  de: 'ändere ihn nicht, sondern frage',
+};
+/** The end of the line about the header keys among the steps before "done". */
+const KEYS_STAY: Record<Lang, string> = {
+  ru: 'пишет составитель карты: не меняй их.',
+  uk: 'пише укладач картки: не змінюй їх.',
+  en: 'are written by the author of the card: do not change them.',
+  de: 'schreibt der Verfasser der Karte: ändere sie nicht.',
+};
+
 /** A board with one phase; flag is the value of `checks` in the passport header, null is a passport without the key. */
 function phaseBoard(lang: Lang, flag: string | null, cards: string[][]) {
   const { project, folder } = newBoard(lang);
@@ -431,6 +453,29 @@ describe('kermach roadmap on a board that asks for checks', { timeout: 120000 },
     expect(newCard(project, 'In the inbox').stdout).not.toContain('no check command');
   });
 
+  it('note take says it about a card made in a phase, new t --from-note too', () => {
+    const { project } = phaseBoard('en', 'yes', []);
+    const note = (): string => board.create(project, 'decision', { title: 'A note', type: 'заметка', text: 'x' });
+    const taken = note();
+    const first = roadmap(project, 'note', 'take', taken, '--phase', 'f1');
+    expect([first.status, first.stderr]).toEqual([0, '']);
+    expect(first.stdout).toContain(`: ${MISSING.en('t1')}\n`);
+    // The note is in the card already: nothing is made, so there is nothing to remark.
+    const again = roadmap(project, 'note', 'take', taken, '--phase', 'f1');
+    expect([again.status, again.stdout.includes('no check command')]).toEqual([0, false]);
+    expect(newCard(project, '--from-note', note(), '--phase', 'f1').stdout).toContain(MISSING.en('t2'));
+    // A card in the inbox is not asked.
+    const inbox = roadmap(project, 'note', 'take', note());
+    expect([inbox.status, inbox.stdout.includes('no check command')]).toEqual([0, false]);
+  });
+
+  it('note take says nothing about them on an old board', () => {
+    const { project } = phaseBoard('en', null, []);
+    const note = board.create(project, 'decision', { title: 'A note', type: 'заметка', text: 'x' });
+    const r = roadmap(project, 'note', 'take', note, '--phase', 'f1');
+    expect([r.status, r.stdout.includes('no check command')]).toEqual([0, false]);
+  });
+
   it('new t says nothing about them on an old board', () => {
     const { project } = phaseBoard('en', null, []);
     expect(newCard(project, 'First', '--phase', 'f1', '--check', 'look').stdout).not.toContain('no check command');
@@ -449,10 +494,14 @@ describe('the task of a card agent', () => {
     const lines = taskOfCard(project).split('\n');
     expect(lines).toContain(COMMAND_LINE[lang] + COMMAND);
     expect(lines).toContain(`${WHO_LINE[lang]}${BY['проверяющий'][lang]} — read the page`);
-    const rest = lines.slice(lines.indexOf(COMMAND_LINE[lang] + COMMAND) + 1).join('\n');
-    expect(rest).toContain('`check_run`');
-    expect(rest).toContain('`check_by`');
-    expect(rest).toContain('`check_heavy`');
+    const next = lines[lines.indexOf(COMMAND_LINE[lang] + COMMAND) + 1];
+    expect(next).toContain(DO_NOT_CHANGE[lang]);
+    expect(next).toContain(ASK_INSTEAD[lang]);
+    const steps = textOf('prompt', lang)
+      .split('\n')
+      .filter((l) => l.endsWith(KEYS_STAY[lang]));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toContain('`check_run`, `check_by`');
   });
 
   it.each(LANGS)('%s: says why a command cannot check the card', (lang) => {
@@ -481,7 +530,33 @@ describe('the task of a card agent', () => {
 const textOf = (base: string, lang: Lang): string =>
   fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', lang === 'ru' ? `${base}.md` : `${base}.${lang}.md`), 'utf8');
 
+/** A command is narrow: these words stand in the very line that asks for it. */
+const NARROW: Record<Lang, string> = {
+  ru: 'только файлы этой карты',
+  uk: 'лише файли цієї картки',
+  en: 'only the files of this card',
+  de: 'nur die Dateien dieser Karte',
+};
+const NARROW_REVIEW: Record<Lang, string> = {
+  ru: 'команда только по файлам карты',
+  uk: 'команда лише по файлах картки',
+  en: 'a command over the files of the card only',
+  de: 'einen Befehl nur über die Dateien der Karte',
+};
+
 describe('the tasks and the format ask for a check', () => {
+  it.each(LANGS)('%s: the line about the command asks for a narrow one', (lang) => {
+    const { project } = newBoard(lang);
+    const only = (text: string, line: RegExp): string => {
+      const found = text.split('\n').filter((l) => line.test(l));
+      expect(found, String(line)).toHaveLength(1);
+      return found[0];
+    };
+    expect(only(prompt.compose(project, { lang }).text, /^\s*- `check_run` — /)).toContain(NARROW[lang]);
+    expect(only(prompt.newcard(project, { lang }).text, /^\s*- [^`]*`check_run`: /)).toContain(NARROW[lang]);
+    expect(only(textOf('FORMAT', lang), /^\| `check_run` \|/)).toContain(NARROW[lang]);
+  });
+
   it.each(LANGS)('%s: the tasks that make cards', (lang) => {
     const { project } = newBoard(lang);
     for (const name of ['compose', 'adopt', 'newcard'] as const) {
@@ -498,6 +573,26 @@ describe('the tasks and the format ask for a check', () => {
       .split('\n')
       .filter((l) => /^\d+\. .*`check_run`/.test(l));
     expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).toContain(`\`check_run\` (${NARROW_REVIEW[lang]}`);
+  });
+
+  // An agent reads these on a board without the key too and could take a statement "the passport has it" for a fact.
+  it.each([
+    ['en', 'If the header of the passport has `checks: yes`, '],
+    ['de', 'Steht im Kopf des Steckbriefs `checks: ja`, '],
+  ] as const)('%s: the key of the passport is a condition, not a fact', (lang, condition) => {
+    const key = `\`checks: ${YES[lang]}\``;
+    for (const [name, count] of [
+      ['newcard', 1],
+      ['review-roadmap', 2],
+      ['accept', 1],
+      ['project-claude', 1],
+    ] as const) {
+      const text = textOf(name, lang);
+      expect([name, text.split(condition).length - 1]).toEqual([name, count]);
+      expect([name, text.split(key).length - 1]).toEqual([name, count]);
+    }
+    expect(textOf('FORMAT', lang)).toContain(condition);
   });
 
   it.each(LANGS)('%s: the format names the key of the passport', (lang) => {
