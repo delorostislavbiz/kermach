@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import { digest, recorded, recordedCases, recordedRuns } from './legacy-record.mts';
+import { digest, recorded, recordedCases, recordedRuns, RECORDING } from './legacy-record.mts';
 
 const HERE = import.meta.dirname;
 const DIR = path.join(HERE, '..', 'fixtures', 'legacy-pages');
@@ -33,7 +33,8 @@ describe('the records of the legacy pages', () => {
     expect(size).toBeLessThan(500 * 1024);
   });
 
-  it('a record that is missing, a case it has not and another answer are red', () => {
+  // Not while a record is made: these readers would write theirs anew, with nothing in it.
+  it.skipIf(RECORDING)('a record that is missing, a case it has not and another answer are red', () => {
     expect(() => recorded('no-such-record').get('a')).toThrow('there is no record no-such-record.json');
     expect(() => recorded('keys').get('no such case')).toThrow('has no answer for');
     expect(() => recorded('keys').sameAll({})).toThrow();

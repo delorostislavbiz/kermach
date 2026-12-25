@@ -12,7 +12,7 @@ import path from 'node:path';
 import { afterAll, expect } from 'vite-plus/test';
 
 const DIR = path.join(import.meta.dirname, '..', 'fixtures', 'legacy-pages');
-const RECORDING = process.env.KERMACH_RECORD_LEGACY === '1';
+export const RECORDING = process.env.KERMACH_RECORD_LEGACY === '1';
 
 /** The beginning of the name of a test that runs the legacy code: it goes with the legacy pages. */
 export const LEGACY_SIDE = 'goes with the legacy pages (S10)';
