@@ -84,6 +84,8 @@ fs.writeFileSync(
   JSON.stringify({
     lang: 'ru',
     ui: 'studio',
+    // The colours are recorded: they must not follow the system's own setting.
+    appearance: 'dark',
     plugins: Object.fromEntries(IDS.map((id) => [id, id !== 'own-late'])),
     pluginMain: { 'own-probe': true },
   }),

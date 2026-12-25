@@ -88,6 +88,20 @@ fs.mkdirSync(path.dirname(COPY), { recursive: true });
 git(SHOP, 'worktree', 'add', '-q', '-b', 'kermach/spare', COPY);
 for (let i = 10; i < 33; i++) write(path.join(COPY, `unsaved-${i}.txt`), 'x\n');
 fs.mkdirSync(at('new'));
+// The variants of a new project come from a file of the person's own Claude folder (main/new-project.ts). The words of the dialog
+// depend on whether it is there, so the check has one of its own, with the names and descriptions main has without it.
+process.env.CLAUDE_CONFIG_DIR = at('claude');
+write(
+  at('claude', 'agents', 'project-setup.md'),
+  [
+    ['Сайт', 'сайт для клиента — WordPress или другой движок, от ТЗ до сдачи'],
+    ['Интернет-магазин', 'интернет-магазин для клиента — WooCommerce или другой движок, товары, оплата, доставка'],
+    ['Исследование', 'исследование вопроса — источники, заметки и итог одним файлом'],
+    ['Программа', 'программа или скрипт — код, пробы, план со шагами и проверками'],
+  ]
+    .map(([name, desc]) => `## Пресет: ${name}\nОписание: ${desc}\nФайл: CLAUDE.md\n~~~~\n# made by the check\n~~~~\n`)
+    .join('\n'),
+);
 fs.writeFileSync(
   path.join(String(process.env.KERMACH_DATA), 'settings.json'),
   JSON.stringify({ lang: 'en', ui: 'studio', appearance: 'dark', projectsBase: at('new') }),
