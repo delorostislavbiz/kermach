@@ -189,6 +189,15 @@ describe('the groups of a phase', () => {
     expect([over.name, over.row?.why]).toEqual(['ready', group === 'blocked' ? undefined : 'fail']);
   });
 
+  it.each([
+    ['лимит подписки', 'limit'],
+    ['запись отклонена', 'refused'],
+    ['', 'slot'],
+  ])('a card that its wave holds without a place, «%s»', (text, why) => {
+    const waves = [{ id: 'w', phase: 'f1', state: 'run', items: [{ id: 't7', st: 'slot', why: text }] }];
+    expect(place(view([card('t7', 'в очереди')], { waves }), 't7').row!.why).toBe(why);
+  });
+
   it('a card at work says what its wave knows of it: its tab is closed, a hand started it', () => {
     const wave = (it: Record<string, unknown>, state = 'run') => [
       { id: 'w', phase: 'f1', state, items: [{ id: 't7', why: '', ...it }] },
@@ -226,11 +235,32 @@ describe('the groups of a phase', () => {
     expect(free(after(), { waves: waves('off') })).toEqual(['t7']);
   });
 
-  it('cards on credits: one goes, one waits for its turn', () => {
-    const v = view([card('t1', 'в очереди'), card('t2', 'в очереди')], {
-      creditJobs: { t1: { status: 'идёт' }, t2: { status: 'в очереди' } },
+  it.each(['в работе', 'в очереди'])('cards on credits, «%s»: one goes, one waits for its turn', (status) => {
+    const going = { status: 'идёт', running: true };
+    const v = view([card('t1', status), card('t2', status), card('t3', status)], {
+      creditJobs: { t1: going, t2: { status: 'в очереди' }, t3: { status: 'идёт', running: false } },
     });
-    expect([place(v, 't1').name, place(v, 't2').name, place(v, 't2').row!.why]).toEqual(['work', 'blocked', 'credits']);
+    expect(place(v, 't1')).toEqual({ name: 'work', row: { id: 't1', why: 'credits' } });
+    expect(place(v, 't2')).toEqual({ name: 'blocked', row: { id: 't2', why: 'credits' } });
+    // The runner of this job has died: nobody is at the card.
+    expect(place(v, 't3').row!.why).toBeUndefined();
+    // The wave does not take a card that credits hold.
+    expect(v.phases.f1!.free).toEqual(status === 'в очереди' ? ['t3'] : []);
+  });
+
+  it('a card with a tab is at work, whatever its old job on credits says', () => {
+    const c = card('t7', 'в работе', { run: { started: 9, gone: false } });
+    const v = view([c], { creditJobs: { t7: { status: 'в очереди' } } });
+    expect(place(v, 't7')).toEqual({ name: 'work', row: { id: 't7', act: 'go', since: 9 } });
+  });
+
+  it('a card made on credits has no tab to go to', () => {
+    const run = { started: 9, gone: false, credits: true };
+    const row = (status: string, more = {}, job = 'прошло') =>
+      place(view([card('t7', status, { run, ...more })], { creditJobs: { t7: { status: job, running: true } } }), 't7')
+        .row!;
+    expect(row('готово', { grading: true })).toEqual({ id: 't7', why: 'check', since: 9 });
+    expect(row('в работе', {}, 'идёт')).toEqual({ id: 't7', why: 'credits' });
   });
 
   it('a phase whose cards the main session makes has nothing to start', () => {
@@ -295,7 +325,11 @@ beforeAll(() => {
 });
 
 /** The main part of the plugin on a board of these files; no agent is started. */
-function plugin(files: Record<string, string>, saved: (key: string) => Record<string, unknown> = () => ({})) {
+function plugin(
+  files: Record<string, string>,
+  saved: (key: string) => Record<string, unknown> = () => ({}),
+  o: { refused?: string } = {},
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-view-'));
   const project = path.join(dir, 'shop');
   const root = path.join(project, '.kermach', 'roadmap');
@@ -311,7 +345,10 @@ function plugin(files: Record<string, string>, saved: (key: string) => Record<st
     project: { id: 'p1', name: 'shop', path: project },
     dataDir: data,
     log: () => {},
-    settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+    settings: {
+      get: () => structuredClone(bag),
+      set: (v: any) => (o.refused ? { refused: o.refused } : (bag = structuredClone(v))),
+    },
     send: () => true,
     readTab: async () => ({ text: '' }),
     writeTab: async () => ({ ok: true }),
@@ -335,6 +372,8 @@ function plugin(files: Record<string, string>, saved: (key: string) => Record<st
   open.push({ stop: () => api.stop('test'), dir });
   return {
     api,
+    root,
+    tabs,
     hash: () =>
       Object.fromEntries(
         fs
@@ -455,5 +494,50 @@ describe('the main part of the plugin', () => {
     const g = b.view.phases.f1;
     expect([g.ready, g.free]).toEqual([[], []]);
     expect(g.blocked.find((x: Row) => x.why === 'slot')).toBeTruthy();
+  });
+
+  it('a card sent to credits waits there for its turn, nobody works at it', async () => {
+    const p = plugin({ 'f1.md': PHASE, 't1.md': cardFile('t1', 'в очереди'), 't2.md': cardFile('t2', 'в очереди') });
+    const pick = (id: string) => ({ id, model: 'sonnet', effort: 'низкое', budget: '3' });
+    const sent = await p.api.handle('creditsPhase', 'f1', [pick('t1'), pick('t2')]);
+    expect(sent.sent.map((x: any) => x.card)).toEqual(['t1', 't2']);
+    const b = await p.api.handle('board');
+    expect(b.cards.map((c: Card) => [c.status, b.creditJobs[c.id].status])).toEqual([
+      ['в работе', 'в очереди'],
+      ['в работе', 'в очереди'],
+    ]);
+    const g = b.view.phases.f1;
+    expect(g.work).toEqual([]);
+    expect(g.blocked).toEqual([
+      { id: 't1', why: 'credits' },
+      { id: 't2', why: 'credits' },
+    ]);
+    expect(b.view.totals).toEqual({ wait: 0, work: 0 });
+  });
+
+  it.each(['free', 'all', 'sel'])('the wave, mode %s, does not take a card that waits on credits', async (mode) => {
+    const p = plugin({ 'f1.md': PHASE, 't1.md': cardFile('t1', 'в очереди'), 't2.md': cardFile('t2', 'в очереди') });
+    expect((await p.api.handle('creditsSend', 't1')).error).toBeUndefined();
+    // The person has put the card back into the queue, its job is still there.
+    fs.writeFileSync(path.join(p.root, 't1.md'), cardFile('t1', 'в очереди'));
+    const g = (await p.api.handle('board')).view.phases.f1;
+    expect([g.free, g.blocked]).toEqual([['t2'], [{ id: 't1', why: 'credits' }]]);
+    let w = await p.api.handle('wave', 'f1', mode, ['t1', 't2']);
+    if (w.error) w = await p.api.handle('waveForce', 'f1');
+    expect(w.error).toBeUndefined();
+    expect(w.wave.items.map((x: any) => x.id)).toEqual(['t2']);
+    expect(w.wave.skipped).toEqual([{ id: 't1', why: 'credits' }]);
+  });
+
+  it('a wave that stands because the state is not saved says so', async () => {
+    const files = { 'f1.md': PHASE, 't1.md': cardFile('t1', 'в очереди'), 't2.md': cardFile('t2', 'в очереди') };
+    const p = plugin(files, undefined, { refused: 'too big' });
+    const w = await p.api.handle('wave', 'f1', 'free', []);
+    if (w.error) await p.api.handle('waveForce', 'f1');
+    // The refusal comes with the first card: that one is not started, the next one waits.
+    await expect
+      .poll(async () => (await p.api.handle('board')).view.phases.f1.blocked, { timeout: 3000 })
+      .toEqual([{ id: 't2', why: 'refused' }]);
+    expect(p.tabs).toEqual([]);
   });
 });

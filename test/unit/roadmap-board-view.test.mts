@@ -63,7 +63,7 @@ function draw(
     chevron: none,
     lasted: () => '5 мин',
     when: none,
-    crBadge: none,
+    crBadge: (c: Card) => (b.creditJobs[c.id] ? '<span data-crb="c1">credits</span>' : ''),
     cardRow: (c: Card) => `<div class="card" data-id="${c.id}"></div>`,
     phDone: (f: any) => f.status === 'готова',
     phStatus: (f: any) => f.status,
@@ -78,8 +78,14 @@ function draw(
     useRows: none,
     materials: () => ({ inbox: 0, notes: null, human: null, passEmpty: 0, decs: 0, wrong: 0 }),
     draw: () => view.paint(b),
+    openInbox: none,
     st: () => st,
   });
+  const press = (on: string, dataset: Record<string, string>): boolean => {
+    const el = { dataset, getAttribute: (a: string) => dataset[a.replace('data-', '')] };
+    return view.click({ target: { closest: (s: string) => (s === on ? el : null) } });
+  };
+  const opened = () => [...body.innerHTML.matchAll(/<div class="phase on" data-phase="(\w+)"/g)].map((m) => m[1]!);
   view.size(o.width ?? 1000);
   view.paint(b);
   return {
@@ -88,10 +94,20 @@ function draw(
     buttons: (attr: string) =>
       [...body.innerHTML.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]).filter((x) => x.includes(attr)),
     /** A press on the arrow beside the main button. */
-    openMenu: () => {
-      const arrow = { dataset: { ph: 'f1', menu: 'go' } };
-      view.click({ target: { closest: (s: string) => (s === '[data-menu]' ? arrow : null) } });
+    openMenu: () => press('[data-menu]', { ph: 'f1', menu: 'go' }),
+    /** A press on the mark at the top of the narrow board: "Waiting for you 1". */
+    jump: (group: string) => press('[data-jump]', { jump: group }),
+    /** A press on the name of a phase in one column; what is left to window.js is done as it does it. */
+    fold: (id: string) => {
+      const was = opened().includes(id);
+      if (!press('.ph.fold', { fold: id })) st.folds.set(id, !was);
+      view.paint(b);
     },
+    /** The phases that are expanded in one column. */
+    opened,
+    /** The row of a card. */
+    row: (id: string) =>
+      new RegExp(`<div class="card grow-row[^>]* data-id="${id}".*?</span></div>`, 's').exec(body.innerHTML)?.[0] ?? '',
   };
 }
 const words = (html: string) =>
@@ -161,5 +177,76 @@ describe('the picture of the board', () => {
     expect(shown(true)).toContain('Все фазы готовы');
     expect(shown(false)).not.toContain('Все фазы готовы');
     expect(words(draw([], { width, phases: [] }).html())).toContain('Фаз пока нет');
+  });
+
+  const waves = (st: string, why = '') => [{ id: 'w', phase: 'f1', state: 'run', items: [{ id: 't7', st, why }] }];
+  const ROWS: [string, Card, string, string | null, Record<string, unknown>?][] = [
+    ['a question', card('t7', 'ждёт ответа'), 'вопрос', 'answer Ответить'],
+    ['a pause', card('t7', 'пауза'), 'пауза', 'run ▶ Запустить'],
+    ['a card for the person', card('t7', 'в очереди', { human: 'нужен человек' }), 'делаете вы', 'open Открыть'],
+    ['an agent', card('t7', 'в работе', { run: { started: 9, gone: false } }), '5 мин', 'go → Перейти'],
+    ['a check', card('t7', 'на проверке'), 'проверка', null],
+    ['nothing holds it', card('t7', 'в очереди'), '', 'run ▶ Запустить'],
+    ['after a card', card('t7', 'в очереди', { depends: ['t2'] }), 'после t2', null],
+    ['after a check', card('t7', 'в очереди', { depends: ['t3'] }), 'после проверки t3', null],
+    ['no such card', card('t7', 'в очереди', { depends: ['t9'] }), 'нет карты t9', null],
+    ['a draft', card('t7', 'в очереди', { extra: { draft: 'да' } }), 'черновик', null],
+    ['no place', card('t7', 'в очереди'), 'ждёт места', null, { waves: waves('slot') }],
+    ['a file', card('t7', 'в очереди'), 'ждёт файл: t2', null, { waves: waves('file', 't2') }],
+    ['the limit', card('t7', 'в очереди'), 'ждёт: лимит подписки', null, { waves: waves('slot', 'лимит подписки') }],
+    [
+      'the state is not saved',
+      card('t7', 'в очереди'),
+      'ждёт: состояние не сохраняется',
+      null,
+      { waves: waves('slot', 'запись отклонена') },
+    ],
+  ];
+  it.each(ROWS)('says in the row why the card stands and what to press: %s', (_what, c, why, act, board) => {
+    const d = draw([card('t2', 'в работе'), card('t3', 'готово', { grading: true }), c], { board });
+    const html = d.row('t7');
+    expect(words(/<span class="why2[^>]*>.*?(?=<span class="act">)/.exec(html)![0])).toBe(why);
+    const button = /<button[^>]* data-ract="(\w+)".*?<\/button>/.exec(html);
+    expect(button && `${button[1]} ${words(button[0])}`).toBe(act);
+  });
+
+  it('has one mark of credits in the row of a card that waits there', () => {
+    const d = draw([card('t7', 'в работе')], { board: { creditJobs: { t7: { status: 'в очереди' } } } });
+    expect(words(d.html())).toContain('Ждут других · 1');
+    expect(words(d.html())).not.toContain('Работают');
+    expect(words(d.row('t7'))).toBe('t7 Card t7 credits sonnet');
+  });
+
+  it.each(['wait', 'work'])('leads from the mark at the top to a card of a finished phase, group %s', (group) => {
+    const cards = [card('t1', group === 'wait' ? 'ждёт ответа' : 'в работе'), card('t2', 'в очереди')];
+    const phases = [
+      { id: 'f1', num: 1, title: 'One', status: 'готова', criteria: [], cards: ['t1'] },
+      { id: 'f2', num: 2, title: 'Two', status: 'идёт', criteria: [], cards: ['t2'] },
+    ];
+    const d = draw(cards, { width: 360, hideDone: true, phases });
+    expect(d.buttons(`data-jump="${group}"`).length).toBe(1);
+    d.jump(group);
+    expect(d.opened()).toContain('f1');
+    expect(d.row('t1')).not.toBe('');
+  });
+
+  it('opens a phase in one column and leaves the others as they are', () => {
+    const cards = ['t1', 't2', 't3'].map((id) => card(id, 'в очереди'));
+    const phases = cards.map((c, i) => ({
+      id: `f${i + 1}`,
+      num: i + 1,
+      title: c.id,
+      status: 'идёт',
+      criteria: [],
+      cards: [c.id],
+    }));
+    const d = draw(cards, { width: 360, phases });
+    expect(d.opened()).toEqual(['f1']);
+    d.fold('f2');
+    expect(d.opened()).toEqual(['f1', 'f2']);
+    d.fold('f1');
+    expect(d.opened()).toEqual(['f2']);
+    d.fold('f3');
+    expect(d.opened()).toEqual(['f2', 'f3']);
   });
 });
