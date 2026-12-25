@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vite-plus/test';
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
+const prompt = require('../../plugins/roadmap/prompt.js');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const LANGS = ['ru', 'uk', 'en', 'de'] as const;
@@ -285,5 +286,223 @@ describe('kermach roadmap new t', { timeout: 120000 }, () => {
     expect(fs.readdirSync(folder)).toEqual([]);
     const help = roadmap(project, '--help').stdout;
     for (const f of ['--check-run "', '--check-by ', '--check-heavy']) expect(help).toContain(f);
+  });
+});
+
+/** A passport with `checks` asks every full card for a command or the reason why a command cannot check it. */
+const MISSING: Record<Lang, (id: string) => string> = {
+  ru: (id) => `${id}: нет команды проверки (check_run) и нет причины, почему командой проверить нельзя (check_by)`,
+  uk: (id) => `${id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)`,
+  en: (id) => `${id}: no check command (check_run) and no reason why a command cannot check it (check_by)`,
+  de: (id) => `${id}: kein Prüfbefehl (check_run) und kein Grund, warum ein Befehl nicht prüfen kann (check_by)`,
+};
+const WRONG_FLAG: Record<Lang, string> = {
+  ru: 'checks «maybe»: нужно «да» или «нет» — ключ не действует',
+  uk: 'checks «maybe»: потрібно «так» або «ні» — ключ не діє',
+  en: 'checks "maybe": need "yes" or "no" — the key has no effect',
+  de: 'checks „maybe“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht',
+};
+/** How the task of an agent names the command of the card and who decides. */
+const COMMAND_LINE: Record<Lang, string> = {
+  ru: 'Команда проверки этой карты (`check_run` в шапке файла карты): ',
+  uk: 'Команда перевірки цієї картки (`check_run` у шапці файлу картки): ',
+  en: 'The check command of this card (`check_run` in the header of the card file): ',
+  de: 'Der Prüfbefehl dieser Karte (`check_run` im Kopf der Kartendatei): ',
+};
+const WHO_LINE: Record<Lang, string> = {
+  ru: 'Кто решает, что работа верна (check_by): ',
+  uk: 'Хто вирішує, що роботу зроблено правильно (check_by): ',
+  en: 'Who decides that the work is right (check_by): ',
+  de: 'Wer entscheidet, dass die Arbeit stimmt (check_by): ',
+};
+
+/** A board with one phase; flag is the value of `checks` in the passport header, null is a passport without the key. */
+function phaseBoard(lang: Lang, flag: string | null, cards: string[][]) {
+  const { project, folder } = newBoard(lang);
+  const head = [...(lang === 'ru' ? [] : [`lang: ${lang}`]), ...(flag === null ? [] : [`checks: ${flag}`])];
+  if (head.length) fs.writeFileSync(path.join(folder, 'passport.md'), ['---', ...head, '---', ''].join('\n'));
+  fs.writeFileSync(path.join(folder, 'f1.md'), '---\nid: f1\nstatus: идёт\n---\n# Phase\n');
+  cards.forEach((lines, i) => {
+    const own = lines.some((l) => l.startsWith('status:')) ? [] : ['status: в очереди'];
+    const text = ['---', `id: t${i + 1}`, 'phase: f1', ...own, ...lines, '---', '# Card', ''].join('\n');
+    fs.writeFileSync(path.join(folder, `t${i + 1}.md`), text);
+  });
+  return { project, folder };
+}
+type Found = { code: string; id: string; reason: string };
+const missing = (project: string): Found[] =>
+  board.checkBoard(board.read(project)).filter((x: Found) => x.code === 'noCheckRun');
+const passportRemarks = (project: string): string[] =>
+  board
+    .read(project)
+    .warnings.filter((w: { file: string }) => w.file === 'passport.md')
+    .map((w: { reason: string }) => w.reason);
+
+describe('a board that asks for checks', () => {
+  const pairs = LANGS.flatMap((lang) => LANGS.map((of) => [lang, of] as const));
+  it.each(pairs)('%s board, %s words: names a full card without a command and a reason', (lang, of) => {
+    const { project } = phaseBoard(lang, YES[of], [
+      [],
+      [`check_run: ${COMMAND}`],
+      [`check_by: ${BY['человек'][of]} — judge the look`],
+      [`check_by: ${BY['проверяющий'][of]} — read the text`],
+      [`check_by: ${BY['человек'][of]}`],
+      [`check_by: ${BY['программа'][of]} — the tests`],
+      [`check_by: ${BY['человек'][of]} — —`],
+      ['kind: ревью'],
+      ['check_run: —'],
+      ['draft: да'],
+      ['status: готово'],
+    ]);
+    expect(missing(project).map((x) => x.id)).toEqual(['t1', 't5', 't6', 't7', 't8', 't9']);
+    expect(missing(project)[0].reason).toBe(MISSING[lang]('t1'));
+  });
+
+  it('does not ask a card outside a phase', () => {
+    const { project, folder } = phaseBoard('ru', 'да', []);
+    fs.writeFileSync(path.join(folder, 't1.md'), cardText());
+    expect(missing(project)).toEqual([]);
+  });
+
+  it('asks the selected cards of a wave too', () => {
+    const { project } = phaseBoard('en', 'yes', [[], []]);
+    const found = board.checkBoard(board.read(project), { phase: 'f1', ids: ['t2'] });
+    expect(found.filter((x: Found) => x.code === 'noCheckRun').map((x: Found) => x.id)).toEqual(['t2']);
+  });
+
+  it.each(LANGS)('%s: a wrong word of the key is a remark, no card is asked', (lang) => {
+    const { project } = phaseBoard(lang, 'maybe', [[]]);
+    expect(passportRemarks(project)).toContain(WRONG_FLAG[lang]);
+    expect(missing(project)).toEqual([]);
+  });
+
+  it('keeps the key through a change of the language and an edit of the passport', () => {
+    const { project, folder } = phaseBoard('ru', 'да', [[]]);
+    for (const lang of ['de', 'uk', 'en', 'ru']) {
+      board.setLang(project, lang);
+      expect(missing(project).map((x) => x.id)).toEqual(['t1']);
+    }
+    board.update(project, 'passport', { tools: 'npm' });
+    expect(fs.readFileSync(path.join(folder, 'passport.md'), 'utf8')).toContain('checks: да');
+    expect(missing(project).map((x) => x.id)).toEqual(['t1']);
+  });
+});
+
+describe('a board that does not ask for checks', () => {
+  it.each([null, '', 'нет', 'no', 'ні', 'nein', '—'])('gets no remark about them: checks %j', (flag) => {
+    const { project } = phaseBoard('ru', flag, [[], ['kind: ревью']]);
+    expect(missing(project)).toEqual([]);
+    expect(passportRemarks(project).filter((r) => r.includes('checks'))).toEqual([]);
+  });
+
+  const old = LANGS.flatMap((lang) => [
+    ['samples', lang, path.join(ROOT, 'plugins', 'roadmap', lang === 'ru' ? 'samples' : `samples.${lang}`)],
+    ['saved old boards', lang, path.join(ROOT, 'test', 'fixtures', 'roadmap-board-old', lang)],
+  ]);
+  it.each(old)('%s, %s', (_, lang, from) => {
+    const project = path.join(work, `old-${++count}-${lang}`);
+    fs.cpSync(from, path.join(project, '.kermach', 'roadmap'), { recursive: true });
+    expect(board.read(project).cards.length).toBeGreaterThan(0);
+    expect(missing(project)).toEqual([]);
+  });
+});
+
+describe('kermach roadmap on a board that asks for checks', { timeout: 120000 }, () => {
+  it.each(LANGS)('%s: check names the card and fails', (lang) => {
+    const { project } = phaseBoard(lang, YES[lang], [[]]);
+    const r = roadmap(project, 'check');
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toContain(`- ${MISSING[lang]('t1')}\n`);
+  });
+
+  it('new t says that the card lacks them', () => {
+    const { project } = phaseBoard('en', 'yes', []);
+    const bare = newCard(project, 'First', '--phase', 'f1', '--check', 'look');
+    expect([bare.status, bare.stderr]).toEqual([0, '']);
+    expect(bare.stdout).toContain(MISSING.en('t1'));
+    for (const flags of [
+      ['--check-run', 'node t.js'],
+      ['--check-by', 'human — the look'],
+    ]) {
+      const full = newCard(project, `Card with ${flags[0]}`, '--phase', 'f1', '--check', 'look', ...flags);
+      expect(full.status).toBe(0);
+      expect(full.stdout).not.toContain('no check command');
+    }
+    expect(newCard(project, 'In the inbox').stdout).not.toContain('no check command');
+  });
+
+  it('new t says nothing about them on an old board', () => {
+    const { project } = phaseBoard('en', null, []);
+    expect(newCard(project, 'First', '--phase', 'f1', '--check', 'look').stdout).not.toContain('no check command');
+  });
+});
+
+/** The part of the task of an agent that is the card itself. */
+const taskOfCard = (project: string, id = 't1'): string =>
+  prompt.build(project, id).parts.find((p: { key: string }) => p.key === 'card').text;
+
+describe('the task of a card agent', () => {
+  it.each(LANGS)('%s: shows the command and tells not to change it', (lang) => {
+    const { project } = phaseBoard(lang, YES[lang], [
+      [`check_run: ${COMMAND}`, `check_by: ${BY['проверяющий'][lang]} — read the page`],
+    ]);
+    const lines = taskOfCard(project).split('\n');
+    expect(lines).toContain(COMMAND_LINE[lang] + COMMAND);
+    expect(lines).toContain(`${WHO_LINE[lang]}${BY['проверяющий'][lang]} — read the page`);
+    const rest = lines.slice(lines.indexOf(COMMAND_LINE[lang] + COMMAND) + 1).join('\n');
+    expect(rest).toContain('`check_run`');
+    expect(rest).toContain('`check_by`');
+    expect(rest).toContain('`check_heavy`');
+  });
+
+  it.each(LANGS)('%s: says why a command cannot check the card', (lang) => {
+    const { project } = phaseBoard(lang, YES[lang], [[`check_by: ${BY['человек'][lang]} — judge the look`]]);
+    const text = taskOfCard(project);
+    expect(text).toContain(`${WHO_LINE[lang]}${BY['человек'][lang]} — judge the look`);
+    expect(text).not.toContain(COMMAND_LINE[lang]);
+  });
+
+  it('is as before for a card without the keys', () => {
+    const { project } = phaseBoard('ru', null, [[], ['check_run:', 'check_by: —', 'check_heavy:']]);
+    const first = taskOfCard(project);
+    expect(taskOfCard(project, 't2')).toBe(first.replace(/^t1:/, 't2:'));
+    expect(first).not.toContain('check_');
+  });
+
+  it('warns that the sign at of the command is replaced', () => {
+    const { project } = phaseBoard('ru', 'да', [['check_run: pnpm --filter @app/web test']]);
+    const text = taskOfCard(project);
+    expect(text).toContain(`${COMMAND_LINE.ru}pnpm --filter ＠app/web test`);
+    expect(text).toContain('U+0040');
+  });
+});
+
+/** The text of a task or of the format in a language. */
+const textOf = (base: string, lang: Lang): string =>
+  fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', lang === 'ru' ? `${base}.md` : `${base}.${lang}.md`), 'utf8');
+
+describe('the tasks and the format ask for a check', () => {
+  it.each(LANGS)('%s: the tasks that make cards', (lang) => {
+    const { project } = newBoard(lang);
+    for (const name of ['compose', 'adopt', 'newcard'] as const) {
+      const made = prompt[name](project, { lang });
+      expect(made.error).toBeUndefined();
+      for (const key of ['check_run', 'check_by', 'check_heavy']) expect(made.text, name).toContain(`\`${key}\``);
+      expect(made.text, name).toContain('`checks`');
+    }
+    // A new roadmap switches the demand on.
+    for (const name of ['compose', 'adopt'] as const)
+      expect(prompt[name](project, { lang }).text, name).toContain(`\`checks: ${YES[lang]}\``);
+  });
+
+  it.each(LANGS)('%s: both checks of a roadmap look at the commands', (lang) => {
+    const rows = textOf('review-roadmap', lang)
+      .split('\n')
+      .filter((l) => /^\d+\. .*`check_run`/.test(l));
+    expect(rows).toHaveLength(2);
+  });
+
+  it.each(LANGS)('%s: the format names the key of the passport', (lang) => {
+    expect(textOf('FORMAT', lang)).toContain('\n| `checks` |');
   });
 });
