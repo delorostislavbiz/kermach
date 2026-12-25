@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vite-plus/test';
 import { answerOf, readScreen, type Known } from '../../renderer/next/src/terminal/buffer.ts';
 import { plain, ROOT } from './legacy-page.mts';
+import { recordedCases } from './legacy-record.mts';
 
 const require = createRequire(import.meta.url);
 const { Terminal } = require('@xterm/headless');
@@ -38,6 +39,14 @@ const legacy = (term: Term): ((sid: unknown) => Promise<any>) => {
 const next = (term: Term, sid: unknown) => answerOf(KNOWN, new Map([[TAB.sid, () => readScreen(term)]]), sid);
 const ROWS = Array.from({ length: 30 }, (_, i) => `row ${i}`).join('\r\n');
 
+// The answers of the legacy page. The lines with `legacy` go with the legacy pages (S10), and `expect(...).toEqual(old)` too.
+const record = recordedCases('terminal-buffer');
+/** An answer to be read: a cell is a line of its four values. */
+const told = (answer: any) => ({
+  ...answer,
+  lines: answer.lines.map((l: any) => ({ ...l, cells: l.cells.map((c: unknown[]) => c.join(' ')).join('|') })),
+});
+
 describe('the read of the buffer of a tab (t1231)', () => {
   for (const [name, data] of [
     ['an empty screen', ''],
@@ -53,7 +62,10 @@ describe('the read of the buffer of a tab (t1231)', () => {
       await written(term, data);
       const old = await legacy(term)('s1');
       expect(old.ok).toBe(true);
-      expect(await next(term, 's1')).toEqual(old);
+      record.legacy(name, told(old));
+      const now = await next(term, 's1');
+      record.now(name, told(now));
+      expect(now).toEqual(old);
     });
 
   it('t1231: a wide character is one cell of width 2; its second half is not told', async () => {
@@ -91,7 +103,10 @@ describe('the read of the buffer of a tab (t1231)', () => {
     for (const sid of ['s2', 's3', '-1', '', 'x'.repeat(60), undefined, null, 7]) {
       const was = await old(sid);
       expect(was, String(sid)).toMatchObject({ code: 4 });
-      expect(await next(term, sid), String(sid)).toEqual(was);
+      record.legacy(`refused: ${String(sid)}`, was);
+      const now = await next(term, sid);
+      record.now(`refused: ${String(sid)}`, now);
+      expect(now, String(sid)).toEqual(was);
     }
   });
 });

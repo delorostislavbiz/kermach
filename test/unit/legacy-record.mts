@@ -36,7 +36,10 @@ export const recorded = (name: string) => {
   };
   const write = (old: Answers): void => {
     if (!RECORDING) return;
-    const lines = Object.entries(old).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(asData(v))}`);
+    // DEL, C1 and the no-break space are written as escapes: nobody sees them in a file.
+    const text = (v: unknown) =>
+      JSON.stringify(v).replace(/[\x7f-\xa0]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    const lines = Object.entries(old).map(([k, v]) => `${text(k)}: ${text(asData(v))}`);
     fs.mkdirSync(DIR, { recursive: true });
     fs.writeFileSync(file, `{\n${lines.join(',\n')}\n}\n`);
     read = undefined;
@@ -106,8 +109,16 @@ export const recordedCases = (name: string) => {
   const made: Answers = {};
   if (RECORDING) afterAll(() => record.write(made));
   const want = (key: string): unknown => (RECORDING ? made[key] : record.get(key));
+  const count = new Map<string, number>();
   return {
     want,
+    /** The next name of a case in the test that is running: its own name and the number of the case. */
+    key: (): string => {
+      const test = (expect.getState().currentTestName ?? '').split(' > ').at(-1) ?? '';
+      const n = (count.get(test) ?? 0) + 1;
+      count.set(test, n);
+      return `${test} [${n}]`;
+    },
     /** The answer of the legacy code: written when asked, else held to the record. It goes with the legacy pages. */
     legacy: (key: string, old: unknown): void => {
       if (RECORDING) made[key] = asData(old);
@@ -138,8 +149,7 @@ export const drawingLines = (nodes: readonly unknown[], deep = ''): string[] =>
  * The runs of a model over steps, in one record: as `recordedCases`. `drawn`: one of many drawn runs, kept in short.
  */
 export const recordedRuns = (name: string) => {
-  const { want, legacy, now } = recordedCases(name);
-  const count = new Map<string, number>();
+  const { want, key, legacy, now } = recordedCases(name);
   type Run = readonly [start: Seen, steps: readonly unknown[], states: readonly Seen[]];
   const holdDrawn = (key: string, side: string, run: Run): void => {
     const [had, got] = [want(key) as string, brief(...run)];
@@ -155,13 +165,7 @@ export const recordedRuns = (name: string) => {
     throw new Error(`${name}: ${key}${side}, ${step}: not the recorded state, but ${state}`);
   };
   return {
-    /** The next name of a run in the test that is running: its own name and the number of the run. */
-    key: (): string => {
-      const test = (expect.getState().currentTestName ?? '').split(' > ').at(-1) ?? '';
-      const n = (count.get(test) ?? 0) + 1;
-      count.set(test, n);
-      return `${test} [${n}]`;
-    },
+    key,
     /** The run of the legacy code. It goes with the legacy pages. */
     legacy: (key: string, run: Run, drawn = false): void => {
       if (!drawn) legacy(key, story(...run));
