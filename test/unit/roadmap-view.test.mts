@@ -20,7 +20,7 @@ type Row = {
   act?: string;
   since?: number;
 };
-type Groups = Record<Exclude<Name, 'done'>, Row[]> & { done: string[] };
+type Groups = Record<Exclude<Name, 'done'>, Row[]> & { done: string[]; free: string[] };
 type View = {
   phases: Record<string, Groups>;
   inbox: Groups;
@@ -184,8 +184,46 @@ describe('the groups of a phase', () => {
     const wave = (state: string) => [{ id: 'w', phase: 'f1', state, items: [{ id: 't7', st, why: 't2' }] }];
     const { name, row } = place(view([WORKS, c], { waves: wave('run') }), 't7');
     expect([name, row?.why]).toEqual([group, why]);
-    // The wave is over: nothing holds the card any more.
-    if (group === 'blocked') expect(place(view([WORKS, c], { waves: wave('stopped') }), 't7').name).toBe('ready');
+    // The wave is over: nothing holds the card any more, and why it was not started is still said.
+    const over = place(view([WORKS, c], { waves: wave('stopped') }), 't7');
+    expect([over.name, over.row?.why]).toEqual(['ready', group === 'blocked' ? undefined : 'fail']);
+  });
+
+  it('a card at work says what its wave knows of it: its tab is closed, a hand started it', () => {
+    const wave = (it: Record<string, unknown>, state = 'run') => [
+      { id: 'w', phase: 'f1', state, items: [{ id: 't7', why: '', ...it }] },
+    ];
+    const why = (waves: unknown, gone = false) =>
+      place(view([card('t7', 'в работе', { run: { started: 9, gone } })], { waves }), 't7').row!.why;
+    expect(why(wave({ st: 'closed' }), true)).toBe('closed');
+    expect(why(wave({ st: 'closed' }, 'done'), true)).toBe('closed');
+    // Started again since: the new tab is alive.
+    expect(why(wave({ st: 'closed' }))).toBeUndefined();
+    expect(why(wave({ st: 'run', manual: true }))).toBe('manual');
+    expect(why(wave({ st: 'run' }))).toBeUndefined();
+    // The running wave is the one that counts, whichever stands later in the list.
+    expect(why([...wave({ st: 'run' }), ...wave({ st: 'closed' }, 'stopped')], true)).toBeUndefined();
+  });
+
+  it('the wave of the ready ones also takes a card that waits only for a check', () => {
+    const after = (more: Record<string, unknown> = {}) => card('t7', 'в очереди', { depends: ['t3'], ...more });
+    const free = (c: Card, more = {}, opt = {}) => {
+      const v = view([DONE, WORKS, CHECKED, c], more, opt);
+      expect(place(v, 't7').name).not.toBe('ready');
+      return v.phases.f1!.free;
+    };
+    expect(free(after())).toEqual(['t7']);
+    expect(free(after({ depends: ['t1', 't3'] }))).toEqual(['t7']);
+    // What the wave does not take, it does not count.
+    expect(free(after({ depends: ['t2', 't3'] }))).toEqual([]);
+    expect(free(after({ depends: ['t3', 't404'] }))).toEqual([]);
+    expect(free(after({ extra: { draft: 'да' } }))).toEqual([]);
+    expect(free(after({ human: 'нужен человек' }))).toEqual([]);
+    expect(free(after(), {}, { launches: () => false })).toEqual([]);
+    expect(free(after(), {}, { starting: (id: string) => id === 't7' })).toEqual([]);
+    const waves = (st: string) => [{ id: 'w', phase: 'f1', state: 'run', items: [{ id: 't7', st, why: '' }] }];
+    expect(free(after(), { waves: waves('wait') })).toEqual([]);
+    expect(free(after(), { waves: waves('off') })).toEqual(['t7']);
   });
 
   it('cards on credits: one goes, one waits for its turn', () => {
@@ -257,7 +295,7 @@ beforeAll(() => {
 });
 
 /** The main part of the plugin on a board of these files; no agent is started. */
-function plugin(files: Record<string, string>) {
+function plugin(files: Record<string, string>, saved: (key: string) => Record<string, unknown> = () => ({})) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-view-'));
   const project = path.join(dir, 'shop');
   const root = path.join(project, '.kermach', 'roadmap');
@@ -265,7 +303,8 @@ function plugin(files: Record<string, string>) {
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data);
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
-  let bag: any = { maxRuns: 1 };
+  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
+  let bag: any = { maxRuns: 1, ...saved(key) };
   const tabs: any[] = [];
   const api = require('../../plugins/roadmap/main.js')({
     id: 'roadmap',
@@ -366,7 +405,27 @@ describe('the main part of the plugin', () => {
     ]);
   });
 
-  it('"can be started" is what the wave of the ready ones takes', async () => {
+  it('tells the groups what it knows itself: a check, a phase without tabs, a card that stands', async () => {
+    const p = plugin(
+      {
+        'f1.md': PHASE,
+        // The checker has sent this card back: "done" in the file is not yet done for those that wait for it.
+        't1.md': cardFile('t1', 'готово', 'depends: []\nchecked: нужна доработка, круг 1'),
+        't2.md': cardFile('t2', 'в очереди', 'depends: [t1]'),
+        't3.md': cardFile('t3', 'в работе'),
+        'f2.md': PHASE.replace('id: f1', 'id: f2\nsolo: да'),
+        't4.md': cardFile('t4', 'в очереди', 'depends: []', 'f2'),
+      },
+      (key) => ({ stalls: { [key]: { t3: { key: 'quiet', why: 'silent', at: 77 } } } }),
+    );
+    const { f1, f2 } = (await p.api.handle('board')).view.phases;
+    expect(f1.blocked).toEqual([{ id: 't2', why: 'after', ids: ['t1'], check: ['t1'] }]);
+    expect(f1.work).toMatchObject([{ id: 't3', why: 'stuck', since: 77 }]);
+    expect(f2.blocked).toEqual([{ id: 't4', why: 'main' }]);
+    expect([f1.free, f2.free]).toEqual([['t2'], []]);
+  });
+
+  it('the number on the button is what the wave of the ready ones takes', async () => {
     const p = plugin({
       'f1.md': PHASE,
       't1.md': cardFile('t1', 'готово'),
@@ -376,17 +435,25 @@ describe('the main part of the plugin', () => {
       't5.md': cardFile('t5', 'в очереди'),
       't6.md': cardFile('t6', 'пауза'),
       't7.md': `${cardFile('t7', 'в очереди')}`.replace('без человека', 'нужен человек'),
+      // After a card that is done but not through its check: these wait in the wave and start by themselves.
+      't8.md': cardFile('t8', 'готово', 'depends: []\nchecked: нужна доработка, круг 1'),
+      't9.md': cardFile('t9', 'в очереди', 'depends: [t1, t8]'),
+      't10.md': cardFile('t10', 'в очереди', 'depends: [t6, t8]'),
+      't11.md': cardFile('t11', 'в очереди', 'depends: [t8, t404]'),
+      't12.md': cardFile('t12', 'в очереди', 'depends: [t8]\ndraft: да'),
+      't13.md': `${cardFile('t13', 'в очереди', 'depends: [t8]')}`.replace('без человека', 'нужен человек'),
     });
-    const ready = (await p.api.handle('board')).view.phases.f1.ready.map((r: Row) => r.id);
-    expect(ready).toEqual(['t2', 't5']);
+    const g0 = (await p.api.handle('board')).view.phases.f1;
+    expect(g0.ready.map((r: Row) => r.id)).toEqual(['t2', 't5']);
+    expect(g0.free).toEqual(['t2', 't5', 't9']);
     // The board of the test has no review card: the check of the roadmap asks first, the person starts anyway.
     const w = await p.api.handle('wave', 'f1', 'free', []);
     if (w.error) expect((await p.api.handle('waveForce', 'f1')).error).toBeUndefined();
     const b = await p.api.handle('board');
-    expect(b.waves[0].items.map((x: any) => x.id)).toEqual(ready);
+    expect(b.waves[0].items.map((x: any) => x.id)).toEqual(g0.free);
     // One place: one card is in work, the other says that it waits for a place.
     const g = b.view.phases.f1;
-    expect(g.ready).toEqual([]);
+    expect([g.ready, g.free]).toEqual([[], []]);
     expect(g.blocked.find((x: Row) => x.why === 'slot')).toBeTruthy();
   });
 });
