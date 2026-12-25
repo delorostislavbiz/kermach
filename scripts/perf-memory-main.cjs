@@ -11,7 +11,6 @@
 //   PM_SETTLE_MS how long the window rests, with the tabs closed, before a settled sample
 //   PM_LEAK      1: the leak made on purpose
 //   PM_WHO       1: each timer keeps the line that set it (--who)
-//   PM_UI        the side: legacy or next (the switch --pages is on the command line)
 //   PM_PROJECT   the folder of the project
 'use strict';
 const fs = require('node:fs');

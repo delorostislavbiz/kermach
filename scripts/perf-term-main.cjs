@@ -1,7 +1,7 @@
 // The Electron entry of scripts/perf-term.cjs: a staged app is run as it is, with nothing of it on the screen (the
 // stubs are those of scripts/perf-baseline-main.cjs), and its project window is measured from outside. No product
-// code is changed: the marks go into the page by executeJavaScript at dom-ready, and they wrap the global xterm
-// `Terminal.prototype.write` of the legacy page (renderer/index.html loads xterm as a classic script).
+// code is changed: the marks go into the page by executeJavaScript at dom-ready, and they wrap `Terminal.prototype.write` of
+// the global xterm (a build before S10 loads xterm as a classic script; the page of the bundle puts its class on `window`).
 //
 //   PT_APP    the staged app folder (its package.json `main` is run)
 //   PT_OUT    the result: one JSON line a measure
@@ -11,7 +11,6 @@
 //   PT_KEYS   echo: the number of keys (40)
 //   PT_POURS  pour: the number of pours (3)
 //   PT_TAG    a label copied into every row
-//   PT_UI     the side: legacy or next (the switch --pages is on the command line, see scripts/perf-term-side.cjs)
 //
 // Clock: performance.timeOrigin + performance.now(), in this process and in the page, as scripts/perf-hops.cjs.
 // The points of the echo: t0 just before webContents.sendInputEvent (here); k keydown of «~» on the page (capture);
