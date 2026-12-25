@@ -832,6 +832,8 @@ function roadmapSetup(host) {
     // t2019: a question to the main session has a calm color and the words "waits for the main session"; orange is only for a question to the person.
     if (c.status === 'ждёт ответа') tone = c.askMain ? ' info' : ' warn';
     if (c.status === 'ждёт ответа' && c.askMain) meta = meta.replace(shownWord(c), T('bgl.askMain', 'ждёт главную сессию'));
+    // #425: the question the agent itself shows in its tab, in its own words.
+    if (c.askScreen) meta += ` · ${c.askScreen}`;
     // t1633: the price of a finished check is the word "estimate": on a subscription no money is charged.
     if (c.gradeCost && !c.grading) meta += ` · ${T('gradeCost', 'проверка ≈{cost}, оценка', { cost: costText(c.gradeCost) })}`;
     // t1215 (d333): the "waits for an answer" or "done" line did not reach the tab that called kermach roadmap run: say so here.

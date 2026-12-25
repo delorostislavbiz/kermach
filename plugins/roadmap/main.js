@@ -43,6 +43,9 @@ const codemap = require('./codemap/host');
 const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
+const tabAsk = require('./tab-ask');
+/** The tab stands on a question of the agent: nothing was typed into it (#425). The typeTo answer. */
+const TAB_ASKS = 'во вкладке открыт вопрос агента — строка в неё не напечатана';
 /** The program dictionary (t1126): lines into the source tab and the notification are in the program language. Without the core (a probe outside Electron) in Russian. */
 const i18n = (() => { try { return require('../../dist/main/i18n'); } catch { return null; } })();
 /** @param {string} k @param {string} ru @param {Record<string, any>} vars */
@@ -1808,7 +1811,8 @@ module.exports = (ctx) => {
       const live = (/** @type {string} */ x, /** @type {string} */ st) => { const m = mine[x], cx = b.cards.find((y) => y.id === x); return !!m && m.sid === run.sid && !m.gone && !!cx && cx.status === st; };
       const first = (/** @type {string} */ st) => run.batch.find((/** @type {string} */ x) => live(x, st)) || '';
       const tab = runTabOf(r.tabs, run);
-      curOf[run.sid] = tab && tab.state === 'working' ? first(OWN[0]) : first(OWN[1]) || first(OWN[0]);
+      // #425: a question on the screen holds the whole tab: its card is the current one in any state.
+      curOf[run.sid] = scrCardOf(run, mine, b) || (tab && tab.state === 'working' ? first(OWN[0]) : first(OWN[1]) || first(OWN[0]));
       busyOf[run.sid] = !!(first(OWN[0]) || first(OWN[1]));
     }
     // t1392: a batch tab where a "done" card still waits for the checker: do not close: remarks will go into it.
@@ -1849,6 +1853,8 @@ module.exports = (ctx) => {
     const reput = [];
     /** t1996: lines to the person "status not written": they go also on a bag refusal: the card file does not depend on it, and a repeated line will not come. @type {(typeof tells)[number][]} */
     const says = [];
+    /** #425: there is a tab whose screen is to be read before its question is told. */
+    let toLook = false;
     for (let [id, run] of Object.entries(mine)) {
       const c = b.cards.find((x) => x.id === id);
       // t1340: the card was moved out of "done" in the middle of a check (a person by hand, "done→in work→done"): the result of that check is no longer about this work.
@@ -1925,12 +1931,17 @@ module.exports = (ctx) => {
       const t = runTabOf(r.tabs, run);
       // The tab is still "connecting" after a daemon restart (t582): it is not a "pause": we do not touch the status and the record until the check after revive.
       if (!t && wait.has(run.sid)) continue;
+      const byScr = scrAsk.check(run, c, t);
+      if (byScr.run !== run) { run = byScr.run; ch[id] = run; }
       const moved = t && t.sid !== run.sid ? { ...run, sid: t.sid } : null;
       if (moved && t) ctx.log(`${id}: вкладка ${run.sid} запущена заново — теперь ${t.sid}`);
       if (hold) {
         if (!t) { drop(id, run, c); ctx.log(`${id}: вкладка ${run.sid} закрыта, статус «${c.status}» не меняю — место свободно`); } else if (moved) ch[id] = moved;
         continue;
       }
+      // #425: the status was written by the question on the screen: the poll takes it back when the question is gone.
+      if (byScr.hold) { if (moved) ch[id] = moved; continue; }
+      if (scrAsk.look(c, t)) { if (moved) ch[id] = moved; toLook = true; continue; }
       // t1330: the checker result was just written (back: remarks in the tab, "in work"; stop: "waits for an answer" for a person): we do not touch the status
       // until the tab took up the new or GRADE_BACK_MS passed. An agent usually closes a card in the middle of a turn: "working" right after the result is still the old turn,
       // the line waits in the claude queue. It took up: after the result the tab was not "working" (idle: the turn ended) and is "working" again.
@@ -1985,7 +1996,8 @@ module.exports = (ctx) => {
       }
       if (rec0.nudged && t && t.state === 'working') rec0 = { ...rec0, nudged: false };
       const want = t ? BY_STATE[t.state] || '' : 'пауза';
-      const waitOf = (/** @type {any} */ x) => (x.waited ? x : { ...x, waited: true, asks: grader.answerSections(c.body).length });
+      // A question on the screen (askScr) is not a failure of the attempt: the next launch does not take a stronger model.
+      const waitOf = (/** @type {any} */ x) => (x.waited || (x.askScr && x.askScr.own) ? x : { ...x, waited: true, asks: grader.answerSections(c.body).length });
       // The person answered in the same tab, the agent works again: the attempt continues: we remove the mark and its reason.
       const goOn = (/** @type {any} */ x) => { const { asks: _a, wby: _w, ...y } = x; return { ...y, waited: false }; };
       let rec = want === 'в работе' ? (rec0.waited || rec0.wby ? goOn(rec0) : rec0) : c.status === 'ждёт ответа' ? waitOf(rec0) : rec0;
@@ -2024,6 +2036,7 @@ module.exports = (ctx) => {
     if (Object.keys(pc).length) patchPast(pc);
     if (Object.keys(ch).length || Object.keys(pc).length) sendIfChanged();
     if (tells.length) tellFlush();
+    if (toLook) void stallPoll();
     // t1427 (P.1): a person edited the task fields of an "in work" card: a line "reread" to the agent: the agent does not reread the card file itself, and the checker reads the new text.
     // The check is by the fingerprint at launch (spec), not by file time: the status, "What was done" and answer sections are written by the program and the agent: that is not a task edit.
     /** @type {Record<string, any>} */
@@ -2198,7 +2211,7 @@ module.exports = (ctx) => {
     try {
       const s = JSON.parse(fs.readFileSync(shotFile, 'utf8'));
       if (!s || s.v !== 1 || s.key !== key || !s.board || !Array.isArray(s.board.cards)) return null;
-      for (const c of s.board.cards) { delete c.run; delete c.untold; delete c.next; delete c.askMain; }
+      for (const c of s.board.cards) { delete c.run; delete c.untold; delete c.next; delete c.askMain; delete c.askScreen; }
       return s.board;
     } catch { return null; }
   };
@@ -2426,7 +2439,7 @@ module.exports = (ctx) => {
         || (ofTitle.length && ofTitle.every((x) => { const o = b.cards.find((y) => y.id === x); return o && o.status === 'готово'; }) ? ofTitle[0] : '');
       const m = id ? mine[id] : null;
       const c = id ? b.cards.find((x) => x.id === id) : null;
-      const st = c && c.status === 'готово' ? (t.state === 'waiting' || (t.state === 'done' && askDone.has(t.sid)) ? 'doneask' : 'done') : t.state === 'error' ? 'error' : t.state === 'working' ? 'work' : t.state === 'waiting' ? 'wait' : t.state === 'done' ? (!c ? 'wait' : asksOf(c) ? (askMainOf(id, t.sid) ? 'askmain' : 'ask') : 'stuck') : 'start';
+      const st = c && c.status === 'готово' ? (t.state === 'waiting' || (t.state === 'done' && askDone.has(t.sid)) ? 'doneask' : 'done') : m && m.askScr && c && c.status === 'ждёт ответа' ? 'wait' : t.state === 'error' ? 'error' : t.state === 'working' ? 'work' : t.state === 'waiting' ? 'wait' : t.state === 'done' ? (!c ? 'wait' : asksOf(c) ? (askMainOf(id, t.sid) ? 'askmain' : 'ask') : 'stuck') : 'start';
       return { sid: t.sid, card: id, title: c ? c.title : t.own || t.title, agent: (m && m.agent) || (c && c.agent) || t.kind, model: (m && m.model) || (c && c.model) || '', effort: (m && m.effort) || (c && c.effort) || '', st, since: (m && m.started) || t.at };
     });
   };
@@ -2896,7 +2909,7 @@ module.exports = (ctx) => {
   /** The board to the window if the waves or busy slots changed. */
   /** The signature of what the window shows besides board files. The attempt count (t830) and gone are in it: the check changes them without a file edit, and the window shows the step of the next launch (t832). */
   const sigNow = () => {
-    const tries = Object.entries({ ...pastOf(), ...runsOf() }).map(([id, r]) => [id, r.tries, !!r.waited, !!r.gone]);
+    const tries = Object.entries({ ...pastOf(), ...runsOf() }).map(([id, r]) => [id, r.tries, !!r.waited, !!r.gone, r.askScr ? r.askScr.text : '']);
     return JSON.stringify([waves.map(waveView), cut.map((w) => w.id), usedOf(), maxOf(), tries, bgTabs, reviewsView(), gradeRows(), gradeCosts(), [...sums].map(([ph, s]) => ph + s.st), [...checks].map(([ph, e]) => ph + e.why + e.at)]);
   };
   const sendIfChanged = () => {
@@ -3318,8 +3331,10 @@ module.exports = (ctx) => {
   const askOf = async (t) => {
     if (!t || t.alive === false) return false;
     if (t.state === 'waiting') return true;
-    if (t.kind !== 'agent:antigravity') return false;
-    try { const s = await ctx.readTab(t.sid, 'text'); return agyAsks(s && typeof s === 'object' && 'text' in s ? s.text : s); } catch { return false; }
+    // #425: questions without a state (trust of the folder at the start). A sleeping tab (pid 0) keeps an old screen.
+    const agy = t.kind === 'agent:antigravity';
+    if (!agy && (!tabAsk.knows(t.kind) || t.pid === 0)) return false;
+    try { const s = await ctx.readTab(t.sid, 'text'); const text = s && typeof s === 'object' && 'text' in s ? s.text : s; return agy ? agyAsks(text) : !!tabAsk.askOnScreen(text, t.kind); } catch { return false; }
   };
   /** The same by tab number. @param {string} sid */
   const askOfSid = async (sid) => {
@@ -3516,13 +3531,13 @@ module.exports = (ctx) => {
   // A card position (stalls[project][id] = { key, why, at, told, reminded, st, ans, run, until }) is in the bag: after a window reopen the same position is not reported a second time.
   // Events within STALL_GATHER_MS are gathered into one line to the main session: "stuck t1 (tab closed), t2 (limit until 14:00)" (shown in Russian) (roast of 31.10).
   // The program only reports: it does not stop the agent, the main session decides (orchestrator.md, the section about stuck cards).
-  // The stall bag settings: { quietMin, remindMin, gatherSec, pollSec, mainAskMin, mainSendMin }: defaults 10, half of mainAskMin, 60, 30, 10, 10; a card quiet threshold is the header field quiet: (minutes).
+  // The stall bag settings: { quietMin, remindMin, gatherSec, pollSec, startSec, mainAskMin, mainSendMin }: defaults 10, half of mainAskMin, 60, 30, 60, 10, 10; a card quiet threshold is the header field quiet: (minutes).
   // t2128: if remindMin is not set, the reminder to the main session is half as long as the term after which the question goes to the person: the main session has time to answer before it.
   const stallCfg = () => {
     const s = ctx.settings.get().stall || {};
     const n = (/** @type {any} */ v, /** @type {number} */ d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
     const mainAsk = n(s.mainAskMin, MAIN_ASK_MIN);
-    return { quiet: n(s.quietMin, 10) * 60000, remind: n(s.remindMin, mainAsk / 2) * 60000, gather: n(s.gatherSec, 60) * 1000, poll: n(s.pollSec, 30) * 1000, mainAsk: mainAsk * 60000, send: n(s.mainSendMin, TELL_WAIT_MS / 60000) * 60000 };
+    return { quiet: n(s.quietMin, 10) * 60000, remind: n(s.remindMin, mainAsk / 2) * 60000, gather: n(s.gatherSec, 60) * 1000, poll: n(s.pollSec, 30) * 1000, start: n(s.startSec, 60) * 1000, mainAsk: mainAsk * 60000, send: n(s.mainSendMin, TELL_WAIT_MS / 60000) * 60000 };
   };
   /** The card quiet threshold: the quiet: field in the header (minutes), otherwise the setting. @param {any} c */
   const quietOf = (c) => { const v = Number(String((c && c.extra && c.extra.quiet) || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v * 60000 : stallCfg().quiet; };
@@ -3956,6 +3971,21 @@ module.exports = (ctx) => {
    * The poll of stuck cards (t1491, t1492, t1494) once per stall.pollSec: tabs of "in work" cards: silence, a circular error, a limit;
    * waves: the check (a dependency got stuck, t1492); reminders to the main session (t1494). If there are no launches and positions, we read nothing.
    */
+  /** #425: questions on the screen of a tab (tab-ask.js). A line about one goes to the main session within seconds, not a minute; without a main session the person is told and that is all. */
+  const scrAsk = tabAsk.watch({
+    tr, log: (m) => ctx.log(m), runs: runsOf, patchRuns, writeStatus, asksOf, stalls: stallsOf, note: stallNote, clear: stallClear, mainLive,
+    toMain: (id, main) => {
+      if (!main) { stallBuf.delete(id); return; }
+      clearTimeout(stallTimer);
+      if (!stopped) stallTimer = setTimeout(stallSend, Math.min(stallCfg().gather, 5000));
+    },
+    show: typeof ctx.showTab === 'function' ? (sid) => /** @type {any} */ (ctx).showTab(sid, { focus: false }) : undefined,
+    notify: typeof ctx.notify === 'function' ? (o) => /** @type {any} */ (ctx).notify(o) : undefined,
+    changed: () => sendIfChanged(),
+    again: () => { void sync(); },
+  });
+  /** The card of a batch marked by a question on the screen, or ''. @param {any} run @param {Record<string, any>} runs @param {import('./board').Board} b */
+  const scrCardOf = (run, runs, b) => run.batch.find((/** @type {string} */ x) => { const m = runs[x]; return m && m.sid === run.sid && !m.gone && m.askScr && m.askScr.own && b.cards.some((y) => y.id === x && y.status === 'ждёт ответа'); }) || '';
   const stallPoll = async () => {
     if (stopped || polling) return;
     // t1500: a phase was switched into "solo" by a command with the panel closed: the board watch is needed so "done" reaches the checker.
@@ -4026,22 +4056,35 @@ module.exports = (ctx) => {
         const c = b.cards.find((x) => x.id === id);
         if (!c || (c.status !== 'в работе' && c.status !== 'ждёт ответа')) continue;
         // A batch (t703): one tab: we look at it once, for the current card (the first "in work" of this tab).
-        if (Array.isArray(run.batch)) { const cur = run.batch.find((/** @type {string} */ x) => { const m = runs[x], cx = b.cards.find((y) => y.id === x); return m && m.sid === run.sid && !m.gone && cx && cx.status === 'в работе'; }); if (cur !== id) continue; }
+        if (Array.isArray(run.batch)) { const cur = scrCardOf(run, runs, b) || run.batch.find((/** @type {string} */ x) => { const m = runs[x], cx = b.cards.find((y) => y.id === x); return m && m.sid === run.sid && !m.gone && cx && cx.status === 'в работе'; }); if (cur !== id) continue; }
         const t = runTabOf(r.tabs, run);
         if (!t || t.alive === false || seen.has(t.sid)) continue;
         seen.add(t.sid);
         /** @type {string} */
         let scr = '';
-        try { const x = await ctx.readTab(t.sid, 'text'); scr = String(x && typeof x === 'object' && 'text' in x ? x.text : x || ''); } catch { continue; }
+        try { const x = await ctx.readTab(t.sid, 'text'); scr = String(x && typeof x === 'object' && 'text' in x ? x.text : x || ''); } catch { scrAsk.passed(t); continue; }
         if (stopped) return;
         const s0 = st[id];
         const lim = limitOfTab(scr, String(t.kind || run.kind || ''));
+        if (scrAsk.poll(id, c, t, scr, !!lim, r.tabs)) { screens.delete(t.sid); continue; }
         if (lim) {
           const at = lim.until ? hhmm(lim.until) : '';
           stallNote(id, `limit:${at}`, at ? tr('roadmap.stallLimit', 'limit until {at}', { at }) : tr('roadmap.stallLimitNoTime', 'subscription limit', {}), c, { until: lim.until || now + 20 * 60000 });
           continue;
         }
         if (s0 && String(s0.key).startsWith('limit:') && now > Number(s0.until || 0)) stallClear(id, 'лимит сброшен');
+        if (s0 && s0.key === 'nostate' && t.state) stallClear(id, 'у вкладки появилось состояние');
+        // #425: no state since the start: silence is counted here too. A sleeping tab (pid 0) and a card the main session has just reacted to are left alone.
+        if (!t.state && t.pid !== 0 && c.status === 'в работе') {
+          if (Number(calm.get(id) || 0) > now) { screens.delete(t.sid); continue; }
+          const sig = screenSig(scr);
+          const prev = screens.get(t.sid);
+          if (!prev || prev.sig !== sig) {
+            screens.set(t.sid, { sig, at: now, err: '' });
+            if (prev && s0 && s0.key === 'nostate') stallClear(id, 'экран снова меняется');
+          } else scrAsk.still(id, c, t, scr, now - prev.at, { start: stallCfg().start, quiet: quietOf(c) }, r.tabs);
+          continue;
+        }
         // The agent does not work (waits for an answer, at the prompt): it is led by the check "waits for an answer"; silence and error are only for "works".
         if (t.state !== 'working' || c.status !== 'в работе') { screens.delete(t.sid); if (s0 && /^(quiet|err:)/.test(String(s0.key))) stallClear(id, 'агент не работает'); continue; }
         // The main session just reacted (t1494): we judge the screen anew: silence and the circle count from zero after a pause of one quiet threshold.
@@ -4170,7 +4213,11 @@ module.exports = (ctx) => {
     const e = { sid, text, after: /** @type {(string | (() => void))[]} */ ([]), entering: false, once: !!once };
     // t2135: the tab sleeps: the daemon holds the input and raises claude. We do not send Enter until the line appears in the field: Claude takes Enter right after the text as part of a paste.
     let slept = false;
-    try { const r = await ctx.terminals(); const t = r && 'tabs' in r ? r.tabs.find((/** @type {any} */ x) => x.sid === sid) : null; slept = !!t && t.kind === 'claude' && t.pid === 0; } catch {}
+    /** @type {any} */
+    let tab = null;
+    try { const r = await ctx.terminals(); tab = r && 'tabs' in r ? r.tabs.find((/** @type {any} */ x) => x.sid === sid) : null; slept = !!tab && tab.kind === 'claude' && tab.pid === 0; } catch {}
+    // #425: Enter would answer the question for the person: "No, exit" in Claude, "Trust and continue" in Codex.
+    if (await askOf(tab)) return TAB_ASKS;
     inField.add(e);
     let w;
     try { w = await ctx.writeTab(sid, text); } catch (err) { inField.delete(e); throw err; }
@@ -4912,7 +4959,7 @@ module.exports = (ctx) => {
   live.add(sync);
   // A bridge without onState (a core before t276): the status goes only by sync calls from the window.
   repin(runsOf());
-  if (typeof ctx.onState === 'function') ctx.onState((/** @type {any} */ m) => { if (m && m.state === 'working' && m.sid) workedAt.set(String(m.sid), Date.now()); sync(); });
+  if (typeof ctx.onState === 'function') ctx.onState((/** @type {any} */ m) => { if (m && m.state === 'working' && m.sid) workedAt.set(String(m.sid), Date.now()); if (m && m.sid && Object.values(runsOf()).some((x) => x && x.askScr && x.sid === m.sid)) void stallPoll(); sync(); });
 
   /**
    * Launch a card: checks, the prompt, a tab, then the status "in work" and the launch record. If the tab did not open, the status is not touched.
@@ -5985,6 +6032,8 @@ module.exports = (ctx) => {
       if (costs[c.id]) /** @type {any} */ (c).gradeCost = costs[c.id];
       // hidden (t1060): the tab was launched in the background and is not shown yet: the card has the "Show" button.
       if (m) /** @type {any} */ (c).run = { started: m.started, gone: !!m.gone, st: m.st || '', at: m.at || 0, hidden: !!m.hidden };
+      // #425: the words of the question from the screen of the tab.
+      if (m && !m.gone && m.askScr && c.status === 'ждёт ответа') /** @type {any} */ (c).askScreen = m.askScr.text;
       const u = untold.get(c.id);
       if (u && u.st === c.status) /** @type {any} */ (c).untold = u.why;
       // t2019: a card question with the main session: the phase list draws it calmly, like an "In background" line.
