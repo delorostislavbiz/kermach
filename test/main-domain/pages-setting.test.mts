@@ -59,6 +59,7 @@ describe('main/pages.ts: the way back to the legacy pages is gone', () => {
     ] as const) {
       expect(src(file).split(page), file).toHaveLength(2);
       expect(src(file), file).not.toMatch(/\.loadFile\(/);
+      expect(src(file), file).not.toMatch(/pagesKey|index\.html/);
       expect(
         src(file)
           .match(/\bpages\.(?!ts\b)\w+/g)
