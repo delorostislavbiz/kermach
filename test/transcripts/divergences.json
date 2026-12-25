@@ -4524,7 +4524,7 @@
         "tabIcons": "<folded>",
         "pages": {
           "projects": "next",
-          "project": "legacy"
+          "project": "next"
         }
       }
     }
@@ -5057,7 +5057,7 @@
         "tabIcons": "<folded>",
         "pages": {
           "projects": "next",
-          "project": "legacy"
+          "project": "next"
         }
       }
     }
@@ -5069,6 +5069,2736 @@
     "step": "open",
     "pages": "next",
     "win": "projects",
+    "ch": "settings:dict",
+    "answer": {
+      "lang": "ru",
+      "dict": {
+        "$file": "plugins/translate/ru.json"
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "look": "<folded>",
+        "dict": "<folded>",
+        "schemes": [
+          {
+            "id": "github-dark-default",
+            "name": "GitHub Dark Default",
+            "kind": "dark"
+          },
+          {
+            "id": "one-dark-pro",
+            "name": "One Dark Pro",
+            "kind": "dark"
+          },
+          {
+            "id": "dracula",
+            "name": "Dracula",
+            "kind": "dark"
+          },
+          {
+            "id": "atom-one-dark",
+            "name": "Atom One Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "ayu-dark",
+            "name": "Ayu Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "github-light-default",
+            "name": "GitHub Light Default",
+            "kind": "light"
+          }
+        ],
+        "version": "<version>",
+        "tabIcons": "<folded>",
+        "prefs": {
+          "imported": false,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "pages": {
+          "projects": "next",
+          "project": "next"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "prefs:import",
+      "kind": "invoke",
+      "args": [{}],
+      "answer": {
+        "imported": true,
+        "prefs": {
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "event",
+      "win": "project:<p3>",
+      "ch": "prefs:changed",
+      "payload": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "event",
+      "win": "projects",
+      "ch": "prefs:changed",
+      "payload": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": ["[<pid>] настройки окна: перенесены из localStorage (0 ключей)"]
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p4>",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "look": "<folded>",
+        "dict": "<folded>",
+        "schemes": [
+          {
+            "id": "github-dark-default",
+            "name": "GitHub Dark Default",
+            "kind": "dark"
+          },
+          {
+            "id": "one-dark-pro",
+            "name": "One Dark Pro",
+            "kind": "dark"
+          },
+          {
+            "id": "dracula",
+            "name": "Dracula",
+            "kind": "dark"
+          },
+          {
+            "id": "atom-one-dark",
+            "name": "Atom One Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "ayu-dark",
+            "name": "Ayu Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "github-light-default",
+            "name": "GitHub Light Default",
+            "kind": "light"
+          }
+        ],
+        "version": "<version>",
+        "tabIcons": "<folded>",
+        "prefs": {
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "pages": {
+          "projects": "next",
+          "project": "next"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p4>",
+      "ch": "prefs:get",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "imported": true,
+        "sideOff": {},
+        "grpOff": {}
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-add",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-rename",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-move",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            },
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-place",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "project-to-group",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "collapse",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "mode",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "section",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g1>",
+              "name": "first-renamed"
+            },
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": "<g1>"
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "group-remove",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project3>",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "icons/<p4>-737373-folder.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "<project1>-копии\\alpha-1127-1200",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            },
+            {
+              "id": "<p4>",
+              "name": "alpha — копия",
+              "path": "<project1>-копии\\alpha-1127-1200",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "remove-copy",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "history",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "quit",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "icons/<p3>-2E8BEA-globe.png": "<png>",
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects-view.json": {
+          "v": 1,
+          "collapsed": [],
+          "mode": "list",
+          "section": "all"
+        },
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [
+            {
+              "id": "<g2>",
+              "name": "second"
+            }
+          ],
+          "projects": [
+            {
+              "id": "<p1>",
+              "name": "alpha",
+              "path": "<project1>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p2>",
+              "name": "beta",
+              "path": "<project2>",
+              "color": "#737373",
+              "icon": "folder",
+              "group": null
+            },
+            {
+              "id": "<p3>",
+              "name": "gamma",
+              "path": "<project3>",
+              "color": "#2E8BEA",
+              "icon": "globe",
+              "group": null,
+              "openedAt": "<time>"
+            }
+          ],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "window-prefs.json": {
+          "v": 1,
+          "imported": true,
+          "sideOff": {},
+          "grpOff": {}
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "<p3>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "<p4>": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            },
+            "projects": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-037",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "win": "project:<p3>",
+    "ch": "settings:dict",
+    "answer": {
+      "lang": "ru",
+      "dict": {
+        "$file": "plugins/translate/ru.json"
+      }
+    }
+  },
+  {
+    "id": "D-037",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "win": "project:<p4>",
     "ch": "settings:dict",
     "answer": {
       "lang": "ru",
@@ -6722,7 +9452,7 @@
         "tabIcons": "<folded>",
         "pages": {
           "projects": "next",
-          "project": "legacy"
+          "project": "next"
         }
       }
     }
@@ -25001,6 +27731,1812 @@
       "args": [],
       "answer": {
         "refused": false
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "storage:legacy",
+      "kind": "sync",
+      "args": [],
+      "answer": {}
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "storage:legacy-done",
+      "kind": "send",
+      "args": []
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] перенос localStorage: снято ключей 0",
+        "[<pid>] перенос localStorage: применён, метка записана"
+      ]
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "automations-window",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "daily-create",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automation-approved/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "09:00"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automation-approved/<auto1>/задание.md": ["A task of the session."],
+        "automations.json": {
+          "<auto1>": {
+            "dir": "<data>\\automations\\<auto1>",
+            "project": "",
+            "on": true,
+            "desc": {
+              "hash": "fb1e63f8e005fb5a2e1b40a8dbb27e57c3a74bacab25dff473514072c54da73f",
+              "at": "<time>"
+            }
+          }
+        },
+        "automations/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "09:00"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automations/<auto1>/задание.md": ["A task of the session."],
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "daily-time",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automation-approved/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "18:30"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automation-approved/<auto1>/задание.md": ["A task of the session."],
+        "automations.json": {
+          "<auto1>": {
+            "dir": "<data>\\automations\\<auto1>",
+            "project": "",
+            "on": true,
+            "desc": {
+              "hash": "43fb4aaa2f1c3751d7fa847230efc5d7037fa9e65cf9224087bbcf8dd667328d",
+              "at": "<time>"
+            }
+          }
+        },
+        "automations/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "18:30"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automations/<auto1>/задание.md": ["A task of the session."],
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "daily-off",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automation-approved/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "18:30"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automation-approved/<auto1>/задание.md": ["A task of the session."],
+        "automations.json": {
+          "<auto1>": {
+            "dir": "<data>\\automations\\<auto1>",
+            "project": "",
+            "on": false,
+            "desc": {
+              "hash": "43fb4aaa2f1c3751d7fa847230efc5d7037fa9e65cf9224087bbcf8dd667328d",
+              "at": "<time>"
+            }
+          }
+        },
+        "automations/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "18:30"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automations/<auto1>/задание.md": ["A task of the session."],
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "daily-on",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automation-approved/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "18:30"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automation-approved/<auto1>/задание.md": ["A task of the session."],
+        "automations.json": {
+          "<auto1>": {
+            "dir": "<data>\\automations\\<auto1>",
+            "project": "",
+            "on": true,
+            "desc": {
+              "hash": "43fb4aaa2f1c3751d7fa847230efc5d7037fa9e65cf9224087bbcf8dd667328d",
+              "at": "<time>"
+            }
+          }
+        },
+        "automations/<auto1>/automation.json": {
+          "name": "daily",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "daily",
+            "time": "18:30"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automations/<auto1>/задание.md": ["A task of the session."],
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "delete-daily",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automations.json": {},
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto1>\",\"/F\"]}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "hourly-create",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automation-approved/<auto2>/automation.json": {
+          "name": "hourly",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "hours",
+            "hours": 3,
+            "time": "08:00",
+            "date": "2026-11-28"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automation-approved/<auto2>/задание.md": ["A task of the session."],
+        "automations.json": {
+          "<auto2>": {
+            "dir": "<data>\\automations\\<auto2>",
+            "project": "",
+            "on": true,
+            "desc": {
+              "hash": "acbfebec9cec76a726d20347147219a7502eaad9d470fcee50a930b403abf0fe",
+              "at": "<time>"
+            }
+          }
+        },
+        "automations/<auto2>/automation.json": {
+          "name": "hourly",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "hours",
+            "hours": 3,
+            "time": "08:00",
+            "date": "2026-11-28"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automations/<auto2>/задание.md": ["A task of the session."],
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto1>\",\"/F\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><TimeTrigger><Repetition><Interval>PT3H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-11-28T08:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "weekly-change",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automation-approved/<auto2>/automation.json": {
+          "name": "hourly",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "weekly",
+            "day": 1,
+            "time": "07:15"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automation-approved/<auto2>/задание.md": ["A task of the session."],
+        "automations.json": {
+          "<auto2>": {
+            "dir": "<data>\\automations\\<auto2>",
+            "project": "",
+            "on": true,
+            "desc": {
+              "hash": "e80a0a34fea022f13704feff8dfd044c367918a5591dc170ed60cde50aef4638",
+              "at": "<time>"
+            }
+          }
+        },
+        "automations/<auto2>/automation.json": {
+          "name": "hourly",
+          "agent": "claude",
+          "model": "auto",
+          "budget": 1,
+          "repeat": {
+            "kind": "weekly",
+            "day": 1,
+            "time": "07:15"
+          },
+          "catchUp": false,
+          "notify": false,
+          "internet": false,
+          "memory": 1,
+          "telegram": "text",
+          "pay": "sub"
+        },
+        "automations/<auto2>/задание.md": ["A task of the session."],
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto1>\",\"/F\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><TimeTrigger><Repetition><Interval>PT3H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-11-28T08:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T07:15:00</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><DaysOfWeek><Monday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "delete-hourly",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automations.json": {},
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto1>\",\"/F\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><TimeTrigger><Repetition><Interval>PT3H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-11-28T08:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T07:15:00</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><DaysOfWeek><Monday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto2>\",\"/F\"]}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-034",
+    "session": "schedule",
+    "launch": 0,
+    "step": "quit",
+    "pages": "next",
+    "add": {
+      "k": "files",
+      "root": "<data>",
+      "files": {
+        "automations.json": {},
+        "daemon.key": ["<secret>"],
+        "fake-schtasks/calls.jsonl": [
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\TERMINALUS\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Query\",\"/TN\",\"\\\\Kermach\\\\\",\"/FO\",\"CSV\",\"/V\",\"/NH\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>false</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto1>\",\"/XML\",\"<tmp>\\\\kermach-<auto1>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto1></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto1></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto1>\",\"/F\"]}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><TimeTrigger><Repetition><Interval>PT3H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-11-28T08:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Create\",\"/TN\",\"Kermach\\\\<auto2>\",\"/XML\",\"<tmp>\\\\kermach-<auto2>-<pid>.xml\",\"/F\"],\"xml\":\"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?>\\n<Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\">\\n  <RegistrationInfo><Description>Kermach: автоматизация <auto2></Description></RegistrationInfo>\\n  <Triggers><CalendarTrigger><StartBoundary>2026-11-27T07:15:00</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><DaysOfWeek><Monday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger></Triggers>\\n  <Principals><Principal id=\\\"Author\\\"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\\n  <Settings>\\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\\n    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\\n    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\\n    <StartWhenAvailable>false</StartWhenAvailable>\\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\\n    <AllowStartOnDemand>true</AllowStartOnDemand>\\n    <Enabled>true</Enabled>\\n    <Hidden>false</Hidden>\\n    <WakeToRun>false</WakeToRun>\\n    <ExecutionTimeLimit>PT40M</ExecutionTimeLimit>\\n    <Priority>7</Priority>\\n  </Settings>\\n  <Actions Context=\\\"Author\\\"><Exec><Command><exe></Command><Arguments><app>\\\\test\\\\transcripts\\\\record.cjs --automation <auto2></Arguments></Exec></Actions>\\n</Task>\\n\"}",
+          "{\"args\":[\"/Delete\",\"/TN\",\"Kermach\\\\<auto2>\",\"/F\"]}",
+          ""
+        ],
+        "hooks-settings.json": {
+          "hooks": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "PermissionRequest": [
+              {
+                "matcher": "*",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Notification": [
+              {
+                "matcher": "elicitation_dialog|permission_prompt",
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "Stop": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ],
+            "StopFailure": [
+              {
+                "hooks": [
+                  {
+                    "type": "http",
+                    "url": "http://127.0.0.1:<port>/hook/claude",
+                    "timeout": 5,
+                    "headers": {
+                      "X-Kermach-Token": "$KERMACH_HOOK_TOKEN",
+                      "X-Kermach-Tab": "$KERMACH_TAB_KEY"
+                    },
+                    "allowedEnvVars": ["KERMACH_HOOK_TOKEN", "KERMACH_TAB_KEY"]
+                  }
+                ]
+              }
+            ]
+          },
+          "statusLine": {
+            "type": "command",
+            "command": "\"<path>\" \"<app>/daemon/claude-statusline.js\" \"<data>/claude-rate-limits.json\""
+          },
+          "crossSessionInbound": "accept"
+        },
+        "legacy-storage.done": ["<time>"],
+        "plugins-data/history/index.sqlite": "<sqlite>",
+        "projects.json": {
+          "v": 2,
+          "last": "",
+          "groups": [],
+          "projects": [],
+          "importedFromOrca": {
+            "at": "<time>",
+            "count": 0,
+            "note": "чистая папка: Орку не читаем"
+          }
+        },
+        "windows.json": {
+          "v": "<n>",
+          "windows": {
+            "projects": {
+              "x": "<n>",
+              "y": "<n>",
+              "width": "<n>",
+              "height": "<n>",
+              "maximized": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "D-036",
+    "session": "schedule",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:first",
+      "kind": "invoke",
+      "args": [
+        {
+          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+        }
+      ],
+      "answer": {
+        "look": "<folded>",
+        "dict": "<folded>",
+        "schemes": [
+          {
+            "id": "github-dark-default",
+            "name": "GitHub Dark Default",
+            "kind": "dark"
+          },
+          {
+            "id": "one-dark-pro",
+            "name": "One Dark Pro",
+            "kind": "dark"
+          },
+          {
+            "id": "dracula",
+            "name": "Dracula",
+            "kind": "dark"
+          },
+          {
+            "id": "atom-one-dark",
+            "name": "Atom One Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "ayu-dark",
+            "name": "Ayu Dark",
+            "kind": "dark"
+          },
+          {
+            "id": "github-light-default",
+            "name": "GitHub Light Default",
+            "kind": "light"
+          }
+        ],
+        "version": "<version>",
+        "tabIcons": "<folded>",
+        "pages": {
+          "projects": "next",
+          "project": "next"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-037",
+    "session": "schedule",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "win": "projects",
+    "ch": "settings:dict",
+    "answer": {
+      "lang": "ru",
+      "dict": {
+        "$file": "plugins/translate/ru.json"
       }
     }
   }

@@ -389,6 +389,9 @@ gets the usual refusal, as a foreign one), the usual refusal.
 - **One journal line** on the import: `настройки окна: перенесены из localStorage (N ключей)`. It is new, so it has a
   D-entry; the second driver sees it on the first launch of each session.
 
+The upgrade from 1.2.0 is checked in the live app by the phases `seed` and `upgrade` of `run-pages.cjs`
+(`test/smoke/upgrade-1.2.cjs`): the localStorage of that version, written without the legacy page, comes to `window-prefs.json`.
+
 ### 3.4 Going back to the legacy page
 
 The legacy page reads `localStorage`, which the new page never writes. After a switch back, the legacy page shows the
@@ -680,6 +683,7 @@ The pre-04 fixture loads: that is T6's twin.
     `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
   - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs`, `agents`,
     `crooked-ipc` and `plugins` (S8) run with `projects:next,project:next`, the other twins as before.
+  - Before S10 every session has a twin, `schedule` too, and all of them run with `projects:next,project:next`.
   - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared

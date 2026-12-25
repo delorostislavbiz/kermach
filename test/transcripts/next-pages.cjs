@@ -44,11 +44,10 @@ const twinNames = (dir = TWINS) =>
     .map((f) => f.slice(0, -'.cjs'.length))
     .sort((a, b) => (a < b ? -1 : 1));
 
-/** The pages of a twin that names none: the project windows its steps open are the legacy ones. */
+/** The pages of a twin that names none; every twin names both new pages now. */
 const MOST = 'projects:next,project:legacy';
 /**
- * The value of `--pages` a twin runs with, its `pages`: which page of a project window its steps drive. `create` and
- * `copy` of projects-window close the legacy one; project-three-tabs works in the new one.
+ * The value of `--pages` a twin runs with, its `pages`: which page of a project window its steps drive.
  * @param {string} name @returns {string}
  */
 const twinPages = (name) => require(path.join(TWINS, `${name}.cjs`)).pages || MOST;

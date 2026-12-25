@@ -1,4 +1,4 @@
-// The twin of sessions/settings.cjs on the new projects page (docs/renderer-design.md §7.2): the window "Settings" opened by
+// The twin of sessions/settings.cjs on the new pages (docs/renderer-design.md §7.2): the window "Settings" opened by
 // the button of the header; the language, the zoom, the font, the theme, the sound, the folder of new projects, the API
 // key. Every change goes through the window's own controls.
 'use strict';
@@ -100,6 +100,7 @@ const run = {
 
 module.exports = {
   ...session,
+  pages: 'projects:next,project:next',
   launches: session.launches.map((launch) => ({
     ...launch,
     steps: launch.steps.map((step) => ({ ...step, run: run[step.name] })),
