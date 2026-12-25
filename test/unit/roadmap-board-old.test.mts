@@ -1,5 +1,5 @@
-// An old board is read as before. The sample boards of the four languages are parsed and compared with the parse saved
-// in test/fixtures/roadmap-board-old/; a card with header keys the program does not know keeps them through an edit.
+// An old board is read as before. Old boards of the four languages (the samples as they once were) are parsed and compared
+// with the parse saved next to them in test/fixtures/roadmap-board-old/; a card with header keys the program does not know keeps them through an edit.
 // The two records of the "Conveyor" mode are no error in the board folder and are written to .kermach/reports/.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,7 +13,6 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const SAVED = path.join(ROOT, 'test', 'fixtures', 'roadmap-board-old');
 const LANGS = ['ru', 'uk', 'en', 'de'] as const;
 type Lang = (typeof LANGS)[number];
-const SAMPLES: Record<Lang, string> = { ru: 'samples', uk: 'samples.uk', en: 'samples.en', de: 'samples.de' };
 /** «в работе» as an edit writes it on a board of each language. */
 const IN_WORK: Record<Lang, string> = { ru: 'в работе', uk: 'в роботі', en: 'in progress', de: 'in Arbeit' };
 
@@ -29,11 +28,11 @@ const ORCHESTRATOR: Record<Lang, string> = {
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-board-old-'));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
-/** A new project with a copy of the sample board of one language. */
+/** A new project with a copy of the old board of one language. */
 function copy(lang: Lang, name: string): { project: string; folder: string } {
   const project = path.join(work, `${name}-${lang}`);
   const folder = path.join(project, '.kermach', 'roadmap');
-  fs.cpSync(path.join(ROOT, 'plugins', 'roadmap', SAMPLES[lang]), folder, { recursive: true });
+  fs.cpSync(path.join(SAVED, lang), folder, { recursive: true });
   return { project, folder };
 }
 
@@ -66,7 +65,7 @@ function known(now: unknown, saved: unknown): unknown {
 }
 
 describe('an old roadmap board', () => {
-  it.each(LANGS)('%s: the samples are read as saved, and reading leaves the files as they were', (lang) => {
+  it.each(LANGS)('%s: the board is read as saved, and reading leaves the files as they were', (lang) => {
     const { project, folder } = copy(lang, 'read');
     const before = bytes(folder);
     const saved: unknown = JSON.parse(fs.readFileSync(path.join(SAVED, `${lang}.json`), 'utf8'));
@@ -102,7 +101,7 @@ describe('an old roadmap board', () => {
   });
 });
 
-/** A copy of a sample board with the records of the "Conveyor" mode in the board folder. */
+/** A copy of an old board with the records of the "Conveyor" mode in the board folder. */
 function conveyorCopy(lang: Lang, name: string): { project: string; folder: string } {
   const made = copy(lang, name);
   for (const n of CONVEYOR) fs.writeFileSync(path.join(made.folder, n), `# ${n}\n\n- t1: done\n`);
