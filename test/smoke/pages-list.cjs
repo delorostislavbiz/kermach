@@ -167,8 +167,8 @@ const IN_BAR = [...GOES.slice(1), 'navMore'];
 const isSection = (id) => id !== 'brand' && id !== 'navProjects';
 /** Whether the line of an element (legacy-record.cjs) is of this id. */
 const named = (id) => (line) => line.split(/[. ]/, 1)[0].endsWith(`#${id}`);
-/** The legacy page is asked for the order in which they go at widths this far apart, only when the record is made. */
-const SWEEP = 12;
+/** The order in which they go is seen at widths this far apart: less than any of them takes, so they go one at a time. */
+const SWEEP = 24;
 /** What the plugins say (W16, W17): `plugin:call` of these is answered here, the others by main. */
 const SUMMARIES = {
   'history:waits': { counts: { p1: 2, p3: 1, p5: 120 } },
@@ -844,24 +844,45 @@ const run = async () => {
         bar.classList.toggle('nokbd', was[1]);
         return { fits, spare };
       })()`);
-    /** Asks the legacy page, narrower and narrower, for the order in which things leave the header, how each looks, and the menu. */
-    const recordHeader = async () => {
+    /**
+     * The header narrower and narrower: the order in which things leave it. HEAD_WIDTHS are too far apart for that: two sections
+     * go between two of them. The record of the order, of how each thing looks and of the menu is made here too.
+     */
+    const narrower = async () => {
       for (const one of LOOKS.filter((l) => l.ui === 'kermach' || l.ui === 'termius')) {
         await dress(one);
         await give('table');
         const order = [];
         const there = {};
+        const bad = [];
         for (let width = HEAD_WIDTHS[0]; width > HEAD_WIDTHS.at(-1) - SWEEP; width -= SWEEP) {
           const sized = await size(Math.max(width, HEAD_WIDTHS.at(-1)));
-          if (!sized.ok) throw new Error(`the header at ${width} px: ${sized.extra}`);
+          if (!sized.ok) {
+            bad.push(`the header at ${width} px: ${sized.extra}`);
+            break;
+          }
           const { seen } = await settle(paintedOf('#title', '#bar'));
           const draw = drawingOf(seen);
           for (const id of IN_BAR) there[id] ??= find(draw, named(id));
-          const gone = awayOf(GOES, seen, draw).filter((id) => !order.includes(id));
-          if (gone.length > 1) throw new Error(`${gone.join()} leave the header at once at ${width} px`);
+          const now = awayOf(GOES, seen, draw);
+          const gone = now.filter((id) => !order.includes(id));
+          if (gone.length > 1) bad.push(`${gone.join()} leave at once at ${width} px`);
+          if (now.length < order.length + gone.length) bad.push(`at ${width} px something came back`);
           order.push(...gone);
         }
-        if (order.length !== GOES.length) throw new Error(`the header leaves out only ${order.join()}`);
+        if (!WRITES) {
+          const had = header.get(`${lookNow()}, the order`).facts.order;
+          // With narrow letters the last of them may still fit; that they go when they must is held at HEAD_WIDTHS.
+          if (order.join() !== had.slice(0, order.length).join())
+            bad.push(`recorded ${had.join()}, is ${order.join()}`);
+        } else if (order.length !== GOES.length)
+          bad.push(`it keeps ${GOES.filter((id) => !order.includes(id)).join()}`);
+        check(
+          `${lookNow()}: things leave the header in the recorded order, one at a time`,
+          !bad.length,
+          bad.join('; '),
+        );
+        if (!WRITES) continue;
         for (const id of IN_BAR) header.make(`${lookNow()}, ${id}`, { draw: [there[id]] });
         header.make(`${lookNow()}, the order`, { facts: { order } });
         await js(`document.getElementById('navMore').click()`);
@@ -874,7 +895,7 @@ const run = async () => {
         await until(() => js(`!document.querySelector('.dlg-menu')`), 30);
         lines.push(`info ${lookNow()}: the header loses ${order.join(', ')}`);
       }
-      header.save();
+      if (WRITES) header.save();
     };
 
     const painted = {};
@@ -929,7 +950,7 @@ const run = async () => {
       finish(least);
       return done();
     }
-    if (WRITES) await recordHeader();
+    await narrower();
     for (const look of LOOKS) {
       await dress(look);
       for (const width of WIDTHS)
