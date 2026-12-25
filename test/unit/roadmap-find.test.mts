@@ -28,14 +28,15 @@ const named = (): NodeJS.ProcessEnv => {
     APPDATA: path.join(work, 'appdata'),
   });
 };
-const find = (project: string, ...args: string[]): SpawnSyncReturns<string> =>
-  spawnSync(process.execPath, [CLI, 'roadmap', 'find', ...args], {
+const roadmap = (project: string, ...args: string[]): SpawnSyncReturns<string> =>
+  spawnSync(process.execPath, [CLI, 'roadmap', ...args], {
     cwd: project,
     env: named(),
     encoding: 'utf8',
     windowsHide: true,
     timeout: 30000,
   });
+const find = (project: string, ...args: string[]): SpawnSyncReturns<string> => roadmap(project, 'find', ...args);
 
 /** The answer of a successful search: its lines, the card lines and their numbers. */
 function answer(project: string, ...args: string[]): { lines: string[]; rows: string[]; ids: string[] } {
@@ -276,5 +277,117 @@ describe('kermach roadmap find on a board in another language', { timeout: 12000
     fs.cpSync(path.join(ROOT, 'plugins', 'roadmap', samples), dir, { recursive: true });
     writeCard(dir, 500, { title: 'Zebra crossing', status: done, closed: `${day(5)} 08:00` });
     expect(answer(home, 'zebra').lines).toEqual([`t500  ${done}  ${day(5)}  Zebra crossing`, shown]);
+  });
+});
+
+/** A board of its own: the cards by number, each with a file no other card has, so that nothing but the title ties them. */
+function likeBoard(name: string, cards: Record<number, CardText>): { home: string; dir: string } {
+  const home = path.join(work, name);
+  const dir = path.join(home, '.kermach', 'roadmap');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [num, c] of Object.entries(cards)) writeCard(dir, Number(num), { files: `\`src/own-${num}.js\``, ...c });
+  return { home, dir };
+}
+
+const TITLE = 'Корзина пересчитывает доставку при смене города';
+/** By likeness to TITLE: t1 and t2 the same, t5 closer than t3 and t4, t6 and t7 not alike. */
+const ALIKE_CARDS: Record<number, CardText> = {
+  1: { title: TITLE },
+  2: { title: TITLE, status: 'готово', closed: `${day(3)} 10:00`, done: 'пересчёт идёт без перезагрузки.' },
+  3: { title: 'Корзина пересчитывает доставку при смене адреса' },
+  4: { title: 'Корзина пересчитывает доставку при смене страны' },
+  5: { title: 'Корзина пересчитывает доставку при смене', status: 'пауза' },
+  6: { title: 'Корзина пересчитывает доставку' },
+  7: { title: 'Оплата заказа' },
+};
+
+/** The task an agent of the card gets. */
+function task(home: string, id: string): string {
+  const r = roadmap(home, 'prompt', id);
+  expect([r.status, r.stderr]).toEqual([0, '']);
+  return r.stdout;
+}
+
+/** The lines of `roadmap new` for a card with this title. */
+function created(home: string, title: string): string[] {
+  const r = roadmap(home, 'new', 't', title);
+  expect([r.status, r.stderr]).toEqual([0, '']);
+  return r.stdout.trimEnd().split('\n');
+}
+
+const HEAD = 'Похожие карты по названию';
+
+describe('cards with a similar title', { timeout: 120000 }, () => {
+  it('roadmap new names up to three, the most similar first, with the state and the result', () => {
+    const { home } = likeBoard('like-new', ALIKE_CARDS);
+    const out = created(home, TITLE);
+    expect(out.filter((l) => l.startsWith('похоже на '))).toEqual([
+      `похоже на t1 «${TITLE}» (в очереди)`,
+      `похоже на t2 «${TITLE}» (готово) — итог: пересчёт идёт без перезагрузки.`,
+      'похоже на t5 «Корзина пересчитывает доставку при смене» (пауза)',
+    ]);
+    expect(out.filter((l) => l.includes('не дубль ли'))).toEqual([
+      'проверьте, не дубль ли: та же задача — допишите находку в ту карту, а файл t8.md удалите',
+    ]);
+  });
+
+  it('roadmap new says nothing about similar cards when there are none', () => {
+    const { home } = likeBoard('like-none', ALIKE_CARDS);
+    expect(created(home, 'Жирафы в зоопарке').join('\n')).not.toMatch(/похож|дубль/);
+  });
+
+  it('the task of the agent has them, a closed one with its result, and not the card itself', () => {
+    const { home } = likeBoard('like-task', ALIKE_CARDS);
+    const lines = task(home, 't1').split('\n');
+    const at = lines.findIndex((l) => l.startsWith(HEAD));
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at + 1, at + 5)).toEqual([
+      `- t2 «${TITLE}» (готово) — итог: пересчёт идёт без перезагрузки.`,
+      '- t5 «Корзина пересчитывает доставку при смене» (пауза)',
+      '- t3 «Корзина пересчитывает доставку при смене адреса» (в очереди)',
+      '',
+    ]);
+  });
+
+  it('the task grows by no more than 600 characters, however long the titles and results are', () => {
+    const long = `${TITLE} ${'и очень длинное продолжение названия '.repeat(12)}`.trim();
+    const done = 'сделано много разного, подробности в карте. '.repeat(40);
+    const same: CardText = { title: long, status: 'на проверке', done };
+    const { home, dir } = likeBoard('like-long', { 1: { title: long }, 1002: same, 1003: same, 1004: same });
+    const withThem = task(home, 't1');
+    for (const id of ['t1002', 't1003', 't1004']) expect(withThem).toContain(`- ${id} «`);
+    expect(withThem).toContain('— итог: сделано много');
+    for (const num of [1002, 1003, 1004]) writeCard(dir, num, { ...same, title: `Жираф ${num}`, files: '`src/z.js`' });
+    const without = task(home, 't1');
+    expect(without).not.toContain(HEAD);
+    expect(withThem.length - without.length).toBeGreaterThan(0);
+    expect(withThem.length - without.length).toBeLessThanOrEqual(600);
+  });
+
+  it('the first one is the card the window marks as similar', () => {
+    const boardJs = require(path.join(ROOT, 'plugins', 'roadmap', 'board.js'));
+    const findJs = require(path.join(ROOT, 'plugins', 'roadmap', 'find.js'));
+    const { home } = likeBoard('like-window', ALIKE_CARDS);
+    const b = boardJs.read(home);
+    const first = b.cards.map((c: { id: string }) => [c.id, findJs.similar(b.cards, c.id)[0]?.id]);
+    expect(first).toEqual(b.cards.map((c: { id: string }) => [c.id, boardJs.alike(b.cards, [c.id])[c.id]]));
+    expect(first.filter(([, other]: string[]) => other).length).toBeGreaterThan(4);
+  });
+
+  it.each([
+    ['uk', 'samples.uk', 'готово', 'Схожі картки за назвою', 'схоже на', 'підсумок'],
+    ['en', 'samples.en', 'done', 'Cards with a similar title', 'looks like', 'result'],
+    ['de', 'samples.de', 'fertig', 'Karten mit ähnlichem Titel', 'ähnelt', 'Ergebnis'],
+  ])('%s: the words are in the board language', (lang, samples, state, head, like, result) => {
+    const home = path.join(work, `like-${lang}`);
+    const dir = path.join(home, '.kermach', 'roadmap');
+    fs.cpSync(path.join(ROOT, 'plugins', 'roadmap', samples), dir, { recursive: true });
+    writeCard(dir, 500, { title: 'Zebra crossing lights', status: state, done: 'lamps fixed', files: '`z.js`' });
+    const out = created(home, 'Zebra crossing lights');
+    const row = `«Zebra crossing lights» (${state}) — ${result}: lamps fixed`;
+    expect(out).toContain(`${like} t500 ${row}`);
+    const text = task(home, /t\d+/.exec(out[0])![0]);
+    expect(text).toContain(head);
+    expect(text).toContain(`- t500 ${row}`);
   });
 });
