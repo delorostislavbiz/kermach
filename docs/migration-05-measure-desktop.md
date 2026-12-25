@@ -2,7 +2,8 @@
 
 **Since S10 a build has one page a window,** so the comparison of the legacy page with the new one (`--ab pages`, `--ui`,
 `--next-pages`) is no longer in the scripts. The commands of §8 and §10 and those of the later sections that use it run from a
-commit before S10. The gate of three builds (`--v111 --v120 --main`) is as it was.
+commit before S10. The gate of three builds (`--v111 --v120 --main`) stays. Since `docs/answers-05-s10.md` §3.2 every build shows its
+windows there, each on its own pages, and a median of `fp_ms − window_ms` over 100 ms on main stops the release.
 
 Measured 16.12.2026 for main after #151. A measurement: no product code was changed.
 

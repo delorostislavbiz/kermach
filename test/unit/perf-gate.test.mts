@@ -1,7 +1,7 @@
 // scripts/perf-gate.cjs. Nothing here measures: the rows are made up (test/fixtures/perf-gate-rows.cjs), and the driver is
 // never asked to run a block. The output of `sum` on made-up files is test/fixtures/perf-gate-three.expected.txt (its tables
-// are those the script gave before S5); then the order of the blocks, the verdict (main against 1.2.0, +3 % a gate row) and
-// what each side is started with. The A/B of the two pages went with the legacy pages (S10).
+// are those the script gave before S5); then the order of the blocks, the verdict (main against 1.2.0, +3 % a gate row; main's
+// empty window, 100 ms) and what each side is started with. The A/B of the two pages went with the legacy pages (S10).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -115,12 +115,52 @@ describe('perf-gate: the verdict of three builds', () => {
   });
 });
 
-// answers-05-fcp §3: what perf-baseline.cjs is given on each side, besides --app, --rounds and --out.
+// answers-05-s10 §3.2: a person saw an empty window, so the limit outlives the comparison of the pages.
+describe('perf-gate: the empty window of the new build', () => {
+  let n = 0;
+  const SAME = 1000;
+  const sum = (paint: (side: string, kind: string) => number | null) => {
+    const dir = path.join(tmp, `gap-${++n}`);
+    writeSides(dir, (side: string, kind: string) => ({ window_ms: SAME, fp_ms: paint(side, kind) }));
+    return spawnSync(process.execPath, [GATE, 'sum', '--dir', dir], { encoding: 'utf8' });
+  };
+  it('a median of exactly 100 ms passes, 101 ms does not, though every row is within +3 %', () => {
+    const at = sum(() => SAME + 100);
+    expect(at.stdout).toMatch(/^ok {3}the window of main is empty, cold: 100 ms, limit 100$/m);
+    expect(at.stdout).toMatch(/^the gate PASSES/m);
+    expect(at.status).toBe(0);
+    for (const [kind, title] of [
+      ['cold', 'cold'],
+      ['warm', 'warm'],
+      ['tabs', 'three tabs'],
+    ] as const) {
+      const r = sum((side, k) => SAME + (side === 'main' && k === kind ? 101 : 20));
+      expect(r.stdout).toMatch(
+        new RegExp(`^the gate does NOT pass: the window of main is EMPTY for over 100 ms: ${title} 101$`, 'm'),
+      );
+      expect(r.status).toBe(1);
+    }
+  });
+  it('only the new build is held to it: the older ones are printed', () => {
+    const r = sum((side) => SAME + (side === 'main' ? 20 : 300));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(
+      /^\| the window is empty, cold, ms \| 300 \[300\.\.300\] \| 300 \[300\.\.300\] \| 20 \[20\.\.20\] \|$/m,
+    );
+  });
+  it('no first paint in the rows, as when the windows were not shown: not a pass', () => {
+    const r = sum((side) => (side === 'main' ? null : SAME + 20));
+    expect(r.stdout).toMatch(
+      /^the gate does NOT pass: NOT ENOUGH first paints of main \(18\): cold 0; warm 0; three tabs 0$/m,
+    );
+    expect(r.status).toBe(1);
+  });
+});
+
+// What perf-baseline.cjs is given on each side, besides --app, --rounds and --out (docs/answers-05-s10.md §2.2, §3.2).
 describe('perf-gate: the sides', () => {
-  it('the three builds never pass --show, and only main is pinned to the legacy page', () => {
-    expect(gate.sideArgs('v111')).toEqual([]);
-    expect(gate.sideArgs('v120')).toEqual([]);
-    expect(gate.sideArgs('main')).toEqual(['--pages', 'legacy']);
+  it('every side shows its windows: one that is not shown has no first paint', () => {
+    for (const side of ['v111', 'v120', 'main']) expect(gate.sideArgs(side)).toEqual(['--show']);
   });
   it('the A/B of the pages is refused with the reason, not run as three builds', () => {
     for (const args of [
