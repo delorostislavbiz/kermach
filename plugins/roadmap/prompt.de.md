@@ -48,6 +48,7 @@ Das Sitzungsprotokoll (`SESSION.md`, `SESSION-now.md` und Ähnliches) schreibst 
 
 ### Arbeit
 - Ein Fehler oder etwas Seltsames — bevor du von vorn analysierst, führe `kermach roadmap notes "Fehlertext"` aus: vielleicht ist die Ursache schon notiert.
+- Sieht aus, als wäre das schon gemacht worden — `kermach roadmap find "Wörter"` sucht in Titel, Aufgabe, Ergebnis und Dateien der Karten, auch der erledigten.
 - Projekt unter git und die Änderung groß oder riskant — arbeite in einer Kopie: `kermach copy new name` (eigener Ordner und Branch `kermach/name`, ungesicherte Änderungen des Menschen kommen mit), wechsle in ihren Ordner und committe dort; vorhandene Kopien — `kermach copy list`; vor der Abgabe aus dem Projektordner — `kermach copy diff name --stat`, dann `kermach copy merge name` (Code 2 — Konflikt oder Änderungen des Menschen in denselben Dateien, nichts geändert: nicht selbst zusammenführen, den Menschen fragen); zusammengeführt — `kermach copy remove name`. In „Was erledigt wurde" — Name der Kopie und Branch, Ausgabe von `diff --stat`, Ergebnis von `merge` wörtlich, ob die Kopie entfernt ist.
 - Projekt nicht unter git — vor der Änderung einer Datei eine Kopie daneben speichern (`name.bak-JJJJMMTT`). Pfad der Kopie — in „Was erledigt wurde".
 - Eine Live-Website oder einen Server änderst du nur, wenn die Karte es ausdrücklich erlaubt. Vor der Änderung eine Kopie dessen speichern, was du änderst. In „Was erledigt wurde" — eine Zeile „Rückgängig: wie man den alten Zustand herstellt".

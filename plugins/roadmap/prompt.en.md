@@ -48,6 +48,7 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
 
 ### Work
 - An error or something odd — before digging from scratch run `kermach roadmap notes "error text"`: the cause may already be recorded.
+- It seems this was done before — `kermach roadmap find "words"` searches the title, task, result and files of the cards, the done ones too.
 - Project under git and the edit is big or risky — work in a copy: `kermach copy new name` (own folder and branch `kermach/name`, the human's unsaved edits go into it), go to its folder and commit there; existing copies — `kermach copy list`; before handing in, from the project folder — `kermach copy diff name --stat`, then `kermach copy merge name` (exit code 2 — conflict or the human's edits in the same files, nothing changed: do not merge yourself, ask the human); merged — `kermach copy remove name`. In "What was done" — copy name and branch, the `diff --stat` output, the `merge` result verbatim, whether the copy was removed.
 - Project not under git — before editing a file save a copy next to it (`name.bak-YYYYMMDD`). Copy path — in "What was done".
 - Edit a live site or server only if the card explicitly allows it. Before the edit save a copy of what you change. In "What was done" — a line "Rollback: how to restore it as it was".

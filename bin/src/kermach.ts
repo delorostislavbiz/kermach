@@ -324,7 +324,9 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   <вывод пробы> | kermach roadmap notes -
                                        то же, текст ошибки со стандартного ввода (UTF-8): удобно для многострочного
   kermach roadmap notes --wrong        записи, которые агент отметил «неверна»: агентам не подаются, ждут человека
-  kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
+  kermach roadmap find "слова"         найти карты по словам в названии, задаче, итоге и файлах, и закрытые тоже: до 10
+                                       строк — номер, состояние, дата, название — и «показано N из M». Поиск по словам, не по смыслу
+  kermach roadmap status [fN]        короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
                                        других фаз и инструкция — проверить признаки, сверить черновики, спросить «да»
@@ -902,6 +904,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       rest[0] === 'solo' ||
       rest[0] === 'mode' ||
       rest[0] === 'prompt' ||
+      rest[0] === 'find' ||
       rest[0] === 'human') &&
       isHelp(rest[1]))
   )
@@ -1339,6 +1342,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     if (verb === 'drop' && !o.why) die('roadmap note drop: нужна причина: --why "почему снята"', 1);
     return o;
   }
+  // find "words": the cards by words. It only reads the board, so a card agent may run it; no words is refused in the board language.
+  if (rest[0] === 'find') return { find: rest.slice(1).join(' ') };
   if (rest[0] !== 'new') die(`нет такой команды: roadmap ${rest[0]}. Справка — kermach roadmap --help`, 1);
   const kind = rest[1];
   if (kind !== 't' && kind !== 'd')
@@ -2105,6 +2110,14 @@ async function roadmap(o: any) {
     );
     if ('error' in r) return die(`roadmap accept: ${r.error}`, 4);
     process.stdout.write(clean(r.text));
+    return;
+  }
+  if (o.find !== undefined) {
+    const search = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js'));
+    const b = board.read(project);
+    const out = search.lines(b, o.find);
+    if (!out) return die(search.text('noWords', b.lang), 1);
+    process.stdout.write(`${clean(out.join('\n'))}\n`);
     return;
   }
   if (o.wrong) {
