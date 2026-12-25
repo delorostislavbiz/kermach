@@ -3,16 +3,20 @@
 // no disk, no settings, the board itself does not change. Each card of a phase stands in exactly one group:
 //   wait     the person has to do something: a question, a pause, a card for the person whose turn has come;
 //   work     somebody is at it: an agent, the checker, the main session with a question, a job on credits;
-//   ready    can be started now: what the wave of the independent ones takes;
+//   ready    can be started now;
 //   blocked  waits for something that comes without the person, and why says for what;
 //   done     done and checked; only the numbers, a board has thousands of them.
 // The window has the words for why; the order of the cards is that of the phase.
+// Beside the groups stands free: what the wave of the ready ones (waveStart of main.js, mode free) takes. These are the ready cards and those that wait
+// only for the check of a finished card: the wave takes them too, holds them and starts them by itself.
 
 /** What stops a card of a running wave from starting (the st of an item, main.js). */
 const HELD = new Set(['slot', 'file', 'load']);
+/** The st of an item that its wave leads no more (WAVE_END of main.js): another wave may take the card. */
+const LEFT = new Set(['done', 'fail', 'closed', 'off']);
 
 /** @typedef {{ id: string, why?: string, act?: 'answer' | 'go' | 'run' | 'open', since?: number, ids?: string[], gone?: string[], check?: string[], text?: string }} Row */
-/** @typedef {{ wait: Row[], work: Row[], ready: Row[], blocked: Row[], done: string[] }} Groups */
+/** @typedef {{ wait: Row[], work: Row[], ready: Row[], blocked: Row[], done: string[], free: string[] }} Groups */
 /**
  * depDone: the main part counts a dependency as finished (the wave asks the same); launches: the program opens tabs for the cards of the phase;
  * starting: the tab of the card is opening; stalls: where a card stands and since when; isDraft: a draft of a distant phase.
@@ -24,20 +28,33 @@ const draft = (/** @type {any} */ c) => String((c.extra && c.extra.draft) || '')
 /** A phase is done as the window counts it: with signs when all are checked, without them by the status in the file. @param {any} f */
 const phaseDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
 
+/** items: the place of a card in a wave, run is whether that wave goes on. @typedef {{ byId: Map<string, any>, items: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} X */
+/**
+ * Whether the wave of the ready ones takes the card: the rules of waveStart, in its order. A dependency is asked only for "done" in its file: what the checker still holds the wave waits for.
+ * @param {any} c @param {boolean} opens @param {X} x
+ */
+function taken(c, opens, { byId, items, opt }) {
+  const it = items.get(c.id);
+  return opens && c.status === 'в очереди' && !(c.run && !c.run.gone) && !(opt.starting && opt.starting(c.id)) && !(it && it.run && !LEFT.has(it.st))
+    && c.human !== 'нужен человек' && !(opt.isDraft || draft)(c) && c.depends.every((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
+}
+
 /**
  * The group of one card and its row. The first rule that fits decides, so a card cannot be in two groups; the last one takes all the rest, so none is lost.
  * @param {any} c @param {boolean} opens the program opens tabs for the cards of this phase
- * @param {{ byId: Map<string, any>, held: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} x
- * @returns {[keyof Groups, Row]}
+ * @param {X} x
+ * @returns {['wait' | 'work' | 'ready' | 'blocked' | 'done', Row]}
  */
 function place(c, opens, x) {
-  const { byId, held, jobs, grades, opt } = x;
+  const { byId, items, jobs, grades, opt } = x;
   const live = !!c.run && !c.run.gone;
   const at = (/** @type {any} */ v) => (Number(v) > 0 ? { since: Number(v) } : {});
   const stall = opt.stalls && Object.hasOwn(opt.stalls, c.id) ? opt.stalls[c.id] : null;
   const started = live ? at(c.run.started) : {};
   const go = live ? /** @type {const} */ ({ act: 'go' }) : {};
   const job = Object.hasOwn(jobs, c.id) ? jobs[c.id] : null;
+  const it = items.get(c.id);
+  const held = it && it.run ? it.st : '';
 
   if (c.status === 'готово' && !c.grading) return ['done', { id: c.id }];
   if (c.status === 'готово' || c.status === 'на проверке') return ['work', { id: c.id, why: 'check', ...go, ...(grades.has(c.id) ? at(grades.get(c.id).since) : started) }];
@@ -50,7 +67,10 @@ function place(c, opens, x) {
   }
   if (c.status === 'пауза') return ['wait', { id: c.id, why: 'pause', act: opens ? 'run' : 'open' }];
   if (c.status === 'в работе') {
-    return stall && stall.key !== 'ask' ? ['work', { id: c.id, why: 'stuck', ...go, ...at(stall.at) }] : ['work', { id: c.id, ...go, ...started }];
+    if (stall && stall.key !== 'ask') return ['work', { id: c.id, why: 'stuck', ...go, ...at(stall.at) }];
+    // What the wave knows of it: the tab is closed and the card is not done (a new tab after that counts); a hand started the card, and the stop of the wave leaves its tab.
+    const why = it && it.st === 'closed' && !live ? 'closed' : it && it.manual && it.st === 'run' ? 'manual' : '';
+    return ['work', { id: c.id, ...(why ? { why } : {}), ...go, ...started }];
   }
   if (c.status !== 'в очереди') return ['blocked', { id: c.id, why: 'status', text: String(c.status || '') }];
 
@@ -63,10 +83,9 @@ function place(c, opens, x) {
     return ['blocked', { id: c.id, why: 'after', ids, ...(gone.length ? { gone } : {}), ...(check.length ? { check } : {}) }];
   }
   if (job && job.status === 'в очереди') return ['blocked', { id: c.id, why: 'credits' }];
-  const it = held.get(c.id);
-  if (it && HELD.has(it.st)) return ['blocked', { id: c.id, why: it.st, ...(it.st === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
+  if (HELD.has(held)) return ['blocked', { id: c.id, why: held, ...(held === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
   // Its last dependency has just finished: the wave starts it at the next step.
-  if (it && it.st === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
+  if (held === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
   if ((opt.isDraft || draft)(c)) return ['blocked', { id: c.id, why: 'draft' }];
   if (!opens) return ['blocked', { id: c.id, why: 'main' }];
   if (c.human === 'нужен человек') return ['wait', { id: c.id, why: 'human', act: 'open' }];
@@ -79,22 +98,28 @@ function place(c, opens, x) {
  */
 function build(b, opt) {
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
-  /** The place of a card in a running wave. @type {Map<string, any>} */
-  const held = new Map();
-  for (const w of b.waves || []) if (w.state === 'run') for (const it of w.items) held.set(it.id, it);
+  // The running wave of a card counts, without one the last wave it was in: the same choice as in the window.
+  /** @type {Map<string, any>} */
+  const items = new Map();
+  for (const w of b.waves || []) {
+    const run = w.state === 'run';
+    for (const it of w.items) if (run || !(items.has(it.id) && items.get(it.id).run)) items.set(it.id, { ...it, run });
+  }
   const grades = new Map((b.grades || []).map((/** @type {any} */ g) => [g.card, g]));
-  const x = { byId, held, jobs: b.creditJobs || {}, grades, opt };
+  const x = { byId, items, jobs: b.creditJobs || {}, grades, opt };
   const totals = { wait: 0, work: 0 };
   /** @param {string[]} ids @param {any} [f] */
   const groups = (ids, f) => {
     /** @type {Groups} */
-    const g = { wait: [], work: [], ready: [], blocked: [], done: [] };
+    const g = { wait: [], work: [], ready: [], blocked: [], done: [], free: [] };
     const opens = !f || !opt.launches || opt.launches(f);
     for (const id of ids) {
       const c = byId.get(id);
       if (!c) continue;
       const [name, row] = place(c, opens, x);
       if (name === 'done') g.done.push(id); else g[name].push(row);
+      // The cards without a phase are in no wave.
+      if (f && taken(c, opens, x)) g.free.push(id);
     }
     totals.wait += g.wait.length;
     totals.work += g.work.length;

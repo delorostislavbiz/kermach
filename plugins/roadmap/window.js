@@ -7,7 +7,7 @@
 // "Show prompt" (t514) is the card prompt across the whole panel, read only: five labeled parts, the text is assembled by the main part (prompt.js) from files.
 // "Run" (t515) is the card agent tab in the top strip, the first message is the same prompt; the card status then follows the tab (main.js, sync).
 // The window calls sync on every change of the tab list: so "pause" arrives as soon as a tab is closed.
-// A wave (t687): in the phase header "Independent", "All", "Selected"; the queue is led by the main part, the window draws the wave rows and card marks ("waits for a slot").
+// A wave (t687): in the phase header the ready cards, all of them or the selected ones; the queue is led by the main part, the window draws the wave rows and card marks ("waits for a slot").
 // "Stop" closes the wave tabs from here (the waveClose event → term.close): the main part has no such command.
 // Selection (t688) is within one phase only: Ctrl+click, Shift+click, a mouse frame; Esc or a click on an empty place clears it. A plain click opens the card.
 // The project session limit (t689) is a row above the phases, the value is in the main part bag.
@@ -926,7 +926,7 @@ function roadmapSetup(host) {
   };
   /** A wave row in a phase (t687): a letter and a kind, "running · N of M" / "finished" / "stopped by a person · time", a bar, skips and closed tabs. @param {any} wv */
   const waveLine = (wv) => {
-    const mode = got({ free: T('wave.mode.free', 'независимые'), all: T('wave.mode.all', 'все'), sel: T('wave.mode.sel', 'выделенные') }, wv.mode) || wv.mode;
+    const mode = got({ free: T('wave.mode.free', 'готовые'), all: T('wave.mode.all', 'все'), sel: T('wave.mode.sel', 'выделенные') }, wv.mode) || wv.mode;
     const st = wv.state === 'run' ? T('wave.run', 'идёт · {done} из {all}', { done: wv.done, all: wv.all })
       : wv.state === 'stopped' ? T('wave.stopped', 'остановлена человеком · {at}', { at: when(wv.ended) })
         : T('wave.done', 'завершена · {done} из {all}', { done: wv.done, all: wv.all });

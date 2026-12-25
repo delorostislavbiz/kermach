@@ -47,6 +47,8 @@ function roadmapView(kit) {
       case 'review': return withTime(T('grp.review', 'ревью'));
       case 'askmain': return withTime(T('grp.askMain', 'спросила главную сессию'));
       case 'stuck': return withTime(T('grp.stuck', 'остановился'));
+      case 'closed': return esc(T('grp.closed', 'вкладка закрыта'));
+      case 'manual': return withTime(T('grp.manual', 'вручную'));
       case 'credits': return badge ? '' : esc(T('grp.credits', 'на кредитах'));
       case 'fail': return esc(T('wave.fail', 'не запущена: {why}', { why: r.text || '?' }));
       case 'after': {
@@ -84,7 +86,7 @@ function roadmapView(kit) {
   };
   /** @param {string} group @param {any} r @param {any} c */
   const row = (group, r, c) => {
-    const bad = r.why === 'stuck' || r.why === 'fail' || !!(r.gone && r.gone.length);
+    const bad = r.why === 'stuck' || r.why === 'closed' || r.why === 'fail' || !!(r.gone && r.gone.length);
     // t1215: the line about this card reached no tab.
     const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠ ${esc(T('untold', 'некому сообщить'))}</span>` : '';
     const by = r.why === 'human' ? '' : who(c);
@@ -122,11 +124,18 @@ function roadmapView(kit) {
   const startButtons = (f, g, cards, nsel) => {
     if (phDone(f) || !cards.some((c) => c.status === 'в очереди')) return '';
     const ph = esc(f.id);
-    const n = g.ready.length;
+    // The wave of the ready ones also takes the cards that wait for a check: they are counted apart, "2 + 1", and named in the hint.
+    const ready = new Set(g.ready.map((/** @type {any} */ r) => r.id));
+    /** @type {string[]} */
+    const later = g.free.filter((/** @type {string} */ id) => !ready.has(id));
+    const off = !g.free.length;
+    const n = later.length ? `${ready.size} + ${later.length}` : String(ready.size);
+    const freeText = later.length && !ready.size ? T('grp.goAfter', 'Запустить после проверки · {n}', { n: later.length }) : T('grp.goReady', 'Запустить готовые · {n}', { n });
+    const freeHint = `${T('wave.freeTitle', 'Запустить готовые: карты «в очереди», у которых все зависимости готовы')}${later.length ? `. ${T('grp.later', 'Эти войдут в волну и начнут сами, когда закончится проверка: {ids}', { ids: later.join(', ') })}` : ''}`;
     const open = !!menu && menu.phase === f.id && menu.kind === 'go';
     const main = nsel ? `<button type="button" class="gob" data-wave="sel" data-ph="${ph}" title="${esc(T('wave.selTitle', 'Запустить выделенные карты. Выделить: Ctrl+щелчок, Shift+щелчок, рамка мышью; снять — Esc'))}">${esc(T('grp.goSel', 'Запустить выделенные · {n}', { n: nsel }))}</button>`
-      : `<button type="button" class="gob" data-wave="free" data-ph="${ph}" title="${esc(T('wave.freeTitle', 'Запустить независимые: карты «в очереди», у которых все зависимости готовы'))}"${n ? '' : ' disabled'}>${esc(T('grp.goReady', 'Запустить готовые · {n}', { n }))}</button>`;
-    const list = open ? menuBox(item(`data-wave="free" data-ph="${ph}"`, T('grp.mFree', 'Готовые · {n}', { n }), T('wave.freeTitle', 'Запустить независимые: карты «в очереди», у которых все зависимости готовы'), !n)
+      : `<button type="button" class="gob" data-wave="free" data-ph="${ph}" title="${esc(freeHint)}"${off ? ' disabled' : ''}>${esc(freeText)}</button>`;
+    const list = open ? menuBox(item(`data-wave="free" data-ph="${ph}"`, T('grp.mFree', 'Готовые · {n}', { n }), freeHint, off)
       + item(`data-wave="all" data-ph="${ph}"`, T('grp.mAll', 'Все карты фазы'), T('wave.allTitle', 'Запустить все карты фазы «в очереди»: у кого зависимости не готовы — ждут и стартуют сами'))
       + item(`data-wave="sel" data-ph="${ph}"`, nsel ? T('wave.selN', 'Выделенные · {n}', { n: nsel }) : T('wave.sel', 'Выделенные'), T('wave.selTitle', 'Запустить выделенные карты. Выделить: Ctrl+щелчок, Shift+щелчок, рамка мышью; снять — Esc'), !nsel)
       + item(`data-wave="one" data-ph="${ph}"`, T('wave.one', 'Одним агентом'), T('wave.oneTitle', 'Выполнить одним агентом: один промпт и одна вкладка на до 5 карт «в очереди» по порядку — выделенные, а без выделения карты фазы. Карта, которую агент не взял, после закрытия вкладки вернётся в очередь'))
@@ -266,7 +275,7 @@ function roadmapView(kit) {
     const list = shown(b);
     const now = chosen(b, list);
     const msg = messages(b);
-    const none = b.phases.length ? '' : `<div class="why" style="padding:8px 14px">${esc(T('noPhases', 'Фаз пока нет: карты без фазы — во «Входящих».'))}</div>`;
+    const none = list.length ? '' : `<div class="why" style="padding:8px 14px">${esc(b.phases.length ? T('grp.allHidden', 'Все фазы готовы. Они скрыты галочкой «скрыть сделанное».') : T('noPhases', 'Фаз пока нет: карты без фазы — во «Входящих».'))}</div>`;
     const done = b.phases.filter(phDone).length;
     if (wide) {
       const left = list.map((/** @type {any} */ f) => {
