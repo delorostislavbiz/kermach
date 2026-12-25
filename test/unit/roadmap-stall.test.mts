@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
+const { askOnScreen } = require('../../plugins/roadmap/tab-ask.js');
 const screenOf = (name: string) =>
   fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'agent-screens', `${name}.txt`), 'utf8');
 
@@ -126,15 +127,18 @@ function start(agent: string, stall: Record<string, number> = {}) {
     screens,
     fileOf,
     status: (id = 't1') => /^status: (.*)$/m.exec(fileOf(id))![1],
-    run: async (id = 't1') => {
-      const r = await api.handle('run', id, { bg: true });
+    run: async (id = 't1', from = '') => {
+      const r = await api.handle('run', id, { bg: true, from });
       expect(r.error).toBeUndefined();
       return String(r.session.sid);
     },
-    main: () => {
-      tabs.push({ sid: 'main', kind: 'claude', state: 'done', alive: true, pid: 4, hidden: false, ownTitle: 'work' });
-      screens.set('main', '────────────────\n❯ \n────────────────\n');
+    /** A tab of the person, where a line may come. */
+    main: (sid = 'main', kind = 'claude') => {
+      tabs.push({ sid, kind, state: 'done', alive: true, pid: 4, hidden: false, ownTitle: 'work' });
+      screens.set(sid, kind === 'codex' ? screenOf('codex-idle') : '────────────────\n❯ \n────────────────\n');
     },
+    /** The lines typed into a tab, without the key Enter. */
+    lines: (sid: string) => got.written.filter((w) => w.sid === sid && w.data !== '\r').map((w) => w.data),
     state: (sid: string, state: string) => {
       tabs.find((t) => t.sid === sid)!.state = state;
       for (const cb of subs) cb({ sid, state });
@@ -225,6 +229,84 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
     expect(p.got.shown).toEqual([{ sid, focus: false }]);
   });
 
+  it.each([
+    ['two Claude tabs, no state', ['claude', 'claude'], ''],
+    ['two Claude tabs, the state says "waiting"', ['claude', 'claude'], 'waiting'],
+    ['a Codex tab, no state', ['codex'], ''],
+    ['a Codex tab, the state says "waiting"', ['codex'], 'waiting'],
+  ])('is told to the tab that launched the card: %s', async (_name, kinds, state) => {
+    const p = start('codex', { remindMin: 0.01 });
+    for (const [i, kind] of kinds.entries()) p.main(i ? 'other' : 'src', kind);
+    const sid = await p.run('t1', 'src');
+    p.screens.set(sid, screenOf('codex-trust'));
+    if (state) p.state(sid, state);
+    expect(await until(() => p.lines('src').length > 0)).toBe(true);
+    expect(p.lines('src')[0]).toContain('t1');
+    expect(p.lines('src')[0]).toContain('Trust this folder?');
+    // The reminder goes the same way.
+    expect(await until(() => p.lines('src').length > 1, 5000)).toBe(true);
+    await rest(300);
+    expect(p.lines('src')).toHaveLength(2);
+    expect(p.lines('other')).toEqual([]);
+    expect(p.got.notes).toHaveLength(1);
+  });
+
+  it('is told to the tab with the "Main" mark, not to the one that launched the card', async () => {
+    const p = start('claude');
+    for (const sid of ['src', 'other']) p.main(sid);
+    expect((await p.api.handle('mainSet', 'other')).error).toBeUndefined();
+    const sid = await p.run('t1', 'src');
+    p.screens.set(sid, screenOf('claude-trust'));
+    expect(await until(() => p.lines('other').length > 0)).toBe(true);
+    await rest(300);
+    expect(p.lines('other')).toHaveLength(1);
+    expect(p.lines('src')).toEqual([]);
+    expect(p.got.notes).toHaveLength(1);
+  });
+
+  it('is told to the only Claude tab when the tab that launched the card is closed', async () => {
+    const p = start('claude');
+    for (const sid of ['src', 'other']) p.main(sid);
+    const sid = await p.run('t1', 'src');
+    p.close('src');
+    p.screens.set(sid, screenOf('claude-trust'));
+    expect(await until(() => p.lines('other').length > 0)).toBe(true);
+    expect(p.got.notes).toHaveLength(1);
+  });
+
+  it('tells the person all the same that the line got mixed with the text typed in that tab', async () => {
+    const p = start('claude');
+    p.main('src');
+    const sid = await p.run('t1', 'src');
+    p.screens.set(sid, screenOf('claude-trust'));
+    expect(await until(() => p.lines('src').length > 0)).toBe(true);
+    const frame = '─'.repeat(200);
+    p.screens.set('src', `${frame}\n❯ ${p.lines('src')[0]} and my own words\n${frame}\n`);
+    expect(await until(() => p.got.notes.length > 1, 5000)).toBe(true);
+    expect(p.got.notes[1]!.text).toContain('Строка программы не отправлена');
+    expect(p.got.written.filter((w) => w.sid === 'src' && w.data === '\r')).toEqual([]);
+  });
+
+  it.each([0, 2])('is told to the person in words for a person, %i Claude tabs and no mark', async (n) => {
+    const p = start('claude', { remindMin: 0.01 });
+    for (const sid of ['one', 'two'].slice(0, n)) p.main(sid);
+    const sid = await p.run();
+    p.screens.set(sid, screenOf('claude-trust'));
+    expect(await until(() => p.got.notes.length > 0)).toBe(true);
+    await rest(300);
+    expect(p.got.notes).toHaveLength(1);
+    // The reminder, once.
+    expect(await until(() => p.got.notes.length > 1)).toBe(true);
+    await rest(300);
+    expect(p.got.notes).toHaveLength(2);
+    for (const note of p.got.notes) {
+      expect(note.sid).toBe(sid);
+      expect(note.text).toContain('Trust this folder?');
+      expect(note.text).not.toContain('CLAUDE.md');
+    }
+    expect([...p.lines('one'), ...p.lines('two')]).toEqual([]);
+  });
+
   it('is in work again when the question is answered', async () => {
     for (const next of ['working', '']) {
       const p = start('claude');
@@ -266,6 +348,79 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
       await rest(400);
       expect(p.got.written.filter((w) => w.sid === sid)).toEqual([]);
     }
+  });
+
+  it('gets no reminder of the program either, when its state says that the turn is over', async () => {
+    const p = start('claude', { pollSec: 600, firstSec: 600 });
+    const sid = await p.run();
+    p.screens.set(sid, screenOf('claude-trust'));
+    p.state(sid, 'done');
+    expect(await until(() => p.got.log.some((l) => l.includes('t1: напоминание пачке не ушло')))).toBe(true);
+    expect(p.lines(sid)).toEqual([]);
+  });
+
+  it('is not a menu that a person opened in a tab that works', async () => {
+    const p = start('claude');
+    const sid = await p.run();
+    p.state(sid, 'working');
+    p.screens.set(sid, screenOf('claude-mcp'));
+    await rest(500);
+    expect(p.status()).toBe('в работе');
+    expect(p.got.notes).toEqual([]);
+  });
+
+  it('is not the menu of the subscription limit', async () => {
+    const p = start('codex');
+    const sid = await p.run();
+    // Not a recording: the line that the limit is known by, over a menu.
+    p.screens.set(
+      sid,
+      "■ You've hit your usage limit.\n\n› 1. Switch the model\n  2. Keep it\n\n  Press enter to confirm or esc to cancel\n",
+    );
+    expect(await until(() => p.got.notes.length > 0)).toBe(true);
+    await rest(300);
+    expect(p.got.notes.filter((n) => !n.text.includes('limit') || n.text.includes('choice'))).toEqual([]);
+    expect(p.status()).toBe('в работе');
+  });
+
+  it('is not told by one poll when the tab has a state: the hook may tell of it first', async () => {
+    const p = start('claude', { pollSec: 600, firstSec: 0.5 });
+    const sid = await p.run();
+    p.state(sid, 'working');
+    p.screens.set(sid, screenOf('claude-command'));
+    await rest(1000);
+    expect(p.status()).toBe('в работе');
+    expect(p.got.notes).toEqual([]);
+  });
+
+  it('does not show the tab for a permission, and the list of hidden tabs says that it waits', async () => {
+    const p = start('claude');
+    const sid = await p.run();
+    p.screens.set(sid, screenOf('claude-command'));
+    await p.comes('ждёт ответа');
+    await rest(200);
+    expect(p.got.shown).toEqual([]);
+    // The list is read only while the panel is open, so by the second request.
+    await p.board();
+    await rest(200);
+    expect((await p.board()).bg).toMatchObject([{ sid, card: 't1', st: 'wait' }]);
+  });
+
+  it.each([
+    ['claude-file', 'claude', ' · esc to cancel', ' · esc to\n cancel'],
+    ['codex-command', 'codex', 'or esc to cancel', 'or esc to\n  cancel'],
+    ['codex-trust', 'codex', ' · esc back', ' · esc\n  back'],
+  ])('%s: is known when a narrow window breaks the hint of the keys', async (screen, agent, whole, broken) => {
+    // The recording with a line break that the recorded widths do not have.
+    const text = screenOf(screen);
+    expect(text.split(whole)).toHaveLength(2);
+    const p = start(agent);
+    const sid = await p.run();
+    p.screens.set(sid, text.replace(whole, broken));
+    await p.comes('ждёт ответа');
+    // The hint above the last line of the screen is text of the conversation.
+    expect(askOnScreen(text, agent)).not.toBeNull();
+    expect(askOnScreen(`${text.trimEnd()}\n  status line\n`, agent)).toBeNull();
   });
 
   it('is told with the reason when the state says only that the tab waits', async () => {
@@ -354,6 +509,14 @@ describe('an agent whose tab has no state', { timeout: 20000 }, () => {
     expect(p.about(sid)[0]!.text).toContain('t1');
     await rest(400);
     expect(p.about(sid)).toHaveLength(1);
+  });
+
+  it('is not reported after the short term when the screen says that the agent works', async () => {
+    const p = start('codex', { startSec: 0.2 });
+    const sid = await p.run();
+    p.screens.set(sid, screenOf('codex-work'));
+    await rest(800);
+    expect(p.got.notes).toEqual([]);
   });
 
   it('is not reported while the screen goes on', async () => {
