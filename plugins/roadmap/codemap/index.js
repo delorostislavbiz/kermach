@@ -30,6 +30,7 @@ const VENDOR_DIR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)(?=\/)/i;
 /**
  * What of the project goes into the map, by path alone: code files outside the listed folders and foreign code. What is left out is counted, not listed:
  * a folder of probes may have tens of thousands of files, and the header is read whole. Shared by build and the map process (worker.js).
+ * Code of a language without a parser (OTHER_CODE) is counted too, by folder and extension, so an answer can send the agent to ordinary search.
  * @param {string[]} skip folders of the list (skip.js)
  */
 function sieve(skip) {
@@ -39,6 +40,8 @@ function sieve(skip) {
   /** @type {Map<string, number>} */
   const vendor = new Map();
   let built = 0;
+  /** @type {Map<string, number>} ".ext/folder" → files of a language without a parser */
+  const other = new Map();
   return {
     /** Is the entry for the map; for a folder, whether code of the map may lie in it. @param {string} rel with forward slashes @param {boolean} dir */
     takes(rel, dir) {
@@ -54,10 +57,22 @@ function sieve(skip) {
       }
       if (dir) return true;
       if (code && VENDOR.test(rel)) { built++; return false; }
+      if (!code) {
+        const ext = path.extname(rel).toLowerCase();
+        if (OTHER_CODE.has(ext)) {
+          const key = `${ext}/${rel.slice(0, Math.max(0, rel.lastIndexOf('/')))}`;
+          other.set(key, (other.get(key) || 0) + 1);
+        }
+      }
       return !!code;
     },
     /** For the map header. @returns {import('./skip').LeftOut} */
     leftOut: () => ({ list: [...list], vendor: [...vendor].sort((a, b) => (a[0] < b[0] ? -1 : 1)), built }),
+    /** For the map header, in a fixed order: the map process compares it with the written one. @returns {Unparsed[]} */
+    other: () => [...other.keys()].sort().map((key) => {
+      const at = key.indexOf('/');
+      return [key.slice(at + 1), key.slice(0, at), /** @type {number} */ (other.get(key))];
+    }),
   };
 }
 /** A declaration signature: the first line, no longer than this. */
@@ -68,6 +83,14 @@ const RENAME_TRIES = 8;
 /** Extension → map language; language → grammar file. */
 const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py' };
 const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm' };
+/** Extensions of code the map may have no parser for; data, texts and pictures are not here. A language that gets a parser leaves by itself. */
+const OTHER_CODE = new Set(('rs go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas f90 asm sol '
+  + 'sh bash zsh fish ps1 psm1 bat cmd sql vue svelte astro html htm css scss sass less').split(' ').map((e) => `.${e}`).filter((e) => !(e in LANG_OF)));
+/** @typedef {[string, string, number]} Unparsed folder ('' is the project folder), extension, number of files */
+
+/** The counts of the map header. The header may come from another version or from a foreign repository: only rows of the known shape are taken. @param {any} head @returns {Unparsed[]} */
+const otherOf = (head) => (head && Array.isArray(head.other) ? head.other : []).filter((/** @type {any} */ x) => Array.isArray(x)
+  && (x[0] === '' || skips.folder(x[0]) === x[0]) && OTHER_CODE.has(x[1]) && Number.isSafeInteger(x[2]) && x[2] > 0);
 
 // Queries: @def is the declaration node, @name is the name. The capture name of @def is the declaration kind (function, class, method…).
 // @var is a top-level variable of the file (t929): extract decides the kind const or variable; with a function, a class or require as the value it is not that.
@@ -617,7 +640,7 @@ async function build(root, o = {}) {
     codemap: FORMAT, extract: EXTRACT, root, built: new Date().toISOString(), parser: ps.name, grammars: ps.grammars || null,
     // File selection rules: if they changed, the map composition is different.
     rules: { maxBytes: MAX_BYTES, minified: MINIFIED.source, vendor: VENDOR.source, skipDirs: [...SKIP], links: 'skip', langs: LANG_OF },
-    git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped, leftOut: sift.leftOut(),
+    git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped, leftOut: sift.leftOut(), other: sift.other(),
   };
   if (list.noIgnore) Object.assign(head, { noIgnore: list.noIgnore });
   if (list.cut) Object.assign(head, { cut: list.cut });
@@ -711,4 +734,4 @@ async function readMapAsync(file) {
   return typeof got === 'string' ? parseMap(got) : null;
 }
 
-module.exports = { build, extract, fill, openParser, toJsonl, writeMap, moveOver, readMap, readMapAsync, inside, sieve, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };
+module.exports = { build, extract, fill, openParser, toJsonl, writeMap, moveOver, readMap, readMapAsync, inside, sieve, otherOf, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };

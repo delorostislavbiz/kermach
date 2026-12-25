@@ -87,7 +87,7 @@ function codeOf(entries, skip) {
     if (!sift.takes(rel, e.dir)) continue;
     if (e.dir) dirs.add(e.rel); else files.add(rel);
   }
-  return { files, dirs, leftOut: sift.leftOut() };
+  return { files, dirs, leftOut: sift.leftOut(), other: sift.other() };
 }
 
 /** The folders of the list the map was built by. @param {{ head: any }} map */
@@ -344,7 +344,7 @@ async function start(root) {
 
 /**
  * A polling round: what changed on disk goes into the map. full is a new file list without checking folders.
- * @param {string} root @param {Root} r @param {boolean} full @returns {Promise<number>} how many map files changed; 1 when only the folders left out did
+ * @param {string} root @param {Root} r @param {boolean} full @returns {Promise<number>} how many map files changed; 1 when only the counts of the header did
  */
 async function refresh(root, r, full) {
   const map = /** @type {{ head: any, files: any[] }} */ (r.map);
@@ -366,6 +366,8 @@ async function refresh(root, r, full) {
   let dirs = null;
   const was = skips.leftOf(map.head);
   let leftOut = was;
+  // Files without a parser are counted by a new list only: a file comes or goes with a change of its folder.
+  let other = map.head.other;
   if (relist) {
     // The folder did not answer (t870): an error marked hung: the map would take an incomplete list for a full one, and files would vanish from the map.
     listed = await entriesOrHang(root, () => r.gone);
@@ -381,6 +383,7 @@ async function refresh(root, r, full) {
     const c = codeOf(listed.entries, skip);
     want = c.files;
     leftOut = skips.leftOf(c);
+    other = c.other;
     // Into r.dirs only after a successful round (t891): if the round failed, the next one takes the list again and does not lose new files.
     dirs = await dirTimes(root, c.dirs);
   }
@@ -397,12 +400,12 @@ async function refresh(root, r, full) {
     files.push(x.rec);
   }
   for (const rel of byFile.keys()) if (!want.has(rel)) changed++;
-  // The folders left out are in the header: they changed, so the map is written even when its files are the same.
-  // A map of an older version has no such note at all: it gets one even if nothing is left out, or answers would go on saying that it is not known.
-  if (!changed && (!map.head.leftOut || JSON.stringify(leftOut) !== JSON.stringify(was))) changed = 1;
+  // The folders left out and the files without a parser are counted in the header: they changed, so the map is written even when its files are the same.
+  // A map of an older version has no such notes at all: it gets them even if there is nothing to count, or answers would go on saying that it is not known.
+  if (!changed && (!map.head.leftOut || JSON.stringify(leftOut) !== JSON.stringify(was) || JSON.stringify(other) !== JSON.stringify(map.head.other))) changed = 1;
   // The previous write failed: repeat it even if nothing changed on disk.
   if (!changed && !relist) { if (r.dirty) save(r, root); return 0; }
-  const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, leftOut, updated: new Date().toISOString() };
+  const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, leftOut, other, updated: new Date().toISOString() };
   if (listed) Object.assign(head, { git: listed.git, gitignore: listed.gitignore });
   r.map = { head, files };
   if (changed || r.dirty) save(r, root);
