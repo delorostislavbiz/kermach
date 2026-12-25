@@ -171,7 +171,7 @@ describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, ()
     expect(answer(project, 'src/tabs/terminals.js').ids).toEqual(['t32']);
     expect(answer(project, 'src\\tabs\\terminals.js').ids).toEqual(['t32']);
     expect(answer(project, 'terminals.ts').lines).toEqual([
-      'по этим словам карточек не нашлось (карточек на доске 300)',
+      'по этим словам карт не нашлось (карт на доске 300)',
       'показано 0 из 0',
     ]);
   });
@@ -214,7 +214,7 @@ describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, ()
   it('says so when no card has all the words, and shows those with the most', () => {
     const a = answer(project, 'корзина доставка жирафы');
     expect(a.lines).toEqual([
-      'всех слов вместе нет ни в одной карточке; показаны карточки, где их 2 из 3',
+      'всех слов вместе нет ни в одной карте; показаны карты, где их 2 из 3',
       `t17  готово  ${day(20)}  Корзина пересчитывает доставку`,
       'показано 1 из 1',
     ]);
@@ -222,7 +222,7 @@ describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, ()
 
   it('says that nothing was found', () => {
     expect(answer(project, 'жирафы').lines).toEqual([
-      'по этим словам карточек не нашлось (карточек на доске 300)',
+      'по этим словам карт не нашлось (карт на доске 300)',
       'показано 0 из 0',
     ]);
   });
@@ -231,7 +231,7 @@ describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, ()
     const broken = path.join(folder, 't301.md');
     fs.writeFileSync(broken, 'no header\n');
     try {
-      expect(answer(project, 'корзина').lines).toContain('не прочитано файлов карточек: 1 — в поиск они не вошли');
+      expect(answer(project, 'корзина').lines).toContain('не прочитано файлов карт: 1 — в поиск они не вошли');
     } finally {
       fs.rmSync(broken);
     }

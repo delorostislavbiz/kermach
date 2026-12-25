@@ -1,0 +1,314 @@
+// "Yes" and "no" of the board files are read in any of the four board languages, whatever the language of the board is:
+// `draft` and `advisor` of a card, `solo` of a phase, `card_skills`, `card_check` and `card_mcp` of the passport, `pattern`
+// and `global` of a record. A remark about a wrong word names words that the board then reads.
+// Here too: `tested` follows a change of the board language, and a long run of spaces in a header does not hang the reading.
+// `roadmap new` and `roadmap find` run from dist/bin/kermach.cjs: the build is made before the tests (`pnpm run build`).
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+
+const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const board = require('../../plugins/roadmap/board.js');
+const prompt = require('../../plugins/roadmap/prompt.js');
+const { facts } = require('../../plugins/roadmap/accept.js');
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
+const LANGS = ['ru', 'uk', 'en', 'de'] as const;
+type Lang = (typeof LANGS)[number];
+const YES: Record<Lang, string> = { ru: 'да', uk: 'так', en: 'yes', de: 'ja' };
+const NO: Record<Lang, string> = { ru: 'нет', uk: 'ні', en: 'no', de: 'nein' };
+/** A board of every language with the words of every language. */
+const PAIRS = LANGS.flatMap((lang) => LANGS.map((of) => [lang, of] as const));
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-words-'));
+afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+/** The texts of the program are in one language, not in the one of the person who runs the test. */
+beforeAll(() => {
+  const data = path.join(work, 'settings');
+  fs.mkdirSync(data);
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
+  require('../../dist/main/settings.js').load(data);
+});
+
+let count = 0;
+/** A project with a board: file name → text; `passport` are more lines of the passport header. */
+function newBoard(lang: Lang, files: Record<string, string>, passport: string[] = []) {
+  const project = path.join(work, `board-${++count}-${lang}`);
+  const folder = path.join(project, '.kermach', 'roadmap');
+  fs.mkdirSync(folder, { recursive: true });
+  const head = [...(lang === 'ru' ? [] : [`lang: ${lang}`]), ...passport];
+  fs.writeFileSync(path.join(folder, 'passport.md'), ['---', ...head, '---', '## Журнал', 'x', ''].join('\n'));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, `${name}.md`), text);
+  return { project, folder };
+}
+const text = (id: string, title: string, head: string[], body: string[] = []): string =>
+  ['---', `id: ${id}`, ...head, '---', `# ${title}`, ...body, ''].join('\n');
+const card = (id: string, phase: string, ...head: string[]): string =>
+  text(id, `Card ${id}`, [`phase: ${phase}`, 'status: в очереди', ...head], ['Что сделать: x', 'Файлы: `a.js`']);
+const phase = (id: string, ...head: string[]): string => text(id, `Phase ${id}`, ['status: идёт', ...head]);
+const reasons = (project: string, file: string): string[] =>
+  board
+    .read(project)
+    .warnings.filter((w: { file: string }) => w.file === file)
+    .map((w: { reason: string }) => w.reason);
+
+/** The main part of the plugin in a program of this test: no terminals, no agents, nothing is started. */
+async function withPlugin<T>(project: string, use: (api: any) => Promise<T>): Promise<T> {
+  let bag: any = {};
+  const data = `${project}-data`;
+  fs.mkdirSync(data);
+  const api = require('../../plugins/roadmap/main.js')({
+    id: 'roadmap',
+    project: { id: 'p1', name: 'shop', path: project },
+    dataDir: data,
+    log: () => {},
+    settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+    send: () => true,
+    readTab: async () => ({ text: '' }),
+    writeTab: async () => ({ ok: true }),
+    terminals: async () => ({ tabs: [], waiting: [] }),
+    onState: () => () => {},
+    openTab: async () => ({ error: 'no tabs in this test' }),
+    showTab: async () => ({ ok: true }),
+    notify: () => {},
+  });
+  try {
+    return await use(api);
+  } finally {
+    api.stop('test');
+  }
+}
+
+describe('a draft', () => {
+  const drafts = (lang: Lang, of: Lang) =>
+    newBoard(lang, {
+      f1: phase('f1'),
+      f2: phase('f2'),
+      t1: card('t1', 'f1', `draft: ${YES[of]}`),
+      t2: card('t2', 'f1', `draft: ${NO[of]}`),
+      t3: card('t3', 'f2', `draft: ${YES[of].toUpperCase()}`),
+    }).project;
+
+  it.each(PAIRS)('%s board, %s word: no wave and no batch takes it', async (lang, of) => {
+    await withPlugin(drafts(lang, of), async (api) => {
+      for (const mode of ['all', 'free']) {
+        // The phase has no review card, so the wave stops at the check of the roadmap and starts nothing.
+        const wave = await api.handle('wave', 'f1', mode);
+        expect(wave.skipped).toEqual([{ id: 't1', why: 'draft' }]);
+        expect(wave.check.filter((x: { id: string }) => x.id).map((x: any) => [x.id, x.code])).toEqual([
+          ['t2', 'noCheck'],
+        ]);
+      }
+      const batch = await api.handle('runOne', [], 'f2');
+      expect(batch.skipped).toEqual([{ id: 't3', why: 'draft' }]);
+    });
+  });
+
+  it.each(PAIRS)('%s board, %s word: the window and the acceptance of a phase know it', async (lang, of) => {
+    const project = drafts(lang, of);
+    const sent = await withPlugin(project, (api) => api.handle('board'));
+    expect(sent.cards.map((c: { id: string; draft: boolean }) => [c.id, c.draft])).toEqual([
+      ['t1', true],
+      ['t2', false],
+      ['t3', true],
+    ]);
+    // An edit answers with the card alone, and the window puts it in the place of the old one.
+    expect(board.update(project, 't1', { model: 'opus' }).draft).toBe(true);
+
+    const word = { ru: 'черновик', uk: 'чернетка', en: 'draft', de: 'Entwurf' }[lang];
+    const line = facts(board.read(project), 'f1', project).lines.find((l: string) => l.trim().startsWith('t3 '));
+    expect(line).toContain(`t3 [${word}, `);
+  });
+
+  it('is only the word "yes"', () => {
+    const { project } = newBoard('en', {
+      t1: card('t1', ''),
+      t2: card('t2', '', 'draft: maybe'),
+      t3: card('t3', '', 'draft:'),
+    });
+    expect(board.read(project).cards.map((c: { draft: boolean }) => c.draft)).toEqual([false, false, false]);
+  });
+});
+
+describe('the advisor of a card', () => {
+  it.each(PAIRS)('%s board, %s word: the task of the agent has the line', (lang, of) => {
+    const { project, folder } = newBoard(lang, {});
+    const task = (word: string): string => {
+      fs.writeFileSync(path.join(folder, 't1.md'), card('t1', '', 'model: opus', `advisor: ${word}`));
+      return prompt.build(project, 't1').text;
+    };
+    const line = prompt.line('advisor', {}, undefined, false, lang === 'ru' ? '' : lang);
+    expect(line).not.toBe('');
+    expect(task(YES[of])).toContain(line);
+    expect(task(NO[of])).not.toContain(line);
+  });
+});
+
+describe('the passport', () => {
+  it.each(PAIRS)('%s board, %s words: the start of the agents is set', (lang, of) => {
+    const none = { ru: 'никаких', uk: 'ніяких', en: 'none', de: 'keine' }[of];
+    const all = { ru: 'все', uk: 'все', en: 'all', de: 'alle' }[of];
+    const start = (...head: string[]) => {
+      const { project } = newBoard(lang, {}, head);
+      expect(reasons(project, 'passport.md')).toEqual([]);
+      return board.cardStart(project);
+    };
+    expect(start(`card_skills: ${NO[of]}`, `card_check: ${NO[of]}`, `card_mcp: ${none}`)).toMatchObject({
+      skills: false,
+      check: false,
+      mcp: 'никаких',
+      mcpSet: true,
+    });
+    expect(start(`card_skills: ${YES[of]}`, `card_check: ${YES[of]}`, `card_mcp: ${all}`)).toMatchObject({
+      skills: true,
+      check: true,
+      mcp: 'все',
+      mcpSet: true,
+    });
+  });
+
+  it('names of servers are still names', () => {
+    const { project } = newBoard('en', {}, ['card_mcp: playwright, all']);
+    expect(board.cardStart(project)).toMatchObject({ mcp: ['playwright', 'all'], mcpSet: true });
+  });
+
+  const keys = ['card_skills', 'card_check', 'card_mcp'];
+  it.each(LANGS.flatMap((lang) => keys.map((key) => [lang, key] as const)))(
+    '%s, %s: a word that the remark advises removes the remark',
+    (lang, key) => {
+      const [said, ...more] = reasons(newBoard(lang, {}, [`${key}: a b?`]).project, 'passport.md');
+      expect(more).toEqual([]);
+      expect(said).toContain('a b?');
+      // The words in quotes; the first is the wrong one.
+      const advised = [...said.matchAll(/[«"„]([^»"“]+)[»"“]/g)].slice(1).map((m) => m[1]);
+      expect(advised).toHaveLength(2);
+      for (const word of advised) {
+        const { project } = newBoard(lang, {}, [`${key}: ${word}`]);
+        expect(reasons(project, 'passport.md')).toEqual([]);
+        expect(Array.isArray(board.cardStart(project).mcp)).toBe(false);
+      }
+    },
+  );
+});
+
+describe('a phase and a record', () => {
+  it.each(PAIRS)('%s board, %s words: they are read', (lang, of) => {
+    const { project } = newBoard(lang, {
+      f1: phase('f1', `solo: ${YES[of]}`),
+      f2: phase('f2', `solo: ${NO[of]}`),
+      d1: text('d1', 'A', ['type: решение', `pattern: ${NO[of]}`, `global: ${YES[of]}`]),
+    });
+    const read = board.read(project);
+    expect(read.errors).toEqual([]);
+    expect(read.phases.map(board.phaseSolo)).toEqual([true, false]);
+    expect(read.decisions[0]).toMatchObject({ pattern: 'нет', global: true });
+  });
+
+  it.each(LANGS)('%s: the error about a wrong word names the word of the board language', (lang) => {
+    const { project } = newBoard(lang, {
+      d1: text('d1', 'A', ['type: решение', 'pattern: robot']),
+      d2: text('d2', 'B', ['type: решение', 'global: robot']),
+    });
+    const words = board.read(project).errors.map((e: { reason: string }) => e.reason.split(' '));
+    expect(words).toHaveLength(2);
+    expect(words[0]).toContain(NO[lang]);
+    expect(words[1]).toContain(YES[lang]);
+  });
+});
+
+describe('a change of the board language', () => {
+  const TESTED: Record<Lang, string> = {
+    ru: 'настоящая,только человек , robot',
+    uk: 'справжня,лише людина , robot',
+    en: 'real,human only , robot',
+    de: 'echt,nur Mensch , robot',
+  };
+  it('translates the words of `tested` and nothing else in the line', () => {
+    const { project, folder } = newBoard('ru', { t1: card('t1', '', `tested: ${TESTED.ru}`, 'draft: да') });
+    const was = board.read(project).cards[0];
+    expect(was.tested).toEqual(['настоящая', 'только человек']);
+    for (const lang of ['de', 'uk', 'en', 'ru'] as const) {
+      board.setLang(project, lang);
+      const lines = fs.readFileSync(path.join(folder, 't1.md'), 'utf8').split('\n');
+      expect(lines).toContain(`tested: ${TESTED[lang]}`);
+      expect(board.read(project).cards[0]).toEqual(was);
+    }
+  });
+});
+
+describe('a long run of spaces in the header of a card', { timeout: 60000 }, () => {
+  const SPACES = ' '.repeat(40000);
+  // With a time that grows as the square of the length the lines without a dash take seconds.
+  it.each([
+    ['check_by, no dash', `check_by: человек${SPACES}x`, { check_by: '' }],
+    ['check_by, a dash', `check_by: человек${SPACES}— вид`, { check_by: 'человек', check_by_why: 'вид' }],
+    ['check_by, hyphens', `check_by: человек ${'-x '.repeat(20000)}`, { check_by: '' }],
+    ['used, no dash', `used: d12 помогла${SPACES}x`, { used: { d12: 'помогла' } }],
+    ['used, a dash', `used: помогла: d12${SPACES}— нашёл причину`, { used: { d12: 'помогла' } }],
+  ])('%s: does not hang the reading', (_, line, fields) => {
+    const { project } = newBoard('ru', { t1: card('t1', '', line) });
+    const from = performance.now();
+    const read = board.read(project);
+    expect(performance.now() - from).toBeLessThan(1000);
+    expect(read.cards[0]).toMatchObject(fields);
+  });
+});
+
+/** An environment with a test pipe and data folder named, outside any Kermach terminal. */
+const named = (): NodeJS.ProcessEnv => {
+  const env = guard.scrub(process.env);
+  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
+  delete env.ELECTRON_RUN_AS_NODE;
+  return guard.childOptions({
+    ...env,
+    KERMACH_PIPE: guard.mintPipe('test'),
+    KERMACH_DATA: path.join(work, 'data'),
+    APPDATA: path.join(work, 'appdata'),
+  });
+};
+const roadmap = (project: string, ...args: string[]): SpawnSyncReturns<string> =>
+  spawnSync(process.execPath, [CLI, 'roadmap', ...args], {
+    cwd: project,
+    env: named(),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 30000,
+  });
+
+describe('a flag in the place of words', { timeout: 120000 }, () => {
+  it.each([
+    ['--check-run', ['--check-heavy']],
+    ['--check-run', ['--check-by', 'human']],
+    ['--check-by', ['--check-heavy']],
+  ])('roadmap new: %s does not take the next flag for its value: %j', (flag, next) => {
+    const { project, folder } = newBoard('en', {});
+    const before = fs.readdirSync(folder);
+    const r = roadmap(project, 'new', 't', 'New', flag, ...next);
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain(`после ${flag} нужно значение`);
+    expect(fs.readdirSync(folder)).toEqual(before);
+  });
+
+  it.each([
+    ['ru', 'не понял аргумент --all'],
+    ['uk', 'не зрозумів аргумент --all'],
+    ['en', 'unknown argument --all'],
+    ['de', 'unbekanntes Argument --all'],
+  ] as const)('%s, roadmap find: an unknown flag is an error, not a word', (lang, said) => {
+    const { project } = newBoard(lang, { t1: card('t1', '') });
+    for (const args of [
+      ['card', '--all'],
+      ['--all', 'card'],
+    ]) {
+      const r = roadmap(project, 'find', ...args);
+      expect([r.status, r.stdout]).toEqual([1, '']);
+      expect(r.stderr).toContain(`roadmap find: ${said}`);
+    }
+    // Inside a phrase in quotes it is a word.
+    expect(roadmap(project, 'find', 'card --all').status).toBe(0);
+  });
+});
