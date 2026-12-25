@@ -934,7 +934,6 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
         ? { tabIcons: (require('./tab-look') as typeof import('./tab-look.ts')).readIcons() }
         : {}),
       ...(want.has('prefs') ? { prefs: windowPrefs().get() } : {}),
-      ...(want.has('pages') ? { pages: { projects: 'next', project: 'next' } } : {}),
     };
   });
   serveSettings('prefs:get', () => windowPrefs().get());
@@ -954,7 +953,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
 }
 
 /** Every part of the first read (contract/ipc/settings.ts FirstPart). */
-const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs', 'pages'];
+const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs'];
 
 /**
  * main/window-prefs.ts at the first call of settings:first or prefs:* (the owners' word of 16.12): not on main's path

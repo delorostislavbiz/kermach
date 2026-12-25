@@ -5,7 +5,7 @@ import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
 import { orError } from '../errors.ts';
 import { invoke0, invokeN, opt, sync0 } from '../op.ts';
-import { ApiKeyState, LangDict, Look, Num, Pages, Prefs, Rail, Settings } from '../shapes.ts';
+import { ApiKeyState, LangDict, Look, Num, Prefs, Rail, Settings } from '../shapes.ts';
 
 /** The Telegram state that settings:set answers to a `telegramOp` (main/settings.js): the token only `masked`. */
 const TelegramState = Schema.Struct({
@@ -27,10 +27,9 @@ const LookAnswer = Schema.NullOr(Look);
 const VersionAnswer = Schema.NullOr(Schema.String);
 
 /** The parts of the first read (Migration 05, docs/renderer-design.md §2.1). */
-export const FirstPart = Schema.Literals(['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs', 'pages']);
+export const FirstPart = Schema.Literals(['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs']);
 /**
- * The first read of a new page: what the legacy page reads by its sync channels before its first paint, and the
- * preferences and the pages, in one call. Each part is there when it was asked for (all of them without `parts`), and
+ * The first read of a page: what it needs before its first paint, and the preferences, in one call. Each part is there when it was asked for (all of them without `parts`), and
  * each part is the schema of the answer it stands for: settings:look, settings:dict, settings:schemes,
  * settings:version, tabIcons:list, prefs:get.
  */
@@ -41,7 +40,6 @@ export const FirstRead = Schema.Struct({
   version: Schema.optionalKey(VersionAnswer),
   tabIcons: Schema.optionalKey(IconList),
   prefs: Schema.optionalKey(Prefs),
-  pages: Schema.optionalKey(Pages),
 });
 /** A change of the preferences: `rightWidth` null is the default; `sideOff` merges (false removes a path). */
 export const PrefsPatch = Schema.Struct({

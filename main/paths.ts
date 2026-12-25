@@ -27,8 +27,6 @@ export const TARGETS = {
   appRoot: APP_ROOT,
   /** sender.ts: the pages a sender must come from (the sender check) */
   renderer: appPath('renderer'),
-  /** projects-window.ts: the Projects window */
-  projectsPage: appPath('renderer', 'projects.html'),
   /** dashboard-window.ts: the Dashboard plugin's folder */
   dashboard: appPath('plugins', 'dashboard'),
   /** plugins.ts: the built-in plugins */

@@ -156,12 +156,11 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win.maximize() : win.show()));
   // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
-  // The page is the legacy one or the new one of renderer/dist/ (Migration 05, main/pages.ts), read when the window opens.
-  const kind = pages.choose('project', c.log);
-  // The new page has its project in the address: its first picture needs it (main/first-look.ts).
-  const page = kind === 'next' ? `${pages.NEXT_PAGE.project}?id=${encodeURIComponent(p.id)}` : 'index.html';
+  pages.tellWayBack(c.log);
+  // The page has its project in the address: its first picture needs it (main/first-look.ts).
+  const page = `${pages.NEXT_PAGE.project}?id=${encodeURIComponent(p.id)}`;
   // No ready-to-show for long: the journal says why (D-063).
-  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, page: kind, disk: false, log: c.log, app });
+  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, page: 'next', disk: false, log: c.log, app });
   void legacyStorage.take().then(() => {
     step('перенос localStorage пройден');
     if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl(page));

@@ -33,7 +33,7 @@ const loaded = (json?: unknown): string => {
 const onDisk = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
 
 const LEGACY = { projects: 'legacy', project: 'legacy' };
-/** What a start of the program with this command line says when both windows open, the projects window twice. */
+/** What a start of the program with this command line writes when both windows open, the projects window twice. */
 const started = (...argv: string[]) => {
   const file = req.resolve('../../dist/main/pages.js');
   delete req.cache[file];
@@ -42,8 +42,8 @@ const started = (...argv: string[]) => {
   const was = process.argv;
   try {
     process.argv = ['electron', '.', ...argv];
-    const open = (['projects', 'project', 'projects'] as const).map((w) => pages.choose(w, (m) => lines.push(m)));
-    return { open: [...new Set(open)], lines };
+    for (const _window of ['projects', 'project', 'projects']) pages.tellWayBack((m) => lines.push(m));
+    return lines;
   } finally {
     process.argv = was;
   }
@@ -51,7 +51,25 @@ const started = (...argv: string[]) => {
 
 describe('main/pages.ts: the way back to the legacy pages is gone', () => {
   // divergence: D-069
-  it('the key pages of settings.json and the switch --pages do nothing, and one line says so', () => {
+  it('neither window reads a choice: one page each, and nothing of the start is asked for it', () => {
+    const src = (f: string) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'main', f), 'utf8');
+    for (const [file, page] of [
+      ['project-window.ts', 'pages.NEXT_PAGE.project}'],
+      ['projects-window.ts', 'pages.NEXT_PAGE.projects)'],
+    ] as const) {
+      expect(src(file).split(page), file).toHaveLength(2);
+      expect(src(file), file).not.toMatch(/\.loadFile\(/);
+      expect(
+        src(file)
+          .match(/\bpages\.(?!ts\b)\w+/g)
+          ?.filter((m) => m !== 'pages.tellWayBack'),
+        file,
+      ).toEqual(['pages.NEXT_PAGE']);
+    }
+  });
+
+  // divergence: D-069
+  it('the key pages of settings.json and the switch --pages that asked for a legacy page: one line says they do nothing', () => {
     for (const setting of [undefined, LEGACY, { projects: 'legacy' }, { project: 'legacy' }])
       for (const argv of [
         [],
@@ -60,9 +78,8 @@ describe('main/pages.ts: the way back to the legacy pages is gone', () => {
         ['--pages=project:legacy'],
       ]) {
         loaded(setting && { pages: setting });
-        const { open, lines } = started(...argv);
+        const lines = started(...argv);
         const what = JSON.stringify({ setting, argv });
-        expect(open, what).toEqual(['next']);
         const asked = !!setting || argv.length > 0;
         expect(lines, what).toHaveLength(asked ? 1 : 0);
         if (asked) {
@@ -85,7 +102,7 @@ describe('main/pages.ts: the way back to the legacy pages is gone', () => {
     ]) {
       loaded({ pages: setting });
       for (const argv of ['--pages=next', '--pages=new', '--pages=', '--pages=dash:legacy', '--page=legacy'])
-        expect(started(argv), JSON.stringify({ setting, argv })).toEqual({ open: ['next'], lines: [] });
+        expect(started(argv), JSON.stringify({ setting, argv })).toEqual([]);
     }
   });
 });

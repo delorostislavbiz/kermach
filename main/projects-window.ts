@@ -797,27 +797,24 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
     wtTimer.unref?.();
   }
   void syncCopies();
-  // The page (Migration 05, main/pages.ts, docs/renderer-design.md §4.3): the legacy page stays on file://, as it is. The
-  // new one comes from the scheme, after the localStorage snapshot of t1409: this window is usually the first, and the
-  // preload of the first kermach-app page takes the snapshot.
-  const page = pages.choose('projects', c.log);
+  // The page (Migration 05, main/pages.ts) comes from the scheme, after the localStorage snapshot of t1409: this window
+  // is usually the first, and the preload of the first kermach-app page takes the snapshot.
+  pages.tellWayBack(c.log);
   // No ready-to-show for long: the journal says why (D-063).
   const step = startWatch.watch(win, {
     name: 'окно «Проекты»',
-    page,
-    disk: page === 'legacy',
+    page: 'next',
+    disk: false,
     log: c.log,
     app,
   });
-  if (page === 'next') {
-    const w = win;
-    // The carry-over's channels (storage:legacy, which the preload reads): the project window registers them too.
-    legacyStorage.register(c);
-    void legacyStorage.take().then(() => {
-      step('перенос localStorage пройден');
-      if (!w.isDestroyed()) void w.loadURL(appScheme.pageUrl(pages.NEXT_PAGE.projects));
-    });
-  } else void win.loadFile(TARGETS.projectsPage);
+  const w = win;
+  // The carry-over's channels (storage:legacy, which the preload reads): the project window registers them too.
+  legacyStorage.register(c);
+  void legacyStorage.take().then(() => {
+    step('перенос localStorage пройден');
+    if (!w.isDestroyed()) void w.loadURL(appScheme.pageUrl(pages.NEXT_PAGE.projects));
+  });
   return win;
 }
 

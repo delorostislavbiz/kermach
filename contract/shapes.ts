@@ -87,14 +87,6 @@ export const Session = Schema.Struct({
   notice: Schema.optionalKey(Schema.String),
 });
 
-/** A window's page (Migration 05, docs/renderer-design.md §4): the legacy page or the new one of renderer/dist/. */
-export const PageKind = Schema.Literals(['legacy', 'next']);
-/** The setting `pages` of settings.json: either key may be missing. */
-export const PagesSetting = Schema.Struct({
-  projects: Schema.optionalKey(PageKind),
-  project: Schema.optionalKey(PageKind),
-});
-
 /** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */
 export const Settings = Schema.Struct({
   agents: OpenMap,
@@ -115,12 +107,7 @@ export const Settings = Schema.Struct({
   theme: Schema.String,
   ui: Schema.String,
   uiZoom: Num,
-  // Which page each window loads (Migration 05, main/pages.ts): only when settings.json has it.
-  pages: Schema.optionalKey(PagesSetting),
 });
-
-/** What main chose for each window (main/pages.ts): both keys, always. */
-export const Pages = Schema.Struct({ projects: PageKind, project: PageKind });
 
 /** The section «Projects» of the project window's left panel (`kermach.rail`, renderer/project-page.js loadCfg). */
 export const Rail = Schema.Struct({
