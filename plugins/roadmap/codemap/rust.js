@@ -5,7 +5,7 @@
 // by the grammar at all, it is a list of tokens, and tests are written almost only that way: assert_eq!(f(1), 2).
 // A call in the map: the name, and as the receiver the text before the dot (self, board.list), or the path with "::" at the end (crate::board::),
 // or "!" for a macro. Names brought by `use` are written with their full path, so links.js does not need the `use` lines of the caller.
-// Not looked at: #[path], Cargo.toml, declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
+// Not looked at: #[path], Cargo.toml, the text of attributes (#[case(f())]), declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
 'use strict';
 const path = require('path');
 
@@ -30,8 +30,20 @@ const CALLS = `
 (struct_expression) @new
 (macro_invocation) @macro
 (macro_rule right: (token_tree) @tokens)
-(arguments [(identifier) (scoped_identifier)] @ref)
-(field_initializer value: [(identifier) (scoped_identifier)] @ref)
+(arguments [(identifier) (scoped_identifier) (generic_function)] @ref)
+(field_initializer value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(shorthand_field_initializer (identifier) @ref)
+(assignment_expression right: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(let_declaration value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(const_item value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(static_item value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(array_expression [(identifier) (scoped_identifier) (generic_function)] @ref)
+(tuple_expression [(identifier) (scoped_identifier) (generic_function)] @ref)
+(reference_expression value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(type_cast_expression value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(match_arm value: [(identifier) (scoped_identifier) (generic_function)] @ref)
+(return_expression [(identifier) (scoped_identifier) (generic_function)] @ref)
+(block [(identifier) (scoped_identifier) (generic_function)] @ref)
 ((identifier) @const (#match? @const "^[A-Z][A-Z0-9_]*$"))
 `;
 
@@ -93,6 +105,8 @@ function partsOf(n) {
     // dyn Shape + Send, (dyn Shape + Send), dyn for<'a> Fn(&'a u8): the first trait. A function type without a trait, fn(u8), has no name.
     case 'dynamic_type': case 'function_type': return partsOf(n.childForFieldName('trait'));
     case 'higher_ranked_trait_bound': return partsOf(n.childForFieldName('type'));
+    // parse::<u8> by value.
+    case 'generic_function': return partsOf(n.childForFieldName('function'));
     case 'bounded_type': return n.namedChildren.map(partsOf).find(Boolean) || null;
     case 'tuple_type': return n.namedChildCount === 1 && !n.children.some((/** @type {any} */ c) => c.type === ',') ? partsOf(n.namedChild(0)) : null;
     default: return null;
@@ -173,6 +187,50 @@ function namesIn(n, into) {
   for (const i of n.descendantsOfType(['identifier', 'shorthand_field_identifier'])) if (/^[a-z_]/.test(i.text)) into.add(i.text);
 }
 
+/** Words of the language that are also names: in the text of a macro the grammar gives them as words, Board::default() too. */
+const WEAK = new Set(['default', 'union', 'gen']);
+/** What a path in the text of a macro is made of. */
+const PATH_TOKENS = new Set(['identifier', 'self', 'super', 'crate', 'primitive_type', 'metavariable', ...WEAK]);
+/** Brackets with tokens in them, and $( … )* of a macro: a node with its own list. @param {any} n */
+const isGroup = (n) => n.type === 'token_tree' || n.type === 'token_repetition';
+/**
+ * The variables made in the text of a macro: let x =, |x|, for x in, f(x: u8), Some(x) =>. Lines of the text are not parsed, so a name that is
+ * a variable in one place of it is taken for one in all of it.
+ * @param {any} tree @returns {Set<string>}
+ */
+function boundIn(tree) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  const take = (/** @type {any[]} */ nodes) => { for (const n of nodes) { if (isGroup(n)) namesIn(n, out); else if (n.type === 'identifier' && /^[a-z_]/.test(n.text)) out.add(n.text); } };
+  const todo = [tree];
+  for (let t = todo.pop(); t; t = todo.pop()) {
+    /** @type {any[]} */
+    const c = t.children;
+    const text = c.map((x) => (isGroup(x) ? '' : x.text));
+    /** Where the branch of a match starts. */
+    let arm = 0;
+    for (let i = 0; i < c.length; i++) {
+      if (isGroup(c[i])) {
+        todo.push(c[i]);
+        // A => { … } B => …: a comma is not needed there.
+        if (text[i - 1] === '=>') arm = i + 1;
+        continue;
+      }
+      if (text[i] === ',') arm = i + 1;
+      if (text[i] === '=>') { take(c.slice(arm, i)); arm = i + 1; }
+      if (text[i + 1] === ':' && text[0] === '(') take([c[i]]);
+      const end = text[i] === 'let' ? '=' : text[i] === 'for' ? 'in' : text[i] === '|' && (!c[i - 1]?.isNamed || text[i - 1] === 'move') ? '|' : '';
+      if (!end) continue;
+      let to = i + 1;
+      while (to < c.length && text[to] !== end && text[to] !== ';') to++;
+      if (text[to] !== end) continue;
+      take(c.slice(i + 1, to));
+      if (end === '|') i = to;
+    }
+  }
+  return out;
+}
+
 /**
  * The links of one file, as linksOf of index.js gives them. imports are the `use` names of the file itself: other files get them through it (pub use).
  * @param {any[]} matches @param {Map<string, any>} defs @param {(n: any) => string} keyOf
@@ -184,6 +242,9 @@ function linksOf(matches, defs, keyOf) {
   for (const m of matches) for (const c of m.captures) by[c.name].push(c.node);
   const uses = by.use.flatMap(usesOf);
   const own = new Set([...defs.values()].map((d) => d.name));
+  /** A whole module brought by `use` may have any name. */
+  const starred = uses.some((u) => u.local === '*' && !STD.has(u.parts[0]));
+  const brought = new Set(uses.map((u) => u.local));
   /** @type {any[][]} */
   const calls = [];
   const seen = new Set();
@@ -274,7 +335,7 @@ function linksOf(matches, defs, keyOf) {
     if (STD.has(got[0]) || (PRELUDE.has(got[0]) && !own.has(got[0]))) return;
     const name = got[got.length - 1];
     // By value a bare name is almost always a variable: only the file's own names and those a whole module may have brought are written.
-    if (kind === 'r' && got.length === 1 && !own.has(name) && !uses.some((u) => u.local === '*' && !STD.has(u.parts[0]))) return;
+    if (kind === 'r' && got.length === 1 && !own.has(name) && !starred) return;
     const recv = got.length > 1 ? `${got.slice(0, -1).join('::')}::` : '';
     put(name, line, inId, recv.length > PATH_MAX ? '?' : recv, kind);
   };
@@ -286,21 +347,37 @@ function linksOf(matches, defs, keyOf) {
   };
 
   /**
-   * Calls in the tokens of a macro. The grammar gives them as a flat list: names, signs and nested brackets.
+   * Calls in the tokens of a macro. The grammar gives them as a flat list: names, signs, nested brackets and repetitions $( … )*.
    * @param {any} tree a token_tree @param {string} inId
    */
   const putTokens = (tree, inId) => {
+    /** @type {Set<string> | null} */
+    let bound = null;
     const todo = [tree];
     for (let t = todo.pop(); t; t = todo.pop()) {
       /** @type {any[]} */
       const c = t.children;
       /** @type {string[]} */
-      const text = c.map((x) => (x.type === 'token_tree' ? '' : x.text));
+      const text = c.map((x) => (isGroup(x) ? '' : x.text));
       const opens = (/** @type {number} */ i, /** @type {string} */ sign) => c[i]?.type === 'token_tree' && c[i].child(0)?.text === sign;
-      const isName = (/** @type {number} */ i) => !!c[i] && ['identifier', 'self', 'super', 'crate', 'primitive_type', 'metavariable'].includes(c[i].type);
+      const isName = (/** @type {number} */ i) => !!c[i] && PATH_TOKENS.has(c[i].type);
+      /** Is it a type before the brackets of a body: fn f() -> Board {, impl Count for &mut Board {, impl<T> Board {. @param {number} k where its path starts @param {boolean} caps */
+      const isType = (k, caps) => {
+        let m = k - 1;
+        while (text[m] === '&' || text[m] === 'mut' || text[m - 1] === "'") m -= text[m - 1] === "'" ? 2 : 1;
+        // if x > LIMIT { compares.
+        return ['->', 'for', 'impl', 'dyn'].includes(text[m]) || (!caps && /^>+$/.test(text[m] || ''));
+      };
+      /** Is it a whole value: an argument, an item of a list, a = f, a: f, x => f, &f. @param {number} k where its path starts @param {number} j what is after it */
+      const isValue = (k, j) => {
+        if (j < c.length && ![',', ';', ')', ']', '}', 'as'].includes(text[j])) return false;
+        const before = text[text[k - 1] === 'mut' ? k - 2 : k - 1];
+        // S { a, b } may be a pattern too.
+        return ['(', '[', '=', '=>', ':', '&'].includes(before) || (before === ',' && text[0] !== '{');
+      };
       for (let i = 0; i < c.length; i++) {
-        if (c[i].type === 'token_tree') { todo.push(c[i]); continue; }
-        if (c[i].type !== 'identifier') continue;
+        if (isGroup(c[i])) { todo.push(c[i]); continue; }
+        if (c[i].type !== 'identifier' && !WEAK.has(c[i].type)) continue;
         // f::<u8>(…): the types are skipped.
         let j = i + 1;
         if (text[j] === '::' && text[j + 1] === '<') {
@@ -311,15 +388,17 @@ function linksOf(matches, defs, keyOf) {
             if (open <= 0) { j++; break; }
           }
         }
+        const caps = /^[A-Z][A-Z0-9_]*$/.test(text[i]);
         const macro = text[j] === '!' && c[j + 1]?.type === 'token_tree';
         const call = !macro && opens(j, '(');
-        const made = !macro && !call && opens(j, '{') && /^[A-Z]/.test(text[i]);
-        const value = !macro && !call && !made && /^[A-Z][A-Z0-9_]*$/.test(text[i]) && text[i + 1] !== '::';
+        const body = !macro && !call && opens(j, '{');
+        // In if x > LIMIT { … } it is a constant. A name of one letter is more often a struct.
+        const made = body && /^[A-Z]/.test(text[i]) && !(caps && text[i].length > 1);
+        const value = !macro && !call && !made && text[j] !== '::' && (caps || (!body && /^[a-z_]/.test(text[i])));
         if (!macro && !call && !made && !value) continue;
         const line = c[i].startPosition.row + 1;
         const name = plain(text[i]);
-        const before = text[i - 1];
-        if (before === '.') {
+        if (text[i - 1] === '.') {
           if (!call) continue;
           let k = i;
           while (text[k - 1] === '.' && (isName(k - 2) || c[k - 2]?.type === 'integer_literal')) k -= 2;
@@ -327,15 +406,22 @@ function linksOf(matches, defs, keyOf) {
           put(name, line, inId, k === i || ['.', '::', '?'].includes(text[k - 1]) || recv.length > RECV_MAX ? '?' : recv, '');
           continue;
         }
-        // A declaration inside a macro is not a call: fn f(…), struct S { … }, impl S { … }, impl T for S { … }.
-        if (['fn', 'struct', 'enum', 'union', 'trait', 'impl', 'for', 'const', 'static', 'mut'].includes(before)) continue;
         /** @type {string[] | null} */
         let parts = [name];
-        for (let k = i; text[k - 1] === '::'; k -= 2) {
-          if (!isName(k - 2)) { parts = c[k - 2] && />$/.test(text[k - 2]) ? null : ['', ...parts]; break; }
-          parts.unshift(text[k - 2] === '$crate' ? 'crate' : plain(text[k - 2]));
+        let start = i;
+        for (; text[start - 1] === '::'; start -= 2) {
+          if (!isName(start - 2)) { parts = c[start - 2] && />$/.test(text[start - 2]) ? null : ['', ...parts]; break; }
+          parts.unshift(text[start - 2] === '$crate' ? 'crate' : plain(text[start - 2]));
         }
+        // A declaration inside a macro is not a call: fn f(…), struct S { … }, impl S { … }, impl T for S { … }, static mut N. And &mut f(…) is a call.
+        const before = text[start - 1];
+        if (['fn', 'struct', 'enum', 'union', 'trait', 'impl', 'for', 'const', 'static'].includes(before) || (before === 'mut' && text[start - 2] === 'static')) continue;
+        if (body && isType(start, caps)) continue;
         if (!parts) { if (call) put(name, line, inId, '?', ''); continue; }
+        if (value && !caps) {
+          if (!isValue(start, j)) continue;
+          if (parts.length === 1 && (!(own.has(name) || starred || brought.has(name)) || (bound ||= boundIn(tree)).has(name))) continue;
+        }
         if (macro) putMacro(parts, c[i], line, inId);
         else putPath(parts, c[i], line, inId, call ? '' : made ? 'n' : 'r');
       }
@@ -609,6 +695,8 @@ function linker(files, byName, parentOf, project) {
       if (got?.foreign) return hit([...new Set([...to, ...ofTraits(name)])], 'name', true);
       if (to.length) return hit(to, got?.type ? 'class' : 'import');
       const type = parts[parts.length - 1];
+      // $t::f() in a macro: what $t is, a type or a module, only those who call the macro know.
+      if (type.startsWith('$')) return hit(all.filter((s) => free(s) || s.kind === 'method'), 'name', true);
       if (!/^[A-Z]/.test(type)) return hit(all.filter(free), 'name', true);
       if (!got?.type) {
         // The path did not come to the type: a macro made it, its crate is named otherwise than the folder, or it is a namesake from a foreign crate.
