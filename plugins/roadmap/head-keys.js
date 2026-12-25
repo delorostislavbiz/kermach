@@ -7,12 +7,16 @@
 
 /** Who decides that the work of a card is right. */
 const CHECK_BY = ['программа', 'проверяющий', 'человек'];
+/** How soon the card is needed and how hard it is. */
+const PRIORITY = ['высокая', 'обычная', 'низкая'];
+const COMPLEXITY = ['простая', 'сложная'];
 const YES_NO = ['да', 'нет'];
 
 /**
  * line: one line of text as it is. yes: true or false in the program, "yes" in the file. word: a word of the list `of`; with
- * `why`, a reason may follow the word after a dash, and it goes to the field of that name.
- * @typedef {{ form: 'line' } | { form: 'yes' } | { form: 'word', of: string[], why?: string }} HeadKey
+ * `why`, a reason may follow the word after a dash, and it goes to the field of that name; with `reasonKey`, the reason is
+ * required and stands in the key of that name.
+ * @typedef {{ form: 'line' } | { form: 'yes' } | { form: 'word', of: string[], why?: string, reasonKey?: string }} HeadKey
  */
 /** @type {Record<string, HeadKey>} */
 const CARD_KEYS = {
@@ -21,6 +25,10 @@ const CARD_KEYS = {
   check_by: { form: 'word', of: CHECK_BY, why: 'check_by_why' },
   // The check loads the computer: it waits for its turn.
   check_heavy: { form: 'yes' },
+  priority: { form: 'word', of: PRIORITY },
+  priority_why: { form: 'line' },
+  complexity: { form: 'word', of: COMPLEXITY, reasonKey: 'complexity_why' },
+  complexity_why: { form: 'line' },
 };
 
 /**
@@ -74,6 +82,22 @@ function badKey(key, value, lang, w) {
 }
 
 /**
+ * The remarks about a word whose required reason is not written. A wrong or empty word asks for no reason. name is how the
+ * remark calls a key: the flags of a command have their own names.
+ * @param {Record<string, unknown>} head @param {string} lang @param {Words} w @param {(key: string) => string} [name]
+ */
+function noReason(head, lang, w, name = (key) => key) {
+  const warn = [];
+  for (const [key, k] of Object.entries(CARD_KEYS)) {
+    if (k.form !== 'word' || !k.reasonKey) continue;
+    const v = w.blank(String(head[key] || ''));
+    if (!w.canon(k.of, v) || w.blank(String(head[k.reasonKey] || ''))) continue;
+    warn.push(w.warnSay('{key}: «{v}» без причины — допишите {why}', lang, { key: name(key), v, why: name(k.reasonKey) }));
+  }
+  return warn;
+}
+
+/**
  * All keys of the table from the header of a card: its fields and the remarks. A wrong word does not hide the card from the board.
  * @param {Record<string, string>} head @param {string} lang @param {Words} w @returns {{ fields: Record<string, string | boolean>, warn: string[] }}
  */
@@ -87,6 +111,7 @@ function readKeys(head, lang, w) {
     const bad = badKey(key, v, lang, w);
     if (bad) warn.push(bad);
   }
+  warn.push(...noReason(head, lang, w));
   return { fields, warn };
 }
 
@@ -116,4 +141,4 @@ function writeList(value, of, lang, w) {
   });
 }
 
-module.exports = { CARD_KEYS, YES_NO, has, atDash, readKeys, badKey, writeKey, writeList };
+module.exports = { CARD_KEYS, YES_NO, has, atDash, readKeys, badKey, noReason, writeKey, writeList };

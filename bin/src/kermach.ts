@@ -235,12 +235,17 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
 
   kermach roadmap new t "Заголовок" [--phase fN] [--files a,b] [--text "что сделать"] [--why "зачем"] [--check "как проверить"]
                                  [--check-run "команда"] [--check-by кто] [--check-heavy] [--bug-phase fM --bug-by кто]
+                                 [--priority важность] [--priority-why "причина"]
+                                 [--complexity сложность --complexity-why "причина"]
                                        новая карта: без --phase — во «Входящие»; печатает номер и путь файла.
                                        --why — поле «Зачем», --check — «Как проверить»: проверку пишите сюда, а не в --text.
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
                                        --check-run — команда проверки одной строкой; --check-by — кто решает, что работа верна:
                                        программа, проверяющий или человек, после тире — причина; --check-heavy — проверка
                                        нагружает компьютер. Команда только записывается в карту, программа её не запускает
+                                       --priority — высокая, обычная или низкая; --complexity — простая или сложная;
+                                       --priority-why и --complexity-why — причина одной строкой. --complexity без
+                                       --complexity-why и неверное слово — отказ, код 1
                                        --bug-phase и --bug-by — карта чинит уже принятое: в какой фазе ошибка была принята
                                        и кто нашёл: человек, живой прогон или ревью. Фаза не ясна — только --bug-by.
                                        Неверное значение, фаза, которой нет на доске, --bug-phase без --bug-by — отказ, код 1
@@ -1374,6 +1379,10 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     check_run?: string;
     check_by?: string;
     check_heavy?: boolean;
+    priority?: string;
+    priority_why?: string;
+    complexity?: string;
+    complexity_why?: string;
     bug_phase?: string;
     bug_by?: string;
     stack?: string[];
@@ -1440,6 +1449,15 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (!v) die(`после ${a} нужно значение`, 1);
       o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
     } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
+    // The header keys about the order of the cards, from the same table; their words too are checked by the board language.
+    else if (
+      (a === '--priority' || a === '--priority-why' || a === '--complexity' || a === '--complexity-why') &&
+      kind === 't'
+    ) {
+      const v = notFlag(val()).trim();
+      if (!v) die(`после ${a} нужно значение`, 1);
+      o[a.slice(2).replace('-', '_') as 'priority' | 'priority_why' | 'complexity' | 'complexity_why'] = v;
+    }
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
     else if (a === '--from-note' && kind === 't') {
       const v = val()
@@ -2403,11 +2421,17 @@ async function roadmap(o: any) {
   // t1637: the mark is counted by phase — a phase number that does not exist would add a stray row to the table.
   if (o.bug_phase && !board.read(project).phases.some((f: any) => f.id === o.bug_phase))
     return die(`--bug-phase: фазы ${o.bug_phase} на доске нет`, 1);
-  const badBy = o.check_by ? board.badHeadKey('check_by', o.check_by, board.boardLang(project)) : '';
-  if (badBy) return die(badBy.replace(/^check_by/, '--check-by'), 1);
-  const checkKeys = Object.fromEntries(
-    ['check_run', 'check_by', 'check_heavy'].filter((k) => o[k]).map((k) => [k, o[k]]),
-  );
+  // A wrong word of a header key and a missing reason are refused before the card gets a number; a key is named by its flag.
+  const flagOf = (key: string) => `--${key.replace('_', '-')}`;
+  const lang = board.boardLang(project);
+  for (const key of ['check_by', 'priority', 'complexity'] as const) {
+    const bad = o[key] ? board.badHeadKey(key, o[key], lang) : '';
+    if (bad) return die(bad.replace(key, flagOf(key)), 1);
+  }
+  const noWhy = board.noHeadReason(o, lang, flagOf);
+  if (noWhy.length) return die(noWhy.join('\n'), 1);
+  const keyFlags = ['check_run', 'check_by', 'check_heavy', 'priority', 'priority_why', 'complexity', 'complexity_why'];
+  const headKeys = Object.fromEntries(keyFlags.filter((k) => o[k]).map((k) => [k, o[k]]));
   let id: string;
   try {
     const files = o.files ? { files: o.files } : {};
@@ -2422,7 +2446,7 @@ async function roadmap(o: any) {
         ...(o.text ? { what: o.text } : {}),
         ...(o.why ? { why: o.why } : {}),
         ...(o.verify ? { check: o.verify } : {}),
-        ...checkKeys,
+        ...headKeys,
       });
       if (r.again) {
         process.stdout.write(`${clean(`${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена`)}\n`);
@@ -2439,7 +2463,7 @@ async function roadmap(o: any) {
         ...(o.text ? { what: o.text } : {}),
         ...(o.why ? { why: o.why } : {}),
         ...(o.verify ? { check: o.verify } : {}),
-        ...checkKeys,
+        ...headKeys,
       });
     else {
       const err = `${board.ERROR_LINE} ${o.error || '—'}`;

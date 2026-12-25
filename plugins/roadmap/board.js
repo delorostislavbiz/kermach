@@ -89,6 +89,8 @@ const WORDS = {
   'проверил': ['перевірив', 'checked', 'geprüft'], 'не нужно': ['не потрібно', 'not needed', 'nicht nötig'],
   'проверяющий': ['перевіряльник', 'checker', 'Prüfer'], 'да': ['так', 'yes', 'ja'], 'нет': ['ні', 'no', 'nein'],
   'все': ['все', 'all', 'alle'], 'никаких': ['ніяких', 'none', 'keine'],
+  'высокая': ['висока', 'high', 'hoch'], 'обычная': ['звичайна', 'normal', 'normal'], 'низкая': ['низька', 'low', 'niedrig'],
+  'простая': ['проста', 'simple', 'einfach'], 'сложная': ['складна', 'complex', 'komplex'],
 };
 /**
  * Other spellings of header values on read (t1429): an agent wrote an understandable but wrong word, and the card is still read.
@@ -182,6 +184,7 @@ const WARN_TEXT = {
   'bug_by: «{s}» — допустимы {v}': ['bug_by: «{s}» — припустимі {v}', 'bug_by: "{s}" — allowed: {v}', 'bug_by: „{s}“ — erlaubt: {v}'],
   // The keys of head-keys.js.
   '{key}: «{v}» — допустимы {list}': ['{key}: «{v}» — допустимі {list}', '{key}: «{v}» — allowed are {list}', '{key}: «{v}» — erlaubt sind {list}'],
+  '{key}: «{v}» без причины — допишите {why}': ['{key}: «{v}» без причини — допишіть {why}', '{key}: "{v}" without a reason — add {why}', '{key}: „{v}“ ohne Grund — {why} ergänzen'],
   'tested: «{s}» — допустимы {v}': ['tested: «{s}» — припустимі {v}', 'tested: "{s}" — allowed: {v}', 'tested: „{s}“ — erlaubt: {v}'],
   'card_mcp «{s}»: нужно «все», «никаких» или до 16 имён MCP-серверов через запятую{bad} — ключ не действует': [
     'card_mcp «{s}»: потрібно «все», «ніяких» або до 16 імен MCP-серверів через кому{bad} — ключ не діє',
@@ -241,12 +244,14 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'
  * @typedef {{ id: string, num: number, file: string, title: string, phase: string, status: string, kind: string, agent: string, model: string,
  *   effort: string, depends: string[], human: string, created: string, closed: string, source: string, used: Record<string, string>, served: string[], fields: Record<string, string>,
  *   body?: string, draft: boolean, from: string, bug_phase: string, bug_by: string, tested: string[], check_run: string, check_by: string, check_by_why: string, check_heavy: boolean,
+ *   priority: string, priority_why: string, complexity: string, complexity_why: string,
  *   extra: Record<string, string> }} Card
  * draft is `draft: yes` in the header (t1325), the word in any board language; the key itself stays in extra.
  * from is the "Tasks" task the card came from (t1163): k<N> in .kermach\tasks of the same project.
  * bug_phase, bug_by: the card fixes an already accepted item (t1637): in which phase the error was accepted and who found it (BUG_BY).
  * tested is the check kind (t1642): Russian words from TESTED; with no field an empty list: such a card is old or was closed bypassing close.
- * check_run, check_by with check_by_why (the reason after the dash) and check_heavy are the keys of head-keys.js.
+ * check_run, check_by with check_by_why (the reason after the dash), check_heavy, priority and complexity with their reasons
+ * are the keys of head-keys.js.
  * used is an agent review of given records (t836): d<N> → "helped", "was not needed", "wrong" or "did not open" (t1336: a record not opened does not count in the "helped" share).
  * served is which d<N> the program gave the agent in the task (t1008), written by addServed.
  * @typedef {{ id: string, num: number, file: string, title: string, status: string, health: string, healthWhy: string, healthBy: string, healthAt: string,
@@ -290,6 +295,8 @@ const yesNo = (v) => HEAD_WORDS.canon(headKeys.YES_NO, String(v || ''));
 const isYes = (v) => yesNo(v) === 'да';
 /** The remark about a wrong value of a card key from head-keys.js, in the board language, or ''. @param {string} key @param {string} v @param {string} [lang] */
 const badHeadKey = (key, v, lang = '') => headKeys.badKey(key, v, lang, HEAD_WORDS);
+/** The remarks about card keys that miss their required reason, in the board language; name is how a key is called. @param {Record<string, unknown>} head @param {string} [lang] @param {(key: string) => string} [name] */
+const noHeadReason = (head, lang = '', name) => headKeys.noReason(head, lang, HEAD_WORDS, name);
 /** Who found an error (t1637): a word of any board language → the Russian word from BUG_BY or ''. The value of the --bug-by flag is checked by it. @param {string} v */
 const bugByWord = (v) => canon(BUG_BY, v);
 /**
@@ -3308,4 +3315,4 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
