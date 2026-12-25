@@ -14,7 +14,7 @@
     "verify:pty": "node scripts/verify-pty.cjs",
     "check": "vp check",
     "check:env": "node scripts/check-env.cjs",
-    "test": "vp test run --passWithNoTests",
+    "test": "vp test run",
     "build:daemon": "vp pack && vp build -c renderer/next/vite.config.ts",
     "test:smoke": "node test/smoke/run.cjs && node test/smoke/run.cjs --pages=projects:next,project:legacy && node test/smoke/run.cjs --pages=projects:next,project:next && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs && node test/smoke/run-first-picture.cjs && node test/smoke/run-fallback-font.cjs && node test/smoke/run-plugins-pre04.cjs && node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next && node test/smoke/run-pages.cjs",
     "test:updater": "node test/smoke/run-updater.mts",
