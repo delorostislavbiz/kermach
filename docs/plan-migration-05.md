@@ -420,8 +420,12 @@ walk, the dialogs, the keys and the menus (inventory §2, §3, §7). Each row ge
 - its parity list is green;
 - its A/B is within the limit;
 - the memory hour passes (the project window);
-- Rostyslav has answered the list `docs/migration-05-parity.uk.md`, and the `next-v*` build has been used
-  (`docs/answers-05-s9.md` §5.6).
+- Rostyslav has answered the list `docs/migration-05-parity.uk.md`;
+- one planned hour on an installed `next-v1.3.0-3` (`b9c8410c`), aimed at what the tests don't see, has passed. The owners
+  tell its result.
+
+The planned hour replaces the days of use of `docs/answers-05-s9.md` §4.4 and §5.6. The owners, 26.12.2026: «the days of use
+before the stable flip become one planned hour on an installed next-v1.3.0-3 (b9c8410c), aimed at what the tests don't see».
 
 The flip is one release:
 - the owners tag it;
