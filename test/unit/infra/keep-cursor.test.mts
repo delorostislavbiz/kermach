@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { makeKeepCursor, type KeepCursor } from '../../../daemon/next/infra/keep-cursor.ts';
 import { makeKeepCursor as makePageKeepCursor } from '../../../renderer/next/src/terminal/keep-cursor.ts';
+import { recordedCases } from '../legacy-record.mts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -341,9 +342,15 @@ describe('the window copy of the cursor rules and the page copy give the same sc
     t.dispose();
     return out;
   };
+  // The screens of the window's copy. The line with `legacy` goes with the legacy pages (S10), and `windowCopy` with it.
+  const record = recordedCases('keep-cursor');
   for (const c of cases) {
     it(`${c[0]}: the same screen`, async () => {
-      expect(await run(pageCopy, c)).toEqual(await run(windowCopy, c));
+      const old = await run(windowCopy, c);
+      record.legacy(c[0], old);
+      const now = await run(pageCopy, c);
+      record.now(c[0], now);
+      expect(now).toEqual(old);
     });
   }
   it('the cases are not idle: a bare resize leaves a different screen in some of them', async () => {
