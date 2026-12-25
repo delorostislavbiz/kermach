@@ -446,6 +446,16 @@ describe('kermach code, the keys: --in, --short, --count', { timeout: 120000 }, 
     expect(docs.out).toContain('в папке docs нет файлов из карты кода');
   });
 
+  it('--in: the error about a folder is one short line', () => {
+    for (const dir of ['x'.repeat(20000), 'no\nsuch\nfolder']) {
+      const a = code(folders, 'find', 'base', '--in', dir);
+      expect(a.status, a.err.slice(0, 300)).toBe(1);
+      expect(a.err).toContain('нет такой папки');
+      expect(a.err.replace(/\n$/, '').split('\n')).toHaveLength(1);
+      expect(a.err.length).toBeLessThanOrEqual(LINE_CHARS + 40);
+    }
+  });
+
   it('an unknown or incomplete key is an error, not a search word', () => {
     for (const args of [
       ['--nope'],
