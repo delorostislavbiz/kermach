@@ -4,7 +4,6 @@
 // The page zoom is the window's setZoomFactor; the page divides the terminal font by the zoom, so the visible letter size does not change.
 import fs from 'fs';
 import path from 'path';
-import * as pagesSetting from './pages.ts';
 import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
 import type { Prefs as WindowPrefs } from './window-prefs.ts';
@@ -209,15 +208,15 @@ type Settings = {
   agents: Record<string, boolean>;
   pluginSettings: Record<string, Record<string, any>>;
   layoutPresets: any[];
-  /**
-   * Which page each window loads (Migration 05, main/pages.ts): absent by default, so a fresh settings.json and the
-   * answers of settings:get stay as they were. Read from the file only: settings:set drops it from a patch (set).
-   */
-  pages?: Partial<Record<pagesSetting.PageWindow, pagesSetting.PageKind>>;
 };
 
 let cur: Settings = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
 let file = '';
+/**
+ * The key `pages` of settings.json as the person wrote it, `undefined` without it: up to 1.3 it chose the pages of the
+ * windows. It is no setting any more (D-069), but it is the person's: save() writes it back as it is.
+ */
+let pagesRaw: unknown;
 /** The main process's subscribers to a settings change (t256, main\plugin-bridge.js: when a plugin is turned off, its main part stops). */
 const listeners: ((s: Settings) => void)[] = [];
 /** How many times the settings were written or loaded (t2082, genNow). */
@@ -363,14 +362,7 @@ function clean(raw: any, base: Settings, refused?: Record<string, string>): Sett
     agents: cleanFlags(r.agents, base.agents),
     pluginSettings: cleanBags(r.pluginSettings, base.pluginSettings, refused),
     layoutPresets: cleanPresets(r.layoutPresets, base.layoutPresets || []),
-    ...pagesOf(r.pages),
   };
-}
-
-/** The key `pages` of a cleaned value: only when the raw value has a valid one (main/pages.ts cleanSetting). */
-function pagesOf(raw: unknown): { pages?: Partial<Record<pagesSetting.PageWindow, pagesSetting.PageKind>> } {
-  const pages = pagesSetting.cleanSetting(raw);
-  return pages ? { pages } : {};
 }
 
 /**
@@ -455,6 +447,7 @@ function loadMain(dataDir: string) {
   file = path.join(dataDir, 'settings.json');
   gen++;
   cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
+  pagesRaw = undefined;
   langUnset = false;
   mainDirty = false;
   let text;
@@ -469,6 +462,7 @@ function loadMain(dataDir: string) {
     const raw = JSON.parse(text);
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('не объект');
     cur = clean(raw, DEFAULTS);
+    pagesRaw = raw.pages;
     if (raw.lang === undefined) langUnset = true;
     // A move without losses (t1265): there are no folder keys at all (a file from before this version), so we take the old values from projects.json: the project whose folder name is the Russian word for tasks with an underscore in front, and its parent folder.
     if (raw.inboxDir === undefined && raw.projectsBase === undefined) {
@@ -501,7 +495,7 @@ function loadMain(dataDir: string) {
 function save() {
   const vol = saveVol();
   try {
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur) }, null, 2));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur), pages: pagesRaw }, null, 2));
     fs.renameSync(file + '.tmp', file);
   } catch (e) {
     log(`настройки: settings.json не записан: ${String(e)}`);
@@ -695,9 +689,7 @@ let lastRefused: Record<string, string> = {};
 const refusalOf = (id: string) => lastRefused[id] || '';
 
 function set(patch: any): Settings {
-  // `pages` is not set from a patch (Migration 05, docs/renderer-design.md §4.1): there is no control for it, built-in
-  // plugins can call set, and a page must not flip itself. The person edits settings.json or uses the switch --pages.
-  const { pages: _pages, ...pt } = patch && typeof patch === 'object' ? patch : ({} as Record<string, unknown>);
+  const pt = patch && typeof patch === 'object' ? patch : {};
   // The plugin and agent switches extend the previous ones and do not replace them: the window sends only what it changed.
   const part = (x: any) => (x && typeof x === 'object' ? x : {});
   // A plugin's bag is replaced entirely (t256): the plugin sends its whole object; null deletes the bag.
@@ -942,7 +934,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
         ? { tabIcons: (require('./tab-look') as typeof import('./tab-look.ts')).readIcons() }
         : {}),
       ...(want.has('prefs') ? { prefs: windowPrefs().get() } : {}),
-      ...(want.has('pages') ? { pages: pagesSetting.chosen() } : {}),
+      ...(want.has('pages') ? { pages: { projects: 'next', project: 'next' } } : {}),
     };
   });
   serveSettings('prefs:get', () => windowPrefs().get());
@@ -983,11 +975,14 @@ const sideOff = (dir: string): boolean => windowPrefs().get().sideOff[dir] === t
 
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */
 const langNow = () => cur.lang;
+/** The key `pages` of settings.json as it is in the file (main/pages.ts, D-069). */
+const pagesKey = (): unknown => pagesRaw;
 /** The settings write number (t2082): it grows on every write of settings.json and on load, and i18n uses it to drop its remembered dictionary. */
 const genNow = () => gen;
 
 export {
   langNow,
+  pagesKey,
   genNow,
   register,
   load,

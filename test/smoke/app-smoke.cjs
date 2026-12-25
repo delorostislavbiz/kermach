@@ -3,9 +3,9 @@
 // Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2|back,
 // SMOKE_PAGES: the value of the app's switch --pages, for the new pages; without it the app gets no switch)
 // Phase 1: windows load, daemon starts, a shell tab is created and answers. Phase 2 (second start, same data dir):
-// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down. Phase back (no switch):
-// settings.json has the key `pages` with "legacy" for the windows that SMOKE_BACK names, the way back of a person who
-// starts the app by its shortcut: those windows are on their legacy pages, the others on the default of the channel.
+// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down. Phase back: settings.json
+// has the key `pages` with "legacy" and the app has the switch --pages=legacy, the way back of 1.3.0. Both do nothing
+// (D-069): the windows are on their new pages, one line in main.log says so, no message opens, the key stays in the file.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -31,8 +31,6 @@ const PHASE = process.env.SMOKE_PHASE || '1';
 const PAGES = process.env.SMOKE_PAGES || '';
 // Whether each window of this run is on its new page: the switch, or else the default of the channel (pages-of-run.cjs).
 const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
-// Phase back: the windows that the setting run.cjs has written takes back to their legacy pages.
-if (PHASE === 'back') for (const w of String(process.env.SMOKE_BACK).split(',')) NEW[w] = false;
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
@@ -53,6 +51,11 @@ const errors = [];
 electron.dialog.showErrorBox = (_t, m) => {
   errors.push(String(m));
 };
+if (PHASE === 'back')
+  electron.dialog.showMessageBox = async (...a) => {
+    errors.push(`showMessageBox: ${JSON.stringify(a[a.length - 1])}`);
+    return { response: 0, checkboxChecked: false };
+  };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
@@ -215,7 +218,30 @@ app.whenReady().then(async () => {
       const projectPage = await openProjects(loaded);
       for (let i = 0; i < 20 && !wins().some((w) => /projects\.html/.test(w.webContents.getURL())); i++)
         await sleep(500);
+      // divergence: D-069
       checkPagesOf(projectPage);
+      const data = String(process.env.SMOKE_DATA);
+      const said = fs
+        .readFileSync(path.join(data, 'logs', 'main.log'), 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => l.includes('страницы окон:'));
+      check(
+        'one line in main.log says that the way back is gone',
+        said.length === 1 && /старых страниц больше нет/.test(said[0]),
+        said.join(' | '),
+      );
+      check('no message opened', errors.length === 0, errors.join(' | ').slice(0, 300));
+      // A write of the settings by the program keeps the key of the person.
+      if (projectPage)
+        await projectPage.webContents
+          .executeJavaScript('window.kermach.settings.set({ termFont: 17 })')
+          .catch(() => {});
+      const file = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
+      check(
+        'the key pages is still in settings.json after a write',
+        file.termFont === 17 && JSON.stringify(file.pages) === '{"projects":"legacy","project":"legacy"}',
+        JSON.stringify({ termFont: file.termFont, pages: file.pages }),
+      );
     } else {
       const [sid, oldPid] = fs.readFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), 'utf8').split(' ');
       check(
@@ -254,5 +280,6 @@ app.whenReady().then(async () => {
 
 process.argv.push('--project', process.env.SMOKE_PROJECT);
 if (PAGES) process.argv.push(`--pages=${PAGES}`);
+if (PHASE === 'back') process.argv.push('--pages=legacy');
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

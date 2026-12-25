@@ -56,17 +56,6 @@ export function parseSwitch(argv: readonly string[]): {
   return { pages, bad: '' };
 }
 
-/** The value of `pages` in settings.json, cleaned (main/settings.ts clean): only known windows and kinds. */
-export function cleanSetting(raw: unknown): Partial<Record<PageWindow, PageKind>> | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const out: Partial<Record<PageWindow, PageKind>> = {};
-  for (const w of WINDOWS) {
-    const v = (raw as Record<string, unknown>)[w];
-    if (isKind(v)) out[w] = v;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
-
 /**
  * The choice for a window, from its three sources. Pure: `choose` below gives it the launch's switch, the settings and
  * the channel.
@@ -82,36 +71,29 @@ export function pick(
   return from.switch?.[win] ?? from.setting?.[win] ?? DEFAULTS[from.channel][win];
 }
 
-let launch: ReturnType<typeof parseSwitch> | null = null;
+/** Whether a value of the key `pages` in settings.json asked for a legacy page. */
+const keyAsks = (raw: unknown): boolean =>
+  !!raw &&
+  typeof raw === 'object' &&
+  !Array.isArray(raw) &&
+  WINDOWS.some((w) => (raw as Record<string, unknown>)[w] === 'legacy');
+
 let told = false;
 
 /**
- * The switch of this launch, read once from process.argv. It survives the app's own restart, which keeps every
- * argument but `--project` (main/app.ts, the `quit` handler); a second launch's arguments never reach it.
+ * The page of a window: the new one, always (D-069). A person may still have the way back of 1.3.0, the key `pages` in
+ * settings.json or the switch `--pages`: it does nothing, and one line of the journal in a run of the program says so.
  */
-function launchSwitch(log: (m: string) => void): ReturnType<typeof parseSwitch> {
-  launch ??= parseSwitch(process.argv);
-  if (launch.bad && !told) {
-    told = true;
-    log(`страницы окон: ключ ${launch.bad.slice(0, 100)} не понят, взяты настройки`);
-  }
-  return launch;
-}
-
-/** The channel of this program: `next` for Kermach-Next, `stable` otherwise (daemon/protocol.js CHANNEL). */
-const channel = (): 'next' | 'stable' =>
-  (require('../daemon/protocol') as { CHANNEL: string }).CHANNEL === 'next' ? 'next' : 'stable';
-
-/**
- * The page a window loads now. Each window reads it when it opens. `log`: the journal, for one line about a switch it
- * does not understand.
- */
-export function choose(win: PageWindow, log: (m: string) => void = () => {}): PageKind {
+export function choose(_win: PageWindow, log: (m: string) => void = () => {}): PageKind {
+  if (told) return 'next';
   const settings = require('./settings') as typeof import('./settings.ts');
-  return pick(win, { switch: launchSwitch(log).pages, setting: settings.get().pages, channel: channel() });
-}
-
-/** The choice for both windows (the first read gives it to the page, docs/renderer-design.md §2.1). */
-export function chosen(): Pages {
-  return { projects: choose('projects'), project: choose('project') };
+  const asked = [
+    ...(keyAsks(settings.pagesKey()) ? ['ключ pages в settings.json'] : []),
+    ...(Object.values(parseSwitch(process.argv).pages ?? {}).includes('legacy') ? ['ключ запуска --pages'] : []),
+  ];
+  if (asked.length) {
+    told = true;
+    log(`страницы окон: старых страниц больше нет, не действует ${asked.join(' и ')}: открыты новые страницы`);
+  }
+  return 'next';
 }
