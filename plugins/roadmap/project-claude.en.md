@@ -82,7 +82,7 @@ The human asks for a new phase (continuation, support, incident) — create it w
 1. Check every done criterion of the phase yourself — with a command, a page or a file, not by the agents' words.
 2. Read the phase review card and the agents' records: decisions, dead ends, things noticed on the side.
 3. Write to the human for every criterion: yes or no and what proves it, and what the agents noticed. The human looks for themselves. Not like that — create fix cards in this same phase. The phase is closed only after the human's "yes".
-4. Review the unstarted cards of all following phases: what is outdated, what to add, what to cancel. Show the edits, after "yes" fix the cards and the overview. The drafts of the next phase become full: add "How to check", remove `draft: да`. Do not edit cards "in progress" — if they are affected, tell the human.
+4. Review the unstarted cards of all following phases: what is outdated, what to add, what to cancel. Show the edits, after "yes" fix the cards and the overview. The drafts of the next phase become full: add "How to check", remove `draft: да`. Do not edit cards "in progress" — if they are affected, tell the human. The header of the passport has `checks: yes` — add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
 5. Write into `SESSION-now.md`, for example: "Phase f1 accepted 25.10. Next f2. Remember: …".
 While acceptance is going on, keep in `SESSION-now.md` the line "after compaction run `kermach roadmap accept f<N>` again". The same for any file that is needed after compaction and is not fed into the conversation by itself.
 

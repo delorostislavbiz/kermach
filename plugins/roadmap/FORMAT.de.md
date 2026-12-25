@@ -196,7 +196,7 @@ Das schützt vor einem Fehler des Agenten, nicht vor Täuschung. Der Agent läuf
 
 ### Kartenentwurf (t1325)
 Die Roadmap wird vorab vollständig geschrieben: die erste Phase als volle Karten, der Rest als Entwürfe. Ein Entwurf ist eine Karte mit `draft: да` im Kopf und `status: in Warteschlange`.
-Er hat Titel, „Was tun“, „Wozu“, „Dateien“; „Wie prüfen“ ist leer oder ein Strich. Einzelheiten und „Wie prüfen“ werden beim Abgleich nach der vorigen Phase ergänzt: nach dem, was man bei der Arbeit erfahren hat.
+Er hat Titel, „Was tun“, „Wozu“, „Dateien“; „Wie prüfen“ ist leer oder ein Strich. Einzelheiten und „Wie prüfen“ werden beim Abgleich nach der vorigen Phase ergänzt: nach dem, was man bei der Arbeit erfahren hat. Steht im Kopf des Steckbriefs `checks: ja`, ergänze auch `check_run` (den Prüfbefehl) oder `check_by` mit dem Grund, warum ein Befehl die Karte nicht prüfen kann.
 Ist das ergänzt, wird der Schlüssel `draft` aus dem Kopf entfernt, und die Karte wird gewöhnlich. Eine Welle nimmt sie erst danach: der Agent bekommt keine Karte ohne „Wie prüfen“.
 Warum ein Feld und kein Status. Ein Entwurf ist „in Warteschlange, aber nicht ausgeschrieben“. Einen neuen Status müsste man allen beibringen, die den Status lesen: der Kartenzählung der Phase, dem Phasenbericht, `kermach roadmap`, den Übersetzungen, der Bearbeitung im Fenster. Das Feld sehen nur die Welle und die Kartenzeile im Panel.
 

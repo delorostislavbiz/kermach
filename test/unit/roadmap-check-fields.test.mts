@@ -504,3 +504,20 @@ describe('the tasks and the format ask for a check', () => {
     expect(textOf('FORMAT', lang)).toContain('\n| `checks` |');
   });
 });
+
+describe('the one who completes a draft of a later phase', () => {
+  // A draft is not asked for a check, so the places that tell to complete it must name the key.
+  const lines = (base: string, lang: Lang): string[] => textOf(base, lang).split('\n');
+  it.each(LANGS)('%s: is told about the check command', (lang) => {
+    const accept = lines('accept', lang).find((l) => l.includes('draft: да'));
+    const project = lines('project-claude', lang).find((l) => l.startsWith('4. ') && l.includes('draft: да'));
+    const format = lines('FORMAT', lang);
+    const from = format.findIndex((l) => l.startsWith('### ') && l.includes('(t1325)'));
+    const draft = format.slice(from, from + 6).join('\n');
+    for (const text of [accept, project, draft]) {
+      expect(text).toContain(`\`checks: ${YES[lang]}\``);
+      expect(text).toContain('`check_run`');
+      expect(text).toContain('`check_by`');
+    }
+  });
+});

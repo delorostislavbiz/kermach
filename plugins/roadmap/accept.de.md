@@ -46,7 +46,7 @@ aber die Phase bleibt nicht abgenommen (`status: fertig` nicht setzen), und die 
    Führe am Ende noch einmal `kermach roadmap accept {фаза}` aus: in der Liste sollen nur Zeilen bleiben, über die du dem Menschen berichtest.
 3. Abgleich nicht begonnener Karten. Geh die Karten aus der Liste „Nicht begonnene Karten anderer Phasen" durch: öffne jede ganz.
    Gleiche mit dem ab, was die Phase ergeben hat: Dateinamen, Entscheidungen, Funde aus Review und Einträgen. Entscheide für jede: behalten, korrigieren, abbrechen.
-   Ein Entwurf der nächsten Phase ist klar geworden — ergänze sein „Wie prüfen" und entferne `draft: да`: erst dann startet die Welle ihn.
+   Ein Entwurf der nächsten Phase ist klar geworden — ergänze sein „Wie prüfen" und entferne `draft: да`: erst dann startet die Welle ihn. Steht im Kopf des Steckbriefs `checks: ja`, ergänze auch `check_run` (den Prüfbefehl) oder `check_by` mit dem Grund, warum ein Befehl die Karte nicht prüfen kann.
    Eine Karte fehlt — schlage eine neue vor. Karten „in Arbeit" nicht ändern: ist eine betroffen — sag es dem Menschen.
 4. „Eingang". Geh jede Karte aus der Liste „Eingang" und die in Schritt 2 aus Notizen angelegten Karten durch: in die nächste Phase (`phase:` Phasennummer), abbrechen oder behalten.
    Einen Status „abgebrochen" gibt es bei Karten nicht: eine abgebrochene Karte kommt nach dem „ja" des Menschen in den Windows-Papierkorb — schlage genau das vor.
