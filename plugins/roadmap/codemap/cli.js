@@ -45,10 +45,13 @@ const CMDS = ['find', 'callers', 'calls', 'words', 'meaning'];
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
 
-/** One line of an answer: no control characters or line breaks, no longer than max. @param {string} s @param {number} [max] */
+/** The first half of an emoji whose second half was cut off: it would be printed as a replacement character. */
+const HALF = /[\ud800-\udbff](?![\udc00-\udfff])/g;
+
+/** One line of an answer: no control characters, line breaks or halves of an emoji, no longer than max. @param {string} s @param {number} [max] */
 function clip(s, max = LINE_CHARS) {
   const t = s.replace(/[\t\n\r]+/g, ' ').replace(UNSAFE, '');
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+  return (t.length > max ? `${t.slice(0, max - 1)}…` : t).replace(HALF, '');
 }
 
 /**
