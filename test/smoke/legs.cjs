@@ -32,7 +32,7 @@ const LEGS = [
     'node test/smoke/run-first-picture.cjs',
     'node test/smoke/run-fallback-font.cjs',
     'node test/smoke/run-plugins-pre04.cjs --pages=legacy',
-    `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order ${PAGES}`,
+    `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order,seed,upgrade ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
   // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet) and the two starts of

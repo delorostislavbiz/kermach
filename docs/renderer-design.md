@@ -389,6 +389,9 @@ gets the usual refusal, as a foreign one), the usual refusal.
 - **One journal line** on the import: `настройки окна: перенесены из localStorage (N ключей)`. It is new, so it has a
   D-entry; the second driver sees it on the first launch of each session.
 
+The upgrade from 1.2.0 is checked in the live app by the phases `seed` and `upgrade` of `run-pages.cjs`
+(`test/smoke/upgrade-1.2.cjs`): the localStorage of that version, written without the legacy page, comes to `window-prefs.json`.
+
 ### 3.4 Going back to the legacy page
 
 The legacy page reads `localStorage`, which the new page never writes. After a switch back, the legacy page shows the

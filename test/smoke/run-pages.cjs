@@ -6,8 +6,8 @@
 // Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new one against it (S5); twice more
 // for its sections, groups and drags (S5 PR 9); and pages-menu.cjs twice in the same way: the menu of a project and
 // "+ Project" (S5 PR 10). Then term-next.cjs: the terminals of the new project page, with a live
-// daemon (S6), and project-next.cjs: the frame of the new project page against renderer/index.html (S7). Then cleanup by
-// PID, as test/smoke/run.cjs does.
+// daemon (S6), and project-next.cjs: the frame of the new project page against renderer/index.html (S7). At the end
+// upgrade-1.2.cjs: the preferences of a profile of 1.2.0 (S10). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (SMOKE_ONLY=list,menu: the phases of pages-phases.cjs whose name begins so, for a leg of
 // CI, test/smoke/legs.cjs, or by hand; SMOKE_SHOTS)
 'use strict';
@@ -47,7 +47,7 @@ const guard = require('../guard.cjs');
  * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
  * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs,
  * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs,
- * `marks-old` and `marks-new` for those of browser-marks.cjs; `agent` and `views` each with a temporary folder of its own.
+ * `marks-old` and `marks-new` for those of browser-marks.cjs, `upgrade` for the two of upgrade-1.2.cjs; `agent` and `views` each with a temporary folder of its own.
  */
 const PHASES = [
   'next',
@@ -95,6 +95,7 @@ const PHASES = [
   'marks-new',
   'parts-old',
   'parts-new',
+  'upgrade',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
@@ -273,6 +274,8 @@ const SCRIPT = {
   'views-new': 'browser-views.cjs',
   'marks-old': 'browser-marks.cjs',
   'marks-new': 'browser-marks.cjs',
+  seed: 'upgrade-1.2.cjs',
+  upgrade: 'upgrade-1.2.cjs',
 };
 /**
  * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
@@ -427,6 +430,8 @@ start(runs[41], 'marks-old', 'the marks and bookmarks of the browser in the proj
 start(runs[42], 'marks-new', 'the same in the new project window');
 start(runs[43], 'parts-old', 'the stream scene in the project window of 1.3.0');
 start(runs[44], 'parts-new', 'the same in the new project window');
+start(runs[45], 'seed', 'the data folder that 1.2.0 leaves');
+start(runs[45], 'upgrade', 'the first start of this version on it');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
