@@ -585,6 +585,184 @@ fn r#try() {}
     expect(callers('try')).toEqual({ exact: ['src/lib.rs:20'], maybe: [] });
   });
 
+  it('a macro with a repetition: the calls inside $( … )* are found', async () => {
+    const r = await mapped('repeated', {
+      'src/lib.rs': `const LIMIT: usize = 1;
+struct Kit;
+impl Kit {
+    fn make() {}
+    fn named() {}
+    fn run_it(&self) {}
+}
+fn only_here(n: i32) {}
+fn deep(n: i32) {}
+fn by_name(n: i32) {}
+macro_rules! say {
+    ($x:expr) => {};
+}
+macro_rules! tests {
+    ($($name:ident: $v:expr, $($w:expr)*;)*) => {
+        $(
+            #[test]
+            fn $name() {
+                only_here($v);
+                Kit::make();
+                $v.run_it();
+                say!(LIMIT);
+                $( deep($w); )*
+                [$v].map(by_name);
+            }
+        )*
+    };
+    ($t:ident) => {
+        $t::named();
+    };
+}
+`,
+    });
+    const callers = callersIn(r);
+    expect(callers('only_here')).toEqual({ exact: ['src/lib.rs:19'], maybe: [] });
+    expect(callers('Kit.make')).toEqual({ exact: ['src/lib.rs:20'], maybe: [] });
+    expect(callers('Kit.run_it')).toEqual({ exact: ['src/lib.rs:21'], maybe: [] });
+    expect(callers('say')).toEqual({ exact: ['src/lib.rs:22'], maybe: [] });
+    expect(callers('LIMIT')).toEqual({ exact: ['src/lib.rs:22'], maybe: [] });
+    expect(callers('deep')).toEqual({ exact: ['src/lib.rs:23'], maybe: [] });
+    expect(callers('by_name')).toEqual({ exact: ['src/lib.rs:24'], maybe: [] });
+    // What $t is, only those who call the macro know.
+    expect(callers('Kit.named')).toEqual({ exact: [], maybe: ['src/lib.rs:29'] });
+    expect(code(r, 'callers', 'only_here').lines).toContain('src/lib.rs:19 macro tests');
+  });
+
+  it('the text of a macro: &mut f() is a call; a declaration and a type before a bracket are not', async () => {
+    const r = await mapped('tokens', {
+      'src/lib.rs': `const KEEP: u8 = 1;
+const LIMIT: u8 = 1;
+struct Kit {
+    n: u8,
+}
+fn make_it(n: u8) {}
+fn go(x: u8) {
+    take(&mut make_it(1));
+    assert!(take(&mut make_it(2)));
+    assert!(take(&mut Kit { n: 1 }));
+    made! { static mut KEEP: u8 = 1; }
+    made! { if x > LIMIT { x } }
+    assert!(Kit::default().n == 1);
+}
+impl Default for Kit {
+    fn default() -> Self { Kit { n: 1 } }
+}
+made! {
+    fn a() -> Kit { b() }
+    fn b<'a>() -> &'a mut Kit { a() }
+    impl Show for &mut Kit { }
+    impl<T> Kit { }
+    fn make_it(n: u8) { }
+}
+`,
+    });
+    const callers = callersIn(r);
+    expect(callers('make_it')).toEqual({ exact: ['src/lib.rs:8', 'src/lib.rs:9'], maybe: [] });
+    expect(callers('Kit')).toEqual({ exact: ['src/lib.rs:10', 'src/lib.rs:16'], maybe: [] });
+    // The grammar gives this name as a word of the language there.
+    expect(callers('Kit.default')).toEqual({ exact: ['src/lib.rs:13'], maybe: [] });
+    expect(callers('KEEP')).toEqual({ exact: [], maybe: [] });
+    expect(callers('LIMIT')).toEqual({ exact: ['src/lib.rs:12'], maybe: [] });
+  });
+
+  it('a function by value: an assignment, let, a list, &f, a branch, a field, and the same in a macro', async () => {
+    const r = await mapped('by-value', {
+      'src/lib.rs': `mod kit;
+fn cb(n: &u8) {}
+fn go(x: u8, h: &mut Hooks, xs: &[u8]) {
+    h.cb = cb;
+    let g = cb;
+    let all = [cb, kit::far];
+    let pair = (cb, 1);
+    let r = &cb;
+    match x {
+        1 => cb,
+        2 => kit::far,
+        _ => g,
+    };
+    let c = cb as fn(&u8);
+    let s = Hooks { cb: &cb };
+    assert!(xs.iter().all(cb));
+    assert!(xs.iter().all(kit::far), "{}", 1);
+    check!(x => cb, &cb);
+    check!(Hooks { cb: cb });
+    check!(match x { 1 => { [arm] } _ => h });
+    xs.iter().map(kit::far::<u8>);
+    check!(xs.iter().map(kit::far::<u8>));
+    return cb;
+}
+fn last() -> fn(&u8) {
+    cb
+}
+static TABLE: [fn(&u8); 1] = [cb];
+const FIRST: fn(&u8) = cb;
+fn arm(n: &u8) {}
+`,
+      'src/kit.rs': 'pub fn far(n: &u8) {}\n',
+    });
+    const at = (...lines: number[]) => lines.map((n) => `src/lib.rs:${n}`).sort();
+    const callers = callersIn(r);
+    expect(callers('cb')).toEqual({ exact: at(4, 5, 6, 7, 8, 10, 14, 15, 16, 18, 19, 23, 26, 28, 29), maybe: [] });
+    // The body of the branch before is not a part of the next pattern.
+    expect(callers('arm')).toEqual({ exact: at(20), maybe: [] });
+    expect(callers('far')).toEqual({ exact: at(6, 11, 17, 21, 22), maybe: [] });
+    expect(code(r, 'callers', 'far').lines).toContain('src/lib.rs:11 function go значением');
+  });
+
+  it('a variable with the name of a function is not the function, in a macro too', async () => {
+    const r = await mapped('variables', {
+      'src/lib.rs': `fn cb() {}
+fn param(cb: u8) {
+    let a = cb;
+    let b = [&cb];
+    assert_eq!(cb, 1);
+}
+fn local() {
+    let cb = 1;
+    assert_eq!(cb, 1);
+    all.iter().map(|cb| [cb]);
+}
+fn names(h: Hooks) {
+    assert_eq!(h.cb, 1);
+    check!(cb = 1);
+    check!(Hooks { cb: 1 });
+    check!({ let cb = 1; [cb] });
+    check!(xs.map(|cb| (cb, 1)));
+    check!(xs.map(move |cb| (cb, 1)));
+    check!(xs.map(|(n, cb)| (cb, 1)));
+    check!(match h { Some(cb) => cb, cb => [cb] });
+    check!(for cb in h { [cb] });
+    check!(if let Some(cb) = h { [cb] });
+    check!(fn f(cb: u8) { [cb] });
+}
+`,
+    });
+    expect(callersIn(r)('cb')).toEqual({ exact: [], maybe: [] });
+  });
+
+  it('a file of tests calls the crate of the project by the name of the project folder', async () => {
+    const r = await mapped('my-crate', {
+      'src/lib.rs': 'pub fn root_it() {}\n',
+      // With one more function of this name the call is exact only when the name of the crate is known.
+      'other/src/lib.rs': 'pub fn root_it() {}\n',
+      'tests/api.rs': 'use my_crate::root_it as run;\nfn works() {\n    my_crate::root_it();\n    run();\n}\n',
+    });
+    const map = cm.readMap(mapFile(r));
+    const { index } = require(path.join(CODEMAP, 'links.js'));
+    // A path of Windows is looked at on every system.
+    for (const at of [map.head.root, 'C:\\work\\my-crate', '/work/my-crate']) {
+      const ix = index({ ...map, head: { ...map.head, root: at } });
+      const own = ix.find('root_it').find((s: any) => s.file === 'src/lib.rs');
+      const got = ix.callers(own).map((c: any) => `${c.file}:${c.line}${c.maybe ? ' maybe' : ''}`);
+      expect(got.sort(), at).toEqual(['tests/api.rs:3', 'tests/api.rs:4']);
+    }
+  });
+
   it('Rust and JS do not call each other', async () => {
     const r = await mapped('two-languages', {
       'a.js': 'function target() {}\ntarget();\n',
@@ -610,6 +788,17 @@ fn r#try() {}
 });
 
 describe('maps made before Rust', { timeout: 120000 }, () => {
+  it.each([7, 8, 9])('the CLI does not answer by a map of the rules %i', async (extract) => {
+    const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
+    expect(code(r, 'find', 'helper').status).toBe(0);
+    const old = cm.readMap(mapFile(r));
+    cm.writeMap(mapFile(r), { ...old, head: { ...old.head, extract } });
+    expect(cm.readMap(mapFile(r))).toBeNull();
+    const a = code(r, 'find', 'helper');
+    expect(a.status, a.out).toBe(3);
+    expect(a.err).toContain('старой версии');
+  });
+
   it('the CLI does not answer by such a map, and the map process builds a new one', async () => {
     const r = await mapped('older', RUST);
     // What the version before wrote: no .rs records, the files are counted as a language without a parser.
