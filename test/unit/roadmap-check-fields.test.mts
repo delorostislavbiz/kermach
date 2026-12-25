@@ -544,6 +544,63 @@ const NARROW_REVIEW: Record<Lang, string> = {
   de: 'einen Befehl nur über die Dateien der Karte',
 };
 
+/** The other half of the demand: a reason in check_by when a command cannot check the card. */
+const OR_REASON: Record<Lang, string> = {
+  ru: 'или `check_by` с причиной, почему командой проверить нельзя',
+  uk: 'або `check_by` з причиною, чому командою не перевірити',
+  en: 'or `check_by` with the reason why a command cannot check it',
+  de: 'oder `check_by` mit dem Grund, warum ein Befehl sie nicht prüfen kann',
+};
+/** What a review of a roadmap calls an error. */
+const IDLE: Record<Lang, string> = {
+  ru: 'Команда, которая зелёная и без работы, или причина там, где команда возможна, — ошибка.',
+  uk: 'Команда, зелена й без роботи, або причина там, де команда можлива, — помилка.',
+  en: 'A command that is green without the work, or a reason where a command is possible, is an error.',
+  de: 'Ein Befehl, der auch ohne die Arbeit grün ist, oder ein Grund, wo ein Befehl möglich ist, ist ein Fehler.',
+};
+/** The two forms of a reason, as the tasks that make cards give them. */
+const REASONS: Record<Lang, string> = {
+  ru: '`check_by: проверяющий — причина` или `check_by: человек — причина`',
+  uk: '`check_by: перевіряльник — причина` або `check_by: людина — причина`',
+  en: '`check_by: checker — reason` or `check_by: human — reason`',
+  de: '`check_by: Prüfer — Grund` oder `check_by: Mensch — Grund`',
+};
+/** The end of the line of the card builder about check_by. */
+const EVERY_CARD: Record<Lang, string> = {
+  ru: 'У каждой полной карты, у ревью и разведки тоже, есть `check_run` или `check_by` с причиной;',
+  uk: "У кожної повної картки, у рев'ю й розвідки теж, є `check_run` або `check_by` з причиною;",
+  en: 'Every full card, a review and a research card too, has `check_run` or `check_by` with a reason;',
+  de: 'Jede volle Karte, auch Review und Recherche, hat `check_run` oder `check_by` mit Grund;',
+};
+/** What the card builder looks at before it shows the cards. */
+const BEFORE_SHOWN: Record<Lang, string> = {
+  ru: ' У каждой полной карты есть `check_run` или `check_by` с причиной. Нашёл расхождение',
+  uk: ' У кожної повної картки є `check_run` або `check_by` з причиною. Знайшов розбіжність',
+  en: ' Every full card has `check_run` or `check_by` with a reason. Found a discrepancy',
+  de: ' Jede volle Karte hat `check_run` oder `check_by` mit Grund. Eine Abweichung gefunden',
+};
+/** An agent reads the texts on a board without the key too and could take a statement "the passport has it" for a fact. */
+const IF_ASKED: Record<Lang, string> = {
+  ru: 'Если в шапке паспорта стоит `checks: да`, ',
+  uk: 'Якщо в шапці паспорта стоїть `checks: так`, ',
+  en: 'If the header of the passport has `checks: yes`, ',
+  de: 'Steht im Kopf des Steckbriefs `checks: ja`, ',
+};
+/** The end of the line of the "New card" task about the command. */
+const NO_BARE_CARD: Record<Lang, string> = {
+  ru: `${IF_ASKED.ru}карту без команды и без причины не заводи;`,
+  uk: `${IF_ASKED.uk}картку без команди й без причини не заводь;`,
+  en: `${IF_ASKED.en}do not create a card with no command and no reason;`,
+  de: `${IF_ASKED.de}lege keine Karte ohne Befehl und ohne Grund an;`,
+};
+/** A job of the "Credits" plugin has run a check after its agent since before the key: there the program runs the command. */
+const ON_CREDITS: Record<Lang, string> = {
+  ru: 'Карта на кредитах — исключение: там программа запускает команду сама, после агента',
+  uk: 'Картка на кредитах — виняток: там програма запускає команду сама, після агента',
+  en: 'A card on credits is the exception: there the program runs the command itself, after the agent',
+  de: 'Eine Karte auf Guthaben ist die Ausnahme: dort startet das Programm den Befehl selbst, nach dem Agenten',
+};
+
 describe('the tasks and the format ask for a check', () => {
   it.each(LANGS)('%s: the line about the command asks for a narrow one', (lang) => {
     const { project } = newBoard(lang);
@@ -573,26 +630,52 @@ describe('the tasks and the format ask for a check', () => {
       .split('\n')
       .filter((l) => /^\d+\. .*`check_run`/.test(l));
     expect(rows).toHaveLength(2);
-    for (const row of rows) expect(row).toContain(`\`check_run\` (${NARROW_REVIEW[lang]}`);
+    for (const row of rows) {
+      expect(row).toContain(`\`check_run\` (${NARROW_REVIEW[lang]}`);
+      expect(row).toContain(OR_REASON[lang]);
+      expect(row.endsWith(IDLE[lang])).toBe(true);
+    }
   });
 
-  // An agent reads these on a board without the key too and could take a statement "the passport has it" for a fact.
-  it.each([
-    ['en', 'If the header of the passport has `checks: yes`, '],
-    ['de', 'Steht im Kopf des Steckbriefs `checks: ja`, '],
-  ] as const)('%s: the key of the passport is a condition, not a fact', (lang, condition) => {
+  it.each(LANGS)('%s: the builder writes a command or a reason, and looks at it before the cards are shown', (lang) => {
+    const { project } = newBoard(lang);
+    const lines: string[] = prompt.compose(project, { lang }).text.split('\n');
+    const by = lines.filter((l) => /^\s*- `check_by` — /.test(l));
+    expect(by).toHaveLength(1);
+    expect(by[0]).toContain(REASONS[lang]);
+    expect(by[0]!.endsWith(EVERY_CARD[lang])).toBe(true);
+    expect(lines.filter((l) => l.includes(BEFORE_SHOWN[lang]))).toHaveLength(1);
+  });
+
+  it.each(LANGS)('%s: the "New card" task names the reasons and forbids a card with neither', (lang) => {
+    const { project } = newBoard(lang);
+    const lines: string[] = prompt.newcard(project, { lang }).text.split('\n');
+    const run = lines.filter((l) => /^\s*- [^`]*`check_run`: /.test(l));
+    expect(run).toHaveLength(1);
+    expect(run[0]).toContain(REASONS[lang]);
+    expect(run[0]!.endsWith(NO_BARE_CARD[lang])).toBe(true);
+  });
+
+  it.each(LANGS)('%s: the key of the passport is a condition, not a fact', (lang) => {
     const key = `\`checks: ${YES[lang]}\``;
     for (const [name, count] of [
       ['newcard', 1],
       ['review-roadmap', 2],
-      ['accept', 1],
+      ['accept', 2],
       ['project-claude', 1],
     ] as const) {
       const text = textOf(name, lang);
-      expect([name, text.split(condition).length - 1]).toEqual([name, count]);
+      expect([name, text.split(IF_ASKED[lang]).length - 1]).toEqual([name, count]);
       expect([name, text.split(key).length - 1]).toEqual([name, count]);
     }
-    expect(textOf('FORMAT', lang)).toContain(condition);
+    expect(textOf('FORMAT', lang)).toContain(IF_ASKED[lang]);
+  });
+
+  it.each(LANGS)('%s: the format says that on credits the program runs the command itself', (lang) => {
+    const row = textOf('FORMAT', lang)
+      .split('\n')
+      .find((l) => l.startsWith('| `check_run` |'));
+    expect(row).toContain(ON_CREDITS[lang]);
   });
 
   it.each(LANGS)('%s: the format names the key of the passport', (lang) => {
@@ -614,5 +697,135 @@ describe('the one who completes a draft of a later phase', () => {
       expect(text).toContain('`check_run`');
       expect(text).toContain('`check_by`');
     }
+  });
+});
+
+describe('a card that corrects a phase', () => {
+  it.each(LANGS)('%s: the acceptance task gives the flags of the check beside the command', (lang) => {
+    const lines = textOf('accept', lang).split('\n');
+    const at = lines.findIndex((l) => l.trim().startsWith('`kermach roadmap new t "'));
+    const end = lines.findIndex((l, i) => i > at && l.startsWith('9. '));
+    const step = lines.slice(at, end).join('\n');
+    expect(step).toContain(IF_ASKED[lang]);
+    expect(step).toContain('`--check-run "');
+    expect(step).toContain(`\`--check-by "${BY['проверяющий'][lang]} — `);
+  });
+});
+
+describe('the words about a card without a check', () => {
+  const plugin = (name: string): string => fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', name), 'utf8');
+
+  it('the window has its own words for every error of the board check', () => {
+    const codes = [...plugin('board.js').matchAll(/out\.push\(\{ code: '(\w+)'/g)].map((m) => m[1]!);
+    expect(codes).toContain('noCheckRun');
+    for (const code of codes) expect(plugin('window.js')).toContain(` ${code}: T('check.${code}', `);
+  });
+
+  it.each(LANGS.filter((l) => l !== 'ru'))('%s: the window says the same as the board', (lang) => {
+    const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', `${lang}.json`), 'utf8'));
+    expect(dict['roadmap.check.noCheckRun']).toBe(MISSING[lang]('{id}'));
+  });
+
+  it('the help of roadmap check names it', { timeout: 60000 }, () => {
+    const help = roadmap(newBoard('ru').project, '--help').stdout.replace(/\s+/g, ' ');
+    expect(help).toContain('при «checks: да» в паспорте — карта без команды (check_run) и без причины (check_by)');
+  });
+});
+
+// The real main part of the roadmap puts a card on credits. A job is a file here: no agent, no runner, no command starts.
+describe('the job of a card on credits', () => {
+  const credits = require('../../plugins/credits/main.js');
+  const stops: (() => void)[] = [];
+  afterAll(() => stops.forEach((stop) => stop()));
+
+  function onCredits(lang: Lang, check: string, ...head: string[]) {
+    const { project, folder } = newBoard(lang);
+    fs.writeFileSync(path.join(folder, 'f1.md'), '---\nid: f1\nstatus: идёт\n---\n# Phase\n');
+    const top = ['---', 'id: t1', 'phase: f1', 'status: в очереди', 'agent: claude', ...head, '---', '# Корзина'];
+    const fields = ['Что сделать: пересчёт.', 'Файлы: `cart.js`.', `Как проверить: ${check}`, ''];
+    fs.writeFileSync(path.join(folder, 't1.md'), [...top, ...fields].join('\n'));
+    const data = path.join(work, `data-${count}`, 'plugins-data', 'roadmap');
+    fs.mkdirSync(data, { recursive: true });
+    let bag = {};
+    const api = require('../../plugins/roadmap/main.js')({
+      id: 'roadmap',
+      project: { id: 'p1', name: 'shop', path: project },
+      dataDir: data,
+      log: () => {},
+      settings: { get: () => structuredClone(bag), set: (v: object) => (bag = structuredClone(v)) },
+      send: () => true,
+      readTab: async () => ({ text: '' }),
+      writeTab: async () => ({ ok: true }),
+      terminals: async () => ({ tabs: [], waiting: [] }),
+      onState: () => () => {},
+      openTab: async () => ({ error: 'no tabs here' }),
+      showTab: async () => ({ ok: true }),
+      notify: () => {},
+    });
+    stops.push(() => api.stop('test'));
+    return {
+      /** Why the window does not tick the card by itself; '' is a card that goes. */
+      why: async (): Promise<string> => (await api.handle('creditsPlan', 'f1')).rows[0].why,
+      /** The job as the agent gets it: without the title line, which its task repeats. */
+      job: async (): Promise<{ check: string; allow: string[]; body: string }> => {
+        const sent = await api.handle('creditsSend', 't1');
+        expect(sent.error).toBeUndefined();
+        const { head: h, body } = credits.get(project, sent.id);
+        return { check: h.check, allow: credits.list(h.allow, ';'), body: body.replace(/^# .*/, '').trim() };
+      },
+    };
+  }
+  /** The body of the job of a card without the keys. */
+  const bare = (check: string): string =>
+    `Карта «Роадмапа» t1: Корзина.\n\nЧто сделать: пересчёт.\n\nФайлы: \`cart.js\`.\n\nКак проверить: ${check}`;
+  const WHO = 'Кто решает, что работа верна (check_by): ';
+  const LINE = 'Команда проверки этой карты (check_run): ';
+  const RULE =
+    'Прогони ровно эту команду. Не меняй ни её, ни ключи check_run, check_by и check_heavy в шапке файла карты. ' +
+    'Команда не запускается или проверяет не то — не правь её и не обходи: остановись и напиши об этом в ответе.';
+
+  it.each(['сумма меняется сразу.', 'прогон `node other.js` зелёный.'])(
+    'has the command of the card: %s',
+    async (said) => {
+      const job = await onCredits('ru', said, 'check_run: node test/cart.js --all', 'check_by: программа').job();
+      expect(job.body).toBe(`${bare(said)}\n\n${WHO}программа\n\n${LINE}node test/cart.js --all\n${RULE}`);
+      // The agent may run it, and the program runs it after the agent.
+      expect(credits.cmdAllowed('node test/cart.js --all', job.allow)).toBe(true);
+      expect(job.check).toBe('node test/cart.js --all');
+    },
+  );
+
+  it.each(LANGS)('%s: says who decides and why', async (lang) => {
+    const job = await onCredits(lang, 'look.', `check_by: ${BY['человек'][lang]} — judge the look`).job();
+    expect(job.body).toBe(`${bare('look.')}\n\n${WHO}человек — judge the look`);
+    expect(job.check).toBe('');
+  });
+
+  it('is as before for a card without the keys', async () => {
+    const said = 'сумма: `node test/cart.js`.';
+    const job = await onCredits('ru', said, 'check_run:', 'check_by: —', 'check_heavy:').job();
+    expect([job.body, job.check]).toEqual([bare(said), 'node test/cart.js']);
+    const words = await onCredits('ru', 'сумма верна.').job();
+    expect([words.body, words.check]).toEqual([bare('сумма верна.'), '']);
+  });
+
+  // Such a sign may join a second command to the first: the agent sees the line, but neither it nor the program may run it.
+  it.each(['node a.js & node b.js', 'node a.js; node b.js', 'node a.js > b.txt', 'node a.js $(node b.js)', 'node %X%'])(
+    'gives no leave to a command with signs of the shell: %s',
+    async (line) => {
+      const job = await onCredits('ru', 'сумма верна.', `check_run: ${line}`).job();
+      expect(job.body).toBe(`${bare('сумма верна.')}\n\n${LINE}${line}\n${RULE}`);
+      expect(job.check).toBe('');
+      expect(credits.cmdAllowed(line, job.allow)).toBe(false);
+    },
+  );
+
+  it('a heavy or a dangerous command of the header does not go by itself', async () => {
+    const why = (...head: string[]) => onCredits('ru', 'сумма верна.', ...head).why();
+    const heavy = 'тяжёлая проба: Electron, сборка или снимок окна';
+    expect(await why('check_run: node a.js')).toBe('');
+    expect(await why('check_run: node a.js', 'check_heavy: да')).toBe(heavy);
+    expect(await why('check_run: npx electron a.cjs')).toBe(heavy);
+    expect(await why('check_run: node deploy.js')).toBe('прод или необратимое');
   });
 });
