@@ -485,6 +485,7 @@ What result the project is going to and how to tell that it is reached. The file
 No goal — everything works as before.
 
 One goal is active. Old ones stay in the same folder with `status: closed`. Two active goals are an error: the program names both and chooses neither.
+If the file of another goal is not read, the program chooses none either: that one may be active too. Correct the file. A file larger than 256 KB is not read, and the program does not write one.
 
 | Key | What it is | Values |
 |---|---|---|
@@ -515,7 +516,7 @@ A condition is three lines:
 - `Check:` — `program` and, after a dash, the command in one line, without quotes around it; or `human` and, after a dash, what to look at. For now the program only reads the command and does not run it.
 - `State:` — `open`; `done 2026-10-14 — what confirms it`; `dropped 2026-10-15 — the reason`. The date may be left out, but what stands after the dash is required for `done` and `dropped`.
 - A condition that is no longer needed is not deleted but dropped. "Dropped" does not count as done: the score "1 of 2 done" has no dropped ones in it, their number stands apart.
-- If the state is not clear (an unknown word, `dropped` without a reason, no line), the condition counts as open and the program gives a remark. A list item without a number is not a condition, there is a remark about it too.
+- If the state is not clear (an unknown word, `dropped` without a reason, no line), the condition counts as open and the program gives a remark. A list item without a number and a heading `### c2: …` are not conditions, there is a remark about them too.
 
 A person changes the goal and drops conditions. The program does not watch over this yet.
 To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4.

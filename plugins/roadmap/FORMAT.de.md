@@ -485,6 +485,7 @@ Zu welchem Ergebnis das Projekt führt und woran man erkennt, dass es erreicht i
 Kein Ziel — alles funktioniert wie bisher.
 
 Aktiv ist ein Ziel. Alte bleiben im selben Ordner mit `status: geschlossen`. Zwei aktive Ziele sind ein Fehler: das Programm nennt beide und wählt keines aus.
+Wird die Datei eines anderen Ziels nicht gelesen, wählt das Programm ebenfalls keines aus: auch jenes kann aktiv sein. Die Datei korrigieren. Eine Datei über 256 KB wird nicht gelesen, und das Programm schreibt keine solche.
 
 | Schlüssel | Was es ist | Werte |
 |---|---|---|
@@ -515,7 +516,7 @@ Eine Bedingung besteht aus drei Zeilen:
 - `Prüfung:` — `Programm` und nach einem Gedankenstrich der Befehl in einer Zeile, ohne Anführungszeichen darum; oder `Mensch` und nach einem Gedankenstrich, was anzusehen ist. Das Programm liest den Befehl vorerst nur und startet ihn nicht.
 - `Zustand:` — `offen`; `erfüllt 2026-10-14 — wodurch bestätigt`; `gestrichen 2026-10-15 — der Grund`. Das Datum darf fehlen, aber was nach dem Gedankenstrich steht, ist bei `erfüllt` und `gestrichen` Pflicht.
 - Eine unnötige Bedingung wird nicht gelöscht, sondern gestrichen. „Gestrichen“ zählt nicht als erfüllt: in „1 von 2 erfüllt“ sind keine gestrichenen enthalten, ihre Zahl steht getrennt.
-- Ist der Zustand unklar (unbekanntes Wort, `gestrichen` ohne Grund, keine Zeile), zählt die Bedingung als offen, und das Programm gibt einen Hinweis. Ein Listenpunkt ohne Nummer ist keine Bedingung, auch dazu gibt es einen Hinweis.
+- Ist der Zustand unklar (unbekanntes Wort, `gestrichen` ohne Grund, keine Zeile), zählt die Bedingung als offen, und das Programm gibt einen Hinweis. Ein Listenpunkt ohne Nummer und eine Überschrift `### c2: …` sind keine Bedingungen, auch dazu gibt es einen Hinweis.
 
 Das Ziel ändert und Bedingungen streicht der Mensch. Das Programm überwacht das vorerst nicht.
 Das Ziel ansehen — `kermach roadmap goal`, ein anderes — `kermach roadmap goal g1`. Der Befehl liest nur, auch ein Kartenagent darf ihn aufrufen. Kein Ziel — der Befehl sagt es, Code 0; zwei aktive Ziele oder eine nicht gelesene Datei — Code 4.

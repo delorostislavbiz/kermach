@@ -2,9 +2,10 @@
 // Roadmap: the goal of a project, <project>\.kermach\goals\g<N>.md: what is to come out of the project, what must not be sacrificed,
 // what is not done, and the conditions: each has a number, a way to check it and a state. The format is in FORMAT.md, the samples
 // are samples-goals\. Reading, line-by-line edits and the answer of `kermach roadmap goal`; without Electron, like board.js.
-//   One goal is in force. Two of them are an error, and then none is: the program does not choose silently.
+//   One goal is in force. Two of them are an error, and then none is: the program does not choose silently. The same when the file of
+//   another goal is not read: it may be the one in force.
 //   No condition is lost: an edit changes the lines of its own field, a condition is not deleted but dropped with a reason, and the
-//   edited text is read again before it is written.
+//   edited text is read again before it is written. The processes of the program write one after another, under a lock.
 //   What does not follow the format gives a remark, and a condition whose state is not clear counts as open, never as done.
 //   Headings, labels and words are read in any board language, so a change of the board language does not rewrite the goals.
 //   The command of a condition is only text here: nothing is run.
@@ -31,6 +32,10 @@ const CONDITION_KEYS = ['id', 'text', 'by', 'run', 'look', 'state', 'day', 'why'
 const CONDITION_RE = /^(\s*[-*]\s+[cс](\d{1,6})\s*:)([\s\S]*)$/i;
 /** A line that looks like a condition but is not one: a list item without a number, a number without a list mark. */
 const LOOSE_RE = /^(?:[-*+]\s|\d+[.)]\s|\s*[cс]\d{1,6}\s*:)/i;
+/** The number of a condition as a heading: "### c2: text". It is not a condition, and it does not end the section of conditions. */
+const HEADED_RE = /^#+\s*[cс]\d{1,6}(?![\p{L}\p{N}])/iu;
+/** The lock of the writes, a hidden file in the folder of goals. */
+const LOCK = '.goals.lock';
 
 /**
  * by: "программа" with the command `run` in one line, or "человек" with what to look at, or '' when it is not clear.
@@ -86,7 +91,33 @@ const TEXT = {
     '{id}: "{v}" — it is not said what confirms it, add it after a dash',
     '{id}: „{v}“ — es fehlt, wodurch es bestätigt ist, nach einem Gedankenstrich ergänzen'],
   stillOpen: ['; считается открытым', '; вважається відкритою', '; counts as open', '; zählt als offen'],
+  // What the disk does not give.
+  noProject: ['нет папки проекта {v}', 'немає папки проєкту {v}', 'there is no project folder {v}', 'es gibt keinen Projektordner {v}'],
+  notFolder: ['на месте папки целей лежит файл', 'на місці папки цілей лежить файл', 'there is a file in the place of the folder of goals', 'an der Stelle des Ordners der Ziele liegt eine Datei'],
+  large: ['файл больше {n} КБ — не читается', 'файл більший за {n} КБ — не читається', 'the file is larger than {n} KB and is not read', 'die Datei ist größer als {n} KB und wird nicht gelesen'],
+  outside: ['папка целей ведёт за пределы проекта', 'папка цілей веде за межі проєкту', 'the folder of goals leads out of the project', 'der Ordner der Ziele führt aus dem Projekt hinaus'],
+  system: ['система не дала доступ: {v}', 'система не дала доступу: {v}', 'the system gave no access: {v}', 'das System gab keinen Zugriff: {v}'],
   // Refusals of a write.
+  tooLarge: [
+    'не записано: файл стал бы больше {n} КБ, и программа не смогла бы его прочитать',
+    'не записано: файл став би більшим за {n} КБ, і програма не змогла б його прочитати',
+    'not written: the file would be larger than {n} KB, and the program could not read it',
+    'nicht geschrieben: die Datei wäre größer als {n} KB, und das Programm könnte sie nicht lesen'],
+  changed: [
+    'файл меняют прямо сейчас: правка не записана, повторите её',
+    'файл змінюють просто зараз: правку не записано, повторіть її',
+    'the file was changed during the write: the edit is not written, repeat it',
+    'die Datei wurde während des Schreibens geändert: die Änderung ist nicht geschrieben, bitte wiederholen'],
+  held: [
+    'цели сейчас правит другой процесс программы — повторите через несколько секунд',
+    'цілі зараз править інший процес програми — повторіть за кілька секунд',
+    'another process of the program is editing the goals now — repeat in a few seconds',
+    'ein anderer Prozess des Programms ändert gerade die Ziele — in einigen Sekunden wiederholen'],
+  notWritten: [
+    'файл {v} не записан: возможно, его держит другая программа',
+    'файл {v} не записано: можливо, його тримає інша програма',
+    'the file {v} is not written: another program may be holding it',
+    'die Datei {v} wurde nicht geschrieben: vielleicht hält sie ein anderes Programm'],
   badId: ['неверный номер цели «{v}»: нужно g<N>', 'неправильний номер цілі «{v}»: потрібно g<N>', 'wrong goal number "{v}": needs g<N>', 'falsche Zielnummer „{v}“: nötig ist g<N>'],
   noGoal: ['цели {id} нет', 'цілі {id} немає', 'there is no goal {id}', 'das Ziel {id} gibt es nicht'],
   busy: ['уже действует {list}: сначала закройте её', 'уже діє {list}: спершу закрийте її', '{list} is active already: close it first', '{list} ist schon aktiv: zuerst schließen'],
@@ -159,7 +190,8 @@ function sectionsOf(p, code) {
     if (!key) continue;
     if (at[key]) { twice = twice || key; continue; }
     let end = i + 1;
-    while (end < p.lines.length && (code[end] || !/^#{1,2}\s/.test(p.lines[end]))) end++;
+    const inside = (/** @type {string} */ l) => !/^#{1,2}\s/.test(l) || (key === 'conditions' && HEADED_RE.test(l));
+    while (end < p.lines.length && (code[end] || inside(p.lines[end]))) end++;
     at[key] = { start: i, end };
   }
   return { at, twice };
@@ -204,7 +236,7 @@ function itemsOf(p, code, s, lang) {
       continue;
     }
     // The lines below belong to this item, not to the condition above it.
-    if (LOOSE_RE.test(line)) { warn.push(text('loose', lang, { l: short(line) })); cur = part = null; continue; }
+    if (LOOSE_RE.test(line) || HEADED_RE.test(line)) { warn.push(text('loose', lang, { l: short(line) })); cur = part = null; continue; }
     if (/^#/.test(line)) { cur = part = null; continue; }
     if (cur && part) { part.vals.push(line.trim()); part.end = cur.end = i + 1; }
   }
@@ -295,6 +327,35 @@ function parse(name, file, lang) {
 /** The folder of goals: beside the board folder, not in it: there any other name is an error. @param {string} project */
 const root = (project) => path.join(path.dirname(board.root(project)), 'goals');
 
+/** The limit of a file in a message. */
+const KB = { n: board.MAX_SIZE / 1024 };
+
+/**
+ * An error of the disk in the board language: the text of the system is English, and the texts of board.js are Russian and about the board.
+ * @template T @param {string} lang @param {() => T} fn @param {(e: any) => Error} [own] an error that is not of the system @returns {T}
+ */
+function disk(lang, fn, own = (e) => e) {
+  try { return fn(); } catch (e) {
+    const { code, syscall } = /** @type {any} */ (e) || {};
+    if (!syscall) throw own(e);
+    throw code === 'ENOTDIR' ? refuse('notFolder', lang) : refuse('system', lang, { v: code });
+  }
+}
+
+/** The files of goals of a project; the folder is there and does not lead out of the project. @param {string} project @param {string} dir @param {string} lang */
+function files(project, dir, lang) {
+  disk(lang, () => board.ownRoot(project, dir), () => refuse('outside', lang));
+  return disk(lang, () => scan(dir));
+}
+
+/** The text of a goal file. @param {string} file @param {string} lang @returns {string} */
+function textOf(file, lang) {
+  return disk(lang, () => {
+    if (fs.lstatSync(file).size > board.MAX_SIZE) throw refuse('large', lang, KB);
+    return board.readSmall(file);
+  });
+}
+
 /** The files of goals by number and the wrong names; the hidden files of editors are passed by. @param {string} dir */
 function scan(dir) {
   /** @type {Map<number, string[]>} */
@@ -320,21 +381,21 @@ function read(project) {
   if (!fs.existsSync(dir)) return r;
   /** @param {string} file @param {unknown} e */
   const fail = (file, e) => { r.errors.push({ file, reason: e instanceof Error ? e.message : String(e) }); };
-  let files;
-  try { board.ownRoot(project, dir); files = scan(dir); } catch (e) { fail(path.basename(dir), e); return r; }
-  for (const n of files.wrong) fail(n, text('wrongName', r.lang));
-  for (const [num, names] of [...files.byNum].sort((a, z) => a[0] - z[0])) {
+  let found;
+  try { found = files(project, dir, r.lang); } catch (e) { fail(path.basename(dir), e); return r; }
+  for (const n of found.wrong) fail(n, text('wrongName', r.lang));
+  for (const [num, names] of [...found.byNum].sort((a, z) => a[0] - z[0])) {
     if (names.length > 1) { for (const n of names) fail(n, text('sameNumber', r.lang, { id: `g${num}`, list: names.join(', ') })); continue; }
     try {
-      const x = parse(names[0], board.readSmall(path.join(dir, names[0])), r.lang);
+      const x = parse(names[0], textOf(path.join(dir, names[0]), r.lang), r.lang);
       if ('error' in x) { fail(names[0], x.error); continue; }
       r.goals.push(x.goal);
       for (const w of x.warn) r.warnings.push({ file: names[0], reason: w });
     } catch (e) { fail(names[0], e); }
   }
   const active = r.goals.filter((g) => g.status === STATUS[0]);
-  if (active.length === 1) r.active = active[0];
-  else for (const g of active) fail(g.file, text('twoActive', r.lang, { list: active.map((x) => x.id).join(', '), closed: board.say(STATUS[1], r.lang) }));
+  if (active.length === 1 && !unread(r).length) [r.active] = active;
+  if (active.length > 1) for (const g of active) fail(g.file, text('twoActive', r.lang, { list: active.map((x) => x.id).join(', '), closed: board.say(STATUS[1], r.lang) }));
   return r;
 }
 
@@ -535,8 +596,12 @@ function apply(name, old, changes, lang) {
     }
   }
   if (!isDeepStrictEqual(e.look().goal, want)) throw refuse('differs', lang);
+  if (Buffer.byteLength(e.text()) > board.MAX_SIZE) throw refuse('tooLarge', lang, KB);
   return { text: e.text(), goal: want };
 }
+
+/** One write at a time: two processes of the program do not write over each other. @template T @param {string} dir @param {string} lang @param {() => T} fn @returns {T} */
+const locked = (dir, lang, fn) => disk(lang, () => board.withLock(path.join(dir, LOCK), text('held', lang), fn));
 
 /**
  * An edit of one goal: title, status, result, keep, avoid, conditions. A condition is named by its `id`, one without `id` is new, and
@@ -548,24 +613,30 @@ function update(project, ref, changes) {
   const lang = board.boardLang(project);
   if (!ID_RE.test(String(ref))) throw refuse('badId', lang, { v: String(ref) });
   const num = Number(ref.slice(1));
-  for (let i = 0; ; i++) {
-    if (!fs.existsSync(dir)) throw refuse('noGoal', lang, { id: `g${num}` });
-    board.ownRoot(project, dir);
-    const names = scan(dir).byNum.get(num) || [];
-    if (!names.length) throw refuse('noGoal', lang, { id: `g${num}` });
-    if (names.length > 1) throw refuse('sameNumber', lang, { id: `g${num}`, list: names.join(', ') });
-    const file = path.join(dir, names[0]);
-    const old = board.readSmall(file);
-    const was = parse(names[0], old, lang);
-    if ('error' in was) throw new Error(was.error);
-    const next = apply(names[0], old, changes, lang);
-    if (next.goal.status === STATUS[0] && was.goal.status !== STATUS[0]) mayAct(read(project), was.goal.id);
-    if (next.text === old) return next.goal;
-    // The file was changed between the read and the write: the edit is made anew on the new text.
-    try { board.replace(file, next.text, old); return next.goal; } catch (e) {
-      if (!e || /** @type {any} */ (e).code !== 'KERMACH_CHANGED' || i >= 2) throw e;
+  // Before the lock: it is a file in this folder.
+  if (!fs.existsSync(dir)) throw refuse('noGoal', lang, { id: `g${num}` });
+  files(project, dir, lang);
+  return locked(dir, lang, () => {
+    for (let i = 0; ; i++) {
+      const names = files(project, dir, lang).byNum.get(num) || [];
+      if (!names.length) throw refuse('noGoal', lang, { id: `g${num}` });
+      if (names.length > 1) throw refuse('sameNumber', lang, { id: `g${num}`, list: names.join(', ') });
+      const file = path.join(dir, names[0]);
+      const old = textOf(file, lang);
+      const was = parse(names[0], old, lang);
+      if ('error' in was) throw new Error(was.error);
+      const next = apply(names[0], old, changes, lang);
+      if (next.goal.status === STATUS[0] && was.goal.status !== STATUS[0]) mayAct(read(project), was.goal.id);
+      if (next.text === old) return next.goal;
+      // A person or another program does not know of the lock. The file was changed between the read and the write: the edit is made
+      // anew on the new text.
+      try { board.replace(file, next.text, old); return next.goal; } catch (e) {
+        const { code } = /** @type {any} */ (e) || {};
+        if (code !== 'KERMACH_CHANGED') throw refuse('notWritten', lang, { v: names[0] });
+        if (i >= 2) throw Object.assign(refuse('changed', lang), { code });
+      }
     }
-  }
+  });
 }
 
 /**
@@ -577,23 +648,27 @@ function create(project, data) {
   known(data, GOAL_KEYS.filter((k) => k !== 'status'), lang);
   for (const k of ['title', 'result', 'conditions']) if (!data[k] || !String(data[k]).trim()) throw refuse('needed', lang, { v: k });
   const { title, ...rest } = data;
-  const textOf = (/** @type {string} */ id) => {
+  const made = (/** @type {string} */ id) => {
     const empty = Object.values(SECTIONS).flatMap((s) => ['', `## ${board.say(s, lang)}`, '—']);
     const start = ['---', `id: ${id}`, `status: ${board.say(STATUS[0], lang)}`, `created: ${board.stamp()}`, '---', `# ${oneLine(title, 'title', lang)}`, ...empty, ''].join('\n');
     return apply(`${id}.md`, start, rest, lang).text;
   };
   // Checked before the folder is made: a refusal leaves nothing behind.
-  textOf('g1');
-  mayAct(read(project));
-  const dir = board.ensureRoot(project, root(project));
-  for (let i = 0; ; i++) {
-    const id = `g${Math.max(0, ...scan(dir).byNum.keys()) + 1}`;
-    try { fs.writeFileSync(path.join(dir, `${id}.md`), textOf(id), { encoding: 'utf8', flag: 'wx' }); return id; } catch (e) {
-      if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i >= 19) throw e;
+  made('g1');
+  if (!board.alive.ok(path.resolve(project))) throw refuse('noProject', lang, { v: project });
+  const dir = root(project);
+  disk(lang, () => board.ensureRoot(project, dir), () => refuse('outside', lang));
+  files(project, dir, lang);
+  return locked(dir, lang, () => {
+    for (let i = 0; ; i++) {
+      // Only under the lock: before it a neighbor may be halfway through its file. Anew each time: a goal made meanwhile is in force now.
+      mayAct(read(project));
+      const id = `g${Math.max(0, ...files(project, dir, lang).byNum.keys()) + 1}`;
+      try { fs.writeFileSync(path.join(dir, `${id}.md`), made(id), { encoding: 'utf8', flag: 'wx' }); return id; } catch (e) {
+        if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i >= 19) throw e;
+      }
     }
-    // Another process has just made a goal of this number: it is in force now.
-    mayAct(read(project));
-  }
+  });
 }
 
 /** One goal as text: the result, the prohibitions, every condition with its state and check. @param {Goals} r @param {Goal} g */

@@ -450,7 +450,8 @@ function ownRoot(project, dir) {
 function ensureRoot(project, dir = root(project)) {
   if (!alive.ok(path.resolve(project)) || !fs.statSync(path.resolve(project)).isDirectory()) throw new Error(`нет папки проекта ${project}`);
   for (const d of [path.dirname(dir), dir]) {
-    if (!fs.existsSync(d)) fs.mkdirSync(d);
+    // recursive: another process may have just made it.
+    if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
     ownRoot(project, d);
   }
   return dir;
@@ -2315,13 +2316,20 @@ function withNoteLock(project, fn) { return runSync(noteLockSteps(project, fn, L
  */
 function withNoteLockAsync(project, fn) { return runAsync(noteLockSteps(project, fn, LOCK_STEP_ASYNC_MS)); }
 /**
+ * The same lock in another file (goal.js), synchronous. busy is the refusal when a neighbor does not release it in time.
+ * @template T @param {string} file its folder exists @param {string} busy @param {() => T} fn @returns {T}
+ */
+function withLock(file, busy, fn) { return runSync(lockSteps(file, busy, fn, LOCK_STEP_MS)); }
+/** @template T @param {string} project @param {() => T} fn @param {number} step @returns {Generator<number, T, void>} */
+function* noteLockSteps(project, fn, step) {
+  return yield* lockSteps(inside(ensureRoot(project), NOTE_LOCK), 'заметки сейчас правит другая сессия — повторите команду через несколько секунд', fn, step);
+}
+/**
  * The steps of withNoteLock (t1992): yield is a pause before a new attempt to take the lock.
  * Taking the lock, fn and releasing the lock are one synchronous piece after the last pause: there are no pauses under the lock, as before.
- * @template T @param {string} project @param {() => T} fn @param {number} step the pause between attempts, ms @returns {Generator<number, T, void>}
+ * @template T @param {string} file @param {string} busy @param {() => T} fn @param {number} step the pause between attempts, ms @returns {Generator<number, T, void>}
  */
-function* noteLockSteps(project, fn, step) {
-  const dir = ensureRoot(project);
-  const file = inside(dir, NOTE_LOCK);
+function* lockSteps(file, busy, fn, step) {
   const mine = JSON.stringify({ pid: process.pid, at: Date.now(), r: Math.random().toString(36).slice(2) });
   const until = Date.now() + LOCK_WAIT_MS;
   for (let round = 0; ; round++) {
@@ -2331,7 +2339,7 @@ function* noteLockSteps(project, fn, step) {
     // and in the window main process (withNoteLockAsync) also a thread without a single yield (spikes/t2004-notelock/probe-cpu-before.txt).
     // A released abandoned lock also waits one step before a new attempt: 25 ms in the command, 100 ms in the window.
     if (round > 0) {
-      if (Date.now() > until) throw new Error('заметки сейчас правит другая сессия — повторите команду через несколько секунд');
+      if (Date.now() > until) throw new Error(busy);
       yield step;
     }
     try { fs.writeFileSync(file, mine, { flag: 'wx' }); break; } catch (e) {
@@ -3328,4 +3336,4 @@ function proofChecklist(card, bases, start, say = sayRu) {
 
 module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
   // What goal.js builds the file of a goal with: the same parsing, words and write as the files of the board.
-  alive, ensureRoot, readSmall, parse, put, joined, replace, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };
+  alive, ensureRoot, readSmall, parse, put, joined, replace, withLock, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };
