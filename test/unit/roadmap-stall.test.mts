@@ -1,14 +1,16 @@
 // A card whose agent stands on a question does not stand in silence (#425). The screens are recordings of the real agents
 // (test/fixtures/agent-screens/README.md), the plugin is the real main part of the roadmap with a ctx of this test.
-import { afterEach, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const { askOnScreen } = require('../../plugins/roadmap/tab-ask.js');
+const boardFiles = require('../../plugins/roadmap/board.js');
 const screenOf = (name: string) =>
   fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'agent-screens', `${name}.txt`), 'utf8');
 
@@ -54,6 +56,7 @@ const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 const open: { stop: () => void; dir: string }[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const o of open.splice(0)) {
     o.stop();
     fs.rmSync(o.dir, { recursive: true, force: true, maxRetries: 5 });
@@ -61,7 +64,7 @@ afterEach(() => {
 });
 
 /** The plugin with a board of two cards; the tab list and the screens are what the test says. The poll goes every 40 ms. */
-function start(agent: string, stall: Record<string, number> = {}) {
+function start(agent: string, stall: Record<string, number | undefined> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-stall-'));
   const project = path.join(dir, 'shop');
   const root = path.join(project, '.kermach', 'roadmap');
@@ -78,6 +81,7 @@ function start(agent: string, stall: Record<string, number> = {}) {
     shown: [] as { sid: string; focus: unknown }[],
   };
   const subs: ((m: any) => void)[] = [];
+  const reads = { after: (_sid: string, _format: string) => {} };
   const data = path.join(dir, 'data');
   fs.mkdirSync(data);
   const ctx = {
@@ -93,7 +97,11 @@ function start(agent: string, stall: Record<string, number> = {}) {
       },
     },
     send: () => true,
-    readTab: async (sid: string) => ({ text: screens.get(sid) ?? '' }),
+    readTab: async (sid: string, format: string) => {
+      const text = screens.get(sid) ?? '';
+      reads.after(sid, format);
+      return { text };
+    },
     writeTab: async (sid: string, text: string) => {
       got.written.push({ sid, data: text });
       return { ok: true };
@@ -118,13 +126,30 @@ function start(agent: string, stall: Record<string, number> = {}) {
     notify: (o: any) => got.notes.push(o),
   };
   const api = require('../../plugins/roadmap/main.js')(ctx);
-  open.push({ stop: () => api.stop('test'), dir });
+  const here = { stop: () => api.stop('test'), dir };
+  open.push(here);
   const fileOf = (id: string) => fs.readFileSync(path.join(root, `${id}.md`), 'utf8');
   return {
     api,
     got,
     tabs,
     screens,
+    /** What happens right after the plugin has read a screen. */
+    reads,
+    /** The file with the last board, the window shows it first after a restart. */
+    shot: () => {
+      const at = path.join(data, 'board-shot');
+      const files = fs.existsSync(at) ? fs.readdirSync(at).filter((f) => f.endsWith('.json')) : [];
+      return files.map((f) => fs.readFileSync(path.join(at, f), 'utf8')).join('');
+    },
+    /** The window is opened again: the plugin starts anew with the same files and settings. */
+    reopen: () => {
+      api.stop('test');
+      subs.length = 0;
+      const next = require('../../plugins/roadmap/main.js')(ctx);
+      here.stop = () => next.stop('test');
+      return next;
+    },
     fileOf,
     status: (id = 't1') => /^status: (.*)$/m.exec(fileOf(id))![1],
     run: async (id = 't1', from = '') => {
@@ -177,6 +202,26 @@ const QUESTIONS: [screen: string, agent: string, question: string][] = [
   ['codex-trust', 'codex', 'Trust this folder?'],
   ['codex-trust-narrow', 'codex', 'Trust this folder?'],
   ['codex-command', 'codex', 'Would you like to run the following command?'],
+  ['codex-command-long', 'codex', 'Would you like to run the following command?'],
+];
+/** The recorded long command with one line of it replaced: not a recording. */
+const LINE = '  Set-Content -LiteralPath note20.txt -Value 20\n';
+const longWith = (lines: string) => {
+  const text = screenOf('codex-command-long');
+  expect(text.split(LINE)).toHaveLength(2);
+  return text.replace(LINE, lines);
+};
+/** The recording with the cursor on another option, as after an arrow key of the person. */
+const cursorDown = (name: string, first: string, next: string) => {
+  const text = screenOf(name);
+  const mark = text[text.lastIndexOf(first) - 2]!;
+  expect(mark).toMatch(/[❯›]/);
+  expect(text).toContain(`  ${next}`);
+  return text.replace(`${mark} ${first}`, `  ${first}`).replace(`  ${next}`, `${mark} ${next}`);
+};
+const TRUSTS: [screen: string, agent: string, first: string, next: string][] = [
+  ['codex-trust', 'codex', '1. Trust and continue', '2. Back to Agent Command Center'],
+  ['claude-trust', 'claude', 'No, exit', 'Yes, I trust this folder'],
 ];
 const ORDINARY: [screen: string, agent: string][] = [
   ['claude-work', 'claude'],
@@ -474,6 +519,8 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
   it.each([
     ['a menu without a question', '  $ deploy --token abc123'],
     ['a command that ends as a question', 'Pick one\n\n  $ deploy --token abc123 --to host?'],
+    ['the same, shifted as in Codex', '  Pick one\n\n  $ deploy --token abc123 --to host?'],
+    ['a permission without a question mark, shifted', '  Allow this command\n\n  $ deploy --token abc123 --to host?'],
     ['a permission without a question mark', 'Allow this command\n\n  $ deploy --token abc123 --to host?'],
   ])('does not carry the command, it may hold a secret: %s', async (_name, above) => {
     const p = start('codex');
@@ -482,6 +529,184 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
     await p.comes('ждёт ответа');
     expect(p.about(sid)).toHaveLength(1);
     expect(JSON.stringify([p.got, await p.board()])).not.toContain('abc123');
+  });
+
+  it.each([0, 9, 20, 21, 25, 60, 400])('knows the permission over a command of %i more lines', (n) => {
+    // The recorded short command made longer.
+    const text = screenOf('codex-command');
+    const last = "  $ Set-Content -LiteralPath 'note.txt' -Value 'probe' -NoNewline\n";
+    expect(text.split(last)).toHaveLength(2);
+    const more = Array.from({ length: n }, (_, i) => `  Set-Content -LiteralPath note${i}.txt -Value ${i}\n`);
+    expect(askOnScreen(text.replace(last, last + more.join('')), 'codex')).toEqual({
+      kind: 'perm',
+      text: 'Would you like to run the following command?',
+    });
+  });
+
+  it.each([
+    ['no state', '', false],
+    ['the state says "waiting"', 'waiting', false],
+    ['a hook tells of it', 'waiting', true],
+  ])('is a permission also when the command is long: %s', async (_name, state, hook) => {
+    const p = start('codex');
+    const sid = await p.run();
+    if (hook) p.tabs[0]!.hook = { event: 'PermissionRequest', tool: 'Bash', what: 'Set-Content' };
+    p.screens.set(sid, screenOf('codex-command-long'));
+    if (state) p.state(sid, state);
+    await p.comes('ждёт ответа');
+    await rest(300);
+    expect(p.about(sid)).toHaveLength(1);
+    expect(p.about(sid)[0]!.text).toMatch(/asks for (a )?permission/);
+    expect(p.got.shown).toEqual([]);
+    const c = (await p.board()).cards.find((x: any) => x.id === 't1');
+    expect(c.askScreen).toBe('Would you like to run the following command?');
+  });
+
+  it.each([
+    ['a line that ends as a question', '  Invoke-Thing -Token abc123 -Force?\n'],
+    ['a line in the words of a permission', '  Do you want to send abc123?\n'],
+    ['the same after an empty line', '\n  Allow abc123 to go?\n'],
+    ['the same before a line with a dollar', '\n  Allow abc123 to go?\n\n  $ abc123\n'],
+    ['words about trust', '\n  Do you trust the files of abc123?\n  exit\n'],
+  ])('does not carry a line of a long command: %s', async (_name, lines) => {
+    for (const hook of [false, true]) {
+      const p = start('codex');
+      const sid = await p.run();
+      if (hook) p.tabs[0]!.hook = { event: 'PermissionRequest', tool: 'Bash', what: 'Set-Content' };
+      p.screens.set(sid, longWith(lines).replace('`Set-Content -LiteralPath note1.txt', '`exit'));
+      if (hook) p.state(sid, 'waiting');
+      await p.comes('ждёт ответа');
+      await rest(200);
+      const board = await p.board();
+      expect(p.about(sid)).toHaveLength(1);
+      expect(JSON.stringify([p.got, board])).not.toContain('abc123');
+      expect(board.cards.find((x: any) => x.id === 't1').askScreen).toBe(
+        'Would you like to run the following command?',
+      );
+    }
+  });
+
+  it('does not carry the command either when the words of the question are not known', () => {
+    const codex = longWith('  Invoke-Thing -Token abc123 -Force?\n').replace('Would you like to run', 'Now run');
+    expect(askOnScreen(codex, 'codex')).toEqual({ kind: 'menu', text: 'Now run the following command?' });
+    expect(askOnScreen(codex.replace('command?', 'command'), 'codex')).toEqual({ kind: 'menu', text: '…' });
+    const claude = screenOf('claude-command')
+      .replace(' mkdir probe-dir\n╌', ' ────────────\n Send abc123?\n╌')
+      .replace('Do you want to proceed?', 'Proceed with it');
+    expect(claude).toContain('Send abc123?');
+    expect(askOnScreen(claude, 'claude')).toEqual({ kind: 'menu', text: 'Bash command' });
+  });
+
+  it('does not take the words of the conversation for the question', () => {
+    const said = '• I need one more thing.\n\n  Would you like to see the plan?\n\n\n  Would you like to run';
+    expect(askOnScreen(screenOf('codex-command').replace('  Would you like to run', said), 'codex').text).toBe(
+      'Would you like to run the following command?',
+    );
+    const menu = '• Shall I go on?\n\n• Done.\n\n  Pick a colour\n\n› 1. Red\n  2. Blue\n\n  Press enter to confirm\n';
+    expect(askOnScreen(menu, 'codex')).toEqual({ kind: 'menu', text: '…' });
+    expect(askOnScreen(menu.replace('a colour', 'a colour?'), 'codex')).toEqual({
+      kind: 'menu',
+      text: 'Pick a colour?',
+    });
+  });
+
+  it('does not look for a question of Claude far above a menu without a frame', () => {
+    const menu = `Do you want to go on?\n${'a line\n'.repeat(60)}\n ❯ 1. Red\n   2. Blue\n\n enter to confirm\n`;
+    expect(askOnScreen(menu, 'claude')).toEqual({ kind: 'menu', text: '…' });
+  });
+
+  it.each(TRUSTS)('%s: is the same question when the person moves the cursor', async (screen, agent, first, next) => {
+    for (const state of ['', 'waiting']) {
+      const p = start(agent);
+      const sid = await p.run();
+      p.screens.set(sid, screenOf(screen));
+      if (state) p.state(sid, state);
+      await p.comes('ждёт ответа');
+      p.screens.set(sid, cursorDown(screen, first, next));
+      await rest(300);
+      expect(p.about(sid)).toHaveLength(1);
+      const c = (await p.board()).cards.find((x: any) => x.id === 't1');
+      expect(c.askScreen).toBe('Trust this folder?');
+    }
+  });
+
+  it.each(TRUSTS)('%s: with other options it is not the question about trust', (screen, agent, first, next) => {
+    const text = screenOf(screen).replace(first, '1. Red').replace(next, '2. Blue');
+    expect(askOnScreen(text, agent).kind).toBe('menu');
+  });
+
+  it('holds a line whose tab gets a question between the look and the typing', async () => {
+    const p = start('claude');
+    p.main('src');
+    const field = p.screens.get('src')!;
+    const sid = await p.run('t1', 'src');
+    let looks = 0;
+    // The look for a question reads the text. The look at the field is next: the colours and, as there are none, the text again.
+    p.reads.after = (at, format) => {
+      if (at === 'src' && (format === 'ansi' || looks) && ++looks === 2)
+        p.screens.set('src', screenOf('claude-command'));
+    };
+    p.screens.set(sid, screenOf('claude-trust'));
+    expect(await until(() => looks > 1)).toBe(true);
+    await rest(400);
+    expect(p.got.written).toEqual([]);
+    expect(p.got.notes).toHaveLength(1);
+    p.screens.set('src', field);
+    expect(await until(() => p.lines('src').length > 0, 5000)).toBe(true);
+    expect(p.lines('src')[0]).toContain('Trust this folder?');
+    await rest(300);
+    expect(p.lines('src')).toHaveLength(1);
+    expect(p.got.notes).toHaveLength(1);
+  });
+
+  it('is not looked for on the old screen of a sleeping tab: the line wakes it', async () => {
+    const p = start('claude');
+    p.main('src');
+    p.tabs.find((t) => t.sid === 'src')!.pid = 0;
+    p.screens.set('src', screenOf('claude-trust'));
+    const sid = await p.run('t1', 'src');
+    p.screens.set(sid, screenOf('claude-mcp'));
+    expect(await until(() => p.lines('src').length > 0)).toBe(true);
+  });
+
+  it('is not shown from the board of the former window', async () => {
+    const p = start('claude');
+    const sid = await p.run();
+    p.screens.set(sid, screenOf('claude-trust'));
+    await p.comes('ждёт ответа');
+    await p.board();
+    expect(await until(() => p.shot().includes('askScreen'), 5000)).toBe(true);
+    p.screens.set(sid, screenOf('claude-work'));
+    await p.comes('в работе');
+    // The files are read slowly: the window gets the former board first.
+    const prime = boardFiles.prime;
+    vi.spyOn(boardFiles, 'prime').mockImplementation(async (...a: any[]) => {
+      await rest(300);
+      return prime(...a);
+    });
+    const c = (await p.reopen().handle('board')).cards.find((x: any) => x.id === 't1');
+    expect(p.shot()).toContain('askScreen');
+    expect(c.status).toBe('ждёт ответа');
+    expect(c.askScreen).toBeUndefined();
+  });
+
+  it('is in the row of the card in the window', () => {
+    // The window part needs a page, so the function that draws a row is taken out of it.
+    const src = fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', 'window.js'), 'utf8');
+    const body = /\n  const cardRow = (\(c, byId, pick = false\) => \{\n[\s\S]*?\n  \});\n/.exec(src)![1];
+    const names = {
+      got: (o: any, k: string) => o[k],
+      RM_STATUS: { 'ждёт ответа': { icon: '?', tone: 'warn' } },
+      shownWord: (c: any) => c.status,
+      wItems: new Map(),
+      crBadge: () => '',
+      when: () => '',
+      esc: (s: unknown) => String(s).replaceAll('<', '&lt;'),
+    };
+    const row = vm.runInNewContext(`(${body})`, names);
+    const one = { id: 't1', title: 'Card', status: 'ждёт ответа', depends: [] };
+    expect(row({ ...one, askScreen: 'Trust <this> folder?' }, new Map())).toContain('· Trust &lt;this> folder?');
+    expect(row(one, new Map())).not.toContain('undefined');
   });
 
   it('does not make the next launch take a stronger model', async () => {
@@ -509,6 +734,43 @@ describe('an agent whose tab has no state', { timeout: 20000 }, () => {
     expect(p.about(sid)[0]!.text).toContain('t1');
     await rest(400);
     expect(p.about(sid)).toHaveLength(1);
+  });
+
+  it('counts as stopped after a minute when the settings name no term', async () => {
+    const p = start('claude', { startSec: undefined });
+    const sid = await p.run();
+    p.screens.set(sid, 'A screen of a later version\n');
+    await rest(300);
+    const now = Date.now;
+    let on = 58_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + on);
+    await rest(300);
+    expect(p.got.notes).toEqual([]);
+    on = 61_000;
+    expect(await until(() => p.about(sid).length > 0)).toBe(true);
+  });
+
+  it.each([
+    ['the screen goes on', (p: ReturnType<typeof start>, sid: string) => p.screens.set(sid, 'Another screen\n')],
+    ['the tab gets a state', (p: ReturnType<typeof start>, sid: string) => p.state(sid, 'working')],
+  ])('is reported again when it stops a second time: %s', async (_name, go) => {
+    const p = start('claude', { startSec: 0.2 });
+    const sid = await p.run();
+    p.screens.set(sid, 'A screen of a later version\n');
+    expect(await until(() => p.about(sid).length > 0)).toBe(true);
+    go(p, sid);
+    await rest(120);
+    if (p.tabs[0]!.state) p.state(sid, '');
+    expect(await until(() => p.about(sid).length > 1)).toBe(true);
+  });
+
+  it('is not judged while it sleeps', async () => {
+    const p = start('claude', { startSec: 0.2 });
+    const sid = await p.run();
+    p.tabs[0]!.pid = 0;
+    p.screens.set(sid, 'A screen of a later version\n');
+    await rest(700);
+    expect(p.got.notes).toEqual([]);
   });
 
   it('is not reported after the short term when the screen says that the agent works', async () => {
