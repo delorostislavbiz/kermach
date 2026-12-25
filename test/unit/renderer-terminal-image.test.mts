@@ -3,6 +3,7 @@
 // card and the picture are made-up elements that write into the journal what is done to them.
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { recordedCases } from './legacy-record.mts';
 import { both, newSide, type Scene, type Side } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
@@ -30,8 +31,18 @@ await new Promise<void>((done) => screen.write(ROWS.join('\r\n'), done));
 const PANE = { w: 400, h: 250 };
 
 const at = (col: number, row: number) => ({ clientX: col * 10 - 5, clientY: row * 20 - 10 });
+// The journals of the legacy terminal. The line with `legacy` goes with the legacy pages (S10), and the comparison with `old` too.
+const record = recordedCases('terminal-image');
+/** A text of the card is kept as its key: the words are those of ru.json, and may be written better. */
+const ru = createRequire(import.meta.url)('../../plugins/translate/ru.json');
+const TEXTS = ['term.imageLoading', 'term.imageMissing'];
+const keyed = (lines: readonly string[]) =>
+  lines.map((l) => TEXTS.reduce((line, k) => (line === `card text ${ru[k]}` ? `card text <${k}>` : line), l));
 const same = async (scene: Scene, steps: (side: Side) => unknown) => {
   const { old, now } = await both({ screen, pane: PANE, ...scene }, steps);
+  const key = record.key();
+  record.legacy(key, keyed(old));
+  record.now(key, keyed(now));
   expect(now).toEqual(old);
   return now;
 };
