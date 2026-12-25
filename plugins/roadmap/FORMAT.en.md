@@ -517,7 +517,7 @@ A condition is three lines:
 - `State:` — `open`; `done 2026-10-14 — what confirms it`; `dropped 2026-10-15 — the reason`. The date may be left out, but what stands after the dash is required for `done` and `dropped`.
 - A condition that is no longer needed is not deleted but dropped. "Dropped" does not count as done: the score "1 of 2 done" has no dropped ones in it, their number stands apart.
 - If the state is not clear (an unknown word, `dropped` without a reason, no line), the condition counts as open and the program gives a remark. A list item without a number, a heading `### c2: …` and a condition below the list under a heading `## …` of your own are not conditions, there is a remark about them too.
-- The command and the state are one line each. The text of a condition and what a human looks at may go on over the next lines. The program does not read the other lines under a condition: it gives a remark, and an edit leaves them in place.
+- The command and the state are one line each. The text of a condition and what a human looks at may go on over the next lines. The program does not read other lines right under them: it gives a remark about the first one, and an edit leaves them in place. After an empty line there is free text, without a remark.
 
 A person changes the goal and drops conditions. The program does not watch over this yet.
 To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4. No board but a folder of goals — the goal is read all the same; neither a board nor a folder of goals — code 3.
