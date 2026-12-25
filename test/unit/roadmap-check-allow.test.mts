@@ -344,6 +344,12 @@ describe('a pattern', () => {
     ['node --test a.js', 'node --test {файлы}'],
     ['npm run test -- a.js', 'npm run test -- {файлы}'],
     ['bun test a.js', 'bun test {файлы}'],
+    ['npx eslint a.js b.js', 'npx eslint {файлы}'],
+    ['./node_modules/.bin/eslint.cmd a.js', './node_modules/.bin/eslint.cmd {файлы}'],
+    ['npm run test:unit a.js', 'npm run test:unit {файлы}'],
+    ['vitest run a.js -t cart', 'vitest run {файлы} -t {имена}'],
+    ['./a.js b.js', './a.js {файлы}'],
+    ['go test ./a.js -run Cart', 'go test {файлы} -run {имена}'],
     ['cargo test cart', 'cargo test {имена}'],
     ['npm test', 'npm test'],
   ])('is offered for %s', async (line, pattern) => {
@@ -374,6 +380,24 @@ describe('a pattern', () => {
     ['npm --prefix ./a.js test', 'npm --prefix ./b.js test'],
     ['npm i -g one', 'npm i -g two'],
     ['docker run -t one', 'docker run -t two'],
+    ['npm i jest -g one', 'npm i jest -g two'],
+    ['npm run t1', 'npm run t2'],
+    // Programs nobody has listed: what they do with a file is not known.
+    ['electron a.js', 'electron b.js'],
+    ['npx vite-node a.js', 'npx vite-node b.js'],
+    ['pnpm exec electron a.js', 'pnpm exec electron b.js'],
+    ['node18 a.js', 'node18 b.js'],
+    ['nodemon a.js', 'nodemon b.js'],
+    ['time ./a.js', 'time ./b.js'],
+    ['source a.js', 'source b.js'],
+    ['poetry run ./a.js', 'poetry run ./b.js'],
+    ['poetry run electron a.js', 'poetry run electron b.js'],
+    ['coverage run a.js', 'coverage run b.js'],
+    ['python -m pdb a.js', 'python -m pdb b.js'],
+    ['concurrently a.js b.js', 'concurrently a.js c.js'],
+    ['make test a.js', 'make test b.js'],
+    ['npm i jest ./a.js', 'npm i jest ./b.js'],
+    ['npm test node a.js', 'npm test node b.js'],
   ])('that is offered for "%s" does not let through "%s"', async (one, two) => {
     const p = start({ t1: one, t2: two });
     await p.ok((await p.state()).pattern);
@@ -448,6 +472,16 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     p.write('t2', 'npm test b.js', 'в работе');
     await p.kept('t2');
     p.write('t1', 'npm test c.js', 'готово');
+    await p.kept('t1');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
+  });
+
+  it('is the one of the queue when the main session changes it as it takes the card', async () => {
+    const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' }, { solo: true });
+    await p.ok('npm test {файлы}');
+    p.write('t2', 'npm test b.js', 'в работе');
+    await p.kept('t2');
+    p.write('t1', 'npm test c.js', 'в работе');
     await p.kept('t1');
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
   });
@@ -543,53 +577,53 @@ describe('a card without a command', () => {
   });
 });
 
-describe('the form of the card', () => {
-  const NEW = { st: 'new', line: 'npm test <a.js', folder: '/work/shop', pattern: 'npm test {файлы}' };
-  const form = () => {
-    const t = (_key: string, ru: string, v: Record<string, unknown> = {}) =>
-      ru.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all));
-    const page: any = { I18n: { t } };
-    if (fs.existsSync(FORM)) vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
-    expect(page.kermachCheckForm).toBeTypeOf('function');
-    const field = { value: '' };
-    let html = '';
-    const box = {
-      hidden: true,
-      get innerHTML() {
-        return html;
-      },
-      set innerHTML(v: string) {
-        html = v;
-        field.value = /value="([^"]*)"/.exec(v)?.[1] ?? '';
-      },
-      querySelector: () => field,
-    };
-    const calls: any[][] = [];
-    let state: any = {};
-    let answer: any = null;
-    const f = page.kermachCheckForm({
-      esc: (s: unknown) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
-      api: async (...a: any[]) => {
-        calls.push(a);
-        return a[0] === 'checkState' ? state : answer;
-      },
-      card: () => 't1',
-      box: () => box,
-    });
-    return {
-      f,
-      box,
-      field,
-      calls,
-      text: () => html.replace(/<[^>]*>/g, ' '),
-      show: async (s: any, a: any = null) => {
-        state = s;
-        answer = a;
-        await f.refresh();
-      },
-    };
+const NEW = { st: 'new', line: 'npm test <a.js', folder: '/work/shop', pattern: 'npm test {файлы}' };
+const form = () => {
+  const t = (_key: string, ru: string, v: Record<string, unknown> = {}) =>
+    ru.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all));
+  const page: any = { I18n: { t } };
+  if (fs.existsSync(FORM)) vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
+  expect(page.kermachCheckForm).toBeTypeOf('function');
+  const field = { value: '' };
+  let html = '';
+  const box = {
+    hidden: true,
+    get innerHTML() {
+      return html;
+    },
+    set innerHTML(v: string) {
+      html = v;
+      field.value = /value="([^"]*)"/.exec(v)?.[1] ?? '';
+    },
+    querySelector: () => field,
   };
+  const calls: any[][] = [];
+  let state: any = {};
+  let answer: any = null;
+  const f = page.kermachCheckForm({
+    esc: (s: unknown) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+    api: async (...a: any[]) => {
+      calls.push(a);
+      return a[0] === 'checkState' ? state : answer;
+    },
+    card: () => 't1',
+    box: () => box,
+  });
+  return {
+    f,
+    box,
+    field,
+    calls,
+    text: () => html.replace(/<[^>]*>/g, ' '),
+    show: async (s: any, a: any = null) => {
+      state = s;
+      answer = a;
+      await f.refresh();
+    },
+  };
+};
 
+describe('the form of the card', () => {
   it('shows the command whole, the folder and what the command does', async () => {
     const w = form();
     await w.show(NEW);
@@ -622,6 +656,18 @@ describe('the form of the card', () => {
     for (const t of ['npm run old', 'npm test &lt;a.js']) expect(w.text()).toContain(t);
     await w.show({ st: 'none', line: '', folder: '/work/shop' });
     expect(w.box.hidden).toBe(true);
+  });
+});
+
+describe('the form of a command that is never run', () => {
+  it.each([
+    ['as it came', { st: 'bad' }],
+    ['as the agent has changed it', { st: 'changed', was: 'npm test' }],
+  ])('has nothing to approve it with: %s', async (_what, s) => {
+    const w = form();
+    await w.show({ line: 'npm test & del', folder: '/work/shop', pattern: '', why: 'sign', what: '&', ...s });
+    expect(w.text()).toContain('Знак &amp; в команде запрещён');
+    expect(w.box.innerHTML).not.toMatch(/<button|<input/);
   });
 });
 
