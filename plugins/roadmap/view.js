@@ -21,11 +21,12 @@ const LEFT = new Set(['done', 'fail', 'closed', 'off']);
 /** @typedef {{ wait: Row[], work: Row[], ready: Row[], blocked: Row[], done: string[], free: string[] }} Groups */
 /**
  * depDone: the main part counts a dependency as finished (the wave asks the same); launches: the program opens tabs for the cards of the phase;
- * starting: the tab of the card is opening; stalls: where a card stands and since when; isDraft: a draft of a distant phase.
- * @typedef {{ depDone: (c: any) => boolean, launches?: (f: any) => boolean, starting?: (id: string) => boolean, stalls?: Record<string, any>, isDraft?: (c: any) => boolean }} Opt
+ * starting: the tab of the card is opening; stalls: where a card stands and since when.
+ * @typedef {{ depDone: (c: any) => boolean, launches?: (f: any) => boolean, starting?: (id: string) => boolean, stalls?: Record<string, any> }} Opt
  */
 
-const draft = (/** @type {any} */ c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
+/** The board has read the word of the key in any of its languages. */
+const draft = (/** @type {any} */ c) => !!c.draft;
 
 /** A phase is done as the window counts it: with signs when all are checked, without them by the status in the file. @param {any} f */
 const phaseDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
@@ -41,7 +42,7 @@ const held = (j) => !!j && (j.status === 'в очереди' || (j.status === '�
 function taken(c, opens, { byId, items, jobs, opt }) {
   const it = items.get(c.id);
   return opens && c.status === 'в очереди' && !(c.run && !c.run.gone) && !(opt.starting && opt.starting(c.id)) && !(it && it.run && !LEFT.has(it.st))
-    && !(Object.hasOwn(jobs, c.id) && held(jobs[c.id])) && c.human !== 'нужен человек' && !(opt.isDraft || draft)(c) && c.depends.every((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
+    && !(Object.hasOwn(jobs, c.id) && held(jobs[c.id])) && c.human !== 'нужен человек' && !draft(c) && c.depends.every((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
 }
 
 /**
@@ -96,7 +97,7 @@ function place(c, opens, x) {
   if (HELD.has(stands)) return ['blocked', { id: c.id, why: (stands === 'slot' && SLOT.get(it.why)) || stands, ...(stands === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
   // Its last dependency has just finished: the wave starts it at the next step.
   if (stands === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
-  if ((opt.isDraft || draft)(c)) return ['blocked', { id: c.id, why: 'draft' }];
+  if (draft(c)) return ['blocked', { id: c.id, why: 'draft' }];
   if (!opens) return ['blocked', { id: c.id, why: 'main' }];
   if (c.human === 'нужен человек') return ['wait', { id: c.id, why: 'human', act: 'open' }];
   return ['ready', { id: c.id, act: 'run', ...(it && it.st === 'fail' ? { why: 'fail', text: String(it.why || '') } : {}) }];

@@ -125,7 +125,7 @@ describe('the picture of the board', () => {
       card('t3', 'в работе'),
       card('t4', 'в очереди'),
       card('t5', 'в очереди', { depends: ['t3'] }),
-      card('t6', 'в очереди', { extra: { draft: 'да' } }),
+      card('t6', 'в очереди', { draft: true }),
       card('t7', 'пауза'),
       card('t8', 'a word of a later version'),
     ];
@@ -190,7 +190,7 @@ describe('the picture of the board', () => {
     ['after a card', card('t7', 'в очереди', { depends: ['t2'] }), 'после t2', null],
     ['after a check', card('t7', 'в очереди', { depends: ['t3'] }), 'после проверки t3', null],
     ['no such card', card('t7', 'в очереди', { depends: ['t9'] }), 'нет карты t9', null],
-    ['a draft', card('t7', 'в очереди', { extra: { draft: 'да' } }), 'черновик', null],
+    ['a draft', card('t7', 'в очереди', { draft: true }), 'черновик', null],
     ['no place', card('t7', 'в очереди'), 'ждёт места', null, { waves: waves('slot') }],
     ['a file', card('t7', 'в очереди'), 'ждёт файл: t2', null, { waves: waves('file', 't2') }],
     ['the limit', card('t7', 'в очереди'), 'лимит подписки', null, { waves: waves('slot', 'лимит подписки') }],

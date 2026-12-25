@@ -798,7 +798,7 @@ function roadmapSetup(host) {
     let meta = shownWord(c);
     let tone = '';
     // A draft of a far phase (t1325, the "draft" field set to yes): the "all" and "independent" waves do not take it until "How to check" is filled in on the check.
-    if (c.status !== 'готово' && String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да') meta += ` · ${T('draft', 'черновик')}`;
+    if (c.status !== 'готово' && c.draft) meta += ` · ${T('draft', 'черновик')}`;
     // The place in a wave (t687): "waits for a slot" before the start; "tab closed, card not done" and "not launched" after.
     const wi = wItems.get(c.id);
     if (wi && wi.st === 'closed' && c.status !== 'готово') { meta += ` · ${T('wave.closed', 'вкладка закрыта, карта не готова')}`; tone = ' warn'; }

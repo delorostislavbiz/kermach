@@ -6,6 +6,7 @@
 //   A file with an error is not edited; an error in one file does not stop reading the others.
 const fs = require('fs');
 const path = require('path');
+const headKeys = require('./head-keys.js');
 // Whether the folder is alive, without freezing windows on a dead network path (t1300); outside the program, existsSync.
 const alive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 
@@ -13,6 +14,8 @@ const DIR = path.join('.kermach', 'roadmap');
 /** If larger, the file is not read: "too large". */
 const MAX_SIZE = 256 * 1024;
 const NAME_RE = /^([tfd])(\d{1,6})\.md$/;
+/** The records of the "Conveyor" mode that a board folder may hold: not wrong names, not read. New ones are written to .kermach/reports/. */
+const RECORD_RE = /^(РЕШЕНО-БЕЗ-ВАС|ИТОГ-f\d{1,6})\.md$/;
 const REF_RE = /^(passport|[tfd]\d{1,6})$/;
 // The value runs to the end of the line together with \r: "." does not take it, and a \r at the line end (a file with \r\r\n) would break the header (t641).
 const KEY_RE = /^([A-Za-z_][\w-]*):([\s\S]*)$/;
@@ -84,6 +87,10 @@ const WORDS = {
   'Журнал': ['Журнал', 'Log', 'Protokoll'],
   'Не проверено человеком': ['Не перевірено людиною', 'Not checked by a human', 'Nicht vom Menschen geprüft'],
   'проверил': ['перевірив', 'checked', 'geprüft'], 'не нужно': ['не потрібно', 'not needed', 'nicht nötig'],
+  'проверяющий': ['перевіряльник', 'checker', 'Prüfer'], 'да': ['так', 'yes', 'ja'], 'нет': ['ні', 'no', 'nein'],
+  'все': ['все', 'all', 'alle'], 'никаких': ['ніяких', 'none', 'keine'],
+  'высокая': ['висока', 'high', 'hoch'], 'обычная': ['звичайна', 'normal', 'normal'], 'низкая': ['низька', 'low', 'niedrig'],
+  'простая': ['проста', 'simple', 'einfach'], 'сложная': ['складна', 'complex', 'komplex'],
 };
 /**
  * Other spellings of header values on read (t1429): an agent wrote an understandable but wrong word, and the card is still read.
@@ -139,9 +146,9 @@ const WARN_TEXT = {
   // t1812: a file parse error
   'approved «{v}» — нужна дата утверждения ГГГГ-ММ-ДД или пусто': ['approved «{v}» — потрібна дата затвердження РРРР-ММ-ДД або порожньо', 'approved «{v}» — needs the approval date YYYY-MM-DD or empty', 'approved «{v}» — nötig ist das Freigabedatum JJJJ-MM-TT oder leer'],
   // t1812: a file parse error
-  'pattern «{v}»: допустимо нет или пусто': ['pattern «{v}»: допустимо нет або порожньо', 'pattern «{v}»: allowed is нет or empty', 'pattern «{v}»: erlaubt ist нет oder leer'],
+  'pattern «{v}»: допустимо нет или пусто': ['pattern «{v}»: допустимо ні або порожньо', 'pattern «{v}»: allowed is no or empty', 'pattern «{v}»: erlaubt ist nein oder leer'],
   // t1812: a file parse error
-  'global «{v}»: допустимо да или пусто': ['global «{v}»: допустимо да або порожньо', 'global «{v}»: allowed is да or empty', 'global «{v}»: erlaubt ist да oder leer'],
+  'global «{v}»: допустимо да или пусто': ['global «{v}»: допустимо так або порожньо', 'global «{v}»: allowed is yes or empty', 'global «{v}»: erlaubt ist ja oder leer'],
   // t1812: a file parse error
   'for «{v}»: допустимы {list} или пусто': ['for «{v}»: допустимі {list} або порожньо', 'for «{v}»: allowed are {list} or empty', 'for «{v}»: erlaubt sind {list} oder leer'],
   // t1812: a file parse error
@@ -175,6 +182,9 @@ const WARN_TEXT = {
   'from: «{s}» — нужно k<номер> дела': ['from: «{s}» — потрібно k<номер> справи', 'from: "{s}" — need k<number> of the case', 'from: „{s}“ — nötig ist k<Nummer> des Falls'],
   'bug_phase: «{s}» — нужно f<номер> или пусто': ['bug_phase: «{s}» — потрібно f<номер> або порожньо', 'bug_phase: "{s}" — need f<number> or empty', 'bug_phase: „{s}“ — nötig ist f<Nummer> oder leer'],
   'bug_by: «{s}» — допустимы {v}': ['bug_by: «{s}» — припустимі {v}', 'bug_by: "{s}" — allowed: {v}', 'bug_by: „{s}“ — erlaubt: {v}'],
+  // The keys of head-keys.js.
+  '{key}: «{v}» — допустимы {list}': ['{key}: «{v}» — допустимі {list}', '{key}: «{v}» — allowed are {list}', '{key}: «{v}» — erlaubt sind {list}'],
+  '{key}: «{v}» без причины — допишите {why}': ['{key}: «{v}» без причини — допишіть {why}', '{key}: "{v}" without a reason — add {why}', '{key}: „{v}“ ohne Grund — {why} ergänzen'],
   'tested: «{s}» — допустимы {v}': ['tested: «{s}» — припустимі {v}', 'tested: "{s}" — allowed: {v}', 'tested: „{s}“ — erlaubt: {v}'],
   'card_mcp «{s}»: нужно «все», «никаких» или до 16 имён MCP-серверов через запятую{bad} — ключ не действует': [
     'card_mcp «{s}»: потрібно «все», «ніяких» або до 16 імен MCP-серверів через кому{bad} — ключ не діє',
@@ -212,7 +222,7 @@ const warnSay = (k, lang, vars = {}) => {
 /** The reason in the text of a dropped note (t1628): the words of this line are Russian on a board of any language, like the "Wrong (tN):" line. */
 const NOTE_DROP = /^Снята \(\d{4}-\d{2}-\d{2}\):[ \t]*(\S.*)$/m;
 const HEAD_KEYS = {
-  t: ['phase', 'status', 'kind', 'agent', 'model', 'effort', 'depends', 'human', 'created', 'closed', 'source', 'used', 'served', 'from', 'bug_phase', 'bug_by', 'tested'],
+  t: ['phase', 'status', 'kind', 'agent', 'model', 'effort', 'depends', 'human', 'created', 'closed', 'source', 'used', 'served', 'from', 'bug_phase', 'bug_by', 'tested', ...Object.keys(headKeys.CARD_KEYS)],
   f: ['status', 'health', 'health_why', 'health_by', 'health_at'],
   d: ['type', 'card', 'files', 'date', 'agent', 'how', 'until', 'repeats', 'cancelled', 'differs', 'wrong', 'stack', 'from', 'approved', 'pattern', 'global', 'for', 'taken'],
   passport: [],
@@ -233,10 +243,15 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'
  * @typedef {{ text: string, done: boolean }} Criterion
  * @typedef {{ id: string, num: number, file: string, title: string, phase: string, status: string, kind: string, agent: string, model: string,
  *   effort: string, depends: string[], human: string, created: string, closed: string, source: string, used: Record<string, string>, served: string[], fields: Record<string, string>,
- *   body?: string, from: string, bug_phase: string, bug_by: string, tested: string[], extra: Record<string, string> }} Card
+ *   body?: string, draft: boolean, from: string, bug_phase: string, bug_by: string, tested: string[], check_run: string, check_by: string, check_by_why: string, check_heavy: boolean,
+ *   priority: string, priority_why: string, complexity: string, complexity_why: string,
+ *   extra: Record<string, string> }} Card
+ * draft is `draft: yes` in the header (t1325), the word in any board language; the key itself stays in extra.
  * from is the "Tasks" task the card came from (t1163): k<N> in .kermach\tasks of the same project.
  * bug_phase, bug_by: the card fixes an already accepted item (t1637): in which phase the error was accepted and who found it (BUG_BY).
  * tested is the check kind (t1642): Russian words from TESTED; with no field an empty list: such a card is old or was closed bypassing close.
+ * check_run, check_by with check_by_why (the reason after the dash), check_heavy, priority and complexity with their reasons
+ * are the keys of head-keys.js.
  * used is an agent review of given records (t836): d<N> → "helped", "was not needed", "wrong" or "did not open" (t1336: a record not opened does not count in the "helped" share).
  * served is which d<N> the program gave the agent in the task (t1008), written by addServed.
  * @typedef {{ id: string, num: number, file: string, title: string, status: string, health: string, healthWhy: string, healthBy: string, healthAt: string,
@@ -272,6 +287,16 @@ const norm = (s) => s.trim().toLowerCase().replace(/ё/g, 'е').replace(/[’ʼ`
  */
 const canon = (list, v) => list.find((x) => norm(x) === norm(v))
   || list.find((x) => [...(WORDS[x] || []), ...(ALIASES[x] || [])].some((w) => norm(w) === norm(v))) || '';
+/** What head-keys.js takes from here. Only the words of WORDS: a spelling from ALIASES is made for another key ("orchestrator" is the program in for:). */
+const HEAD_WORDS = { canon: (/** @type {string[]} */ list, /** @type {string} */ v) => list.find((x) => [x, ...(WORDS[x] || [])].some((w) => norm(w) === norm(v))) || '', say, warnSay, blank: (/** @type {string} */ v) => blank(v) };
+/** A yes or a no of a header by a word of any board language: the Russian word, or '' for an empty value and any other word. @param {unknown} v */
+const yesNo = (v) => HEAD_WORDS.canon(headKeys.YES_NO, String(v || ''));
+/** The value of a header key is "yes", in any board language. @param {unknown} v */
+const isYes = (v) => yesNo(v) === 'да';
+/** The remark about a wrong value of a card key from head-keys.js, in the board language, or ''. @param {string} key @param {string} v @param {string} [lang] */
+const badHeadKey = (key, v, lang = '') => headKeys.badKey(key, v, lang, HEAD_WORDS);
+/** The remarks about card keys that miss their required reason, in the board language; name is how a key is called. @param {Record<string, unknown>} head @param {string} [lang] @param {(key: string) => string} [name] */
+const noHeadReason = (head, lang = '', name) => headKeys.noReason(head, lang, HEAD_WORDS, name);
 /** Who found an error (t1637): a word of any board language → the Russian word from BUG_BY or ''. The value of the --bug-by flag is checked by it. @param {string} v */
 const bugByWord = (v) => canon(BUG_BY, v);
 /**
@@ -313,11 +338,11 @@ const helpWords = (s) => (s.match(/[\p{L}\p{N}_]{3,}/gu) || []).filter((w) => !/
  */
 function helpPart(part) {
   const s = part.trim();
-  const dash = /\s*[—–]\s*|\s+-\s+/.exec(s);
+  const dash = headKeys.atDash(s, /[-—–]/g);
   /** @type {string} */
   let head;
   let tail = '';
-  if (dash) { head = s.slice(0, dash.index); tail = s.slice(dash.index + dash[0].length); }
+  if (dash) { head = dash.before; tail = dash.after; }
   else {
     const c = /^(.*?помог[а-яё]*)\s*:\s*(.*)$/i.exec(s);
     if (!c || /^помог/i.test(c[1].trim())) return null;
@@ -667,7 +692,7 @@ const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const low = (s) => s.trim().toLowerCase().replace(/ё/g, 'е');
 /**
  * The light start of a card agent (t1322): passport header keys. card_mcp: all | none | a name, names are the agent MCP servers;
- * card_skills: yes | no: skills and "/" commands. With no key it means "yes", as before t1322. A wrong value is a warn, the key does not act.
+ * card_skills: yes | no: skills and "/" commands. The words are read in any board language. With no key it means "yes", as before t1322. A wrong value is a warn, the key does not act.
  * card_mcp without a key (t1753) means "none": MCP servers are given to a card by its mcp field (agents.cardMcp), "all" only by the word in the passport.
  * mcpSet means the card_mcp key is set and acts.
  * @param {Record<string, string>} h the passport header
@@ -676,22 +701,22 @@ const low = (s) => s.trim().toLowerCase().replace(/ё/g, 'е');
 function startOf(h, lang = '') {
   /** @type {{ mcp: 'все' | 'никаких' | string[], mcpSet: boolean, skills: boolean, check: boolean, warn: string[] }} */
   const out = { mcp: 'никаких', mcpSet: false, skills: true, check: true, warn: [] };
-  const m = low(h.card_mcp || '');
+  const m = HEAD_WORDS.canon(['все', 'никаких'], h.card_mcp || '');
   if (m === 'никаких') out.mcpSet = true;
   else if (m === 'все') { out.mcp = 'все'; out.mcpSet = true; }
-  else if (m) {
+  else if (low(h.card_mcp || '')) {
     const names = String(h.card_mcp).split(',').map((x) => x.trim()).filter(Boolean);
     const bad = names.filter((n) => !MCP_NAME.test(n));
     if (bad.length || names.length > 16) out.warn.push(warnSay('card_mcp «{s}»: нужно «все», «никаких» или до 16 имён MCP-серверов через запятую{bad} — ключ не действует', lang, { s: h.card_mcp, bad: bad.length ? warnSay(', неверно: {v}', lang, { v: bad.join(', ') }) : '' }));
     else { out.mcp = [...new Set(names)]; out.mcpSet = true; }
   }
-  const k = low(h.card_skills || '');
+  const k = yesNo(h.card_skills);
   if (k === 'нет') out.skills = false;
-  else if (k && k !== 'да') out.warn.push(warnSay('card_skills «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_skills }));
+  else if (!k && low(h.card_skills || '')) out.warn.push(warnSay('card_skills «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_skills }));
   // The card checker (t1330): card_check "no" means a closed card is not checked.
-  const g = low(h.card_check || '');
+  const g = yesNo(h.card_check);
   if (g === 'нет') out.check = false;
-  else if (g && g !== 'да') out.warn.push(warnSay('card_check «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_check }));
+  else if (!g && low(h.card_check || '')) out.warn.push(warnSay('card_check «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_check }));
   return out;
 }
 
@@ -816,7 +841,7 @@ function projectMode(project) {
  */
 const PHASE_SOLO_MODE = 'solo';
 /** A phase is marked `solo: yes` (t1500). @param {any} f */
-const phaseSolo = (f) => !!f && String((f.extra && f.extra.solo) || '').trim().toLowerCase() === 'да';
+const phaseSolo = (f) => !!f && isYes(f.extra && f.extra.solo);
 /** The compatibility mode for `solo: yes` phases. @returns {Mode} */
 function phaseSoloMode() {
   const m = modes().find((x) => x.id === PHASE_SOLO_MODE);
@@ -863,6 +888,7 @@ const HEAD_LISTS = { t: { status: CARD_STATUS, kind: KINDS, human: HUMAN, bug_by
  * @param {string} kind @param {string} key @param {unknown} v @param {string} lang
  */
 function headWord(kind, key, v, lang) {
+  if (kind === 't' && headKeys.has(key)) return headKeys.writeKey(key, v, lang, HEAD_WORDS);
   // t1642: tested is a list of words. Each is written in the board language, an unknown one stays as is.
   if (kind === 't' && key === 'tested' && typeof v === 'string') return list(v).map((s) => { const c = canon(TESTED, s); return c ? say(c, lang) : s; }).join(', ');
   const of = HEAD_LISTS[kind] && HEAD_LISTS[kind][key];
@@ -1023,6 +1049,8 @@ function item(kind, num, file, text, lang = '') {
     // t1642: like bug_by: a typo in the file does not hide a card but gives a warning. A refusal only by close.
     const tst = testedWords(blank(h.tested || ''));
     for (const s of tst.bad) warn.push(warnSay('tested: «{s}» — допустимы {v}', lang, { s, v: TESTED.map((w) => say(w, lang)).join(', ') }));
+    const own = headKeys.readKeys(h, lang, HEAD_WORDS);
+    warn.push(...own.warn);
     const sp = spans(p, CARD_FIELDS, lang);
     /** @type {Record<string, string>} */
     const fields = {};
@@ -1030,7 +1058,7 @@ function item(kind, num, file, text, lang = '') {
     // body (t1105) is the whole text after the heading in file order: fields, free lines, the sections "## Orchestrator answer". Part 4 of the prompt gives it.
     const body = (tl < 0 ? [] : p.lines.slice(tl + 1)).map((l) => l.replace(/\s+$/, '')).join('\n').trim();
     return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: blank(h.effort || ''),
-      depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, extra }, warn };
+      depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, draft: isYes(h.draft), from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, .../** @type {any} */ (own.fields), extra }, warn };
   }
   if (kind === 'f') {
     const status = canon(PHASE_STATUS, h.status || '');
@@ -1071,10 +1099,10 @@ function item(kind, num, file, text, lang = '') {
   const approved = blank(h.approved || '');
   if (approved && !isDay(approved)) return E('approved «{v}» — нужна дата утверждения ГГГГ-ММ-ДД или пусто', { v: approved });
   const patV = blank(h.pattern || '');
-  const pattern = patV.toLowerCase() === 'нет' ? 'нет' : '';
+  const pattern = yesNo(patV) === 'нет' ? 'нет' : '';
   if (patV && !pattern) return E('pattern «{v}»: допустимо нет или пусто', { v: patV });
   const globV = blank(h.global || '');
-  if (globV && globV.toLowerCase() !== 'да') return E('global «{v}»: допустимо да или пусто', { v: globV });
+  if (globV && !isYes(globV)) return E('global «{v}»: допустимо да или пусто', { v: globV });
   // t1433: whom an agreement is for: the card agent or the program; empty means the agent.
   const forV = blank(h.for || '');
   const forW = forV ? canon(FOR, forV) : '';
@@ -1401,23 +1429,25 @@ function warmOf(dir, name, kind, p) {
   if (kind === 't' && p && p.r && p.r.item && typeof p.r.item.title === 'string') titleOf(dir, p.r.item.title);
 }
 
-/** Board files by kind: number → names; also wrong names. @param {string} dir */
+/** Board files by kind: number → names; also wrong names and the records. @param {string} dir */
 function scan(dir) {
   /** @type {Map<string, string[]>} */
   const byId = new Map();
   /** @type {string[]} */
   const wrong = [];
+  /** @type {string[]} */
+  const records = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ignored(e.name)) continue;
     if (e.name === 'passport.md' || e.name === 'counter.json') continue;
     const m = NAME_RE.exec(e.name);
-    if (!m || !e.isFile()) { wrong.push(e.name); continue; }
+    if (!m || !e.isFile()) { (e.isFile() && RECORD_RE.test(e.name) ? records : wrong).push(e.name); continue; }
     const id = `${m[1]}${Number(m[2])}`;
     // t1997: into the same array, not a new one per file: on a board of 10,000 files this is a noticeable part of a read.
     const had = byId.get(id);
     if (had) had.push(e.name); else byId.set(id, [e.name]);
   }
-  return { byId, wrong };
+  return { byId, wrong, records };
 }
 
 /**
@@ -1457,7 +1487,7 @@ function read(project, opts = {}) {
   try { ownRoot(project, dir); } catch (e) { b.errors.push({ file: DIR, reason: e instanceof Error ? e.message : String(e) }); return b; }
   b.exists = true;
   heldOf(dir, true);
-  const { byId, wrong } = scan(dir);
+  const { byId, wrong, records } = scan(dir);
   for (const n of wrong) b.errors.push({ file: n, reason: 'неверное имя: допустимы passport.md, counter.json, f<N>.md, t<N>.md, d<N>.md' });
   /** @type {Array<[string, number, string]>} */
   const todo = [];
@@ -1491,8 +1521,8 @@ function read(project, opts = {}) {
   }
   // Files no longer on the board go out of the parse (t1711) and out of TEXTS (t1997: overflow no longer clears it): memory does not grow from deleted cards.
   for (const f of PARSED.keys()) if (!seen.has(f) && path.dirname(f) === dir) PARSED.delete(f);
-  // From TEXTS only files not on disk: the key of a file with a wrong name or a paired number is needed by the first watch round (seed), otherwise it would give an extra event.
-  const onDisk = (/** @type {string} */ n) => { const m = NAME_RE.exec(n); return m ? (byId.get(`${m[1]}${Number(m[2])}`) || []).includes(n) : wrong.includes(n); };
+  // From TEXTS only files not on disk: the key of a file with a wrong name, a paired number or a record is needed by the first watch round (seed), otherwise it would give an extra event.
+  const onDisk = (/** @type {string} */ n) => { const m = NAME_RE.exec(n); return m ? (byId.get(`${m[1]}${Number(m[2])}`) || []).includes(n) : wrong.includes(n) || records.includes(n); };
   for (const f of TEXTS.keys()) if (!seen.has(f) && path.dirname(f) === dir && !onDisk(path.basename(f))) drop(f);
   const c = readCounter(dir);
   if (c.error) b.errors.push({ file: 'counter.json', reason: c.error });
@@ -2463,7 +2493,7 @@ function noteRestoreNow(project, ref) {
 const meaning = (it) => JSON.stringify({ ...it, body: undefined, sections: it.sections && Object.fromEntries(Object.entries(it.sections).map(([k, s]) => [k, /** @type {any} */ (s).text])) });
 
 /**
- * The format words of one file in language to (t1429): header values from HEAD_LISTS, card and phase field labels, passport section headings;
+ * The format words of one file in language to (t1429): header values from HEAD_LISTS and head-keys.js, the words of tested, card and phase field labels, passport section headings;
  * for the passport also lang: in the header (ru means no line). Free text, foreign keys and line endings stay as they were.
  * The file must be read the same as before the change: otherwise an error: a free line "Why: …" of a Russian card on an English board would become a field.
  * @param {string} kind @param {number} num @param {string} name @param {string} text @param {string} from @param {string} to
@@ -2476,6 +2506,16 @@ function relang(kind, num, name, text, from, to) {
   const { lines } = p;
   const lists = HEAD_LISTS[kind] || {};
   for (const h of p.head || []) {
+    if (kind === 't' && headKeys.has(h.key)) {
+      const v = headKeys.writeKey(h.key, h.value, to, HEAD_WORDS);
+      if (v !== h.value) lines[h.line] = `${h.key}: ${v}`;
+      continue;
+    }
+    if (kind === 't' && h.key === 'tested') {
+      const v = headKeys.writeList(h.value, TESTED, to, HEAD_WORDS);
+      if (v !== h.value) lines[h.line] = `${h.key}: ${v}`;
+      continue;
+    }
     const c = lists[h.key] ? canon(lists[h.key], blank(h.value)) : '';
     if (c && say(c, to) !== h.value) lines[h.line] = `${h.key}: ${say(c, to)}`;
   }
@@ -2705,7 +2745,6 @@ function checkBoard(b, o = {}) {
   const out = [];
   const byId = new Map(b.cards.map((c) => [c.id, c]));
   const empty = (/** @type {string} */ v) => !String(v || '').replace(/[\s—–-]+/g, '');
-  const draft = (/** @type {Card} */ c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
   const want = o.ids ? new Set(o.ids) : null;
   const phases = b.phases.filter((f) => (o.phase ? f.id === o.phase
     : f.status !== 'готова' && (!f.cards.length || f.cards.some((id) => { const c = byId.get(id); return !c || c.status !== 'готово'; }))));
@@ -2720,7 +2759,7 @@ function checkBoard(b, o = {}) {
     for (const c of cards) {
       if (want && !want.has(c.id)) continue;
       scope.add(c.id);
-      if (c.status === 'готово' || draft(c)) continue;
+      if (c.status === 'готово' || c.draft) continue;
       if (empty(c.fields.check)) out.push({ code: 'noCheck', phase: f.id, id: c.id, reason: `${c.id}: нет «Как проверить»` });
       if (empty(c.fields.files)) out.push({ code: 'noFiles', phase: f.id, id: c.id, reason: `${c.id}: нет «Файлы»` });
       if (c.kind === 'ревью' && f.criteria.length && !empty(c.fields.check)) {
@@ -2898,7 +2937,7 @@ function proofFiles(text, bases, card) {
 }
 
 /** Session journals and orchestrator records: fresh for any card, they say nothing about a check (t1680). */
-const PROOF_JOURNALS = /^(session(-[^\\/]*)?\.md|решения\.md)$/i;
+const PROOF_JOURNALS = /^(session(-[^\\/]*)?\.md|решения\.md|решено-без-вас\.md|итог-f\d{1,6}\.md)$/i;
 
 /**
  * A file from --proof is not proof for a "do" card (t1680): it lies in the board folder, is a session journal or is named in the "Files" field (edited code).
@@ -3276,4 +3315,4 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };

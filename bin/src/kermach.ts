@@ -234,10 +234,18 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
 Доска — папка .kermach\\roadmap в папке проекта; ищется от текущей папки вверх. Окно Kermach для этого не нужно.
 
   kermach roadmap new t "Заголовок" [--phase fN] [--files a,b] [--text "что сделать"] [--why "зачем"] [--check "как проверить"]
-                                 [--bug-phase fM --bug-by кто]
+                                 [--check-run "команда"] [--check-by кто] [--check-heavy] [--bug-phase fM --bug-by кто]
+                                 [--priority важность] [--priority-why "причина"]
+                                 [--complexity сложность --complexity-why "причина"]
                                        новая карта: без --phase — во «Входящие»; печатает номер и путь файла.
                                        --why — поле «Зачем», --check — «Как проверить»: проверку пишите сюда, а не в --text.
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
+                                       --check-run — команда проверки одной строкой; --check-by — кто решает, что работа верна:
+                                       программа, проверяющий или человек, после тире — причина; --check-heavy — проверка
+                                       нагружает компьютер. Команда только записывается в карту, программа её не запускает
+                                       --priority — высокая, обычная или низкая; --complexity — простая или сложная;
+                                       --priority-why и --complexity-why — причина одной строкой. --complexity без
+                                       --complexity-why и неверное слово — отказ, код 1
                                        --bug-phase и --bug-by — карта чинит уже принятое: в какой фазе ошибка была принята
                                        и кто нашёл: человек, живой прогон или ревью. Фаза не ясна — только --bug-by.
                                        Неверное значение, фаза, которой нет на доске, --bug-phase без --bug-by — отказ, код 1
@@ -324,6 +332,8 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   <вывод пробы> | kermach roadmap notes -
                                        то же, текст ошибки со стандартного ввода (UTF-8): удобно для многострочного
   kermach roadmap notes --wrong        записи, которые агент отметил «неверна»: агентам не подаются, ждут человека
+  kermach roadmap find "слова"         найти карты по словам в названии, задаче, итоге и файлах, и закрытые тоже: до 10
+                                       строк — номер, состояние, дата, название — и «показано N из M». Поиск по словам, не по смыслу
   kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
@@ -405,7 +415,7 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        Для помощника главной в режиме «Конвейер». Из вкладки агента карты — отказ, код 5
   kermach roadmap --help              эта справка
 Номер следующий после самого большого на доске; счётчик counter.json программа ведёт сама. Номер занят — берётся следующий, чужой файл не затирается.
-У новой карты с похожим заголовком печатается «похоже на tNN» — проверьте, не дубль ли.
+У новой карты с похожим заголовком печатаются до трёх таких карт, «похоже на tNN», с состоянием и итогом (на языке доски) — проверьте, не дубль ли.
 Остальное — что сделать, файлы, проверку — допишите в созданный файл.
 
 Коды выхода: 0 — готово, 1 — не те аргументы, 2 — run не из терминала Kermach этого проекта, 3 — доски нет в этой папке и выше
@@ -885,6 +895,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   // t817: help only in the place of a subcommand or kind (roadmap --help, roadmap new --help). Further on, --help and -h are words of a title or the value of a flag:
   // the title "--help" creates a card, and --phase -h is a value error, not help instead of a card.
   const isHelp = (a: string | undefined) => a === '--help' || a === '-h';
+  // One word with -- in front that is not help: a flag the command does not know.
+  const isFlag = (a: string) => /^--\S+$/.test(a) && a !== '--help';
   if (
     !rest.length ||
     isHelp(rest[0]) ||
@@ -902,6 +914,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       rest[0] === 'solo' ||
       rest[0] === 'mode' ||
       rest[0] === 'prompt' ||
+      rest[0] === 'find' ||
       rest[0] === 'human') &&
       isHelp(rest[1]))
   )
@@ -1339,6 +1352,9 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     if (verb === 'drop' && !o.why) die('roadmap note drop: нужна причина: --why "почему снята"', 1);
     return o;
   }
+  // find "words": the cards by words. It only reads the board, so a card agent may run it; no words is refused in the board language.
+  // The refusal of an unknown flag is in the board language, so it is said when the board is read.
+  if (rest[0] === 'find') return { find: rest.slice(1).join(' '), badFlag: rest.slice(1).find(isFlag) };
   if (rest[0] !== 'new') die(`нет такой команды: roadmap ${rest[0]}. Справка — kermach roadmap --help`, 1);
   const kind = rest[1];
   if (kind !== 't' && kind !== 'd')
@@ -1360,6 +1376,13 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     text?: string;
     why?: string;
     verify?: string;
+    check_run?: string;
+    check_by?: string;
+    check_heavy?: boolean;
+    priority?: string;
+    priority_why?: string;
+    complexity?: string;
+    complexity_why?: string;
     bug_phase?: string;
     bug_by?: string;
     stack?: string[];
@@ -1372,6 +1395,11 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     const val = () => {
       const v = rest[++i];
       if (v === undefined) die(`после ${a} нужно значение`, 1);
+      return v;
+    };
+    // A command, a word of a list and a file name do not begin with a dash: the value was left out and this is the next flag.
+    const notFlag = (v: string) => {
+      if (v.trim().startsWith('-')) die(`после ${a} нужно значение`, 1);
       return v;
     };
     if (a === '--phase' && kind === 't') {
@@ -1394,7 +1422,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
     else if (a === '--files')
-      o.files = val()
+      o.files = notFlag(val())
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
@@ -1415,6 +1443,21 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     // t1439: the "Why" and "How to check" fields of a card. Not o.check: that is the name of the subcommand roadmap check.
     else if (a === '--why' && kind === 't') o.why = val().trim();
     else if (a === '--check' && kind === 't') o.verify = val().trim();
+    // The header keys about the check (plugins/roadmap/head-keys.js); the word of --check-by is checked when the board language is known.
+    else if ((a === '--check-run' || a === '--check-by') && kind === 't') {
+      const v = notFlag(val()).trim();
+      if (!v) die(`после ${a} нужно значение`, 1);
+      o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
+    } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
+    // The header keys about the order of the cards, from the same table; their words too are checked by the board language.
+    else if (
+      (a === '--priority' || a === '--priority-why' || a === '--complexity' || a === '--complexity-why') &&
+      kind === 't'
+    ) {
+      const v = notFlag(val()).trim();
+      if (!v) die(`после ${a} нужно значение`, 1);
+      o[a.slice(2).replace('-', '_') as 'priority' | 'priority_why' | 'complexity' | 'complexity_why'] = v;
+    }
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
     else if (a === '--from-note' && kind === 't') {
       const v = val()
@@ -1438,7 +1481,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (!o.bug_by) die(`--bug-by: кто нашёл ошибку: ${BUG_BY.join(', ')}, а не «${v}»`, 1);
     }
     // A flag is one word with -- in front; a quoted title with a space ("--force does not work") and --help are words of the title.
-    else if (/^--\S+$/.test(a) && a !== '--help') die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
+    else if (isFlag(a)) die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
     else words.push(a);
   }
   o.title = words.join(' ').trim();
@@ -2107,6 +2150,15 @@ async function roadmap(o: any) {
     process.stdout.write(clean(r.text));
     return;
   }
+  if (o.find !== undefined) {
+    const search = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js'));
+    const b = board.read(project);
+    if (o.badFlag) return die(search.text('badFlag', b.lang, { flag: o.badFlag }), 1);
+    const out = search.lines(b, o.find);
+    if (!out) return die(search.text('noWords', b.lang), 1);
+    process.stdout.write(`${clean(out.join('\n'))}\n`);
+    return;
+  }
   if (o.wrong) {
     const prompt = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'prompt.js'));
     const out = prompt.wrongNotes(board.read(project));
@@ -2369,6 +2421,17 @@ async function roadmap(o: any) {
   // t1637: the mark is counted by phase — a phase number that does not exist would add a stray row to the table.
   if (o.bug_phase && !board.read(project).phases.some((f: any) => f.id === o.bug_phase))
     return die(`--bug-phase: фазы ${o.bug_phase} на доске нет`, 1);
+  // A wrong word of a header key and a missing reason are refused before the card gets a number; a key is named by its flag.
+  const flagOf = (key: string) => `--${key.replace('_', '-')}`;
+  const lang = board.boardLang(project);
+  for (const key of ['check_by', 'priority', 'complexity'] as const) {
+    const bad = o[key] ? board.badHeadKey(key, o[key], lang) : '';
+    if (bad) return die(bad.replace(key, flagOf(key)), 1);
+  }
+  const noWhy = board.noHeadReason(o, lang, flagOf);
+  if (noWhy.length) return die(noWhy.join('\n'), 1);
+  const keyFlags = ['check_run', 'check_by', 'check_heavy', 'priority', 'priority_why', 'complexity', 'complexity_why'];
+  const headKeys = Object.fromEntries(keyFlags.filter((k) => o[k]).map((k) => [k, o[k]]));
   let id: string;
   try {
     const files = o.files ? { files: o.files } : {};
@@ -2383,6 +2446,7 @@ async function roadmap(o: any) {
         ...(o.text ? { what: o.text } : {}),
         ...(o.why ? { why: o.why } : {}),
         ...(o.verify ? { check: o.verify } : {}),
+        ...headKeys,
       });
       if (r.again) {
         process.stdout.write(`${clean(`${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена`)}\n`);
@@ -2399,6 +2463,7 @@ async function roadmap(o: any) {
         ...(o.text ? { what: o.text } : {}),
         ...(o.why ? { why: o.why } : {}),
         ...(o.verify ? { check: o.verify } : {}),
+        ...headKeys,
       });
     else {
       const err = `${board.ERROR_LINE} ${o.error || '—'}`;
@@ -2419,14 +2484,8 @@ async function roadmap(o: any) {
   const b = board.read(project);
   const file = path.join(board.root(project), `${id}.md`);
   const out = [`заведена ${id}: ${file}`];
-  if (o.kind === 't') {
-    const like = board.alike(b.cards, [id])[id];
-    const other = like ? b.cards.find((c: any) => c.id === like) : null;
-    if (other)
-      out.push(
-        `похоже на ${like} «${other.title}»${other.status === 'готово' ? ' (готово)' : ''} — проверьте, не дубль ли: та же задача — допишите находку в ${like}, а файл ${id}.md удалите`,
-      );
-  }
+  if (o.kind === 't')
+    out.push(...require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js')).likeNew(b, id));
   for (const w of b.warnings.filter((x: any) => x.file === `${id}.md`)) out.push(`замечание: ${w.reason}`);
   if (o.global)
     out.push(

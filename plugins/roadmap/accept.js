@@ -112,7 +112,7 @@ const say = (v, lang) => board.say(v, langOf(lang));
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const cut = (/** @type {string} */ s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 /** A draft card (t1325): the "draft" field set to yes in the header, like isDraft in main.js. @param {any} c */
-const isDraft = (c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
+const isDraft = (c) => !!c.draft;
 /** The record belongs to the phase: its card is in the phase or the phase card number is in the title, like decOfPhase in main.js. @param {any} d @param {Set<string>} ids */
 const decOfPhase = (d, ids) => (d.card ? [d.card] : String(d.title).match(/\bt\d{1,6}\b/g) || []).some((/** @type {string} */ x) => ids.has(x));
 /** How many card numbers without a checker go into a line (t1435). */

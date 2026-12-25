@@ -150,7 +150,7 @@ describe('the groups of a phase', () => {
     ['after a card in work', card('t7', 'в очереди', { depends: ['t1', 't2'] }), 'blocked', { ids: ['t2'] }],
     ['after a card at the checker', card('t7', 'в очереди', { depends: ['t3'] }), 'blocked', { check: ['t3'] }],
     ['after a card that is not there', card('t7', 'в очереди', { depends: ['t9'] }), 'blocked', { gone: ['t9'] }],
-    ['a draft', card('t7', 'в очереди', { extra: { draft: 'да' } }), 'blocked', { why: 'draft' }],
+    ['a draft', card('t7', 'в очереди', { draft: true }), 'blocked', { why: 'draft' }],
     [
       'a card for the person',
       card('t7', 'в очереди', { human: 'нужен человек' }),
@@ -226,7 +226,7 @@ describe('the groups of a phase', () => {
     // What the wave does not take, it does not count.
     expect(free(after({ depends: ['t2', 't3'] }))).toEqual([]);
     expect(free(after({ depends: ['t3', 't404'] }))).toEqual([]);
-    expect(free(after({ extra: { draft: 'да' } }))).toEqual([]);
+    expect(free(after({ draft: true }))).toEqual([]);
     expect(free(after({ human: 'нужен человек' }))).toEqual([]);
     expect(free(after(), {}, { launches: () => false })).toEqual([]);
     expect(free(after(), {}, { starting: (id: string) => id === 't7' })).toEqual([]);

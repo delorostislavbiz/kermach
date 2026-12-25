@@ -1,0 +1,247 @@
+{
+  "lang": "en",
+  "exists": true,
+  "passport": {
+    "file": "passport.md",
+    "sections": {
+      "transport": {
+        "title": "Transport and server",
+        "text": "Vite dev on :5173, API on :8080 (`docker compose up api`). Details — `docs/dev.md`.",
+        "empty": false
+      },
+      "tools": {
+        "title": "Project tools",
+        "text": "Стек: vite, typescript, vitest, playwright\nnpm, TypeScript 5, vitest, playwright for e2e, eslint — `package.json`.",
+        "empty": false
+      },
+      "check": {
+        "title": "Check command and expected result",
+        "text": "`npm test && npm run typecheck` → expected: 0 failed, 0 type errors.",
+        "empty": false
+      },
+      "cache": {
+        "title": "Cache after an edit",
+        "text": "After an edit of `src/cart/*` restart the API: `docker compose restart api`.",
+        "empty": false
+      },
+      "disconnect": {
+        "title": "Connection loss",
+        "text": "",
+        "empty": true
+      },
+      "samples": {
+        "title": "Samples and canon",
+        "text": "Component samples — `src/ui/examples/`, a sample test — `src/cart/__tests__/city.test.ts`.",
+        "empty": false
+      },
+      "keep": {
+        "title": "Do not touch",
+        "text": "",
+        "empty": true
+      },
+      "required": {
+        "title": "Required besides a green check",
+        "text": "A DB migration with a rollback; a screenshot in the PR if the look changed.",
+        "empty": false
+      },
+      "journal": {
+        "title": "Log",
+        "text": "`CHANGELOG.md`",
+        "empty": false
+      }
+    },
+    "missing": [],
+    "hidden": [],
+    "hiddenBy": ""
+  },
+  "phases": [
+    {
+      "id": "f1",
+      "num": 1,
+      "file": "f1.md",
+      "title": "Cart",
+      "status": "идёт",
+      "health": "зелёный",
+      "healthWhy": "the check is green, closed cards without returns",
+      "healthBy": "human",
+      "healthAt": "2026-10-11 14:02",
+      "goal": "the buyer puts together an order and sees a fair price with delivery before paying.",
+      "criteria": [
+        {
+          "text": "The city is chosen and saved in the cart",
+          "done": true
+        },
+        {
+          "text": "The cart total matches the calculation on the server",
+          "done": true
+        },
+        {
+          "text": "Delivery is recalculated when the city changes",
+          "done": false
+        },
+        {
+          "text": "A promo code is applied and shown in the total",
+          "done": false
+        }
+      ],
+      "ready": false,
+      "cards": [
+        "t12"
+      ],
+      "extra": {},
+      "human": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "t12",
+      "num": 12,
+      "file": "t12.md",
+      "title": "Cart: delivery recalculation",
+      "phase": "f1",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "codex",
+      "model": "gpt-5.6-sol",
+      "effort": "высокое",
+      "depends": [
+        "t09"
+      ],
+      "human": "без человека",
+      "created": "2026-10-12 09:40",
+      "closed": "",
+      "source": "",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "when the city in the cart changes, delivery is recalculated without a page reload.",
+        "why": "now the delivery price lags one step behind, buyers leave (complaint 09.10).",
+        "files": "`theme/js/cart.js`, `inc/shipping.php`.",
+        "check": "`remote-check.sh` is green; by hand — change the city, the price changes at once.",
+        "notes": "do not touch `theme/js/city.js`.",
+        "done": "",
+        "proof": ""
+      },
+      "body": "What to do: when the city in the cart changes, delivery is recalculated without a page reload.\nWhy: now the delivery price lags one step behind, buyers leave (complaint 09.10).\nFiles: `theme/js/cart.js`, `inc/shipping.php`.\nHow to check: `remote-check.sh` is green; by hand — change the city, the price changes at once.\nSpecial notes: do not touch `theme/js/city.js`.\nWhat was done: —\nProof: —",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    },
+    {
+      "id": "t34",
+      "num": 34,
+      "file": "t34.md",
+      "title": "The promo code is not applied to delivery",
+      "phase": "",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "",
+      "model": "",
+      "effort": "",
+      "depends": [],
+      "human": "нужен человек",
+      "created": "2026-10-12 11:20",
+      "closed": "",
+      "source": "found by claude in session t15",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "find out why the promo code «DELIVERY0» does not make delivery free.",
+        "why": "a buyer complaint 12.10.",
+        "files": "`inc/coupons.php`.",
+        "check": "",
+        "notes": "",
+        "done": "",
+        "proof": ""
+      },
+      "body": "What to do: find out why the promo code «DELIVERY0» does not make delivery free.\nWhy: a buyer complaint 12.10.\nFiles: `inc/coupons.php`.",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    }
+  ],
+  "inbox": [
+    "t34"
+  ],
+  "decisions": [
+    {
+      "id": "d3",
+      "num": 3,
+      "file": "d3.md",
+      "title": "Delivery zone",
+      "type": "решение",
+      "card": "t12",
+      "files": [
+        "src/cart/delivery.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "codex",
+      "text": "The zone is taken from the city in the cart, not from the profile: the profile may be empty.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    },
+    {
+      "id": "d4",
+      "num": 4,
+      "file": "d4.md",
+      "title": "Payment gateway mock",
+      "type": "тупик",
+      "card": "t20",
+      "files": [
+        "e2e/payment.spec.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "claude",
+      "text": "Tried mocking the gateway with msw — e2e does not see the interception in the iframe. Postponed: a test account of the gateway is needed.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    }
+  ],
+  "counter": {
+    "t": 34,
+    "d": 4
+  },
+  "alike": {},
+  "lost": {},
+  "errors": [],
+  "warnings": [
+    {
+      "file": "t12.md",
+      "reason": "depends on t09, but card t09 does not exist"
+    }
+  ]
+}

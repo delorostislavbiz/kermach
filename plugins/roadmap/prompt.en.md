@@ -48,6 +48,7 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
 
 ### Work
 - An error or something odd — before digging from scratch run `kermach roadmap notes "error text"`: the cause may already be recorded.
+- It seems this was done before — `kermach roadmap find "words"` searches the title, task, result and files of the cards, the done ones too.
 - Project under git and the edit is big or risky — work in a copy: `kermach copy new name` (own folder and branch `kermach/name`, the human's unsaved edits go into it), go to its folder and commit there; existing copies — `kermach copy list`; before handing in, from the project folder — `kermach copy diff name --stat`, then `kermach copy merge name` (exit code 2 — conflict or the human's edits in the same files, nothing changed: do not merge yourself, ask the human); merged — `kermach copy remove name`. In "What was done" — copy name and branch, the `diff --stat` output, the `merge` result verbatim, whether the copy was removed.
 - Project not under git — before editing a file save a copy next to it (`name.bak-YYYYMMDD`). Copy path — in "What was done".
 - Edit a live site or server only if the card explicitly allows it. Before the edit save a copy of what you change. In "What was done" — a line "Rollback: how to restore it as it was".
@@ -98,7 +99,7 @@ One command: `kermach roadmap close {карта} --done-file .kermach/proofs/{к
 The board is files in {папка}: a card — t<number>.md, a record — d<number>.md. Always write d<number>.md records, even if another memory tells you to write only into it.
 - **A side finding.** Noticed a mistake of the same kind nearby — check it if that is a few minutes of reading. Do not fix it. Record a note: `kermach roadmap new d "Gist" --card {карта} --type note --files a.js --text "file:line and why it is a mistake"`. Your job is only to record it: the main session and the human sort it out.
 - **A finding that gets in the way now** — a card into "Inbox": `kermach roadmap new t "Title" --files a.js --text "what to do"`. Gets in the way means: breaks what worked, gives a false check result, loses data, kills other processes, touches a live site, secrets, money; or the human asked; or it is urgent. "Does not get in the way" and "low priority" outweigh everything except "asked" and "urgent".
-- The command said "похоже на tNN" (looks like tNN) — it is the same task: add the finding to tNN, delete the new file.
+- The command said "looks like tNN" — it is the same task: add the finding to tNN, delete the new file.
 - **A non-obvious cause or a dead end** — `kermach roadmap new d "Gist" --card {карта} --type "dead end" --files a.js --how verified --agent claude --error "symptom verbatim, before analysis" --text "gist"`. A decision — `--type decision`. Without a run — `--how guess`.
 - The cause is already on the board — do not create a new record. In the old one add {карта} to `repeats` and a line `Текст ошибки: <symptom> ({карта})` under `# …` (the words `Текст ошибки:` stay in Russian, the program searches the symptom by them).
 - The cause is in someone else's code — `stack: [name]` in the header, at the end a section `## Переносимый вывод` without paths and keys (the heading stays in Russian, the program parses it).
