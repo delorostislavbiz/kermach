@@ -1,5 +1,6 @@
 // An old board is read as before. The sample boards of the four languages are parsed and compared with the parse saved
 // in test/fixtures/roadmap-board-old/; a card with header keys the program does not know keeps them through an edit.
+// The two records of the "Conveyor" mode are no error in the board folder and are written to .kermach/reports/.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -15,6 +16,15 @@ type Lang = (typeof LANGS)[number];
 const SAMPLES: Record<Lang, string> = { ru: 'samples', uk: 'samples.uk', en: 'samples.en', de: 'samples.de' };
 /** «в работе» as an edit writes it on a board of each language. */
 const IN_WORK: Record<Lang, string> = { ru: 'в работе', uk: 'в роботі', en: 'in progress', de: 'in Arbeit' };
+
+/** The records the main session keeps in the "Conveyor" mode; old boards have them in the board folder. */
+const CONVEYOR = ['РЕШЕНО-БЕЗ-ВАС.md', 'ИТОГ-f1.md', 'ИТОГ-f12.md'];
+const ORCHESTRATOR: Record<Lang, string> = {
+  ru: 'orchestrator.md',
+  uk: 'orchestrator.uk.md',
+  en: 'orchestrator.en.md',
+  de: 'orchestrator.de.md',
+};
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-board-old-'));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
@@ -89,5 +99,75 @@ describe('an old roadmap board', () => {
         .replace('Что сделать: пересчитать доставку.', 'Что сделать: пересчитать доставку и налог.'),
     );
     expect(card()).toMatchObject({ status: 'в работе', closed: '2026-10-13', extra: foreign });
+  });
+});
+
+/** A copy of a sample board with the records of the "Conveyor" mode in the board folder. */
+function conveyorCopy(lang: Lang, name: string): { project: string; folder: string } {
+  const made = copy(lang, name);
+  for (const n of CONVEYOR) fs.writeFileSync(path.join(made.folder, n), `# ${n}\n\n- t1: done\n`);
+  return made;
+}
+
+describe('the records of the Conveyor mode', () => {
+  it.each(LANGS)('%s: in the board folder they are no error and stay as they were', (lang) => {
+    const clean = board.read(copy(lang, 'clean').project);
+    const { project, folder } = conveyorCopy(lang, 'conveyor');
+    const before = bytes(folder);
+    const read = board.read(project);
+    expect(read.errors).toEqual(clean.errors);
+    expect(read.warnings).toEqual(clean.warnings);
+    expect(bytes(folder)).toEqual(before);
+  });
+
+  it('any other file in the board folder is still a wrong name', () => {
+    const { project, folder } = copy('ru', 'foreign');
+    const names = [
+      'notes.md',
+      'РЕШЕНО.md',
+      'РЕШЕНО-БЕЗ-ВАС.txt',
+      'РЕШЕНО-БЕЗ-ВАС (копия).md',
+      'ИТОГ.md',
+      'ИТОГ-f.md',
+      'ИТОГ-t3.md',
+      'ИТОГ-f3.md.bak',
+    ];
+    for (const n of names) fs.writeFileSync(path.join(folder, n), 'x\n');
+    // A folder under one of the two names is not a record.
+    fs.mkdirSync(path.join(folder, 'ИТОГ-f2.md'));
+    expect(
+      board
+        .read(project)
+        .errors.map((e: { file: string }) => e.file)
+        .sort(),
+    ).toEqual([...names, 'ИТОГ-f2.md'].sort());
+  });
+
+  it('a watch that starts after the warm-up sees no change in them', async () => {
+    const { project } = conveyorCopy('ru', 'watch');
+    await board.prime(project);
+    board.read(project, { primed: true });
+    let changes = 0;
+    const watching = board.watch(project, () => changes++, { poll: 50, delay: 50, fast: 20 });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    watching.close();
+    expect(changes).toBe(0);
+  });
+
+  it.each(LANGS)('%s: the task of the main session puts them into .kermach/reports/', (lang) => {
+    const text = fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', ORCHESTRATOR[lang]), 'utf8');
+    expect(text).toContain('`{проект}\\.kermach\\reports\\РЕШЕНО-БЕЗ-ВАС.md`');
+    expect(text).toContain('`{проект}\\.kermach\\reports\\ИТОГ-f<N>.md`');
+    expect(text).not.toMatch(/\{папка\}(РЕШЕНО|ИТОГ)/);
+  });
+
+  // In the board folder they were no proof, as board files are not; the same holds where they are written now.
+  it.each(CONVEYOR)('.kermach/reports/%s is no proof that a card is done', (name) => {
+    const project = path.join(work, `proof-${name}`);
+    fs.mkdirSync(path.join(project, '.kermach', 'reports'), { recursive: true });
+    fs.writeFileSync(path.join(project, '.kermach', 'reports', name), 'done\n');
+    const card = { id: 't1', kind: 'сделать', fields: {} };
+    const checked = board.proofCheck(card, `.kermach/reports/${name}`, [project], { at: 0 });
+    expect(checked).toMatchObject({ ok: false, code: 'не доказательство' });
   });
 });
