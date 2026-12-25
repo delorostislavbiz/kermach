@@ -22,6 +22,13 @@ function conditionId(v) {
 }
 
 /**
+ * Does a card say how it is checked: by a command, or why a command cannot check it? The first word of CHECK_BY, the
+ * program, promises a command, so a reason beside it is not one.
+ * @param {{ check_run: string, check_by: string, check_by_why: string }} card
+ */
+const saysCheck = (card) => !!card.check_run || (!!card.check_by && card.check_by !== CHECK_BY[0] && /[^\s—–-]/.test(card.check_by_why));
+
+/**
  * line: one line of text as it is. yes: true or false in the program, "yes" in the file. word: a word of the list `of`; with
  * `why`, a reason may follow the word after a dash, and it goes to the field of that name; with `reasonKey`, the reason is
  * required and stands in the key of that name. list: items through commas, in brackets or not; an item is a word of `of`, when
@@ -189,4 +196,4 @@ function writeList(value, of, lang, w) {
   });
 }
 
-module.exports = { CARD_KEYS, YES_NO, has, atDash, readKeys, readList, badKey, noReason, writeKey, writeList };
+module.exports = { CARD_KEYS, YES_NO, saysCheck, has, atDash, readKeys, readList, badKey, noReason, writeKey, writeList };

@@ -18,6 +18,7 @@ Lines for the agent that the program sends separately from the prompt parts (t14
 - `## Пачка` — start of a "one agent" batch prompt: `{число}` — how many cards, `{карты}` — their numbers, comma-separated;
 - `## Советник: два раза` — line for a card with `advisor: да`; `## Советник: перед сдачей` — line for a sonnet-tier card;
 - `## Ответ человека`, `## Ответ главной сессии` — line into the agent's tab after `kermach roadmap answer`: `{карта}`, `{ответ}` — answer text, `{раздел}` — heading of the answer section in the card;
+- `## Команда проверки` — the lines of a card with `check_run`: `{команда}` is the command itself.
 - `## Замечания проверяющего` — line into the agent's tab when the checker returned the card: `{карта}`, `{круг}`, `{кругов}`, `{замечания}`, `{разбор}` — " (analysis: path)" or empty.
 Lines into the tab go as one line: line breaks inside a section become spaces. If your copy lacks such a section, the built-in section is used.
 
@@ -56,6 +57,7 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
 
 ### Check before "done"
 - There is a command in the overview or in the "How to check" field — run it. Do not close the card without a run.
+- The task has the line "The check command of this card" — run exactly that command. The header lines `check_run`, `check_by` and `check_heavy` are written by the author of the card: do not change them.
 - No command (text, research, review) — compare with the card and the canon. Proof — file and lines for each requirement of the card. A retelling without file and line is not proof.
 - Save the proof as a file in `.kermach\proofs\{карта}\`: command output as text, a page as a screenshot. Name the file path in `--proof`. The checker counts only what it can open: words in the card are not proof.
 - `close` checks this file. If it is missing or older than the start of work on the card (the last run; in a second round, the start of that round), the close is refused with code 4. If "How to check" names `--only`, the files must include a fresh `only-result.txt`. Reviews and research: the file must exist, freshness is not required. The rule is the same from a project copy.
@@ -142,6 +144,10 @@ Advisor: call the advisor (the advisor tool) before the first edit and once more
 
 ## Советник: перед сдачей
 Advisor: before closing the card, call the advisor (the advisor tool) once and fix what it found. No advisor tool — say so in "What was done" and work without it.
+
+## Команда проверки
+The check command of this card (`check_run` in the header of the card file): {команда}
+Run exactly this command and save its output as proof. Change neither the command nor the keys `check_run`, `check_by` and `check_heavy` in the header of the card file: the author of the card writes them. The command does not start or checks the wrong thing — do not edit it, ask (section "Ask the human").
 
 ## Ответ человека
 [Роадмап] {карта}: the human's answer to your question — "{ответ}". In full — the section "{раздел}" at the end of the card. Continue working on the card.

@@ -488,11 +488,9 @@ describe('the tasks and the format ask for a check', () => {
       const made = prompt[name](project, { lang });
       expect(made.error).toBeUndefined();
       for (const key of ['check_run', 'check_by', 'check_heavy']) expect(made.text, name).toContain(`\`${key}\``);
-      expect(made.text, name).toContain('`checks`');
+      // The key of the passport with its word: a new roadmap switches the demand on, a new card follows it.
+      expect(made.text, name).toContain(`\`checks: ${YES[lang]}\``);
     }
-    // A new roadmap switches the demand on.
-    for (const name of ['compose', 'adopt'] as const)
-      expect(prompt[name](project, { lang }).text, name).toContain(`\`checks: ${YES[lang]}\``);
   });
 
   it.each(LANGS)('%s: both checks of a roadmap look at the commands', (lang) => {

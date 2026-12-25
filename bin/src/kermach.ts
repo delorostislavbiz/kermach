@@ -2545,6 +2545,10 @@ async function roadmap(o: any) {
   if (o.kind === 't')
     out.push(...require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js')).likeNew(b, id));
   for (const w of b.warnings.filter((x: any) => x.file === `${id}.md`)) out.push(`замечание: ${w.reason}`);
+  // A board that asks for checks: a card of a phase made without a command and a reason would hold the wave back.
+  const made = o.kind === 't' && o.phase ? b.cards.find((c: any) => c.id === id) : null;
+  const unchecked = made ? board.lacksCheck(b, made) : '';
+  if (unchecked) out.push(`замечание: ${unchecked}`);
   if (o.global)
     out.push(
       'замечание: --global только пишет global: да в шапку — общей базы записей нет (d648, убрана в t1685), в другие проекты запись не уйдёт',

@@ -199,6 +199,12 @@ const WARN_TEXT = {
   ', неверно: {v}': [', неправильно: {v}', ', invalid: {v}', ', ungültig: {v}'],
   'card_skills «{s}»: нужно «да» или «нет» — ключ не действует': ['card_skills «{s}»: потрібно «так» або «ні» — ключ не діє', 'card_skills "{s}": need "yes" or "no" — the key has no effect', 'card_skills „{s}“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht'],
   'card_check «{s}»: нужно «да» или «нет» — ключ не действует': ['card_check «{s}»: потрібно «так» або «ні» — ключ не діє', 'card_check "{s}": need "yes" or "no" — the key has no effect', 'card_check „{s}“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht'],
+  'checks «{s}»: нужно «да» или «нет» — ключ не действует': ['checks «{s}»: потрібно «так» або «ні» — ключ не діє', 'checks "{s}": need "yes" or "no" — the key has no effect', 'checks „{s}“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht'],
+  '{id}: нет команды проверки (check_run) и нет причины, почему командой проверить нельзя (check_by)': [
+    '{id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)',
+    '{id}: no check command (check_run) and no reason why a command cannot check it (check_by)',
+    '{id}: kein Prüfbefehl (check_run) und kein Grund, warum ein Befehl nicht prüfen kann (check_by)',
+  ],
   'паспорт проекта пуст: нет ни одного заполненного раздела из {n} — агенты карт получат пустую часть 2 промпта; заполните разделы в окне «Паспорт»': [
     'паспорт проєкту порожній: немає жодного заповненого розділу з {n} — агенти карток отримають порожню частину 2 промпту; заповніть розділи у вікні «Паспорт»',
     'the project passport is empty: none of the {n} sections is filled in — card agents will get an empty part 2 of the prompt; fill in the sections in the "Passport" window',
@@ -275,7 +281,7 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'
  * wrongBare is the tN from the wrong header without a "Wrong (tN): …" line (t998): the mark does not act, the board gives a warning; the window removes them on "right".
  * from is the records a pattern is built from (type pattern, t1002); approved is the day a person approved the pattern (it acts only if the text sha1
  * matched approved.json in the data folder, t845); pattern "no" means a person said "not a pattern": the record is no longer suggested as a pattern center.
- * @typedef {{ file: string, sections: Record<string, { title: string, text: string, empty: boolean }>, missing: string[], hidden: string[], hiddenBy: '' | 'loose' | 'pair' }} Passport
+ * @typedef {{ file: string, checks?: boolean, sections: Record<string, { title: string, text: string, empty: boolean }>, missing: string[], hidden: string[], hiddenBy: '' | 'loose' | 'pair' }} Passport
  * hidden are sections that exist only inside a ``` code block (hiddenKeys, t614, t622): the window does not see them, a write refuses.
  * hiddenBy is why: loose means a ``` without a pair above, pair means a ``` pair around the section.
  * @typedef {{ root: string, lang: string, exists: boolean, passport: Passport | null, phases: Phase[], cards: Card[], inbox: string[], decisions: Decision[],
@@ -1018,7 +1024,10 @@ function item(kind, num, file, text, lang = '') {
     // t1397: a passport of only a header (card_mcp, card_skills): card agents go with an empty part 2, a warning on the board.
     const gap = passportGap(out, lang);
     const warn = gap ? [...st.warn, gap] : st.warn;
-    return { item: { file, sections: out, missing: Object.keys(PASSPORT).filter((k) => !secs[k]), hidden, hiddenBy: hidden.length ? (looseFence(p) ? 'loose' : 'pair') : '' }, ...(warn.length ? { warn } : {}) };
+    // The passport says whether the full cards of the board must name their checks.
+    const checks = yesNo(h.checks);
+    if (!checks && blank(h.checks || '')) warn.push(warnSay('checks «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.checks }));
+    return { item: { file, ...(checks === 'да' ? { checks: true } : {}), sections: out, missing: Object.keys(PASSPORT).filter((k) => !secs[k]), hidden, hiddenBy: hidden.length ? (looseFence(p) ? 'loose' : 'pair') : '' }, ...(warn.length ? { warn } : {}) };
   }
   if (!p.head) return E('нет шапки: файл начинается со строки ---');
   const id = `${kind}${num}`;
@@ -2755,7 +2764,7 @@ const CRIT_HIT = 0.5;
 /**
  * The roadmap check without AI (t1437): errors visible by looking at board files. It does not read the disk: it works over the already read board (d449).
  * A phase: there is no review card (noReview), there are no readiness signs (noCriteria). A phase card that is not "done" and not a draft: an empty "How to check" (noCheck)
- * or "Files" (noFiles); a review whose "How to check" does not list the phase signs (reviewCrit: n of all are missing): a reference "by each sign" does not count.
+ * or "Files" (noFiles); on a board that asks for checks, also with no check command and no reason (noCheckRun); a review whose "How to check" does not list the phase signs (reviewCrit: n of all are missing): a reference "by each sign" does not count.
  * A card that is not "done": depends on a card that does not exist (dependsGone, dep); a dependency ring (cycle, ring is the numbers around the circle, a walk over the whole board: depends goes between phases).
  * phase is one phase; without it, the phases that are not "done" with no cards or with not done ones. ids are only these cards (the "selected" wave): there are no phase checks.
  * @param {Board} b @param {{ phase?: string, ids?: string[] }} [o]
@@ -2782,6 +2791,8 @@ function checkBoard(b, o = {}) {
       scope.add(c.id);
       if (c.status === 'готово' || c.draft) continue;
       if (empty(c.fields.check)) out.push({ code: 'noCheck', phase: f.id, id: c.id, reason: `${c.id}: нет «Как проверить»` });
+      const bare = lacksCheck(b, c);
+      if (bare) out.push({ code: 'noCheckRun', phase: f.id, id: c.id, reason: bare });
       if (empty(c.fields.files)) out.push({ code: 'noFiles', phase: f.id, id: c.id, reason: `${c.id}: нет «Файлы»` });
       if (c.kind === 'ревью' && f.criteria.length && !empty(c.fields.check)) {
         const have = words(c.fields.check);
@@ -2828,6 +2839,16 @@ function checkBoard(b, o = {}) {
   };
   for (const c of b.cards) if (!mark.get(c.id)) walk(c.id);
   return out;
+}
+
+/**
+ * The remark about a card that says nothing about its check, in the board language, or ''. Only a board whose passport
+ * has `checks: yes` asks, so an older board gets none; a draft and a done card are not asked.
+ * @param {Board} b @param {Card} c
+ */
+function lacksCheck(b, c) {
+  if (!b.passport || !b.passport.checks || c.draft || c.status === 'готово' || headKeys.saysCheck(c)) return '';
+  return warnSay('{id}: нет команды проверки (check_run) и нет причины, почему командой проверить нельзя (check_by)', b.lang, { id: c.id });
 }
 
 /** ownRoot without blocking the main process: realpath is asynchronous. @param {string} project @param {string} dir */
@@ -3336,6 +3357,6 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, headList, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, headList, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, lacksCheck, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
   // What goal.js builds the file of a goal with: the same parsing, words and write as the files of the board.
   alive, ensureRoot, readSmall, parse, put, joined, replace, withLock, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };
