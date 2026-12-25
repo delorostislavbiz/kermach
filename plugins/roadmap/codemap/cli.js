@@ -34,7 +34,8 @@ const HELP = `kermach code — поиск по карте кода проект�
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
 Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
-(M — сколько нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N».
+(M — сколько разных строк нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N»;
+объявления, которым не хватило места, сведены в одну строку «ещё мест с этим именем».
 Порядок: find ИМЯ — место; callers ИМЯ — откуда зовут; не знаете имени — words "слова из кода".
 
 Коды выхода: 0 — есть ответ, 1 — не те аргументы, 3 — карты нет или она устарела, 6 — ничего не нашлось.`;
@@ -52,57 +53,80 @@ function clip(s, max = LINE_CHARS) {
 
 /**
  * One place of an answer: a declaration of the asked name with its header, or the whole list with an empty header.
- * @typedef {{ head: string, file: string, rows: { text: string, file: string }[] }} Place
+ * A row is `maybe` when the link is found by name only: the same row then stands under every declaration it may belong to.
+ * @typedef {{ text: string, file: string, maybe: boolean }} Row
+ * @typedef {{ head: string, file: string, rows: Row[] }} Place
  */
 
+/** How many different rows the places have. @param {Place[]} places */
+const different = (places) => new Set(places.flatMap((p) => p.rows.map((r) => r.text))).size;
+
+/** The line for the places left out of an answer. @param {number} count @param {number} rows */
+const others = (count, rows) => `…ещё мест с этим именем: ${count}, в них всего ${rows} — уточните: Класс.метод`;
+
 /**
- * Fit an answer into the limit: the notes, then the header of every place (with its count), then rows, one from each place in turn.
+ * Fit an answer into the limit: the notes, then rows, each with the header of its place, then the other headers (with their counts).
+ * Rows go before headers: with many declarations the headers alone would take the whole limit and the answer would name no call.
+ * Rows are taken from each place in turn, exact ones first, and a row already in the answer is not repeated under another place.
  * Places whose header does not fit are summed up in one line.
  * @param {string[]} notes @param {Place[]} places
- * @returns {{ lines: string[], shown: number, total: number, files: string[] }} files are those named in the answer
+ * @returns {{ lines: string[], shown: number, total: number, files: string[] }} files are those named in the answer; total counts different rows
  */
 function fit(notes, places) {
   let lines = ANSWER_LINES - TAIL_LINES;
   let chars = ANSWER_CHARS - TAIL_LINES * (LINE_CHARS + 1);
-  const take = (/** @type {string} */ text) => {
-    if (lines < 1 || chars <= text.length) return false;
-    lines--;
-    chars -= text.length + 1;
+  const size = (/** @type {string[]} */ texts) => texts.reduce((a, t) => a + t.length + 1, 0);
+  /** All the texts or none of them. @param {string[]} texts */
+  const take = (...texts) => {
+    if (lines < texts.length || chars < size(texts)) return false;
+    lines -= texts.length;
+    chars -= size(texts);
     return true;
   };
-  const out = notes.map((n) => clip(n)).filter(take);
+  const out = notes.map((n) => clip(n)).filter((n) => take(n));
+  const total = different(places);
   const heads = places.map((p) => clip(p.head));
-  const named = heads.filter(Boolean);
-  // Not all headers fit: keep one line for the summary of the rest.
-  if (named.length > lines || named.reduce((a, h) => a + h.length + 1, 0) > chars) { lines--; chars -= LINE_CHARS + 1; }
-  let listed = 0;
-  while (listed < places.length && (!heads[listed] || take(heads[listed]))) listed++;
-  /** @type {{ text: string, file: string }[][]} */
-  const rows = places.slice(0, listed).map(() => []);
-  let shown = 0;
-  for (let i = 0, more = true; more && shown < MAX_ROWS; i++) {
-    more = false;
-    for (let k = 0; k < listed && shown < MAX_ROWS; k++) {
-      const row = places[k].rows[i];
-      // A place whose earlier row did not fit gets no later ones.
-      if (!row || rows[k].length < i) continue;
-      const text = clip(row.text);
-      if (!take(text)) continue;
-      rows[k].push({ text, file: row.file });
-      shown++;
-      more = true;
+  // Room for the line about the places left out; it is given back when there are none.
+  const spare = heads.some(Boolean) ? others(places.length, total).length + 1 : 0;
+  if (spare) { lines--; chars -= spare; }
+
+  const listed = heads.map((h) => !h);
+  /** @type {Row[][]} */
+  const rows = places.map(() => []);
+  /** @type {Set<string>} */
+  const seen = new Set();
+  const next = places.map(() => 0);
+  for (const maybe of [false, true]) {
+    for (let more = true; more; ) {
+      more = false;
+      for (let k = 0; k < places.length && seen.size < MAX_ROWS; k++) {
+        const all = places[k].rows;
+        while (next[k] < all.length && all[next[k]].maybe === maybe && seen.has(all[next[k]].text)) next[k]++;
+        const row = all[next[k]];
+        if (!row || row.maybe !== maybe) continue;
+        const text = clip(row.text);
+        if (!(listed[k] ? take(text) : take(heads[k], text))) continue;
+        listed[k] = true;
+        seen.add(row.text);
+        rows[k].push({ ...row, text });
+        more = true;
+      }
     }
   }
+
+  const left = heads.filter((_, k) => !listed[k]);
+  if (spare && left.length <= lines + 1 && size(left) <= chars + spare) { lines++; chars += spare; }
+  heads.forEach((h, k) => { if (!listed[k]) listed[k] = take(h); });
+
   /** @type {string[]} */
   const files = [];
   rows.forEach((got, k) => {
-    if (heads[k]) { out.push(heads[k]); files.push(places[k].file); }
+    if (heads[k] && listed[k]) { out.push(heads[k]); files.push(places[k].file); }
     for (const r of got) { out.push(r.text); files.push(r.file); }
   });
-  const count = (/** @type {Place[]} */ list) => list.reduce((a, p) => a + p.rows.length, 0);
-  const rest = places.slice(listed);
-  if (rest.length) out.push(`…ещё мест с этим именем: ${rest.length}, в них всего ${count(rest)} — уточните: Класс.метод`);
-  return { lines: out, shown, total: count(places), files };
+  const rest = places.filter((_, k) => !listed[k]);
+  if (rest.length) out.push(others(rest.length, different(rest)));
+  return { lines: out, shown: seen.size, total, files };
 }
 
 /** The counter line of an answer. @param {number} shown @param {number} total */
@@ -330,8 +354,8 @@ function main(argv) {
   const notes = [];
   /** @type {Place[]} */
   const places = [];
-  /** @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
-  const rowsOf = (list, fmt, fileOf) => list.map((x) => ({ text: fmt(x), file: fileOf(x) }));
+  /** Two calls on one line give the same text: that is one row. @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf @returns {Row[]} */
+  const rowsOf = (list, fmt, fileOf) => [...new Map(list.map((x) => { const text = fmt(x); return [text, { text, file: fileOf(x), maybe: !!x.maybe }]; })).values()];
   /** A list without a header of its own. @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
   const show = (list, fmt, fileOf) => { places.push({ head: '', file: '', rows: rowsOf(list, fmt, fileOf) }); };
   const asked = clip(q, 100);
@@ -372,8 +396,9 @@ function main(argv) {
     /** @param {any} s @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
     const place = (s, list, fmt, fileOf) => {
       if (!list.length) empty = true;
+      const rows = rowsOf(list, fmt, fileOf);
       // A long path is cut before the count is added, so the count is never lost.
-      places.push({ head: syms.length > 1 ? `== ${clip(line(s), LINE_CHARS - 30)} — всего ${list.length}` : '', file: s.file, rows: rowsOf(list, fmt, fileOf) });
+      places.push({ head: syms.length > 1 ? `== ${clip(line(s), LINE_CHARS - 30)} — всего ${rows.length}` : '', file: s.file, rows });
     };
     for (const s of cmd === 'find' ? [] : syms) {
       if (cmd === 'callers') {
@@ -384,6 +409,7 @@ function main(argv) {
         place(s, list, (c) => `${syms.length > 1 ? '  ' : ''}${s.file}:${c.line} → ${c.maybe && c.to.length > 2 ? `${c.name}: по имени, кандидатов ${c.to.length}` : c.to.map((/** @type {any} */ t) => line(t)).join('; ')}${c.maybe ? ' возможно' : ''}`, () => s.file);
       }
     }
+    if (places.reduce((a, p) => a + p.rows.length, 0) > different(places)) notes.push('вызов «возможно» подходит сразу к нескольким объявлениям: в счёт «всего» он входит у каждого, но показан один раз, и в «показано N из M» тоже посчитан один раз');
     if (empty) notes.push(syms.length > 1 ? `«всего 0» — ${nothing}` : `  ${nothing}`);
   }
   if (!places.length) {
