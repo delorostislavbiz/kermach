@@ -31,6 +31,14 @@ const HELP = `kermach code — поиск по карте кода проект�
                                  половина слов и меньше: места, скорее всего, не те — ищите grep или другими словами
   kermach code --help            эта справка
 
+Ключи, у всех команд:
+  --in ПАПКА   только эта папка: у find — объявления и строки, у words и meaning — места, у callers — места вызовов,
+               у calls — объявления из этой папки; то, что они вызывают, и заголовок «== …» могут быть вне папки.
+               ПАПКА — от папки проекта (как файлы в ответе); ./ и ../ — от текущей
+  --short      только файл и строка
+  --count      только счёт: «показано 0 из M», M — сколько строк было бы без предела
+  --           дальше только слова запроса: kermach code find -- --no-daemon
+
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
 Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
@@ -140,6 +148,52 @@ function die(msg, code) {
   process.stderr.write(`kermach: ${msg.replace(UNSAFE, '')}\n`);
   process.exit(code);
 }
+
+/**
+ * The keys of a command and its query words. A key starts with "-" and has no spaces; after "--" everything is a word.
+ * An unknown key is an error: taken for a word, it would give an answer about something else.
+ * @param {string[]} args arguments after the command
+ */
+function keysOf(args) {
+  /** @type {{ words: string[], dir: string | null, short: boolean, count: boolean, help: boolean }} */
+  const o = { words: [], dir: null, short: false, count: false, help: false };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') { o.words.push(...args.slice(i + 1)); break; }
+    if (!/^-\S+$/.test(a)) o.words.push(a);
+    else if (a === '--help' || a === '-h') o.help = true;
+    else if (a === '--short') o.short = true;
+    else if (a === '--count') o.count = true;
+    else if (a === '--in') {
+      const dir = args[++i];
+      if (!dir || dir.startsWith('-')) die('code: после --in нужна папка, например --in src', 1);
+      if (o.dir !== null) die('code: --in можно указать один раз', 1);
+      o.dir = dir;
+    } else die(`нет такого ключа: ${clip(a, 60)}. Есть --in ПАПКА, --short, --count; слово запроса, которое начинается с «-», пишите после «--»`, 1);
+  }
+  return o;
+}
+
+/** The folder as the disk names it: links resolved, the real letter case. @param {string} p */
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return ''; } };
+
+/**
+ * The folder of --in, from the project folder with forward slashes; '' is the whole project.
+ * A path that starts with ./ or ../ is from the current folder, any other relative one from the project folder, as answers name files.
+ * @param {string} root @param {string} dir
+ */
+function folderOf(root, dir) {
+  const full = path.resolve(/^\.\.?(?:$|[\\/])/.test(dir) ? process.cwd() : root, dir);
+  const found = real(full);
+  if (!found) die(`code: нет такой папки: ${full}`, 1);
+  if (!fs.statSync(found).isDirectory()) die(`code: это не папка: ${full}`, 1);
+  const rel = path.relative(real(root) || root, found);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) die(`code: папка вне проекта: ${full}`, 1);
+  return rel.split(path.sep).join('/');
+}
+
+/** Windows and macOS disks do not tell letter cases apart, and git may keep another case than the disk. @param {string} s */
+const fold = (s) => (process.platform === 'linux' ? s : s.toLowerCase());
 
 /**
  * The map file and the project folder. KERMACH_CODEMAP is the path to map.jsonl directly (checks, a foreign folder); the project folder is then root from the map header.
@@ -342,9 +396,12 @@ function changed(map, root, files) {
 /** @param {string[]} argv arguments after "code" */
 function main(argv) {
   const cmd = argv[0];
-  if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help' || (CMDS.includes(cmd) && (argv[1] === '--help' || argv[1] === '-h'))) { process.stdout.write(`${HELP}\n`); return; }
+  const help = () => { process.stdout.write(`${HELP}\n`); };
+  if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') return help();
   if (!CMDS.includes(cmd)) die(`нет такой команды: code ${cmd}. Есть: ${CMDS.join(', ')}. Справка — kermach code --help`, 1);
-  const q = argv.slice(1).join(' ').trim();
+  const keys = keysOf(argv.slice(1));
+  if (keys.help) return help();
+  const q = keys.words.join(' ').trim();
   if (!q) die(`code ${cmd}: нужно ${cmd === 'words' || cmd === 'meaning' ? 'слово или фраза в кавычках' : 'имя: функция, класс или метод'}. Справка — kermach code --help`, 1);
   const t0 = performance.now();
   const where = locate();
@@ -353,15 +410,32 @@ function main(argv) {
   const map = cm.readMap(where.file);
   if (!map) die(`карта ${where.file} старой версии или недостроена — Kermach пересоберёт её сам, пока открыто окно проекта. Пока — ищите grep по файлам.`, 3);
   const root = where.project || map.head.root;
+  const dir = keys.dir === null ? '' : folderOf(root, keys.dir);
+  const prefix = dir && fold(`${dir}/`);
+  /** Is the file in the folder of --in. The map stays whole: links and "maybe" are decided by all declarations. @param {string} file */
+  const inDir = (file) => fold(file).startsWith(prefix);
+  /** @type {any[]} */
+  const inMap = map.files.filter((/** @type {any} */ r) => inDir(r.file));
+  const shownDir = clip(dir, 100);
+  const here = dir ? ` в папке ${shownDir}` : '';
   /** Lines before the places: what the answer is. @type {string[]} */
   const notes = [];
+  /** How to read the places: not needed when only the count is asked. @type {string[]} */
+  const about = [];
   /** @type {Place[]} */
   const places = [];
   /** Two calls on one line give the same text: that is one row. @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf @returns {Row[]} */
   const rowsOf = (list, fmt, fileOf) => [...new Map(list.map((x) => { const text = fmt(x); return [text, { text, file: fileOf(x), maybe: !!x.maybe }]; })).values()];
   /** A list without a header of its own. @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
   const show = (list, fmt, fileOf) => { places.push({ head: '', file: '', rows: rowsOf(list, fmt, fileOf) }); };
+  /** A declaration as a place; --short leaves the file and its first line. @param {any} s */
+  const spot = (s) => (keys.short ? `${s.file}:${s.start}` : line(s));
   const asked = clip(q, 100);
+  /** How many declarations of the name are outside the folder, and whether one inside was answered about. */
+  let outside = 0;
+  let declared = false;
+  /** What an empty list means, when there is one. */
+  let empty = '';
   if (cmd === 'words' || cmd === 'meaning') {
     const { words, hits, missing } = byWords(map, root, q);
     if (cmd === 'meaning') notes.push('по смыслу поиск пока не подключён — искал по словам запроса');
@@ -373,54 +447,75 @@ function main(argv) {
     if (!words.length) { ask([]); die(`code ${cmd}: в запросе нет слов для поиска — нужны слова из кода (имя, строка) или русские слова от 4 букв`, 1); }
     // Half of the words or more: otherwise one common word (data, text) would be enough for "by words".
     const need = Math.max(1, Math.ceil(words.length / 2));
-    const found = hits.filter((h) => h.n >= need);
+    const found = hits.filter((h) => h.n >= need && inDir(h.file));
     const weak = cmd === 'meaning' && found.length > 0 && weakOf(words, missing, found);
     ask(found, weak);
     // Places are not hidden for a weak answer: the rule errs in 1 of 21 (t944): the agent decides itself but knows the answer is most likely not about that.
     if (weak) notes.push(`слабый ответ: ${missing.length ? `в коде нет слов «${clip(missing.join('», «'), 100)}»` : `у лучшего места совпало слов ${found[0].n} из ${words.length}${found[0].talk ? ', и только в комментариях' : ''}${latinOff(words, found[0]).length ? `, нет «${clip(latinOff(words, found[0]).join('», «'), 100)}»` : ''}`} — скорее всего, это не то; ищите grep по файлам или другими словами`);
     // A declaration's best line is where there are the most query words (the 'term:write' handler inside a big register is line 1269).
-    if (found.length) show(found, (h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`, (h) => h.file);
+    const full = (/** @type {any} */ h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`;
+    if (found.length) show(found, keys.short ? (h) => `${h.file}:${h.at || h.s.start}` : full, (h) => h.file);
   } else {
     const links = require('./links.js');
     const ix = links.index(map);
-    const syms = ix.find(q);
-    if (cmd === 'find' && syms.length) show(syms, (s) => line(s), (s) => s.file);
+    const named = ix.find(q);
+    // For callers the folder is about the places of the calls, for find and calls about the declarations themselves.
+    const syms = cmd === 'callers' ? named : named.filter((s) => inDir(s.file));
+    outside = named.length - syms.length;
+    declared = cmd === 'callers' && syms.length > 0;
+    const several = named.length > 1;
+    if (cmd === 'find' && syms.length) show(syms, spot, (s) => s.file);
     else if (cmd === 'find') {
-      const list = byText(map, root, q);
+      const list = byText({ files: inMap }, root, q);
       if (list.length) {
-        notes.push(`объявления «${asked}» в карте нет (карта хранит функции, классы, методы и переменные верхнего уровня) — строки с этим именем, где объявляют, первыми:`);
-        show(list, (x) => `${x.file}:${x.line}  ${x.text}`, (x) => x.file);
+        const no = outside ? `${here} нет (вне неё: ${outside})` : ' в карте нет (карта хранит функции, классы, методы и переменные верхнего уровня)';
+        notes.push(`объявления «${asked}»${no} — строки с этим именем${here}, где объявляют, первыми:`);
+        show(list, (x) => (keys.short ? `${x.file}:${x.line}` : `${x.file}:${x.line}  ${x.text}`), (x) => x.file);
       }
     }
-    else if (syms.length > 1) notes.push(`«${asked}» объявлено ${syms.length} раз — ответ по каждому; одно — уточните: Класс.метод`);
+    else if (syms.length && several) about.push(`«${asked}» объявлено ${named.length} раз — ${dir ? `в ответе то, что относится к папке ${shownDir}` : 'ответ по каждому'}; одно — уточните: Класс.метод`);
     /** What an empty list means: said once, however many declarations have one. */
-    const nothing = cmd === 'callers' ? 'никто не вызывает (по карте; строкой-колбэком, через eval или из другого языка — не видно)' : 'ничего из кода проекта не вызывает';
-    let empty = false;
+    const nothing = cmd === 'callers' ? `${dir ? `в папке ${shownDir} ` : ''}никто не вызывает (по карте; строкой-колбэком, через eval или из другого языка — не видно)` : 'ничего из кода проекта не вызывает';
     /** @param {any} s @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
     const place = (s, list, fmt, fileOf) => {
-      if (!list.length) empty = true;
+      if (!list.length) empty = nothing;
       const rows = rowsOf(list, fmt, fileOf);
       // A long path is cut before the count is added, so the count is never lost.
-      places.push({ head: syms.length > 1 ? `== ${clip(line(s), LINE_CHARS - 30)} — всего ${rows.length}` : '', file: s.file, rows });
+      places.push({ head: several ? `== ${clip(spot(s), LINE_CHARS - 30)} — всего ${rows.length}` : '', file: s.file, rows });
     };
+    const pad = several ? '  ' : '';
     for (const s of cmd === 'find' ? [] : syms) {
       if (cmd === 'callers') {
-        place(s, ix.callers(s), (c) => `${syms.length > 1 ? '  ' : ''}${c.file}:${c.line} ${c.from ? `${c.from.kind} ${c.from.q}` : '(вне функций)'}${c.kind === 'n' ? ' new' : c.kind === 'r' ? ' значением' : ''}${c.maybe ? ' возможно' : ''}`, (c) => c.file);
+        const list = ix.callers(s).filter((c) => inDir(c.file));
+        // Of many declarations, one outside the folder that nobody calls from it has nothing to do with the folder.
+        if (several && !list.length && !inDir(s.file)) continue;
+        place(s, list, (c) => `${pad}${c.file}:${c.line}${keys.short ? '' : ` ${c.from ? `${c.from.kind} ${c.from.q}` : '(вне функций)'}${c.kind === 'n' ? ' new' : c.kind === 'r' ? ' значением' : ''}`}${c.maybe ? ' возможно' : ''}`, (c) => c.file);
       } else {
         // Exact ones first; for "maybe" with many candidates only the name and the count: a list of same-name items is noise (x.close() has 11 close).
         const list = ix.callees(s).sort((a, b) => Number(a.maybe) - Number(b.maybe) || a.line - b.line);
-        place(s, list, (c) => `${syms.length > 1 ? '  ' : ''}${s.file}:${c.line} → ${c.maybe && c.to.length > 2 ? `${c.name}: по имени, кандидатов ${c.to.length}` : c.to.map((/** @type {any} */ t) => line(t)).join('; ')}${c.maybe ? ' возможно' : ''}`, () => s.file);
+        const to = (/** @type {any} */ c) => (c.maybe && c.to.length > 2 ? (keys.short ? '?' : `${c.name}: по имени, кандидатов ${c.to.length}`) : c.to.map(spot).join('; '));
+        place(s, list, (c) => `${pad}${s.file}:${c.line} → ${to(c)}${c.maybe ? ' возможно' : ''}`, () => s.file);
       }
     }
-    if (places.reduce((a, p) => a + p.rows.length, 0) > different(places)) notes.push('вызов «возможно» подходит сразу к нескольким объявлениям: в счёт «всего» он входит у каждого, но показан один раз, и в «показано N из M» тоже посчитан один раз');
-    if (empty) notes.push(syms.length > 1 ? `«всего 0» — ${nothing}` : `  ${nothing}`);
+    if (declared && !places.length) empty = nothing;
+    if (places.reduce((a, p) => a + p.rows.length, 0) > different(places)) about.push('вызов «возможно» подходит сразу к нескольким объявлениям: в счёт «всего» он входит у каждого, но показан один раз, и в «показано N из M» тоже посчитан один раз');
+    if (empty) about.push(several && places.length ? `«всего 0» — ${empty}` : `  ${empty}`);
   }
-  if (!places.length) {
-    const none = `ничего не нашлось по «${asked}» в карте (${map.head.files} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
-    process.stdout.write(`${[...notes, none, counter(0, 0)].map((l) => clip(l)).join('\n')}\n`);
+  const tally = (/** @type {number} */ total) => `показано 0 из ${total} (только счёт)`;
+  const noFiles = !!dir && !inMap.length;
+  if (noFiles || (!places.length && !declared)) {
+    const none = noFiles ? `в папке ${shownDir} нет файлов из карты кода — ищите grep по файлам`
+      : outside ? `в папке ${shownDir} объявления «${asked}» нет (вне неё: ${outside}) — уберите --in или назовите другую папку`
+      : `ничего не нашлось по «${asked}»${here} в карте (${inMap.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
+    process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0)].map((l) => clip(l)).join('\n')}\n`);
     process.exit(6);
   }
-  const { lines: out, shown, total, files } = fit(notes, places);
+  if (keys.count) {
+    const total = different(places);
+    process.stdout.write(`${[...notes, ...(!total && empty ? [empty] : []), tally(total)].map((l) => clip(l)).join('\n')}\n`);
+    return;
+  }
+  const { lines: out, shown, total, files } = fit([...notes, ...about], places);
   out.push(counter(shown, total));
   const moved = changed(map, root, files);
   if (moved.length) out.push(clip(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`));

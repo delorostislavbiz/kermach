@@ -484,7 +484,9 @@ describe('kermach code, the keys: --in, --short, --count', { timeout: 120000 }, 
     }
     const a = code(many, 'callers', 'same', '--short');
     for (let i = 0; i < 60; i++) expect(a.out).toContain(`== ${file(i)}:2 — всего 20\n`);
-    expect(code(folders, 'calls', 'inA', '--short', '--in', 'src').out).toContain('src/a.js:5 → core/base.js:1\n');
+    expect(code(folders, 'calls', 'inA', '--short', '--in', 'src').out).toContain(
+      'src/a.js:5 → core/base.js:1 возможно\n',
+    );
   });
 
   it('--count: only the count, the same as without the limit', () => {
