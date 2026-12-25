@@ -2764,6 +2764,7 @@
  "roadmap.check.noReview": "phase {phase}: no review card",
  "roadmap.check.noCriteria": "phase {phase}: no done criteria",
  "roadmap.check.noCheck": "{id}: no “How to check”",
+ "roadmap.check.noCheckRun": "{id}: no check command (check_run) and no reason why a command cannot check it (check_by)",
  "roadmap.check.noFiles": "{id}: no “Files”",
  "roadmap.check.reviewCrit": "{id} (review): “How to check” lacks {n} of {all} phase criteria",
  "roadmap.check.dependsGone": "{id}: depends on {dep}, but there is no such card",

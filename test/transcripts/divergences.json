@@ -4178,6 +4178,21 @@
     }
   },
   {
+    "id": "D-089",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.check.noCheck",
+      "keys": {
+        "roadmap.check.noCheckRun": "{id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)"
+      }
+    }
+  },
+  {
     "id": "D-034",
     "session": "start",
     "launch": 0,

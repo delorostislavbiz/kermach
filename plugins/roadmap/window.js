@@ -990,6 +990,7 @@ function roadmapSetup(host) {
     /** @type {Record<string, string>} */
     const W = { noReview: T('check.noReview', 'фаза {phase}: нет карты-ревью', v), noCriteria: T('check.noCriteria', 'фаза {phase}: нет признаков готовности', v),
       noCheck: T('check.noCheck', '{id}: нет «Как проверить»', v), noFiles: T('check.noFiles', '{id}: нет «Файлы»', v),
+      noCheckRun: T('check.noCheckRun', '{id}: нет команды проверки (check_run) и нет причины, почему командой проверить нельзя (check_by)', v),
       reviewCrit: T('check.reviewCrit', '{id} (ревью): в «Как проверить» нет {n} из {all} признаков фазы', v),
       dependsGone: T('check.dependsGone', '{id}: depends на {dep}, а такой карты нет', v), cycle: T('check.cycle', 'кольцо зависимостей: {ring}', v) };
     return got(W, x.code) || String(x.reason || x.code);

@@ -2764,6 +2764,7 @@
  "roadmap.check.noReview": "фаза {phase}: немає картки-рев’ю",
  "roadmap.check.noCriteria": "фаза {phase}: немає ознак готовності",
  "roadmap.check.noCheck": "{id}: немає «Як перевірити»",
+ "roadmap.check.noCheckRun": "{id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)",
  "roadmap.check.noFiles": "{id}: немає «Файли»",
  "roadmap.check.reviewCrit": "{id} (рев’ю): у «Як перевірити» немає {n} з {all} ознак фази",
  "roadmap.check.dependsGone": "{id}: depends на {dep}, а такої картки немає",

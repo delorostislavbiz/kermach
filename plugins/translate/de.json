@@ -2764,6 +2764,7 @@
  "roadmap.check.noReview": "Phase {phase}: keine Review-Karte",
  "roadmap.check.noCriteria": "Phase {phase}: keine Fertig-Kriterien",
  "roadmap.check.noCheck": "{id}: kein „Wie prüfen“",
+ "roadmap.check.noCheckRun": "{id}: kein Prüfbefehl (check_run) und kein Grund, warum ein Befehl nicht prüfen kann (check_by)",
  "roadmap.check.noFiles": "{id}: keine „Dateien“",
  "roadmap.check.reviewCrit": "{id} (Review): In „Wie prüfen“ fehlen {n} von {all} Phasenkriterien",
  "roadmap.check.dependsGone": "{id}: depends auf {dep}, aber diese Karte gibt es nicht",

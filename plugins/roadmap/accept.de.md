@@ -68,6 +68,7 @@ aber die Phase bleibt nicht abgenommen (`status: fertig` nicht setzen), und die 
 8. Der Mensch sagte „nicht so". Lege Korrekturkarten in derselben Phase an:
    `kermach roadmap new t "Titel" --phase {фаза} --files … --text "was zu tun ist" --why "wozu" --check "wie prüfen"`.
    Die Prüfung gehört in `--check`, nicht in `--text`: sonst bleibt das Feld „Wie prüfen" leer.
+   Steht im Kopf des Steckbriefs `checks: ja`, ergänze `--check-run "der Prüfbefehl"` oder, wenn ein Befehl die Karte nicht prüfen kann, `--check-by "Prüfer — Grund"`: ohne sie startet die Welle der Phase nicht.
    Wenn sie fertig sind — wieder `kermach roadmap accept {фаза}`.
 9. Der Mensch sagte „ja". Einen Befehl dafür gibt es nicht — ändere die Dateien selbst:
    - in der Phasendatei {фаза} markiere `[x]` nur bei Kriterien mit „ja"; setze `status: fertig`;

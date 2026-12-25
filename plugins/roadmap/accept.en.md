@@ -68,6 +68,7 @@ but the phase stays unaccepted (do not set `status: done`), and the next phase w
 8. The human said "not like that". Create fix cards in this same phase:
    `kermach roadmap new t "Title" --phase {фаза} --files … --text "what to do" --why "why" --check "how to check"`.
    Write the check into `--check`, not into `--text`: otherwise the "How to check" field stays empty.
+   If the header of the passport has `checks: yes`, add `--check-run "the check command"` or, when a command cannot check the card, `--check-by "checker — reason"`: without them the wave of the phase does not start.
    When they are done — again `kermach roadmap accept {фаза}`.
 9. The human said "yes". There is no command for this — edit the files yourself:
    - in the phase file {фаза} mark `[x]` only for criteria with "yes"; set `status: done`;
