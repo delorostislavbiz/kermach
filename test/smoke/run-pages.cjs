@@ -101,8 +101,8 @@ const runs = PHASES.map((name) => {
 /**
  * The starts a phase may take. Two things are started again. Exit 3 (pages-next.cjs): the phase failed and main.log says
  * the snapshot of t1409 was not taken in 3 s, so the program itself puts the carry-over off to the next start on the same
- * data folder. The same exit of `upgrade` (upgrade-1.2.cjs): main.log says that the page found an empty localStorage. The one
- * import is spent then, so `seed` and `upgrade` are both made again on a new data folder (docs/answers-05-s10.md §2.10).
+ * data folder. The same exit of `upgrade` (upgrade-1.2.cjs, docs/answers-05-s10.md §2.10): the page did not see the store
+ * (#280), so the program put the import of the preferences off to the next start on the same data folder.
  * A window measured to draw nothing (stuck.cjs, frozenStart; #216, #230): a start on a new data folder. Any
  * other failure is final at once; a snapshot that is never taken and a window that never draws stay a failure.
  */
@@ -239,7 +239,6 @@ const errorOutput = (fd, file) => {
   const line = text.split(/\r?\n/).find((l) => l.includes('check_reentrancy'));
   return line ? `B10: Chromium reports a reentrancy error: ${line.slice(0, 250)}` : '';
 };
-const SEED = 'the data folder that 1.2.0 leaves';
 const start = (run, phase, title, n = 1) => {
   // Not a throw: the cleanup below stops the daemons of the phases before.
   if (!LISTED.some((p) => p.name === phase)) {
@@ -282,16 +281,12 @@ const start = (run, phase, title, n = 1) => {
     failed = true;
     console.log(`FAIL ${wrong}\n`);
   }
-  if (status === NO_SNAPSHOT && n < STARTS && phase === 'upgrade') {
-    console.log(`the page found an empty localStorage: start ${n + 1} of ${STARTS} on a new data folder of 1.2.0\n`);
-    const again = fresh(run, phase, n + 1);
-    start(again, 'seed', SEED, n + 1);
-    return start(again, phase, title, n + 1);
-  }
   if (status === NO_SNAPSHOT && n < STARTS) {
-    console.log(
-      `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
-    );
+    const why =
+      phase === 'upgrade'
+        ? 'the page did not see the localStorage, the import is put off'
+        : 'the localStorage snapshot was not taken in 3 s';
+    console.log(`${why}: start ${n + 1} of ${STARTS} on the same data folder\n`);
     return start(run, phase, title, n + 1);
   }
   if (status !== 0 && frozenStart(text) && n < STARTS) {
@@ -361,7 +356,7 @@ start(runs[21], 'error', 'the tooltip of a tab that did not start');
 start(runs[22], 'order', 'a tab moved in the strip and the file of the layout');
 start(runs[23], 'marks', 'the marks and bookmarks of the browser');
 start(runs[24], 'parts', 'the stream scene and the built-in parts of the project window');
-start(runs[25], 'seed', SEED);
+start(runs[25], 'seed', 'the data folder that 1.2.0 leaves');
 holdStore(runs[25]);
 start(runs[25], 'upgrade', 'the first start of this version on it');
 

@@ -22,14 +22,16 @@ const check = (name, cond, extra = '') => {
   if (!cond) ok = false;
 };
 /**
- * Exit 3: red, and main.log says that the page found nothing in the localStorage (#280), so the import had nothing to take.
- * run-pages.cjs then makes both phases again. Any other red is exit 1 and final.
+ * Exit 3: red, and the program put the import off to the next start (#280). The page did not see the store that `seed` has
+ * found in the files: the mark `kermach.legacy` is missing too, so the page asked for no import (prefs-import.ts), main.log has
+ * no line of one, and window-prefs.json is not written. run-pages.cjs then starts the program again on the same data folder,
+ * as a person would. Any other red is exit 1 and final: a page that saw the store, or an import that was made.
  */
-let emptyStore = false;
+let putOff = false;
 const done = () => {
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   fs.writeFileSync(OUT, lines.join('\n') + '\n');
-  app.exit(ok ? 0 : emptyStore ? 3 : 1);
+  app.exit(ok ? 0 : putOff ? 3 : 1);
 };
 const failed = (e) => {
   lines.push(`error: ${(e && e.stack) || e}`);
@@ -130,8 +132,8 @@ const upgrade = async () => {
   await sleep(1000);
   const log = fs.readFileSync(path.join(DATA, 'logs', 'main.log'), 'utf8').split(/\r?\n/);
   const said = log.filter((l) => /настройки окна:/.test(l));
-  emptyStore = said.length === 1 && said[0].endsWith('настройки окна: перенесены из localStorage (0 ключей)');
   const store = await storeOf(page);
+  putOff = !('kermach.legacy' in store) && said.length === 0 && !fs.existsSync(PREFS_FILE);
   check('the page has the localStorage of 1.2.0, and leaves it there', same(store, STORE), JSON.stringify(store));
   let file = null;
   try {
