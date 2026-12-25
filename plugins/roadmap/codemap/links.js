@@ -10,6 +10,7 @@
 // A function passed as a value (list.map(cb)) is a link of the kind "by value", only when the candidate is exact: otherwise it is almost always a variable.
 // As in Orca: there are no call links there (a search for "callers", "callHierarchy" in ref\orca-out\main finds nothing), so there is nothing to compare with.
 const path = require('path');
+const rust = require('./rust');
 
 /** Extensions that require and import add when written without one. */
 const JS_EXT = ['', '.js', '.ts', '.mjs', '.cjs', '.jsx', '.tsx', '/index.js', '/index.ts'];
@@ -89,6 +90,9 @@ function index(map) {
     return top.length ? top : all;
   }
 
+  /** Rust: a name comes from a path over files and modules, the rules are its own (rust.js). */
+  const rustResolve = rust.linker(files, byName, parentOf, String(map.head && map.head.root || ''));
+
   /**
    * Whom the link line row from file file calls. null means not project code (built-in, external module) or no candidates.
    * @param {string} file @param {any[]} row [name, line, id, receiver, kind] @returns {Hit | null}
@@ -96,6 +100,7 @@ function index(map) {
   function resolve(file, row) {
     const f = files.get(file);
     if (!f) return null;
+    if (f.rec.lang === 'rs') return rustResolve(file, row);
     const [name, , inId, recv = '', kind = ''] = row;
     const lang = f.rec.lang;
     const caller = f.byId.get(inId);
@@ -198,8 +203,9 @@ function index(map) {
     return out.sort((a, b) => a.line - b.line);
   }
 
-  /** Declarations by name: an exact name or a full one (Session.setState, setState). @param {string} name @returns {Sym[]} */
-  function find(name) {
+  /** Declarations by name: an exact name or a full one (Session.setState, setState), also as Rust and PHP write it: Session::new, shout!. @param {string} asked @returns {Sym[]} */
+  function find(asked) {
+    const name = asked.replace(/::/g, '.').replace(/!$/, '');
     const tail = name.split('.').pop() || name;
     return (byName.get(tail) || []).filter((s) => s.name === name || s.q === name || s.q.endsWith(`.${name}`));
   }

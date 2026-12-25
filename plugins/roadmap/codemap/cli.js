@@ -54,7 +54,7 @@ const HELP = `kermach code — поиск по карте кода проект�
 Чего нет в карте: node_modules, .git, всё из .gitignore, чужие библиотеки (vendor, third_party, bower_components), готовые сборки
 одним файлом (*.min.js, *.umd.js, *.bundle.js), файлы больше 1 МБ и папки из списка .kermach\\codemap.json. Папки из списка и папки
 чужих библиотек названы в конце каждого ответа, с числом файлов кода: ищите там grep.
-Код на языках, которые программа не разбирает (.rs, .go, .css и другие), в карту тоже не входит: в конце ответа названы
+Код на языках, которые программа не разбирает (.go, .java, .css и другие), в карту тоже не входит: в конце ответа названы
 расширения и число таких файлов — ищите в них обычным поиском.
 Порядок: find ИМЯ — место; callers ИМЯ — откуда зовут; не знаете имени — words "слова из кода".
 
@@ -378,7 +378,7 @@ function latinOff(words, top) {
 function byText(map, root, name) {
   const id = name.replace(/[$.*+?^()[\]{}|\\]/g, '\\$&');
   const re = new RegExp(`(?<![\\w$])${id}(?![\\w$])`);
-  const decl = new RegExp(`(?:\\b(?:const|let|var|def|define|static|public|private|protected)\\s*\\(?\\s*['"]?\\$?${id}['"]?|(?<![\\w$.])\\$?${id}\\s*(?:=(?!=)|:))`);
+  const decl = new RegExp(`(?:\\b(?:const|let|var|def|define|static|public|private|protected)\\s*\\(?\\s*['"]?\\$?${id}['"]?|\\b(?:fn|struct|enum|trait|mod)\\s+${id}(?![\\w$])|(?<![\\w$.])\\$?${id}\\s*(?:=(?!=)|:))`);
   /** @type {{ file: string, line: number, text: string, decl: boolean }[]} */
   const out = [];
   for (const rec of map.files) {

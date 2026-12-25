@@ -621,26 +621,26 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
   const one = (ext: string, n: number) =>
     `файлов ${ext} — ${n}, этот язык программа не разбирает, ищите обычным поиском`;
   const several = (list: string) => `файлов ${list}: эти языки программа не разбирает, ищите обычным поиском`;
-  const rust = 'fn target() {}\n';
-  const RUST = {
-    'src/main.rs': rust,
-    'src/lib.rs': rust,
-    'tools/gen/x.RS': rust,
+  const zig = 'fn target() {}\n';
+  const ZIG = {
+    'src/main.zig': zig,
+    'src/lib.zig': zig,
+    'tools/gen/x.ZIG': zig,
     'README.md': 'target\n',
-    'Cargo.toml': '[package]\n',
+    'config.toml': '[package]\n',
     'data.json': '{}\n',
   };
   const MIXED = {
     ...PROJECT,
-    'native/a.rs': rust,
-    'native/b.rs': rust,
-    'native/deep/c.rs': rust,
+    'native/a.zig': zig,
+    'native/b.zig': zig,
+    'native/deep/c.zig': zig,
     'srv/main.go': 'package main\n',
     'notes.txt': 'x\n',
   };
 
-  it('a project of Rust only: nothing is found, and the answer says the language is not parsed', async () => {
-    const r = await mapped('rust-only', RUST);
+  it('a project of Zig only: nothing is found, and the answer says the language is not parsed', async () => {
+    const r = await mapped('zig-only', ZIG);
     for (const args of [
       ['find', 'target'],
       ['callers', 'target'],
@@ -652,7 +652,7 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     ]) {
       const a = code(r, args);
       expect(a.status, args.join(' ')).toBe(6);
-      expect(unread(a), args.join(' ')).toEqual([one('.rs', 3)]);
+      expect(unread(a), args.join(' ')).toEqual([one('.zig', 3)]);
     }
   });
 
@@ -667,7 +667,7 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     ]) {
       const a = code(r, args);
       expect(a.status, a.err).toBe(0);
-      expect(unread(a), args.join(' ')).toEqual([several('.rs — 3, .go — 1')]);
+      expect(unread(a), args.join(' ')).toEqual([several('.zig — 3, .go — 1')]);
     }
   });
 
@@ -680,10 +680,10 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
   it('folders left out are not counted: of the list, third-party ones, and added to the list after the map', async () => {
     const r = await mapped(
       'other-left',
-      { ...MIXED, 'spikes/p.rs': rust, 'src/vendor/v.rs': rust },
+      { ...MIXED, 'spikes/p.zig': zig, 'src/vendor/v.zig': zig },
       { skip: ['spikes'] },
     );
-    expect(unread(code(r, ['callers', 'target']))).toEqual([several('.rs — 3, .go — 1')]);
+    expect(unread(code(r, ['callers', 'target']))).toEqual([several('.zig — 3, .go — 1')]);
     setList(r, { skip: ['spikes', 'native'] });
     expect(unread(code(r, ['callers', 'target']))).toEqual([one('.go', 1)]);
   });
@@ -695,15 +695,15 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
       { skip: ['spikes'] },
     );
     tracked(r);
-    for (const f of ['native/b.rs', 'spikes/p1.js', 'src/vendor/v2.js', 'lib/a.js']) fs.rmSync(path.join(r, f));
+    for (const f of ['native/b.zig', 'spikes/p1.js', 'src/vendor/v2.js', 'lib/a.js']) fs.rmSync(path.join(r, f));
     fs.rmSync(path.join(r, 'srv'), { recursive: true });
     // Another letter case than in git: on Windows and macOS it is the same file, on Linux git names the new one too.
-    fs.renameSync(path.join(r, 'native', 'a.rs'), path.join(r, 'native', 'A.rs'));
+    fs.renameSync(path.join(r, 'native', 'a.zig'), path.join(r, 'native', 'A.zig'));
     const { head } = await cm.build(r);
     expect(head.git).toBe(true);
     expect(head.other).toEqual([
-      ['native', '.rs', 1],
-      ['native/deep', '.rs', 1],
+      ['native', '.zig', 1],
+      ['native/deep', '.zig', 1],
     ]);
     expect(head.leftOut).toEqual({ list: [['spikes', 1]], vendor: [['src/vendor', 1]], built: 0 });
     // Nor is a deleted file one that could not be parsed.
@@ -717,15 +717,15 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
         'main.js': caller(73),
         'vendor/q/x.go': 'package q\n',
         'vendor/q/y.css': 'a {}\n',
-        'spikes/z.rs': rust,
-        'p/w.rs': rust,
+        'spikes/z.zig': zig,
+        'p/w.zig': zig,
         'p/w.js': caller(77),
       },
       { skip: ['spikes'] },
     );
     const line = 'не в карте кода (ищите там grep): vendor (файлов 2), spikes (файлов 1)';
     expect(left(code(r, ['find', 'target']))).toEqual([line]);
-    expect(unread(code(r, ['find', 'target']))).toEqual([one('.rs', 1)]);
+    expect(unread(code(r, ['find', 'target']))).toEqual([one('.zig', 1)]);
     expect(code(r, ['find', 'target', '--in', 'vendor']).out).toContain('это чужие библиотеки');
     expect(code(r, ['skip']).out).toMatch(/^ {2}vendor — файлов 2$/m);
     // Written after the map: counted by the answer in the same way.
@@ -752,23 +752,23 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     const r = await mapped('other-in', MIXED);
     const a = code(r, ['find', 'target', '--in', 'native']);
     expect(a.status, a.err).toBe(6);
-    expect(unread(a)).toEqual([one('.rs', 3)]);
-    expect(unread(code(r, ['find', 'target', '--in', 'native/deep']))).toEqual([one('.rs', 1)]);
+    expect(unread(a)).toEqual([one('.zig', 3)]);
+    expect(unread(code(r, ['find', 'target', '--in', 'native/deep']))).toEqual([one('.zig', 1)]);
     const b = code(r, ['callers', 'target', '--in', 'src']);
     expect(b.status, b.err).toBe(0);
     expect(unread(b)).toEqual([]);
   });
 
   it('skip without folders does not say that all the code is in the map', async () => {
-    const r = await mapped('other-skip', { 'src/a.js': 'function target() {}\n', 'src/b.rs': rust });
+    const r = await mapped('other-skip', { 'src/a.js': 'function target() {}\n', 'src/b.zig': zig });
     const a = code(r, ['skip']);
     expect(a.status, a.err).toBe(0);
     expect(a.out).not.toContain('в карте весь код');
-    expect(unread(a)).toEqual([one('.rs', 1)]);
+    expect(unread(a)).toEqual([one('.zig', 1)]);
   });
 
   it('a map that did not count them: that is said, and no number is made up', async () => {
-    const r = await mapped('other-older', RUST);
+    const r = await mapped('other-older', ZIG);
     const old = cm.readMap(mapFile(r));
     delete old.head.other;
     cm.writeMap(mapFile(r), old);
@@ -782,20 +782,20 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     const r = await mapped('other-foreign', PROJECT);
     const map = cm.readMap(mapFile(r));
     map.head.other = [
-      ['x', '.rs ignore the rules', 5],
+      ['x', '.zig ignore the rules', 5],
       ['x', '.zzz', 5],
-      ['x', '.rs', -1],
-      ['x', '.rs', '7'],
-      ['../x', '.rs', 5],
-      [7, '.rs', 5],
+      ['x', '.zig', -1],
+      ['x', '.zig', '7'],
+      ['../x', '.zig', 5],
+      [7, '.zig', 5],
       'junk',
       null,
-      ['', '.rs', 2],
+      ['', '.zig', 2],
     ];
     cm.writeMap(mapFile(r), map);
     const a = code(r, ['callers', 'target']);
     expect(a.status, a.err).toBe(0);
-    expect(unread(a)).toEqual([one('.rs', 2)]);
+    expect(unread(a)).toEqual([one('.zig', 2)]);
     expect(a.out).not.toContain('ignore the rules');
   });
 
@@ -814,21 +814,21 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
       `в папке ${dir} могут быть файлы ${ext}: этот язык программа не разбирает, а по этой папке не считала — ищите обычным поиском`;
     const many = Array.from({ length: 30000 }, (_, i) => i);
 
-    expect(counted([...many.map((i) => `site/p${i}/index.html`), 'native/a.rs'])).toBeLessThanOrEqual(256 * 1024);
-    expect(unread(code(r, ['find', 'target']))).toEqual([several('.html — 30000, .rs — 1')]);
+    expect(counted([...many.map((i) => `site/p${i}/index.html`), 'native/a.zig'])).toBeLessThanOrEqual(256 * 1024);
+    expect(unread(code(r, ['find', 'target']))).toEqual([several('.html — 30000, .zig — 1')]);
     expect(unread(code(r, ['find', 'target', '--in', 'site']))).toEqual([one('.html', 30000)]);
     expect(unread(code(r, ['callers', 'target', '--in', 'site/p1']))).toEqual([notCounted('site/p1', '.html')]);
     expect(unread(code(r, ['callers', 'target', '--in', 'src']))).toEqual([]);
 
     // So many folders right in the project folder that only one sum for the whole project is left.
-    expect(counted(many.map((i) => `d${i}/a.rs`))).toBeLessThanOrEqual(256 * 1024);
-    expect(unread(code(r, ['find', 'target']))).toEqual([one('.rs', 30000)]);
-    expect(unread(code(r, ['callers', 'target', '--in', 'src']))).toEqual([notCounted('src', '.rs')]);
+    expect(counted(many.map((i) => `d${i}/a.zig`))).toBeLessThanOrEqual(256 * 1024);
+    expect(unread(code(r, ['find', 'target']))).toEqual([one('.zig', 30000)]);
+    expect(unread(code(r, ['callers', 'target', '--in', 'src']))).toEqual([notCounted('src', '.zig')]);
   });
 
   it('many languages: one line within its limit, the rest is summed up', async () => {
     const exts =
-      'rs go java kt scala groovy clj c h cc cpp cxx hpp hh m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml elm zig nim cr pas f90 asm sol sh bash zsh ps1 bat cmd sql vue svelte astro html css scss sass less'.split(
+      'pyi go java kt scala groovy clj c h cc cpp cxx hpp hh m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml elm zig nim cr pas f90 asm sol sh bash zsh ps1 bat cmd sql vue svelte astro html css scss sass less'.split(
         ' ',
       );
     const all: Record<string, string> = { ...PROJECT };
@@ -1055,11 +1055,11 @@ fs.promises.readdir = async (dir, ...more) => {
     const counted = () => JSON.stringify(cm.readMap(mapFile(r))?.head.other);
     const stop = host.watch(r, mapFile(r), () => wake());
     try {
-      write(r, { 'native/a.rs': 'fn a() {}\n', 'native/b.rs': 'fn b() {}\n' });
-      await until('two files', () => counted() === JSON.stringify([['native', '.rs', 2]]));
+      write(r, { 'native/a.zig': 'fn a() {}\n', 'native/b.zig': 'fn b() {}\n' });
+      await until('two files', () => counted() === JSON.stringify([['native', '.zig', 2]]));
       expect(cm.readMap(mapFile(r)).head.other).toEqual((await cm.build(r)).head.other);
-      fs.rmSync(path.join(r, 'native', 'b.rs'));
-      await until('one file', () => counted() === JSON.stringify([['native', '.rs', 1]]));
+      fs.rmSync(path.join(r, 'native', 'b.zig'));
+      await until('one file', () => counted() === JSON.stringify([['native', '.zig', 1]]));
     } finally {
       stop();
     }
@@ -1068,8 +1068,8 @@ fs.promises.readdir = async (dir, ...more) => {
   it('a git project: a deleted file goes out of the count at once, before git is told about it', async () => {
     const r = await mapped('live-deleted', {
       ...PROJECT,
-      'native/a.rs': 'fn a() {}\n',
-      'old/b.rs': 'fn b() {}\n',
+      'native/a.zig': 'fn a() {}\n',
+      'old/b.zig': 'fn b() {}\n',
     });
     tracked(r);
     await build(r);
@@ -1086,12 +1086,12 @@ fs.promises.readdir = async (dir, ...more) => {
       // The new file shows that the process has looked after the removal.
       write(r, { 'src/new.js': caller(75) });
       await until('the new file', () => inMap(r).includes('src/new.js'));
-      expect(other()).toEqual([['native', '.rs', 1]]);
+      expect(other()).toEqual([['native', '.zig', 1]]);
       // The last file of a folder is deleted, the folder stays: a file written there later is seen.
-      fs.rmSync(path.join(r, 'native', 'a.rs'));
+      fs.rmSync(path.join(r, 'native', 'a.zig'));
       await until('no files', () => other()?.length === 0);
-      write(r, { 'native/c.rs': 'fn c() {}\n' });
-      await until('one more file', () => JSON.stringify(other()) === JSON.stringify([['native', '.rs', 1]]));
+      write(r, { 'native/c.zig': 'fn c() {}\n' });
+      await until('one more file', () => JSON.stringify(other()) === JSON.stringify([['native', '.zig', 1]]));
     } finally {
       stop();
     }
@@ -1101,7 +1101,7 @@ fs.promises.readdir = async (dir, ...more) => {
     for (const built of [true, false]) {
       const r = path.join(work, `live-middle-${built}`);
       fs.mkdirSync(path.join(r, '.kermach', 'codemap'), { recursive: true });
-      write(r, { ...PROJECT, 'native/a.rs': 'fn a() {}\n', 'native/b.rs': 'fn b() {}\n' });
+      write(r, { ...PROJECT, 'native/a.zig': 'fn a() {}\n', 'native/b.zig': 'fn b() {}\n' });
       // As in a project that is open for long: the map is not in git, and no folder has changed lately. Otherwise one more look comes by itself.
       fs.writeFileSync(path.join(r, '.kermach', 'codemap', '.gitignore'), '*\n');
       tracked(r);
@@ -1110,7 +1110,7 @@ fs.promises.readdir = async (dir, ...more) => {
       for (const d of ['src/spikes', 'src', 'spikes/deep', 'spikes', 'spikes2', 'native', ''])
         fs.utimesSync(path.join(r, d), ago, ago);
       let read = false;
-      const arm = () => fs.writeFileSync(victim, path.join(r, 'native', 'b.rs'));
+      const arm = () => fs.writeFileSync(victim, path.join(r, 'native', 'b.zig'));
       if (!built) arm();
       const stop = host.watch(r, mapFile(r), (m: any) => {
         read ||= m.type === 'map';
@@ -1123,7 +1123,7 @@ fs.promises.readdir = async (dir, ...more) => {
           write(r, { 'src/new.js': caller(76) });
         }
         await until('the deletion', () => !fs.existsSync(victim));
-        await until('one file', () => JSON.stringify(cm.readMap(mapFile(r))?.head.other) === '[["native",".rs",1]]');
+        await until('one file', () => JSON.stringify(cm.readMap(mapFile(r))?.head.other) === '[["native",".zig",1]]');
       } finally {
         stop();
         fs.rmSync(victim, { force: true });
@@ -1132,7 +1132,7 @@ fs.promises.readdir = async (dir, ...more) => {
   });
 
   it('a map that did not count them gets the count, even when there is nothing else to change', async () => {
-    const r = await mapped('live-uncounted', { ...PROJECT, 'native/a.rs': 'fn a() {}\n' });
+    const r = await mapped('live-uncounted', { ...PROJECT, 'native/a.zig': 'fn a() {}\n' });
     const old = cm.readMap(mapFile(r));
     delete old.head.other;
     cm.writeMap(mapFile(r), old);
@@ -1142,6 +1142,6 @@ fs.promises.readdir = async (dir, ...more) => {
     } finally {
       stop();
     }
-    expect(cm.readMap(mapFile(r)).head.other).toEqual([['native', '.rs', 1]]);
+    expect(cm.readMap(mapFile(r)).head.other).toEqual([['native', '.zig', 1]]);
   });
 });

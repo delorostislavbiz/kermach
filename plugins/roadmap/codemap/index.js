@@ -13,6 +13,8 @@ const crypto = require('crypto');
 const { entriesOrHang, within, hungError, HUNG, SKIP } = require('../../../dist/main/project-files');
 /** The folders a person left out of the map. */
 const skips = require('./skip');
+/** Rust has rules of its own: impl blocks, paths, macros. */
+const rust = require('./rust');
 
 /** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;
@@ -143,10 +145,10 @@ const SIG_MAX = 120;
 const RENAME_TRIES = 8;
 
 /** Extension → map language; language → grammar file. */
-const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py' };
-const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm' };
+const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py', '.rs': 'rs' };
+const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm', rs: 'tree-sitter-rust.wasm' };
 /** Extensions of code the map may have no parser for; data, texts and pictures are not here. A language that gets a parser leaves by itself. */
-const OTHER_CODE = new Set(('rs go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas asm sol '
+const OTHER_CODE = new Set(('go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas asm sol '
   + 'proto thrift graphql gql prisma pyi pyw pyx pxd ipynb phtml inc twig jsp cshtml razor erb ejs hbs gradle cmake mk tf hcl nix gd coffee tcl awk d v sv vhd vhdl '
   + 'f f77 f90 f95 f03 for s rkt lisp el scm ss glsl vert frag hlsl wgsl metal wat cu ino adb ads cob cbl bas vbs xaml odin gleam purs '
   + 'sh bash zsh ksh fish ps1 psm1 bat cmd sql vue svelte astro html htm css scss sass less styl').split(' ').map((e) => `.${e}`).filter((e) => !(e in LANG_OF)));
@@ -203,6 +205,7 @@ const QUERY = {
 `,
 };
 QUERY.tsx = QUERY.ts;
+QUERY.rs = rust.QUERY;
 
 // Links (t839, I10): call sites. @callee is the name being called, @recv is what it is called on (a in a.b()), the kind is the node capture name:
 // @call is a call, @new is new X(), @ref is a function passed as a value (list.map(cb), { cb: f }, x.onclick = f): it will be called later.
@@ -239,6 +242,7 @@ const CALLS = {
 (import_from_statement) @import
 (import_statement) @import
 `,
+  rs: rust.CALLS,
 };
 /** The link kind in the map: a call has no mark, n is new, r is passed as a value. */
 const LINK = { call: '', new: 'n', ref: 'r' };
@@ -304,7 +308,7 @@ function shadowed(n) {
 }
 
 /** Kinds inside which a function is a method. */
-const CLASSY = new Set(['class', 'interface', 'trait', 'enum']);
+const CLASSY = new Set(['class', 'interface', 'trait', 'enum', 'impl']);
 
 /**
  * The parser: web-tree-sitter from the vendor folder (wasm).
@@ -387,6 +391,11 @@ function extract(ps, lang, text) {
         kind = /^[A-Z_][A-Z0-9_]*$/.test(name) && /[A-Z]/.test(name) ? 'const' : 'variable';
       }
       if (kind === 'phpconst') kind = 'const';
+      if (lang === 'rs') {
+        name = name.replace(/^r#/, '');
+        kind = rust.kindOf(def.node, kind, name);
+        if (!kind) continue;
+      }
       // The piece starts with a wrapper: a Python decorator, "const" of an arrow function, "export".
       let outer = def.node;
       for (let p = outer.parent; p && WRAP.has(p.type) && (p.type !== 'lexical_declaration' && p.type !== 'variable_declaration' || p.namedChildCount === 1); p = p.parent) outer = p;
@@ -401,21 +410,23 @@ function extract(ps, lang, text) {
       const start = outer.startPosition.row + 1;
       defs.set(keyOf(def.node), { id, kind, name, node: def.node, q: name, start, end: VARS.has(kind) ? start : def.node.endPosition.row + 1, sig: line.slice(0, SIG_MAX) });
     }
-    // Nesting: the nearest ancestor declaration gives the full name (Class.method) and makes a function in a class a method (Python).
+    // Nesting: the nearest ancestor declaration gives the full name (Class.method) and makes a function in a class a method (Python, Rust).
+    // A Rust impl block is not a declaration, but its type is a part of the full name: Board.new.
     for (const d of defs.values()) {
       /** @type {string[]} */
       const chain = [];
       let parentKind = '';
       for (let p = d.node.parent; p; p = p.parent) {
         const up = defs.get(keyOf(p));
-        if (up) { chain.unshift(up.name); if (!parentKind) parentKind = up.kind; }
+        const impl = !up && lang === 'rs' ? rust.implOf(p) : '';
+        if (up) { chain.unshift(up.name); if (!parentKind) parentKind = up.kind; } else if (impl) { chain.unshift(impl); if (!parentKind) parentKind = 'impl'; }
       }
       if (chain.length) d.q = `${chain.join('.')}.${d.name}`;
-      if (d.kind === 'function' && CLASSY.has(parentKind) && lang === 'py') d.kind = 'method';
+      if (d.kind === 'function' && CLASSY.has(parentKind) && (lang === 'py' || lang === 'rs')) d.kind = 'method';
     }
     const symbols = [...defs.values()].map(({ id, kind, name, q, start, end, sig }) => ({ id, kind, name, q, start, end, sig }))
       .sort((a, b) => a.start - b.start || b.end - a.end);
-    return { symbols, ns, broken: !!r.root.hasError, ...linksOf(r.calls, defs, lang, r.root) };
+    return { symbols, ns, broken: !!r.root.hasError, ...(lang === 'rs' ? rust.linksOf(r.calls, defs, keyOf) : linksOf(r.calls, defs, lang, r.root)) };
   } finally { r.done(); }
 }
 
@@ -638,8 +649,9 @@ const breathe = () => new Promise((res) => setImmediate(res));
 
 /** The extraction rules version: other queries or another line count mean other declarations in the map though the format is the same. 3 adds the calls and imports links (t839).
  * 4 adds top-level variables (const, variable) and their uses (t929). 5 adds export under another name, aliases (t968).
- * 6: the import { A } from line is not a read of A (t971). 7 adds Python and PHP constants and their reads (t1677, d275). */
-const EXTRACT = 7;
+ * 6: the import { A } from line is not a read of A (t971). 7 adds Python and PHP constants and their reads (t1677, d275).
+ * 8 adds Rust. */
+const EXTRACT = 8;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.
