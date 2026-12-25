@@ -1,0 +1,507 @@
+// A check command that came with a board does nothing until the person of this computer has approved it, and only what was
+// approved may go: another key, a sign of the shell or a line changed by the agent waits for the person again.
+// The real main part of the roadmap on boards of files, asked the way its window asks; no agent and no command is started.
+import { afterEach, beforeAll, describe, expect, it } from 'vite-plus/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const PLUGINS = path.join(import.meta.dirname, '..', '..', 'plugins');
+const FORM = path.join(PLUGINS, 'roadmap', 'check-form.js');
+
+const cardFile = (id: string, line?: string, status = 'в очереди') =>
+  `---\nid: ${id}\nphase: f1\nstatus: ${status}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2026-12-01 09:00\n${line === undefined ? '' : `check_run: ${line}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: in words.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
+const phaseFile = (solo: boolean) =>
+  `---\nid: f1\nstatus: идёт\n${solo ? 'solo: да\n' : ''}---\n# Phase\nЦель: a phase of the test.\nПризнаки готовности:\n- [ ] one\n`;
+
+const stops: (() => void)[] = [];
+const dirs: string[] = [];
+afterEach(() => {
+  for (const s of stops.splice(0)) s();
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+});
+const temp = () => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-allow-')));
+  dirs.push(dir);
+  return dir;
+};
+beforeAll(() => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-allow-set-'));
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
+  require('../../dist/main/settings.js').load(data);
+  fs.rmSync(data, { recursive: true, force: true });
+});
+
+type Lines = Record<string, string | undefined>;
+/** The window of a project; two projects of one dir share the data folder of the program, as they do in life. */
+function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } = {}) {
+  const dir = o.dir ?? temp();
+  const project = path.join(dir, o.name ?? 'shop');
+  const root = path.join(project, '.kermach', 'roadmap');
+  const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
+  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(path.join(root, 'f1.md'), phaseFile(!!o.solo));
+  const file = (id: string) => path.join(root, `${id}.md`);
+  for (const [id, line] of Object.entries(lines)) fs.writeFileSync(file(id), cardFile(id, line));
+  let bag: any = {};
+  let noTab = false;
+  const tabs: any[] = [];
+  const log: string[] = [];
+  const api = require('../../plugins/roadmap/main.js')({
+    id: 'roadmap',
+    project: { id: `p-${o.name ?? 'shop'}`, name: 'shop', path: project },
+    dataDir: data,
+    log: (m: string) => log.push(m),
+    settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+    send: () => true,
+    readTab: async () => ({ text: '' }),
+    writeTab: async () => ({ ok: true }),
+    terminals: async () => ({ tabs: structuredClone(tabs), waiting: [] }),
+    onState: () => () => {},
+    openTab: async (t: any) => {
+      if (noTab) return { error: 'no tab' };
+      const sid = `s${tabs.length + 1}`;
+      const tab = { sid, kind: t.kind, state: 'working', alive: true, pid: 4, ownTitle: t.title };
+      tabs.push(tab);
+      return { session: structuredClone(tab) };
+    },
+    showTab: async () => ({ ok: true }),
+    notify: () => {},
+  });
+  stops.push(() => api.stop('test'));
+  const p = {
+    dir,
+    project,
+    data,
+    log,
+    file,
+    handle: (...a: any[]): Promise<any> => api.handle(...a),
+    tabs: () => tabs.length,
+    noTab: (v: boolean) => (noTab = v),
+    /** The agent, or anyone with an editor, writes the line of a card. */
+    write: (id: string, line?: string, status?: string) => fs.writeFileSync(file(id), cardFile(id, line, status)),
+    put: (rel: string) => {
+      fs.mkdirSync(path.dirname(path.join(project, rel)), { recursive: true });
+      fs.writeFileSync(path.join(project, rel), '');
+    },
+    state: (id = 't1') => p.handle('checkState', id),
+    /** What the person does: reads the command and approves a pattern for it. */
+    allow: async (pattern: string, id = 't1') =>
+      p.handle('checkAllow', id, { line: (await p.state(id)).line, pattern }),
+    ok: async (pattern: string, id = 't1') => expect(await p.allow(pattern, id)).toMatchObject({ st: 'ok' }),
+    launch: async (id = 't1') => {
+      const r = await p.handle('run', id);
+      expect(r.error).toBeUndefined();
+    },
+  };
+  return p;
+}
+
+const TEST = 'pnpm exec vp test run';
+
+describe('a command of a board that came from elsewhere', () => {
+  it('waits for the person and is shown to him whole, with the folder', async () => {
+    const p = start({ t1: `${TEST} test/cart.test.ts` });
+    expect(await p.state()).toMatchObject({ st: 'new', line: `${TEST} test/cart.test.ts`, folder: p.project });
+  });
+
+  it('is not approved by the approval of another project', async () => {
+    const mine = start({ t1: 'npm test' });
+    await mine.ok('npm test');
+    const other = start({ t1: 'npm test' }, { dir: mine.dir, name: 'other' });
+    expect((await other.state()).st).toBe('new');
+    expect((await mine.state()).st).toBe('ok');
+  });
+
+  it('is not approved by files that came with the board', async () => {
+    const mine = start({ t1: 'npm test' });
+    await mine.ok('npm test');
+    const other = start({ t1: 'npm test' });
+    for (const to of [path.dirname(other.file('t1')), path.join(other.project, '.kermach'), other.project])
+      fs.cpSync(mine.data, to, { recursive: true });
+    expect((await other.state()).st).toBe('new');
+  });
+
+  it('is not approved by the approvals of another project under its own name', async () => {
+    const mine = start({ t1: 'npm test' });
+    await mine.ok('npm test');
+    const other = start({ t1: 'npm test' }, { dir: mine.dir, name: 'other' });
+    await other.ok('npm test');
+    const folder = path.join(mine.data, 'check-allow');
+    const files = fs.readdirSync(folder).map((n) => path.join(folder, n));
+    expect(files).toHaveLength(2);
+    const [a, b] = files.map((f) => fs.readFileSync(f, 'utf8'));
+    fs.writeFileSync(files[0]!, b!);
+    fs.writeFileSync(files[1]!, a!);
+    expect((await mine.state()).st).toBe('broken');
+    expect((await other.state()).st).toBe('broken');
+  });
+
+  it('is not approved from a terminal', async () => {
+    const p = start({ t1: 'npm test' });
+    for (const sub of ['checkAllow', 'check-allow'])
+      expect((await p.handle('cli', sub, { id: 't1', line: 'npm test', pattern: 'npm test' }, '')).error).toBeTruthy();
+    expect((await p.state()).st).toBe('new');
+    expect(fs.readFileSync(path.join(PLUGINS, 'browser', 'cli.js'), 'utf8')).not.toContain('checkAllow');
+  });
+
+  it('is approved only as the person has seen it', async () => {
+    const p = start({ t1: 'npm test' });
+    const { line } = await p.state();
+    p.write('t1', 'npm run wipe');
+    const r = await p.handle('checkAllow', 't1', { line, pattern: 'npm run wipe' });
+    expect(r).toMatchObject({ error: 'moved' });
+    expect(await p.state()).toMatchObject({ st: 'new', line: 'npm run wipe' });
+  });
+
+  it('is asked about again when the approval is taken back', async () => {
+    const p = start({ t1: 'npm test', t2: 'npm run lint' });
+    await p.ok('npm test');
+    await p.ok('npm run lint', 't2');
+    expect(await p.handle('checkForget', 't1')).toMatchObject({ st: 'new' });
+    expect((await p.state()).st).toBe('new');
+    expect((await p.state('t2')).st).toBe('ok');
+  });
+});
+
+describe('a pattern', () => {
+  it.each([
+    ['another file', `${TEST} test/a.test.ts`, `${TEST} {файлы}`, `${TEST} test/b.test.ts "test/the cart.test.ts"`],
+    ['another name', 'cargo test cart_total', 'cargo test {имена}', 'cargo test cart::sum,order-2'],
+    [
+      'the number of its card',
+      'node gate/run.js --agent t1 --only a',
+      'node gate/run.js --agent {карточка} --only {имена}',
+      'node gate/run.js --agent t2 --only b,c',
+    ],
+  ])('lets the next card through with %s', async (_what, one, pattern, two) => {
+    const p = start({ t1: one, t2: two });
+    await p.ok(pattern);
+    expect((await p.state('t2')).st).toBe('ok');
+  });
+
+  it.each([
+    ['another key', 'npm test a.js --update'],
+    ['a key before the file', 'npm test --update a.js'],
+    ['another program', 'npx test a.js'],
+    ['another case of a word', 'npm Test a.js'],
+    ['no file at all', 'npm test'],
+    ['a word less', 'npm a.js'],
+  ])('does not let through %s', async (_what, line) => {
+    const p = start({ t1: 'npm test a.js', t2: line });
+    await p.ok('npm test {файлы}');
+    expect((await p.state('t2')).st).toBe('new');
+  });
+
+  it.each([
+    'C:/Windows/a.js',
+    'C:a.js',
+    '/etc/a.js',
+    '//server/share/a.js',
+    '../a.js',
+    'src/../../a.js',
+    '--config=a.js',
+    '"--config=a.js"',
+    '@a.js',
+    '~/a.js',
+    '*.js',
+    'src/?.js',
+    'src/',
+    'src',
+    '.',
+    'watch',
+    'https://example.com/a.js',
+    "'a.js'",
+    'out/a.js',
+  ])('does not take for a file of the project: %s', async (word) => {
+    const p = start({ t1: 'npm test a.js', t2: `npm test ${word}` });
+    p.put('src/a.js');
+    const away = path.join(p.dir, 'away');
+    fs.mkdirSync(away);
+    fs.symlinkSync(away, path.join(p.project, 'out'), 'junction');
+    await p.ok('npm test {файлы}');
+    expect((await p.state('t2')).st).toBe('new');
+  });
+
+  it.each(['src/a.js', 'src/new.test.ts', 'src/[id]/a.js', '"src/(shop)/два слова.js"', 'Makefile'])(
+    'takes for a file of the project: %s',
+    async (word) => {
+      const p = start({ t1: 'npm test a.js', t2: `npm test ${word}` });
+      p.put('src/a.js');
+      p.put('Makefile');
+      await p.ok('npm test {файлы}');
+      expect((await p.state('t2')).st).toBe('ok');
+    },
+  );
+
+  it.each(['-a', '--all', 'a,--all', 'a,,b', ',a', 'a/b', '"a b"', 'a b', '.', '*', 'a=b'])(
+    'does not take for a name: %s',
+    async (word) => {
+      const p = start({ t1: 'cargo test one', t2: `cargo test ${word}` });
+      await p.ok('cargo test {имена}');
+      expect((await p.state('t2')).st).toBe('new');
+    },
+  );
+
+  it('takes only the number of the card itself', async () => {
+    const p = start({ t1: 'node run.js t1', t2: 'node run.js t1' });
+    await p.ok('node run.js {карточка}');
+    expect((await p.state('t2')).st).toBe('new');
+  });
+
+  it.each([
+    ['instead of the program', '{имена} test a.js', 'program'],
+    ['nobody knows', 'npm test {anything}', 'place'],
+    ['in a part of a word', 'npm test x{файлы}', 'place'],
+    ['of files twice', 'npm {файлы} {файлы}', 'place'],
+    ['in another command', 'npm run {файлы}', 'other'],
+    ['beside a sign of the shell', 'npm test {файлы} & del', 'sign'],
+  ])('is not approved with a place %s', async (_what, pattern, error) => {
+    const p = start({ t1: 'npm test a.js' });
+    expect(await p.allow(pattern)).toMatchObject({ error });
+    expect((await p.state()).st).toBe('new');
+  });
+
+  it('is not approved empty', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    expect(await p.allow('  ')).toMatchObject({ error: 'empty' });
+    expect((await p.state()).st).toBe('new');
+  });
+
+  it.each([
+    ['{файлы}', '{имена}', '{карточка}'],
+    ['{файли}', '{імена}', '{картка}'],
+    ['{files}', '{names}', '{card}'],
+    ['{Dateien}', '{Namen}', '{Karte}'],
+  ])('has its places in the language of the person: %s %s %s', async (files, names, card) => {
+    const p = start({ t1: 'npm t a.js one t1', t2: 'npm t b.js c.js two t2' });
+    await p.ok(`npm t ${files} ${names} ${card}`);
+    expect(await p.state('t2')).toMatchObject({ st: 'ok', pattern: 'npm t {файлы} {имена} {карточка}' });
+  });
+
+  it.each([
+    [`${TEST} test/a.test.ts test/b.test.ts`, `${TEST} {файлы}`],
+    ['node gate/run.js --agent t1 --only a,b', 'node gate/run.js --agent {карточка} --only {имена}'],
+    ['node tools/check.js', 'node tools/check.js'],
+    ['python -m pytest tests/a.py', 'python -m pytest {файлы}'],
+    ['node --test test/a.js', 'node --test {файлы}'],
+    ['bash -e tools/a.sh', 'bash -e tools/a.sh'],
+    ['cargo test cart', 'cargo test {имена}'],
+    ['npm test', 'npm test'],
+  ])('is offered for %s', async (line, pattern) => {
+    const p = start({ t1: line });
+    expect((await p.state()).pattern).toBe(pattern);
+    await p.ok(pattern);
+  });
+});
+
+describe('a sign of the shell', () => {
+  const SIGNS = ['&', '&&', '|', ';', '<', '>', '%', '^', '`', '$(', '$', '\t', '\u0001'];
+  const UNSEEN = ['\u00a0', '\u200b', '\u202e', '\u2028'];
+  it.each([...SIGNS, ...UNSEEN])('stops the command: %j', async (sign) => {
+    const line = `npm test ${sign} a.js`;
+    const p = start({ t1: 'npm test a.js', t2: line, t3: `npm test "a${sign}b.js"` });
+    await p.ok('npm test {файлы}');
+    for (const id of ['t2', 't3']) expect(await p.state(id)).toMatchObject({ st: 'bad', why: 'sign' });
+    expect(await p.allow(line, 't2')).toMatchObject({ error: 'sign' });
+    expect((await p.state('t2')).st).toBe('bad');
+  });
+
+  it('is not the only thing that stops it: a place in the command, a quote left open, a line without end', async () => {
+    const p = start({ t1: 'npm test {файлы}', t2: 'npm "test', t3: `npm ${'a'.repeat(3000)}`, t4: 'npm "a \\"b"' });
+    const why = [];
+    for (const id of ['t1', 't2', 't3', 't4']) why.push((await p.state(id)).why);
+    expect(why).toEqual(['place', 'quote', 'long', 'quote']);
+  });
+});
+
+describe('the line of a card at the launch of its agent', { timeout: 20000 }, () => {
+  const WAYS: [string, (p: ReturnType<typeof start>) => Promise<any>][] = [
+    ['by itself', (p) => p.handle('run', 't1')],
+    ['with others in one tab', (p) => p.handle('runOne', ['t1', 't2'], 'f1')],
+    ['on credits', (p) => p.handle('creditsSend', 't1')],
+  ];
+  it.each(WAYS)('is what may go: %s', async (_way, launch) => {
+    const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' });
+    await p.ok('npm test {файлы}');
+    expect((await launch(p)).error).toBeUndefined();
+    expect((await p.state()).st).toBe('ok');
+    // Within the approved pattern: the line alone tells.
+    p.write('t1', 'npm test c.js', 'в работе');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
+    p.write('t1', 'npm test a.js', 'в работе');
+    expect((await p.state()).st).toBe('ok');
+  });
+
+  it('is kept for a card the main session makes without a tab', async () => {
+    const p = start({ t1: 'npm test a.js' }, { solo: true });
+    await p.ok('npm test {файлы}');
+    p.write('t1', 'npm test a.js', 'в работе');
+    const seen = async () => {
+      await p.handle('sync');
+      p.write('t1', 'npm test c.js', 'в работе');
+      const { st } = await p.state();
+      p.write('t1', 'npm test a.js', 'в работе');
+      return st;
+    };
+    await expect.poll(seen).toBe('changed');
+  });
+
+  it('is not replaced by the next launch: the agent would have changed it with nobody asked', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    await p.ok('npm test {файлы}');
+    await p.launch();
+    p.write('t1', 'npm test c.js');
+    expect((await p.handle('creditsSend', 't1')).error).toBeUndefined();
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
+  });
+
+  it('is replaced by the person', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    await p.ok('npm test {файлы}');
+    await p.launch();
+    p.write('t1', 'npm test c.js', 'в работе');
+    expect((await p.state()).pattern).toBe('npm test {файлы}');
+    await p.ok('npm test {файлы}');
+    p.write('t1', 'npm test a.js', 'в работе');
+    expect((await p.state()).st).toBe('changed');
+  });
+
+  it('tells of a command written or erased by the agent', async () => {
+    const p = start({ t1: undefined, t2: 'npm test' });
+    await p.ok('npm test', 't2');
+    await p.launch('t1');
+    await p.launch('t2');
+    p.write('t1', 'npm test', 'в работе');
+    p.write('t2', undefined, 'в работе');
+    expect(await p.state('t1')).toMatchObject({ st: 'changed', was: '', line: 'npm test' });
+    expect(await p.state('t2')).toMatchObject({ st: 'changed', was: 'npm test', line: '' });
+    expect(await p.handle('checkAllow', 't2', { line: '', pattern: '' })).toMatchObject({ st: 'none' });
+  });
+
+  it('is not kept when no tab was opened', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    await p.ok('npm test {файлы}');
+    p.noTab(true);
+    expect((await p.handle('run', 't1')).error).toBe('no tab');
+    expect((await p.handle('runOne', ['t1'], 'f1')).error).toBe('no tab');
+    p.write('t1', 'npm test b.js');
+    expect((await p.state()).st).toBe('ok');
+  });
+});
+
+describe('approvals that cannot be read', () => {
+  it('approve nothing, are not written over, and hold only the cards with a command', async () => {
+    const p = start({ t1: 'npm test', t2: undefined });
+    await p.ok('npm test');
+    const [name] = fs.readdirSync(path.join(p.data, 'check-allow'));
+    const store = path.join(p.data, 'check-allow', name!);
+    fs.writeFileSync(store, '{ "allow": [');
+    expect((await p.state()).st).toBe('broken');
+    const r = await p.handle('checkAllow', 't1', { line: 'npm test', pattern: 'npm test' });
+    expect(r).toMatchObject({ error: 'broken' });
+    expect((await p.handle('run', 't1')).error).toContain(name);
+    expect((await p.handle('runOne', ['t1'], 'f1')).error).toContain(name);
+    expect((await p.handle('creditsSend', 't1')).error).toContain(name);
+    expect(p.tabs()).toBe(0);
+    await p.launch('t2');
+    expect(fs.readFileSync(store, 'utf8')).toBe('{ "allow": [');
+  });
+});
+
+describe('a card without a command', () => {
+  it('is as it was: nothing to ask, the file is not touched', async () => {
+    const p = start({ t1: undefined, t2: '' });
+    const before = fs.readFileSync(p.file('t1'), 'utf8');
+    for (const id of ['t1', 't2']) expect(await p.state(id)).toMatchObject({ st: 'none', line: '' });
+    expect(fs.readFileSync(p.file('t1'), 'utf8')).toBe(before);
+    await p.launch();
+    expect((await p.state()).st).toBe('none');
+  });
+});
+
+describe('the form of the card', () => {
+  const NEW = { st: 'new', line: 'npm test <a.js', folder: '/work/shop', pattern: 'npm test {файлы}' };
+  const form = () => {
+    const page: any = {};
+    if (fs.existsSync(FORM)) vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
+    expect(page.kermachCheckForm).toBeTypeOf('function');
+    const field = { value: '' };
+    let html = '';
+    const box = {
+      hidden: true,
+      get innerHTML() {
+        return html;
+      },
+      set innerHTML(v: string) {
+        html = v;
+        field.value = /value="([^"]*)"/.exec(v)?.[1] ?? '';
+      },
+      querySelector: () => field,
+    };
+    const calls: any[][] = [];
+    let state: any = {};
+    let answer: any = null;
+    const f = page.kermachCheckForm({
+      T: (_k: string, ru: string, v: Record<string, unknown> = {}) =>
+        ru.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all)),
+      esc: (s: unknown) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+      api: async (...a: any[]) => {
+        calls.push(a);
+        return a[0] === 'checkState' ? state : answer;
+      },
+      card: () => 't1',
+      box: () => box,
+    });
+    return {
+      f,
+      box,
+      field,
+      calls,
+      text: () => html.replace(/<[^>]*>/g, ' '),
+      show: async (s: any, a: any = null) => {
+        state = s;
+        answer = a;
+        await f.refresh();
+      },
+    };
+  };
+
+  it('shows the command whole, the folder and what the command does', async () => {
+    const w = form();
+    await w.show(NEW);
+    expect(w.box.hidden).toBe(false);
+    for (const t of ['npm test &lt;a.js', '/work/shop', 'Команда выполнит код этого проекта'])
+      expect(w.text()).toContain(t);
+    expect(w.field.value).toBe('npm test {файлы}');
+  });
+
+  it('sends the command it has shown and the pattern of the person', async () => {
+    const w = form();
+    await w.show(NEW, { error: 'moved' });
+    w.field.value = 'npm test {имена}';
+    await w.f.click('chkOk');
+    expect(w.calls).toContainEqual(['checkAllow', 't1', { line: NEW.line, pattern: 'npm test {имена}' }]);
+    expect(w.text()).toContain('Команда уже другая');
+  });
+
+  it('keeps what the person types while the board is read again', async () => {
+    const w = form();
+    await w.show(NEW);
+    w.field.value = 'npm test {имена}';
+    await w.f.refresh();
+    expect(w.field.value).toBe('npm test {имена}');
+  });
+
+  it('shows both lines of a changed command, and is not there without one', async () => {
+    const w = form();
+    await w.show({ ...NEW, st: 'changed', was: 'npm run old' });
+    for (const t of ['npm run old', 'npm test &lt;a.js']) expect(w.text()).toContain(t);
+    await w.show({ st: 'none', line: '', folder: '/work/shop' });
+    expect(w.box.hidden).toBe(true);
+  });
+});
