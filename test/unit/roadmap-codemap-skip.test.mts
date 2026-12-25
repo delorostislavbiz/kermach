@@ -251,6 +251,59 @@ describe('kermach code, folders left out of the map', { timeout: 120000 }, () =>
     expect(code(r, ['find', 'use50']).out).toMatch(/^ещё не в карте кода: late \(файлов 2\)/m);
   });
 
+  it('a folder left out that is gone from the disk is not named: there is nothing to look through', async () => {
+    const r = await mapped(
+      'gone-later',
+      { ...PROJECT, 'src/vendor/lib.js': caller(6), 'probes/p.js': caller(7) },
+      { skip: ['spikes', 'probes'] },
+    );
+    for (const dir of ['spikes', 'src/vendor']) fs.rmSync(path.join(r, dir), { recursive: true });
+    expect(left(code(r, ['find', 'target']))).toEqual(['не в карте кода (ищите там grep): probes (файлов 1)']);
+    expect(code(r, ['skip']).out).toMatch(/^ {2}spikes — папки нет на диске$/m);
+    // Taken off the list: the map will not get its files.
+    setList(r, { skip: ['probes'] });
+    expect(code(r, ['find', 'target']).out).not.toContain('ещё не в карте кода');
+  });
+
+  it('a folder added to the list takes its count from the map: its files there and the ones left out of it before', async () => {
+    const r = await mapped('wider', PROJECT, { skip: ['spikes/deep'] });
+    setList(r, { skip: ['spikes'] });
+    expect(left(code(r, ['callers', 'target']))).toEqual([SPIKES]);
+    const map = {
+      head: {
+        leftOut: {
+          list: [
+            ['a/x', 3],
+            ['b', 4],
+          ],
+          vendor: [
+            ['a/vendor', 5],
+            ['c/vendor', 6],
+          ],
+          built: 0,
+        },
+      },
+      files: ['a/1.js', 'a/2.js', 'c/3.js'].map((file) => ({ file })),
+    };
+    const { files: rest, left: out, back } = skips.apply(map, ['a']);
+    expect(rest).toEqual([{ file: 'c/3.js' }]);
+    expect(out).toEqual({ list: [['a', 10]], vendor: [['c/vendor', 6]], built: 0 });
+    expect(back).toEqual([['b', 4]]);
+  });
+
+  it('a map of a version that did not note the folders left out: that is said, not that all the code is there', async () => {
+    const r = await mapped('older', { ...PROJECT, 'lib/vendor/v.js': caller(6) });
+    const old = cm.readMap(mapFile(r));
+    delete old.head.leftOut;
+    cm.writeMap(mapFile(r), old);
+    for (const args of [['skip'], ['callers', 'target'], ['callers', 'target', '--count']]) {
+      const a = code(r, args);
+      expect(a.status, a.err).toBe(0);
+      expect(a.out, args.join(' ')).toMatch(/^карту собрала прежняя версия Kermach/m);
+      expect(a.out, args.join(' ')).not.toContain('в карте весь код');
+    }
+  });
+
   it('a very big folder is not counted to the end, and the count says so', async () => {
     const r = await mapped('big-late', { ...PROJECT, 'late/notes.md': 'x\n' }, { skip: ['late'] });
     for (let i = 0; i < 3100; i++) fs.writeFileSync(path.join(r, 'late', `f${i}.js`), '');
@@ -355,6 +408,24 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
     const a = code(root, ['keep', 'gone']);
     expect(a.status, a.err).toBe(0);
     expect(getList(root).skip).toEqual(['spikes']);
+  });
+
+  it('a link to a folder is refused: the map does not follow it, and the folder behind it is not what was named', () => {
+    fs.symlinkSync(path.join(root, 'src'), path.join(root, 'copy'), 'junction');
+    for (const args of [
+      ['skip', 'copy'],
+      ['skip', './copy'],
+      ['skip', 'copy/spikes'],
+      ['keep', 'copy'],
+    ]) {
+      const a = code(root, args);
+      expect(a.status, args.join(' ')).toBe(1);
+      expect(a.err, args.join(' ')).toContain(args[1] === 'copy/spikes' ? 'ведёт в src/spikes' : 'ведёт в src');
+      expect(fs.existsSync(listFile(root)), args.join(' ')).toBe(false);
+    }
+    // The folder itself, by its full path too.
+    expect(code(root, ['skip', path.join(root, 'src', 'spikes')]).status).toBe(0);
+    expect(getList(root).skip).toEqual(['src/spikes']);
   });
 
   it('a card agent and an automation cannot change the list', () => {
@@ -534,7 +605,7 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
   let wake = () => {};
   /** Waits for a state of the map or of the messages: looks at every message and at least every 200 ms. */
   const until = async (what: string, ok: () => boolean) => {
-    const end = Date.now() + 30000;
+    const end = Date.now() + 60000;
     while (!ok()) {
       if (Date.now() > end) throw new Error(`no ${what}; messages: ${JSON.stringify(got).slice(0, 2000)}`);
       await new Promise<void>((res) => {
@@ -546,12 +617,33 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
       });
     }
   };
+  /** Writes the list of the live project in one call and without a new file: the process may look at any moment, and only the list changes. */
+  const putList = (list: unknown) => {
+    const text = typeof list === 'string' ? list : JSON.stringify(list);
+    const fd = fs.openSync(listFile(root), fs.existsSync(listFile(root)) ? 'r+' : 'w');
+    fs.writeSync(fd, text.padEnd(200), 0);
+    fs.closeSync(fd);
+  };
+  let marks = 0;
+  /**
+   * Waits until the process has looked at everything `times` times more, however long that takes. A wrong entry of the list is reported
+   * at the start of a look and does not change the map; the next report means that the look before it is over.
+   */
+  const looked = async (skip: string[], times = 1) => {
+    for (let i = 0; i <= times; i++) {
+      const mark = `../mark${++marks}`;
+      putList({ skip: [...skip, mark] });
+      await until('one more look', () => got.some((m) => m.type === 'error' && m.message.includes(`"${mark}"`)));
+    }
+  };
   const inMap = (root: string) => (cm.readMap(mapFile(root))?.files || []).map((f: any) => f.file).sort();
   let host: any;
   let off = () => {};
   let root = '';
   beforeAll(() => {
     process.env.T840_PERIOD_MS = '50';
+    // By default the pause is 20 times the last look: one slow look on a busy machine would make the test wait for minutes.
+    process.env.T840_PERIOD_X = '1';
     host = require(path.join(CODEMAP, 'host.js'));
     root = path.join(work, 'live');
     fs.mkdirSync(path.join(root, '.kermach'), { recursive: true });
@@ -564,6 +656,7 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
   });
   afterAll(async () => {
     delete process.env.T840_PERIOD_MS;
+    delete process.env.T840_PERIOD_X;
     off();
     await host.stop();
     expect(host.running()).toBe(false);
@@ -574,7 +667,7 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
     expect(inMap(root)).toEqual(KEPT);
 
     // Only the list is written: no file of the project changes.
-    setList(root, { skip: ['spikes/deep', 'spikes2'] });
+    putList({ skip: ['spikes/deep', 'spikes2'] });
     await until('a map by the second list', () => inMap(root).includes('spikes/p1.js'));
     expect(inMap(root)).toEqual(['spikes/p1.js', 'src/a.js', 'src/spikes/own.js']);
     expect(left(code(root, ['callers', 'target']))).toEqual([
@@ -597,22 +690,23 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
 
   it('a list with an empty folder is known to the map too: nothing is left to wait for', async () => {
     fs.mkdirSync(path.join(root, 'empty'), { recursive: true });
-    setList(root, { skip: ['empty'] });
+    putList({ skip: ['empty'] });
     await until('the list in the map', () => cm.readMap(mapFile(root))?.head.leftOut.list.length === 1);
     // The map is not written again while nothing changes.
     const was = fs.statSync(mapFile(root)).mtimeMs;
-    await new Promise((res) => setTimeout(res, 1500));
+    // Writing the map changes its folder, and the look after that takes a new list of files: a needless write would come in every other look.
+    await looked(['empty'], 5);
     expect(fs.statSync(mapFile(root)).mtimeMs).toBe(was);
   });
 
   it('files written later into an empty listed folder: every answer names the folder', async () => {
     fs.mkdirSync(path.join(root, 'late', 't1'), { recursive: true });
-    setList(root, { skip: ['late'] });
+    putList({ skip: ['late'] });
     await until('the list in the map', () => cm.readMap(mapFile(root))?.head.leftOut.list[0]?.[0] === 'late');
     // Writing the map changes a folder of the project, so one more look at the files follows: the new files come after it.
-    await new Promise((res) => setTimeout(res, 1500));
+    await looked(['late']);
     write(root, { 'late/t1/p1.js': caller(30), 'late/t1/p2.js': caller(31) });
-    await new Promise((res) => setTimeout(res, 1500));
+    await looked(['late']);
     try {
       const line = 'не в карте кода (ищите там grep): late (файлов 2)';
       expect(left(code(root, ['callers', 'target']))).toEqual([line]);
@@ -625,10 +719,10 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
   });
 
   it('a spoiled list keeps the map as it is and is reported once', async () => {
-    setList(root, { skip: ['spikes'] });
+    putList({ skip: ['spikes'] });
     await until('a map without spikes', () => inMap(root).length === KEPT.length);
     got.length = 0;
-    fs.writeFileSync(listFile(root), '{ "skip": [');
+    putList('{ "skip": [');
     await until('an error', () => got.some((m) => m.type === 'error'));
     // Files of the project are still followed, and the error is not repeated in the next rounds.
     write(root, { 'src/new.js': caller(20) });
@@ -676,5 +770,19 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
     expect(cm.readMap(mapFile(r)).head.parser).not.toBe('another parser');
     expect(inMap(r)).toEqual(KEPT);
     expect(message).toContain('оставил прежним');
+  });
+
+  it('a map without a note about the folders left out gets it, even when there are none', async () => {
+    const r = await mapped('live-older', PROJECT);
+    const old = cm.readMap(mapFile(r));
+    delete old.head.leftOut;
+    cm.writeMap(mapFile(r), old);
+    const stop = host.watch(r, mapFile(r), () => wake());
+    try {
+      await until('the note', () => !!cm.readMap(mapFile(r))?.head.leftOut);
+    } finally {
+      stop();
+    }
+    expect(cm.readMap(mapFile(r)).head.leftOut).toEqual({ list: [], vendor: [], built: 0 });
   });
 });
