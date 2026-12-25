@@ -4,14 +4,14 @@
 //   - ru.json has no key that en.json lacks, with the same shape and the same {placeholders};
 //   - no process-side dictionary call has a Russian text in the code any more (the page-side files are the S10 step);
 //   - main/i18n.ts under Russian reads ru.json directly, with or without a translate plugin, and settings:dict stays null;
-//   - every text the legacy pages had is in ru.json word for word (a record of them): the new pages read it there;
+//   - every key the legacy pages had a Russian text for has one in ru.json (a record of the keys, not of the texts);
 //   - the captions of renderer/icons.js, which the plugins' own windows load, are those of ru.json.
 import { describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { make } from '../../main/i18n.ts';
-import { digest, recordedCases } from './legacy-record.mts';
+import { recordedCases } from './legacy-record.mts';
 import { pageTexts } from './page-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -108,17 +108,17 @@ describe('the Russian texts of the project window (Migration 05 S7, request 18b)
   });
 });
 
-// The texts of the legacy pages: a digest for each group of keys, against ru.json. A text of
-// ru.json written better on purpose makes its group red: the message says the new digest, and it goes into
-// test/fixtures/legacy-pages/ru-texts.json by hand. `keys` are the keys the legacy pages had in the group.
-describe('the Russian texts the legacy pages had, recorded', () => {
+// The keys the legacy pages had a Russian text for, by group: each has one in ru.json, or the new pages show it in English.
+// The texts are free: ru.json is a source like the other dictionaries (the owners, docs/answers-05-s10.md §2.8).
+describe('the keys the legacy pages had a Russian text for', () => {
   const record = recordedCases('ru-texts');
-  type Group = { keys: string[]; texts: string };
   const GROUPS = ['dialogs', 'icons', 'layout', 'page', 'projects', 'states', 'term', 'the rest'];
   for (const group of GROUPS)
-    it(`the group "${group}" of ru.json has the recorded texts`, () => {
-      const had = record.want(group) as Group;
-      record.now(group, { keys: had.keys, texts: digest(had.keys.map((k) => ru[k])) });
+    it(`the group "${group}": every recorded key has a text in ru.json`, () => {
+      const keys = record.want(group) as string[];
+      const texts = (k: string) => [ru[k] ?? ''].flat();
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.filter((k) => texts(k).some((x) => !x.trim()))).toEqual([]);
     });
 });
 
