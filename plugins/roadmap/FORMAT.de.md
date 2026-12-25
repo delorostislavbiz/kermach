@@ -81,6 +81,9 @@ Kopf:
 | `bug_phase` | die Karte repariert bereits Abgenommenes: in welcher Phase der Fehler abgenommen wurde, optional (t1637) | `f12`; die Phase ist unklar — kein Schlüssel. Ein falscher Wert ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
 | `bug_by` | wer den Fehler in bereits Abgenommenem gefunden hat, optional (t1637) | `Mensch`, `Live-Lauf`, `Review`. Ein falscher Wert ist eine Board-Anmerkung, die Karte wird trotzdem gelesen. Ein vor der Abnahme der Phase gefundener Fehler bekommt keine Markierung. Die Zählung ist die zweite Tabelle von `kermach roadmap stats` |
 | `tested` | Art der Prüfung: worauf die Arbeit geprüft wurde, schreibt `kermach roadmap close --tested` (t1642) | `echt`, `simuliert`, `nur Mensch`, mehrere durch Komma. Echt ist das, womit der Mensch arbeiten wird: der echte Agent, das Fenster, das Installationsprogramm, die Website oder der Server. Simuliert ist ein Ersatz-Agent, ein Platzhalter, ein Probe-Board. Bei `close` Pflicht außer für Review und Erkundung, auch mit `--no-file`: fehlt oder falscher Wert — Ablehnung, Code 1. Eine alte Karte ohne das Feld wird unverändert gelesen, die Abnahme schreibt „Art der Prüfung nicht angegeben"; ein falsches Wort in der Datei ist eine Board-Anmerkung. Den Sinn prüft der Prüfer, das Programm schaut nur auf das Feld |
+| `check_run` | der Befehl, der die Karte prüft, optional | eine Zeile, zum Beispiel `pnpm exec vp test run test/unit/cart.test.mts`. Ein enger Befehl: nur die Dateien dieser Karte. Das Programm liest ihn so, wie er ist, und startet ihn noch nicht: die Prüfung führen der Agent und der Prüfer aus. Kein Schlüssel — die Prüfung steht nur in Worten in „Wie prüfen“ |
+| `check_by` | wer entscheidet, dass die Arbeit stimmt, optional | `Programm` — der Befehl aus `check_run` genügt; `Prüfer` — der Prüf-Agent; `Mensch`. Nach einem Gedankenstrich — der Grund, warum ein Befehl allein nicht reicht: `Mensch — das Aussehen der Seite beurteilen`. Ein falsches Wort ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
+| `check_heavy` | die Prüfung belastet den Computer: ein Build, alle Tests, Fenster; optional | `ja` oder `nein`; kein Schlüssel — eine gewöhnliche Prüfung. Ein anderes Wort ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
 | `draft` | Entwurf, optional (t1325) | `да` — eine Karte einer späteren Phase ohne „Wie prüfen“: die Wellen „Alle“ und „Unabhängige“ überspringen sie mit dem Grund „Entwurf“, „Ausgewählte“ startet sie; die Kartenzeile im Panel trägt das Zeichen „Entwurf“. Kein Schlüssel — eine gewöhnliche Karte. Unten — „Kartenentwurf“ |
 | `created` | wann angelegt | `2026-10-12 11:20` |
 | `closed` | wann geschlossen, optional | `2026-10-12 15:40`; setzt der Agent beim Schließen, das Fenster beim Wechsel des Status auf „fertig“. Kein Schlüssel — in den Prompt einer Nachbarkarte der Phase (Teil 5) kommt diese Karte nur, wenn sie später angelegt ist (`created`), und die Kartenzeile auf dem Board hat keine Zeit: die Dateizeit nach `git clone` ist falsch |
@@ -487,7 +490,7 @@ Keine Zeile, kein Steckbrief oder ein unbekannter Wert — das Board ist russisc
 „Roadmap erstellen“ setzt `lang:` nach der Sprache des Kermach-Fensters, wenn der Agent den Steckbrief anlegt; Russisch braucht keine Zeile.
 
 Wie das Programm liest:
-- Werte im Kopf (`status`, `kind`, `human`, bei einer Phase `status` und `health`, bei einem Eintrag `type` und `how`) — in jeder der vier Sprachen. Hat der Agent auf einem deutschen Board `status: done` geschrieben, ist die Karte trotzdem „fertig“;
+- Werte im Kopf (`status`, `kind`, `human`, `check_by`, `check_heavy`, bei einer Phase `status` und `health`, bei einem Eintrag `type` und `how`) — in jeder der vier Sprachen. Hat der Agent auf einem deutschen Board `status: done` geschrieben, ist die Karte trotzdem „fertig“;
 - Feldbeschriftungen von Karte und Phase (`Was tun:`) und Abschnittsüberschriften des Steckbriefs — auf Russisch und in der Board-Sprache. Eine Beschriftung einer anderen Sprache ist gewöhnlicher Text: die Zeile „Why: …“ in einer deutschen Karte wird nicht zum Feld „Wozu“;
 - Groß- und Kleinschreibung, „ё“ und die Art des Apostrophs (`'`, `’`, `ʼ`) spielen keine Rolle.
 
@@ -533,6 +536,9 @@ Wörter nach Sprachen:
 | `настоящая` | `справжня` | `real` | `echt` |
 | `подставная` | `підставна` | `fake` | `simuliert` |
 | `только человек` | `лише людина` | `human only` | `nur Mensch` |
+| `проверяющий` | `перевіряльник` | `checker` | `Prüfer` |
+| `да` (`check_heavy`) | `так` | `yes` | `ja` |
+| `нет` (`check_heavy`) | `ні` | `no` | `nein` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |
@@ -566,7 +572,7 @@ Aufgabenvorlagen nennen ein Board-Wort mit dem Platzhalter `{доска:<russisc
 Die Nummer ist im Projekt gemeinsam und wird vergeben, sobald die Karte erscheint, auch im Eingang. Beim Verschieben in eine Phase ändert sie sich nicht.
 
 Eine neue Karte oder ein neuer Eintrag — per Befehl im Kermach-Terminal: `kermach roadmap new t "Titel"` oder `kermach roadmap new d "Kern" --card t12`. Die Nummer vergibt das Programm: zwei Agenten zugleich nehmen nicht dieselbe Nummer.
-Felder der Karte — mit Flags: `--text` — „Was tun“, `--why` — „Wozu“, `--files` — „Dateien“, `--check` — „Wie prüfen“ (t1439). Die Prüfung gehört in `--check`, nicht in `--text`: sonst bleibt „Wie prüfen“ leer, und die Roadmap-Prüfung lässt die Welle nicht starten. Eine Karte in einer Phase ohne `--check` ist eine Anmerkung in der Ausgabe des Befehls. Eine Karte, die bereits Abgenommenes repariert — `--bug-phase fN --bug-by wer`: ein falscher Wert, eine Phase, die nicht auf dem Board ist, und `--bug-phase` ohne `--bug-by` werden mit Code 1 abgelehnt (t1637).
+Felder der Karte — mit Flags: `--text` — „Was tun“, `--why` — „Wozu“, `--files` — „Dateien“, `--check` — „Wie prüfen“ (t1439). Die Prüfung gehört in `--check`, nicht in `--text`: sonst bleibt „Wie prüfen“ leer, und die Roadmap-Prüfung lässt die Welle nicht starten. Eine Karte in einer Phase ohne `--check` ist eine Anmerkung in der Ausgabe des Befehls. Die Schlüssel `check_run`, `check_by` und `check_heavy` — mit `--check-run "Befehl"`, `--check-by "Mensch — Grund"` und `--check-heavy`; ein falsches Wort in `--check-by` wird mit Code 1 abgelehnt. Eine Karte, die bereits Abgenommenes repariert — `--bug-phase fN --bug-by wer`: ein falscher Wert, eine Phase, die nicht auf dem Board ist, und `--bug-phase` ohne `--bug-by` werden mit Code 1 abgelehnt (t1637).
 
 Eine neue Karte von Hand:
 1. Finde die größte Nummer — in `counter.json` und unter den Dateien `t<N>.md`.

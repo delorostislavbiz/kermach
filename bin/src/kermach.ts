@@ -234,10 +234,13 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
 Доска — папка .kermach\\roadmap в папке проекта; ищется от текущей папки вверх. Окно Kermach для этого не нужно.
 
   kermach roadmap new t "Заголовок" [--phase fN] [--files a,b] [--text "что сделать"] [--why "зачем"] [--check "как проверить"]
-                                 [--bug-phase fM --bug-by кто]
+                                 [--check-run "команда"] [--check-by кто] [--check-heavy] [--bug-phase fM --bug-by кто]
                                        новая карта: без --phase — во «Входящие»; печатает номер и путь файла.
                                        --why — поле «Зачем», --check — «Как проверить»: проверку пишите сюда, а не в --text.
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
+                                       --check-run — команда проверки одной строкой; --check-by — кто решает, что работа верна:
+                                       программа, проверяющий или человек, после тире — причина; --check-heavy — проверка
+                                       нагружает компьютер. Команда только записывается в карту, программа её не запускает
                                        --bug-phase и --bug-by — карта чинит уже принятое: в какой фазе ошибка была принята
                                        и кто нашёл: человек, живой прогон или ревью. Фаза не ясна — только --bug-by.
                                        Неверное значение, фаза, которой нет на доске, --bug-phase без --bug-by — отказ, код 1
@@ -1365,6 +1368,9 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     text?: string;
     why?: string;
     verify?: string;
+    check_run?: string;
+    check_by?: string;
+    check_heavy?: boolean;
     bug_phase?: string;
     bug_by?: string;
     stack?: string[];
@@ -1420,6 +1426,12 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     // t1439: the "Why" and "How to check" fields of a card. Not o.check: that is the name of the subcommand roadmap check.
     else if (a === '--why' && kind === 't') o.why = val().trim();
     else if (a === '--check' && kind === 't') o.verify = val().trim();
+    // The header keys about the check (plugins/roadmap/head-keys.js); the word of --check-by is checked when the board language is known.
+    else if ((a === '--check-run' || a === '--check-by') && kind === 't') {
+      const v = val().trim();
+      if (!v) die(`после ${a} нужно значение`, 1);
+      o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
+    } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
     else if (a === '--from-note' && kind === 't') {
       const v = val()
@@ -2382,6 +2394,11 @@ async function roadmap(o: any) {
   // t1637: the mark is counted by phase — a phase number that does not exist would add a stray row to the table.
   if (o.bug_phase && !board.read(project).phases.some((f: any) => f.id === o.bug_phase))
     return die(`--bug-phase: фазы ${o.bug_phase} на доске нет`, 1);
+  const badBy = o.check_by ? board.badHeadKey('check_by', o.check_by, board.boardLang(project)) : '';
+  if (badBy) return die(badBy.replace(/^check_by/, '--check-by'), 1);
+  const checkKeys = Object.fromEntries(
+    ['check_run', 'check_by', 'check_heavy'].filter((k) => o[k]).map((k) => [k, o[k]]),
+  );
   let id: string;
   try {
     const files = o.files ? { files: o.files } : {};
@@ -2396,6 +2413,7 @@ async function roadmap(o: any) {
         ...(o.text ? { what: o.text } : {}),
         ...(o.why ? { why: o.why } : {}),
         ...(o.verify ? { check: o.verify } : {}),
+        ...checkKeys,
       });
       if (r.again) {
         process.stdout.write(`${clean(`${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена`)}\n`);
@@ -2412,6 +2430,7 @@ async function roadmap(o: any) {
         ...(o.text ? { what: o.text } : {}),
         ...(o.why ? { why: o.why } : {}),
         ...(o.verify ? { check: o.verify } : {}),
+        ...checkKeys,
       });
     else {
       const err = `${board.ERROR_LINE} ${o.error || '—'}`;

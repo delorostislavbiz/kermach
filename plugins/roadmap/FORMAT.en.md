@@ -81,6 +81,9 @@ Header:
 | `bug_phase` | the card fixes something already accepted: in which phase the bug was accepted, optional (t1637) | `f12`; the phase is unclear — no key. A wrong value is a board remark, the card is still read |
 | `bug_by` | who found the bug in already accepted work, optional (t1637) | `human`, `live run`, `review`. A wrong value is a board remark, the card is still read. A bug found before the phase was accepted gets no mark. The count is the second table of `kermach roadmap stats` |
 | `tested` | kind of check: what the work was tested on, written by `kermach roadmap close --tested` (t1642) | `real`, `fake`, `human only`, several separated by commas. Real is what the human will work with: the real agent, the window, the installer, the site or the server. Fake is a stand-in agent, a stub, a test board. Required by `close` except for reviews and research, also with `--no-file`: missing or wrong value — refusal, code 1. An old card without the field is read as is, the acceptance says "kind of check not given"; a wrong word in the file is a board remark. The meaning is checked by the checker, the program looks only at the field |
+| `check_run` | the command that checks the card, optional | one line, for example `pnpm exec vp test run test/unit/cart.test.mts`. A narrow command: only the files of this card. The program reads it as it is and does not run it yet: the agent and the checker run the check. No key — the check is only in words in "How to check" |
+| `check_by` | who decides that the work is right, optional | `program` — the command from `check_run` is enough; `checker` — the checker agent; `human`. After a dash — the reason why a command alone cannot check it: `human — judge how the page looks`. A wrong word is a board remark, the card is still read |
+| `check_heavy` | the check loads the computer: a build, the full set of tests, windows; optional | `yes` or `no`; no key — an ordinary check. Another word is a board remark, the card is still read |
 | `draft` | draft, optional (t1325) | `да` — a card of a later phase without "How to check": the "All" and "Independent" waves skip it with the reason "draft", "Selected" launches it; the card row in the panel has the mark "draft". No key — an ordinary card. See "Card draft" below |
 | `created` | when it was created | `2026-10-12 11:20` |
 | `closed` | when it was closed, optional | `2026-10-12 15:40`; set by the agent on close, by the window when the status changes to "done". No key — this card gets into the prompt of a neighbouring card of the phase (part 5) only if created later (`created`), and the card row on the board has no time: the file time after `git clone` is wrong |
@@ -487,7 +490,7 @@ No line, no passport, or an unknown value — the board is Russian. That is how 
 "Compose a roadmap" sets `lang:` by the Kermach window language when the agent creates the passport; Russian needs no line.
 
 How the program reads:
-- header values (`status`, `kind`, `human`, for a phase `status` and `health`, for an entry `type` and `how`) — in any of the four languages. If the agent wrote `status: готово` on an English board, the card is "done" all the same;
+- header values (`status`, `kind`, `human`, `check_by`, `check_heavy`, for a phase `status` and `health`, for an entry `type` and `how`) — in any of the four languages. If the agent wrote `status: готово` on an English board, the card is "done" all the same;
 - card and phase field labels (`What to do:`) and passport section headings — in Russian and in the board language. A label of another language is ordinary text: the line «Зачем: …» in an English card does not become the field "Why";
 - case, "ё" and the kind of apostrophe (`'`, `’`, `ʼ`) do not matter.
 
@@ -533,6 +536,9 @@ Words by language:
 | `настоящая` | `справжня` | `real` | `echt` |
 | `подставная` | `підставна` | `fake` | `simuliert` |
 | `только человек` | `лише людина` | `human only` | `nur Mensch` |
+| `проверяющий` | `перевіряльник` | `checker` | `Prüfer` |
+| `да` (`check_heavy`) | `так` | `yes` | `ja` |
+| `нет` (`check_heavy`) | `ні` | `no` | `nein` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |
@@ -566,7 +572,7 @@ Task templates name a board word with the placeholder `{доска:<Russian word
 The number is shared across the project and is given as soon as the card appears, including in the Inbox. It does not change when the card is moved into a phase.
 
 A new card or entry — with a command in the Kermach terminal: `kermach roadmap new t "Title"` or `kermach roadmap new d "Gist" --card t12`. The program issues the number: two agents together will not take the same number.
-Card fields are flags: `--text` — "What to do", `--why` — "Why", `--files` — "Files", `--check` — "How to check" (t1439). Write the check in `--check`, not in `--text`: otherwise "How to check" stays empty and the roadmap check will not let the wave launch. A card in a phase without `--check` is a remark in the command output. A card that fixes something already accepted — `--bug-phase fN --bug-by who`: a wrong value, a phase not on the board and `--bug-phase` without `--bug-by` are refused with code 1 (t1637).
+Card fields are flags: `--text` — "What to do", `--why` — "Why", `--files` — "Files", `--check` — "How to check" (t1439). Write the check in `--check`, not in `--text`: otherwise "How to check" stays empty and the roadmap check will not let the wave launch. A card in a phase without `--check` is a remark in the command output. The keys `check_run`, `check_by` and `check_heavy` are the flags `--check-run "command"`, `--check-by "human — reason"` and `--check-heavy`; a wrong word in `--check-by` is refused with code 1. A card that fixes something already accepted — `--bug-phase fN --bug-by who`: a wrong value, a phase not on the board and `--bug-phase` without `--bug-by` are refused with code 1 (t1637).
 
 A new card by hand:
 1. Find the largest number — in `counter.json` and among the `t<N>.md` files.

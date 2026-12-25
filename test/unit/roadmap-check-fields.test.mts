@@ -119,6 +119,15 @@ describe('the check keys of a card are read', () => {
   });
 });
 
+describe('a word of another key', () => {
+  // Other spellings that board.js knows for `for:`, where the orchestrator is the program.
+  it.each(['orchestrator', 'оркестратор', 'программе'])('is a wrong word here: %s', (word) => {
+    const { card, warnings } = readCard('ru', `check_by: ${word}`);
+    expect(card.check_by).toBe('');
+    expect(warnings).toEqual([`check_by: «${word}» — ${ALLOWED.ru}`]);
+  });
+});
+
 describe('a card without the check keys', () => {
   it.each([[[]], [['check_run:', 'check_by: —', 'check_heavy:']]])('has them empty: %j', (head) => {
     const { card, warnings } = readCard('uk', ...head);
