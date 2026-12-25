@@ -1,0 +1,136 @@
+{
+  "the list": {
+    "#title": {
+      "height": { "studio": "36px", "new": "48px" },
+      "padding": { "studio": "0px 0px 0px 14px", "new": "0px 0px 0px 16px" }
+    },
+    "#title .name": { "gap": { "studio": "9px", "new": "8px" } },
+    "#bar": {
+      "height": { "new": "47px" },
+      "padding": { "studio": "6px 20px 14px", "new": "0px 6px 0px 0px" },
+      "gap": "8px"
+    },
+    "#search": {
+      "height": { "studio": "38px", "new": "30px" },
+      "min-width": { "studio": "200px", "new": "160px" },
+      "padding": { "studio": "0px 12px", "new": "0px 10px" },
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": { "studio": "10px", "new": "6px" }
+    },
+    "#addMenu": {
+      "height": { "new": "30px" },
+      "padding": { "new": "0px 12px" },
+      "gap": { "new": "6px" },
+      "border-radius": { "new": "6px" }
+    },
+    "#barTools": { "padding": { "new": "0px 6px" }, "gap": { "new": "2px" } },
+    "#settings": {
+      "height": { "studio": "38px", "new": "30px" },
+      "padding": { "studio": "0px 15px", "new": "0px 10px" },
+      "gap": { "studio": "8px", "new": "0px" },
+      "border-radius": { "studio": "10px", "new": "6px" }
+    },
+    "#secs": { "padding": { "new": "10px 8px" }, "gap": { "new": "8px" } },
+    "#secList": { "gap": { "new": "1px" } },
+    "#secList > .si": {
+      "height": { "new": "30px" },
+      "padding": { "new": "0px 8px 0px 10px" },
+      "gap": { "new": "8px" },
+      "border-radius": { "new": "6px" }
+    },
+    "#secList > .si > .ic": { "width": { "new": "14px" } },
+    "#secList > .sep": { "height": { "new": "1px" }, "margin": { "new": "6px 4px" } },
+    "#newGroup": {
+      "height": { "studio": "28px", "new": "30px" },
+      "padding": "0px 10px",
+      "gap": { "studio": "6px", "new": "8px" },
+      "border-radius": { "studio": "7px", "new": "6px" }
+    },
+    "#count": {
+      "padding": { "studio": "0px 22px 10px 26px", "new": "12px 22px 8px" },
+      "gap": { "studio": "10px", "new": "6px 10px" }
+    },
+    "#fold": {
+      "height": { "studio": "28px", "new": "24px" },
+      "padding": { "studio": "0px 10px", "new": "0px 8px" },
+      "gap": "6px",
+      "border-radius": { "studio": "7px", "new": "6px" }
+    },
+    "#views": {
+      "height": { "new": "24px" },
+      "padding": "2px",
+      "gap": "2px",
+      "border-radius": { "studio": "7px", "new": "6px" }
+    },
+    "#vList": {
+      "height": { "studio": "24px", "new": "20px" },
+      "width": { "studio": "32px" },
+      "padding": { "studio": "0px", "new": "0px 10px" },
+      "border-radius": { "studio": "5px", "new": "4px" }
+    },
+    "#list": {
+      "padding": { "studio": "10px 10px 12px", "new": "0px 16px 16px" },
+      "gap": { "studio": "3px" }
+    },
+    "#list > .thead": {
+      "height": { "new": "30px" },
+      "padding": { "new": "0px 10px" },
+      "gap": { "new": "10px" }
+    },
+    "#list > .gcard": { "border-radius": { "new": "0px" } },
+    "#list > .gcard > .group": {
+      "height": "32px",
+      "padding": { "studio": "0px 14px 0px 8px", "new": "0px 10px" },
+      "gap": { "studio": "7px", "new": "8px" },
+      "border-radius": { "studio": "7px", "new": "0px" }
+    },
+    "#list > .gcard > .row": {
+      "height": { "studio": "54px", "new": "40px" },
+      "padding": { "studio": "0px 16px 0px 12px", "new": "0px 10px" },
+      "gap": { "studio": "13px", "new": "10px" },
+      "border-radius": { "studio": "10px", "new": "0px" }
+    },
+    "#list > .gcard > .row > .pic": {
+      "width": { "new": "24px" },
+      "height": { "new": "24px" },
+      "border-radius": { "new": "6px" }
+    },
+    "#list > .gcard > .row > .pic > .strip": {
+      "width": { "studio": "3px" },
+      "height": { "studio": "26px" },
+      "border-radius": { "studio": "3px", "new": "0px" }
+    },
+    "#list > .gcard > .row > .text": { "gap": { "studio": "2px", "new": "12px" } },
+    "#list > .gcard > .row > .right": { "gap": { "studio": "3px", "new": "0px 8px" } }
+  },
+  "the tiles": {
+    "#list > .gcard > .group": {
+      "height": "32px",
+      "padding": { "studio": "0px 14px 0px 8px", "new": "0px 10px" },
+      "margin": { "new": "0px 0px 8px" },
+      "gap": { "studio": "7px", "new": "8px" },
+      "border-radius": { "studio": "7px", "new": "0px" }
+    },
+    "#list > .gcard > .tiles": {
+      "padding": { "studio": "6px 4px 8px", "new": "0px 0px 4px" },
+      "gap": { "studio": "12px", "new": "8px" }
+    },
+    "#list > .gcard > .tiles > .tile": {
+      "height": { "studio": "98px" },
+      "min-height": { "new": "88px" },
+      "padding": { "studio": "15px 14px 12px", "new": "12px" },
+      "gap": { "new": "4px" },
+      "border-radius": { "studio": "14px", "new": "8px" },
+      "border-width": { "new": "1px" }
+    },
+    "#list > .gcard > .tiles > .tile > .top": { "gap": "8px" },
+    "#list > .gcard > .tiles > .tile .tpic": {
+      "width": { "new": "24px" },
+      "height": { "new": "24px" },
+      "border-radius": { "new": "6px" }
+    },
+    "#list > .gcard > .tiles > .tile .sub": { "margin": { "studio": "3px 0px 0px 28px", "new": "0px" } },
+    "#list > .gcard > .tiles > .tile .agents": { "height": "16px", "gap": "8px" },
+    "#list > .gcard > .tiles > .tile .bot": { "padding": { "studio": "0px 0px 0px 28px", "new": "0px" }, "gap": "8px" }
+  }
+}

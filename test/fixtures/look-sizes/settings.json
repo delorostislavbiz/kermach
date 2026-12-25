@@ -1,0 +1,221 @@
+{
+  "look": {
+    ".dlg.set": {
+      "width": "780px",
+      "height": "640px",
+      "border-radius": { "studio": "16px", "new": "14px" },
+      "border-width": "1px"
+    },
+    ".dlg.set > .dlg-title": {
+      "height": { "studio": "52px", "new": "48px" },
+      "padding": { "studio": "0px 10px 0px 22px", "new": "0px 8px 0px 20px" },
+      "gap": { "new": "10px" }
+    },
+    ".dlg.set > .dlg-title > .x": {
+      "width": { "studio": "32px", "new": "30px" },
+      "height": { "studio": "32px", "new": "30px" },
+      "border-radius": { "studio": "7px", "new": "15px" }
+    },
+    ".dlg.set > .dlg-body": {
+      "padding": { "studio": "4px 22px 22px", "new": "0px 20px 20px" },
+      "gap": "14px"
+    },
+    ".dlg.set .set-wrap": { "gap": "20px" },
+    ".dlg.set .set-nav": { "gap": "2px" },
+    ".dlg.set .set-nav > button": { "height": "34px", "padding": "0px 12px", "border-radius": "8px" },
+    ".dlg.set .set-main": { "padding": "0px 4px 0px 0px", "gap": "12px" },
+    ".dlg.set .set-pane": { "gap": "10px" },
+    ".dlg.set .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".dlg.set .sec > .cap": { "padding": { "new": "0px 2px" } },
+    ".dlg.set .tms": {
+      "height": { "studio": "32px", "new": "26px" },
+      "padding": "0px 6px",
+      "border-radius": { "studio": "7px", "new": "6px" }
+    },
+    ".dlg.set .seg": {
+      "padding": { "studio": "3px", "new": "2px" },
+      "gap": "2px",
+      "border-radius": { "studio": "10px", "new": "8px" }
+    },
+    ".dlg.set .seg > button": {
+      "height": { "studio": "30px", "new": "26px" },
+      "min-width": { "new": "52px" },
+      "padding": { "new": "0px 8px" },
+      "border-radius": { "studio": "7px", "new": "6px" }
+    },
+    ".dlg.set .stepper": { "gap": "8px" },
+    ".dlg.set .stepper > .m": {
+      "width": { "studio": "34px", "new": "30px" },
+      "height": { "studio": "34px", "new": "30px" },
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".dlg.set .stepper > .num": {
+      "width": "64px",
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".dlg.set .btns > .reset": {
+      "height": { "studio": "36px", "new": "32px" },
+      "padding": "0px 18px",
+      "border-radius": { "studio": "10px", "new": "8px" }
+    },
+    ".dlg.set .btns > .ok": {
+      "height": { "studio": "36px", "new": "32px" },
+      "padding": { "studio": "0px 18px", "new": "0px 20px" },
+      "border-radius": { "studio": "10px", "new": "8px" }
+    }
+  },
+  "gen": {
+    ".set-pane[data-p=\"gen\"] .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".set-pane[data-p=\"gen\"] .chk > .snd": {
+      "width": { "new": "34px" },
+      "height": { "studio": "16px", "new": "20px" },
+      "border-radius": { "studio": "0px", "new": "10px" }
+    },
+    ".set-pane[data-p=\"gen\"] .slpn": {
+      "width": "64px",
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"gen\"] input.dir": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"gen\"] .pick": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 12px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"gen\"] .lng select": {
+      "height": { "studio": "32px", "new": "26px" },
+      "padding": "0px 6px",
+      "border-radius": { "studio": "7px", "new": "6px" }
+    }
+  },
+  "plg": {
+    ".set-pane[data-p=\"plg\"] .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".set-pane[data-p=\"plg\"] .chk": { "gap": "10px" },
+    ".set-pane[data-p=\"plg\"] .chk > input": {
+      "width": { "studio": "16px", "new": "34px" },
+      "height": { "studio": "16px", "new": "20px" },
+      "border-radius": { "studio": "0px", "new": "10px" }
+    }
+  },
+  "brw": {
+    ".set-pane[data-p=\"brw\"] .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".set-pane[data-p=\"brw\"] .bvw": { "gap": "8px" },
+    ".set-pane[data-p=\"brw\"] .bvw > input": {
+      "width": "52px",
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 4px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"brw\"] .bvadd": {
+      "height": { "studio": "36px", "new": "32px" },
+      "padding": "0px 18px",
+      "margin": "6px 0px 0px",
+      "border-radius": { "studio": "10px", "new": "8px" }
+    }
+  },
+  "agt": {
+    ".set-pane[data-p=\"agt\"] .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".set-pane[data-p=\"agt\"] .arow > .fixed": { "width": { "studio": "16px", "new": "34px" } },
+    ".set-pane[data-p=\"agt\"] .arow > .k-switch": {
+      "width": { "studio": "16px", "new": "34px" },
+      "height": { "studio": "16px", "new": "20px" },
+      "border-radius": { "studio": "0px", "new": "10px" }
+    },
+    ".set-pane[data-p=\"agt\"] .row": {
+      "height": { "new": "48px" },
+      "padding": { "new": "0px 10px" },
+      "gap": "10px",
+      "border-radius": { "studio": "0px", "new": "7px" }
+    },
+    ".set-pane[data-p=\"agt\"] .row > .open": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 14px",
+      "border-radius": { "studio": "10px", "new": "4px" }
+    }
+  },
+  "api": {
+    ".set-pane[data-p=\"api\"] .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".set-pane[data-p=\"api\"] .akey": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"api\"] .asv": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 12px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"api\"] .abud": {
+      "width": "64px",
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"api\"] .amod": {
+      "height": { "studio": "32px", "new": "26px" },
+      "padding": "0px 6px",
+      "border-radius": { "studio": "7px", "new": "6px" }
+    }
+  },
+  "tg": {
+    ".set-pane[data-p=\"tg\"] .sec": {
+      "min-height": "50px",
+      "padding": "12px 14px",
+      "gap": { "studio": "9px", "new": "8px" },
+      "border-radius": "10px"
+    },
+    ".set-pane[data-p=\"tg\"] .tkey": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"tg\"] .tsv": {
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 12px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".set-pane[data-p=\"tg\"] .tdup": {
+      "width": "64px",
+      "height": { "studio": "34px", "new": "30px" },
+      "padding": "0px 8px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    }
+  }
+}

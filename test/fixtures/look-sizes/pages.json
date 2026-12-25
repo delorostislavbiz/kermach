@@ -1,0 +1,75 @@
+{
+  "Browser": {
+    "#panes > .pane.page": { "border-radius": { "studio": "0px", "new": "10px" } },
+    "#panes > .pane.page > .bbar": {
+      "height": { "studio": "46px", "new": "36px" },
+      "padding": { "studio": "0px 10px", "new": "0px 8px" },
+      "gap": { "studio": "3px", "new": "2px" },
+      "border-bottom-width": "1px"
+    },
+    "#panes > .pane.page > .bbar > .bb": {
+      "width": { "studio": "30px", "new": "28px" },
+      "height": { "studio": "30px", "new": "26px" },
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    "#panes > .pane.page > .bbar > input": {
+      "height": { "studio": "32px", "new": "26px" },
+      "padding": { "studio": "0px 14px", "new": "0px 10px" },
+      "margin": { "studio": "0px 0px 0px 8px", "new": "0px 0px 0px 6px" },
+      "border-radius": { "studio": "10px", "new": "4px" }
+    }
+  },
+  "Prompts": {
+    "#panes > .pane.page": { "border-radius": { "studio": "0px", "new": "10px" } },
+    ".prpane > .prl": { "width": "260px", "padding": "8px 0px" },
+    ".prpane .prg": { "padding": "10px 12px 4px" },
+    ".prpane .pri": { "padding": "4px 12px 4px 20px" },
+    ".prpane .prctx": { "padding": "10px" },
+    ".prpane .prctx > details": { "margin": "4px 0px", "border-radius": "4px" },
+    ".prpane .prctx summary": { "padding": "4px 8px" },
+    ".prpane .prctx pre": { "padding": "8px" }
+  },
+  "Credits": {
+    "#plugin-credits-panel": { "padding": "16px 20px", "gap": "14px" },
+    "#plugin-credits-panel > .cr-head": { "padding": "0px 0px 12px", "gap": "10px" },
+    "#plugin-credits-panel > .cr-head > [data-act=\"form\"]": { "min-height": "30px", "padding": "5px 11px", "border-radius": "6px" },
+    "#plugin-credits-panel > .cr-cards": { "gap": "10px" },
+    "#plugin-credits-panel .cr-card": { "padding": "12px", "gap": "3px", "border-radius": "8px" },
+    "#plugin-credits-panel .cr-card > label": { "gap": "8px" },
+    "#plugin-credits-panel > .cr-tbl": { "border-radius": "8px" },
+    "#plugin-credits-panel .cr-row.th": { "padding": "9px 12px", "gap": "10px" },
+    "#plugin-credits-panel .cr-pk.th": { "padding": "9px 12px", "gap": "10px" },
+    "#plugin-credits-panel .cr-tbl > .empty": { "padding": "18px 12px" }
+  },
+  "A document": {
+    "#panes > .pane.page.mdpane": { "border-radius": { "studio": "0px", "new": "10px" } },
+    ".mdpane > .mdbar": {
+      "height": { "studio": "46px", "new": "36px" },
+      "padding": { "studio": "0px 14px", "new": "0px 10px" },
+      "gap": { "studio": "12px", "new": "10px" },
+      "border-bottom-width": "1px"
+    },
+    ".mdpane .mdseg": { "border-radius": { "studio": "10px", "new": "4px" } },
+    ".mdpane .mdseg > button": {
+      "height": { "studio": "26px", "new": "24px" },
+      "padding": { "studio": "0px 13px", "new": "0px 12px" }
+    },
+    ".mdpane .mdsave": {
+      "height": { "studio": "30px", "new": "24px" },
+      "padding": { "studio": "0px 14px", "new": "0px 12px" },
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".mdpane > .mdtools": {
+      "padding": { "studio": "5px 12px", "new": "4px 10px" },
+      "gap": "2px",
+      "border-bottom-width": "1px"
+    },
+    ".mdpane > .mdtools > button": {
+      "height": { "studio": "28px", "new": "24px" },
+      "min-width": { "studio": "30px", "new": "28px" },
+      "padding": "0px 7px",
+      "border-radius": { "studio": "7px", "new": "4px" }
+    },
+    ".mdpane .mded": { "padding": { "studio": "28px 36px 60px", "new": "14px 18px" } }
+  }
+}

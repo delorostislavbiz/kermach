@@ -1,0 +1,20 @@
+{
+  "Continue after reset": {
+    "#plugin-limits-dlg > div": {
+      "width": "520px",
+      "padding": "18px 20px",
+      "border-radius": "10px",
+      "border-width": "1px"
+    },
+    "#plugin-limits-dlg h2": { "margin": "0px 0px 6px" },
+    "#plugin-limits-dlg > div > label": { "gap": "8px" },
+    "#limitsContinueText": { "padding": "5px 8px", "border-radius": "6px" },
+    "#limitsContinueTabs": { "gap": "6px 8px" },
+    "#limitsContinueTabs > span": { "max-width": "160px" },
+    "#limitsContinueTabs > .lctab-on": { "padding": "3px 4px", "border-radius": "6px" },
+    "#limitsContinueTabs > .lctab-text": { "padding": "5px 8px", "border-radius": "6px" },
+    "#limitsContinueTabs > .lctimer": { "margin": "-2px 0px 4px 12px", "gap": "6px" },
+    "#limitsContinueTabs .lctimer-h": { "width": "52px", "padding": "3px 4px", "border-radius": "6px" },
+    "#limitsContinueClose": { "padding": "5px 12px", "border-radius": "6px" }
+  }
+}

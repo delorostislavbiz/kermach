@@ -1,0 +1,56 @@
+{
+  "the lanes": {
+    "#title": { "height": "36px", "padding": "0px 0px 0px 14px" },
+    "#lanes": { "width": { "new": "240px" }, "padding": { "new": "12px 10px 14px" } },
+    "#lnav > .ln": {
+      "height": { "new": "30px" },
+      "padding": { "new": "0px 10px" },
+      "gap": { "new": "8px" },
+      "border-radius": { "new": "6px" }
+    },
+    "#lnav > .ln.wait > .dot": { "width": { "new": "9px" }, "height": { "new": "9px" } },
+    "#lnav > .sep": { "height": { "new": "1px" }, "margin": { "new": "6px 4px 8px" } },
+    "#lanes > .hint": { "padding": { "new": "0px 4px" } },
+    "#scroll": { "padding": { "studio": "14px 16px 28px", "new": "12px 18px 28px" } },
+    "#top": { "gap": { "new": "12px" } },
+    "#sum": { "gap": { "studio": "8px", "new": "0px 6px" } },
+    "#sum > .chip": {
+      "padding": { "studio": "3px 10px", "new": "0px" },
+      "gap": "6px",
+      "border-radius": { "studio": "999px", "new": "0px" }
+    },
+    "#band-wait > h2": { "gap": { "studio": "8px", "new": "5px" } },
+    "#band-wait > .grid": { "gap": "10px" },
+    "#band-wait .card": {
+      "padding": { "studio": "10px 12px 10px 14px", "new": "11px 14px 10px 12px" },
+      "gap": { "studio": "6px", "new": "5px" },
+      "border-radius": "8px"
+    },
+    "#band-wait .card .pic": {
+      "width": { "new": "18px" },
+      "height": { "new": "18px" },
+      "border-radius": { "new": "4px" }
+    },
+    "#band-wait .card > .head": { "gap": "8px" },
+    "#band-wait .card .state > .dot": {
+      "width": { "studio": "8px", "new": "9px" },
+      "height": { "studio": "8px", "new": "9px" }
+    },
+    "#band-wait .card > .ask": {
+      "padding": { "studio": "6px 8px", "new": "5px 8px 5px 26px" },
+      "border-radius": "6px"
+    },
+    "#band-wait .card > .prog": { "gap": "8px" },
+    "#band-wait .card > .prog > .track": { "height": "4px", "border-radius": "2px" },
+    "#band-wait .card > .agents": {
+      "padding": { "new": "7px 0px 0px" },
+      "gap": { "studio": "6px", "new": "2px 10px" }
+    },
+    "#band-wait .card .ag": {
+      "padding": { "studio": "1px 8px", "new": "1px 4px" },
+      "gap": "5px",
+      "border-radius": "4px"
+    },
+    "#band-wait .card > .foot": { "gap": { "studio": "8px", "new": "4px" } }
+  }
+}

@@ -33,6 +33,7 @@ const PHASES = [
   { name: 'parts' },
   { name: 'seed' },
   { name: 'upgrade', after: 'seed' },
+  { name: 'sizes' },
 ];
 
 /**

@@ -67,18 +67,19 @@ const PHASES = [
   'marks',
   'parts',
   'upgrade',
+  'sizes',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts)/.test(name)
+  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts|sizes)/.test(name)
     ? path.join(base, `temp-${name}`)
     : '';
   if (temp) fs.mkdirSync(temp);
   // plugin-parts.cjs asks for all that the panel of Git shows, and other phases leave files in the common folder: each of
   // its phases has a project of its own, of the same name.
-  const own = name.startsWith('parts') ? path.join(base, name, 'project') : '';
+  const own = /^(parts|sizes)/.test(name) ? path.join(base, name, 'project') : '';
   if (own) fs.mkdirSync(own, { recursive: true });
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -225,6 +226,7 @@ const SCRIPT = {
   marks: 'browser-marks.cjs',
   seed: 'upgrade-1.2.cjs',
   upgrade: 'upgrade-1.2.cjs',
+  sizes: 'look-sizes.cjs',
 };
 /**
  * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
@@ -251,7 +253,7 @@ const start = (run, phase, title, n = 1) => {
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
   // process for each command, and `marks` starts agents.
-  const limit = /^(side|agent|marks|parts)/.test(phase) ? 300000 : 120000;
+  const limit = /^(side|agent|marks|parts|sizes)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -355,6 +357,7 @@ start(runs[24], 'parts', 'the stream scene and the built-in parts of the project
 start(runs[25], 'seed', 'the data folder that 1.2.0 leaves');
 holdStore(runs[25]);
 start(runs[25], 'upgrade', 'the first start of this version on it');
+start(runs[26], 'sizes', 'the sizes of every window against their tables');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
