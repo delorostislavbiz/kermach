@@ -32,10 +32,25 @@ const CARD_KEYS = {
 /** @param {string} key */
 const has = (key) => Object.hasOwn(CARD_KEYS, key);
 
-/** "word — reason": a hyphen parts them only with spaces around it, a dash always. @param {string} v @returns {{ word: string, tail: string, why: string }} */
+/**
+ * The text before and after the first dash, without the spaces around it: a hyphen is a dash only with spaces on both sides. No dash: null.
+ * It goes from dash to dash and not by one regular expression with the spaces in it: on a long run of spaces that one takes a time that
+ * grows as the square of the run, and a board with such a line would hang the program.
+ * @param {string} v @param {RegExp} dashes what counts as one dash, with the flag g @returns {{ before: string, after: string } | null}
+ */
+function atDash(v, dashes) {
+  for (const m of v.matchAll(dashes)) {
+    const end = m.index + m[0].length;
+    if (m[0][0] === '-' && !(/\s/.test(v[m.index - 1] || '') && /\s/.test(v[end] || ''))) continue;
+    return { before: v.slice(0, m.index).trimEnd(), after: v.slice(end).trimStart() };
+  }
+  return null;
+}
+
+/** "word — reason". @param {string} v @returns {{ word: string, tail: string, why: string }} */
 function parts(v) {
-  const m = /^(.*?)(\s+-+\s+|\s*[—–]+\s*)(.*)$/.exec(v);
-  return m ? { word: m[1], tail: m[2] + m[3], why: m[3] } : { word: v, tail: '', why: '' };
+  const d = atDash(v, /-+|[—–]+/g);
+  return d ? { word: d.before, tail: v.slice(d.before.length), why: d.after } : { word: v, tail: '', why: '' };
 }
 
 /** One value as the fields of a card; bad is the list of allowed words when the word is not one of them. @param {string} key @param {string} value @param {Words} w */
@@ -89,4 +104,16 @@ function writeKey(key, value, lang, w) {
   return c ? w.say(c, lang) + p.tail : value;
 }
 
-module.exports = { CARD_KEYS, has, readKeys, badKey, writeKey };
+/**
+ * A list of words in language lang, every word in its place: commas, spaces and a word that is not in `of` stay as they were.
+ * @param {string} value @param {string[]} of @param {string} lang @param {Words} w
+ */
+function writeList(value, of, lang, w) {
+  return value.replace(/[^,[\]]+/g, (s) => {
+    const word = s.trim();
+    const c = word && w.canon(of, word);
+    return c ? s.replace(word, () => w.say(c, lang)) : s;
+  });
+}
+
+module.exports = { CARD_KEYS, YES_NO, has, atDash, readKeys, badKey, writeKey, writeList };

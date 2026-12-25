@@ -52,8 +52,7 @@ The letter "ё" in Russian values is optional: «ждет ответа» reads a
 The program keeps line endings (LF or CRLF) as it found them.
 
 Some words the program reads only in Russian — on an English board write them exactly like this, in Russian:
-- `effort` values (`высокое` and the others from the card table), `advisor: да`, `draft: да`, `pick: человек`;
-- in the passport `card_mcp: все` / `никаких`, `card_skills` and `card_check` — `да` / `нет`; in an entry `pattern: нет`;
+- `effort` values (`высокое` and the others from the card table), `pick: человек`;
 - text lines `Текст ошибки:`, `Неверно (tN): …`, `Проверено человеком (…)`, the title «Правило работы: …», the pattern lines `Правило:`, `Почему:`, `Когда не так:`;
 - section headings `## Переносимый вывод`, `## Ответ человека (…)`, `## Вопрос`, the line `Стек:` in the passport.
 
@@ -323,7 +322,7 @@ card_skills: нет
 | `card_skills` | `да` · `нет` | `нет` — skills and "/" commands are off: the claude flag `--disable-slash-commands`. |
 | `card_check` | `да` · `нет` | Card checker (t1330). `да` — a card closed by the agent from "Run" is checked by a separate `claude -p` (sonnet, low, read-only): it sees "What to do", "How to check" and the changes since the start of the card, it does not see the agent's conversation. The result is the line `checked:` in the card. "Needs more work" — the remarks go to the agent's tab, the card is "in progress" again, no more than 3 rounds, after the third — "awaiting answer". "Criteria do not fit" — "awaiting answer". Cards of kind `review` and `research` without a command in "How to check" are not checked. |
 
-The values of these three keys are Russian, as in the table: that is how the program reads them.
+The values are in the table in Russian; the words of the other board languages are read too: `all`, `none`, `yes`, `no`.
 No key — `никаких` for `card_mcp` (since t1753: MCP servers come from the card's `mcp` field), `да` for `card_skills` and `card_check`, as before t1322 (the check is on). Servers from the card's `mcp` field are added to the `card_mcp` list; with `все` the field is not needed. A wrong value has no effect, the window and the "Roadmap" log warn about it.
 Subagents are always forbidden to the card agent, there is no setting for them: claude starts with `--disallowedTools=Agent`.
 The flags exist only in claude; for codex and other agents the setting has no effect, the log writes a line about it.
@@ -367,11 +366,11 @@ A section with its own heading is kept as is.
 | `stack` | whose code is to blame: theme, plugin, library | a list `[woocommerce, woodmart@8.1]` or empty: the name in lower case (a-z, digits, `.` `-` `_` `/`, `@scope/` at the start), a version after `@` optional |
 | `from` | for a pattern: which entries it is built from | a list `[d77, d97, d136]` |
 | `approved` | for a pattern: the day a human approved it | `2026-10-16` or empty — waits for approval |
-| `pattern` | a human said "not a pattern": the entry is no longer offered to make a pattern | `нет` (in Russian) or empty |
+| `pattern` | a human said "not a pattern": the entry is no longer offered to make a pattern | `no` or empty |
 | `for` | for an agreement: whom it is for (t1433) | `agent` — a working rule for the card agent; `program` — for the program and the orchestrator (which model to launch, how to keep the board): not given to the card agent; empty — to the agent |
 
 `id` and `type` are required. An empty value is the same as no key: entries without the new keys read as before.
-A wrong value is a file error, as for a card: `how` not from the list, `until` or `cancelled` not a real date `YYYY-MM-DD`, in `repeats` and `wrong` not `t<number>`, in `differs` and `from` not `d<number>`, `approved` not a date, `pattern` not `нет`, `for` neither `agent` nor `program`, `taken` not `t<number>`.
+A wrong value is a file error, as for a card: `how` not from the list, `until` or `cancelled` not a real date `YYYY-MM-DD`, in `repeats` and `wrong` not `t<number>`, in `differs` and `from` not `d<number>`, `approved` not a date, `pattern` not `no`, `for` neither `agent` nor `program`, `taken` not `t<number>`.
 The program does not give the card agent an entry with `cancelled`, an entry `type: note`, an agreement with `for: program`, or an entry whose `until` is before today; `until` set to today is still valid.
 A note is a finding for a human and the main session: it waits in the "Notes" item of the "Roadmap" window. Its state is in the header (t1628): new — neither `taken` nor `cancelled`; taken — `taken: tN`; dropped — `cancelled: date` and the line `Снята (date): reason` in the text, these words are Russian on a board of any language. The entry is not deleted. The "to card" button creates a card in the Inbox with the title and text of the note and writes its number into `taken`; "drop" asks for a reason; several ticked notes give one card. Without the window the same is done by `kermach roadmap note take d1 d2` and `kermach roadmap note drop d1 --why "reason"`; `kermach roadmap new t --from-note d1,d2` creates a card and marks the notes in one command. A card agent only records a note; it does not go into the card prompt or into `kermach roadmap notes`. Taking and dropping notes and creating a card from a note is the main session's job (t1694): from a tab with `KERMACH_CARD` the commands `note take`, `note drop` and `new t --from-note` refuse with code 5. The exception is a card the main session gave permission with `kermach roadmap note allow tN` (key `notes: да` in the card table above; `--off` removes it); in a batch every card of the tab needs the permission.
 An entry with `wrong` (and the line «Неверно (tN): …») is not given to agents either until a human looks at it: the list is `kermach roadmap notes --wrong`. If the entry is right, the human clears `wrong`, the «Неверно…» line stays as history; if wrong, they set `cancelled` (t836).
@@ -491,6 +490,7 @@ No line, no passport, or an unknown value — the board is Russian. That is how 
 
 How the program reads:
 - header values (`status`, `kind`, `human`, `check_by`, `check_heavy`, for a phase `status` and `health`, for an entry `type` and `how`) — in any of the four languages. If the agent wrote `status: готово` on an English board, the card is "done" all the same;
+- "yes" and "no" in the keys `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, "all" and "none" in `card_mcp` — in any of the four languages too. A change of the board language does not rewrite these lines: they read the same on any board. Older versions of the program understand only the Russian words in them;
 - card and phase field labels (`What to do:`) and passport section headings — in Russian and in the board language. A label of another language is ordinary text: the line «Зачем: …» in an English card does not become the field "Why";
 - case, "ё" and the kind of apostrophe (`'`, `’`, `ʼ`) do not matter.
 
@@ -537,8 +537,10 @@ Words by language:
 | `подставная` | `підставна` | `fake` | `simuliert` |
 | `только человек` | `лише людина` | `human only` | `nur Mensch` |
 | `проверяющий` | `перевіряльник` | `checker` | `Prüfer` |
-| `да` (`check_heavy`) | `так` | `yes` | `ja` |
-| `нет` (`check_heavy`) | `ні` | `no` | `nein` |
+| `да` | `так` | `yes` | `ja` |
+| `нет` | `ні` | `no` | `nein` |
+| `все` (`card_mcp`) | `все` | `all` | `alle` |
+| `никаких` (`card_mcp`) | `ніяких` | `none` | `keine` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |

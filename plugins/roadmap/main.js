@@ -100,7 +100,7 @@ const CREDITS_READY_MS = 20000;
 /** One line without control characters, no longer than n. @param {unknown} s @param {number} n */
 const oneLine = (s, n) => String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 /** A card draft (t1325): `draft: yes` in the header; a wave and "by one agent" without selection do not launch it. @param {any} c */
-const isDraft = (c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
+const isDraft = (c) => !!c.draft;
 // t2174: how a phase works is decided by the mode (board.phaseMode: the phase `solo: yes`, otherwise the passport mode:, otherwise the default mode).
 // The code asks the mode switches, not its name: launch is whether the program opens card tabs, worker is who makes the cards.
 /** The program does not open the card tabs of this phase (launch: none): a wave, "Run" and a batch are a refusal. @param {string} project @param {any} f */

@@ -110,14 +110,17 @@ describe('a draft', () => {
 
   it.each(PAIRS)('%s board, %s word: the window and the acceptance of a phase know it', async (lang, of) => {
     const project = drafts(lang, of);
-    const sent = await withPlugin(project, (api) => api.handle('board'));
+    const { sent, saved } = await withPlugin(project, async (api) => ({
+      sent: await api.handle('board'),
+      saved: await api.handle('update', 't1', { model: 'opus' }),
+    }));
     expect(sent.cards.map((c: { id: string; draft: boolean }) => [c.id, c.draft])).toEqual([
       ['t1', true],
       ['t2', false],
       ['t3', true],
     ]);
     // An edit answers with the card alone, and the window puts it in the place of the old one.
-    expect(board.update(project, 't1', { model: 'opus' }).draft).toBe(true);
+    expect(saved.item).toMatchObject({ id: 't1', model: 'opus', draft: true });
 
     const word = { ru: 'черновик', uk: 'чернетка', en: 'draft', de: 'Entwurf' }[lang];
     const line = facts(board.read(project), 'f1', project).lines.find((l: string) => l.trim().startsWith('t3 '));
@@ -229,13 +232,15 @@ describe('a change of the board language', () => {
   };
   it('translates the words of `tested` and nothing else in the line', () => {
     const { project, folder } = newBoard('ru', { t1: card('t1', '', `tested: ${TESTED.ru}`, 'draft: да') });
-    const was = board.read(project).cards[0];
+    const read = () => board.read(project).cards[0];
+    const was = read();
     expect(was.tested).toEqual(['настоящая', 'только человек']);
     for (const lang of ['de', 'uk', 'en', 'ru'] as const) {
       board.setLang(project, lang);
       const lines = fs.readFileSync(path.join(folder, 't1.md'), 'utf8').split('\n');
       expect(lines).toContain(`tested: ${TESTED[lang]}`);
-      expect(board.read(project).cards[0]).toEqual(was);
+      // The labels in the text of the card are translated too: only the Russian text is the one of the start.
+      expect(read()).toEqual(lang === 'ru' ? was : { ...was, body: expect.any(String) });
     }
   });
 });

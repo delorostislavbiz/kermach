@@ -890,6 +890,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   // t817: help only in the place of a subcommand or kind (roadmap --help, roadmap new --help). Further on, --help and -h are words of a title or the value of a flag:
   // the title "--help" creates a card, and --phase -h is a value error, not help instead of a card.
   const isHelp = (a: string | undefined) => a === '--help' || a === '-h';
+  // One word with -- in front that is not help: a flag the command does not know.
+  const isFlag = (a: string) => /^--\S+$/.test(a) && a !== '--help';
   if (
     !rest.length ||
     isHelp(rest[0]) ||
@@ -1346,7 +1348,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     return o;
   }
   // find "words": the cards by words. It only reads the board, so a card agent may run it; no words is refused in the board language.
-  if (rest[0] === 'find') return { find: rest.slice(1).join(' ') };
+  // The refusal of an unknown flag is in the board language, so it is said when the board is read.
+  if (rest[0] === 'find') return { find: rest.slice(1).join(' '), badFlag: rest.slice(1).find(isFlag) };
   if (rest[0] !== 'new') die(`нет такой команды: roadmap ${rest[0]}. Справка — kermach roadmap --help`, 1);
   const kind = rest[1];
   if (kind !== 't' && kind !== 'd')
@@ -1429,7 +1432,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     // The header keys about the check (plugins/roadmap/head-keys.js); the word of --check-by is checked when the board language is known.
     else if ((a === '--check-run' || a === '--check-by') && kind === 't') {
       const v = val().trim();
-      if (!v) die(`после ${a} нужно значение`, 1);
+      // Neither a command nor a word begins with "--": the value was left out and this is the next flag.
+      if (!v || v.startsWith('--')) die(`после ${a} нужно значение`, 1);
       o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
     } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
@@ -1455,7 +1459,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (!o.bug_by) die(`--bug-by: кто нашёл ошибку: ${BUG_BY.join(', ')}, а не «${v}»`, 1);
     }
     // A flag is one word with -- in front; a quoted title with a space ("--force does not work") and --help are words of the title.
-    else if (/^--\S+$/.test(a) && a !== '--help') die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
+    else if (isFlag(a)) die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
     else words.push(a);
   }
   o.title = words.join(' ').trim();
@@ -2127,6 +2131,7 @@ async function roadmap(o: any) {
   if (o.find !== undefined) {
     const search = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js'));
     const b = board.read(project);
+    if (o.badFlag) return die(search.text('badFlag', b.lang, { flag: o.badFlag }), 1);
     const out = search.lines(b, o.find);
     if (!out) return die(search.text('noWords', b.lang), 1);
     process.stdout.write(`${clean(out.join('\n'))}\n`);

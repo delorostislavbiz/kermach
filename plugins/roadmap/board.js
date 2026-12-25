@@ -88,6 +88,7 @@ const WORDS = {
   'Не проверено человеком': ['Не перевірено людиною', 'Not checked by a human', 'Nicht vom Menschen geprüft'],
   'проверил': ['перевірив', 'checked', 'geprüft'], 'не нужно': ['не потрібно', 'not needed', 'nicht nötig'],
   'проверяющий': ['перевіряльник', 'checker', 'Prüfer'], 'да': ['так', 'yes', 'ja'], 'нет': ['ні', 'no', 'nein'],
+  'все': ['все', 'all', 'alle'], 'никаких': ['ніяких', 'none', 'keine'],
 };
 /**
  * Other spellings of header values on read (t1429): an agent wrote an understandable but wrong word, and the card is still read.
@@ -143,9 +144,9 @@ const WARN_TEXT = {
   // t1812: a file parse error
   'approved «{v}» — нужна дата утверждения ГГГГ-ММ-ДД или пусто': ['approved «{v}» — потрібна дата затвердження РРРР-ММ-ДД або порожньо', 'approved «{v}» — needs the approval date YYYY-MM-DD or empty', 'approved «{v}» — nötig ist das Freigabedatum JJJJ-MM-TT oder leer'],
   // t1812: a file parse error
-  'pattern «{v}»: допустимо нет или пусто': ['pattern «{v}»: допустимо нет або порожньо', 'pattern «{v}»: allowed is нет or empty', 'pattern «{v}»: erlaubt ist нет oder leer'],
+  'pattern «{v}»: допустимо нет или пусто': ['pattern «{v}»: допустимо ні або порожньо', 'pattern «{v}»: allowed is no or empty', 'pattern «{v}»: erlaubt ist nein oder leer'],
   // t1812: a file parse error
-  'global «{v}»: допустимо да или пусто': ['global «{v}»: допустимо да або порожньо', 'global «{v}»: allowed is да or empty', 'global «{v}»: erlaubt ist да oder leer'],
+  'global «{v}»: допустимо да или пусто': ['global «{v}»: допустимо так або порожньо', 'global «{v}»: allowed is yes or empty', 'global «{v}»: erlaubt ist ja oder leer'],
   // t1812: a file parse error
   'for «{v}»: допустимы {list} или пусто': ['for «{v}»: допустимі {list} або порожньо', 'for «{v}»: allowed are {list} or empty', 'for «{v}»: erlaubt sind {list} oder leer'],
   // t1812: a file parse error
@@ -239,8 +240,9 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'
  * @typedef {{ text: string, done: boolean }} Criterion
  * @typedef {{ id: string, num: number, file: string, title: string, phase: string, status: string, kind: string, agent: string, model: string,
  *   effort: string, depends: string[], human: string, created: string, closed: string, source: string, used: Record<string, string>, served: string[], fields: Record<string, string>,
- *   body?: string, from: string, bug_phase: string, bug_by: string, tested: string[], check_run: string, check_by: string, check_by_why: string, check_heavy: boolean,
+ *   body?: string, draft: boolean, from: string, bug_phase: string, bug_by: string, tested: string[], check_run: string, check_by: string, check_by_why: string, check_heavy: boolean,
  *   extra: Record<string, string> }} Card
+ * draft is `draft: yes` in the header (t1325), the word in any board language; the key itself stays in extra.
  * from is the "Tasks" task the card came from (t1163): k<N> in .kermach\tasks of the same project.
  * bug_phase, bug_by: the card fixes an already accepted item (t1637): in which phase the error was accepted and who found it (BUG_BY).
  * tested is the check kind (t1642): Russian words from TESTED; with no field an empty list: such a card is old or was closed bypassing close.
@@ -282,6 +284,10 @@ const canon = (list, v) => list.find((x) => norm(x) === norm(v))
   || list.find((x) => [...(WORDS[x] || []), ...(ALIASES[x] || [])].some((w) => norm(w) === norm(v))) || '';
 /** What head-keys.js takes from here. Only the words of WORDS: a spelling from ALIASES is made for another key ("orchestrator" is the program in for:). */
 const HEAD_WORDS = { canon: (/** @type {string[]} */ list, /** @type {string} */ v) => list.find((x) => [x, ...(WORDS[x] || [])].some((w) => norm(w) === norm(v))) || '', say, warnSay, blank: (/** @type {string} */ v) => blank(v) };
+/** A yes or a no of a header by a word of any board language: the Russian word, or '' for an empty value and any other word. @param {unknown} v */
+const yesNo = (v) => HEAD_WORDS.canon(headKeys.YES_NO, String(v || ''));
+/** The value of a header key is "yes", in any board language. @param {unknown} v */
+const isYes = (v) => yesNo(v) === 'да';
 /** The remark about a wrong value of a card key from head-keys.js, in the board language, or ''. @param {string} key @param {string} v @param {string} [lang] */
 const badHeadKey = (key, v, lang = '') => headKeys.badKey(key, v, lang, HEAD_WORDS);
 /** Who found an error (t1637): a word of any board language → the Russian word from BUG_BY or ''. The value of the --bug-by flag is checked by it. @param {string} v */
@@ -325,11 +331,11 @@ const helpWords = (s) => (s.match(/[\p{L}\p{N}_]{3,}/gu) || []).filter((w) => !/
  */
 function helpPart(part) {
   const s = part.trim();
-  const dash = /\s*[—–]\s*|\s+-\s+/.exec(s);
+  const dash = headKeys.atDash(s, /[-—–]/g);
   /** @type {string} */
   let head;
   let tail = '';
-  if (dash) { head = s.slice(0, dash.index); tail = s.slice(dash.index + dash[0].length); }
+  if (dash) { head = dash.before; tail = dash.after; }
   else {
     const c = /^(.*?помог[а-яё]*)\s*:\s*(.*)$/i.exec(s);
     if (!c || /^помог/i.test(c[1].trim())) return null;
@@ -679,7 +685,7 @@ const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const low = (s) => s.trim().toLowerCase().replace(/ё/g, 'е');
 /**
  * The light start of a card agent (t1322): passport header keys. card_mcp: all | none | a name, names are the agent MCP servers;
- * card_skills: yes | no: skills and "/" commands. With no key it means "yes", as before t1322. A wrong value is a warn, the key does not act.
+ * card_skills: yes | no: skills and "/" commands. The words are read in any board language. With no key it means "yes", as before t1322. A wrong value is a warn, the key does not act.
  * card_mcp without a key (t1753) means "none": MCP servers are given to a card by its mcp field (agents.cardMcp), "all" only by the word in the passport.
  * mcpSet means the card_mcp key is set and acts.
  * @param {Record<string, string>} h the passport header
@@ -688,22 +694,22 @@ const low = (s) => s.trim().toLowerCase().replace(/ё/g, 'е');
 function startOf(h, lang = '') {
   /** @type {{ mcp: 'все' | 'никаких' | string[], mcpSet: boolean, skills: boolean, check: boolean, warn: string[] }} */
   const out = { mcp: 'никаких', mcpSet: false, skills: true, check: true, warn: [] };
-  const m = low(h.card_mcp || '');
+  const m = HEAD_WORDS.canon(['все', 'никаких'], h.card_mcp || '');
   if (m === 'никаких') out.mcpSet = true;
   else if (m === 'все') { out.mcp = 'все'; out.mcpSet = true; }
-  else if (m) {
+  else if (low(h.card_mcp || '')) {
     const names = String(h.card_mcp).split(',').map((x) => x.trim()).filter(Boolean);
     const bad = names.filter((n) => !MCP_NAME.test(n));
     if (bad.length || names.length > 16) out.warn.push(warnSay('card_mcp «{s}»: нужно «все», «никаких» или до 16 имён MCP-серверов через запятую{bad} — ключ не действует', lang, { s: h.card_mcp, bad: bad.length ? warnSay(', неверно: {v}', lang, { v: bad.join(', ') }) : '' }));
     else { out.mcp = [...new Set(names)]; out.mcpSet = true; }
   }
-  const k = low(h.card_skills || '');
+  const k = yesNo(h.card_skills);
   if (k === 'нет') out.skills = false;
-  else if (k && k !== 'да') out.warn.push(warnSay('card_skills «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_skills }));
+  else if (!k && low(h.card_skills || '')) out.warn.push(warnSay('card_skills «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_skills }));
   // The card checker (t1330): card_check "no" means a closed card is not checked.
-  const g = low(h.card_check || '');
+  const g = yesNo(h.card_check);
   if (g === 'нет') out.check = false;
-  else if (g && g !== 'да') out.warn.push(warnSay('card_check «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_check }));
+  else if (!g && low(h.card_check || '')) out.warn.push(warnSay('card_check «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_check }));
   return out;
 }
 
@@ -828,7 +834,7 @@ function projectMode(project) {
  */
 const PHASE_SOLO_MODE = 'solo';
 /** A phase is marked `solo: yes` (t1500). @param {any} f */
-const phaseSolo = (f) => !!f && String((f.extra && f.extra.solo) || '').trim().toLowerCase() === 'да';
+const phaseSolo = (f) => !!f && isYes(f.extra && f.extra.solo);
 /** The compatibility mode for `solo: yes` phases. @returns {Mode} */
 function phaseSoloMode() {
   const m = modes().find((x) => x.id === PHASE_SOLO_MODE);
@@ -1045,7 +1051,7 @@ function item(kind, num, file, text, lang = '') {
     // body (t1105) is the whole text after the heading in file order: fields, free lines, the sections "## Orchestrator answer". Part 4 of the prompt gives it.
     const body = (tl < 0 ? [] : p.lines.slice(tl + 1)).map((l) => l.replace(/\s+$/, '')).join('\n').trim();
     return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: blank(h.effort || ''),
-      depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, .../** @type {any} */ (own.fields), extra }, warn };
+      depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, draft: isYes(h.draft), from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, .../** @type {any} */ (own.fields), extra }, warn };
   }
   if (kind === 'f') {
     const status = canon(PHASE_STATUS, h.status || '');
@@ -1086,10 +1092,10 @@ function item(kind, num, file, text, lang = '') {
   const approved = blank(h.approved || '');
   if (approved && !isDay(approved)) return E('approved «{v}» — нужна дата утверждения ГГГГ-ММ-ДД или пусто', { v: approved });
   const patV = blank(h.pattern || '');
-  const pattern = patV.toLowerCase() === 'нет' ? 'нет' : '';
+  const pattern = yesNo(patV) === 'нет' ? 'нет' : '';
   if (patV && !pattern) return E('pattern «{v}»: допустимо нет или пусто', { v: patV });
   const globV = blank(h.global || '');
-  if (globV && globV.toLowerCase() !== 'да') return E('global «{v}»: допустимо да или пусто', { v: globV });
+  if (globV && !isYes(globV)) return E('global «{v}»: допустимо да или пусто', { v: globV });
   // t1433: whom an agreement is for: the card agent or the program; empty means the agent.
   const forV = blank(h.for || '');
   const forW = forV ? canon(FOR, forV) : '';
@@ -2480,7 +2486,7 @@ function noteRestoreNow(project, ref) {
 const meaning = (it) => JSON.stringify({ ...it, body: undefined, sections: it.sections && Object.fromEntries(Object.entries(it.sections).map(([k, s]) => [k, /** @type {any} */ (s).text])) });
 
 /**
- * The format words of one file in language to (t1429): header values from HEAD_LISTS and head-keys.js, card and phase field labels, passport section headings;
+ * The format words of one file in language to (t1429): header values from HEAD_LISTS and head-keys.js, the words of tested, card and phase field labels, passport section headings;
  * for the passport also lang: in the header (ru means no line). Free text, foreign keys and line endings stay as they were.
  * The file must be read the same as before the change: otherwise an error: a free line "Why: …" of a Russian card on an English board would become a field.
  * @param {string} kind @param {number} num @param {string} name @param {string} text @param {string} from @param {string} to
@@ -2495,6 +2501,11 @@ function relang(kind, num, name, text, from, to) {
   for (const h of p.head || []) {
     if (kind === 't' && headKeys.has(h.key)) {
       const v = headKeys.writeKey(h.key, h.value, to, HEAD_WORDS);
+      if (v !== h.value) lines[h.line] = `${h.key}: ${v}`;
+      continue;
+    }
+    if (kind === 't' && h.key === 'tested') {
+      const v = headKeys.writeList(h.value, TESTED, to, HEAD_WORDS);
       if (v !== h.value) lines[h.line] = `${h.key}: ${v}`;
       continue;
     }
@@ -2727,7 +2738,6 @@ function checkBoard(b, o = {}) {
   const out = [];
   const byId = new Map(b.cards.map((c) => [c.id, c]));
   const empty = (/** @type {string} */ v) => !String(v || '').replace(/[\s—–-]+/g, '');
-  const draft = (/** @type {Card} */ c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
   const want = o.ids ? new Set(o.ids) : null;
   const phases = b.phases.filter((f) => (o.phase ? f.id === o.phase
     : f.status !== 'готова' && (!f.cards.length || f.cards.some((id) => { const c = byId.get(id); return !c || c.status !== 'готово'; }))));
@@ -2742,7 +2752,7 @@ function checkBoard(b, o = {}) {
     for (const c of cards) {
       if (want && !want.has(c.id)) continue;
       scope.add(c.id);
-      if (c.status === 'готово' || draft(c)) continue;
+      if (c.status === 'готово' || c.draft) continue;
       if (empty(c.fields.check)) out.push({ code: 'noCheck', phase: f.id, id: c.id, reason: `${c.id}: нет «Как проверить»` });
       if (empty(c.fields.files)) out.push({ code: 'noFiles', phase: f.id, id: c.id, reason: `${c.id}: нет «Файлы»` });
       if (c.kind === 'ревью' && f.criteria.length && !empty(c.fields.check)) {
@@ -3298,4 +3308,4 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };

@@ -138,8 +138,6 @@ const KIND_RE = /^шаблон:\s*(.+)$/i;
  * answer, answerSession are the answer to a question into an agent tab; remarks are the checker remarks (t1330).
  */
 const LINES = { batch: 'Пачка', advisor: 'Советник: два раза', advisorOnce: 'Советник: перед сдачей', answer: 'Ответ человека', answerSession: 'Ответ главной сессии', remarks: 'Замечания проверяющего' };
-/** The "yes" value in a header: case-insensitive, edge spaces do not matter. @param {unknown} v */
-const isYes = (v) => typeof v === 'string' && norm(v) === 'да';
 
 /**
  * @typedef {{ n: number, key: string, title: string, note: string, v: Record<string, string>, text: string }} Part
@@ -1185,7 +1183,7 @@ function cardText(b, c, model, t) {
   // The advisor (t830): a card with advisor: yes is production, money, the irreversible; a long code edit from a ready brief (t831). Without a direct line Sonnet does not call it (spikes\advisor-cmp, the summary file).
   // The advisor tool exists only for claude: codex and other agents get no line, even with a manual advisor: yes.
   const claude = norm(c.agent || 'claude') === 'claude';
-  if (isYes(c.extra.advisor) && claude) lines.push(lineOf('advisor', {}, t, false, L));
+  if (board.isYes(c.extra.advisor) && claude) lines.push(lineOf('advisor', {}, t, false, L));
   else if (claude) {
     // The sonnet tier (t1046): the advisor once before delivery. The launch model is from nextOf; without it, the card field or the size.js tier (the prompt command, the window).
     const step = size.stepOf(c);

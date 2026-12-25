@@ -52,8 +52,7 @@ Der Buchstabe „ё“ in russischen Werten ist nicht nötig: „ждет отв
 Zeilenenden (LF oder CRLF) behält das Programm so, wie es sie vorgefunden hat.
 
 Manche Wörter liest das Programm nur auf Russisch — auf einem deutschen Board schreibe sie genau so, auf Russisch:
-- Werte von `effort` (`высокое` und die anderen aus der Kartentabelle), `advisor: да`, `draft: да`, `pick: человек`;
-- im Steckbrief `card_mcp: все` / `никаких`, `card_skills` und `card_check` — `да` / `нет`; im Eintrag `pattern: нет`;
+- Werte von `effort` (`высокое` und die anderen aus der Kartentabelle), `pick: человек`;
 - die Textzeilen `Текст ошибки:`, `Неверно (tN): …`, `Проверено человеком (…)`, der Titel „Правило работы: …“, die Muster-Zeilen `Правило:`, `Почему:`, `Когда не так:`;
 - die Abschnittsüberschriften `## Переносимый вывод`, `## Ответ человека (…)`, `## Вопрос`, die Zeile `Стек:` im Steckbrief.
 
@@ -323,7 +322,7 @@ card_skills: нет
 | `card_skills` | `да` · `нет` | `нет` — Skills und „/“-Befehle aus: das claude-Flag `--disable-slash-commands`. |
 | `card_check` | `да` · `нет` | Kartenprüfer (t1330). `да` — eine Karte, die der Agent aus „Starten“ geschlossen hat, prüft ein eigenes `claude -p` (sonnet, niedrig, nur lesen): er sieht „Was tun“, „Wie prüfen“ und die Änderungen seit Beginn der Karte, das Gespräch des Agenten sieht er nicht. Das Ergebnis ist die Zeile `checked:` in der Karte. „Nacharbeit nötig“ — die Anmerkungen gehen in den Tab des Agenten, die Karte ist wieder „in Arbeit“, höchstens 3 Runden, nach der dritten — „wartet auf Antwort“. „Kriterien passen nicht“ — „wartet auf Antwort“. Karten der Art `Review` und `Recherche` ohne Befehl in „Wie prüfen“ werden nicht geprüft. |
 
-Die Werte dieser drei Schlüssel sind russisch, wie in der Tabelle: so liest sie das Programm.
+Die Werte stehen in der Tabelle auf Russisch; die Wörter der anderen Board-Sprachen werden auch gelesen: `alle`, `keine`, `ja`, `nein`.
 Kein Schlüssel — bei `card_mcp` `никаких` (seit t1753: MCP-Server gibt der Karte ihr Feld `mcp`), bei `card_skills` und `card_check` — `да`, wie vor t1322 (die Prüfung ist an). Server aus dem Feld `mcp` der Karte kommen zur Liste `card_mcp` hinzu; bei `все` ist das Feld nicht nötig. Ein falscher Wert wirkt nicht, Fenster und Protokoll der „Roadmap“ warnen davor.
 Subagenten sind dem Kartenagenten immer verboten, eine Einstellung dafür gibt es nicht: claude startet mit `--disallowedTools=Agent`.
 Die Flags gibt es nur bei claude; bei codex und anderen Agenten wirkt die Einstellung nicht, das Protokoll schreibt eine Zeile dazu.
@@ -367,11 +366,11 @@ Ein Abschnitt mit eigener Überschrift bleibt, wie er ist.
 | `stack` | wessen Code schuld ist: Theme, Plugin, Bibliothek | Liste `[woocommerce, woodmart@8.1]` oder leer: der Name in Kleinbuchstaben (a-z, Ziffern, `.` `-` `_` `/`, `@scope/` am Anfang), eine Version nach `@` nach Wunsch |
 | `from` | beim Muster-Eintrag: aus welchen Einträgen er gebildet ist | Liste `[d77, d97, d136]` |
 | `approved` | beim Muster-Eintrag: der Tag, an dem der Mensch ihn bestätigt hat | `2026-10-16` oder leer — wartet auf Bestätigung |
-| `pattern` | der Mensch hat „kein Muster“ gesagt: der Eintrag wird nicht mehr zum Bilden eines Musters angeboten | `нет` (auf Russisch) oder leer |
+| `pattern` | der Mensch hat „kein Muster“ gesagt: der Eintrag wird nicht mehr zum Bilden eines Musters angeboten | `nein` oder leer |
 | `for` | bei einer Vereinbarung: für wen sie ist (t1433) | `Agent` — eine Arbeitsregel des Kartenagenten; `Programm` — für Programm und Orchestrator (welches Modell gestartet wird, wie das Board geführt wird): wird dem Kartenagenten nicht gegeben; leer — dem Agenten |
 
 Pflicht sind `id` und `type`. Ein leerer Wert ist dasselbe wie kein Schlüssel: Einträge ohne die neuen Schlüssel werden gelesen wie bisher.
-Ein falscher Wert ist ein Dateifehler, wie bei einer Karte: `how` nicht aus der Liste, `until` oder `cancelled` kein echtes Datum `JJJJ-MM-TT`, in `repeats` und `wrong` nicht `t<Nummer>`, in `differs` und `from` nicht `d<Nummer>`, `approved` kein Datum, `pattern` nicht `нет`, `for` weder `Agent` noch `Programm`, `taken` nicht `t<Nummer>`.
+Ein falscher Wert ist ein Dateifehler, wie bei einer Karte: `how` nicht aus der Liste, `until` oder `cancelled` kein echtes Datum `JJJJ-MM-TT`, in `repeats` und `wrong` nicht `t<Nummer>`, in `differs` und `from` nicht `d<Nummer>`, `approved` kein Datum, `pattern` nicht `nein`, `for` weder `Agent` noch `Programm`, `taken` nicht `t<Nummer>`.
 Dem Kartenagenten gibt das Programm keinen Eintrag mit `cancelled`, keinen Eintrag `type: Notiz`, keine Vereinbarung mit `for: Programm` und keinen Eintrag, dessen `until` vor heute liegt; `until` mit dem heutigen Tag gilt noch.
 Eine Notiz ist ein Fund für den Menschen und die Hauptsitzung: sie wartet im Punkt „Notizen“ des Fensters „Roadmap“. Ihr Zustand steht im Kopf (t1628): neu — weder `taken` noch `cancelled`; übernommen — `taken: tN`; verworfen — `cancelled: Datum` und im Text die Zeile `Снята (Datum): Grund`, diese Wörter sind auf einem Board jeder Sprache russisch. Der Eintrag wird nicht gelöscht. Der Knopf „in Karte“ legt eine Karte im Eingang mit Titel und Text der Notiz an und schreibt ihre Nummer in `taken`; „verwerfen“ fragt nach dem Grund; mehrere angehakte Notizen ergeben eine Karte. Ohne Fenster tun dasselbe `kermach roadmap note take d1 d2` und `kermach roadmap note drop d1 --why "Grund"`; `kermach roadmap new t --from-note d1,d2` legt eine Karte an und markiert die Notizen in einem Befehl. Ein Kartenagent zeichnet eine Notiz nur auf; in den Kartenprompt und in `kermach roadmap notes` geht sie nicht. Notizen übernehmen und verwerfen und eine Karte aus einer Notiz anlegen ist Sache der Hauptsitzung (t1694): aus einem Tab mit `KERMACH_CARD` verweigern die Befehle `note take`, `note drop` und `new t --from-note` mit Code 5. Ausnahme ist eine Karte, der die Hauptsitzung die Erlaubnis `kermach roadmap note allow tN` gegeben hat (Schlüssel `notes: да` in der Kartentabelle oben; `--off` entfernt sie); in einem Stapel braucht jede Karte des Tabs die Erlaubnis.
 Ein Eintrag mit `wrong` (und der Zeile „Неверно (tN): …“) wird Agenten auch nicht gegeben, bis ein Mensch ihn angesehen hat: die Liste ist `kermach roadmap notes --wrong`. Ist der Eintrag richtig, leert der Mensch `wrong`, die Zeile „Неверно…“ bleibt als Geschichte; ist er falsch, setzt er `cancelled` (t836).
@@ -491,6 +490,7 @@ Keine Zeile, kein Steckbrief oder ein unbekannter Wert — das Board ist russisc
 
 Wie das Programm liest:
 - Werte im Kopf (`status`, `kind`, `human`, `check_by`, `check_heavy`, bei einer Phase `status` und `health`, bei einem Eintrag `type` und `how`) — in jeder der vier Sprachen. Hat der Agent auf einem deutschen Board `status: done` geschrieben, ist die Karte trotzdem „fertig“;
+- „ja“ und „nein“ in den Schlüsseln `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, „alle“ und „keine“ in `card_mcp` — auch in jeder der vier Sprachen. Ein Wechsel der Board-Sprache schreibt diese Zeilen nicht um: sie werden auf jedem Board gleich gelesen. Ältere Versionen des Programms verstehen darin nur die russischen Wörter;
 - Feldbeschriftungen von Karte und Phase (`Was tun:`) und Abschnittsüberschriften des Steckbriefs — auf Russisch und in der Board-Sprache. Eine Beschriftung einer anderen Sprache ist gewöhnlicher Text: die Zeile „Why: …“ in einer deutschen Karte wird nicht zum Feld „Wozu“;
 - Groß- und Kleinschreibung, „ё“ und die Art des Apostrophs (`'`, `’`, `ʼ`) spielen keine Rolle.
 
@@ -537,8 +537,10 @@ Wörter nach Sprachen:
 | `подставная` | `підставна` | `fake` | `simuliert` |
 | `только человек` | `лише людина` | `human only` | `nur Mensch` |
 | `проверяющий` | `перевіряльник` | `checker` | `Prüfer` |
-| `да` (`check_heavy`) | `так` | `yes` | `ja` |
-| `нет` (`check_heavy`) | `ні` | `no` | `nein` |
+| `да` | `так` | `yes` | `ja` |
+| `нет` | `ні` | `no` | `nein` |
+| `все` (`card_mcp`) | `все` | `all` | `alle` |
+| `никаких` (`card_mcp`) | `ніяких` | `none` | `keine` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |

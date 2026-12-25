@@ -29,19 +29,19 @@ const ENDINGS = new Set([
 /** The lines of the answer: ru, uk, en, de; {name} are substitutions. */
 const TEXT = {
   none: [
-    'по этим словам карточек не нашлось (карточек на доске {n})',
+    'по этим словам карт не нашлось (карт на доске {n})',
     'за цими словами карток не знайдено (карток на дошці {n})',
     'no cards for these words (cards on the board: {n})',
     'keine Karten zu diesen Wörtern (Karten auf dem Board: {n})',
   ],
   partial: [
-    'всех слов вместе нет ни в одной карточке; показаны карточки, где их {k} из {n}',
+    'всех слов вместе нет ни в одной карте; показаны карты, где их {k} из {n}',
     'усіх слів разом немає в жодній картці; показано картки, де їх {k} з {n}',
     'no card has all the words; shown are the cards with {k} of {n}',
     'keine Karte enthält alle Wörter; gezeigt werden Karten mit {k} von {n}',
   ],
   unread: [
-    'не прочитано файлов карточек: {n} — в поиск они не вошли',
+    'не прочитано файлов карт: {n} — в поиск они не вошли',
     'не прочитано файлів карток: {n} — у пошук вони не ввійшли',
     'card files not read: {n} — they are not in the search',
     'nicht gelesene Kartendateien: {n} — sie fehlen in der Suche',
@@ -66,6 +66,12 @@ const TEXT = {
     'roadmap find: потрібні слова в лапках, наприклад kermach roadmap find "кошик доставка". Довідка — kermach roadmap --help',
     'roadmap find: words in quotes are needed, for example kermach roadmap find "cart delivery". Help — kermach roadmap --help',
     'roadmap find: Wörter in Anführungszeichen sind nötig, zum Beispiel kermach roadmap find "Warenkorb Lieferung". Hilfe — kermach roadmap --help',
+  ],
+  badFlag: [
+    'roadmap find: не понял аргумент {flag}. Справка — kermach roadmap --help',
+    'roadmap find: не зрозумів аргумент {flag}. Довідка — kermach roadmap --help',
+    'roadmap find: unknown argument {flag}. Help — kermach roadmap --help',
+    'roadmap find: unbekanntes Argument {flag}. Hilfe — kermach roadmap --help',
   ],
 };
 
