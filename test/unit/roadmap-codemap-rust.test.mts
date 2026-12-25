@@ -385,6 +385,199 @@ describe('Rust in the code map', { timeout: 120000 }, () => {
     expect(places(code(r, 'callers', 'absent', '--short'))).toEqual({ exact: [], maybe: ['src/lib.rs:43'] });
   });
 
+  /** The callers of a name in a small project. */
+  const callersIn = (r: string) => (name: string) => places(code(r, 'callers', name, '--short'));
+
+  it('impl dyn Trait: its functions are methods of the trait', async () => {
+    const r = await mapped('dyn', {
+      'src/lib.rs': `pub mod shape;
+use shape::Shape;
+fn go(s: &dyn Shape) {
+    s.describe_it();
+    <dyn Shape>::make_it();
+    <dyn Shape + Send>::send_it();
+    <dyn shape::Shape as Shape>::make_it();
+}
+struct Dot;
+fn other() {
+    Dot::describe_it();
+}
+`,
+      'src/shape.rs': `pub trait Shape {
+    fn area(&self) -> f64;
+}
+impl dyn Shape {
+    pub fn describe_it(&self) {
+        self.area();
+        Self::make_it();
+    }
+    pub fn make_it() {}
+}
+impl dyn Shape + Send + 'static {
+    pub fn send_it() {}
+}
+impl (dyn Shape + Sync) {
+    pub fn sync_it(&self) {}
+}
+impl<'a> dyn self::Shape + 'a {
+    pub fn life_it(&self) {}
+}
+`,
+    });
+    for (const name of ['describe_it', 'make_it', 'send_it', 'sync_it', 'life_it']) {
+      const a = code(r, 'find', name);
+      expect(a.lines[0]!.startsWith('src/shape.rs:'), a.out).toBe(true);
+      expect(a.lines[0]!.endsWith(` method Shape.${name}`), a.out).toBe(true);
+    }
+    const callers = callersIn(r);
+    // Dot::describe_it(): the method is of dyn Shape, a type with the trait does not get it.
+    expect(callers('Shape::describe_it')).toEqual({ exact: ['src/lib.rs:4'], maybe: [] });
+    expect(callers('make_it')).toEqual({ exact: ['src/lib.rs:5', 'src/lib.rs:7', 'src/shape.rs:7'], maybe: [] });
+    expect(callers('send_it')).toEqual({ exact: ['src/lib.rs:6'], maybe: [] });
+    expect(callers('Shape.area')).toEqual({ exact: ['src/shape.rs:6'], maybe: [] });
+    expect(code(r, 'calls', 'go').out).toContain('method Shape.describe_it');
+  });
+
+  it('impl for a slice, a tuple and other types without a name: methods, with the type as it is written', async () => {
+    const r = await mapped('nameless', {
+      'src/lib.rs': `trait Wide {
+    fn wide(&self) {}
+}
+impl<T> Wide for [T] {
+    fn wide(&self) {
+        self.slice_it();
+        Self::slice_it(self);
+    }
+}
+impl<T> Slices for &mut [T] {
+    fn slice_it(&self) {}
+}
+impl<A, B> Pairs for (A, std::sync::Arc<B>) {
+    fn pair_it(&self) {}
+}
+impl Units for () {
+    fn unit_it(&self) {}
+}
+impl Calls for fn(u8) -> u8 {
+    fn call_it(&self) {}
+}
+impl<T> Points for *const T {
+    fn point_it(&self) {}
+}
+fn go(a: &[u8]) {
+    a.slice_it();
+    <[u8]>::slice_it(a);
+    (1, 2).pair_it();
+    unit_it();
+    a.wide();
+}
+`,
+    });
+    for (const [name, full] of [
+      ['slice_it', '[T].slice_it'],
+      ['pair_it', '(A, Arc<B>).pair_it'],
+      ['unit_it', '().unit_it'],
+      ['call_it', 'fn(u8) -> u8.call_it'],
+      ['point_it', '*const T.point_it'],
+      ['[T]::wide', '[T].wide'],
+    ] as const) {
+      const a = code(r, 'find', name);
+      expect(a.lines[0]!.startsWith('src/lib.rs:'), a.out + a.err).toBe(true);
+      expect(a.lines[0]!.endsWith(` method ${full}`), a.out).toBe(true);
+    }
+    const callers = callersIn(r);
+    expect(callers('slice_it')).toEqual({
+      exact: ['src/lib.rs:26', 'src/lib.rs:27', 'src/lib.rs:6', 'src/lib.rs:7'],
+      maybe: [],
+    });
+    expect(callers('pair_it')).toEqual({ exact: ['src/lib.rs:28'], maybe: [] });
+    // unit_it() without a receiver is some other function: a method is not called so.
+    expect(callers('unit_it')).toEqual({ exact: [], maybe: [] });
+    // a.wide() may be the one of the trait and the one of the slice.
+    expect(callers('[T]::wide')).toEqual({ exact: [], maybe: ['src/lib.rs:30'] });
+  });
+
+  it('two types with one name: a call through one is not surely a method of the other', async () => {
+    const r = await mapped('namesakes', {
+      'src/lib.rs': 'mod a;\nmod b;\nmod c;\nmod d;\n',
+      'src/a.rs': `#[derive(Default, Clone)]
+pub struct Config;
+impl Config {
+    fn go(&self) {
+        Config::default();
+        self.copy_it();
+        self.far();
+        Config::far();
+    }
+}
+`,
+      'src/b.rs': `pub struct Config;
+impl Default for Config {
+    fn default() -> Self {
+        Config
+    }
+}
+impl Config {
+    fn copy_it(&self) {}
+    fn own(&self) {
+        Config::default();
+        self.copy_it();
+    }
+}
+`,
+      // The type of a.rs has a method in one more file, through its import.
+      'src/c.rs': 'use crate::a::Config;\nimpl Config {\n    pub fn far(&self) {}\n}\n',
+      // Whose impl it is, the map does not know: such a call is not lost, it is "maybe".
+      'src/d.rs': `struct Config;
+impl crate::a::Config {
+    pub fn odd() {}
+}
+fn go() {
+    crate::a::Config::odd();
+}
+`,
+    });
+    const callers = callersIn(r);
+    expect(callers('Config.default')).toEqual({ exact: ['src/b.rs:10'], maybe: ['src/a.rs:5'] });
+    expect(callers('Config.copy_it')).toEqual({ exact: ['src/b.rs:11'], maybe: ['src/a.rs:6'] });
+    expect(callers('Config.far')).toEqual({ exact: ['src/a.rs:7', 'src/a.rs:8'], maybe: [] });
+    expect(callers('Config.odd')).toEqual({ exact: [], maybe: ['src/d.rs:6'] });
+  });
+
+  it('a type parameter is not a type of the project, a closure parameter hides a function, r# is not a part of a name', async () => {
+    const r = await mapped('names', {
+      'src/lib.rs': `struct T;
+trait Fresh {
+    fn fresh();
+}
+fn param<T: Fresh>() {
+    T::fresh();
+}
+fn step(n: u8) {}
+fn each(all: &[u8]) {
+    all.iter().for_each(|step| step(1));
+    all.iter().for_each(|other| step(2));
+}
+struct r#type;
+impl r#type {
+    fn r#match(&self) {}
+}
+fn raw(x: r#type) {
+    x.r#match();
+    r#type::r#match(&x);
+    r#try();
+}
+fn r#try() {}
+`,
+    });
+    const callers = callersIn(r);
+    expect(callers('fresh')).toEqual({ exact: ['src/lib.rs:6'], maybe: [] });
+    expect(callers('step')).toEqual({ exact: ['src/lib.rs:11'], maybe: [] });
+    expect(code(r, 'find', 'match').lines[0]).toBe('src/lib.rs:15 method type.match');
+    expect(callers('type.match')).toEqual({ exact: ['src/lib.rs:18', 'src/lib.rs:19'], maybe: [] });
+    expect(callers('try')).toEqual({ exact: ['src/lib.rs:20'], maybe: [] });
+  });
+
   it('Rust and JS do not call each other', async () => {
     const r = await mapped('two-languages', {
       'a.js': 'function target() {}\ntarget();\n',
