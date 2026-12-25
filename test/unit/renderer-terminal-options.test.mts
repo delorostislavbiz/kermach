@@ -15,6 +15,7 @@ import { openIsland } from '../../renderer/next/src/terminal/island.ts';
 import type { Gl } from '../../renderer/next/src/terminal/webgl.ts';
 import { contrastOf, fontPx, termOptions, THEME, themeOf } from '../../renderer/next/src/terminal/options.ts';
 import { legacyPage, LOOKS, plain, ROOT } from './legacy-page.mts';
+import { recordedCases } from './legacy-record.mts';
 
 /** renderer/terminal.js on a page of nothing, with the look of `page`. */
 const legacyTerminal = (page: ReturnType<typeof legacyPage>) => {
@@ -32,6 +33,15 @@ const legacyTerminal = (page: ReturnType<typeof legacyPage>) => {
   return vm.runInContext('({ termOptions, contrastOf, THEME })', context);
 };
 
+// The options of the legacy page. The lines with `legacy` go with the legacy pages (S10), and the comparisons with `old` too.
+const record = recordedCases('terminal-options');
+/** The theme of the look itself is not kept, so a change of a colour in a theme does not move the record. */
+const told = (options: any, look: any) => {
+  const { theme, ...rest } = plain(options) as any;
+  const own = look?.terminal && JSON.stringify(theme) === JSON.stringify(plain(look.terminal));
+  return { ...rest, theme: own ? 'the one of the look' : theme };
+};
+
 describe('the xterm options (X1)', () => {
   it('X1: are those of the legacy page in every look', () => {
     const page = legacyPage();
@@ -40,6 +50,8 @@ describe('the xterm options (X1)', () => {
     for (const [name, look] of LOOKS) {
       page.set({ look });
       const now = termOptions(themeOf(look), 17);
+      record.legacy(name, told(old.termOptions(17), look));
+      record.now(name, told(now, look));
       expect(plain(now), name).toEqual(plain(old.termOptions(17)));
       if (now.minimumContrastRatio !== 1) light.push(name);
     }
