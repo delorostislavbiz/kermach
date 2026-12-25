@@ -10,13 +10,18 @@
 //     the key is the wrapper's parameter that goes into the call (`tx(el, key, ru)`);
 //   - the run's sayer of the automations (plugins/automations/lang.js `sayer`, store.js `sayOf`): the same dictionaries;
 //   - a function the file was given, whatever its name: `d.tr('a.key', 'A text')`, `say('a.key', 'A text')`. Told by what
-//     is passed: a literal key and a literal text beside it; under the names t, n, T, tr, say any second argument will do;
+//     is passed: a literal key and a literal text beside it; under the names t, n, T, tr, say any second argument will do.
+//     The key may be one of the literals a condition chooses from: `d.tr(q ? 'a.key' : 'a.two', 'A text')`;
+//   - a table with a key and its Russian text: `['a.key', 'Текст']` (main/notify.ts), `{ 'a.key': 'Текст' }`
+//     (plugins/roadmap/board.js CLOSE_SAY), `{ 'Текст': 'a.key' }` (bin/src/kermach.ts CLOSE_KEYS);
 //   - in renderer/next/ the three names of shared/i18n.ts and nothing else: `t(`, `n(` and `msg(`, also as a member
 //     (`tr.t(`), with the key as a literal first argument. `nextProblems` below finds what would slip past it: a key
 //     built at run time, a renamed function, a dictionary key written outside such a call;
 //   - the html markup `data-i18n`, `data-i18n-title`, `-placeholder`, `-aria-label` (renderer/i18n.js), in .html files
 //     and in html built by code.
-// Not counted: the roadmap's own four-language tables (plugins/roadmap/board.js `say`, `S`), which are not keys of the
+// Not seen: a function under another name whose text is not a literal beside the key (`d.words('a.key', TEXT)`), and a key
+// built at run time (`flag.${k}` in bin/src/kermach.ts).
+// Not counted: the roadmap's own four-language tables (plugins/roadmap/board.js `WORDS`), which are not keys of the
 // translate dictionaries; vendored code (marked, web-tree-sitter); the engines themselves (main/i18n.js,
 // renderer/i18n.js, plugins/automations/lang.js).
 import fs from 'node:fs';
@@ -77,6 +82,20 @@ function files(root: string): string[] {
 const LITERAL = String.raw`(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\x60(?:[^\x60\\]|\\.)*\x60)`;
 /** The text after a key: the next argument; for the plural forms a number may stand between. */
 const TEXT = new RegExp(String.raw`\s*,\s*(?:(${LITERAL})|(?:[^,'"\x60[\]]+,\s*)?(\[\s*${LITERAL}[^\]]*\]))`, 'y');
+/** A call of any function and its first argument: no comma in it but between the brackets of a call. */
+const CALL = /([\w$]+|\))(?:\?\.)?\((?=((?:[^,;(){}]|\([^()]*\))+)[,)])/g;
+/** The keys an argument may be: a literal, or the literals a condition chooses from. */
+function keysOf(arg: string): string[] {
+  const a = arg.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  const one = new RegExp(String.raw`^(['"\x60])(${KEY})\1$`).exec(a);
+  if (one) return [one[2] as string];
+  return [...a.matchAll(new RegExp(String.raw`[?:|]\s*(['"\x60])(${KEY})\1(?=\s*(?::|$))`, 'g'))].map((m) => m[2]!);
+}
+/** An entry of an object, `'a.key': 'text'` or `'text': 'a.key'`. */
+const PAIR = new RegExp(
+  String.raw`(?<=[{,]\s*)(?:(['"])(${KEY})\1\s*:\s*(${LITERAL})|(${LITERAL})\s*:\s*(['"])(${KEY})\5)(?=\s*[,}])`,
+  'g',
+);
 /** A name with a file's extension: 'automation.json', 'notepad.exe'. */
 const FILE_NAME = /\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i;
 const LETTER = /\p{L}/u;
@@ -288,14 +307,23 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     // rule of the three names; not a wrapper with a prefix, whose literal is only a part of the key.
     if (!file.startsWith(NEXT)) {
       const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
-      for (const m of s.matchAll(new RegExp(String.raw`([\w$]+|\))\(\s*(['"])(${KEY})\2(?=\s*[,)])`, 'g'))) {
-        const [name, key] = [m[1] as string, m[3] as string];
+      for (const m of s.matchAll(CALL)) {
+        const [name, arg] = [m[1] as string, m[2] as string];
+        const keys = keysOf(arg).filter((k) => !had.has(`${lineAt(s, m.index)}|${k}`) && !FILE_NAME.test(k));
+        if (!keys.length) continue;
         const member = /\.\s*$/.test(s.slice(0, m.index));
-        if (had.has(`${lineAt(s, m.index)}|${key}`) || FILE_NAME.test(key)) continue;
         if (!member && ws.some((w) => w.prefix && w.name === name)) continue;
-        TEXT.lastIndex = m.index + m[0].length;
+        const end = m.index + m[0].length + arg.length;
+        TEXT.lastIndex = end;
         const text = TEXT.exec(s);
-        if (/^(?:t|n|T|tr|say)$/.test(name) || (text && LETTER.test(text[0]))) add(key, m.index, m.index + m[0].length);
+        if (/^(?:t|n|T|tr|say)$/.test(name) || (text && LETTER.test(text[0])))
+          for (const k of keys) add(k, m.index, end);
+      }
+      // The tables of an object: a key and its Russian text, either of them first (the refusals of `roadmap close`).
+      for (const m of s.matchAll(PAIR)) {
+        const [key, text] = m[2] ? [m[2], m[3]] : [m[6] as string, m[4]];
+        const i = m.index + m[0].lastIndexOf(key);
+        if (/[а-яё]/i.test(text as string) && !FILE_NAME.test(key)) uses.push({ key, file, line: lineAt(s, i), text });
       }
     }
     // The tables whose keys a call takes through a variable (main/notify.ts): a key literal

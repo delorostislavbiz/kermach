@@ -5,7 +5,8 @@
 //       divergences.json: "insert" for the new keys, "change" for a key that is gone or has another text (replay.cjs). What
 //       the other ids declare stays as it is, so run it again after each change of the dictionary, with the id of the change
 //       that is open. Then it names the keys that the row of that id in docs/divergence-register.md does not have: write them
-//       there by hand, in backticks, each or as a family (`roadmap.grp.*`), with what a person sees.
+//       there by hand, in backticks, each or as a family (`roadmap.grp.*`), with what a person sees. The entries are laid
+//       out as `vp check --fix` does it. If the keys of another id stand on the ones of this id, it says which id to take.
 //   test/unit/transcripts-dictionary.test.mts is red until both are done; it needs no run of the app.
 //
 // It writes a declaration, not a decision: whether the new texts are right is for the reader of the change.
@@ -60,14 +61,24 @@ function entriesOf(id, old, now) {
   return out;
 }
 
-/** The entries as the formatter writes them: a short list of texts on one line. @param {any} entry */
-const written = (entry) =>
-  JSON.stringify(entry, null, 2)
-    .replace(/^( *(?:"(?:[^"\\]|\\.)*": )?)\[\n([^[\]{}]*?)\n *\](,?)$/gm, (all, head, list, comma) => {
-      const line = `${head}[${list.replace(/^ +/gm, '').replace(/,\n/g, ', ')}]${comma}`;
-      return line.length + 2 <= WIDTH ? line : all;
-    })
-    .replace(/^/gm, '  ');
+/**
+ * A value as the formatter writes it: an object in lines, a list of texts on one line if it fits there with the comma.
+ * @param {any} value @param {string} indent of its line @param {number} taken the signs of the line beside the value
+ * @returns {string}
+ */
+function written(value, indent, taken) {
+  if (!value || typeof value !== 'object') return JSON.stringify(value);
+  const list = Array.isArray(value);
+  const line = list && `[${value.map((v) => JSON.stringify(v)).join(', ')}]`;
+  if (line && value.every((v) => typeof v === 'string') && taken + line.length <= WIDTH) return line;
+  const inner = `${indent}  `;
+  const rows = Object.entries(value).map(([k, v], i, all) => {
+    const head = `${inner}${list ? '' : `${JSON.stringify(k)}: `}`;
+    return head + written(v, inner, head.length + (i < all.length - 1 ? 1 : 0));
+  });
+  const [open, close] = list ? '[]' : '{}';
+  return rows.length ? `${open}\n${rows.join(',\n')}\n${indent}${close}` : `${open}${close}`;
+}
 
 /**
  * The text of divergences.json with these entries in the place of the ones of that id. The rest of the file is not
@@ -79,17 +90,35 @@ function rewritten(text, id, entries) {
   if (blocks.length !== JSON.parse(text).length)
     throw new Error('divergences.json is not formatted: run vp check --fix');
   const kept = blocks.filter((b) => !isMine(JSON.parse(b), id));
-  return `[\n${[...kept, ...entries.map(written)].join(',\n')}\n]\n`;
+  return `[\n${[...kept, ...entries.map((d) => `  ${written(d, '  ', 0)}`)].join(',\n')}\n]\n`;
 }
 
-/** The recorded dictionary with what every other id declares. @param {string} id @returns {Dict} */
-function declaredBy(id) {
+/**
+ * The recorded dictionary with what every other id declares. An id on whose keys a later id stands is refused: without its
+ * entries the later ones have no place.
+ * @param {string} id @param {any[]} [all] the entries of divergences.json @returns {Dict}
+ */
+function declaredBy(id, all = JSON.parse(fs.readFileSync(FILE, 'utf8'))) {
+  const mine = all.filter((d) => isMine(d, id));
+  const others = all.filter((d) => !isMine(d, id));
+  const added = new Set(mine.flatMap((d) => Object.keys(d.insert?.keys || {})));
+  const touched = new Set([...added, ...mine.flatMap((d) => Object.keys(d.change?.keys || {}))]);
+  for (const d of others.filter((o) => isMine(o, o.id))) {
+    const key =
+      d.insert && added.has(d.insert.after)
+        ? d.insert.after
+        : Object.keys(d.change?.keys || {}).find((k) => touched.has(k));
+    if (key)
+      throw new Error(
+        `the entries of ${d.id} stand on ${key}, a key that ${id} declares, so ${id} cannot be written again under them: ` +
+          `run it with ${d.id}, which takes what is new`,
+      );
+  }
   const records = fs
     .readFileSync(path.join(__dirname, 'main', `${AT.session}.jsonl`), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l));
-  const others = JSON.parse(fs.readFileSync(FILE, 'utf8')).filter((/** @type {any} */ d) => !isMine(d, id));
   return adjusted(AT.session, records, undefined, others).find(
     (/** @type {any} */ r) => r.ch === AT.ch && r.answer?.lang === 'uk',
   ).answer[FIELD];
@@ -109,7 +138,7 @@ function unnamed(id) {
     .filter((/** @type {string} */ k) => !names.some((n) => (n.family ? k.startsWith(`${n.name}.`) : k === n.name)));
 }
 
-module.exports = { entriesOf, rewritten, unnamed };
+module.exports = { declaredBy, entriesOf, rewritten, unnamed };
 
 if (require.main === module) {
   const id = process.argv[2] || '';
@@ -117,7 +146,15 @@ if (require.main === module) {
     console.error('usage: node test/transcripts/declare-texts.cjs D-0xx');
     process.exit(2);
   }
-  const entries = entriesOf(id, declaredBy(id), fileValue('plugins/translate/uk.json'));
+  /** @type {any[]} */
+  let entries = [];
+  try {
+    entries = entriesOf(id, declaredBy(id), fileValue('plugins/translate/uk.json'));
+  } catch (e) {
+    // Each of them says what to do; divergences.json is as it was.
+    console.error(`${id}: ${/** @type {Error} */ (e).message}`);
+    process.exit(1);
+  }
   const text = fs.readFileSync(FILE, 'utf8');
   const next = rewritten(text, id, entries);
   if (next !== text) fs.writeFileSync(FILE, next);
