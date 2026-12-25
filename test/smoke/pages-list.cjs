@@ -9,7 +9,7 @@
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
 // The search is compared too (S5 PR 8): its field in the bar, and the states with a query, a project chosen by the arrows
 // (in the table and in the tiles), and nothing found.
-// Both pages are held to the record of the legacy one too (legacy-record.cjs, S10): list.json, and header.json for what
+// Both pages are held to the record of the legacy one too (legacy-record.cjs, S10): list.json, side.json, and header.json for what
 // the header does with too little room. The phases -old and the comparison with SMOKE_LEGACY go with the legacy pages, the record
 // stays. By hand SMOKE_SCREEN=1024x728: the screen of a runner of CI, where the window is not as wide.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
@@ -763,7 +763,7 @@ const run = async () => {
     // The record. The list, the sections and the counts are told as they are. What of the header is there depends on the width of
     // the words, so on the fonts of the machine: in the looks that leave things out they are told once, in header.json, and in
     // each state those that are there must look so, and those that are not must be the first of the recorded order.
-    const record = recordOf('list', `${WIDTHS[0]} px`);
+    const record = SIDE ? recordOf('side', `${WIDTHS[0]} px`) : recordOf('list', `${WIDTHS[0]} px`);
     const header = recordOf('header');
     const kept = [];
     let worn = LOOKS[1];
@@ -794,7 +794,6 @@ const run = async () => {
     };
     /** Holds what is painted now to the record of the legacy page. */
     const keep = (state, seen) => {
-      if (SIDE) return;
       // The items of the menu of "…" depend on the header: `menuNow`.
       if (folds() && state.endsWith(' px, menu')) return;
       const page = seen[0]?.name === 'page' ? seen[0] : null;
@@ -889,8 +888,8 @@ const run = async () => {
         Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),
         `not painted: ${states.filter((x) => !painted[x]).join('; ')}`,
       );
-      if (WRITES && !SIDE) record.save();
-      const wanted = SIDE ? [] : Object.keys(record.states());
+      if (WRITES) record.save();
+      const wanted = Object.keys(record.states());
       check(
         `every state of the record is held (${wanted.length}${WRITES ? ', written now' : ''})`,
         kept.join() === wanted.join(),
