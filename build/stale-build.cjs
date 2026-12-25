@@ -127,10 +127,21 @@ const RENDERER_PAGES = ['renderer/dist/project.html', 'renderer/dist/projects.ht
 const RENDERER_SOURCES = ['renderer/next', 'contract'];
 
 /**
+ * Main's start in a working tree (main/main.ts; the owners, docs/answers-05-s10.md §3.3): the page that is not built, or
+ * ''. Without it a window opens empty. Its age is not asked here: `staleRenderer` does that for the staging and the tests.
+ * @param {string} [root] the tree; this file's own by default
+ * @returns {string}
+ */
+function missingPages(root = ROOT) {
+  const page = RENDERER_PAGES.find((p) => !fs.existsSync(path.join(root, p)));
+  return page ? `${page} is missing: run "pnpm run build"` : '';
+}
+
+/**
  * In a working tree (renderer/next/ beside renderer/dist/, Migration 05 S4, docs/renderer-design.md §8.4): why the
  * renderer build is missing or older than a file of renderer/next/ or contract/ (the bundle holds the contract's
- * schemas), or ''. Checked by the staging and by the test entry, not at main's start: in a
- * tree that never built the renderer the windows open empty, and main.log says after 10 s that the page did not come (D-063).
+ * schemas), or ''. Checked by the staging and by the test entry; main's start asks only whether the pages are there
+ * (`missingPages`).
  * The installed app has no renderer/next/, so there it is always ''.
  * @param {string} [root] the tree; this file's own by default
  * @returns {string}
@@ -166,4 +177,4 @@ function staleRenderer(root = ROOT) {
   return '';
 }
 
-module.exports = { staleBuild, staleRenderer, SCRIPT_BUILDS, RENDERER_PAGES };
+module.exports = { staleBuild, staleRenderer, missingPages, SCRIPT_BUILDS, RENDERER_PAGES };
