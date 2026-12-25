@@ -9,6 +9,16 @@
 const fs = require('fs');
 const path = require('path');
 
+/** The limit of one answer of any command, in lines and in characters, the closing lines included. */
+const ANSWER_LINES = 100;
+const ANSWER_CHARS = 8000;
+/** How many found rows one answer shows, all declarations of a name together: the rest is counted, so the agent narrows the query. */
+const MAX_ROWS = 15;
+/** A longer line is cut, so a long path or query does not eat the limit. */
+const LINE_CHARS = 300;
+/** Lines kept for the closing ones: the counter, the changed files, the map date. */
+const TAIL_LINES = 3;
+
 const HELP = `kermach code — поиск по карте кода проекта: где объявлено, кто вызывает, что вызывает, по словам. Окно Kermach не нужно.
 Карта — .kermach\\codemap\\map.jsonl в папке проекта; ищется от текущей папки вверх. Её строит Kermach сам, пока открыто окно проекта.
 
@@ -23,16 +33,80 @@ const HELP = `kermach code — поиск по карте кода проект�
 
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
+Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
+(M — сколько нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N».
 Порядок: find ИМЯ — место; callers ИМЯ — откуда зовут; не знаете имени — words "слова из кода".
 
 Коды выхода: 0 — есть ответ, 1 — не те аргументы, 3 — карты нет или она устарела, 6 — ничего не нашлось.`;
 
 const CMDS = ['find', 'callers', 'calls', 'words', 'meaning'];
-/** How many answer lines to show: beyond that "N more", so the agent narrows the query instead of reading a sheet. */
-const MAX_LINES = 15;
 /** Control characters and text direction characters do not go into the agent terminal (like clean in bin\lib\kermach.js). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+
+/** One line of an answer: no control characters or line breaks, no longer than max. @param {string} s @param {number} [max] */
+function clip(s, max = LINE_CHARS) {
+  const t = s.replace(/[\t\n\r]+/g, ' ').replace(UNSAFE, '');
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/**
+ * One place of an answer: a declaration of the asked name with its header, or the whole list with an empty header.
+ * @typedef {{ head: string, file: string, rows: { text: string, file: string }[] }} Place
+ */
+
+/**
+ * Fit an answer into the limit: the notes, then the header of every place (with its count), then rows, one from each place in turn.
+ * Places whose header does not fit are summed up in one line.
+ * @param {string[]} notes @param {Place[]} places
+ * @returns {{ lines: string[], shown: number, total: number, files: string[] }} files are those named in the answer
+ */
+function fit(notes, places) {
+  let lines = ANSWER_LINES - TAIL_LINES;
+  let chars = ANSWER_CHARS - TAIL_LINES * (LINE_CHARS + 1);
+  const take = (/** @type {string} */ text) => {
+    if (lines < 1 || chars <= text.length) return false;
+    lines--;
+    chars -= text.length + 1;
+    return true;
+  };
+  const out = notes.map((n) => clip(n)).filter(take);
+  const heads = places.map((p) => clip(p.head));
+  const named = heads.filter(Boolean);
+  // Not all headers fit: keep one line for the summary of the rest.
+  if (named.length > lines || named.reduce((a, h) => a + h.length + 1, 0) > chars) { lines--; chars -= LINE_CHARS + 1; }
+  let listed = 0;
+  while (listed < places.length && (!heads[listed] || take(heads[listed]))) listed++;
+  /** @type {{ text: string, file: string }[][]} */
+  const rows = places.slice(0, listed).map(() => []);
+  let shown = 0;
+  for (let i = 0, more = true; more && shown < MAX_ROWS; i++) {
+    more = false;
+    for (let k = 0; k < listed && shown < MAX_ROWS; k++) {
+      const row = places[k].rows[i];
+      // A place whose earlier row did not fit gets no later ones.
+      if (!row || rows[k].length < i) continue;
+      const text = clip(row.text);
+      if (!take(text)) continue;
+      rows[k].push({ text, file: row.file });
+      shown++;
+      more = true;
+    }
+  }
+  /** @type {string[]} */
+  const files = [];
+  rows.forEach((got, k) => {
+    if (heads[k]) { out.push(heads[k]); files.push(places[k].file); }
+    for (const r of got) { out.push(r.text); files.push(r.file); }
+  });
+  const count = (/** @type {Place[]} */ list) => list.reduce((a, p) => a + p.rows.length, 0);
+  const rest = places.slice(listed);
+  if (rest.length) out.push(`…ещё мест с этим именем: ${rest.length}, в них всего ${count(rest)} — уточните: Класс.метод`);
+  return { lines: out, shown, total: count(places), files };
+}
+
+/** The counter line of an answer. @param {number} shown @param {number} total */
+const counter = (shown, total) => `показано ${shown} из ${total}${shown < total ? ': уточните имя (Класс.метод) или добавьте слово' : ''}`;
 
 /** @param {string} msg @param {number} code @returns {never} */
 function die(msg, code) {
@@ -252,18 +326,18 @@ function main(argv) {
   const map = cm.readMap(where.file);
   if (!map) die(`карта ${where.file} старой версии или недостроена — Kermach пересоберёт её сам, пока открыто окно проекта. Пока — ищите grep по файлам.`, 3);
   const root = where.project || map.head.root;
-  /** @type {string[]} */
-  const out = [];
-  /** @type {string[]} */
-  const files = [];
+  /** Lines before the places: what the answer is. @type {string[]} */
+  const notes = [];
+  /** @type {Place[]} */
+  const places = [];
   /** @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
-  const show = (list, fmt, fileOf) => {
-    for (const x of list.slice(0, MAX_LINES)) { out.push(fmt(x)); files.push(fileOf(x)); }
-    if (list.length > MAX_LINES) out.push(`…ещё ${list.length - MAX_LINES}: уточните имя (Класс.метод) или добавьте слово`);
-  };
+  const rowsOf = (list, fmt, fileOf) => list.map((x) => ({ text: fmt(x), file: fileOf(x) }));
+  /** A list without a header of its own. @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
+  const show = (list, fmt, fileOf) => { places.push({ head: '', file: '', rows: rowsOf(list, fmt, fileOf) }); };
+  const asked = clip(q, 100);
   if (cmd === 'words' || cmd === 'meaning') {
     const { words, hits, missing } = byWords(map, root, q);
-    if (cmd === 'meaning') out.push('по смыслу поиск пока не подключён — искал по словам запроса');
+    if (cmd === 'meaning') notes.push('по смыслу поиск пока не подключён — искал по словам запроса');
     // The "by meaning" log (t842): what was asked and how much was found, the counter in Roadmap. A query without words is also "not found"; a weak answer (t952) too.
     const ask = (/** @type {any[]} */ found, weak = false) => { if (cmd !== 'meaning') return;
       // The log was not written (t981): the search went through, the answer and code are the same; a line goes to stderr so stdout stays a list of places.
@@ -276,9 +350,9 @@ function main(argv) {
     const weak = cmd === 'meaning' && found.length > 0 && weakOf(words, missing, found);
     ask(found, weak);
     // Places are not hidden for a weak answer: the rule errs in 1 of 21 (t944): the agent decides itself but knows the answer is most likely not about that.
-    if (weak) out.push(`слабый ответ: ${missing.length ? `в коде нет слов «${missing.join('», «')}»` : `у лучшего места совпало слов ${found[0].n} из ${words.length}${found[0].talk ? ', и только в комментариях' : ''}${latinOff(words, found[0]).length ? `, нет «${latinOff(words, found[0]).join('», «')}»` : ''}`} — скорее всего, это не то; ищите grep по файлам или другими словами`);
+    if (weak) notes.push(`слабый ответ: ${missing.length ? `в коде нет слов «${clip(missing.join('», «'), 100)}»` : `у лучшего места совпало слов ${found[0].n} из ${words.length}${found[0].talk ? ', и только в комментариях' : ''}${latinOff(words, found[0]).length ? `, нет «${clip(latinOff(words, found[0]).join('», «'), 100)}»` : ''}`} — скорее всего, это не то; ищите grep по файлам или другими словами`);
     // A declaration's best line is where there are the most query words (the 'term:write' handler inside a big register is line 1269).
-    show(found,(h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`, (h) => h.file);
+    if (found.length) show(found, (h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`, (h) => h.file);
   } else {
     const links = require('./links.js');
     const ix = links.index(map);
@@ -287,31 +361,40 @@ function main(argv) {
     else if (cmd === 'find') {
       const list = byText(map, root, q);
       if (list.length) {
-        out.push(`объявления «${q}» в карте нет (карта хранит функции, классы, методы и переменные верхнего уровня) — строки с этим именем, где объявляют, первыми:`);
+        notes.push(`объявления «${asked}» в карте нет (карта хранит функции, классы, методы и переменные верхнего уровня) — строки с этим именем, где объявляют, первыми:`);
         show(list, (x) => `${x.file}:${x.line}  ${x.text}`, (x) => x.file);
       }
     }
-    else if (syms.length > 1) out.push(`«${q}» объявлено ${syms.length} раз — ответ по каждому; одно — уточните: Класс.метод`);
+    else if (syms.length > 1) notes.push(`«${asked}» объявлено ${syms.length} раз — ответ по каждому; одно — уточните: Класс.метод`);
+    /** What an empty list means: said once, however many declarations have one. */
+    const nothing = cmd === 'callers' ? 'никто не вызывает (по карте; строкой-колбэком, через eval или из другого языка — не видно)' : 'ничего из кода проекта не вызывает';
+    let empty = false;
+    /** @param {any} s @param {any[]} list @param {(x: any) => string} fmt @param {(x: any) => string} fileOf */
+    const place = (s, list, fmt, fileOf) => {
+      if (!list.length) empty = true;
+      // A long path is cut before the count is added, so the count is never lost.
+      places.push({ head: syms.length > 1 ? `== ${clip(line(s), LINE_CHARS - 30)} — всего ${list.length}` : '', file: s.file, rows: rowsOf(list, fmt, fileOf) });
+    };
     for (const s of cmd === 'find' ? [] : syms) {
-      if (syms.length > 1) out.push(`== ${line(s)}`);
       if (cmd === 'callers') {
-        const list = ix.callers(s);
-        if (!list.length) out.push('  никто не вызывает (по карте; строкой-колбэком, через eval или из другого языка — не видно)');
-        show(list, (c) => `${syms.length > 1 ? '  ' : ''}${c.file}:${c.line} ${c.from ? `${c.from.kind} ${c.from.q}` : '(вне функций)'}${c.kind === 'n' ? ' new' : c.kind === 'r' ? ' значением' : ''}${c.maybe ? ' возможно' : ''}`, (c) => c.file);
+        place(s, ix.callers(s), (c) => `${syms.length > 1 ? '  ' : ''}${c.file}:${c.line} ${c.from ? `${c.from.kind} ${c.from.q}` : '(вне функций)'}${c.kind === 'n' ? ' new' : c.kind === 'r' ? ' значением' : ''}${c.maybe ? ' возможно' : ''}`, (c) => c.file);
       } else {
         // Exact ones first; for "maybe" with many candidates only the name and the count: a list of same-name items is noise (x.close() has 11 close).
         const list = ix.callees(s).sort((a, b) => Number(a.maybe) - Number(b.maybe) || a.line - b.line);
-        if (!list.length) out.push('  ничего из кода проекта не вызывает');
-        show(list, (c) => `${syms.length > 1 ? '  ' : ''}${s.file}:${c.line} → ${c.maybe && c.to.length > 2 ? `${c.name}: по имени, кандидатов ${c.to.length}` : c.to.map((/** @type {any} */ t) => line(t)).join('; ')}${c.maybe ? ' возможно' : ''}`, () => s.file);
+        place(s, list, (c) => `${syms.length > 1 ? '  ' : ''}${s.file}:${c.line} → ${c.maybe && c.to.length > 2 ? `${c.name}: по имени, кандидатов ${c.to.length}` : c.to.map((/** @type {any} */ t) => line(t)).join('; ')}${c.maybe ? ' возможно' : ''}`, () => s.file);
       }
     }
+    if (empty) notes.push(syms.length > 1 ? `«всего 0» — ${nothing}` : `  ${nothing}`);
   }
-  if (!out.length || (cmd === 'meaning' && out.length === 1)) {
-    process.stdout.write(`${[...out, `ничего не нашлось по «${q}» в карте (${map.head.files} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`].join('\n').replace(UNSAFE, '')}\n`);
+  if (!places.length) {
+    const none = `ничего не нашлось по «${asked}» в карте (${map.head.files} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
+    process.stdout.write(`${[...notes, none, counter(0, 0)].map((l) => clip(l)).join('\n')}\n`);
     process.exit(6);
   }
+  const { lines: out, shown, total, files } = fit(notes, places);
+  out.push(counter(shown, total));
   const moved = changed(map, root, files);
-  if (moved.length) out.push(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`);
+  if (moved.length) out.push(clip(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`));
   out.push(`карта от ${String(map.head.built).slice(0, 16).replace('T', ' ')} UTC, ${Math.round(performance.now() - t0)} мс`);
   process.stdout.write(`${out.join('\n').replace(UNSAFE, '')}\n`);
 }
