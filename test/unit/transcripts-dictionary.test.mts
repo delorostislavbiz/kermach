@@ -1,0 +1,96 @@
+// The Ukrainian dictionary of the session `settings` (step language-uk) without Electron: the recorded answer of
+// settings:dict with the entries of divergences.json is plugins/translate/uk.json, key by key, in its order. A text that is
+// added, taken out or changed in uk.json is red here in a second; the replay would say the same after a run of the app.
+// How to declare it: node test/transcripts/declare-texts.cjs D-0xx (the header of that file).
+import { describe, expect, it } from 'vite-plus/test';
+import { createRequire } from 'node:module';
+
+const req = createRequire(import.meta.url);
+const { adjusted } = req('../transcripts/replay.cjs');
+const { TIME, WIN_PATH } = req('../transcripts/normalize.cjs');
+// Asked for in each test: without the file the comparison below still says which keys are not declared.
+const declare = () => req('../transcripts/declare-texts.cjs');
+type Text = string | string[];
+type Dict = Record<string, Text>;
+type Entry = { id: string; insert?: { keys: Dict }; change?: { keys: object } };
+
+const RECORDS = req('node:fs')
+  .readFileSync(new URL('../transcripts/main/settings.jsonl', import.meta.url), 'utf8')
+  .split('\n')
+  .filter(Boolean)
+  .map((l: string) => JSON.parse(l));
+const ENTRIES: Entry[] = req('../transcripts/divergences.json');
+/** The dictionary of today, its texts as normalize.cjs writes them. */
+const UK: Dict = JSON.parse(JSON.stringify(req('../../plugins/translate/uk.json')), (_k, v) =>
+  typeof v === 'string' ? v.replace(TIME, '<time>').replace(WIN_PATH, '<path>') : v,
+);
+
+describe('transcripts: the Ukrainian dictionary', () => {
+  const answered = adjusted('settings', RECORDS).filter(
+    (r: any) => r.ch === 'settings:dict' && r.answer?.lang === 'uk',
+  );
+  it('is recorded once', () => {
+    expect(answered.length).toBe(1);
+  });
+  it('is uk.json: every new, gone and changed text is in divergences.json', () => {
+    const declared: Dict = answered[0].answer.dict;
+    const same = (k: string) => JSON.stringify(declared[k]) === JSON.stringify(UK[k]);
+    const how = 'run: node test/transcripts/declare-texts.cjs <the open id of docs/divergence-register.md>';
+    expect(
+      {
+        added: Object.keys(UK).filter((k) => !(k in declared)),
+        gone: Object.keys(declared).filter((k) => !(k in UK)),
+        changed: Object.keys(UK).filter((k) => k in declared && !same(k)),
+      },
+      how,
+    ).toEqual({ added: [], gone: [], changed: [] });
+    // The replay compares the order of the keys too.
+    expect(Object.keys(declared).join() === Object.keys(UK).join(), `the order of the keys; ${how}`).toBe(true);
+  });
+  it('the row of the register names every declared key, or its family as `a.b.*`', () => {
+    const { unnamed } = declare();
+    const ids = [...new Set(ENTRIES.filter((d) => d.insert || d.change).map((d) => d.id))];
+    expect(ids).toContain('D-039');
+    for (const id of ids) expect(unnamed(id), id).toEqual([]);
+  });
+});
+
+describe('transcripts: the entries declare-texts.cjs writes', () => {
+  const old: Dict = { a: '1', b: '2', c: ['x', 'y', 'z'], d: '4' };
+  const on = (now: Dict) => {
+    const entries = declare().entriesOf('D-099', old, now);
+    const at = [
+      { k: 'launch', index: 0, code: 0 },
+      { k: 'step', name: 'language-uk' },
+      { k: 'ipc', win: 'projects', ch: 'settings:dict', kind: 'sync', args: [], answer: { lang: 'uk', dict: old } },
+    ];
+    return { entries, dict: adjusted('settings', at, [], entries)[2].answer.dict };
+  };
+  it('make the old dictionary the new one, whatever changed, in the order of the new one', () => {
+    for (const now of [
+      { a: '1', n: '3', m: ['q', 'r', 's'], b: '2', c: ['x', 'y', 'z'], d: '4', z: '9' },
+      { b: '2', c: ['x', 'y', 'w'], d: '5' },
+      { a: '1', n: '3', c: ['x', 'y', 'z'], o: 'O' },
+    ] as Dict[])
+      expect(JSON.stringify(on(now).dict)).toBe(JSON.stringify(now));
+  });
+  it('are none for the same dictionary, and one insert for keys that stand together', () => {
+    expect(on(old).entries).toEqual([]);
+    const { entries } = on({ a: '1', n: '3', m: '4', b: '2', c: ['x', 'y', 'z'], d: '4' });
+    expect(entries.map((e: any) => e.insert)).toEqual([{ field: 'dict', after: 'a', keys: { n: '3', m: '4' } }]);
+  });
+  it('refuse what they cannot say: a new key before every other, keys in another order', () => {
+    expect(() => on({ n: '0', ...old })).toThrow(/the first key/);
+    expect(() => on({ b: '2', a: '1', c: ['x', 'y', 'z'], d: '4' })).toThrow(/another order/);
+  });
+  it('replace the entries of that id and of that call only, at the end of the file, as they are formatted', () => {
+    const { rewritten } = declare();
+    const text = (entries: object[]) => `${JSON.stringify(entries, null, 2)}\n`;
+    const other = { id: 'D-001', session: 's', step: 'x', add: { k: 'log' } };
+    const same = { ...other, id: 'D-099' };
+    const [mine] = on({ a: '1', n: '3', b: '2', c: ['x', 'y', 'z'], d: '4' }).entries;
+    const [next] = on({ a: '1', b: '2', c: ['x', 'y', 'z'], d: '4', m: '5' }).entries;
+    expect(rewritten(text([other, mine, same]), 'D-099', [next])).toBe(text([other, same, next]));
+    expect(rewritten(text([other, mine]), 'D-099', [])).toBe(text([other]));
+  });
+});

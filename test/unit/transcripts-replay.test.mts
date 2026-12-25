@@ -267,6 +267,48 @@ describe('replay: new keys of a dictionary (D-039)', () => {
   });
 });
 
+describe('replay: old keys of a dictionary, gone or with another text (D-089)', () => {
+  const dict = (words: Record<string, unknown>) =>
+    ipc('projects', 'settings:dict', [], { lang: 'uk', dict: words }, 'sync');
+  const base = [launch(0), step('a'), dict({ a: '1', b: ['2', '3', '4'], c: '5' }), launch(1), step('a'), dict({})];
+  const now = (words: Record<string, unknown>) => [launch(0), step('a'), dict(words), launch(1), step('a'), dict({})];
+  const at = { id: 'D-089', session: 's', launch: 0, step: 'a', win: 'projects', ch: 'settings:dict' };
+  const change = {
+    field: 'dict',
+    keys: { a: { from: '1', to: null }, b: { from: ['2', '3', '4'], to: ['2', '3', '6'] } },
+  };
+  const div = { ...at, change };
+  it('is red without the entry and green with it', () => {
+    expect(diff(base, now({ b: ['2', '3', '6'], c: '5' }))).not.toBeNull();
+    expect(diff(base, now({ b: ['2', '3', '6'], c: '5' }), MOVED, [div])).toBeNull();
+  });
+  it('a key that stays, another text and a change that is not named stay red', () => {
+    for (const words of [
+      { a: '1', b: ['2', '3', '6'], c: '5' },
+      { b: ['2', '3', '7'], c: '5' },
+      { b: ['2', '3', '6'], c: '8' },
+      { b: ['2', '3', '6'] },
+    ] as Record<string, unknown>[])
+      expect(diff(base, now(words), MOVED, [div]), JSON.stringify(words)).not.toBeNull();
+  });
+  it('an entry that changes nothing, or whose old text is not the recorded one, is refused', () => {
+    const on = (d: object) => () => adjusted('s', base, MOVED, [{ ...div, ...d }]);
+    const keys = (k: object) => on({ change: { field: 'dict', keys: k } });
+    expect(on({ step: 'b' })).toThrow(/changes nothing/);
+    expect(keys({ a: { from: '9', to: '2' } })).toThrow(/not the old text of a/);
+    expect(keys({ x: { from: '1', to: '2' } })).toThrow(/not the old text of x/);
+    expect(keys({ a: { from: '1', to: '1' } })).toThrow(/a change without/);
+    expect(keys({})).toThrow(/a change without/);
+    expect(keys({ a: { to: '2' } })).toThrow(/a change without/);
+    expect(keys({ a: { from: '1' } })).toThrow(/a change without/);
+    expect(on({ launch: undefined })).toThrow(/a change without/);
+  });
+  it('is applied after the inserts, so a new key may stand after one that is gone', () => {
+    const insert = { ...at, insert: { field: 'dict', after: 'a', keys: { n: '0' } } };
+    expect(diff(base, now({ n: '0', b: ['2', '3', '6'], c: '5' }), MOVED, [div, insert])).toBeNull();
+  });
+});
+
 describe('replay: added records (D-025)', () => {
   const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
   const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [
