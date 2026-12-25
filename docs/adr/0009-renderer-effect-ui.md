@@ -2,7 +2,7 @@
 
 Status: **Accepted by the owners, 24.12.2026** (proposed 23.12.2026), in Migration 05 (the step S11 of
 `docs/plan-migration-05.md` §5). The decisions recorded here are the owners' answers of the files named below. In both
-channels both windows are on the new pages; the legacy pages are still in the tree, as the way back. Details:
+channels both windows are on the new pages; the legacy pages, the way back of 1.3.0, were removed in S10. Details:
 `docs/plan-migration-05.md` (the plan),
 `docs/renderer-design.md` (the design), `docs/answers-05-*.md`, `docs/migration-05-report.md`.
 
@@ -47,6 +47,9 @@ Here and below, a § with no file name is a section of `docs/answers-05-outline.
 
 ### A setting per window
 
+This was the way from the legacy pages to the new ones. Since S10 there is one page per window, and the setting and the
+switch do nothing (D-069).
+
 - A window loads the legacy page or the new one, never a mix (§3.2). The setting is `pages` in `settings.json`, with a value
   per window; the switch `--pages` of a launch comes first, then the setting, then the default of the channel
   (`docs/renderer-design.md` §4; `main/pages.ts`). It is `pages` and not `ui`, because `ui` is already the interface theme
@@ -86,13 +89,13 @@ MCP server for the executor's own session. It is development only: not in the El
 
 ## Consequences
 
-- Until the legacy pages are removed, the app carries two renderers, so a change of a window's behaviour concerns both, and
-  the checks that click a window run against both (§4.2). Every accepted difference is a row of
+- Until S10 removed the legacy pages, the app carried two renderers, so a change of a window's behaviour concerned both, and
+  the checks that click a window ran against both (§4.2). Every accepted difference is a row of
   `docs/divergence-register.md` with a test that was red first (plan §1).
 - Parity is held by the second driver (the transcript sessions clicked through on the new pages), the twins of the window
   checks and the tests named after the inventory rows (plan §3).
 - `effect` is pinned; `effect/ui` is a preview, and an upgrade is asked for.
-- CSS that lives in JavaScript is copied to the new pages word for word, with an equality test until the legacy pages go.
+- CSS that lived in JavaScript was copied to the new pages word for word, with an equality test until the legacy pages went.
 - Both legacy pages go in one release, after the stable flip is published: «S10 removes both legacy pages in one
   release.» (the owners, 24.12.2026; plan §5, S10). Errors move onto the wire, and the lift goes, after 05.
 - A stable flip is measured once on the build that ships: only a row more than 50 % worse than the legacy page stops it

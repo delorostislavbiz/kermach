@@ -14,6 +14,10 @@ How to read it. "Section N" is a section of this note. "Plan §N" is `docs/plan-
 `docs/migration-05-spikes.md`. A row id (S7, P38, X12, W9, H3, B1) is a row of the inventory. "Q3" is a question of
 section 13. What was not checked in the code is in section 11.
 
+**Since S10 the legacy pages are gone** (D-069, D-070). What this note says of them is how it was while both pages were there:
+the choice of a page (section 4), the way back (3.4), the synchronous reads beside `settings:first` (section 2), the legacy
+side of the checks (section 7), and the equality test of the copied CSS (8.2).
+
 ## Where this note departs from the plan
 
 1. **The setting is not called `ui`.** `ui` is already the interface theme in `settings.json` (`main/settings.ts:83`,
