@@ -2199,6 +2199,8 @@ module.exports = (ctx) => {
       const s = JSON.parse(fs.readFileSync(shotFile, 'utf8'));
       if (!s || s.v !== 1 || s.key !== key || !s.board || !Array.isArray(s.board.cards)) return null;
       for (const c of s.board.cards) { delete c.run; delete c.untold; delete c.next; delete c.askMain; }
+      // A snapshot of an older version has no draft field: the window would show a draft as an ordinary card until the files are read.
+      for (const c of s.board.cards) if (c.draft === undefined) c.draft = board.isYes(c.extra && c.extra.draft);
       return s.board;
     } catch { return null; }
   };

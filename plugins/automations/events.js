@@ -402,7 +402,6 @@ function createHub(c) {
   const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return now(); } };
   /** @param {any} d @param {string} f */
   const fileOf = (d, f) => (path.isAbsolute(f) ? f : path.join(d.root, f));
-  const draft = (/** @type {any} */ t) => String((t.extra && t.extra.draft) || '').trim().toLowerCase() === 'да';
 
   /**
    * Compares a new board reading with the previous one and sends the events. A card, phase or note whose file cannot be read right now (it is being written)
@@ -416,7 +415,7 @@ function createHub(c) {
     /** @type {Map<string, { status: string, phase: string, draft: boolean, title: string, file: string }>} */
     const cards = new Map();
     if (prev) for (const [id, v] of prev.cards) if (bad.has(`${id}.md`)) cards.set(id, v);
-    for (const t of d.cards) cards.set(t.id, { status: t.status, phase: t.phase, draft: draft(t), title: String(t.title || ''), file: fileOf(d, t.file) });
+    for (const t of d.cards) cards.set(t.id, { status: t.status, phase: t.phase, draft: !!t.draft, title: String(t.title || ''), file: fileOf(d, t.file) });
     /** The cards of a phase without drafts: phase to cards. @type {Map<string, { status: string, file: string }[]>} */
     const byPhase = new Map();
     for (const t of cards.values()) if (t.phase && !t.draft) { const l = byPhase.get(t.phase); if (l) l.push(t); else byPhase.set(t.phase, [t]); }

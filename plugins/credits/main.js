@@ -1315,7 +1315,7 @@ function cardHead(file) {
   /** @type {Record<string, string>} */
   const h = {};
   for (const l of m[1].split(/\r?\n/)) { const k = /^([a-z_]+):\s*(.*)$/.exec(l); if (k) h[k[1]] = k[2].trim(); }
-  return { id: h.id || '', title: (m[2] || '').trim(), phase: h.phase || '', status: h.status || '', draft: h.draft === 'да' };
+  return { id: h.id || '', title: (m[2] || '').trim(), phase: h.phase || '', status: h.status || '', draft: require('../roadmap/board').isYes(h.draft) };
 }
 
 /**

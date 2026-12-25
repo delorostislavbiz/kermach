@@ -1388,6 +1388,11 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (v === undefined) die(`после ${a} нужно значение`, 1);
       return v;
     };
+    // A command, a word of a list and a file name do not begin with a dash: the value was left out and this is the next flag.
+    const notFlag = (v: string) => {
+      if (v.trim().startsWith('-')) die(`после ${a} нужно значение`, 1);
+      return v;
+    };
     if (a === '--phase' && kind === 't') {
       const v = val();
       if (!/^f\d{1,6}$/.test(v)) die('--phase: номер фазы, например f2', 1);
@@ -1408,7 +1413,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
     else if (a === '--files')
-      o.files = val()
+      o.files = notFlag(val())
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
@@ -1431,9 +1436,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     else if (a === '--check' && kind === 't') o.verify = val().trim();
     // The header keys about the check (plugins/roadmap/head-keys.js); the word of --check-by is checked when the board language is known.
     else if ((a === '--check-run' || a === '--check-by') && kind === 't') {
-      const v = val().trim();
-      // Neither a command nor a word begins with "--": the value was left out and this is the next flag.
-      if (!v || v.startsWith('--')) die(`после ${a} нужно значение`, 1);
+      const v = notFlag(val()).trim();
+      if (!v) die(`после ${a} нужно значение`, 1);
       o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
     } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
