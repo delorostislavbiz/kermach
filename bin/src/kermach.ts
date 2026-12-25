@@ -334,6 +334,9 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap notes --wrong        записи, которые агент отметил «неверна»: агентам не подаются, ждут человека
   kermach roadmap find "слова"         найти карты по словам в названии, задаче, итоге и файлах, и закрытые тоже: до 10
                                        строк — номер, состояние, дата, название — и «показано N из M». Поиск по словам, не по смыслу
+  kermach roadmap goal [gN]            цель проекта из .kermach\\goals: результат, чем нельзя жертвовать, чего не делаем и условия
+                                       с состоянием и проверкой; «снято» в счёт не идёт. Без номера — действующая. Только читает.
+                                       Цели нет — так и сказано, код 0; действующих две или файл с ошибкой — код 4
   kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
@@ -915,6 +918,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       rest[0] === 'mode' ||
       rest[0] === 'prompt' ||
       rest[0] === 'find' ||
+      rest[0] === 'goal' ||
       rest[0] === 'human') &&
       isHelp(rest[1]))
   )
@@ -1355,6 +1359,12 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   // find "words": the cards by words. It only reads the board, so a card agent may run it; no words is refused in the board language.
   // The refusal of an unknown flag is in the board language, so it is said when the board is read.
   if (rest[0] === 'find') return { find: rest.slice(1).join(' '), badFlag: rest.slice(1).find(isFlag) };
+  // goal [gN]: the goal of the project. It only reads, so a card agent may run it; a wrong argument is refused in the board language.
+  if (rest[0] === 'goal')
+    return {
+      goal: rest[1] || '',
+      badArgs: rest.length > 2 || (rest[1] !== undefined && !/^g\d{1,6}$/.test(rest[1])),
+    };
   if (rest[0] !== 'new') die(`нет такой команды: roadmap ${rest[0]}. Справка — kermach roadmap --help`, 1);
   const kind = rest[1];
   if (kind !== 't' && kind !== 'd')
@@ -2157,6 +2167,14 @@ async function roadmap(o: any) {
     const out = search.lines(b, o.find);
     if (!out) return die(search.text('noWords', b.lang), 1);
     process.stdout.write(`${clean(out.join('\n'))}\n`);
+    return;
+  }
+  if (o.goal !== undefined) {
+    const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+    if (o.badArgs) return die(goal.text('badArgs', board.boardLang(project)), 1);
+    const out = goal.lines(goal.read(project), o.goal);
+    process.stdout.write(`${clean(out.lines.join('\n'))}\n`);
+    if (!out.ok) process.exitCode = 4;
     return;
   }
   if (o.wrong) {

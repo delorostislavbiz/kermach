@@ -91,6 +91,12 @@ const WORDS = {
   'все': ['все', 'all', 'alle'], 'никаких': ['ніяких', 'none', 'keine'],
   'высокая': ['висока', 'high', 'hoch'], 'обычная': ['звичайна', 'normal', 'normal'], 'низкая': ['низька', 'low', 'niedrig'],
   'простая': ['проста', 'simple', 'einfach'], 'сложная': ['складна', 'complex', 'komplex'],
+  // The file of a goal, goal.js.
+  'действует': ['діє', 'active', 'aktiv'], 'закрыта': ['закрита', 'closed', 'geschlossen'],
+  'Результат': ['Результат', 'Result', 'Ergebnis'], 'Чем нельзя жертвовать': ['Чим не можна жертвувати', 'What must not be sacrificed', 'Was nicht geopfert werden darf'],
+  'Чего не делаем': ['Чого не робимо', 'What we do not do', 'Was wir nicht tun'], 'Условия': ['Умови', 'Conditions', 'Bedingungen'],
+  'Проверка': ['Перевірка', 'Check', 'Prüfung'], 'Состояние': ['Стан', 'State', 'Zustand'],
+  'открыто': ['відкрито', 'open', 'offen'], 'выполнено': ['виконано', 'done', 'erfüllt'], 'снято': ['знято', 'dropped', 'gestrichen'],
 };
 /**
  * Other spellings of header values on read (t1429): an agent wrote an understandable but wrong word, and the card is still read.
@@ -438,10 +444,10 @@ function ownRoot(project, dir) {
 
 /**
  * The board folder for writing: the project exists, .kermach and roadmap are created one by one and each is checked before the next step:
- * otherwise mkdir through a .kermach junction would create a folder outside the project. @param {string} project
+ * otherwise mkdir through a .kermach junction would create a folder outside the project. dir is another folder beside the board one (goal.js).
+ * @param {string} project @param {string} [dir]
  */
-function ensureRoot(project) {
-  const dir = root(project);
+function ensureRoot(project, dir = root(project)) {
   if (!alive.ok(path.resolve(project)) || !fs.statSync(path.resolve(project)).isDirectory()) throw new Error(`нет папки проекта ${project}`);
   for (const d of [path.dirname(dir), dir]) {
     if (!fs.existsSync(d)) fs.mkdirSync(d);
@@ -1710,7 +1716,7 @@ const SAVE_PAUSE_MS = 150;
  * t2100: the check also before the first attempt: the file could have changed between the read and the write (milliseconds); the read is small, there is no pause. Without old there is no check.
  * @param {string} file @param {string} text @param {string} [old]
  */
-function save(file, text, old) {
+function replace(file, text, old) {
   const dir = path.dirname(file);
   let tmp = '';
   for (let i = 0; ; i++) {
@@ -1734,13 +1740,18 @@ function save(file, text, old) {
         throw Object.assign(new Error(`файл поменяли во время записи (${path.basename(file)}): правка не записана — перечитайте файл и повторите`), { code: 'KERMACH_CHANGED' });
       }
     }
-    try { fs.renameSync(tmp, file); remember(file, text); return; } catch (e) {
+    try { fs.renameSync(tmp, file); return; } catch (e) {
       last = e;
       if (i < SAVE_TRIES - 1) pause();
     }
   }
   try { fs.unlinkSync(tmp); } catch { /* the temp file is already gone */ }
   throw new Error(`файл ${path.basename(file)} не записан (занят другой программой?): ${(last && /** @type {any} */ (last).message) || last}`);
+}
+/** Write a board file, as in replace, and keep its text in the memory of the board. @param {string} file @param {string} text @param {string} [old] */
+function save(file, text, old) {
+  replace(file, text, old);
+  remember(file, text);
 }
 
 /** A header value as a string. @param {unknown} v */
@@ -3315,4 +3326,6 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
+  // What goal.js builds the file of a goal with: the same parsing, words and write as the files of the board.
+  alive, ensureRoot, readSmall, parse, put, joined, replace, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };

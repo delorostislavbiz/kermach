@@ -18,6 +18,7 @@ Alle Dateien liegen direkt in `.kermach\roadmap\`, ohne Unterordner.
 | `counter.json` | Nummernzähler | eine |
 
 Die Projektübersicht ist `.kermach\обзор.md`, neben dem Board-Ordner, nicht darin: was der Agent vor dem Erstellen der Roadmap über das Projekt herausgefunden hat, mit einer Quelle für jede Tatsache. Der Dateiname `обзор.md` bleibt russisch: das Programm sucht ihn unter diesem Namen. Das Programm selbst liest die Übersicht nicht.
+Das Ziel des Projekts ist `.kermach\goals\g<N>.md`, auch neben dem Board-Ordner: Abschnitt „Ziel des Projekts“. Im Board-Ordner ist eine solche Datei ein Fehler „falscher Name“.
 
 Namensregeln:
 - `<N>` — nur Ziffern. `t09.md` und `t9.md` sind dieselbe Nummer 9; zwei solche Dateien gleichzeitig sind ein Fehler in beiden.
@@ -478,6 +479,47 @@ approved:
 Когда не так: das Fenster ist auf dem Bildschirm.
 ```
 
+## Ziel des Projekts — `.kermach\goals\g<N>.md`
+
+Zu welchem Ergebnis das Projekt führt und woran man erkennt, dass es erreicht ist. Die Datei liegt neben dem Board-Ordner, nicht darin; das Muster ist `samples-goals.de\g1.md` neben dieser Beschreibung.
+Kein Ziel — alles funktioniert wie bisher.
+
+Aktiv ist ein Ziel. Alte bleiben im selben Ordner mit `status: geschlossen`. Zwei aktive Ziele sind ein Fehler: das Programm nennt beide und wählt keines aus.
+
+| Schlüssel | Was es ist | Werte |
+|---|---|---|
+| `id` | Nummer, gleich dem Dateinamen | `g1` |
+| `status` | Zustand des Ziels | `aktiv`, `geschlossen` |
+| `created` | wann angelegt | `2026-10-10 09:00` |
+| `closed` | wann geschlossen, optional; setzt das Programm | `2026-12-01 18:20` |
+
+Pflicht sind `id` und `status`. Eigene Schlüssel und Abschnitte behält das Programm.
+Inhalt: `# …` ist das Ziel in einer Zeile, danach die Abschnitte:
+
+| Abschnittsüberschrift | Schlüssel im Programm | Was darin steht |
+|---|---|---|
+| `## Ergebnis` | `result` | was am Ende herauskommt, als normaler Text |
+| `## Was nicht geopfert werden darf` | `keep` | was auf dem Weg zum Ziel heil bleiben muss |
+| `## Was wir nicht tun` | `avoid` | was nicht zum Projekt gehört |
+| `## Bedingungen` | `conditions` | die Liste der Bedingungen: sind alle erfüllt, ist das Ziel erreicht |
+
+Eine Bedingung besteht aus drei Zeilen:
+
+```
+- c1: Die Lieferung wird beim Wechsel der Stadt neu berechnet
+  Prüfung: Programm — npm test -- src/cart/city.test.ts
+  Zustand: offen
+```
+
+- Die Nummer `c<N>` ändert sich nicht und wird nicht erneut vergeben. Zwei Bedingungen mit einer Nummer sind ein Fehler, die Datei wird nicht gelesen.
+- `Prüfung:` — `Programm` und nach einem Gedankenstrich der Befehl in einer Zeile, ohne Anführungszeichen darum; oder `Mensch` und nach einem Gedankenstrich, was anzusehen ist. Das Programm liest den Befehl vorerst nur und startet ihn nicht.
+- `Zustand:` — `offen`; `erfüllt 2026-10-14 — wodurch bestätigt`; `gestrichen 2026-10-15 — der Grund`. Das Datum darf fehlen, aber was nach dem Gedankenstrich steht, ist bei `erfüllt` und `gestrichen` Pflicht.
+- Eine unnötige Bedingung wird nicht gelöscht, sondern gestrichen. „Gestrichen“ zählt nicht als erfüllt: in „1 von 2 erfüllt“ sind keine gestrichenen enthalten, ihre Zahl steht getrennt.
+- Ist der Zustand unklar (unbekanntes Wort, `gestrichen` ohne Grund, keine Zeile), zählt die Bedingung als offen, und das Programm gibt einen Hinweis. Ein Listenpunkt ohne Nummer ist keine Bedingung, auch dazu gibt es einen Hinweis.
+
+Das Ziel ändert und Bedingungen streicht der Mensch. Das Programm überwacht das vorerst nicht.
+Das Ziel ansehen — `kermach roadmap goal`, ein anderes — `kermach roadmap goal g1`. Der Befehl liest nur, auch ein Kartenagent darf ihn aufrufen. Kein Ziel — der Befehl sagt es, Code 0; zwei aktive Ziele oder eine nicht gelesene Datei — Code 4.
+
 ## Board-Sprache — `lang:` im Steckbrief (t1429)
 
 Status, Arten, Feldbeschriftungen und Abschnitte des Steckbriefs kann man in einer von vier Sprachen schreiben: `ru`, `uk`, `en`, `de`.
@@ -496,6 +538,7 @@ Wie das Programm liest:
 - Werte im Kopf (`status`, `kind`, `human`, `check_by`, `check_heavy`, `priority`, `complexity`, bei einer Phase `status` und `health`, bei einem Eintrag `type` und `how`) — in jeder der vier Sprachen. Hat der Agent auf einem deutschen Board `status: done` geschrieben, ist die Karte trotzdem „fertig“;
 - „ja“ und „nein“ in den Schlüsseln `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, „alle“ und „keine“ in `card_mcp` — auch in jeder der vier Sprachen. Ein Wechsel der Board-Sprache schreibt diese Zeilen nicht um: sie werden auf jedem Board gleich gelesen. Ältere Versionen des Programms verstehen darin nur die russischen Wörter;
 - Feldbeschriftungen von Karte und Phase (`Was tun:`) und Abschnittsüberschriften des Steckbriefs — auf Russisch und in der Board-Sprache. Eine Beschriftung einer anderen Sprache ist gewöhnlicher Text: die Zeile „Why: …“ in einer deutschen Karte wird nicht zum Feld „Wozu“;
+- das Ziel des Projekts (`.kermach\goals\`) — Wörter, Abschnittsüberschriften und Beschriftungen in jeder der vier Sprachen. Darum schreibt ein Wechsel der Board-Sprache die Zieldateien nicht um. Neue Zeilen schreibt das Programm in der Board-Sprache;
 - Groß- und Kleinschreibung, „ё“ und die Art des Apostrophs (`'`, `’`, `ʼ`) spielen keine Rolle.
 
 Wie das Programm schreibt: neue Werte im Kopf und neue Beschriftungen — in der Board-Sprache. Beschriftungen, die schon in der Datei stehen, ändert es nicht.
@@ -550,6 +593,17 @@ Wörter nach Sprachen:
 | `низкая` | `низька` | `low` | `niedrig` |
 | `простая` | `проста` | `simple` | `einfach` |
 | `сложная` | `складна` | `complex` | `komplex` |
+| `действует` | `діє` | `active` | `aktiv` |
+| `закрыта` | `закрита` | `closed` | `geschlossen` |
+| `Результат` | `Результат` | `Result` | `Ergebnis` |
+| `Чем нельзя жертвовать` | `Чим не можна жертвувати` | `What must not be sacrificed` | `Was nicht geopfert werden darf` |
+| `Чего не делаем` | `Чого не робимо` | `What we do not do` | `Was wir nicht tun` |
+| `Условия` | `Умови` | `Conditions` | `Bedingungen` |
+| `Проверка` | `Перевірка` | `Check` | `Prüfung` |
+| `Состояние` | `Стан` | `State` | `Zustand` |
+| `открыто` | `відкрито` | `open` | `offen` |
+| `выполнено` | `виконано` | `done` | `erfüllt` |
+| `снято` | `знято` | `dropped` | `gestrichen` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |

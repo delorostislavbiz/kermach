@@ -18,6 +18,7 @@ All files lie directly in `.kermach\roadmap\`, without subfolders.
 | `counter.json` | number counter | one |
 
 The project overview is `.kermach\обзор.md`, next to the board folder, not inside it: what the agent found out about the project before composing the roadmap, with a source for every fact. The file name `обзор.md` stays Russian: the program looks for it by that name. The program itself does not read the overview.
+The goal of the project is `.kermach\goals\g<N>.md`, also next to the board folder: section "Goal of the project". In the board folder such a file is a "wrong name" error.
 
 Name rules:
 - `<N>` — digits only. `t09.md` and `t9.md` are the same number 9; two such files at once are an error in both.
@@ -478,6 +479,47 @@ approved:
 Когда не так: the window is on screen.
 ```
 
+## Goal of the project — `.kermach\goals\g<N>.md`
+
+What result the project is going to and how to tell that it is reached. The file lies next to the board folder, not in it; the sample is `samples-goals.en\g1.md` next to this description.
+No goal — everything works as before.
+
+One goal is active. Old ones stay in the same folder with `status: closed`. Two active goals are an error: the program names both and chooses neither.
+
+| Key | What it is | Values |
+|---|---|---|
+| `id` | number, the same as in the file name | `g1` |
+| `status` | state of the goal | `active`, `closed` |
+| `created` | when it was created | `2026-10-10 09:00` |
+| `closed` | when it was closed, optional; set by the program | `2026-12-01 18:20` |
+
+`id` and `status` are required. The program keeps your own keys and sections.
+Body: `# …` is the goal in one line, then the sections:
+
+| Section heading | Key in the program | What is in it |
+|---|---|---|
+| `## Result` | `result` | what there will be at the end, in plain text |
+| `## What must not be sacrificed` | `keep` | what must stay whole on the way to the goal |
+| `## What we do not do` | `avoid` | what does not belong to the project |
+| `## Conditions` | `conditions` | the list of conditions: when all are done, the goal is reached |
+
+A condition is three lines:
+
+```
+- c1: Delivery is recalculated when the city changes
+  Check: program — npm test -- src/cart/city.test.ts
+  State: open
+```
+
+- The number `c<N>` does not change and is not given again. Two conditions with one number are an error, the file is not read.
+- `Check:` — `program` and, after a dash, the command in one line, without quotes around it; or `human` and, after a dash, what to look at. For now the program only reads the command and does not run it.
+- `State:` — `open`; `done 2026-10-14 — what confirms it`; `dropped 2026-10-15 — the reason`. The date may be left out, but what stands after the dash is required for `done` and `dropped`.
+- A condition that is no longer needed is not deleted but dropped. "Dropped" does not count as done: the score "1 of 2 done" has no dropped ones in it, their number stands apart.
+- If the state is not clear (an unknown word, `dropped` without a reason, no line), the condition counts as open and the program gives a remark. A list item without a number is not a condition, there is a remark about it too.
+
+A person changes the goal and drops conditions. The program does not watch over this yet.
+To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4.
+
 ## Board language — `lang:` in the passport (t1429)
 
 Statuses, kinds, field labels and passport sections may be written in one of four languages: `ru`, `uk`, `en`, `de`.
@@ -496,6 +538,7 @@ How the program reads:
 - header values (`status`, `kind`, `human`, `check_by`, `check_heavy`, `priority`, `complexity`, for a phase `status` and `health`, for an entry `type` and `how`) — in any of the four languages. If the agent wrote `status: готово` on an English board, the card is "done" all the same;
 - "yes" and "no" in the keys `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, "all" and "none" in `card_mcp` — in any of the four languages too. A change of the board language does not rewrite these lines: they read the same on any board. Older versions of the program understand only the Russian words in them;
 - card and phase field labels (`What to do:`) and passport section headings — in Russian and in the board language. A label of another language is ordinary text: the line «Зачем: …» in an English card does not become the field "Why";
+- the goal of the project (`.kermach\goals\`) — words, section headings and labels, all in any of the four languages. So a change of the board language does not rewrite the goal files. The program writes new lines in the board language;
 - case, "ё" and the kind of apostrophe (`'`, `’`, `ʼ`) do not matter.
 
 How the program writes: new header values and new labels — in the board language. Labels already in the file it does not change.
@@ -550,6 +593,17 @@ Words by language:
 | `низкая` | `низька` | `low` | `niedrig` |
 | `простая` | `проста` | `simple` | `einfach` |
 | `сложная` | `складна` | `complex` | `komplex` |
+| `действует` | `діє` | `active` | `aktiv` |
+| `закрыта` | `закрита` | `closed` | `geschlossen` |
+| `Результат` | `Результат` | `Result` | `Ergebnis` |
+| `Чем нельзя жертвовать` | `Чим не можна жертвувати` | `What must not be sacrificed` | `Was nicht geopfert werden darf` |
+| `Чего не делаем` | `Чого не робимо` | `What we do not do` | `Was wir nicht tun` |
+| `Условия` | `Умови` | `Conditions` | `Bedingungen` |
+| `Проверка` | `Перевірка` | `Check` | `Prüfung` |
+| `Состояние` | `Стан` | `State` | `Zustand` |
+| `открыто` | `відкрито` | `open` | `offen` |
+| `выполнено` | `виконано` | `done` | `erfüllt` |
+| `снято` | `знято` | `dropped` | `gestrichen` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |

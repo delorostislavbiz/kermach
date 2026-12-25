@@ -710,6 +710,7 @@ describe('kermach roadmap goal', { timeout: 60000 }, () => {
     expect(two.status).toBe(4);
     expect(two.out).toContain('действующих целей больше одной: g1, g2');
     expect(two.out).not.toContain('Условия: выполнено');
+    expect(two.out).not.toContain('Действующей цели нет');
     fs.writeFileSync(path.join(folder, 'g1.md'), SHOP.replace('status: действует', 'status: закрыта'));
     const one = run(project, ['g1']);
     expect(one.status).toBe(0);
@@ -717,6 +718,18 @@ describe('kermach roadmap goal', { timeout: 60000 }, () => {
     expect(run(project).out).toContain('g2 (действует) ');
     expect(run(project).out).toContain('Другие цели: g1 (закрыта)');
     expect(run(project, ['g7']).status).toBe(4);
+  });
+
+  it('a foreign file in the folder is named, but it is not a goal: with no goal in force the code is 0', () => {
+    const closed = SHOP.replace('status: действует', 'status: закрыта');
+    const { project } = newProject('ru', { 'g1.md': closed, 'notes.txt': 'x' });
+    const r = run(project);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Действующей цели нет');
+    expect(r.out).toContain('notes.txt: неверное имя');
+    const broken = run(newProject('ru', { 'g1.md': 'без шапки' }).project);
+    expect(broken.status).toBe(4);
+    expect(broken.out).toContain('непонятно');
   });
 
   it('remarks are printed, a wrong argument is refused, the help names the command', () => {
