@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { dropText } from '../../renderer/next/src/terminal/drop.ts';
 import { cleanPasteText, makePaste, oneQuestion } from '../../renderer/next/src/terminal/paste.ts';
+import { recordedCases } from './legacy-record.mts';
 import { both, newSide, type Scene, type Side } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
@@ -28,6 +29,9 @@ const oldDrop: (paths: string[]) => string = (() => {
   if (from < 0 || start < from || to < start) throw new Error('dropText is not where it was in renderer/terminal.js');
   return new Function(`${src.slice(from, to)}\nreturn dropText;`)();
 })();
+
+// The answers of the legacy files. The lines with `legacy` go with the legacy pages (S10), and the comparisons with them too.
+const record = recordedCases('terminal-paste');
 
 describe('the cleanup of a paste (S26)', () => {
   const chars = Array.from({ length: 0xa0 + 3 }, (_, i) => String.fromCharCode(i)); // C0, ASCII, DEL, C1, the first of Latin-1
@@ -56,6 +60,12 @@ describe('the cleanup of a paste (S26)', () => {
     { toString: () => 'an object\r\nwith a text' },
   ];
   it('S26: the answer equals paste-safe.js on every character of C0, DEL and C1, on line breaks and on values that are no strings', () => {
+    const all = (clean: (text: unknown) => string) => ({
+      'each character from 0 to 0xa2': chars.map(clean),
+      'the rest': inputs.filter((v) => !chars.includes(v as string)).map((v) => [String(v), clean(v)]),
+    });
+    record.legacy('the cleanup', all(oldClean));
+    record.now('the cleanup', all(cleanPasteText));
     for (const text of inputs) expect(cleanPasteText(text), JSON.stringify(String(text))).toBe(oldClean(text));
   });
   it('S26: ESC becomes a visible mark, other control characters go, every line break is LF, tab and LF stay', () => {
@@ -103,6 +113,9 @@ describe('the text of dropped files (X7, the text of the paths)', () => {
     ['', 'x'],
   ];
   it('X7: the text equals the one of terminal.js on the same lists of paths (plain, with a space, with shell characters, images)', () => {
+    const all = (text: (paths: string[]) => string) => lists.map((paths) => [paths, text(paths)]);
+    record.legacy('the text of dropped files', all(oldDrop));
+    record.now('the text of dropped files', all(dropText));
     for (const paths of lists) expect(dropText(paths), JSON.stringify(paths)).toBe(oldDrop(paths));
   });
   it('X7: a plain path goes as it is, any other in double quotes, a space follows; an image without shell characters goes inside the paste brackets', () => {
@@ -141,6 +154,9 @@ describe('the paste by the person (X5)', () => {
         for (const brackets of [true, false])
           for (const yes of [true, false]) {
             const { old, now } = await both({ clip: { text }, brackets, yes }, (side) => way(side, text));
+            const key = `${name}: ${JSON.stringify(text)}, ${brackets ? 'brackets' : 'no brackets'}, the answer ${yes ? 'yes' : 'no'}`;
+            record.legacy(key, old);
+            record.now(key, now);
             expect(now, JSON.stringify([name, text, brackets, yes])).toEqual(old);
           }
     });
