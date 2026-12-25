@@ -129,8 +129,9 @@ const RENDERER_SOURCES = ['renderer/next', 'contract'];
 /**
  * In a working tree (renderer/next/ beside renderer/dist/, Migration 05 S4, docs/renderer-design.md §8.4): why the
  * renderer build is missing or older than a file of renderer/next/ or contract/ (the bundle holds the contract's
- * schemas), or ''. Checked by the staging and by the test entry, not at main's start: a tree that never built the
- * renderer still starts on the legacy pages. The installed app has no renderer/next/, so there it is always ''.
+ * schemas), or ''. Checked by the staging and by the test entry, not at main's start: in a
+ * tree that never built the renderer the windows open empty, and main.log says after 10 s that the page did not come (D-063).
+ * The installed app has no renderer/next/, so there it is always ''.
  * @param {string} [root] the tree; this file's own by default
  * @returns {string}
  */

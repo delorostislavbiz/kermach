@@ -1,5 +1,5 @@
 // The Projects window (screen 1 of the layout): projects by group, search, "Add folder", which agents run in a project and how many ordinary terminals.
-// The window has no system frame: the page draws the title and buttons (renderer\projects.html).
+// The window has no system frame: the page draws the title and buttons (renderer/next/projects.html).
 // The project list is main\projects.js; the terminal count comes from the daemon, and the list updates itself on its events.
 // A click on a project opens its window (main\project-window.js through ctx.openProject); the Projects window stays open.
 // Which groups are collapsed and the "list / tiles" view are in projects-view.json in the data folder (as Orca keeps collapsedGroups in the view settings and not in the list).

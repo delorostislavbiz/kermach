@@ -42,7 +42,7 @@ export function palette(
 ): { window: Record<string, string>; terminal: Record<string, string>; vars: Record<string, string> } {
   const dark = mode === 'dark';
   if (ui === 'kermach') {
-    // The layout's Light and Dark (t651). ok is "working" (renderer\states.js), info is links and the site tab's "ready".
+    // The layout's Light and Dark (t651). ok is "working" (renderer/next/src/shared/states.ts), info is links and the site tab's "ready".
     return dark
       ? {
           window: win({

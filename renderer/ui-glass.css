@@ -45,7 +45,7 @@ html[data-ui="glass"] #title .name { font-size: 13px; font-weight: 600; }
 html[data-ui="glass"] #title .name .muted { font-weight: 400; }
 html[data-ui="glass"] :focus-visible { outline-color: var(--focus); }
 
-/* ================= Окно проекта (renderer\index.html) ================= */
+/* ================= Окно проекта (renderer\next\project.html) ================= */
 
 /* Левая панель — на хроме, без рамки; пункты — скруглённые «пилюли». */
 html[data-ui="glass"] #side { background: transparent; border-right: 0; padding: 2px 0 10px; width: 228px; }
@@ -178,7 +178,7 @@ html[data-ui="glass"] .mdpane .mdview input[type=checkbox] { accent-color: var(-
 html[data-ui="glass"] .mdli { border-radius: var(--r-sm); }
 html[data-ui="glass"] .mdli.on { background: var(--accent); color: var(--on-accent); }
 
-/* ================= Окно «Проекты» (renderer\projects.html) ================= */
+/* ================= Окно «Проекты» (renderer\next\projects.html) ================= */
 
 html[data-ui="glass"] #bar { padding: 2px 16px 12px; gap: 8px; }
 html[data-ui="glass"] #search { height: 30px; padding: 0 10px; gap: 7px; border: 1px solid transparent; border-radius: var(--r-md); background: var(--g-field); }
@@ -224,7 +224,7 @@ html[data-ui="glass"] #bar ~ #list .tile.fresh { outline: 2px solid rgba(var(--a
 html[data-ui="glass"] #bar ~ #list .tile.need { background: var(--tile-need); outline: 0; box-shadow: inset 0 0 0 1px rgba(var(--need-rgb),.45); }
 html[data-ui="glass"] #bar ~ #list .tile .n { font-weight: 500; }
 
-/* ================= Диалоги (renderer\dialogs.js) ================= */
+/* ================= Диалоги (renderer\next\src\shared) ================= */
 
 html[data-ui="glass"] .dlg { background: var(--bg); border: 0; border-radius: var(--r-lg); box-shadow: var(--g-dlg-shadow); font: 13px var(--font-ui); }
 html[data-ui="glass"] .dlg-title { height: 44px; padding-left: 20px; }

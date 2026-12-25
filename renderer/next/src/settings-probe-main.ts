@@ -1,5 +1,5 @@
-// Main, as far as the window "Settings" needs it, for the two pages of test/smoke/settings-next.cjs: the legacy window
-// (settings-legacy.probe.ts) and the new one (settings.probe.ts) get the same answers. Never part of the app
+// Main, as far as the window "Settings" needs it, for the page of test/smoke/settings-next.cjs (settings.probe.ts): the
+// answers of main that the legacy window had when its record was made. Never part of the app
 // (vite.probe.config.ts). The looks, the dictionaries, the plugins and the schemes are those of the program: the check
 // reads them with main's own modules and serves them as /data.js. The settings are made up and live in the page.
 import { makeFake } from './adapter/fake.ts';
@@ -37,7 +37,7 @@ type Hooks = {
   /** What main answers of the Codex hook: `status` at once; `recheck` when `finish` is called with its answer. */
   hook: (status: unknown) => void;
   finish: (answer: unknown) => void;
-  /** What the legacy window and the new one wrote to the clipboard and what they opened. */
+  /** What the window wrote to the clipboard and what they opened. */
   clips: string[];
   /**
    * What main says of the API key, the credit grants, Telegram and the update; also given at the start in the address

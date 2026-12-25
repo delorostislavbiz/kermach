@@ -1,5 +1,5 @@
 // The project window's own scheme (t1404): kermach-app://app/… instead of file://. The project window opens from it, and its CSP 'self' means only
-// the files this scheme serves. A plugin's own worker (blob:, renderer\project-page.js loadOwn) lives under the same CSP:
+// the files this scheme serves. A plugin's own worker (blob:, renderer/next/src/plugins/own.ts) lives under the same CSP:
 // import(file://…) from anywhere on disk is refused (spikes\t1404-scheme\result.txt), and so is import() over the network, as after t1400.
 // Only the folders below are served: the page and its code, fonts, xterm, the code of built-in plugins and the folders of own plugins. The rest of the disk gives 404.
 import { protocol, net } from 'electron';
@@ -24,7 +24,7 @@ export function privileged(): void {
 /** An address path to a root on disk and the path inside it. */
 const roots = (dataDir: string): Record<string, string> => ({
   renderer: path.join(SRC, 'renderer'),
-  // Fonts of the window and the terminal: url('../fonts/…') in theme.css and index.html.
+  // Fonts of the window and the terminal: url('../fonts/…') in theme.css.
   fonts: path.join(SRC, 'fonts'),
   'node_modules/@xterm': path.join(SRC, 'node_modules', '@xterm'),
   plugins: path.join(SRC, 'plugins'),
@@ -64,7 +64,7 @@ export function fileOf(url: string, dataDir: string): string {
 export const pluginUrl = (id: string, rel: string, own: boolean): string =>
   `${ORIGIN}/${own ? 'own' : 'plugins'}/${[id, ...rel.split(path.sep)].map(encodeURIComponent).join('/')}`;
 
-/** The address of the window page (index.html) in the scheme. */
+/** The address of a page (main/pages.ts) in the scheme. */
 export const pageUrl = (page: string): string => `${ORIGIN}/renderer/${page}`;
 
 /** The address of the script with the look of a new page before its first read (main/first-look.ts, D-065, D-068). */

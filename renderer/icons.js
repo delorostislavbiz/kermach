@@ -1,5 +1,5 @@
 // @ts-check
-// Icons and palette, shared by the project list, the window title, tabs and the side panel.
+// Icons and palette of the plugins' own windows (Dashboard, Tasks) and the icon checks of main (main/tab-look.ts). The pages have theirs in renderer/next/src/shared/.
 // Loaded with a plain <script src="icons.js"> tag (the window is sandboxed, there is no require); puts everything into window.Icons.
 // The drawings are the object I from the layout design\TERMINALUS.dc.html (viewBox 24, lines only, the colour is set when drawing).
 // rocket, bot, palette come from lucide (ISC license, (c) Lucide Contributors), taken from the Orca bundle: Orca marks projects with them.

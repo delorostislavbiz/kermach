@@ -44,7 +44,7 @@ html[data-ui="studio"] #title #pName { font-weight: 600; letter-spacing: -.005em
 html[data-ui="studio"] #title .name .muted { color: var(--muted); }
 html[data-ui="studio"] #pColor { width: 9px; height: 9px; border-radius: 3px; }
 
-/* ===================== Окно проекта (renderer\index.html) ===================== */
+/* ===================== Окно проекта (renderer\next\project.html) ===================== */
 
 /* Левая панель — на хроме, без рамки. */
 html[data-ui="studio"] #side { background: var(--chrome); border-right: 0; padding: 2px 0 10px; }
@@ -233,7 +233,7 @@ html[data-ui="studio"] .mdpane .mdview input[type=checkbox] { accent-color: var(
 html[data-ui="studio"] .mdli { height: 34px; padding: 0 12px; border-radius: var(--r-sm); }
 html[data-ui="studio"] .mdli:hover, html[data-ui="studio"] .mdli.on { background: var(--st-hov); }
 
-/* ===================== Окно «Проекты» (renderer\projects.html) ===================== */
+/* ===================== Окно «Проекты» (renderer\next\projects.html) ===================== */
 html[data-ui="studio"] #bar { gap: 8px; padding: 6px 20px 14px; }
 html[data-ui="studio"] #search { height: 38px; gap: 9px; padding: 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--st-lift);
   transition: border-color .12s, box-shadow .12s; }
@@ -297,7 +297,7 @@ html[data-ui="studio"] .tile.need { background: var(--tile-need); outline: 0; bo
 html[data-ui="studio"] .tile.need:hover { background: var(--tile-need-hover); }
 html[data-ui="studio"] body > #empty { padding: 40px 10px; font-size: 13.5px; }
 
-/* ===================== Диалоги (renderer\dialogs.js) ===================== */
+/* ===================== Диалоги (renderer\next\src\shared) ===================== */
 html[data-ui="studio"] .dlg-back { backdrop-filter: blur(2px); }
 html[data-ui="studio"] .dlg { background: var(--surface); border: 1px solid var(--line); border-radius: calc(var(--r-lg) + 2px); box-shadow: var(--st-dlg); font: 13.5px/1.5 var(--font-ui); }
 html[data-ui="studio"] .dlg-title { height: 52px; padding-left: 22px; padding-right: 10px; }

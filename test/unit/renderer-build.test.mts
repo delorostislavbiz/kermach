@@ -40,16 +40,29 @@ describe('renderer build (Migration 05 S4)', () => {
     copyAppCode(ROOT, app);
     for (const page of RENDERER_PAGES) expect(fs.existsSync(path.join(app, page)), page).toBe(true);
     expect(fs.existsSync(path.join(app, 'renderer', 'next'))).toBe(false);
-    // The legacy pages stay until S10.
-    for (const page of ['index.html', 'projects.html', 'plugin-worker.js'])
-      expect(fs.existsSync(path.join(app, 'renderer', page)), page).toBe(true);
+    // Beside the pages: what they and the plugins' own windows load as files. The legacy pages are gone (S10).
+    expect(fs.readdirSync(path.join(app, 'renderer')).sort()).toEqual([
+      'dist',
+      'i18n.js',
+      'icons.js',
+      'plugin-worker.js',
+      'theme.css',
+      'theme.js',
+      'ui-deck.css',
+      'ui-glass.css',
+      'ui-kermach-project.css',
+      'ui-kermach-projects.css',
+      'ui-kermach.css',
+      'ui-studio.css',
+      'ui.css',
+    ]);
   });
 
   it('the staged renderer/ passes the Build check: CSP, no sources, no devtools (build/renderer-check.cjs)', () => {
     expect(rendererProblems(path.join(tmp, 'app', 'renderer'))).toEqual([]);
   });
 
-  it('the staged pages link the legacy CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
+  it('the staged pages link the CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
     const dist = path.join(tmp, 'app', 'renderer', 'dist');
     for (const page of Object.keys(CSP)) {
       expect(fs.readFileSync(path.join(dist, page), 'utf8'), page).toMatch(

@@ -182,7 +182,7 @@ const partKind = (k: any) =>
  * ui is the interface theme (main\ui-themes.js, t506, t651): kermach is the layout's Light and Dark; termius is Termius Dark, the default, with the Themes plugin's schemes;
  * the old look (before t651) is read as termius, the default theme; studio and deck are Nahorniak's themes; glass (macOS only) is absent from Settings, but a saved one works.
  * appearance is the light or dark look: system (as in the system), light, dark. For Termius Dark the scheme sets the look, and without a scheme it is dark.
- * All the fields are chosen by one Theme list in Settings (t723, renderer\dialogs.js): an item writes ui, appearance, theme and plugins.themes together;
+ * All the fields are chosen by one Theme list in Settings (t723, renderer/next/src/shared/settings/theme.ts): an item writes ui, appearance, theme and plugins.themes together;
  * plugins.themes is the "scheme enabled" flag, and the Themes plugin has no switch of its own.
  * sleepMin is the sleep threshold of a Claude tab in "done" (t1771), minutes; 0 means never put to sleep. The main process sends it to the daemon with a sleep request (terminals.js).
  * lang is the label language (t258): '' means Russian; otherwise a key from the "lang" field of an enabled plugin's plugin.json (main\i18n.js).

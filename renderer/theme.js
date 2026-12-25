@@ -69,7 +69,7 @@ try {
       }
       if (look.terminal && look.terminal.foreground) st.setProperty('--term-fg', look.terminal.foreground); else st.removeProperty('--term-fg');
       st.setProperty('--scheme', look.kind === 'light' ? 'light' : 'dark');
-      // "Needs an answer" in a theme uses its yellow (renderer\states.js sets --need while there is no theme).
+      // "Needs an answer" in a theme uses its yellow (renderer\next\src\shared\states.ts sets --need while there is no theme).
       if (W.warn) { st.setProperty('--need', W.warn); st.setProperty('--need-rgb', rgb(W.warn)); }
       document.documentElement.dataset.theme = look.id;
     } else {

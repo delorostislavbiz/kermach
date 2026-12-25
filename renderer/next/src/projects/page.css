@@ -1,5 +1,5 @@
-/* The rules of the <style> of renderer/projects.html without its comments, for the new page: a copy, because the legacy page
-   has them inside its own file until S9. test/unit/renderer-projects-css.test.mts holds the two together. */
+/* The rules of the <style> of renderer/projects.html without its comments, which was the legacy page
+   (removed in S10). They are its rules, so change them here. */
 * {
   box-sizing: border-box;
 }

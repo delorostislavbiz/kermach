@@ -109,7 +109,7 @@ export const Settings = Schema.Struct({
   uiZoom: Num,
 });
 
-/** The section «Projects» of the project window's left panel (`kermach.rail`, renderer/project-page.js loadCfg). */
+/** The section «Projects» of the project window's left panel (renderer/next/src/project/rail.ts). */
 export const Rail = Schema.Struct({
   show: Schema.String,
   height: Schema.String,

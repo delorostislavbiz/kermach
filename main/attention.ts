@@ -61,7 +61,7 @@ const marked = new Set<Win>();
 let badge: Icon | null = null;
 let listening = false;
 
-/** The dot for the taskbar button: 16x16, the "needs an answer" colour (renderer\states.js), a dark ring. */
+/** The dot for the taskbar button: 16x16, the "needs an answer" colour (renderer/next/src/shared/states.ts), a dark ring. */
 export function badgeImage(): Icon {
   if (badge) return badge;
   const n = 16,

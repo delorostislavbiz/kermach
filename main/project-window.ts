@@ -115,7 +115,7 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
     ...pl.bounds,
     minWidth: 640,
     minHeight: 400,
-    // The 36 px title bar with the project's colour and icon is drawn by the page (renderer\index.html), as in the Projects window.
+    // The 36 px title bar with the project's colour and icon is drawn by the page (renderer/next/project.html), as in the Projects window.
     // macOS (t233): the native three buttons sit on the left over the page's title bar, and the page hides its own buttons.
     ...(MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 11 } } : { frame: false }),
     show: false,

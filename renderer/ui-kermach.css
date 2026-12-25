@@ -101,7 +101,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .k-breathe { animation: kBreat
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-sweep { animation: kSweep 1.8s linear infinite; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-blink { animation: kBlink 1.1s steps(1) infinite; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-frame { animation: kFrame 1.6s ease-in-out infinite; }
-/* Кольцо «работает» шире значка 12×12: svg точки состояния не обрезает его (renderer\states.js, glyph в project-page.js и projects-page.js). */
+/* Кольцо «работает» шире значка 12×12: svg точки состояния не обрезает его (renderer\next\src\shared\states.ts). */
 html:is([data-ui="kermach"], [data-ui="termius"]) svg:has(> .k-ring) { overflow: visible; }
 /* Окно скрыто — бесконечные стоят (document.hidden, theme.js). */
 html.k-hidden :is(.k-ring, .k-breathe, .k-sweep, .k-blink, .k-frame) { animation-play-state: paused; }
