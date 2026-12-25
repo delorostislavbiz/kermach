@@ -6,7 +6,7 @@ export const Num = Schema.Finite;
 /** A text of a language dictionary: one form, or its three plural forms (main/i18n.js:137). */
 const Text = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
 const Colors = Schema.Record(Schema.String, Schema.String);
-/** The look of the window (main/settings.js look); settings:look and pluginWin:look answer it or null (the built-in look). */
+/** The look of the window (main/settings.js look); settings:first and pluginWin:look answer it or null (the built-in look). */
 export const Look = Schema.Struct({
   id: Schema.String,
   kind: Schema.String,
@@ -18,8 +18,8 @@ export const Look = Schema.Struct({
   window: Colors,
 });
 /**
- * The dictionary of the UI language and its code. settings:dict and pluginWin:dict give null for Russian until S10: the
- * legacy pages carry their own Russian texts (main/i18n.ts). settings:first gives plugins/translate/ru.json there
+ * The dictionary of the UI language and its code. pluginWin:dict gives null for Russian: the
+ * plugins' own windows carry their own Russian texts (main/i18n.ts). settings:first gives plugins/translate/ru.json there
  * (Migration 05 S5, D-037). English is the source language since Migration 04 S3.
  */
 export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) }));

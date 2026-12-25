@@ -152,10 +152,6 @@ const own = mainOf(
 export const fake = makeFake({
   ...own,
   'settings:get': () => now,
-  'settings:look': look,
-  'settings:dict': () => dict(false),
-  'settings:schemes': () => schemes,
-  'settings:version': () => '1.3.0',
   'settings:first': ({ parts }: { parts?: readonly string[] } = {}) => {
     const all: Record<string, unknown> = { look: look(), dict: dict(true), schemes, version: '1.3.0', tabIcons: [] };
     return Object.fromEntries(Object.entries(all).filter(([k]) => !parts || parts.includes(k)));
@@ -168,7 +164,6 @@ export const fake = makeFake({
   'settings:pickDir': () => 'D:/picked',
   'plugins:list': () => plugins.map((p) => ({ enabled: true, ...p })),
   'term:sleepState': () => ({ refused: now.sleepMin === 25 }),
-  'tabIcons:list': () => [],
   'agents:list': () => AGENTS,
   'codexHook:status': () => hookStatus,
   'codexHook:recheck': () => new Promise((resolve) => (recheck = resolve)),

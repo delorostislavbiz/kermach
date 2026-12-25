@@ -16,6 +16,10 @@ const adapter = createRequire(import.meta.url)(
   '../../dist/main/ipc/adapter.js',
 ) as typeof import('../../main/ipc/adapter.ts');
 
+const built = createRequire(import.meta.url)('../../dist/main/ipc/channels.js') as {
+  CHANNELS: typeof CHANNELS;
+};
+
 type Listener = (e: any, ...args: any[]) => unknown;
 const fake = () => {
   const handles = new Map<string, Listener>();
@@ -97,23 +101,37 @@ describe('main/ipc/adapter.ts', () => {
     expect(() => (s.handles.get('term:create') as Listener)(event(true))).toThrow();
   });
 
-  it('a sync read sets e.returnValue: the value, or its refusal; a send runs only for an allowed sender', () => {
+  // The sync channels left (S10, D-070) check their sender themselves (OWN_CHECK), so the adapter's own refusal of a sync
+  // read is held on two channels added to the table here, as a sync channel of the contract would be.
+  it('a sync read sets e.returnValue: the value, or its refusal; a send runs only for an allowed sender', ({
+    onTestFinished,
+  }) => {
     const s = setup();
     let sent = 0;
-    adapter.serve('settings', { 'settings:look': () => ({ id: 'x' }), 'tabIcons:list': () => [1] });
+    // The table of the build, which the adapter under test reads.
+    const table = built.CHANNELS as unknown as Record<string, unknown>;
+    const added = { group: 'settings', kind: 'sync', args: 'none', access: 'app' };
+    table['test:one'] = { ...added, refusal: null };
+    table['test:list'] = { ...added, refusal: [] };
+    onTestFinished(() => {
+      delete table['test:one'];
+      delete table['test:list'];
+    });
+    const handlers = { 'test:one': () => ({ id: 'x' }), 'test:list': () => [1] };
+    adapter.serve('settings', handlers as Parameters<typeof adapter.serve<'settings'>>[1]);
     adapter.serve('projects', {
       'projects:open': () => {
         sent++;
       },
     });
     const e1 = event(true);
-    (s.ons.get('settings:look') as Listener)(e1);
+    (s.ons.get('test:one') as Listener)(e1);
     expect(e1.returnValue).toEqual({ id: 'x' });
     const e2 = event(false);
-    (s.ons.get('settings:look') as Listener)(e2);
+    (s.ons.get('test:one') as Listener)(e2);
     expect(e2.returnValue).toBe(null);
     const e3 = event(false);
-    (s.ons.get('tabIcons:list') as Listener)(e3);
+    (s.ons.get('test:list') as Listener)(e3);
     expect(e3.returnValue).toEqual([]);
     expect((s.ons.get('projects:open') as Listener)(event(false), 'p')).toBe(undefined);
     expect(sent).toBe(0);

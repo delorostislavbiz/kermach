@@ -560,7 +560,7 @@ export function termius(scheme: any): TermiusLook | null {
 
 /**
  * The Termius Dark look with a scheme: the scheme's fields (from themes.json, so not checked by a type) with `ui` and
- * `vars`; no `list` (settings:look, contract/shapes.ts Look).
+ * `vars`; no `list` (contract/shapes.ts Look).
  */
 export type TermiusLook = {
   id: string;

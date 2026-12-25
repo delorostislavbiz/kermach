@@ -90,11 +90,6 @@ export const CHANNELS = {
   'prefs:get': { group: 'settings', kind: 'invoke', args: 'none', access: 'next', refusal: REFUSED },
   'prefs:set': { group: 'settings', kind: 'invoke', args: 'positional', access: 'next', refusal: REFUSED },
   'prefs:import': { group: 'settings', kind: 'invoke', args: 'positional', access: 'next', refusal: REFUSED },
-  'settings:look': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
-  'settings:dict': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
-  'settings:schemes': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: [] },
-  'settings:version': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
-  'tabIcons:list': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: [] },
   // plugins
   'plugins:list': { group: 'plugins', kind: 'invoke', args: 'none', access: 'app', refusal: REFUSED },
   'plugin:call': { group: 'plugins', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },

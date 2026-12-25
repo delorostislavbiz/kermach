@@ -13917,66 +13917,6 @@
     }
   },
   {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
     "id": "D-036",
     "session": "crooked-ipc",
     "launch": 0,
@@ -14700,36 +14640,6 @@
           "$file": "plugins/translate/ru.json"
         }
       }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [7],
-      "answer": null
     }
   },
   {
@@ -16455,36 +16365,6 @@
           "$file": "plugins/translate/ru.json"
         }
       }
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [],
-      "answer": null
-    }
-  },
-  {
-    "id": "D-037",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "pages": "next",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:dict",
-      "kind": "sync",
-      "args": [7],
-      "answer": null
     }
   },
   {
@@ -28384,5 +28264,321 @@
         "$file": "plugins/translate/ru.json"
       }
     }
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "settings:look"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "settings:dict"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "settings:version"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "tabIcons:list"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "win": "projects",
+    "drop": "settings:look"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "win": "projects",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "win": "projects",
+    "drop": "settings:version"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "win": "projects",
+    "drop": "tabIcons:list"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:look",
+      "kind": "sync",
+      "args": [],
+      "answer": null
+    }
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "settings:look"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "settings:version"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "tabIcons:list"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "settings:look",
+      "kind": "sync",
+      "args": [],
+      "answer": null
+    }
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "tabIcons:list",
+      "kind": "sync",
+      "args": [],
+      "answer": []
+    }
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "settings:look"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "settings:version"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "tabIcons:list"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "settings:look",
+      "kind": "sync",
+      "args": [],
+      "answer": null
+    }
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "tabIcons:list",
+      "kind": "sync",
+      "args": [],
+      "answer": []
+    }
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "drop": "settings:look"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "drop": "settings:dict"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "drop": "settings:version"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "drop": "tabIcons:list"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "unlog": "[<pid>] вызов settings:dict отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "unlog": "[<pid>] вызов settings:look отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "unlog": "[<pid>] вызов settings:schemes отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "unlog": "[<pid>] вызов settings:version отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] вызов settings:dict отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] вызов settings:look отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] вызов settings:schemes отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] вызов settings:version отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-070",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
   }
 ]

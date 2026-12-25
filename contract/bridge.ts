@@ -159,15 +159,11 @@ export const BRIDGE = {
     set: invoke('settings:set'),
     pickDir: invoke('settings:pickDir'),
     dir: invoke('settings:dir'),
-    look: sync('settings:look'),
-    schemes: sync('settings:schemes'),
-    dict: sync('settings:dict'),
-    version: sync('settings:version'),
     onChanged: onWhole('settings:changed'),
-    // Migration 05: the first read of a new page (docs/renderer-design.md §2.4). The legacy pages never call it.
+    // Migration 05: the first read of a page (docs/renderer-design.md §2.4).
     first: invoke('settings:first'),
   },
-  // Migration 05: the four preferences main keeps (docs/renderer-design.md §3). The legacy pages never call them.
+  // Migration 05: the four preferences main keeps (docs/renderer-design.md §3).
   prefs: {
     get: invoke('prefs:get'),
     set: invoke('prefs:set'),
@@ -196,7 +192,6 @@ export const BRIDGE = {
     recheck: invoke('codexHook:recheck'),
   },
   tabIcons: {
-    list: sync('tabIcons:list'),
     add: invoke('tabIcons:add'),
     remove: invoke('tabIcons:remove'),
     onChanged: onWhole('tabIcons:changed'),

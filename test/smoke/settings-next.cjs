@@ -55,7 +55,7 @@ const SLEEP = 'term:sleepState []';
 /** A call of "Telegram": it changes no setting, so the daemon is not asked for the sleep after it. */
 const TELEGRAM = 'settings:set [{"telegramOp"';
 /** How the page gets the settings, the look and the language (docs/renderer-design.md §2.4): not in the record. */
-const READS = /^(settings:(get|look|dict|schemes|first|version)|tabIcons:list)/;
+const READS = /^settings:(get|first)/;
 
 /** The looks, the dictionaries, the plugins and the schemes as main has them. */
 const data = () => {

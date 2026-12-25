@@ -516,7 +516,7 @@ function apply(w: Page) {
 }
 
 /**
- * What settings:look answers (contract/shapes.ts Look): a theme's look, or Termius Dark with a scheme (no `list`).
+ * The look of the window (contract/shapes.ts Look), a part of settings:first and the answer of pluginWin:look: a theme's look, or Termius Dark with a scheme (no `list`).
  * look()'s last branch, the bare scheme without `ui` and `vars`, is not reached: `cur.ui` is always one of
  * uiThemes.UIS (clean(), on load and on set), and uiThemes.look answers every one of them but termius.
  */
@@ -901,15 +901,6 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       // nothing to do, as before
     }
   }
-  // The theme before the first drawing (t257): preload asks synchronously, and renderer\theme.js sets the colours in <head>, so there is no dark flash.
-  // The version number for Settings (t1264): version from src\package.json, read directly, since app.getVersion() in probes gives the Electron number.
-  // A sync read answers by its value; the adapter checks the sender first and answers null (or []) to a refused one.
-  serveSettings('settings:version', () => (require('../package.json') as { version: string }).version);
-  serveSettings('settings:look', () => look());
-  // The schemes for the Theme list (t723): synchronous, and Settings builds the list at opening.
-  serveSettings('settings:schemes', () => schemes());
-  // The language dictionary for the window (t258): synchronous, and the window asks in <head> before drawing. If there is no language, null, and the disk is not touched.
-  serveSettings('settings:dict', () => (require('./i18n') as typeof import('./i18n.ts')).dict());
   // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page and the four preferences. The legacy
   // pages never call them, and a call from one is refused by the adapter before its payload is read (access `next`,
   // main/ipc/channels.ts, sender.allowedNext; D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
@@ -922,9 +913,9 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   };
   serveSettings('settings:first', (_e, ask) => {
     const want = new Set<string>(ask && Array.isArray(ask.parts) ? ask.parts : FIRST_PARTS);
-    // The same functions the sync reads call (settings:look, settings:schemes, settings:version, tabIcons:list), so both
-    // pages get the same values. Only the dictionary differs, and only under Russian: ru.json here, null in settings:dict
-    // (D-037), since the new pages have English texts in their code and the legacy ones Russian.
+    // The theme before the first drawing (t257), so there is no dark flash; the dictionary of the window (t258), ru.json under
+    // Russian (D-037), since the pages have English texts in their code; the schemes of the Theme list (t723); the version
+    // for Settings (t1264), read from package.json, since app.getVersion() in probes gives the Electron number.
     return {
       ...(want.has('look') ? { look: look() } : {}),
       ...(want.has('dict') ? { dict: (require('./i18n') as typeof import('./i18n.ts')).firstDict() } : {}),

@@ -143,30 +143,30 @@ const PAGE_STATE = `(async () => {
   };
 })()`;
 
-/**
- * The first read (settings:first, D-036) against the sync reads of the legacy page: each part the same value, but the
- * dictionary under Russian: ru.json for the new page, null for the legacy one (D-037). The test
- * calls the sync members itself, from the test; the new pages never do (docs/renderer-design.md §1.7).
- */
+/** The first read (settings:first, D-036): all of it, two parts of it, and the preferences by their own channel. */
 const FIRST_STATE = `(async () => {
   const k = window.kermach;
   const all = await k.settings.first();
   const two = await k.settings.first({ parts: ['schemes', 'version'] });
-  const sync = {
-    look: k.settings.look(),
-    dict: k.settings.dict(),
-    schemes: k.settings.schemes(),
-    version: k.settings.version(),
-    tabIcons: k.tabIcons.list(),
-  };
   const prefs = await k.prefs.get();
-  return { all, two, sync, prefs };
+  return { all, two, prefs };
 })()`;
 
-const RU = {
-  lang: 'ru',
-  dict: JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8')),
-};
+const json = (...f) => JSON.parse(fs.readFileSync(path.join(ROOT, ...f), 'utf8').replace(/^\uFEFF/, ''));
+/**
+ * What each part must be: the files of the program (the dictionary of the language, ru.json under Russian, D-037; the
+ * schemes of the Themes plugin without the built-in one; package.json), no icons in a new data folder, and the look main
+ * holds in this process.
+ */
+const wanted = (lang) => ({
+  look: require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'settings.js')).look(),
+  dict: { lang: lang || 'ru', dict: json('plugins', 'translate', `${lang || 'ru'}.json`) },
+  schemes: json('plugins', 'themes', 'themes.json')
+    .themes.filter((t) => t.id !== 'termius-dark')
+    .map((t) => ({ id: t.id, name: t.name, kind: t.kind === 'light' ? 'light' : 'dark' })),
+  version: json('package.json').version,
+  tabIcons: [],
+});
 
 const nextRun = async () => {
   let ok = true;
@@ -221,15 +221,13 @@ const nextRun = async () => {
         f = await w.webContents
           .executeJavaScript(`window.kermach.settings.set({ lang: '${lang}' }).then(() => ${FIRST_STATE})`)
           .catch((e) => ({ failed: String(e) }));
-        const want = f.sync ? { ...f.sync, ...(lang ? {} : { dict: RU }) } : {};
+        const want = wanted(lang);
         const differ = f.all
           ? Object.keys(want).filter((p) => JSON.stringify(f.all[p] ?? null) !== JSON.stringify(want[p] ?? null))
           : ['no answer'];
         check(
-          lang
-            ? `${name}: each part of settings:first equals its sync read, in Ukrainian`
-            : `${name}: in Russian too, but the dictionary is ru.json and settings:dict is null`,
-          differ.length === 0 && !!f.sync && (lang ? f.sync.dict?.lang === lang : f.sync.dict === null),
+          `${name}: each part of settings:first is what the program has, in ${lang ? 'Ukrainian' : 'Russian'}`,
+          differ.length === 0 && want.schemes.length > 0,
           `differ: ${differ.join(',')}`,
         );
       }

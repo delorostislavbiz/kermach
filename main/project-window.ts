@@ -53,7 +53,7 @@ function register(c: Ctx) {
   ctx = { dataDir: c.dataDir, log: c.log };
   windowState.init(c.dataDir, c.log);
   settings.register(c);
-  // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
+  // Custom svg icons (t2117, t2124): the file of the icons, which settings:first reads, and the channels that change it.
   require('./tab-look').initIcons(c);
   windowButtons.register();
   browser.register(c, projectOf);

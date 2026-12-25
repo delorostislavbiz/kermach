@@ -96,6 +96,8 @@ const pageOf = (name) =>
 const dictOf = (lang) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', `${lang}.json`), 'utf8').replace(/^﻿/, ''));
 const TITLE = 'projects.kermachProekty';
+/** The look main answers now, as the page asks for it. */
+const LOOK = "window.kermach.settings.first({ parts: ['look'] }).then((f) => f.look)";
 
 /** A snapshot against the look main answers now: every colour of the theme on its variable, and the attributes. */
 const sameLook = (s, look) => {
@@ -139,7 +141,7 @@ const run = async () => {
     ]) {
       const js = (code) => w.webContents.executeJavaScript(code);
       const first = JSON.parse(await js('document.documentElement.dataset.smokeFirst'));
-      const look = await js('window.kermach.settings.look()');
+      const look = await js(LOOK);
       check(`${name}: the check runs on a light theme`, !!look && look.kind === 'light' && look.ui === 'kermach');
       const bad = sameLook(first, look);
       check(`${name}: at data-ready the colours are the Light theme's (t257)`, bad.length === 0, bad.join('; '));
@@ -195,7 +197,7 @@ const run = async () => {
       return s.title === ru[TITLE] && s.ui === 'termius' ? s : null;
     }, 20);
     const now = changed || (await js(SNAP));
-    const bad = sameLook(now, await js('window.kermach.settings.look()'));
+    const bad = sameLook(now, await js(LOOK));
     check(
       'projects.html: after a change of the theme its colours, the old ones gone',
       bad.length === 0,
