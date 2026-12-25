@@ -1,0 +1,247 @@
+{
+  "lang": "de",
+  "exists": true,
+  "passport": {
+    "file": "passport.md",
+    "sections": {
+      "transport": {
+        "title": "Transport und Server",
+        "text": "Vite dev auf :5173, API auf :8080 (`docker compose up api`). Ausführlich — `docs/dev.md`.",
+        "empty": false
+      },
+      "tools": {
+        "title": "Projektwerkzeuge",
+        "text": "Стек: vite, typescript, vitest, playwright\nnpm, TypeScript 5, vitest, playwright für e2e, eslint — `package.json`.",
+        "empty": false
+      },
+      "check": {
+        "title": "Prüfbefehl und erwartetes Ergebnis",
+        "text": "`npm test && npm run typecheck` → erwartet: 0 failed, 0 Typfehler.",
+        "empty": false
+      },
+      "cache": {
+        "title": "Cache nach einer Änderung",
+        "text": "Nach einer Änderung an `src/cart/*` die API neu starten: `docker compose restart api`.",
+        "empty": false
+      },
+      "disconnect": {
+        "title": "Verbindungsabbruch",
+        "text": "",
+        "empty": true
+      },
+      "samples": {
+        "title": "Muster und Kanon",
+        "text": "Muster der Komponenten — `src/ui/examples/`, Muster eines Tests — `src/cart/__tests__/city.test.ts`.",
+        "empty": false
+      },
+      "keep": {
+        "title": "Nicht anfassen",
+        "text": "",
+        "empty": true
+      },
+      "required": {
+        "title": "Pflicht außer grüner Prüfung",
+        "text": "DB-Migration mit Rücknahme; Screenshot im PR, wenn sich das Aussehen geändert hat.",
+        "empty": false
+      },
+      "journal": {
+        "title": "Protokoll",
+        "text": "`CHANGELOG.md`",
+        "empty": false
+      }
+    },
+    "missing": [],
+    "hidden": [],
+    "hiddenBy": ""
+  },
+  "phases": [
+    {
+      "id": "f1",
+      "num": 1,
+      "file": "f1.md",
+      "title": "Warenkorb",
+      "status": "идёт",
+      "health": "зелёный",
+      "healthWhy": "Prüfung grün, geschlossene Karten ohne Rückgaben",
+      "healthBy": "Mensch",
+      "healthAt": "2026-10-11 14:02",
+      "goal": "der Käufer stellt eine Bestellung zusammen und sieht vor dem Bezahlen einen ehrlichen Preis mit Lieferung.",
+      "criteria": [
+        {
+          "text": "Die Stadt wird gewählt und im Warenkorb gespeichert",
+          "done": true
+        },
+        {
+          "text": "Die Summe des Warenkorbs stimmt mit der Berechnung auf dem Server überein",
+          "done": true
+        },
+        {
+          "text": "Die Lieferung wird beim Wechsel der Stadt neu berechnet",
+          "done": false
+        },
+        {
+          "text": "Ein Gutscheincode wird angewendet und in der Summe angezeigt",
+          "done": false
+        }
+      ],
+      "ready": false,
+      "cards": [
+        "t12"
+      ],
+      "extra": {},
+      "human": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "t12",
+      "num": 12,
+      "file": "t12.md",
+      "title": "Warenkorb: Neuberechnung der Lieferung",
+      "phase": "f1",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "codex",
+      "model": "gpt-5.6-sol",
+      "effort": "высокое",
+      "depends": [
+        "t09"
+      ],
+      "human": "без человека",
+      "created": "2026-10-12 09:40",
+      "closed": "",
+      "source": "",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "beim Wechsel der Stadt im Warenkorb wird die Lieferung ohne Neuladen neu berechnet.",
+        "why": "jetzt hinkt der Lieferpreis einen Schritt hinterher, Käufer gehen (Beschwerde 09.10).",
+        "files": "`theme/js/cart.js`, `inc/shipping.php`.",
+        "check": "`remote-check.sh` grün; von Hand — Stadt wechseln, der Preis ändert sich sofort.",
+        "notes": "`theme/js/city.js` nicht anfassen.",
+        "done": "",
+        "proof": ""
+      },
+      "body": "Was tun: beim Wechsel der Stadt im Warenkorb wird die Lieferung ohne Neuladen neu berechnet.\nWozu: jetzt hinkt der Lieferpreis einen Schritt hinterher, Käufer gehen (Beschwerde 09.10).\nDateien: `theme/js/cart.js`, `inc/shipping.php`.\nWie prüfen: `remote-check.sh` grün; von Hand — Stadt wechseln, der Preis ändert sich sofort.\nBesondere Hinweise: `theme/js/city.js` nicht anfassen.\nWas erledigt wurde: —\nNachweis: —",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    },
+    {
+      "id": "t34",
+      "num": 34,
+      "file": "t34.md",
+      "title": "Gutscheincode wird nicht auf die Lieferung angewendet",
+      "phase": "",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "",
+      "model": "",
+      "effort": "",
+      "depends": [],
+      "human": "нужен человек",
+      "created": "2026-10-12 11:20",
+      "closed": "",
+      "source": "von claude in Sitzung t15 gefunden",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "klären, warum der Gutscheincode «LIEFERUNG0» die Lieferung nicht auf null setzt.",
+        "why": "Beschwerde eines Käufers 12.10.",
+        "files": "`inc/coupons.php`.",
+        "check": "",
+        "notes": "",
+        "done": "",
+        "proof": ""
+      },
+      "body": "Was tun: klären, warum der Gutscheincode «LIEFERUNG0» die Lieferung nicht auf null setzt.\nWozu: Beschwerde eines Käufers 12.10.\nDateien: `inc/coupons.php`.",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    }
+  ],
+  "inbox": [
+    "t34"
+  ],
+  "decisions": [
+    {
+      "id": "d3",
+      "num": 3,
+      "file": "d3.md",
+      "title": "Lieferzone",
+      "type": "решение",
+      "card": "t12",
+      "files": [
+        "src/cart/delivery.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "codex",
+      "text": "Die Zone kommt aus der Stadt im Warenkorb, nicht aus dem Profil: das Profil kann leer sein.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    },
+    {
+      "id": "d4",
+      "num": 4,
+      "file": "d4.md",
+      "title": "Mock des Zahlungsgateways",
+      "type": "тупик",
+      "card": "t20",
+      "files": [
+        "e2e/payment.spec.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "claude",
+      "text": "Versucht, das Gateway mit msw zu mocken — e2e sieht das Abfangen im iframe nicht. Verschoben: ein Testkonto des Gateways ist nötig.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    }
+  ],
+  "counter": {
+    "t": 34,
+    "d": 4
+  },
+  "alike": {},
+  "lost": {},
+  "errors": [],
+  "warnings": [
+    {
+      "file": "t12.md",
+      "reason": "hängt von t09 ab, aber die Karte t09 gibt es nicht"
+    }
+  ]
+}

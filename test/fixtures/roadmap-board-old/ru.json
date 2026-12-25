@@ -1,0 +1,247 @@
+{
+  "lang": "",
+  "exists": true,
+  "passport": {
+    "file": "passport.md",
+    "sections": {
+      "transport": {
+        "title": "Транспорт и сервер",
+        "text": "Vite dev на :5173, API на :8080 (`docker compose up api`). Подробно — `docs/dev.md`.",
+        "empty": false
+      },
+      "tools": {
+        "title": "Инструменты проекта",
+        "text": "Стек: vite, typescript, vitest, playwright\nnpm, TypeScript 5, vitest, playwright для e2e, eslint — `package.json`.",
+        "empty": false
+      },
+      "check": {
+        "title": "Команда проверки и ожидаемый итог",
+        "text": "`npm test && npm run typecheck` → ожидаемо: 0 failed, 0 ошибок типов.",
+        "empty": false
+      },
+      "cache": {
+        "title": "Кэш после правки",
+        "text": "После правки `src/cart/*` перезапустить API: `docker compose restart api`.",
+        "empty": false
+      },
+      "disconnect": {
+        "title": "Обрыв соединения",
+        "text": "",
+        "empty": true
+      },
+      "samples": {
+        "title": "Где образцы и канон",
+        "text": "Образцы компонентов — `src/ui/examples/`, образец теста — `src/cart/__tests__/city.test.ts`.",
+        "empty": false
+      },
+      "keep": {
+        "title": "Что не трогать",
+        "text": "",
+        "empty": true
+      },
+      "required": {
+        "title": "Что ещё обязано быть, кроме зелёной проверки",
+        "text": "Миграция БД с откатом; снимок экрана в PR, если менялся вид.",
+        "empty": false
+      },
+      "journal": {
+        "title": "Журнал",
+        "text": "`CHANGELOG.md`",
+        "empty": false
+      }
+    },
+    "missing": [],
+    "hidden": [],
+    "hiddenBy": ""
+  },
+  "phases": [
+    {
+      "id": "f1",
+      "num": 1,
+      "file": "f1.md",
+      "title": "Корзина",
+      "status": "идёт",
+      "health": "зелёный",
+      "healthWhy": "проверка зелёная, закрытые карты без возвратов",
+      "healthBy": "человек",
+      "healthAt": "2026-10-11 14:02",
+      "goal": "покупатель собирает заказ и видит честную цену с доставкой до оплаты.",
+      "criteria": [
+        {
+          "text": "Город выбирается и сохраняется в корзине",
+          "done": true
+        },
+        {
+          "text": "Итог корзины совпадает с расчётом на сервере",
+          "done": true
+        },
+        {
+          "text": "Доставка пересчитывается при смене города",
+          "done": false
+        },
+        {
+          "text": "Промокод применяется и отображается в итоге",
+          "done": false
+        }
+      ],
+      "ready": false,
+      "cards": [
+        "t12"
+      ],
+      "extra": {},
+      "human": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "t12",
+      "num": 12,
+      "file": "t12.md",
+      "title": "Корзина: пересчёт доставки",
+      "phase": "f1",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "codex",
+      "model": "gpt-5.6-sol",
+      "effort": "высокое",
+      "depends": [
+        "t09"
+      ],
+      "human": "без человека",
+      "created": "2026-10-12 09:40",
+      "closed": "",
+      "source": "",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "при смене города в корзине доставка пересчитывается без перезагрузки.",
+        "why": "сейчас цена доставки отстаёт на один шаг, покупатели уходят (жалоба 09.10).",
+        "files": "`theme/js/cart.js`, `inc/shipping.php`.",
+        "check": "`remote-check.sh` зелёный; руками — сменить город, цена меняется сразу.",
+        "notes": "не трогать `theme/js/city.js`.",
+        "done": "",
+        "proof": ""
+      },
+      "body": "Что сделать: при смене города в корзине доставка пересчитывается без перезагрузки.\nЗачем: сейчас цена доставки отстаёт на один шаг, покупатели уходят (жалоба 09.10).\nФайлы: `theme/js/cart.js`, `inc/shipping.php`.\nКак проверить: `remote-check.sh` зелёный; руками — сменить город, цена меняется сразу.\nОсобые указания: не трогать `theme/js/city.js`.\nЧто сделано: —\nДоказательство: —",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    },
+    {
+      "id": "t34",
+      "num": 34,
+      "file": "t34.md",
+      "title": "Промокод не применяется к доставке",
+      "phase": "",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "",
+      "model": "",
+      "effort": "",
+      "depends": [],
+      "human": "нужен человек",
+      "created": "2026-10-12 11:20",
+      "closed": "",
+      "source": "нашёл claude в сессии t15",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "разобраться, почему промокод «ДОСТАВКА0» не обнуляет доставку.",
+        "why": "жалоба покупателя 12.10.",
+        "files": "`inc/coupons.php`.",
+        "check": "",
+        "notes": "",
+        "done": "",
+        "proof": ""
+      },
+      "body": "Что сделать: разобраться, почему промокод «ДОСТАВКА0» не обнуляет доставку.\nЗачем: жалоба покупателя 12.10.\nФайлы: `inc/coupons.php`.",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    }
+  ],
+  "inbox": [
+    "t34"
+  ],
+  "decisions": [
+    {
+      "id": "d3",
+      "num": 3,
+      "file": "d3.md",
+      "title": "Зона доставки",
+      "type": "решение",
+      "card": "t12",
+      "files": [
+        "src/cart/delivery.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "codex",
+      "text": "Зона берётся из города в корзине, а не из профиля: профиль может быть пустым.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    },
+    {
+      "id": "d4",
+      "num": 4,
+      "file": "d4.md",
+      "title": "Мок платёжного шлюза",
+      "type": "тупик",
+      "card": "t20",
+      "files": [
+        "e2e/payment.spec.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "claude",
+      "text": "Пробовали мокать шлюз через msw — e2e не видит перехват в iframe. Отложено: нужен тестовый аккаунт шлюза.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    }
+  ],
+  "counter": {
+    "t": 34,
+    "d": 4
+  },
+  "alike": {},
+  "lost": {},
+  "errors": [],
+  "warnings": [
+    {
+      "file": "t12.md",
+      "reason": "зависит от t09, а карты t09 нет"
+    }
+  ]
+}
