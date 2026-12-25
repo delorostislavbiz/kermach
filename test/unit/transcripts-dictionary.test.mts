@@ -115,20 +115,39 @@ describe('transcripts: the entries declare-texts.cjs writes', () => {
       '        }',
     ]);
   });
+  // The entries of the tests below stand on the recorded dictionary alone, not on what divergences.json declares today.
+  const at = { session: 'settings', launch: 0, step: 'language-uk', win: 'projects', ch: 'settings:dict' };
+  const recorded: Dict = RECORDS.find((r: any) => r.ch === at.ch && r.answer?.lang === 'uk').answer.dict;
+  const [first, last] = [Object.keys(recorded)[0]!, Object.keys(recorded).at(-1)!];
+  const put = (id: string, after: string, keys: Dict) => ({ id, ...at, insert: { field: 'dict', after, keys } });
   it('of an id on whose keys another id stands are not written: the error names the id to run it with', () => {
     const { declaredBy, entriesOf } = declare();
-    const at = { session: 'settings', launch: 0, step: 'language-uk', win: 'projects', ch: 'settings:dict' };
-    const from = UK['page.partFailed'];
-    for (const more of [
-      { insert: { field: 'dict', after: 'page.partFailed', keys: { 'zed.a': 'а' } } },
-      { change: { field: 'dict', keys: { 'page.partFailed': { from, to: 'а' } } } },
+    const under = put('D-998', last, { 'zed.a': 'а' });
+    for (const over of [
+      put('D-999', 'zed.a', { 'zed.b': 'б' }),
+      { id: 'D-999', ...at, change: { field: 'dict', keys: { 'zed.a': { from: 'а', to: 'б' } } } },
     ]) {
-      const all = [...ENTRIES, { id: 'D-999', ...at, ...more }];
-      expect(() => declaredBy('D-039', all)).toThrow(/page\.partFailed.*run it with D-999/);
+      const all = [under, over];
+      expect(() => declaredBy('D-998', all)).toThrow(/zed\.a.*run it with D-999/);
       // The advice holds: the later id takes the next new key.
       const old = declaredBy('D-999', all);
-      const insert = { field: 'dict', after: Object.keys(old).at(-1), keys: { 'zed.b': 'б' } };
-      expect(entriesOf('D-999', old, { ...old, 'zed.b': 'б' })).toEqual([{ id: 'D-999', ...at, insert }]);
+      expect(old).toEqual({ ...recorded, 'zed.a': 'а' });
+      expect(entriesOf('D-999', old, { ...old, 'zed.c': 'в' })).toEqual([put('D-999', 'zed.a', { 'zed.c': 'в' })]);
     }
+  });
+  it('stay where they are if the file says the same already, and go to its end if it does not', () => {
+    const { declaring } = declare();
+    const text = (entries: object[]) => `${JSON.stringify(entries, null, 2)}\n`;
+    const { [first]: head, ...rest } = recorded;
+    const now: Dict = { [first]: head!, 'zed.0': '0', ...rest, 'zed.a': 'а' };
+    const [a, b] = [put('D-998', first, { 'zed.0': '0' }), put('D-999', last, { 'zed.a': 'а' })];
+    for (const id of ['D-998', 'D-999']) expect(declaring(text([a, b]), id, now).text, id).toBe(text([a, b]));
+    // Before the entry it stands on, as a merge may leave it, it has no place.
+    const [under, over] = [put('D-998', last, { 'zed.a': 'а' }), put('D-999', 'zed.a', { 'zed.b': 'б' })];
+    const both: Dict = { ...recorded, 'zed.a': 'а', 'zed.b': 'б' };
+    expect(declaring(text([over, under]), 'D-999', both).text).toBe(text([under, over]));
+    // Laid out in another way, it is written again.
+    const loose = text([a, b]).replace('"zed.0": "0"', '"zed.0":  "0"');
+    expect(declaring(loose, 'D-998', now).text).toBe(text([b, a]));
   });
 });

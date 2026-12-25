@@ -97,9 +97,9 @@ function rewritten(text, id, entries) {
 /**
  * The recorded dictionary with what every other id declares. An id on whose keys a later id stands is refused: without its
  * entries the later ones have no place.
- * @param {string} id @param {any[]} [all] the entries of divergences.json @returns {Dict}
+ * @param {string} id @param {any[]} all the entries of divergences.json @returns {Dict}
  */
-function declaredBy(id, all = JSON.parse(fs.readFileSync(FILE, 'utf8'))) {
+function declaredBy(id, all) {
   const mine = all.filter((d) => isMine(d, id));
   const others = all.filter((d) => !isMine(d, id));
   const added = new Set(mine.flatMap((d) => Object.keys(d.insert?.keys || {})));
@@ -125,6 +125,15 @@ function declaredBy(id, all = JSON.parse(fs.readFileSync(FILE, 'utf8'))) {
   ).answer[FIELD];
 }
 
+/**
+ * What makes `now` the dictionary declared under that id: the entries of the id, and the text of divergences.json with them.
+ * @param {string} text @param {string} id @param {Dict} now @returns {{ text: string, entries: any[] }}
+ */
+function declaring(text, id, now) {
+  const entries = entriesOf(id, declaredBy(id, JSON.parse(text)), now);
+  return { text: rewritten(text, id, entries), entries };
+}
+
 /** The keys which the entries of an id have and its row of the register does not name. @param {string} id @returns {string[]} */
 function unnamed(id) {
   const row =
@@ -139,7 +148,7 @@ function unnamed(id) {
     .filter((/** @type {string} */ k) => !names.some((n) => (n.family ? k.startsWith(`${n.name}.`) : k === n.name)));
 }
 
-module.exports = { declaredBy, entriesOf, rewritten, unnamed };
+module.exports = { declaredBy, declaring, entriesOf, rewritten, unnamed };
 
 if (require.main === module) {
   const id = process.argv[2] || '';
@@ -147,17 +156,17 @@ if (require.main === module) {
     console.error('usage: node test/transcripts/declare-texts.cjs D-0xx');
     process.exit(2);
   }
+  const text = fs.readFileSync(FILE, 'utf8');
+  let next = text;
   /** @type {any[]} */
   let entries = [];
   try {
-    entries = entriesOf(id, declaredBy(id), fileValue('plugins/translate/uk.json'));
+    ({ text: next, entries } = declaring(text, id, fileValue('plugins/translate/uk.json')));
   } catch (e) {
     // Each of them says what to do; divergences.json is as it was.
     console.error(`${id}: ${/** @type {Error} */ (e).message}`);
     process.exit(1);
   }
-  const text = fs.readFileSync(FILE, 'utf8');
-  const next = rewritten(text, id, entries);
   if (next !== text) fs.writeFileSync(FILE, next);
   const count = (/** @type {string} */ form) =>
     entries.reduce((n, d) => n + Object.keys(d[form]?.keys || {}).length, 0);
