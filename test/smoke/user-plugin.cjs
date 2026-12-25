@@ -1,6 +1,8 @@
 // A person's own plugin in the project window (docs/renderer-inventory.md H1, H2), in a live window: its lines in the three
 // places, what its code can reach, and the plugin that is off. The same steps on both pages: the legacy page writes what it
 // shows to SMOKE_LEGACY (SMOKE_PHASE=own-old), the new one is held against it (own-new). No window is ever shown.
+// Both pages are held to the record of the legacy one too (legacy-record.cjs, own.json, S10): own-old and SMOKE_LEGACY go with the
+// legacy pages, the record stays.
 // Usage: electron test/smoke/user-plugin.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each look)
 // - The plugins are those of test/fixtures/user-plugins, in the `plugins\` folder of this data dir.
@@ -12,6 +14,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { RECORDING, recordOf } = require('./legacy-record.cjs');
 const OUT = String(process.env.SMOKE_OUT);
 const DATA = String(process.env.SMOKE_DATA);
 const LEGACY = String(process.env.SMOKE_LEGACY);
@@ -162,6 +165,49 @@ const SEEN = `(() => {
   };
 })()`;
 
+/** Holds what the page showed and what the journal says to the record of the legacy page; the legacy page writes it when asked. */
+const holdRecord = (seen, journal) => {
+  const record = recordOf('own');
+  const writes = RECORDING && !NEW;
+  const project = String(process.env.SMOKE_PROJECT);
+  /** @type {Record<string, { draw?: unknown[], facts: unknown }>} */
+  const now = {};
+  // The height of a line and the sizes of the places are those of the fonts and the scale: only whether there are any.
+  for (const [name, state] of Object.entries(seen))
+    now[name] = {
+      draw: ['bottom', 'right', 'sideFoot'].map((id) => {
+        const { hidden, size, lines: own } = state[id];
+        const line = (l) => ({ s: `${l.html}${l.shown ? '' : ' not shown'}`, c: l.style, kids: [] });
+        return {
+          s: [id, hidden && 'hidden', !size.every(Boolean) && 'no size'].filter(Boolean).join(' '),
+          c: '',
+          kids: own.map(line),
+        };
+      }),
+      facts: { strip: state.strip, foreign: state.foreign, title: state.title },
+    };
+  for (const [id, list] of Object.entries(journal))
+    now[`the journal of ${id}`] = {
+      facts: [fs.realpathSync.native(project), project].reduce(
+        (all, dir) => all.map((l) => l.replaceAll(dir, '<project>')),
+        list,
+      ),
+    };
+  if (writes) {
+    for (const [name, it] of Object.entries(now)) record.make(name, it);
+    record.save();
+  }
+  for (const [name, it] of Object.entries(now)) {
+    const bad = record.differs(name, it);
+    check(`${name}: as recorded of the legacy page`, !bad, bad);
+  }
+  const wanted = Object.keys(record.states());
+  check(
+    `every state of the record is held (${wanted.length}${writes ? ', written now' : ''})`,
+    Object.keys(now).join() === wanted.join(),
+  );
+};
+
 const run = async () => {
   const w = await until(() =>
     BrowserWindow.getAllWindows().find(
@@ -266,6 +312,7 @@ const run = async () => {
   server.close();
 
   const got = { seen, journal: Object.fromEntries(IDS.map((id) => [id, journalOf(id)])) };
+  holdRecord(got.seen, got.journal);
   if (!NEW) {
     fs.writeFileSync(LEGACY, JSON.stringify(got));
     for (const [id, list] of Object.entries(got.journal)) lines.push(`info ${id}: ${list.join(' / ').slice(0, 900)}`);
