@@ -728,6 +728,33 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
     expect(a.out).not.toContain('ignore the rules');
   });
 
+  it('very many folders: the counts are summed into parent folders, and --in says when it has none of its own', async () => {
+    const r = await mapped('many-folders', { ...PROJECT, 'site/p1/index.html': 'x\n', 'site/p1/a.js': caller(60) });
+    /** The counts of these files go into the header of the map. */
+    const counted = (paths: string[]) => {
+      const sift = cm.sieve([]);
+      for (const p of paths) sift.takes(p, false);
+      const map = cm.readMap(mapFile(r));
+      map.head.other = sift.other();
+      cm.writeMap(mapFile(r), map);
+      return Buffer.byteLength(JSON.stringify(map.head.other));
+    };
+    const notCounted = (dir: string, ext: string) =>
+      `в папке ${dir} могут быть файлы ${ext}: этот язык программа не разбирает, а по этой папке не считала — ищите обычным поиском`;
+    const many = Array.from({ length: 30000 }, (_, i) => i);
+
+    expect(counted([...many.map((i) => `site/p${i}/index.html`), 'native/a.rs'])).toBeLessThanOrEqual(256 * 1024);
+    expect(unread(code(r, ['find', 'target']))).toEqual([several('.html — 30000, .rs — 1')]);
+    expect(unread(code(r, ['find', 'target', '--in', 'site']))).toEqual([one('.html', 30000)]);
+    expect(unread(code(r, ['callers', 'target', '--in', 'site/p1']))).toEqual([notCounted('site/p1', '.html')]);
+    expect(unread(code(r, ['callers', 'target', '--in', 'src']))).toEqual([]);
+
+    // So many folders right in the project folder that only one sum for the whole project is left.
+    expect(counted(many.map((i) => `d${i}/a.rs`))).toBeLessThanOrEqual(256 * 1024);
+    expect(unread(code(r, ['find', 'target']))).toEqual([one('.rs', 30000)]);
+    expect(unread(code(r, ['callers', 'target', '--in', 'src']))).toEqual([notCounted('src', '.rs')]);
+  });
+
   it('many languages: one line within its limit, the rest is summed up', async () => {
     const exts =
       'rs go java kt scala groovy clj c h cc cpp cxx hpp hh m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml elm zig nim cr pas f90 asm sol sh bash zsh ps1 bat cmd sql vue svelte astro html css scss sass less'.split(
