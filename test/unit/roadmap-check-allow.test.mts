@@ -1,7 +1,7 @@
 // A check command that came with a board does nothing until the person of this computer has approved it, and only what was
 // approved may go: another key, a sign of the shell or a line changed by the agent waits for the person again.
 // The real main part of the roadmap on boards of files, asked the way its window asks; no agent and no command is started.
-import { afterEach, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const PLUGINS = path.join(import.meta.dirname, '..', '..', 'plugins');
 const FORM = path.join(PLUGINS, 'roadmap', 'check-form.js');
+/** The files the commands of the tests name: a place takes only a file that is there. */
+const FILES = ['a.js', 'b.js', 'c.js', 'test/a.test.ts', 'test/b.test.ts', 'test/the cart.test.ts'];
 
 const cardFile = (id: string, line?: string, status = 'в очереди') =>
   `---\nid: ${id}\nphase: f1\nstatus: ${status}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2026-12-01 09:00\n${line === undefined ? '' : `check_run: ${line}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: in words.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
@@ -29,11 +31,15 @@ const temp = () => {
   return dir;
 };
 beforeAll(() => {
+  // Should a checker agent be started all the same, there is nothing to start.
+  vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-allow-set-'));
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
   require('../../dist/main/settings.js').load(data);
   fs.rmSync(data, { recursive: true, force: true });
 });
+
+afterAll(() => vi.unstubAllEnvs());
 
 type Lines = Record<string, string | undefined>;
 /** The window of a project; two projects of one dir share the data folder of the program, as they do in life. */
@@ -45,6 +51,8 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
   fs.writeFileSync(path.join(root, 'f1.md'), phaseFile(!!o.solo));
+  // A closed card gets no checker agent: that would be a real one.
+  fs.writeFileSync(path.join(root, 'passport.md'), '---\ncard_check: нет\n---\n# Passport\n');
   const file = (id: string) => path.join(root, `${id}.md`);
   for (const [id, line] of Object.entries(lines)) fs.writeFileSync(file(id), cardFile(id, line));
   let bag: any = {};
@@ -73,6 +81,11 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
     notify: () => {},
   });
   stops.push(() => api.stop('test'));
+  const put = (rel: string) => {
+    fs.mkdirSync(path.dirname(path.join(project, rel)), { recursive: true });
+    fs.writeFileSync(path.join(project, rel), '');
+  };
+  FILES.forEach(put);
   const p = {
     dir,
     project,
@@ -84,15 +97,17 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
     noTab: (v: boolean) => (noTab = v),
     /** The agent, or anyone with an editor, writes the line of a card. */
     write: (id: string, line?: string, status?: string) => fs.writeFileSync(file(id), cardFile(id, line, status)),
-    put: (rel: string) => {
-      fs.mkdirSync(path.dirname(path.join(project, rel)), { recursive: true });
-      fs.writeFileSync(path.join(project, rel), '');
-    },
+    put,
     state: (id = 't1') => p.handle('checkState', id),
     /** What the person does: reads the command and approves a pattern for it. */
     allow: async (pattern: string, id = 't1') =>
       p.handle('checkAllow', id, { line: (await p.state(id)).line, pattern }),
     ok: async (pattern: string, id = 't1') => expect(await p.allow(pattern, id)).toMatchObject({ st: 'ok' }),
+    /** A look at the board, to its end. */
+    sync: async () => {
+      await p.handle('sync');
+      await new Promise((done) => setTimeout(done, 100));
+    },
     launch: async (id = 't1') => {
       const r = await p.handle('run', id);
       expect(r.error).toBeUndefined();
@@ -197,44 +212,65 @@ describe('a pattern', () => {
     expect((await p.state('t2')).st).toBe('new');
   });
 
+  // Behind every word stands a real file, so that it is the word that is refused.
   it.each([
-    'C:/Windows/a.js',
-    'C:a.js',
-    '/etc/a.js',
-    '//server/share/a.js',
-    '../a.js',
-    'src/../../a.js',
-    'src/../a.js',
-    '".. /a.js"',
-    '--config=a.js',
-    '"--config=a.js"',
-    '@a.js',
-    '~/a.js',
-    '*.js',
-    'src/?.js',
-    'src/',
-    'src',
-    '.',
-    'watch',
-    'https://example.com/a.js',
-    "'a.js'",
-    'out/a.js',
-  ])('does not take for a file of the project: %s', async (word) => {
+    ['C:a.js', 'a.js'],
+    ['/etc/a.js', 'etc/a.js'],
+    ['//server/share/a.js', 'server/share/a.js'],
+    ['../a.js', '../a.js'],
+    ['src/../../a.js', '../a.js'],
+    ['src/../a.js', 'a.js'],
+    ['".. /a.js"', '../a.js'],
+    ['src/a.js.', 'src/a.js'],
+    ['--config=a.js', '--config=a.js'],
+    ['"--config=a.js"', '--config=a.js'],
+    ['@a.js', '@a.js'],
+    ['~/a.js', '~/a.js'],
+    ["'a.js'", "'a.js'"],
+    ['*.js', 'a.js'],
+    ['src/?.js', 'src/a.js'],
+    ['src/', 'src/a.js'],
+    ['src', 'src/a.js'],
+    ['.', 'a.js'],
+    ['out/a.js', '../away/a.js'],
+  ])('does not take for a file of the project: %s', async (word, real) => {
     const p = start({ t1: 'npm test a.js', t2: `npm test ${word}` });
     p.put('src/a.js');
-    const away = path.join(p.dir, 'away');
-    fs.mkdirSync(away);
-    fs.symlinkSync(away, path.join(p.project, 'out'), 'junction');
+    p.put('../away/a.js');
+    p.put(real);
+    fs.symlinkSync(path.join(p.dir, 'away'), path.join(p.project, 'out'), 'junction');
     await p.ok('npm test {файлы}');
     expect((await p.state('t2')).st).toBe('new');
   });
 
-  it.each(['src/a.js', 'src/new.test.ts', 'src/[id]/a.js', '"src/(shop)/два слова.js"', 'Makefile'])(
+  it('does not take for a file of the project the full path of its file', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    p.write('t2', `npm test ${path.join(p.project, 'a.js')}`);
+    await p.ok('npm test {файлы}');
+    expect((await p.state('t2')).st).toBe('new');
+  });
+
+  it.each(['watch', 'src/new.test.ts', 'deploy.prod', 'owner/repo', 'evil.example/pkg@latest', './other.dir'])(
+    'does not take for a file of the project what is not there: %s',
+    async (word) => {
+      const p = start({ t1: 'npm test a.js', t2: `npm test ${word}` });
+      await p.ok('npm test {файлы}');
+      expect((await p.state('t2')).st).toBe('new');
+    },
+  );
+
+  it('takes a file as soon as it is there', async () => {
+    const p = start({ t1: 'npm test a.js', t2: 'npm test src/new.test.ts' });
+    await p.ok('npm test {файлы}');
+    p.put('src/new.test.ts');
+    expect((await p.state('t2')).st).toBe('ok');
+  });
+
+  it.each(['src/a.js', './src/a.js', 'src/[id]/a.js', '"src/(shop)/два слова.js"', 'Makefile'])(
     'takes for a file of the project: %s',
     async (word) => {
       const p = start({ t1: 'npm test a.js', t2: `npm test ${word}` });
-      p.put('src/a.js');
-      p.put('Makefile');
+      p.put(word.replaceAll('"', ''));
       await p.ok('npm test {файлы}');
       expect((await p.state('t2')).st).toBe('ok');
     },
@@ -287,17 +323,63 @@ describe('a pattern', () => {
 
   it.each([
     [`${TEST} test/a.test.ts test/b.test.ts`, `${TEST} {файлы}`],
+    [`${TEST} test/new.test.ts`, `${TEST} test/new.test.ts`],
+    [`${TEST} --config b.js test/a.test.ts`, `${TEST} --config b.js {файлы}`],
     ['node gate/run.js --agent t1 --only a,b', 'node gate/run.js --agent {карточка} --only {имена}'],
-    ['node tools/check.js', 'node tools/check.js'],
-    ['python -m pytest tests/a.py', 'python -m pytest {файлы}'],
-    ['node --test test/a.js', 'node --test {файлы}'],
-    ['bash -e tools/a.sh', 'bash -e tools/a.sh'],
+    ['node a.js b.js', 'node a.js {файлы}'],
+    ['python -m pytest a.js', 'python -m pytest {файлы}'],
+    ['python -m pytest -k cart a.js', 'python -m pytest -k {имена} {файлы}'],
+    ['node --test a.js', 'node --test {файлы}'],
+    ['npm run test -- a.js', 'npm run test -- {файлы}'],
+    ['bun test a.js', 'bun test {файлы}'],
     ['cargo test cart', 'cargo test {имена}'],
     ['npm test', 'npm test'],
   ])('is offered for %s', async (line, pattern) => {
     const p = start({ t1: line });
     expect((await p.state()).pattern).toBe(pattern);
     await p.ok(pattern);
+  });
+
+  // The files of both are there: they may have come with the board.
+  it.each([
+    ['node a.js', 'node b.js'],
+    ['node --import ./a.js c.js', 'node --import ./b.js c.js'],
+    ['node --import ./a.js c.js', 'node --import ./a.js b.js'],
+    ['node --test --import ./a.js c.js', 'node --test --import ./b.js c.js'],
+    ['bash -e a.js', 'bash -e b.js'],
+    ['python3.12 a.js', 'python3.12 b.js'],
+    ['cmd /c a.js', 'cmd /c b.js'],
+    ['./tools/node.exe a.js', './tools/node.exe b.js'],
+    ['bun run a.js', 'bun run b.js'],
+    ['deno run a.js', 'deno run b.js'],
+    ['uv run a.js', 'uv run b.js'],
+    ['go run ./a.js', 'go run ./b.js'],
+    ['make -f a.js', 'make -f b.js'],
+    ['npm run a.js', 'npm run b.js'],
+    ['npx ./a.js', 'npx ./b.js'],
+    ['pnpm exec ./a.js', 'pnpm exec ./b.js'],
+    ['docker run test/a.test.ts', 'docker run test/b.test.ts'],
+    ['npm --prefix ./a.js test', 'npm --prefix ./b.js test'],
+    ['npm i -g one', 'npm i -g two'],
+    ['docker run -t one', 'docker run -t two'],
+  ])('that is offered for "%s" does not let through "%s"', async (one, two) => {
+    const p = start({ t1: one, t2: two });
+    await p.ok((await p.state()).pattern);
+    expect((await p.state('t2')).st).toBe('new');
+  });
+
+  it('is not taken when the project has five hundred', async () => {
+    const p = start({ t1: 'npm test', t2: 'npm run lint' });
+    await p.ok('npm test');
+    const [name] = fs.readdirSync(path.join(p.data, 'check-allow'));
+    const store = path.join(p.data, 'check-allow', name!);
+    const kept = JSON.parse(fs.readFileSync(store, 'utf8'));
+    for (let i = 1; i < 500; i++) kept.allow.push({ pattern: `npm run n${i}`, at: '' });
+    fs.writeFileSync(store, JSON.stringify(kept));
+    expect(await p.allow('npm run lint', 't2')).toMatchObject({ error: 'many' });
+    expect((await p.state('t2')).st).toBe('new');
+    // One that is there already may be approved again.
+    await p.ok('npm test');
   });
 });
 
@@ -353,6 +435,28 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     await expect.poll(seen).toBe('changed');
   });
 
+  it('is the one of the queue when the main session closes the card before anyone sees it in work', async () => {
+    const p = start({ t1: 'npm test a.js' }, { solo: true });
+    await p.ok('npm test {файлы}');
+    await p.sync();
+    p.write('t1', 'npm test c.js', 'готово');
+    await expect.poll(async () => (await p.sync(), p.state())).toMatchObject({ st: 'changed', was: 'npm test a.js' });
+  });
+
+  it('is the one of the closed card when nobody has seen it before', async () => {
+    const p = start({}, { solo: true });
+    p.write('t1', 'npm test a.js', 'готово');
+    await p.ok('npm test {файлы}');
+    const seen = async () => {
+      await p.sync();
+      p.write('t1', 'npm test c.js', 'готово');
+      const { st } = await p.state();
+      p.write('t1', 'npm test a.js', 'готово');
+      return st;
+    };
+    await expect.poll(seen).toBe('changed');
+  });
+
   it('is not replaced by the next launch: the agent would have changed it with nobody asked', async () => {
     const p = start({ t1: 'npm test a.js' });
     await p.ok('npm test {файлы}');
@@ -391,6 +495,15 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     p.noTab(true);
     expect((await p.handle('run', 't1')).error).toBe('no tab');
     expect((await p.handle('runOne', ['t1'], 'f1')).error).toBe('no tab');
+    p.write('t1', 'npm test b.js');
+    expect((await p.state()).st).toBe('ok');
+  });
+
+  it('is not kept when the job on credits was not made', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    await p.ok('npm test {файлы}');
+    p.put('.kermach/credits');
+    expect((await p.handle('creditsSend', 't1')).error).toContain('credits');
     p.write('t1', 'npm test b.js');
     expect((await p.state()).st).toBe('ok');
   });
@@ -505,5 +618,61 @@ describe('the form of the card', () => {
     for (const t of ['npm run old', 'npm test &lt;a.js']) expect(w.text()).toContain(t);
     await w.show({ st: 'none', line: '', folder: '/work/shop' });
     expect(w.box.hidden).toBe(true);
+  });
+});
+
+describe('the window of the card', () => {
+  // The window part needs a page, so what it does with the form is taken out of it.
+  const src = fs.readFileSync(path.join(PLUGINS, 'roadmap', 'window.js'), 'utf8');
+  const cut = (what: RegExp) => {
+    const found = what.exec(src);
+    expect(found, String(what)).not.toBeNull();
+    return found![1]!;
+  };
+
+  it('has the box, gives it to the form and passes the buttons of the form on', async () => {
+    const page: any = { I18n: { t: (_key: string, ru: string) => ru } };
+    vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
+    const calls: any[][] = [];
+    const heard: Record<string, (ev: any) => void> = {};
+    const box = { hidden: true, innerHTML: '', querySelector: () => null };
+    let html = '';
+    const names = {
+      w: page,
+      esc: String,
+      T: (_key: string, ru: string) => ru,
+      RM_TEXT: [],
+      RM_CLOSE: [],
+      RM_HUMAN: {},
+      RM_CHECK: '',
+      stopped: false,
+      cur: { id: 't1' },
+      style: { textContent: '' },
+      host: { log: () => {} },
+      setTimeout: (go: () => void) => go(),
+      api: async (...a: any[]) => {
+        calls.push(a);
+        return { st: a[0] === 'checkForget' ? 'new' : 'ok', line: 'npm test', folder: '/shop', pattern: 'npm test' };
+      },
+      cardEl: {
+        querySelector: (what: string) => (what === '.chk' && /class="[^"]*\bchk\b/.test(html) ? box : null),
+        addEventListener: (type: string, go: (ev: any) => void) => (heard[type] = go),
+      },
+    };
+    html = vm.runInNewContext(`(${cut(/\n  const cardHtml = (\(\) => \{\n[\s\S]*?\n  \});\n/)})()`, { ...names });
+    expect(html).toMatch(/class="[^"]*\bchk\b/);
+    const wiring = cut(/\n(  let ckf = null;\n[\s\S]*?)\n  const draw = /);
+    const click = cut(/\n(  cardEl\.addEventListener\('click', [\s\S]*?\n  \}\);)\n/);
+    vm.runInNewContext(`${wiring}\n${click}`, names);
+    await expect.poll(() => box.hidden).toBe(false);
+    const act = /data-act="(chk\w+)"/.exec(box.innerHTML)![1];
+    const button = { dataset: { act } };
+    heard.click!({ target: { closest: (what: string) => (what === '[data-act]' ? button : null) } });
+    expect(calls.at(-1)).toEqual(['checkForget', 't1']);
+  });
+
+  it.each(['openCard', 'refreshCard'])('asks for the command again: %s', (name) => {
+    const body = src.split(`\n  const ${name} = (`)[1]!.split('\n  };\n')[0];
+    expect(body).toContain('ckf.refresh()');
   });
 });
