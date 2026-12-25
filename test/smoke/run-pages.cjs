@@ -6,7 +6,7 @@
 // Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new one against it (S5); twice more
 // for its sections, groups and drags (S5 PR 9); and pages-menu.cjs twice in the same way: the menu of a project and
 // "+ Project" (S5 PR 10). Then term-next.cjs: the terminals of the new project page, with a live
-// daemon (S6), and project-next.cjs: the frame of the new project page against renderer/index.html (S7). At the end
+// daemon (S6), and project-next.cjs: the frame of the new project page against the record of the legacy one (S7). At the end
 // upgrade-1.2.cjs: the preferences of a profile of 1.2.0 (S10). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (SMOKE_ONLY=list,menu: the phases of pages-phases.cjs whose name begins so, for a leg of
 // CI, test/smoke/legs.cjs, or by hand; SMOKE_SHOTS)
@@ -395,7 +395,7 @@ start(runs[6], 'side-new', 'the new ones against them');
 start(runs[7], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
 start(runs[8], 'menu-new', 'the new ones against them');
 start(runs[9], 'term', 'the terminals of the new project page');
-start(runs[10], 'project', 'the frame of the new project page against renderer/index.html');
+start(runs[10], 'project', 'the frame of the new project page against the record of the legacy one');
 start(runs[11], 'live-site', 'a site tab, an agent beside it and a plugin that throws, on the new project page');
 start(runs[12], 'live-refused', 'a first list that main refuses, on the new project page');
 start(runs[13], 'own-old', 'the plugins of a person in the project window of 1.3.0');
