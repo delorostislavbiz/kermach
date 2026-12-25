@@ -250,14 +250,14 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'
  * @typedef {{ id: string, num: number, file: string, title: string, phase: string, status: string, kind: string, agent: string, model: string,
  *   effort: string, depends: string[], human: string, created: string, closed: string, source: string, used: Record<string, string>, served: string[], fields: Record<string, string>,
  *   body?: string, draft: boolean, from: string, bug_phase: string, bug_by: string, tested: string[], check_run: string, check_by: string, check_by_why: string, check_heavy: boolean,
- *   priority: string, priority_why: string, complexity: string, complexity_why: string,
+ *   priority: string, priority_why: string, complexity: string, complexity_why: string, goal: string[],
  *   extra: Record<string, string> }} Card
  * draft is `draft: yes` in the header (t1325), the word in any board language; the key itself stays in extra.
  * from is the "Tasks" task the card came from (t1163): k<N> in .kermach\tasks of the same project.
  * bug_phase, bug_by: the card fixes an already accepted item (t1637): in which phase the error was accepted and who found it (BUG_BY).
  * tested is the check kind (t1642): Russian words from TESTED; with no field an empty list: such a card is old or was closed bypassing close.
  * check_run, check_by with check_by_why (the reason after the dash), check_heavy, priority and complexity with their reasons
- * are the keys of head-keys.js.
+ * and goal (the numbers of the conditions of the goal that the card names) are the keys of head-keys.js.
  * used is an agent review of given records (t836): d<N> → "helped", "was not needed", "wrong" or "did not open" (t1336: a record not opened does not count in the "helped" share).
  * served is which d<N> the program gave the agent in the task (t1008), written by addServed.
  * @typedef {{ id: string, num: number, file: string, title: string, status: string, health: string, healthWhy: string, healthBy: string, healthAt: string,
@@ -303,6 +303,8 @@ const isYes = (v) => yesNo(v) === 'да';
 const badHeadKey = (key, v, lang = '') => headKeys.badKey(key, v, lang, HEAD_WORDS);
 /** The remarks about card keys that miss their required reason, in the board language; name is how a key is called. @param {Record<string, unknown>} head @param {string} [lang] @param {(key: string) => string} [name] */
 const noHeadReason = (head, lang = '', name) => headKeys.noReason(head, lang, HEAD_WORDS, name);
+/** The right items of a card key of the form list, as the program keeps them. @param {string} key @param {string} v @returns {string[]} */
+const headList = (key, v) => headKeys.readList(key, v, HEAD_WORDS).got;
 /** Who found an error (t1637): a word of any board language → the Russian word from BUG_BY or ''. The value of the --bug-by flag is checked by it. @param {string} v */
 const bugByWord = (v) => canon(BUG_BY, v);
 /**
@@ -3334,6 +3336,6 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, headList, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
   // What goal.js builds the file of a goal with: the same parsing, words and write as the files of the board.
   alive, ensureRoot, readSmall, parse, put, joined, replace, withLock, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };

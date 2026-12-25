@@ -13,10 +13,22 @@ const COMPLEXITY = ['простая', 'сложная'];
 const YES_NO = ['да', 'нет'];
 
 /**
+ * A number of a condition of the goal, as goal.js reads it: "c3", the letter may be a capital or the Cyrillic one. '' is not one.
+ * @param {string} v
+ */
+function conditionId(v) {
+  const m = /^[cс](\d{1,6})$/i.exec(v);
+  return m ? `c${Number(m[1])}` : '';
+}
+
+/**
  * line: one line of text as it is. yes: true or false in the program, "yes" in the file. word: a word of the list `of`; with
  * `why`, a reason may follow the word after a dash, and it goes to the field of that name; with `reasonKey`, the reason is
- * required and stands in the key of that name.
- * @typedef {{ form: 'line' } | { form: 'yes' } | { form: 'word', of: string[], why?: string, reasonKey?: string }} HeadKey
+ * required and stands in the key of that name. list: items through commas, in brackets or not; an item is a word of `of`, when
+ * there is one, or what `item` makes of it ('' when it is not right); `numbered` is the letter of the numbers that such a
+ * list holds, for the remark, otherwise the remark names the words of `of`.
+ * @typedef {{ form: 'line' } | { form: 'yes' } | { form: 'word', of: string[], why?: string, reasonKey?: string }
+ *   | { form: 'list', of?: string[], item?: (v: string) => string, numbered?: string }} HeadKey
  */
 /** @type {Record<string, HeadKey>} */
 const CARD_KEYS = {
@@ -29,6 +41,8 @@ const CARD_KEYS = {
   priority_why: { form: 'line' },
   complexity: { form: 'word', of: COMPLEXITY, reasonKey: 'complexity_why' },
   complexity_why: { form: 'line' },
+  // The conditions of the goal that the card brings closer. Whether the goal has them is for `roadmap check` (goal.js).
+  goal: { form: 'list', item: conditionId, numbered: 'c' },
 };
 
 /**
@@ -61,10 +75,31 @@ function parts(v) {
   return d ? { word: d.before, tail: v.slice(d.before.length), why: d.after } : { word: v, tail: '', why: '' };
 }
 
+/**
+ * The items of a value of the form list: the right ones, each once, and the wrong ones as they are written.
+ * @param {string} key @param {string} value @param {Words} w @returns {{ got: string[], wrong: string[] }}
+ */
+function readList(key, value, w) {
+  const k = /** @type {Extract<HeadKey, { form: 'list' }>} */ (CARD_KEYS[key]);
+  const v = w.blank(value);
+  const inner = /^\[(.*)\]$/.exec(v);
+  /** @type {Set<string>} */
+  const got = new Set();
+  const wrong = [];
+  for (const s of (inner ? inner[1] : v).split(',').map((x) => w.blank(x.trim()))) {
+    if (!s) continue;
+    const c = (k.of && w.canon(k.of, s)) || (k.item ? k.item(s) : '');
+    if (c) got.add(c);
+    else wrong.push(s);
+  }
+  return { got: [...got], wrong };
+}
+
 /** One value as the fields of a card; bad is the list of allowed words when the word is not one of them. @param {string} key @param {string} value @param {Words} w */
 function readKey(key, value, w) {
   const k = CARD_KEYS[key];
   const v = w.blank(value);
+  if (k.form === 'list') return { fields: { [key]: readList(key, v, w).got }, bad: null };
   if (k.form === 'line') return { fields: { [key]: v }, bad: null };
   if (k.form === 'yes') {
     const c = w.canon(YES_NO, v);
@@ -77,8 +112,16 @@ function readKey(key, value, w) {
 
 /** The remark about a wrong value in the board language or ''. @param {string} key @param {string} value @param {string} lang @param {Words} w */
 function badKey(key, value, lang, w) {
+  const k = CARD_KEYS[key];
+  const words = (/** @type {string[]} */ of) => of.map((x) => w.say(x, lang)).join(', ');
+  if (k.form === 'list') {
+    const v = readList(key, value, w).wrong.join(', ');
+    if (!v) return '';
+    return k.numbered ? w.warnSay('{key}: «{v}» — нужно {p}<номер>', lang, { key, v, p: k.numbered })
+      : w.warnSay('{key}: «{v}» — допустимы {list}', lang, { key, v, list: words(k.of || []) });
+  }
   const { bad } = readKey(key, value, w);
-  return bad ? w.warnSay('{key}: «{v}» — допустимы {list}', lang, { key, v: value, list: bad.map((x) => w.say(x, lang)).join(', ') }) : '';
+  return bad ? w.warnSay('{key}: «{v}» — допустимы {list}', lang, { key, v: value, list: words(bad) }) : '';
 }
 
 /**
@@ -99,10 +142,10 @@ function noReason(head, lang, w, name = (key) => key) {
 
 /**
  * All keys of the table from the header of a card: its fields and the remarks. A wrong word does not hide the card from the board.
- * @param {Record<string, string>} head @param {string} lang @param {Words} w @returns {{ fields: Record<string, string | boolean>, warn: string[] }}
+ * @param {Record<string, string>} head @param {string} lang @param {Words} w @returns {{ fields: Record<string, string | boolean | string[]>, warn: string[] }}
  */
 function readKeys(head, lang, w) {
-  /** @type {Record<string, string | boolean>} */
+  /** @type {Record<string, string | boolean | string[]>} */
   const fields = {};
   const warn = [];
   for (const key of Object.keys(CARD_KEYS)) {
@@ -122,6 +165,11 @@ function readKeys(head, lang, w) {
 function writeKey(key, value, lang, w) {
   const k = CARD_KEYS[key];
   if (k.form === 'yes' && typeof value === 'boolean') return value ? w.say(YES_NO[0], lang) : '';
+  // A list is written without brackets: the program gives an array, a change of the language gives the text of the file.
+  if (k.form === 'list') {
+    const s = Array.isArray(value) ? value.join(', ') : value;
+    return typeof s === 'string' ? writeList(s, k.of || [], lang, w) : s;
+  }
   if (k.form === 'line' || typeof value !== 'string') return value;
   const v = value.trim();
   const p = k.form === 'word' && k.why ? parts(v) : { word: v, tail: '' };
@@ -141,4 +189,4 @@ function writeList(value, of, lang, w) {
   });
 }
 
-module.exports = { CARD_KEYS, YES_NO, has, atDash, readKeys, badKey, noReason, writeKey, writeList };
+module.exports = { CARD_KEYS, YES_NO, has, atDash, readKeys, readList, badKey, noReason, writeKey, writeList };

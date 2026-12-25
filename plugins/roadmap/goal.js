@@ -8,6 +8,7 @@
 //   edited text is read again before it is written. The processes of the program write one after another, under a lock.
 //   What does not follow the format gives a remark, and a condition whose state is not clear counts as open, never as done.
 //   Headings, labels and words are read in any board language, so a change of the board language does not rewrite the goals.
+//   A card names the conditions it brings closer with the key goal; `links` says for `kermach roadmap check` what does not fit.
 //   The command of a condition is only text here: nothing is run.
 const fs = require('fs');
 const path = require('path');
@@ -182,6 +183,18 @@ const TEXT = {
   score: ['Условия: выполнено {done} из {of}, снято {dropped}', 'Умови: виконано {done} з {of}, знято {dropped}', 'Conditions: {done} of {of} done, {dropped} dropped', 'Bedingungen: {done} von {of} erfüllt, {dropped} gestrichen'],
   remarks: ['Замечания:', 'Зауваження:', 'Remarks:', 'Hinweise:'],
   others: ['Другие цели: {list}', 'Інші цілі: {list}', 'Other goals: {list}', 'Weitere Ziele: {list}'],
+  // The keys goal of the cards, for `kermach roadmap check`.
+  linkErrors: ['Цель проекта — ошибки в ключах goal:', 'Ціль проєкту — помилки в ключах goal:', 'Project goal — errors in the goal keys:', 'Projektziel — Fehler in den goal-Schlüsseln:'],
+  linkNotes: ['Цель проекта — замечания:', 'Ціль проєкту — зауваження:', 'Project goal — remarks:', 'Projektziel — Hinweise:'],
+  linkMissing: ['goal: {list} — такого условия в цели {id} нет', 'goal: {list} — такої умови в цілі {id} немає', 'goal: {list} — goal {id} has no such condition', 'goal: {list} — im Ziel {id} gibt es diese Bedingung nicht'],
+  linkNoGoal: ['goal: {list} — действующей цели нет', 'goal: {list} — активної цілі немає', 'goal: {list} — there is no active goal', 'goal: {list} — es gibt kein aktives Ziel'],
+  linkDropped: ['goal: {list} — условие снято', 'goal: {list} — умову знято', 'goal: {list} — the condition is dropped', 'goal: {list} — die Bedingung ist gestrichen'],
+  linkUnread: [
+    'цель не прочитана — ссылки на условия не проверены (kermach roadmap goal)',
+    'ціль не прочитано — посилання на умови не перевірено (kermach roadmap goal)',
+    'the goal is not read, so the links to conditions are not checked (kermach roadmap goal)',
+    'das Ziel wurde nicht gelesen, die Verweise auf Bedingungen sind nicht geprüft (kermach roadmap goal)'],
+  bare: ['{id}: ни одна карта не называет это условие — {v}', '{id}: жодна картка не називає цю умову — {v}', '{id}: no card names this condition — {v}', '{id}: keine Karte nennt diese Bedingung — {v}'],
 };
 
 /** @param {keyof typeof TEXT} key @param {string} lang @param {Record<string, string | number>} [vars] */
@@ -792,4 +805,53 @@ function lines(r, ref = '') {
   return { lines: out, ok: !!g || (!id && !unread(r).length) };
 }
 
-module.exports = { STATUS, BY, STATE, SECTIONS, root, read, counts, create, update, lines, text };
+/**
+ * What is wrong with these condition numbers, or '': there is no goal in force to take them from, or it has no such condition.
+ * When the goal is not read, nothing is said to be absent.
+ * @param {Goals} r @param {string[]} ids @returns {string}
+ */
+function unknownIds(r, ids) {
+  const g = r.active;
+  if (!g && unread(r).length) return ids.length ? text('linkUnread', r.lang) : '';
+  const list = ids.filter((id) => !g || !g.conditions.some((c) => c.id === id)).join(', ');
+  if (!list) return '';
+  return g ? text('linkMissing', r.lang, { list, id: g.id }) : text('linkNoGoal', r.lang, { list });
+}
+
+/**
+ * The keys goal of the cards against the goal in force, for `kermach roadmap check`. Errors: a card that is not done names what
+ * is not a condition of that goal. Remarks: a card of a dropped condition and, on the whole board, an open condition that no card
+ * names. None of them is an error of board.checkBoard: a wave does not stop for them. lines is empty when there is nothing to say.
+ * @param {import('./board').Board} b @param {Goals} r @param {string} [phase] only the cards of this phase
+ * @returns {{ lines: string[], ok: boolean }}
+ */
+function links(b, r, phase = '') {
+  const of = phase ? b.phases.find((f) => f.id === phase) : null;
+  const cards = b.cards.filter((c) => c.status !== 'готово' && (!of || of.cards.includes(c.id)));
+  const g = r.active;
+  const lost = !g && unread(r).length > 0;
+  /** @type {string[]} */
+  const errors = [];
+  /** @type {string[]} */
+  const notes = [];
+  // An item of the key that is not a number of a condition: the board has a remark about it, and the check must not pass it by.
+  for (const c of cards) for (const w of b.warnings) if (w.file === path.basename(c.file) && w.reason.startsWith('goal: ')) errors.push(`${c.id}: ${w.reason}`);
+  const linked = cards.filter((c) => c.goal.length);
+  if (lost) {
+    if (linked.length) errors.push(`${text('linkUnread', r.lang)}: ${linked.map((c) => c.id).join(', ')}`);
+    else if (!phase) notes.push(text('linkUnread', r.lang));
+  } else {
+    for (const c of linked) {
+      const bad = unknownIds(r, c.goal);
+      if (bad) errors.push(`${c.id}: ${bad}`);
+      const dropped = c.goal.filter((id) => g && g.conditions.some((x) => x.id === id && x.state === STATE[2])).join(', ');
+      if (dropped) notes.push(`${c.id}: ${text('linkDropped', r.lang, { list: dropped })}`);
+    }
+    // A done card names its condition too: an open one with cards is not bare.
+    if (g && !phase) for (const c of g.conditions) if (c.state === STATE[0] && !b.cards.some((t) => t.goal.includes(c.id))) notes.push(text('bare', r.lang, { id: c.id, v: short(c.text) }));
+  }
+  const part = (/** @type {'linkErrors' | 'linkNotes'} */ head, /** @type {string[]} */ list) => (list.length ? ['', text(head, r.lang), ...list.map((x) => `- ${x}`)] : []);
+  return { lines: [...part('linkErrors', errors), ...part('linkNotes', notes)], ok: !errors.length };
+}
+
+module.exports = { STATUS, BY, STATE, SECTIONS, root, read, counts, create, update, lines, unknownIds, links, text };

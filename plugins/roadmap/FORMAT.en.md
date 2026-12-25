@@ -88,6 +88,7 @@ Header:
 | `priority_why` | why this priority, optional | one line, for example `payment cannot be checked without it` |
 | `complexity` | how hard the card is, optional | `simple` or `complex`; no key — not named. Written by whoever composes the card. The program only reads it for now: the model does not depend on it. A wrong word or no `complexity_why` is a board remark, the card is still read |
 | `complexity_why` | why this complexity; required when `complexity` is there | one line, for example `the cause of the freeze is unknown` |
+| `goal` | the conditions of the project goal that the card brings closer, optional | numbers of conditions through commas: `c1, c3`; no key — none are named. Written by whoever composes the card, by the active goal (the section about the project goal). Not a number — a board remark, the card is read. Whether there is such a condition is checked by `kermach roadmap check` |
 | `draft` | draft, optional (t1325) | `да` — a card of a later phase without "How to check": the "All" and "Independent" waves skip it with the reason "draft", "Selected" launches it; the card row in the panel has the mark "draft". No key — an ordinary card. See "Card draft" below |
 | `created` | when it was created | `2026-10-12 11:20` |
 | `closed` | when it was closed, optional | `2026-10-12 15:40`; set by the agent on close, by the window when the status changes to "done". No key — this card gets into the prompt of a neighbouring card of the phase (part 5) only if created later (`created`), and the card row on the board has no time: the file time after `git clone` is wrong |
@@ -217,6 +218,8 @@ If errors are found, the phase wave does not start: under the phase the line "Wa
 Only a human may launch with them, with the button "run anyway" in the same line. `kermach roadmap wave fN` then answers with code 4 and lists the errors.
 The "Selected" wave checks only the selected cards: it needs neither the review nor the phase criteria. Continuing an interrupted wave is not checked: it was already launched.
 Once the cards are fixed, the line disappears by itself on the next board read.
+
+`kermach roadmap check` also compares the `goal` keys with the active goal. Errors, code 4: a card that is not "done" names a condition that the goal does not have; there is no active goal; an item of the key is not a number. When the goal is not read, the command says so and calls no condition absent. Remarks, which do not change the code: a card of a dropped condition and, without fN, an open condition that no card names. None of this stops a wave or stands as a line under the phase.
 
 ### Fresh roadmap checker (t1438)
 The program catches errors of form. Errors of content — a card that does not move a phase criterion, a check measuring the wrong goal — are caught by a fresh agent: the builder sees its own mistakes poorly.
@@ -520,6 +523,7 @@ A condition is three lines:
 - The command and the state are one line each. The text of a condition and what a human looks at may go on over the next lines. The program does not read other lines right under them: it gives a remark about the first one, and an edit leaves them in place. After an empty line there is free text, without a remark.
 
 A person changes the goal and drops conditions. The program does not watch over this yet.
+A card names its conditions with the key `goal`. Each goal numbers its conditions from `c1`, and the key does not name the goal: after a change of the goal, look through the keys of the cards.
 To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4. No board but a folder of goals — the goal is read all the same; neither a board nor a folder of goals — code 3.
 
 ## Board language — `lang:` in the passport (t1429)
@@ -639,7 +643,7 @@ Task templates name a board word with the placeholder `{доска:<Russian word
 The number is shared across the project and is given as soon as the card appears, including in the Inbox. It does not change when the card is moved into a phase.
 
 A new card or entry — with a command in the Kermach terminal: `kermach roadmap new t "Title"` or `kermach roadmap new d "Gist" --card t12`. The program issues the number: two agents together will not take the same number.
-Card fields are flags: `--text` — "What to do", `--why` — "Why", `--files` — "Files", `--check` — "How to check" (t1439). Write the check in `--check`, not in `--text`: otherwise "How to check" stays empty and the roadmap check will not let the wave launch. A card in a phase without `--check` is a remark in the command output. The keys `check_run`, `check_by` and `check_heavy` are the flags `--check-run "command"`, `--check-by "human — reason"` and `--check-heavy`; a wrong word in `--check-by` is refused with code 1. The keys `priority`, `priority_why`, `complexity` and `complexity_why` are the flags `--priority high`, `--priority-why "reason"`, `--complexity complex` and `--complexity-why "reason"`; a wrong word and `--complexity` without `--complexity-why` are refused with code 1. A card that fixes something already accepted — `--bug-phase fN --bug-by who`: a wrong value, a phase not on the board and `--bug-phase` without `--bug-by` are refused with code 1 (t1637).
+Card fields are flags: `--text` — "What to do", `--why` — "Why", `--files` — "Files", `--check` — "How to check" (t1439). Write the check in `--check`, not in `--text`: otherwise "How to check" stays empty and the roadmap check will not let the wave launch. A card in a phase without `--check` is a remark in the command output. The keys `check_run`, `check_by` and `check_heavy` are the flags `--check-run "command"`, `--check-by "human — reason"` and `--check-heavy`; a wrong word in `--check-by` is refused with code 1. The keys `priority`, `priority_why`, `complexity` and `complexity_why` are the flags `--priority high`, `--priority-why "reason"`, `--complexity complex` and `--complexity-why "reason"`; a wrong word and `--complexity` without `--complexity-why` are refused with code 1. A card that fixes something already accepted — `--bug-phase fN --bug-by who`: a wrong value, a phase not on the board and `--bug-phase` without `--bug-by` are refused with code 1 (t1637). The key `goal` is the flag `--goal c1,c3`; a condition that the goal does not have, not a number, or no active goal — refusal, code 1.
 
 A new card by hand:
 1. Find the largest number — in `counter.json` and among the `t<N>.md` files.

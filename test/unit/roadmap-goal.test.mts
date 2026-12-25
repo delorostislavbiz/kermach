@@ -1095,8 +1095,8 @@ const LINKS: Record<Lang, Record<'errors' | 'notes' | 'missing' | 'none' | 'drop
     bare: 'ни одна карта не называет это условие',
   },
   uk: {
-    errors: 'Мета проєкту — помилки в ключах goal:',
-    notes: 'Мета проєкту — зауваження:',
+    errors: 'Ціль проєкту — помилки в ключах goal:',
+    notes: 'Ціль проєкту — зауваження:',
     missing: 'goal: c99 — такої умови в цілі g1 немає',
     none: 'goal: c1 — активної цілі немає',
     dropped: 'goal: c4 — умову знято',
@@ -1152,7 +1152,8 @@ describe('the conditions a card names', () => {
     putCard(project, 't1', 'goal: c2, 3, c1 c2');
     const read = board.read(project);
     expect(read.cards[0].goal).toEqual(['c2']);
-    expect(reasons(read.warnings)).toEqual([`t1.md: ${remark}`]);
+    // A board of another language also has the remark about its empty passport.
+    expect(reasons(read.warnings.filter((w: { file: string }) => w.file === 't1.md'))).toEqual([`t1.md: ${remark}`]);
   });
 
   it('is written by create and update, and a change of the board language keeps the line', () => {

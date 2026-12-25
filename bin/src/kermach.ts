@@ -236,7 +236,7 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap new t "Заголовок" [--phase fN] [--files a,b] [--text "что сделать"] [--why "зачем"] [--check "как проверить"]
                                  [--check-run "команда"] [--check-by кто] [--check-heavy] [--bug-phase fM --bug-by кто]
                                  [--priority важность] [--priority-why "причина"]
-                                 [--complexity сложность --complexity-why "причина"]
+                                 [--complexity сложность --complexity-why "причина"] [--goal c1,c3]
                                        новая карта: без --phase — во «Входящие»; печатает номер и путь файла.
                                        --why — поле «Зачем», --check — «Как проверить»: проверку пишите сюда, а не в --text.
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
@@ -246,6 +246,8 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        --priority — высокая, обычная или низкая; --complexity — простая или сложная;
                                        --priority-why и --complexity-why — причина одной строкой. --complexity без
                                        --complexity-why и неверное слово — отказ, код 1
+                                       --goal — номера условий действующей цели, которые карта придвигает, через запятую.
+                                       Условия, которого в цели нет, или действующей цели нет — отказ, код 1
                                        --bug-phase и --bug-by — карта чинит уже принятое: в какой фазе ошибка была принята
                                        и кто нашёл: человек, живой прогон или ревью. Фаза не ясна — только --bug-by.
                                        Неверное значение, фаза, которой нет на доске, --bug-phase без --bug-by — отказ, код 1
@@ -354,6 +356,9 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        Без fN — незаконченные фазы. Ошибки есть — код 4: волна фазы не стартует, пока человек
                                        не нажмёт «запускать всё равно» в панели «Роадмапа». Ниже — замечания доски всего проекта
                                        и строка о сломанном проверяющем, с фазами и без; на код выхода они не влияют
+                                       Ключи goal карт сверяются с действующей целью: ссылка на условие, которого в ней нет, —
+                                       ошибка, код 4, но волну она не останавливает. Карта снятого условия и, без fN, открытое
+                                       условие без карт — замечания, на код выхода не влияют
   kermach roadmap stats [fN]           таблица итогов по готовым картам (t1503): вид карты, агент, модель и усилие — сколько
                                        карт, сколько закрыто с первой попытки (tries: 1 и проверяющий не возвращал), сколько
                                        вернул проверяющий. Без fN — вся доска. Главная читает её раз в фазу.
@@ -1394,6 +1399,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     priority_why?: string;
     complexity?: string;
     complexity_why?: string;
+    // The value of --goal of a card; o.goal is the argument of another command.
+    conditions?: string;
     bug_phase?: string;
     bug_by?: string;
     stack?: string[];
@@ -1460,6 +1467,11 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (!v) die(`после ${a} нужно значение`, 1);
       o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
     } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
+    // The conditions of the goal (the header key goal); they are checked against the goal when the board is known.
+    else if (a === '--goal' && kind === 't') {
+      o.conditions = notFlag(val()).trim();
+      if (!o.conditions) die(`после ${a} нужно значение`, 1);
+    }
     // The header keys about the order of the cards, from the same table; their words too are checked by the board language.
     else if (
       (a === '--priority' || a === '--priority-why' || a === '--complexity' || a === '--complexity-why') &&
@@ -1876,6 +1888,12 @@ function checkLines(board: any, b: any, phase: string = '') {
   ];
 }
 
+/** What follows the roadmap check about the keys goal of the cards (goal.js); empty lines when there is nothing to say. */
+function goalCheck(project: string, b: any, phase: string = ''): { lines: string[]; ok: boolean } {
+  const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+  return goal.links(b, goal.read(project), phase);
+}
+
 /**
  * A card's row for the results table (t1503). The board itself collects the data: agent, model, effort, kind, tries: (t1440) and checked: (t1330) in the header of a finished card.
  * For claude the model and effort are empty — the size.js tier from the card text as it is now (as in the accept.js summary), marked "size.js": at the time of the run it may have been different.
@@ -2089,8 +2107,11 @@ async function roadmap(o: any) {
       project,
       roadmapDataDir(),
     );
-    process.stdout.write(`${clean([...lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`);
-    if (lines.length > 1) process.exitCode = 4;
+    const links = goalCheck(project, b, o.phase);
+    process.stdout.write(
+      `${clean([...lines, ...links.lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`,
+    );
+    if (lines.length > 1 || !links.ok) process.exitCode = 4;
     return;
   }
   if (o.stats) {
@@ -2451,7 +2472,19 @@ async function roadmap(o: any) {
   const noWhy = board.noHeadReason(o, lang, flagOf);
   if (noWhy.length) return die(noWhy.join('\n'), 1);
   const keyFlags = ['check_run', 'check_by', 'check_heavy', 'priority', 'priority_why', 'complexity', 'complexity_why'];
-  const headKeys = Object.fromEntries(keyFlags.filter((k) => o[k]).map((k) => [k, o[k]]));
+  const headKeys: Record<string, unknown> = Object.fromEntries(keyFlags.filter((k) => o[k]).map((k) => [k, o[k]]));
+  // Like a missing phase of --bug-phase: a condition that the goal does not hold is refused before the card gets a number.
+  if (o.conditions) {
+    const bad = board.badHeadKey('goal', o.conditions, lang);
+    if (bad) return die(bad.replace('goal', '--goal'), 1);
+    const ids = board.headList('goal', o.conditions);
+    if (ids.length) {
+      const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+      const unknown: string = goal.unknownIds(goal.read(project), ids);
+      if (unknown) return die(unknown.startsWith('goal:') ? `--${unknown}` : `--goal: ${unknown}`, 1);
+      headKeys.goal = ids;
+    }
+  }
   let id: string;
   try {
     const files = o.files ? { files: o.files } : {};
@@ -3035,7 +3068,8 @@ async function roadmapWindow(cmd: 'start' | 'wave', board: string, o: any) {
     if (summary && !r.already) {
       const bd = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
       try {
-        out.push(...checkLines(bd, bd.read(board)));
+        const made = bd.read(board);
+        out.push(...checkLines(bd, made), ...goalCheck(board, made).lines);
       } catch (e) {
         out.push(`проверка роадмапа не прошла: ${(e && (e as any).message) || e}`);
       }
