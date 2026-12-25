@@ -820,6 +820,13 @@ describe('the job of a card on credits', () => {
     },
   );
 
+  // Another command in its place would say "passed" about a check that nobody ran.
+  it('puts no command of the text in the place of such a command', async () => {
+    const job = await onCredits('ru', 'прогон `node other.js` зелёный.', 'check_run: node a.js > b.txt').job();
+    expect(job.check).toBe('');
+    expect(credits.cmdAllowed('node other.js', job.allow)).toBe(false);
+  });
+
   it('a heavy or a dangerous command of the header does not go by itself', async () => {
     const why = (...head: string[]) => onCredits('ru', 'сумма верна.', ...head).why();
     const heavy = 'тяжёлая проба: Electron, сборка или снимок окна';
