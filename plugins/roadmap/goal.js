@@ -16,7 +16,11 @@ const board = require('./board.js');
 const { atDash } = require('./head-keys.js');
 
 const NAME_RE = /^g(\d{1,6})\.md$/;
+/** The file of a goal by its name, a capital letter too: on Windows it takes the name of the right one. */
+const FILE_RE = /^g(\d{1,6})\.md$/i;
 const ID_RE = /^g\d{1,6}$/;
+/** The last number that a name and a condition can have. */
+const LAST = 999999;
 const STATUS = ['действует', 'закрыта'];
 const BY = ['программа', 'человек'];
 const STATE = ['открыто', 'выполнено', 'снято'];
@@ -31,9 +35,13 @@ const CONDITION_KEYS = ['id', 'text', 'by', 'run', 'look', 'state', 'day', 'why'
 /** "- c1: text". The letter may be the Cyrillic one: it looks the same and is typed without a change of the keyboard. */
 const CONDITION_RE = /^(\s*[-*]\s+[cс](\d{1,6})\s*:)([\s\S]*)$/i;
 /** A line that looks like a condition but is not one: a list item without a number, a number without a list mark. */
-const LOOSE_RE = /^(?:[-*+]\s|\d+[.)]\s|\s*[cс]\d{1,6}\s*:)/i;
+const LOOSE_RE = /^\s*(?:[-*+]\s|\d+[.)]\s|[*_]*[cс]\d{1,6}[*_]*\s*:)/i;
 /** The number of a condition as a heading: "### c2: text". It is not a condition, and it does not end the section of conditions. */
-const HEADED_RE = /^#+\s*[cс]\d{1,6}(?![\p{L}\p{N}])/iu;
+const HEADED_RE = /^\s*#+\s*[cс]\d{1,6}(?![\p{L}\p{N}])/iu;
+/** The number at the start of a line, whatever marks stand before it. */
+const NUMBER_RE = /^(?:[\s#*_|>+()[\]-]|\[x\]|\d+[.)]\s)*[cс](\d{1,6})(?![\p{L}\p{N}])/iu;
+/** A table, a quote, a comment, a fence without a pair: never the rest of a text above. */
+const APART_RE = /^\s*(?:\||>|<!--|```)/;
 /** The lock of the writes, a hidden file in the folder of goals. */
 const LOCK = '.goals.lock';
 
@@ -46,14 +54,17 @@ const LOCK = '.goals.lock';
  * Status, by and state are always Russian words, as in Board.
  * @typedef {{ file: string, reason: string }} Problem
  * @typedef {{ dir: string, lang: string, goals: Goal[], active: Goal | null, errors: Problem[], warnings: Problem[] }} Goals
- * @typedef {{ start: number, end: number, vals: string[] }} Part the lines of one field of a condition, end is the first line after it
+ * @typedef {{ start: number, end: number, vals: string[], below: string[] }} Part the lines of one field of a condition, end is the first
+ *   line after it; below: the lines right under them that are not read and that an edit does not touch
  * @typedef {{ num: number, start: number, end: number, text: Part, check: Part | null, state: Part | null }} Item
- * @typedef {{ p: any, at: Record<string, { start: number, end: number }>, items: Item[] }} Places where the fields stand in the file
+ * @typedef {{ p: any, at: Record<string, { start: number, end: number }>, items: Item[], last: number }} Places where the fields stand in
+ *   the file; last is the largest number of a condition there, also of one that is not read as a condition
  */
 
 /** What this module says itself: ru, uk, en, de; {name} are substitutions. */
 const TEXT = {
   wrongName: ['неверное имя: допустимы только g<N>.md', 'неправильне ім\'я: допустимі лише g<N>.md', 'wrong name: only g<N>.md is allowed', 'falscher Name: erlaubt ist nur g<N>.md'],
+  capital: ['имя с большой буквы: переименуйте файл в {v}', 'ім\'я з великої літери: перейменуйте файл на {v}', 'the name has a capital letter: rename the file to {v}', 'der Name hat einen Großbuchstaben: die Datei in {v} umbenennen'],
   sameNumber: ['два файла с номером {id}: {list}', 'два файли з номером {id}: {list}', 'two files with the number {id}: {list}', 'zwei Dateien mit der Nummer {id}: {list}'],
   twoActive: [
     'действующих целей больше одной: {list} — оставьте одну, у остальных status: {closed}',
@@ -75,6 +86,16 @@ const TEXT = {
     '«{l}» стоїть у блоці коду ``` — умовою не вважається',
     '"{l}" is inside a ``` code block — it is not a condition',
     '„{l}“ steht in einem ```-Codeblock — zählt nicht als Bedingung'],
+  away: [
+    '«{l}» стоит под заголовком «{v}», а не в разделе «{s}» — условием не считается',
+    '«{l}» стоїть під заголовком «{v}», а не в розділі «{s}» — умовою не вважається',
+    '"{l}" is under the heading "{v}", not in the section "{s}" — it is not a condition',
+    '„{l}“ steht unter der Überschrift „{v}“, nicht im Abschnitt „{s}“ — zählt nicht als Bedingung'],
+  below: [
+    '{id}: строка «{l}» не читается; если это продолжение, допишите её в строку выше',
+    '{id}: рядок «{l}» не читається; якщо це продовження, допишіть його до рядка вище',
+    '{id}: the line "{l}" is not read; if it continues the line above, join them',
+    '{id}: die Zeile „{l}“ wird nicht gelesen; gehört sie zur Zeile darüber, dort anfügen'],
   labelTwice: ['{id}: строка «{v}» стоит дважды, действует первая', '{id}: рядок «{v}» стоїть двічі, діє перший', '{id}: the line "{v}" stands twice, the first one counts', '{id}: die Zeile „{v}“ steht doppelt, die erste gilt'],
   noText: ['{id}: нет текста условия', '{id}: немає тексту умови', '{id}: the condition has no text', '{id}: die Bedingung hat keinen Text'],
   noCheck: ['{id}: нет строки «{v}» — непонятно, как проверить', '{id}: немає рядка «{v}» — незрозуміло, як перевірити', '{id}: no line "{v}" — it is not clear how to check it', '{id}: keine Zeile „{v}“ — unklar, wie zu prüfen ist'],
@@ -120,6 +141,12 @@ const TEXT = {
     'die Datei {v} wurde nicht geschrieben: vielleicht hält sie ein anderes Programm'],
   badId: ['неверный номер цели «{v}»: нужно g<N>', 'неправильний номер цілі «{v}»: потрібно g<N>', 'wrong goal number "{v}": needs g<N>', 'falsche Zielnummer „{v}“: nötig ist g<N>'],
   noGoal: ['цели {id} нет', 'цілі {id} немає', 'there is no goal {id}', 'das Ziel {id} gibt es nicht'],
+  notRead: ['Файл цели {id} не прочитан', 'Файл цілі {id} не прочитано', 'The file of the goal {id} is not read', 'Die Datei des Ziels {id} wurde nicht gelesen'],
+  noNumbers: [
+    'после {id} номеров больше нет: в номере не больше шести цифр',
+    'після {id} номерів більше немає: у номері не більше ніж шість цифр',
+    'there are no numbers after {id}: a number has six digits at most',
+    'nach {id} gibt es keine Nummern mehr: eine Nummer hat höchstens sechs Ziffern'],
   busy: ['уже действует {list}: сначала закройте её', 'уже діє {list}: спершу закрийте її', '{list} is active already: close it first', '{list} ist schon aktiv: zuerst schließen'],
   broken: [
     '{file} не прочитан, а в нём может быть действующая цель; сначала исправьте его: {reason}',
@@ -173,6 +200,16 @@ const sectionText = (lines) => { const v = board.edges(lines.join('\n')); return
 /** A line in a remark. @param {string} l */
 const short = (l) => { const s = l.trim(); return s.length > 60 ? `${s.slice(0, 60)}…` : s; };
 
+/** The width of the indent of a line; a tab is four spaces. @param {string} l */
+const indent = (l) => (/^\s*/.exec(l) || [''])[0].replace(/\t/g, '    ').length;
+/** The number that a line starts with, or 0. @param {string} l */
+const numberOf = (l) => Number((NUMBER_RE.exec(l) || [])[1] || 0);
+/** The number after the last given one. @param {string} letter @param {number} last @param {string} lang */
+function nextId(letter, last, lang) {
+  if (last >= LAST) throw refuse('noNumbers', lang, { id: `${letter}${last}` });
+  return `${letter}${last + 1}`;
+}
+
 /** "word — the rest": the first dash parts them, a hyphen only with spaces around it. @param {string} v */
 function halves(v) {
   const d = atDash(v, /-+|[—–]+/g);
@@ -205,7 +242,9 @@ function labelOf(line) {
 }
 
 /**
- * The conditions of the section as lines. A field goes on over the next lines up to an empty line, a label or the next condition.
+ * The conditions of the section as lines. The text of a condition and what a person looks at go on over the next lines up to an empty line,
+ * a label or a line of another kind. A command and a state are one line. Any other line below is not of the field: it is named, and an
+ * edit leaves it where it is.
  * @param {any} p @param {boolean[]} code @param {{ start: number, end: number }} s @param {string} lang @returns {{ items: Item[], warn: string[] }}
  */
 function itemsOf(p, code, s, lang) {
@@ -217,30 +256,67 @@ function itemsOf(p, code, s, lang) {
   let cur = null;
   /** @type {Part | null} */
   let part = null;
+  let more = false; // the part goes on over the next lines
+  let nested = Infinity; // the indent of a sub-item of the condition: deeper lines are of the sub-item
+  // A line right under a condition stays with it when a new condition is added below.
+  const keep = (/** @type {number} */ i) => { if (cur && cur.end === i) cur.end = i + 1; };
   for (let i = s.start + 1; i < s.end; i++) {
     const line = p.lines[i];
     const m = CONDITION_RE.exec(line);
-    if (code[i]) { if (m) warn.push(text('inCode', lang, { l: short(line) })); part = null; continue; }
+    if (code[i]) { if (m) warn.push(text('inCode', lang, { l: short(line) })); part = null; keep(i); continue; }
     if (!line.trim()) { part = null; continue; }
     if (m) {
-      part = { start: i, end: i + 1, vals: [m[3].trim()] };
+      part = { start: i, end: i + 1, vals: [m[3].trim()], below: [] };
+      more = true;
+      nested = Infinity;
       cur = { num: Number(m[2]), start: i, end: i + 1, text: part, check: null, state: null };
       items.push(cur);
       continue;
     }
-    const l = cur && labelOf(line);
+    const l = cur && indent(line) <= nested && labelOf(line);
     if (cur && l) {
       cur.end = i + 1;
       if (cur[l.key]) { warn.push(text('labelTwice', lang, { id: `c${cur.num}`, v: board.say(LABELS[l.key], lang) })); part = null; continue; }
-      part = cur[l.key] = { start: i, end: i + 1, vals: [l.rest] };
+      part = cur[l.key] = { start: i, end: i + 1, vals: [l.rest], below: [] };
+      more = l.key === 'check' && board.word(BY, halves(l.rest).word) === BY[1];
       continue;
     }
-    // The lines below belong to this item, not to the condition above it.
-    if (LOOSE_RE.test(line) || HEADED_RE.test(line)) { warn.push(text('loose', lang, { l: short(line) })); cur = part = null; continue; }
-    if (/^#/.test(line)) { cur = part = null; continue; }
-    if (cur && part) { part.vals.push(line.trim()); part.end = cur.end = i + 1; }
+    if (LOOSE_RE.test(line) || HEADED_RE.test(line)) {
+      warn.push(text('loose', lang, { l: short(line) }));
+      part = null;
+      // A sub-item is of its condition. Otherwise the lines below belong to this item, not to the condition above it.
+      if (cur && !numberOf(line) && indent(line) > indent(p.lines[cur.start])) { nested = Math.min(nested, indent(line)); keep(i); } else cur = null;
+      continue;
+    }
+    if (/^#|^\s+#+\s/.test(line)) { cur = part = null; continue; }
+    keep(i);
+    if (!part) continue;
+    more = more && !APART_RE.test(line);
+    if (more) { part.vals.push(line.trim()); part.end = i + 1; } else part.below.push(line);
   }
   return { items, warn };
+}
+
+/**
+ * Below the list a person may have parted it with a heading of their own: the conditions there are not read, and that is said.
+ * @param {any} p @param {boolean[]} code @param {Record<string, { start: number, end: number }>} at @param {string} lang
+ * @returns {{ warn: string[], last: number }} last: the largest number that a line starts with, in the list and below it
+ */
+function belowList(p, code, at, lang) {
+  /** @type {string[]} */
+  const warn = [];
+  let last = 0;
+  let head = '';
+  for (let i = at.conditions.start + 1; i < p.lines.length; i++) {
+    const own = Object.values(at).find((s) => s.start === i);
+    if (own) { i = own.end - 1; continue; }
+    const line = p.lines[i];
+    last = Math.max(last, numberOf(line));
+    if (i < at.conditions.end || code[i]) continue;
+    if (/^#{1,2}\s/.test(line)) head = line.replace(/^#+\s*/, '');
+    else if (CONDITION_RE.test(line)) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
+  }
+  return { warn, last };
 }
 
 /** One condition from its lines. @param {Item} it @param {string} lang @returns {{ condition: Condition, warn: string[] }} */
@@ -254,6 +330,8 @@ function conditionOf(it, lang) {
   /** @type {Condition} */
   const c = { id, text: board.blank(lines(it.text).join(' ')), by: '', run: '', look: '', state: STATE[0], day: '', why: '' };
   if (!c.text) say('noText', {});
+  const below = (/** @type {Part | null} */ x) => { if (x && x.below.length) say('below', { l: short(x.below[0]) }); };
+  below(it.text);
 
   const [first = '', ...more] = lines(it.check);
   const h = halves(first);
@@ -263,8 +341,10 @@ function conditionOf(it, lang) {
   else if (c.by === BY[0]) {
     c.run = h.rest;
     if (!c.run) say('noCommand', { v: h.word });
-    if (more.length) say('longCommand', {});
+    if (it.check && it.check.below.length) say('longCommand', {});
   } else c.look = board.blank([h.rest, ...more].join(' '));
+
+  if (c.by !== BY[0]) below(it.check);
 
   // An unclear state is never taken for "done" or "dropped": the condition stays open, with a remark.
   const open = text('stillOpen', lang);
@@ -279,6 +359,7 @@ function conditionOf(it, lang) {
   else if (day && !board.isDay(day)) say('badDay', { v: day }, open);
   else if (state !== STATE[0] && !s.rest) say(state === STATE[2] ? 'noReason' : 'noProof', { v: word }, open);
   else Object.assign(c, { state, day, why: s.rest });
+  below(it.state);
   return { condition: c, warn };
 }
 
@@ -305,6 +386,7 @@ function parse(name, file, lang) {
   const { at, twice } = sectionsOf(p, code);
   if (twice) return { error: text('sectionTwice', lang, { v: board.say(SECTIONS[/** @type {keyof typeof SECTIONS} */ (twice)], lang) }) };
   const list = at.conditions ? itemsOf(p, code, at.conditions, lang) : { items: [], warn: [] };
+  const rest = at.conditions ? belowList(p, code, at, lang) : { warn: [], last: 0 };
   const same = list.items.find((x, i) => list.items.findIndex((y) => y.num === x.num) !== i);
   if (same) return { error: text('numberTwice', lang, { id: `c${same.num}` }) };
 
@@ -317,11 +399,11 @@ function parse(name, file, lang) {
     result: section('result'), keep: section('keep'), avoid: section('avoid'), conditions: read.map((r) => r.condition),
     extra: Object.fromEntries(Object.entries(head).filter(([k]) => !HEAD.includes(k))),
   };
-  const warn = [...list.warn, ...read.flatMap((r) => r.warn)];
+  const warn = [...list.warn, ...read.flatMap((r) => r.warn), ...rest.warn];
   if (!goal.title) warn.push(text('noTitle', lang));
   if (!goal.result) warn.push(text('noResult', lang, { v: board.say(SECTIONS.result, lang) }));
   if (!goal.conditions.length && !list.warn.length) warn.push(text('noConditions', lang, { v: board.say(SECTIONS.conditions, lang) }));
-  return { goal, warn, places: { p, at, items: list.items } };
+  return { goal, warn, places: { p, at, items: list.items, last: rest.last } };
 }
 
 /** The folder of goals: beside the board folder, not in it: there any other name is an error. @param {string} project */
@@ -383,7 +465,7 @@ function read(project) {
   const fail = (file, e) => { r.errors.push({ file, reason: e instanceof Error ? e.message : String(e) }); };
   let found;
   try { found = files(project, dir, r.lang); } catch (e) { fail(path.basename(dir), e); return r; }
-  for (const n of found.wrong) fail(n, text('wrongName', r.lang));
+  for (const n of found.wrong) fail(n, FILE_RE.test(n) && !NAME_RE.test(n) ? text('capital', r.lang, { v: n.toLowerCase() }) : text('wrongName', r.lang));
   for (const [num, names] of [...found.byNum].sort((a, z) => a[0] - z[0])) {
     if (names.length > 1) { for (const n of names) fail(n, text('sameNumber', r.lang, { id: `g${num}`, list: names.join(', ') })); continue; }
     try {
@@ -410,7 +492,7 @@ function counts(goal) {
  * The files that are not read and may hold the goal in force, or the whole folder; own is left out. A file with a foreign name is no goal.
  * @param {Goals} r @param {string} [own] its number
  */
-const unread = (r, own = '') => r.errors.filter((e) => { const m = NAME_RE.exec(e.file); return m ? `g${Number(m[1])}` !== own : e.file === path.basename(r.dir); });
+const unread = (r, own = '') => r.errors.filter((e) => { const m = FILE_RE.exec(e.file); return m ? `g${Number(m[1])}` !== own : e.file === path.basename(r.dir); });
 
 /** Whether a goal may be put in force: no other one is, and the files of the others are read. @param {Goals} r @param {string} [own] its number */
 function mayAct(r, own = '') {
@@ -496,6 +578,8 @@ function editor(name, start, lang) {
     while (from < to && !w.p.lines[from].trim()) from++;
     return { from, to };
   };
+  /** The indent of a condition: new lines stand in the same list. @param {any} p @param {Item} it */
+  const margin = (p, it) => (/^\s*/.exec(p.lines[it.start]) || [''])[0];
   /** @param {Places} w @param {keyof typeof SECTIONS} key @param {string[]} ls */
   const putSection = (w, key, ls) => {
     if (w.at[key]) { const { from, to } = inner(w, key); board.put(w.p, from, to - from, ls); return; }
@@ -530,16 +614,22 @@ function editor(name, start, lang) {
         const at = it[part];
         const old = at ? p.lines[at.start] : '';
         const label = part === 'text' ? /** @type {RegExpExecArray} */ (CONDITION_RE.exec(old))[1]
-          : at ? old.slice(0, old.indexOf(':') + 1) : `  ${board.say(LABELS[part], lang)}:`;
-        if (at) board.put(p, at.start, at.end - at.start, [`${label} ${value}`]);
-        else board.put(p, (part === 'state' && it.check ? it.check : it.text).end, 0, [`${label} ${value}`]);
+          : at ? old.slice(0, old.indexOf(':') + 1) : `${margin(p, it)}  ${board.say(LABELS[part], lang)}:`;
+        // What a person looks at may go on below, a command may not: an empty line keeps the foreign line below apart.
+        const gap = part === 'check' && c.by === BY[1] && !!at && at.below.length > 0 && !APART_RE.test(at.below[0]);
+        if (at) board.put(p, at.start, at.end - at.start, [`${label} ${value}`, ...(gap ? [''] : [])]);
+        else {
+          const above = part === 'state' && it.check ? it.check : it.text;
+          board.put(p, above.end + above.below.length, 0, [`${label} ${value}`]);
+        }
       });
     },
     /** A new condition, after the last one. @param {Condition} c */
     add: (c) => step((w) => {
       const { check, state } = under(c, lang);
       const ls = [`- ${c.id}: ${c.text}`, `  ${board.say(LABELS.check, lang)}: ${check}`, `  ${board.say(LABELS.state, lang)}: ${state}`];
-      if (w.items.length) { board.put(w.p, w.items[w.items.length - 1].end, 0, ls); return; }
+      const last = w.items[w.items.length - 1];
+      if (last) { const pad = margin(w.p, last); board.put(w.p, last.end, 0, ls.map((l) => pad + l)); return; }
       const s = w.at.conditions && inner(w, 'conditions');
       // Free text of the section stays above the first condition; a dash is an empty section.
       if (s && board.blank(w.p.lines.slice(s.from, s.to).join('\n'))) board.put(w.p, s.to, 0, ['', ...ls]);
@@ -558,6 +648,7 @@ function apply(name, old, changes, lang) {
   const e = editor(name, old, lang);
   /** @type {Goal} */
   const want = structuredClone(e.look().goal);
+  let { last } = e.look().places;
   if (changes.title !== undefined && changes.title !== want.title) {
     want.title = oneLine(changes.title, 'title', lang);
     if (!want.title) throw refuse('needed', lang, { v: 'title' });
@@ -588,7 +679,7 @@ function apply(name, old, changes, lang) {
       if (i < 0 && data.id !== undefined) throw refuse('noCondition', lang, { id: String(data.id) });
       if (i >= 0) { want.conditions[i] = edited(want.conditions[i], data, lang); e.condition(want.conditions[i]); continue; }
       // A dropped condition keeps its line, so its number is never given again.
-      const id = `c${Math.max(0, ...want.conditions.map((c) => Number(c.id.slice(1)))) + 1}`;
+      const id = nextId('c', last++, lang);
       const c = edited({ id, text: '', by: '', run: '', look: '', state: STATE[0], day: '', why: '' }, data, lang);
       if (!c.by) throw refuse('noCheck', lang, { id, v: board.say(LABELS.check, lang) });
       want.conditions.push(c);
@@ -663,7 +754,7 @@ function create(project, data) {
     for (let i = 0; ; i++) {
       // Only under the lock: before it a neighbor may be halfway through its file. Anew each time: a goal made meanwhile is in force now.
       mayAct(read(project));
-      const id = `g${Math.max(0, ...files(project, dir, lang).byNum.keys()) + 1}`;
+      const id = nextId('g', Math.max(0, ...files(project, dir, lang).byNum.keys()), lang);
       try { fs.writeFileSync(path.join(dir, `${id}.md`), made(id), { encoding: 'utf8', flag: 'wx' }); return id; } catch (e) {
         if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i >= 19) throw e;
       }
@@ -692,7 +783,8 @@ function goalLines(r, g) {
 function lines(r, ref = '') {
   const id = ref && `g${Number(ref.slice(1))}`;
   const g = id ? r.goals.find((x) => x.id === id) || null : r.active;
-  const out = g ? goalLines(r, g) : [id ? text('noGoal', r.lang, { id }) : text(unread(r).length ? 'unclear' : 'none', r.lang, { dir: r.dir })];
+  const broken = r.errors.some((e) => { const m = FILE_RE.exec(e.file); return !!m && `g${Number(m[1])}` === id; });
+  const out = g ? goalLines(r, g) : [id ? text(broken ? 'notRead' : 'noGoal', r.lang, { id }) : text(unread(r).length ? 'unclear' : 'none', r.lang, { dir: r.dir })];
   const said = [...r.errors, ...r.warnings.filter((w) => g && w.file === g.file)];
   if (said.length) out.push('', text('remarks', r.lang), ...said.map((x) => `${x.file}: ${x.reason}`));
   const others = r.goals.filter((x) => x !== g);

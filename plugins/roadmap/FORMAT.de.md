@@ -516,10 +516,11 @@ Eine Bedingung besteht aus drei Zeilen:
 - `Prüfung:` — `Programm` und nach einem Gedankenstrich der Befehl in einer Zeile, ohne Anführungszeichen darum; oder `Mensch` und nach einem Gedankenstrich, was anzusehen ist. Das Programm liest den Befehl vorerst nur und startet ihn nicht.
 - `Zustand:` — `offen`; `erfüllt 2026-10-14 — wodurch bestätigt`; `gestrichen 2026-10-15 — der Grund`. Das Datum darf fehlen, aber was nach dem Gedankenstrich steht, ist bei `erfüllt` und `gestrichen` Pflicht.
 - Eine unnötige Bedingung wird nicht gelöscht, sondern gestrichen. „Gestrichen“ zählt nicht als erfüllt: in „1 von 2 erfüllt“ sind keine gestrichenen enthalten, ihre Zahl steht getrennt.
-- Ist der Zustand unklar (unbekanntes Wort, `gestrichen` ohne Grund, keine Zeile), zählt die Bedingung als offen, und das Programm gibt einen Hinweis. Ein Listenpunkt ohne Nummer und eine Überschrift `### c2: …` sind keine Bedingungen, auch dazu gibt es einen Hinweis.
+- Ist der Zustand unklar (unbekanntes Wort, `gestrichen` ohne Grund, keine Zeile), zählt die Bedingung als offen, und das Programm gibt einen Hinweis. Ein Listenpunkt ohne Nummer, eine Überschrift `### c2: …` und eine Bedingung unterhalb der Liste unter einer eigenen Überschrift `## …` sind keine Bedingungen, auch dazu gibt es einen Hinweis.
+- Befehl und Zustand stehen in je einer Zeile. Der Text einer Bedingung und das, was ein Mensch ansehen soll, dürfen in den nächsten Zeilen weitergehen. Die übrigen Zeilen unter einer Bedingung liest das Programm nicht: es gibt einen Hinweis und lässt sie beim Ändern an ihrer Stelle.
 
 Das Ziel ändert und Bedingungen streicht der Mensch. Das Programm überwacht das vorerst nicht.
-Das Ziel ansehen — `kermach roadmap goal`, ein anderes — `kermach roadmap goal g1`. Der Befehl liest nur, auch ein Kartenagent darf ihn aufrufen. Kein Ziel — der Befehl sagt es, Code 0; zwei aktive Ziele oder eine nicht gelesene Datei — Code 4.
+Das Ziel ansehen — `kermach roadmap goal`, ein anderes — `kermach roadmap goal g1`. Der Befehl liest nur, auch ein Kartenagent darf ihn aufrufen. Kein Ziel — der Befehl sagt es, Code 0; zwei aktive Ziele oder eine nicht gelesene Datei — Code 4. Kein Board, aber ein Ordner der Ziele — das Ziel wird trotzdem gelesen; weder Board noch Ordner der Ziele — Code 3.
 
 ## Board-Sprache — `lang:` im Steckbrief (t1429)
 
