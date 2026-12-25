@@ -2081,6 +2081,16 @@ function humanLines(b: any, all: boolean): string[] {
   return lines;
 }
 
+/**
+ * The remark about a new card of a phase on a board that asks for checks, or '': made without a command and a reason,
+ * the card would hold the wave back.
+ */
+function uncheckedNote(board: any, b: any, id: string): string {
+  const made = b.cards.find((c: any) => c.id === id);
+  const why = made ? board.lacksCheck(b, made) : '';
+  return why && `замечание: ${why}`;
+}
+
 /** kermach roadmap new (t684, t804): board.create hands out the number, the same as the button in the window; it prints the number, the path and the "looks like" hint. */
 async function roadmap(o: any) {
   // The goals lie beside the board, not in it: they are read without a board too.
@@ -2148,8 +2158,9 @@ async function roadmap(o: any) {
           ...(o.title ? { title: o.title } : {}),
           ...(o.phase ? { phase: o.phase } : {}),
         });
+        const unchecked = o.phase && !r.again ? uncheckedNote(board, board.read(project), r.card) : '';
         process.stdout.write(
-          `${clean(r.again ? `${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена` : `заведена ${r.card}: ${path.join(board.root(project), `${r.card}.md`)}\n${r.notes.join(', ')}: taken: ${r.card}`)}\n`,
+          `${clean(r.again ? `${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена` : `заведена ${r.card}: ${path.join(board.root(project), `${r.card}.md`)}\n${r.notes.join(', ')}: taken: ${r.card}${unchecked && `\n${unchecked}`}`)}\n`,
         );
       } else process.stdout.write(`${clean(noteLines(board, board.read(project), !!o.all, !!o.fresh).join('\n'))}\n`);
     } catch (e) {
@@ -2545,10 +2556,8 @@ async function roadmap(o: any) {
   if (o.kind === 't')
     out.push(...require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js')).likeNew(b, id));
   for (const w of b.warnings.filter((x: any) => x.file === `${id}.md`)) out.push(`замечание: ${w.reason}`);
-  // A board that asks for checks: a card of a phase made without a command and a reason would hold the wave back.
-  const made = o.kind === 't' && o.phase ? b.cards.find((c: any) => c.id === id) : null;
-  const unchecked = made ? board.lacksCheck(b, made) : '';
-  if (unchecked) out.push(`замечание: ${unchecked}`);
+  const unchecked = o.kind === 't' && o.phase ? uncheckedNote(board, b, id) : '';
+  if (unchecked) out.push(unchecked);
   if (o.global)
     out.push(
       'замечание: --global только пишет global: да в шапку — общей базы записей нет (d648, убрана в t1685), в другие проекты запись не уйдёт',

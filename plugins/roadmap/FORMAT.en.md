@@ -196,7 +196,7 @@ This protects against an agent's mistake, not against deception. The agent runs 
 
 ### Card draft (t1325)
 The roadmap is written fully in advance: the first phase as full cards, the rest as drafts. A draft is a card with `draft: да` in the header and `status: queued`.
-It has a title, "What to do", "Why", "Files"; "How to check" is empty or a dash. The details and "How to check" are added at the review after the previous phase: from what was learned in the work. The header of the passport has `checks: yes` — add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
+It has a title, "What to do", "Why", "Files"; "How to check" is empty or a dash. The details and "How to check" are added at the review after the previous phase: from what was learned in the work. If the header of the passport has `checks: yes`, add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
 Once added, the `draft` key is removed from the header and the card becomes ordinary. A wave takes it only after that: the agent does not get a card without "How to check".
 Why a field and not a status. A draft is "queued, but not written out". A new status would have to be taught to everyone who reads the status: the card count of a phase, the phase report, `kermach roadmap`, translations, editing in the window. The field is seen only by the wave and by the card row in the panel.
 

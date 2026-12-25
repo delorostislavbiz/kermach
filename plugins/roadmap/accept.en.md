@@ -46,7 +46,7 @@ but the phase stays unaccepted (do not set `status: done`), and the next phase w
    At the end run `kermach roadmap accept {фаза}` again: only lines you will tell the human about should remain in the list.
 3. Review of unstarted cards. Go through the cards from the list "Unstarted cards of other phases": open each one in full.
    Compare with what the phase delivered: file names, decisions, findings of the review and records. For each decide: keep, fix, cancel.
-   A draft of the nearest next phase has become clear — add its "How to check" and remove `draft: да`: only then will the wave start it. The header of the passport has `checks: yes` — add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
+   A draft of the nearest next phase has become clear — add its "How to check" and remove `draft: да`: only then will the wave start it. If the header of the passport has `checks: yes`, add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
    A card is missing — propose a new one. Do not edit cards "in progress": if one is affected — tell the human.
 4. "Inbox". Go through each card from the "Inbox" list and the cards made from notes in step 2: into the next phase (`phase:` phase number), cancel or keep.
    A card has no "cancelled" status: after the human's "yes" a cancelled card goes to the Windows Recycle Bin — propose exactly that.
