@@ -60,8 +60,8 @@ function roadmapView(kit) {
         return esc(T('grp.after', 'после {ids}', { ids }));
       }
       case 'slot': return esc(T('wave.slot', 'ждёт места'));
-      case 'limit': return esc(T('grp.limit', 'ждёт: лимит подписки'));
-      case 'refused': return esc(T('grp.refused', 'ждёт: состояние не сохраняется'));
+      case 'limit': return esc(T('grp.limit', 'лимит подписки'));
+      case 'refused': return esc(T('grp.refused', 'состояние не сохраняется'));
       case 'file': return esc(T('wave.file', 'ждёт файл: {id}', { id: (r.ids || []).join(', ') }));
       case 'load': return esc(T('wave.load', 'ждёт: флаг нагрузки'));
       case 'draft': return esc(T('draft', 'черновик'));
@@ -94,9 +94,12 @@ function roadmapView(kit) {
     // t1215: the line about this card reached no tab.
     const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠ ${esc(T('untold', 'некому сообщить'))}</span>` : '';
     const by = r.why === 'human' ? '' : who(c);
+    // The words are often longer than their column: the hint has them whole, without the time, which the clock rewrites in the row alone.
+    const said = note(group, r, c);
+    const whole = said.replace(/( · )?<span.*/, '');
     return `<div class="card grow-row ${group}${st().sel.ids.has(c.id) ? ' sel' : ''}" data-id="${esc(c.id)}" title="${esc(tip(c, st().wItems.get(c.id)))}"><span class="num">${esc(c.id)}</span>`
       + `<span class="tt"><span class="tn">${esc(c.title || c.id)}</span>${c.askScreen && r.why === 'question' ? `<span class="qs">${esc(c.askScreen)}</span>` : ''}</span>`
-      + `${untold}${crBadge(c)}<span class="by">${esc(by)}</span><span class="why2${bad ? ' bad' : ''}">${note(group, r, c)}</span><span class="act">${button(group, r)}</span></div>`;
+      + `${untold}${crBadge(c)}<span class="by">${esc(by)}</span><span class="why2${bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
   };
   /** The groups of a phase. @param {any} f @param {any} g @param {Map<string, any>} byId */
   const groups = (f, g, byId) => {

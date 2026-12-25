@@ -166,8 +166,8 @@ describe('the picture of the board', () => {
       const c = card('t1', 'в работе', { run: { started: 9, gone: it.st === 'closed' } });
       return /<span class="why2[^>]*>.*?<\/span><span class="act">/.exec(draw([c], { board: { waves } }).html())![0];
     };
-    expect(row({ st: 'closed' })).toMatch(/class="why2 bad">вкладка закрыта/);
-    expect(row({ st: 'run', manual: true })).toMatch(/class="why2">вручную/);
+    expect(row({ st: 'closed' })).toMatch(/class="why2 bad"[^>]*>вкладка закрыта/);
+    expect(row({ st: 'run', manual: true })).toMatch(/class="why2"[^>]*>вручную · /);
     expect(row({ st: 'run' })).not.toMatch(/закрыта|вручную/);
   });
 
@@ -193,11 +193,11 @@ describe('the picture of the board', () => {
     ['a draft', card('t7', 'в очереди', { extra: { draft: 'да' } }), 'черновик', null],
     ['no place', card('t7', 'в очереди'), 'ждёт места', null, { waves: waves('slot') }],
     ['a file', card('t7', 'в очереди'), 'ждёт файл: t2', null, { waves: waves('file', 't2') }],
-    ['the limit', card('t7', 'в очереди'), 'ждёт: лимит подписки', null, { waves: waves('slot', 'лимит подписки') }],
+    ['the limit', card('t7', 'в очереди'), 'лимит подписки', null, { waves: waves('slot', 'лимит подписки') }],
     [
       'the state is not saved',
       card('t7', 'в очереди'),
-      'ждёт: состояние не сохраняется',
+      'состояние не сохраняется',
       null,
       { waves: waves('slot', 'запись отклонена') },
     ],
@@ -206,6 +206,8 @@ describe('the picture of the board', () => {
     const d = draw([card('t2', 'в работе'), card('t3', 'готово', { grading: true }), c], { board });
     const html = d.row('t7');
     expect(words(/<span class="why2[^>]*>.*?(?=<span class="act">)/.exec(html)![0])).toBe(why);
+    // The column is narrow: what is cut on the screen is whole in the hint.
+    expect(/<span class="why2[^>]* title="([^"]*)"/.exec(html)?.[1] ?? '').toBe(why.replace('5 мин', ''));
     const button = /<button[^>]* data-ract="(\w+)".*?<\/button>/.exec(html);
     expect(button && `${button[1]} ${words(button[0])}`).toBe(act);
   });
