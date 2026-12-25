@@ -69,11 +69,35 @@ function sieve(skip) {
     /** For the map header. @returns {import('./skip').LeftOut} */
     leftOut: () => ({ list: [...list], vendor: [...vendor].sort((a, b) => (a[0] < b[0] ? -1 : 1)), built }),
     /** For the map header, in a fixed order: the map process compares it with the written one. @returns {Unparsed[]} */
-    other: () => [...other.keys()].sort().map((key) => {
+    other: () => summed([...other.keys()].sort().map((key) => {
       const at = key.indexOf('/');
       return [key.slice(at + 1), key.slice(0, at), /** @type {number} */ (other.get(key))];
-    }),
+    })),
   };
+}
+/** A longer list of counts is summed up into parent folders: the header is read whole, and the card prompt reads only its first megabyte. */
+const OTHER_BYTES = 256 * 1024;
+/** @param {Unparsed[]} rows @returns {Unparsed[]} */
+function summed(rows) {
+  let out = rows;
+  let depth = rows.reduce((max, [dir]) => Math.max(max, dir ? dir.split('/').length : 0), 0);
+  while (depth > 0 && Buffer.byteLength(JSON.stringify(out)) > OTHER_BYTES) {
+    depth--;
+    /** @type {Map<string, Unparsed>} */
+    const by = new Map();
+    for (const [dir, ext, n, below] of out) {
+      const parts = dir ? dir.split('/') : [];
+      const up = parts.slice(0, depth).join('/');
+      const key = `${ext}/${up}`;
+      /** @type {Unparsed} */
+      const row = by.get(key) || [up, ext, 0];
+      row[2] += n;
+      if (below || parts.length > depth) row[3] = 1;
+      by.set(key, row);
+    }
+    out = [...by.keys()].sort().map((k) => /** @type {Unparsed} */ (by.get(k)));
+  }
+  return out;
 }
 /** A declaration signature: the first line, no longer than this. */
 const SIG_MAX = 120;
@@ -86,7 +110,7 @@ const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript
 /** Extensions of code the map may have no parser for; data, texts and pictures are not here. A language that gets a parser leaves by itself. */
 const OTHER_CODE = new Set(('rs go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas f90 asm sol '
   + 'sh bash zsh fish ps1 psm1 bat cmd sql vue svelte astro html htm css scss sass less').split(' ').map((e) => `.${e}`).filter((e) => !(e in LANG_OF)));
-/** @typedef {[string, string, number]} Unparsed folder ('' is the project folder), extension, number of files */
+/** @typedef {[string, string, number, 1?]} Unparsed folder ('' is the project folder), extension, number of files; 1 when the files of its subfolders are summed in */
 
 /** The counts of the map header. The header may come from another version or from a foreign repository: only rows of the known shape are taken. @param {any} head @returns {Unparsed[]} */
 const otherOf = (head) => (head && Array.isArray(head.other) ? head.other : []).filter((/** @type {any} */ x) => Array.isArray(x)

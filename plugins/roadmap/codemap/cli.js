@@ -436,10 +436,23 @@ function unparsed(rows) {
   const room = LINE_CHARS - tail.length - 60;
   const names = list.map(([ext, n]) => `${ext} — ${n}`);
   let k = 0;
-  for (let used = 0; k < names.length && (used += names[k].length + 2) <= room; ) k++;
+  let used = 0;
+  for (const name of names) {
+    used += name.length + 2;
+    if (used > room) break;
+    k++;
+  }
   const rest = list.slice(k);
   const more = rest.length ? ` и ещё расширений ${rest.length} (файлов ${rest.reduce((a, x) => a + x[1], 0)})` : '';
   return `файлов ${names.slice(0, k).join(', ')}${more}${tail}`;
+}
+
+/** The line for a folder that has no counts of its own: the languages of the sum it is a part of; '' when there is none. @param {string} dir @param {import('./index').Unparsed[]} sums */
+function uncounted(dir, sums) {
+  const exts = [...new Set(sums.map(([, ext]) => ext))].sort();
+  if (!exts.length) return '';
+  const names = `${exts.slice(0, 8).join(', ')}${exts.length > 8 ? ' и другие' : ''}`;
+  return `в папке ${brief(dir)} могут быть файлы ${names}: ${exts.length > 1 ? 'эти языки' : 'этот язык'} программа не разбирает, а по этой папке не считала — ищите обычным поиском`;
 }
 
 /** Whether a card agent or an automation called the command: they do not decide what the project leaves out of the search. The roadmap builder does. */
@@ -460,7 +473,7 @@ function sorted(map, root) {
   const { files, left, back } = skips.apply(map, skip);
   const { LANG_OF, otherOf } = require('./index.js');
   const listed = skips.finder(skip);
-  const now =skips.counting(root, (name) => path.extname(name).toLowerCase() in LANG_OF);
+  const now = skips.counting(root, (name) => path.extname(name).toLowerCase() in LANG_OF);
   /** A folder that had no code when the map was built may have some now, and one that had may be gone. @param {[string, number][]} pairs @returns {Folder[]} */
   const fresh = (pairs) => pairs.map(([dir, n]) => (n && !skips.gone(root, dir) ? { dir, files: n } : now(dir)));
   const some = (/** @type {Folder} */ x) => x.files > 0 || !!x.more;
@@ -469,7 +482,7 @@ function sorted(map, root) {
     old: !(map.head && map.head.leftOut && map.head.other),
     // A folder added to the list after the map was built is left out of these counts at once, like its files.
     other: otherOf(map.head).filter(([dir]) => !listed(dir)),
-    list, files,back: fresh(back).filter(some), propose: () => skips.candidates(files, list.keep),
+    list, files, back: fresh(back).filter(some), propose: () => skips.candidates(files, list.keep),
     // A folder of the list is named even without code: a person put it there. An empty folder of third-party packages is nobody's decision.
     left: { list: fresh(left.list), vendor: fresh(left.vendor).filter(some), built: left.built },
   };
@@ -597,10 +610,13 @@ function main(argv) {
   // A person or the main session decides, so a card agent is not asked; one folder or a bare count is not the place to ask either.
   const extra = dir || keys.count || called() ? [] : sort.propose();
   const other = unparsed(dir ? sort.other.filter(([d]) => under(d, dir)) : sort.other);
+  // A project of very many folders has its counts summed into parent folders: a folder inside such a sum has no number of its own.
+  const unsure = dir ? uncounted(dir, sort.other.filter(([d, , , below]) => below && (!d || (under(dir, d) && fold(d) !== fold(dir))))) : '';
   /** Lines after the counter: what the search did not look into. */
   const closing = [
     ...(outOf.length ? [folders('не в карте кода (ищите там grep): ', outOf)] : []),
     ...(other ? [other] : []),
+    ...(unsure ? [unsure] : []),
     ...(sort.old ? [OLD] : []),
     ...(back.length ? [waiting(back)] : []),
     ...(extra.length ? [folders('похоже на пробы, копии или сборки: ', extra, ' — решает человек или главная сессия: kermach code skip')] : []),
