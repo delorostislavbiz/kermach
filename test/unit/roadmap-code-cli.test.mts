@@ -220,6 +220,17 @@ describe('kermach code, one limit for the whole answer', { timeout: 120000 }, ()
     expect(shown(a.out)).toEqual([3, 3]);
   });
 
+  it('two calls on one line are one row, in the counts too', async () => {
+    // Different receivers: the map keeps such calls apart.
+    const text = (x: string) => `class ${x} {\n  twice() {}\n}\nfunction by${x}(a, b) { a.twice(); b.twice(); }\n`;
+    const one = await mapped('one-line', { 'src/a.js': text('A') });
+    counted(code(one, 'callers', 'twice'), /^src\/a\.js:4 function byA$/, 1);
+    const two = await mapped('two-lines', { 'src/a.js': text('A'), 'src/b.js': text('B') });
+    const a = code(two, 'callers', 'twice');
+    counted(a, /^ {2}src\//, 2);
+    expect(a.out).toContain('== src/a.js:2 method A.twice — всего 2\n');
+  });
+
   it('nothing found, with a very long query', () => {
     for (const args of [
       ['find', 'x'.repeat(20000)],
