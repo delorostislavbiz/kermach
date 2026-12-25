@@ -1429,6 +1429,19 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     expect(r.status).toBe(4);
   });
 
+  it('a slip is shown beside a done card too, and only from the file of the goal in force', () => {
+    const { project } = newProject('ru', {
+      'g1.md': BEFORE.replace('\n- c1:', '\n- c3. Old\n- c1:'),
+      'g2.md': small([...condition('c1'), '- c2. Чек'], NOW),
+    });
+    putCard(project, 't1', DONE, 'closed: 2026-12-20 10:00', 'goal: c1, c2');
+    const r = roadmap(project, 'check');
+    expect(r.out).toContain('- t1: goal: c2 — такого условия в цели g2 нет\n- g2.md: «- c2. Чек» — ');
+    expect(goal.read(project).warnings.map((w: { file: string }) => w.file)).toEqual(['g1.md', 'g2.md']);
+    expect(r.out).not.toContain('g1.md');
+    expect(r.status).toBe(0);
+  });
+
   it.each([
     ['without errors in the keys goal', 'goal: c1', ''],
     ['beside errors in the keys goal', 'goal: c1, c99', `\n\n${LINKS.ru.errors}\n- t1: ${LINKS.ru.missing}\n`],
