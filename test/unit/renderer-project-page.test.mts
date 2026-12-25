@@ -1191,7 +1191,7 @@ describe.each([
     expect(legacy.length).toBe(51);
     expect(legacy.filter((t) => t === null)).toHaveLength(1);
   });
-  it('every journal line of the new page is a legacy text, or has its record', () => {
+  it('P40: every journal line of the new page is a legacy text, or has its record', () => {
     const odd = texts
       .filter(({ text }) => !said.has(text) && !(text in BY_WORDS) && !(text in FOR_NOW) && !(text in NOT_A_LINE))
       .filter(({ text }) => !(text in OWN && recorded(OWN[text]!)))

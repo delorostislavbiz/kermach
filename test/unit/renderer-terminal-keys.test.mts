@@ -231,13 +231,13 @@ describe('Ctrl with plus, minus and 0 in the project window (S14)', () => {
               window.dispatchEvent(is.ev);
               heardOld.push([`${nameOf(mods)}+${code}`, was.calls.join(' ')]);
               heardNow.push([`${nameOf(mods)}+${code}`, is.calls.join(' ')]);
-              expect(is.calls, `${platform} ${code} ${JSON.stringify(mods)}`).toEqual(was.calls);
             }
           await new Promise((r) => setTimeout(r, 0));
           const patches = said.map(({ dir, terminal }) => (terminal ? termFontPatch(cur, dir) : zoomPatch(cur, dir)));
           const name = `zoom: ${platform}, ${inTerm ? 'in a terminal' : 'elsewhere'}, font ${termFont}, zoom ${uiZoom}`;
           record.legacy(name, { keys: byAnswer(heardOld), patches: oldPatches });
           record.now(name, { keys: byAnswer(heardNow), patches });
+          expect(heardNow, platform).toEqual(heardOld);
           expect(patches).toEqual(oldPatches);
           expect(patches.length).toBe(12);
           // A page of a plugin in the area of the tabs is not a terminal.
