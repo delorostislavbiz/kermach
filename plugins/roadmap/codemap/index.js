@@ -11,6 +11,8 @@ const crypto = require('crypto');
 
 /** The project file list: a walk shared with "Files". */
 const { entriesOrHang, within, hungError, HUNG, SKIP } = require('../../../dist/main/project-files');
+/** The folders a person left out of the map. */
+const skips = require('./skip');
 
 /** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;
@@ -23,6 +25,40 @@ const MINIFIED = /\.min\.(?:js|mjs|cjs)$/i;
  * `callers delete` in src gave lines from vendor\web-tree-sitter.cjs and marked.umd.js. There is no own code there.
  */
 const VENDOR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)\/|\.(?:umd|bundle)\.(?:js|mjs|cjs)$/i;
+/** The end of a third-party folder name in a path. */
+const VENDOR_DIR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)(?=\/)/i;
+/**
+ * What of the project goes into the map, by path alone: code files outside the listed folders and foreign code. What is left out is counted, not listed:
+ * a folder of probes may have tens of thousands of files, and the header is read whole. Shared by build and the map process (worker.js).
+ * @param {string[]} skip folders of the list (skip.js)
+ */
+function sieve(skip) {
+  const listed = skips.finder(skip);
+  /** @type {Map<string, number>} */
+  const list = new Map([...skip].sort().map((d) => [d, 0]));
+  /** @type {Map<string, number>} */
+  const vendor = new Map();
+  let built = 0;
+  return {
+    /** Is the entry for the map; for a folder, whether code of the map may lie in it. @param {string} rel with forward slashes @param {boolean} dir */
+    takes(rel, dir) {
+      const code = dir || !LANG_OF[path.extname(rel).toLowerCase()] ? 0 : 1;
+      const own = listed(rel);
+      if (own) { list.set(own, /** @type {number} */ (list.get(own)) + code); return false; }
+      const m = VENDOR_DIR.exec(dir ? `${rel}/` : rel);
+      if (m) {
+        const d = rel.slice(0, m.index + m[0].length);
+        if (code) vendor.set(d, (vendor.get(d) || 0) + 1);
+        return false;
+      }
+      if (dir) return true;
+      if (code && VENDOR.test(rel)) { built++; return false; }
+      return !!code;
+    },
+    /** For the map header. @returns {import('./skip').LeftOut} */
+    leftOut: () => ({ list: [...list], vendor: [...vendor].sort((a, b) => (a[0] < b[0] ? -1 : 1)), built }),
+  };
+}
 /** A declaration signature: the first line, no longer than this. */
 const SIG_MAX = 120;
 /** Rename attempts when writing the map; a pause up to 20·i ms, in total no more than 0.6 s (t856). */
@@ -529,6 +565,7 @@ async function build(root, o = {}) {
   const list = await entriesOrHang(root, stop);
   // No folder: an empty list with missing (t854, t861): the map would come out empty instead of an error.
   if (list.missing) throw new Error(`нет папки ${root}`);
+  const sift = sieve((await skips.load(root)).skip);
   const ps = await openParser(o);
   /** @type {any[]} */
   const files = [];
@@ -541,11 +578,9 @@ async function build(root, o = {}) {
     for (const e of list.entries) {
       if (stop()) { cancelled = true; break; }
       if (e.dir) continue;
-      const lang = LANG_OF[path.extname(e.rel).toLowerCase()];
-      if (!lang) continue;
       const rel = e.rel.split(path.sep).join('/');
-      // Foreign code (t924) stays out of the map and has no list in the header: composer vendor may have thousands of files.
-      if (VENDOR.test(rel)) continue;
+      if (!sift.takes(rel, false)) continue;
+      const lang = LANG_OF[path.extname(e.rel).toLowerCase()];
       if (MINIFIED.test(rel)) { skipped.minified.push(rel); continue; }
       const full = path.join(root, e.rel);
       let st;
@@ -580,7 +615,7 @@ async function build(root, o = {}) {
     codemap: FORMAT, extract: EXTRACT, root, built: new Date().toISOString(), parser: ps.name, grammars: ps.grammars || null,
     // File selection rules: if they changed, the map composition is different.
     rules: { maxBytes: MAX_BYTES, minified: MINIFIED.source, vendor: VENDOR.source, skipDirs: [...SKIP], links: 'skip', langs: LANG_OF },
-    git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped,
+    git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped, leftOut: sift.leftOut(),
   };
   if (list.noIgnore) Object.assign(head, { noIgnore: list.noIgnore });
   if (list.cut) Object.assign(head, { cut: list.cut });
@@ -669,4 +704,4 @@ async function readMapAsync(file) {
   return typeof got === 'string' ? parseMap(got) : null;
 }
 
-module.exports = { build, extract, fill, openParser, toJsonl, writeMap, readMap, readMapAsync, inside, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };
+module.exports = { build, extract, fill, openParser, toJsonl, writeMap, readMap, readMapAsync, inside, sieve, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };

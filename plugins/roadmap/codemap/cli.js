@@ -4,10 +4,12 @@
 // the command only reads: map.jsonl, links.js (links, t839) and, for "by words", the text of the files from the map.
 // The answer is lines "file:lines kind name", from exact to "maybe". If a file changed after the map was built, there is a mark: lines may have shifted.
 // "By meaning" (meaning) is not connected yet (decision 14.10, the decisions record "semantics postponed"): it searches by words and says so openly.
+// The map leaves out third-party folders and the folders of .kermach\codemap.json (skip.js): every answer names them, and skip and keep change the list.
 // As in Orca: it has a built-in ripgrep (text search), no declaration map and no command for an agent, so there is nothing to compare with.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { fold, under } = require('./skip.js');
 
 /** The limit of one answer of any command, in lines and in characters, the closing lines included. */
 const ANSWER_LINES = 100;
@@ -29,9 +31,12 @@ const HELP = `kermach code — поиск по карте кода проект�
   kermach code meaning "ВОПРОС"  по смыслу — пока не подключён, ищет по словам; запрос записывается для счётчика в «Роадмапе»
                                  строка «слабый ответ» перед местами — слов запроса в коде нет или у лучшего места совпала
                                  половина слов и меньше: места, скорее всего, не те — ищите grep или другими словами
+  kermach code skip              какие папки не входят в карту и какие программа предлагает убрать: пробы, копии, сборки
+  kermach code skip ПАПКА…       не брать папки в карту и в поиск. Решает человек или главная сессия: агенту карты — отказ, код 5
+  kermach code keep ПАПКА…       вернуть папки в поиск или оставить в нём и больше не предлагать; отказ — как у skip
   kermach code --help            эта справка
 
-Ключи, у всех команд:
+Ключи, у всех команд поиска:
   --in ПАПКА   только эта папка: у find — объявления и строки, у words и meaning — места, у callers — места вызовов,
                у calls — объявления из этой папки; то, что они вызывают, и заголовок «== …» могут быть вне папки.
                ПАПКА — от папки проекта (как файлы в ответе); ./ и ../ — от текущей
@@ -44,11 +49,14 @@ const HELP = `kermach code — поиск по карте кода проект�
 Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
 (M — сколько разных строк нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N»;
 объявления, которым не хватило места, сведены в одну строку «ещё мест с этим именем».
+Чего нет в карте: node_modules, .git, всё из .gitignore, чужие библиотеки (vendor, third_party, bower_components), готовые сборки
+одним файлом (*.min.js, *.umd.js, *.bundle.js), файлы больше 1 МБ и папки из списка .kermach\\codemap.json. Папки из списка и папки
+чужих библиотек названы в конце каждого ответа, с числом файлов кода: ищите там grep.
 Порядок: find ИМЯ — место; callers ИМЯ — откуда зовут; не знаете имени — words "слова из кода".
 
-Коды выхода: 0 — есть ответ, 1 — не те аргументы, 3 — карты нет или она устарела, 6 — ничего не нашлось.`;
+Коды выхода: 0 — есть ответ, 1 — не те аргументы, 3 — карты нет или она устарела, 5 — нет доступа, 6 — ничего не нашлось.`;
 
-const CMDS = ['find', 'callers', 'calls', 'words', 'meaning'];
+const CMDS = ['find', 'callers', 'calls', 'words', 'meaning', 'skip', 'keep'];
 /** Control characters and text direction characters do not go into the agent terminal (like clean in bin\lib\kermach.js). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
@@ -80,13 +88,13 @@ const others = (count, rows) => `…ещё мест с этим именем: ${
  * Rows go before headers: with many declarations the headers alone would take the whole limit and the answer would name no call.
  * Rows are taken from each place in turn, exact ones first, and a row already in the answer is not repeated under another place.
  * Places whose header does not fit are summed up in one line.
- * @param {string[]} notes @param {Place[]} places
+ * @param {string[]} notes @param {Place[]} places @param {string[]} [closing] lines the caller adds after the counter, their room is kept
  * @returns {{ lines: string[], shown: number, total: number, files: string[] }} files are those named in the answer; total counts different rows
  */
-function fit(notes, places) {
-  let lines = ANSWER_LINES - TAIL_LINES;
-  let chars = ANSWER_CHARS - TAIL_LINES * (LINE_CHARS + 1);
+function fit(notes, places, closing = []) {
   const size = (/** @type {string[]} */ texts) => texts.reduce((a, t) => a + t.length + 1, 0);
+  let lines = ANSWER_LINES - TAIL_LINES - closing.length;
+  let chars = ANSWER_CHARS - TAIL_LINES * (LINE_CHARS + 1) - size(closing);
   /** All the texts or none of them. @param {string[]} texts */
   const take = (...texts) => {
     if (lines < texts.length || chars < size(texts)) return false;
@@ -191,9 +199,6 @@ function folderOf(root, dir) {
   if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) die(`code: папка вне проекта: ${clip(full)}`, 1);
   return rel.split(path.sep).join('/');
 }
-
-/** Windows and macOS disks do not tell letter cases apart, and git may keep another case than the disk. @param {string} s */
-const fold = (s) => (process.platform === 'linux' ? s : s.toLowerCase());
 
 /**
  * The map file and the project folder. KERMACH_CODEMAP is the path to map.jsonl directly (checks, a foreign folder); the project folder is then root from the map header.
@@ -393,6 +398,101 @@ function changed(map, root, files) {
   });
 }
 
+/** A folder in an answer: of a long path the end is kept, it tells the folders apart. @param {string} dir @param {number} [max] */
+const brief = (dir, max = 45) => { const t = clip(dir, Infinity); return t.length > max ? `…${t.slice(1 - max)}`.replace(/^…[\udc00-\udfff]/, '…') : t; };
+
+/** Folders with their counts in one line, the biggest first; those that do not fit are summed up. @param {string} head @param {{ dir: string, files: number, twin?: string }[]} list @param {string} [tail] */
+function folders(head, list, tail = '') {
+  const sum = (/** @type {{ files: number }[]} */ l) => l.reduce((a, x) => a + x.files, 0);
+  const names = [...list].sort((a, b) => b.files - a.files || (a.dir < b.dir ? -1 : 1)).map((x) => ({ ...x, text: `${brief(x.dir)} (файлов ${x.files}${x.twin ? `, как в ${brief(x.twin)}` : ''})` }));
+  const room = LINE_CHARS - head.length - tail.length - 45;
+  let n = 0;
+  for (let used = 0; n < names.length && (used += names[n].text.length + 2) <= room; ) n++;
+  const rest = names.slice(n);
+  return clip(`${head}${names.slice(0, n).map((x) => x.text).join(', ')}${rest.length ? ` и ещё папок ${rest.length} (файлов ${sum(rest)})` : ''}${tail}`);
+}
+/** @param {[string, number][]} pairs */
+const asList = (pairs) => pairs.map(([dir, files]) => ({ dir, files }));
+
+/** Whether a card agent or an automation called the command: they do not decide what the project leaves out of the search. The roadmap builder does. */
+function called() {
+  const env = (/** @type {string} */ n) => String(require('../../../daemon/platform').envOf(process.env, n) || '').trim();
+  return env('AUTOMATION') ? 'прогон автоматизации (KERMACH_AUTOMATION)' : env('CARD') && env('CARD') !== 'compose' ? 'агент карты (вкладка с KERMACH_CARD)' : '';
+}
+
+/**
+ * The list of folders and the map by it: what an answer may search and what it has to name.
+ * @param {{ head: any, files: any[] }} map @param {string} root
+ */
+function sorted(map, root) {
+  const skips = require('./skip.js');
+  const list = skips.read(root);
+  // A spoiled file: the map was built by the last good list, it stays.
+  const skip = list.broken ? skips.leftOf(map.head).list.map(([d]) => d) : list.skip;
+  const { files, left, back } = skips.apply(map, skip);
+  return { list, files, left, back, propose: () => skips.candidates(files, list.keep) };
+}
+
+/** kermach code skip without folders: what is left out and what is proposed. @param {ReturnType<typeof sorted>} s @param {any} head the map header */
+function skipList(s, head) {
+  const row = (/** @type {string} */ dir, /** @type {number} */ files, why = '') => ({ text: `  ${brief(dir, 150)} — файлов ${files}${why ? `, ${why}` : ''}`, file: '', maybe: false });
+  const rows = (/** @type {[string, number][]} */ l) => [...l].sort((a, b) => b[1] - a[1]).map(([d, n]) => row(d, n));
+  const sk = head.skipped || {};
+  const size = (/** @type {any} */ l) => (Array.isArray(l) ? l.length : 0);
+  const single = [[s.left.built + size(sk.minified), '*.min.js, *.umd.js, *.bundle.js'], [size(sk.big), 'больше 1 МБ'], [size(sk.links), 'ссылки'], [size(sk.failed), 'не удалось разобрать']]
+    .filter(([n]) => n).map(([n, name]) => row(String(name), Number(n)));
+  const places = [
+    { head: 'не входят в карту кода по списку .kermach/codemap.json:', file: '', rows: rows(s.left.list) },
+    { head: 'похоже на лишнее, сейчас в поиске; решает человек или главная сессия:', file: '', rows: s.propose().map((c) => row(c.dir, c.files, c.twin ? c.why.replace(c.twin, brief(c.twin)) : c.why)) },
+    { head: 'чужие библиотеки, их программа не берёт никогда:', file: '', rows: rows(s.left.vendor) },
+    { head: 'отдельные файлы не в карте:', file: '', rows: single },
+  ].filter((p) => p.rows.length);
+  const closing = [
+    ...(s.list.error ? [clip(s.list.error)] : []),
+    ...(s.back.length ? [waiting(s.back)] : []),
+    ...(s.list.keep.length ? [clip(`оставлены в поиске, их программа не предлагает: ${s.list.keep.map((d) => brief(d)).join(', ')}`)] : []),
+    'не брать в карту — kermach code skip ПАПКА; вернуть или оставить в поиске — kermach code keep ПАПКА',
+  ];
+  const { lines, shown, total } = fit(places.length ? [] : ['в карте весь код проекта: лишних папок программа не видит'], places, closing);
+  process.stdout.write(`${[...lines, `показано ${shown} из ${total}${shown < total ? ', сначала самые большие' : ''}`, ...closing].join('\n')}\n`);
+}
+
+/** The line about folders taken off the list: the map does not have their files yet. @param {[string, number][]} back */
+const waiting = (back) => folders('ещё не в карте кода: ', asList(back), ' — вернули в поиск, Kermach добавит сам, пока открыто окно проекта');
+
+/**
+ * kermach code skip and keep with folders: change the list.
+ * @param {'skip' | 'keep'} cmd @param {string[]} dirs @param {string} root @param {ReturnType<typeof sorted>} s
+ */
+function decide(cmd, dirs, root, s) {
+  const skips = require('./skip.js');
+  const { list } = s;
+  if (list.error) die(`code ${cmd}: ${clip(list.error)}. Исправьте файл или удалите его, список не менял`, 1);
+  const known = [...list.skip, ...list.keep];
+  /** @type {string[]} */
+  const got = [];
+  for (const x of dirs) {
+    // A folder of the list may be gone from the disk: it is known by its name.
+    const dir = (cmd === 'keep' && known.find((d) => fold(d) === fold(skips.folder(x)))) || folderOf(root, x);
+    const name = clip(dir, 100);
+    if (!dir) die(`code ${cmd}: ${clip(x, 100)} — это вся папка проекта, нужна папка внутри неё`, 1);
+    const lib = s.left.vendor.find(([v]) => under(dir, v));
+    if (lib) die(`code ${cmd}: ${name} — чужие библиотеки, программа не берёт их в карту никогда`, 1);
+    const over = cmd === 'keep' && list.skip.find((d) => d !== dir && under(dir, d));
+    if (over) die(`code keep: ${name} лежит внутри папки ${clip(over, 100)}, а она не входит в карту целиком. Верните её: kermach code keep ${clip(over, 100)}`, 1);
+    got.push(dir);
+  }
+  const without = (/** @type {string[]} */ l) => l.filter((d) => !got.some((g) => under(d, g)));
+  const next = cmd === 'skip'
+    ? { ...list, skip: skips.outer([...list.skip, ...got]), keep: without(list.keep) }
+    : { ...list, skip: without(list.skip), keep: skips.outer([...list.keep, ...got]) };
+  try { skips.write(root, next); } catch (e) { die(`code ${cmd}: список не записан: ${clip(String(e && /** @type {any} */ (e).message || e))}`, 1); }
+  const names = clip(got.map((d) => brief(d)).join(', '), 200);
+  process.stdout.write(`${cmd === 'skip' ? `не в карте кода и не в поиске: ${names}` : `в поиске: ${names}`}
+список — ${skips.NAME}; карту Kermach обновит сам, пока открыто окно проекта
+${cmd === 'skip' ? 'вернуть — kermach code keep ПАПКА' : 'убрать — kermach code skip ПАПКА'}\n`);
+}
+
 /** @param {string[]} argv arguments after "code" */
 function main(argv) {
   const cmd = argv[0];
@@ -402,7 +502,13 @@ function main(argv) {
   const keys = keysOf(argv.slice(1));
   if (keys.help) return help();
   const q = keys.words.join(' ').trim();
-  if (!q) die(`code ${cmd}: нужно ${cmd === 'words' || cmd === 'meaning' ? 'слово или фраза в кавычках' : 'имя: функция, класс или метод'}. Справка — kermach code --help`, 1);
+  const deciding = cmd === 'skip' || cmd === 'keep';
+  if (deciding) {
+    if (keys.dir !== null || keys.short || keys.count) die(`code ${cmd}: ключи --in, --short и --count — только у команд поиска`, 1);
+    if (cmd === 'keep' && !q) die('code keep: нужна папка, например kermach code keep build', 1);
+    const who = q && called();
+    if (who) die(`code ${cmd}: нет доступа — команду вызвал ${who}. Какие папки не искать, решает человек или главная сессия`, 5);
+  } else if (!q) die(`code ${cmd}: нужно ${cmd === 'words' || cmd === 'meaning' ? 'слово или фраза в кавычках' : 'имя: функция, класс или метод'}. Справка — kermach code --help`, 1);
   const t0 = performance.now();
   const where = locate();
   if (!where.file) die(`карты кода нет: ни в ${process.cwd()}, ни выше нет .kermach\\codemap\\map.jsonl. Карту строит Kermach, пока открыто окно проекта с папкой .kermach. Пока — ищите grep по файлам.`, 3);
@@ -410,6 +516,10 @@ function main(argv) {
   const map = cm.readMap(where.file);
   if (!map) die(`карта ${where.file} старой версии или недостроена — Kermach пересоберёт её сам, пока открыто окно проекта. Пока — ищите grep по файлам.`, 3);
   const root = where.project || map.head.root;
+  const sort = sorted(map, root);
+  if (deciding) return q ? decide(cmd, keys.words, root, sort) : skipList(sort, map.head);
+  // Links and "maybe" are decided by the map without the folders left out, as in a map built by the same list.
+  map.files = sort.files;
   const dir = keys.dir === null ? '' : folderOf(root, keys.dir);
   const prefix = dir && fold(`${dir}/`);
   /** Is the file in the folder of --in. The map stays whole: links and "maybe" are decided by all declarations. @param {string} file */
@@ -418,6 +528,19 @@ function main(argv) {
   const inMap = map.files.filter((/** @type {any} */ r) => inDir(r.file));
   const shownDir = clip(dir, 100);
   const here = dir ? ` в папке ${shownDir}` : '';
+  /** The folder of --in is inside a folder left out, or the other way round. @param {string} d */
+  const near = (d) => !dir || under(d, dir) || under(dir, d);
+  const outOf = [...sort.left.list, ...sort.left.vendor].filter(([d]) => near(d));
+  const back = sort.back.filter(([d]) => near(d));
+  // A person or the main session decides, so a card agent is not asked; one folder or a bare count is not the place to ask either.
+  const extra = dir || keys.count || called() ? [] : sort.propose();
+  /** Lines after the counter: what the search did not look into. */
+  const closing = [
+    ...(outOf.some(([, n]) => n) ? [folders('не в карте кода (ищите там grep): ', asList(outOf.filter(([, n]) => n)))] : []),
+    ...(back.length ? [waiting(back)] : []),
+    ...(extra.length ? [folders('похоже на пробы, копии или сборки: ', extra, ' — решает человек или главная сессия: kermach code skip')] : []),
+    ...(sort.list.error ? [clip(sort.list.error)] : []),
+  ];
   /** Lines before the places: what the answer is. @type {string[]} */
   const notes = [];
   /** How to read the places: not needed when only the count is asked. @type {string[]} */
@@ -504,19 +627,21 @@ function main(argv) {
   const tally = (/** @type {number} */ total) => `показано 0 из ${total} (только счёт)`;
   const noFiles = !!dir && !inMap.length;
   if (noFiles || (!places.length && !declared)) {
-    const none = noFiles ? `в папке ${shownDir} нет файлов из карты кода — ищите grep по файлам`
+    const whole = outOf.find(([d]) => under(dir, d));
+    const none = noFiles && whole ? `папка ${shownDir} не входит в карту кода: ${sort.left.vendor.includes(whole) ? 'это чужие библиотеки' : 'она в списке .kermach/codemap.json'}`
+      : noFiles ? `в папке ${shownDir} нет файлов из карты кода — ищите grep по файлам`
       : outside ? `в папке ${shownDir} объявления «${asked}» нет (вне неё: ${outside}) — уберите --in или назовите другую папку`
       : `ничего не нашлось по «${asked}»${here} в карте (${inMap.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
-    process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0)].map((l) => clip(l)).join('\n')}\n`);
+    process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
     process.exit(6);
   }
   if (keys.count) {
     const total = different(places);
-    process.stdout.write(`${[...notes, ...(!total && empty ? [empty] : []), tally(total)].map((l) => clip(l)).join('\n')}\n`);
+    process.stdout.write(`${[...notes, ...(!total && empty ? [empty] : []), tally(total), ...closing].map((l) => clip(l)).join('\n')}\n`);
     return;
   }
-  const { lines: out, shown, total, files } = fit([...notes, ...about], places);
-  out.push(counter(shown, total));
+  const { lines: out, shown, total, files } = fit([...notes, ...about], places, closing);
+  out.push(counter(shown, total), ...closing);
   const moved = changed(map, root, files);
   if (moved.length) out.push(clip(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`));
   out.push(`карта от ${String(map.head.built).slice(0, 16).replace('T', ' ')} UTC, ${Math.round(performance.now() - t0)} мс`);

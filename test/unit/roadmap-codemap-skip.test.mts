@@ -241,6 +241,22 @@ describe('kermach code, folders left out of the map', { timeout: 120000 }, () =>
   });
 });
 
+describe('the closing lines and the limit', { timeout: 120000 }, () => {
+  it('an answer that fills the limit keeps the room for them', async () => {
+    const all: Record<string, string> = { ...PROJECT, ...ten('probes') };
+    for (let i = 0; i < 150; i++) all[`src/m${i}.js`] = `function many() {}\nfunction by${i}() { many(); }\n`;
+    const r = await mapped('full', all, { skip: ['spikes'] });
+    fs.appendFileSync(path.join(r, 'src/m0.js'), '\n');
+    const a = code(r, ['callers', 'many']);
+    expect(a.lines).toHaveLength(100);
+    expect(a.out.length).toBeLessThanOrEqual(8000);
+    expect(left(a)).toEqual([SPIKES]);
+    expect(proposed(a)).toHaveLength(1);
+    expect(a.out).toMatch(/^изменены после сборки карты/m);
+    expect(a.out).toMatch(/^показано 15 из 150/m);
+  });
+});
+
 describe('kermach code skip and keep', { timeout: 120000 }, () => {
   let root = '';
   let n = 0;
