@@ -3,6 +3,8 @@
 // legacy page (SMOKE_PHASE=menu-old) each step writes what is painted, what main was asked, where the focus is and what is
 // on the disk to SMOKE_LEGACY; with the new one (menu-new) the same steps are held against that file. The mouse and the keys
 // are real events of the window. No window is ever shown.
+// Each step is held to the record of the legacy page too (legacy-record.cjs, menu.json, S10): the phase -old and the comparison with
+// SMOKE_LEGACY go with the legacy pages, the record stays.
 // Usage: electron test/smoke/pages-menu.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
 // SMOKE_LEGACY, SMOKE_WORK; by hand SMOKE_SHOTS, a folder for a picture of each menu and dialog)
 // Main is the real one: projects are added, made, copied and deleted, with git, all under SMOKE_WORK, a folder of this run. The
@@ -48,8 +50,12 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
 const { paintedOf, differences } = require('./painted.cjs');
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
+const { RECORDING, recordOf, drawingOf } = require('./legacy-record.cjs');
+const { version: VERSION } = require('../../package.json');
 const NEW = process.env.SMOKE_PHASE === 'menu-new';
 const SHOTS = process.env.SMOKE_SHOTS;
+/** The legacy page writes the record instead of being held to it. */
+const WRITES = RECORDING && !NEW;
 
 // Everything this file makes or deletes is in here, and here is a folder of the system's temporary one.
 const WORK = fs.realpathSync.native(String(process.env.SMOKE_WORK));
@@ -241,11 +247,26 @@ const run = async () => {
 
     const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
     const seen = {};
+    const record = recordOf('menu');
+    /** The folder of the run, as the system writes it and as it was given: a project of another phase is in the list by its path. */
+    const bases = [path.dirname(WORK), path.dirname(String(process.env.SMOKE_WORK))];
+    /** A step without the folder of the run and the version of the program. */
+    const lasting = (v) => {
+      let s = JSON.stringify(v).replaceAll(`Kermach ${VERSION}`, 'Kermach <version>');
+      for (const base of bases) s = s.replaceAll(JSON.stringify(base).slice(1, -1), '<base>');
+      return JSON.parse(s);
+    };
     /** Holds a step against the same step of the legacy page: what is painted, and the facts. */
     const hold = (name, { painted = [], ...facts }) => {
       check(`${name}: done once`, !(name in seen));
       seen[name] = plain({ painted, facts });
       lines.push(`info ${name}: ${JSON.stringify(seen[name].facts)}`);
+      const kept = lasting({ draw: drawingOf(seen[name].painted), facts: seen[name].facts });
+      if (WRITES) record.make(name, kept);
+      else {
+        const other = record.differs(name, kept);
+        check(`${name}: as recorded of the legacy page`, !other, other);
+      }
       if (!NEW) return;
       const was = before[name] || { painted: [], facts: null };
       const bad = [differences(was.painted, seen[name].painted)];
@@ -700,6 +721,13 @@ const run = async () => {
       `not made: ${Object.keys(before)
         .filter((x) => !seen[x])
         .join('; ')}`,
+    );
+    if (WRITES) record.save();
+    const wanted = Object.keys(record.states());
+    check(
+      `every step of the record is made (${wanted.length}${WRITES ? ', written now' : ''})`,
+      Object.keys(seen).join() === wanted.join(),
+      `not made: ${wanted.filter((x) => !seen[x]).join('; ')}`,
     );
     check('the page wrote no error', !errors.length, errors.join('; '));
     check(
