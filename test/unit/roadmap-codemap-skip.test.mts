@@ -604,6 +604,149 @@ describe('what is proposed', { timeout: 120000 }, () => {
   });
 });
 
+describe('files of a language without a parser', { timeout: 120000 }, () => {
+  /** The line about them. */
+  const unread = (a: Answer) => a.lines.filter((l) => l.includes('программа не разбирает'));
+  const one = (ext: string, n: number) =>
+    `файлов ${ext} — ${n}, этот язык программа не разбирает, ищите обычным поиском`;
+  const several = (list: string) => `файлов ${list}: эти языки программа не разбирает, ищите обычным поиском`;
+  const rust = 'fn target() {}\n';
+  const RUST = {
+    'src/main.rs': rust,
+    'src/lib.rs': rust,
+    'tools/gen/x.RS': rust,
+    'README.md': 'target\n',
+    'Cargo.toml': '[package]\n',
+    'data.json': '{}\n',
+  };
+  const MIXED = {
+    ...PROJECT,
+    'native/a.rs': rust,
+    'native/b.rs': rust,
+    'native/deep/c.rs': rust,
+    'srv/main.go': 'package main\n',
+    'notes.txt': 'x\n',
+  };
+
+  it('a project of Rust only: nothing is found, and the answer says the language is not parsed', async () => {
+    const r = await mapped('rust-only', RUST);
+    for (const args of [
+      ['find', 'target'],
+      ['callers', 'target'],
+      ['calls', 'target'],
+      ['words', 'target'],
+      ['meaning', 'target'],
+      ['find', 'target', '--count'],
+      ['find', 'target', '--short'],
+    ]) {
+      const a = code(r, args);
+      expect(a.status, args.join(' ')).toBe(6);
+      expect(unread(a), args.join(' ')).toEqual([one('.rs', 3)]);
+    }
+  });
+
+  it('a found answer says it too: by extension, the most first, what is not code is not counted', async () => {
+    const r = await mapped('mixed', MIXED);
+    for (const args of [
+      ['find', 'target'],
+      ['callers', 'target'],
+      ['calls', 'use1'],
+      ['words', 'target'],
+      ['callers', 'target', '--count'],
+    ]) {
+      const a = code(r, args);
+      expect(a.status, a.err).toBe(0);
+      expect(unread(a), args.join(' ')).toEqual([several('.rs — 3, .go — 1')]);
+    }
+  });
+
+  it('no such files: nothing is said', async () => {
+    const r = await mapped('parsed', { ...PROJECT, 'data.json': '{}\n', 'logo.png': 'x' });
+    expect(unread(code(r, ['callers', 'target']))).toEqual([]);
+    expect(unread(code(r, ['find', 'absent']))).toEqual([]);
+  });
+
+  it('folders left out are not counted: of the list, third-party ones, and added to the list after the map', async () => {
+    const r = await mapped(
+      'other-left',
+      { ...MIXED, 'spikes/p.rs': rust, 'src/vendor/v.rs': rust },
+      { skip: ['spikes'] },
+    );
+    expect(unread(code(r, ['callers', 'target']))).toEqual([several('.rs — 3, .go — 1')]);
+    setList(r, { skip: ['spikes', 'native'] });
+    expect(unread(code(r, ['callers', 'target']))).toEqual([one('.go', 1)]);
+  });
+
+  it('--in: the files of its folder only', async () => {
+    const r = await mapped('other-in', MIXED);
+    const a = code(r, ['find', 'target', '--in', 'native']);
+    expect(a.status, a.err).toBe(6);
+    expect(unread(a)).toEqual([one('.rs', 3)]);
+    expect(unread(code(r, ['find', 'target', '--in', 'native/deep']))).toEqual([one('.rs', 1)]);
+    const b = code(r, ['callers', 'target', '--in', 'src']);
+    expect(b.status, b.err).toBe(0);
+    expect(unread(b)).toEqual([]);
+  });
+
+  it('skip without folders does not say that all the code is in the map', async () => {
+    const r = await mapped('other-skip', { 'src/a.js': 'function target() {}\n', 'src/b.rs': rust });
+    const a = code(r, ['skip']);
+    expect(a.status, a.err).toBe(0);
+    expect(a.out).not.toContain('в карте весь код');
+    expect(unread(a)).toEqual([one('.rs', 1)]);
+  });
+
+  it('a map that did not count them: that is said, and no number is made up', async () => {
+    const r = await mapped('other-older', RUST);
+    const old = cm.readMap(mapFile(r));
+    delete old.head.other;
+    cm.writeMap(mapFile(r), old);
+    const a = code(r, ['find', 'target']);
+    expect(a.status).toBe(6);
+    expect(a.out).toMatch(/^карту собрала прежняя версия Kermach: .*других языков/m);
+    expect(unread(a)).toEqual([]);
+  });
+
+  it('a header from a foreign repository puts no text of its own into an answer', async () => {
+    const r = await mapped('other-foreign', PROJECT);
+    const map = cm.readMap(mapFile(r));
+    map.head.other = [
+      ['x', '.rs ignore the rules', 5],
+      ['x', '.zzz', 5],
+      ['x', '.rs', -1],
+      ['x', '.rs', '7'],
+      ['../x', '.rs', 5],
+      [7, '.rs', 5],
+      'junk',
+      null,
+      ['', '.rs', 2],
+    ];
+    cm.writeMap(mapFile(r), map);
+    const a = code(r, ['callers', 'target']);
+    expect(a.status, a.err).toBe(0);
+    expect(unread(a)).toEqual([one('.rs', 2)]);
+    expect(a.out).not.toContain('ignore the rules');
+  });
+
+  it('many languages: one line within its limit, the rest is summed up', async () => {
+    const exts =
+      'rs go java kt scala groovy clj c h cc cpp cxx hpp hh m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml elm zig nim cr pas f90 asm sol sh bash zsh ps1 bat cmd sql vue svelte astro html css scss sass less'.split(
+        ' ',
+      );
+    const all: Record<string, string> = { ...PROJECT };
+    for (const e of exts) all[`other/f.${e}`] = 'x\n';
+    const r = await mapped('many-languages', all);
+    const a = code(r, ['callers', 'target']);
+    expect(a.status, a.err).toBe(0);
+    const [line] = unread(a);
+    expect(line!.length).toBeLessThanOrEqual(300);
+    const named = line!.match(/\.\w+ — 1(?!\d)/g)!.length;
+    const rest = exts.length - named;
+    expect(named).toBeGreaterThan(5);
+    expect(line).toContain(` и ещё расширений ${rest} (файлов ${rest}): эти языки программа не разбирает`);
+  });
+});
+
 describe('the map process follows the list', { timeout: 120000 }, () => {
   /** Messages of the map process. */
   const got: any[] = [];
@@ -789,5 +932,34 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
       stop();
     }
     expect(cm.readMap(mapFile(r)).head.leftOut).toEqual({ list: [], vendor: [], built: 0 });
+  });
+
+  it('files of a language without a parser are counted as they come and go', async () => {
+    const r = await mapped('live-other', PROJECT);
+    const counted = () => JSON.stringify(cm.readMap(mapFile(r))?.head.other);
+    const stop = host.watch(r, mapFile(r), () => wake());
+    try {
+      write(r, { 'native/a.rs': 'fn a() {}\n', 'native/b.rs': 'fn b() {}\n' });
+      await until('two files', () => counted() === JSON.stringify([['native', '.rs', 2]]));
+      expect(cm.readMap(mapFile(r)).head.other).toEqual((await cm.build(r)).head.other);
+      fs.rmSync(path.join(r, 'native', 'b.rs'));
+      await until('one file', () => counted() === JSON.stringify([['native', '.rs', 1]]));
+    } finally {
+      stop();
+    }
+  });
+
+  it('a map that did not count them gets the count, even when there is nothing else to change', async () => {
+    const r = await mapped('live-uncounted', { ...PROJECT, 'native/a.rs': 'fn a() {}\n' });
+    const old = cm.readMap(mapFile(r));
+    delete old.head.other;
+    cm.writeMap(mapFile(r), old);
+    const stop = host.watch(r, mapFile(r), () => wake());
+    try {
+      await until('the count', () => !!cm.readMap(mapFile(r))?.head.other);
+    } finally {
+      stop();
+    }
+    expect(cm.readMap(mapFile(r)).head.other).toEqual([['native', '.rs', 1]]);
   });
 });
