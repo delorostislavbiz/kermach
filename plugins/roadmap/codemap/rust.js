@@ -90,12 +90,29 @@ function partsOf(n) {
     // <Board as Count>::f: the type itself; whether it is a type parameter is known to full().
     case 'bracketed_type': return partsOf(n.namedChild(0));
     case 'qualified_type': return partsOf(n.childForFieldName('type'));
+    // dyn Shape + Send, (dyn Shape + Send), dyn for<'a> Fn(&'a u8): the first trait. A function type without a trait, fn(u8), has no name.
+    case 'dynamic_type': case 'function_type': return partsOf(n.childForFieldName('trait'));
+    case 'higher_ranked_trait_bound': return partsOf(n.childForFieldName('type'));
+    case 'bounded_type': return n.namedChildren.map(partsOf).find(Boolean) || null;
+    case 'tuple_type': return n.namedChildCount === 1 && !n.children.some((/** @type {any} */ c) => c.type === ',') ? partsOf(n.namedChild(0)) : null;
     default: return null;
   }
 }
 
-/** The type of an impl block: Board for impl<T> Count for crate::board::Board<T>; '' for other nodes and when it has no name (a slice, a tuple). @param {any} n */
-const implOf = (n) => (n.type === 'impl_item' ? (partsOf(n.childForFieldName('type')) || []).pop() || '' : '');
+/** A longer text of a type without a name is cut in a full name. */
+const TYPE_MAX = 40;
+/**
+ * The type of an impl block: Board for impl<T> Count for crate::board::Board<T>, Shape for impl dyn Shape; '' for other nodes.
+ * A slice, a tuple and the like have no name, there it is the type as it is written, without paths: [T], (A, Arc<B>). A dot parts full names, so it has none.
+ * @param {any} n
+ */
+function implOf(n) {
+  let type = n.type === 'impl_item' ? n.childForFieldName('type') : null;
+  while (type && type.type === 'reference_type') type = type.childForFieldName('type');
+  if (!type) return '';
+  const name = (partsOf(type) || []).pop();
+  return name || type.text.replace(/(?:\w*::)+|\./g, '').replace(/\s+/g, ' ').slice(0, TYPE_MAX).trim();
+}
 
 /** The kind of a declaration for the map; '' means it does not go there. @param {any} node @param {string} kind @param {string} name */
 function kindOf(node, kind, name) {
@@ -453,26 +470,47 @@ function linker(files, byName, parentOf, project) {
     return crates.get(name) || [];
   };
 
-  /** Methods and constants of a type; they may lie in another file than the type. @param {string} type @param {string} name @param {string} [near] a file to prefer: a namesake of the type may be elsewhere */
-  function membersOf(type, name, near) {
-    const all = named(name).filter((s) => (s.kind === 'method' || VARS.has(s.kind)) && last(parentOf(s)) === type);
+  /** The inline modules around a declaration with this full name. @param {string} file @param {string} q @returns {string[]} */
+  function innerOf(file, q) {
+    /** @type {string[]} */
+    const inner = [];
+    for (const p of q.split('.')) { if (!at(file, [...inner, p].join('.')).some((s) => s.kind === 'module')) break; inner.push(p); }
+    return inner;
+  }
+  /** A path from an inline module, then from its file: such a module is most often tests with `use super::*`. @param {string} file @param {string[]} inner @param {string[]} parts */
+  const reach = (file, inner, parts) => walk({ file, inner }, parts) || (inner.length ? walk({ file, inner: [] }, parts) : null);
+  /** The declarations a type name means where s is written; empty when it is not known: a type parameter, a type made by a macro, an alias. @param {Sym} s @param {string} type */
+  const typesAt = (s, type) => (reach(s.file, innerOf(s.file, s.q), [type])?.to || []).filter((t) => TYPES.has(t.kind) && t.kind !== 'type');
+  /** Methods and constants in the impl blocks of all types with this name. @param {string} type @param {string} name */
+  const membersOf = (type, name) => named(name).filter((s) => (s.kind === 'method' || VARS.has(s.kind)) && last(parentOf(s)) === type);
+  /**
+   * The members of a type; they may lie in another file than the type. foreign: all of them are written where this name means another type,
+   * so they are only "maybe". They are not dropped: an impl block may name its type by a path, and of two types under different #[cfg]
+   * a path comes to the first one.
+   * @param {string} type @param {string} name @param {Sym[]} decls the declarations of the type, empty when not known @param {string} near a file to prefer
+   */
+  function ownMembers(type, name, decls, near) {
+    const all = membersOf(type, name);
     const here = all.filter((s) => s.file === near);
-    return here.length ? here : all;
+    if (here.length) return { to: here, foreign: false };
+    const isOther = (/** @type {Sym} */ s) => { const is = typesAt(s, type); return is.length > 0 && !is.some((t) => decls.includes(t)); };
+    return { to: all, foreign: all.length > 0 && decls.length > 0 && all.every(isOther) };
   }
   /** The path of the type behind `type Name = a::B<T>;`, from the signature; null when it does not fit there or is not a path. @param {Sym} s @returns {string[] | null} */
   function aliased(s) {
     const m = /=\s*(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?((?:\w+::)*\w+)\s*[<;]/.exec(s.sig);
     return m && m[1] !== s.name ? m[1].split('::') : null;
   }
-  /** The methods written in traits: a type has them without a declaration of its own. @param {string} name */
-  const ofTraits = (name) => named(name).filter((s) => s.kind === 'method' && at(s.file, parentOf(s)).some((p) => p.kind === 'trait'));
+  /** The methods written in traits: a type has them without a declaration of its own. Those of impl dyn Trait lie outside the trait. @param {string} name */
+  const ofTraits = (name) => named(name).filter((s) => s.kind === 'method' && at(s.file, parentOf(s)).some((p) => p.kind === 'trait' && p.start <= s.start && s.end <= p.end));
 
-  /** Answers already found: the same path is asked by many calls. @type {Map<string, { to: Sym[], type?: string } | null>} */
+  /** @typedef {{ to: Sym[], type?: string, foreign?: boolean }} Found type: the path came to a type, and to are its members; foreign: see ownMembers */
+  /** Answers already found: the same path is asked by many calls. @type {Map<string, Found | null>} */
   const walked = new Map();
   /**
-   * The declarations at the end of a path, seen from a module; type: the path came to a type, and to are its members.
+   * The declarations at the end of a path, seen from a module.
    * The near places are looked at first; modules with `*` and other crates only when nothing nearer has the name.
-   * @param {Mod} start @param {string[]} asked @returns {{ to: Sym[], type?: string } | null}
+   * @param {Mod} start @param {string[]} asked @returns {Found | null}
    */
   function walk(start, asked) {
     const ask = `${start.file}\0${start.inner.join('.')}\0${asked.join('.')}`;
@@ -480,7 +518,7 @@ function linker(files, byName, parentOf, project) {
     if (got === undefined) walked.set(ask, (got = search(start, asked)));
     return got;
   }
-  /** @param {Mod} start @param {string[]} asked @returns {{ to: Sym[], type?: string } | null} */
+  /** @param {Mod} start @param {string[]} asked @returns {Found | null} */
   function search(start, asked) {
     /**
      * m, parts: the module and the path from it; opened: the path is that of a `use` of this module, so its start is not looked for
@@ -514,7 +552,7 @@ function linker(files, byName, parentOf, project) {
           go(near, [m], [...to, ...rest]);
           continue;
         }
-        if (type) return { to: rest.length === 1 ? membersOf(first, rest[0], type.file) : [], type: first };
+        if (type) return { ...(rest.length === 1 ? ownMembers(first, rest[0], here.filter((s) => TYPES.has(s.kind)), type.file) : { to: [] }), type: first };
         if (here.some((s) => s.kind === 'module')) go(near, [{ file: m.file, inner: [...m.inner, first] }], rest);
         const child = childOf(m, first);
         if (child) go(near, [child], rest);
@@ -549,11 +587,7 @@ function linker(files, byName, parentOf, project) {
     const free = (/** @type {Sym} */ s) => BARE.has(s.kind) || (byValue && VARS.has(s.kind)) || (kind === 'n' && s.kind === 'type');
     const caller = f.byId.get(inId);
     const cq = caller ? caller.q : '';
-    /** The inline modules around the call. @type {string[]} */
-    const inner = [];
-    for (const p of cq.split('.')) { if (!at(file, [...inner, p].join('.')).some((s) => s.kind === 'module')) break; inner.push(p); }
-    /** A path from the module of the call, then from the file: an inline module is most often tests with `use super::*`. @param {string[]} parts */
-    const reach = (parts) => walk({ file, inner }, parts) || (inner.length ? walk({ file, inner: [] }, parts) : null);
+    const inner = innerOf(file, cq);
 
     if (!recv) {
       // A function inside a function hides the outer ones. Constants of a type are not seen by a bare name.
@@ -563,15 +597,16 @@ function linker(files, byName, parentOf, project) {
       });
       const deep = Math.max(0, ...local.map((s) => parentOf(s).length));
       if (local.length) return hit(local.filter((s) => parentOf(s).length === deep), 'file');
-      const to = (reach([name])?.to || []).filter(free);
+      const to = (reach(file, inner, [name])?.to || []).filter(free);
       return to.length ? hit(to, to[0].file === file ? 'file' : 'import') : hit(all.filter(free), 'name', true);
     }
 
     const methods = all.filter((s) => s.kind === 'method');
     if (recv.endsWith('::')) {
       const parts = recv.slice(0, -2).split('::');
-      const got = reach([...parts, name]);
+      const got = reach(file, inner, [...parts, name]);
       const to = (got?.to || []).filter((s) => s.kind === 'method' || free(s));
+      if (got?.foreign) return hit([...new Set([...to, ...ofTraits(name)])], 'name', true);
       if (to.length) return hit(to, got?.type ? 'class' : 'import');
       const type = parts[parts.length - 1];
       if (!/^[A-Z]/.test(type)) return hit(all.filter(free), 'name', true);
@@ -585,11 +620,15 @@ function linker(files, byName, parentOf, project) {
       }
       return hit(ofTraits(name), 'name', true);
     }
+    let maybe = STD_METHODS.has(name);
     if (recv === 'self' && caller) {
-      const own = membersOf(last(parentOf(caller)), name, file).filter((s) => s.kind === 'method');
-      if (own.length) return hit(own, 'self');
+      const type = last(parentOf(caller));
+      const got = ownMembers(type, name, typesAt(caller, type), file);
+      const to = got.to.filter((s) => s.kind === 'method');
+      if (to.length && !got.foreign) return hit(to, 'self');
+      maybe ||= to.length > 0;
     }
-    return hit(methods, 'name', STD_METHODS.has(name));
+    return hit(methods, 'name', maybe);
   };
 }
 
