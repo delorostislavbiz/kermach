@@ -295,6 +295,10 @@ describe('a draft', () => {
           ['Saved t2', false],
           ['Saved t3', true],
         ]);
+        // The reading that waited ends before the plugin is stopped: nothing is left to write after the test.
+        go();
+        const fresh = await api.handle('board');
+        expect(fresh.cards.map((c: { title: string }) => c.title)).toEqual(['Card t1', 'Card t2', 'Card t3']);
       });
     } finally {
       go();
