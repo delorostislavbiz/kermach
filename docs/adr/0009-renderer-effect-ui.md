@@ -52,8 +52,8 @@ Here and below, a § with no file name is a section of `docs/answers-05-outline.
   (`docs/renderer-design.md` §4; `main/pages.ts`). It is `pages` and not `ui`, because `ui` is already the interface theme
   (the design note, departure 1).
 - The channel `next` goes first; stable stays on the legacy page until that window's parity (§3.2). The stable flip also
-  waits for the A/B within the limit, the memory hour, Rostyslav's answer to the parity list and the use of the `next-v*`
-  build (plan §5, S9; `docs/answers-05-s9.md` §5.6).
+  waits for the A/B within the limit, the memory hour, Rostyslav's answer to the parity list and one planned hour on an
+  installed `next-v1.3.0-3` (plan §5, S9).
 - No environment variable selects the page: it would reach every tab and agent (plan §1 (4)).
 - There is no control in the interface: «**No control in the interface,** unless Rostyslav asks for one.» (§3.2).
 - The stable flip of both windows is one release: «Prepare the stable flip as a draft PR, both windows in one release»
