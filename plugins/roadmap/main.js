@@ -3489,6 +3489,8 @@ module.exports = (ctx) => {
         // t1653: the line stayed in the field together with the person text: it is removed from the queue: after his Enter it is not needed a second time. One message, through tellNotify.
         // t1654: the window was closed in the pause: tellBye already told the person the line lies without Enter. Here we do not write the delivery journal, and a notification will not arrive after the stop.
         const fail = await typeTo(m.from, text, true, !!m.stash);
+        // #425: a question opened after the look above, nothing was typed: the line waits in its place, and the text set aside too.
+        if (fail === TAB_ASKS && !stopped) { tells.splice(i, 0, m); m.hold = 'ask'; busy.add(m.from); asking.add(m.from); askHold(m, m.from, m.id); i++; continue; }
         if (m.stash) {
           const draft = m.stash, from = m.from, id = m.id;
           if (!fail) { afterEnter(from, text, () => { void draftBack(from, draft, id); }); } else if (fail !== LEFT_CLOSED && fail !== TYPED_OVER) void draftBack(from, draft, id);

@@ -569,20 +569,25 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
     ['the same before a line with a dollar', '\n  Allow abc123 to go?\n\n  $ abc123\n'],
     ['words about trust', '\n  Do you trust the files of abc123?\n  exit\n'],
   ])('does not carry a line of a long command: %s', async (_name, lines) => {
-    for (const hook of [false, true]) {
+    // Also with a question whose words are not known here.
+    for (const [hook, words] of [
+      [false, 'Would you like to run'],
+      [true, 'Would you like to run'],
+      [false, 'Now run'],
+      [true, 'Now run'],
+    ] as const) {
       const p = start('codex');
       const sid = await p.run();
       if (hook) p.tabs[0]!.hook = { event: 'PermissionRequest', tool: 'Bash', what: 'Set-Content' };
-      p.screens.set(sid, longWith(lines).replace('`Set-Content -LiteralPath note1.txt', '`exit'));
+      const text = longWith(lines).replace('Would you like to run', words);
+      p.screens.set(sid, text.replace('`Set-Content -LiteralPath note1.txt', '`exit'));
       if (hook) p.state(sid, 'waiting');
       await p.comes('ждёт ответа');
       await rest(200);
       const board = await p.board();
       expect(p.about(sid)).toHaveLength(1);
       expect(JSON.stringify([p.got, board])).not.toContain('abc123');
-      expect(board.cards.find((x: any) => x.id === 't1').askScreen).toBe(
-        'Would you like to run the following command?',
-      );
+      expect(board.cards.find((x: any) => x.id === 't1').askScreen).toBe(`${words} the following command?`);
     }
   });
 
@@ -595,6 +600,9 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
       .replace('Do you want to proceed?', 'Proceed with it');
     expect(claude).toContain('Send abc123?');
     expect(askOnScreen(claude, 'claude')).toEqual({ kind: 'menu', text: 'Bash command' });
+    const close = claude.replace('\n\n Proceed', '\n Proceed');
+    expect(close).not.toBe(claude);
+    expect(askOnScreen(close, 'claude')).toEqual({ kind: 'menu', text: 'Bash command' });
   });
 
   it('does not take the words of the conversation for the question', () => {
@@ -602,6 +610,23 @@ describe('an agent that stands on a question', { timeout: 20000 }, () => {
     expect(askOnScreen(screenOf('codex-command').replace('  Would you like to run', said), 'codex').text).toBe(
       'Would you like to run the following command?',
     );
+    // A command in a message above the question has the same sign.
+    const code = '• Now this one:\n\n  $ npm test\n\n\n  Would you like to run';
+    expect(askOnScreen(screenOf('codex-command').replace('  Would you like to run', code), 'codex')).toEqual({
+      kind: 'perm',
+      text: 'Would you like to run the following command?',
+    });
+    // A permission without a command: a wrapped reason may look like a question too.
+    const edit = screenOf('codex-command')
+      .replace('run the following command', 'make the following edits')
+      .replace('  current folder?', '  Do you want to allow it?')
+      .replace(/^ {2}\$ .*$/m, '');
+    expect(edit).toContain('Do you want to allow it?');
+    expect(askOnScreen(edit, 'codex')).toEqual({ kind: 'perm', text: 'Would you like to make the following edits?' });
+    // The words of an earlier message, over an answer.
+    const before =
+      '› Ask me:\n  Would you like to go on?\n\n• Done.\n\n  Pick a colour\n\n› 1. Red\n  2. Blue\n\n  Press enter to confirm\n';
+    expect(askOnScreen(before, 'codex')).toEqual({ kind: 'menu', text: '…' });
     const menu = '• Shall I go on?\n\n• Done.\n\n  Pick a colour\n\n› 1. Red\n  2. Blue\n\n  Press enter to confirm\n';
     expect(askOnScreen(menu, 'codex')).toEqual({ kind: 'menu', text: '…' });
     expect(askOnScreen(menu.replace('a colour', 'a colour?'), 'codex')).toEqual({
@@ -742,7 +767,7 @@ describe('an agent whose tab has no state', { timeout: 20000 }, () => {
     p.screens.set(sid, 'A screen of a later version\n');
     await rest(300);
     const now = Date.now;
-    let on = 58_000;
+    let on = 50_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now() + on);
     await rest(300);
     expect(p.got.notes).toEqual([]);

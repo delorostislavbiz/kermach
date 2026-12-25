@@ -11,19 +11,25 @@ const LAST_KEY = /\b(?:enter|return|esc)\b(?!.*\b(?:enter|return|esc)\b).*$/i;
 const CURSOR = /^\s*[│|]?\s*[❯›]\s+\S/;
 /** ">" is also the input field of other agents, so with a number only. */
 const CURSOR_OLD = /^\s*[│|]?\s*>\s*\d+\.\s/;
-/** A line of the frame: the input field lies between two of them, a question lies under one. */
-const RULE = /^\s*[╭╰]?─{8,}/;
+/** A line of the frame: the input field lies between two of them, a question lies under one. A shifted one is a line of what is shown. */
+const RULE = /^[╭╰]?─{8,}/;
+/** A line of the conversation in Codex: a mark or text in the first column. */
+const SAID = /^[^\s│|]/;
+/** The end of what Claude shows for a permission: a command or a file. */
+const SHOWN = /^\s*╌{8,}/;
 const TRUST = /(?:Do you )?trust (?:this folder|the (?:files|contents)[^?]{0,60})\?|Is this a project you (?:created|trust)[^?]{0,60}\?/i;
 /** The options of the question about trust, of this and earlier versions. */
 const TRUST_OPTION = /\b(trust|exit|quit)\b/i;
 const PERM_START = /^\s*[│|]?\s*(Do you want to|Would you like to|Allow) /;
+/** The questions of Codex known word for word: nothing of a command can be in them. */
+const CODEX_ASKS = /^\s*Would you like to (run the following command|make the following edits)\?$/;
 /** A command shown in the question. */
 const COMMAND = /^\s*[│|]?\s*\$\s/;
 /** A line that is a question in words. */
 const ASKED = /^\s*[│|]?\s*\p{Lu}.*\?$/u;
 /** The words of the question were not found: nothing else from the screen is shown instead. */
 const UNREAD = '…';
-/** How far above the options the question may begin. */
+/** How far above the options a question of Claude may begin when no frame is found. */
 const ABOVE = 25;
 /** An option may take two lines, a menu may have many options. */
 const BELOW = 24;
@@ -38,6 +44,55 @@ const hinted = (ls) => {
   return !!key && !HINT.test(key[0]) && HINT.test(`${key[0].trimEnd()} ${last.trimStart()}`);
 };
 
+/** The lines that are not empty; gap: an empty line or the start of the screen is before the line. @param {any} screen */
+const rowsOf = (screen) => {
+  /** @type {string[]} */
+  const ls = [];
+  /** @type {boolean[]} */
+  const gap = [];
+  let empty = true;
+  for (const l of String(screen || '').split('\n')) {
+    const row = l.trimEnd();
+    if (row) { ls.push(row); gap.push(empty); }
+    empty = !row;
+  }
+  return { ls, gap };
+};
+
+/** The first of the options: the cursor may stand on any. The text of the others is not left of the text under the cursor. @param {string[]} ls @param {boolean[]} gap @param {number} at the line of the cursor */
+const firstOption = (ls, gap, at) => {
+  const plain = (/** @type {string} */ l) => l.replace(/[│|❯›>]/g, ' ');
+  const left = plain(ls[at]).search(/\S/);
+  let top = at;
+  while (top > 0 && !gap[top] && !/^\s*1\.\s/.test(plain(ls[top])) && plain(ls[top - 1]).search(/\S/) >= left) top--;
+  return top;
+};
+
+/** The line where Claude asks for a permission, or -1: right above the options, so the last one, and under what is shown. @param {string[]} ls @param {number} from @param {number} top */
+const lastAsk = (ls, from, top) => {
+  for (let i = top - 1; i >= from && !SHOWN.test(ls[i]); i--) if (PERM_START.test(ls[i])) return i;
+  return -1;
+};
+
+/**
+ * The line where Codex asks for a permission, or -1. The question is above the command, and a line of the command may look like a question:
+ * under the sign of a command only the words of Codex itself are taken (a message above the question may have such a sign too).
+ * @param {string[]} ls @param {boolean[]} gap @param {number} from @param {number} top
+ */
+const codexAsk = (ls, gap, from, top) => {
+  /** @type {number[]} */
+  const asks = [];
+  let under = false;
+  for (let i = from; i < top; i++) {
+    if (COMMAND.test(ls[i])) {
+      if (asks.length) return asks.filter((n) => gap[n]).pop() ?? asks[0];
+      under = true;
+    }
+    if ((under ? CODEX_ASKS : PERM_START).test(ls[i])) asks.push(i);
+  }
+  return asks.length ? asks[0] : -1;
+};
+
 /** Whether the tab is of an agent whose questions are known here. @param {any} kind */
 const knows = (kind) => /^(agent:)?(claude|codex)$/.test(String(kind || ''));
 
@@ -49,7 +104,7 @@ const knows = (kind) => /^(agent:)?(claude|codex)$/.test(String(kind || ''));
  */
 const askOnScreen = (screen, kind) => {
   if (!knows(kind)) return null;
-  const ls = String(screen || '').split('\n').map((l) => l.trimEnd()).filter(Boolean);
+  const { ls, gap } = rowsOf(screen);
   const end = ls.length - 1;
   // The hint is the last line. The same words higher are text of the conversation: the input field and the status line are under them.
   if (end < 1 || !hinted(ls)) return null;
@@ -59,22 +114,38 @@ const askOnScreen = (screen, kind) => {
     if (CURSOR.test(ls[i]) || CURSOR_OLD.test(ls[i])) { at = i; break; }
   }
   if (at < 0) return null;
-  let from = Math.max(0, at - ABOVE);
-  let framed = false;
-  for (let i = at - 1; i >= from; i--) if (RULE.test(ls[i])) { from = i + 1; framed = true; break; }
-  const above = ls.slice(from, at);
-  const trust = TRUST.exec(flat(above));
-  if (trust && TRUST_OPTION.test(flat(ls.slice(at, end)))) return { kind: 'trust', text: trust[0] };
-  for (let i = above.length - 1; i >= 0; i--) {
-    if (!PERM_START.test(above[i])) continue;
-    // The question may be wrapped by a narrow window, but it ends before the command.
-    const cmd = above.findIndex((l, n) => n > i && COMMAND.test(l));
-    const q = /^[^?]{4,200}\?/.exec(flat(above.slice(i, cmd < 0 ? undefined : cmd)));
-    return { kind: 'perm', text: q ? q[0] : UNREAD };
+  const top = firstOption(ls, gap, at);
+  const claude = /claude$/.test(String(kind));
+  // Where the question may begin. Not a number of lines: the command between the question and the options has any length.
+  // Claude draws a frame over it. Codex shifts all its lines, and the conversation above has marks in the first column.
+  let from = top;
+  while (from > 0 && !RULE.test(ls[from - 1]) && (claude || !SAID.test(ls[from - 1]))) from--;
+  const framed = claude && from > 0;
+  if (claude && !framed) from = Math.max(0, top - ABOVE);
+  const ask = claude ? lastAsk(ls, from, top) : codexAsk(ls, gap, from, top);
+  const trusts = TRUST_OPTION.test(flat(ls.slice(top, end)));
+  if (ask >= 0) {
+    // The question may be wrapped by a narrow window, but it ends before an empty line.
+    let to = ask + 1;
+    while (to < top && !gap[to] && !COMMAND.test(ls[to])) to++;
+    const q = /^[^?]{4,200}\?/.exec(flat(ls.slice(ask, to)));
+    const trust = q && trusts ? TRUST.exec(q[0]) : null;
+    return trust ? { kind: 'trust', text: trust[0] } : { kind: 'perm', text: q ? q[0] : UNREAD };
   }
-  const asked = above.filter((l) => ASKED.test(l)).pop();
-  // The first line under the frame is the title. Without a frame it is any line of the conversation, so it is not taken.
-  const title = framed && above[0] && !COMMAND.test(above[0]) ? above[0] : '';
+  let words = ls.slice(from, top);
+  const cmd = words.findIndex((l) => COMMAND.test(l));
+  if (cmd >= 0) words = words.slice(0, cmd);
+  const trust = trusts ? TRUST.exec(flat(words)) : null;
+  if (trust) return { kind: 'trust', text: trust[0] };
+  // Claude shows a command without a sign before it, so of its lines only the ones right above the options are taken.
+  if (claude) {
+    let last = top - 1;
+    while (last > from && !gap[last] && !SHOWN.test(ls[last - 1])) last--;
+    words = ls.slice(Math.max(from, last), top);
+  }
+  const asked = words.filter((l) => ASKED.test(l)).pop();
+  // The first line under the frame is the title.
+  const title = framed && from < top && !COMMAND.test(ls[from]) ? ls[from] : '';
   return { kind: 'menu', text: flat([asked || title]).slice(0, 200) || UNREAD };
 };
 
