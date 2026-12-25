@@ -6,14 +6,16 @@
 import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const goal = require('../../plugins/roadmap/goal.js');
+const headKeys = require('../../plugins/roadmap/head-keys.js');
 const prompt = require('../../plugins/roadmap/prompt.js');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
@@ -1084,7 +1086,19 @@ const cardFile = (project: string, id: string): string =>
 const goalLine = (text: string): string | undefined => text.split('\n').find((l) => l.startsWith('goal:'));
 
 /** What the check says about the links of cards to conditions, in the language of the board. */
-const LINKS: Record<Lang, Record<'errors' | 'notes' | 'missing' | 'none' | 'dropped' | 'unread' | 'bare', string>> = {
+type Said =
+  | 'first'
+  | 'errors'
+  | 'notes'
+  | 'missing'
+  | 'none'
+  | 'dropped'
+  | 'unread'
+  | 'card'
+  | 'bare'
+  | 'old'
+  | 'apart';
+const LINKS: Record<Lang, Record<Said, string>> = {
   ru: {
     errors: 'Цель проекта — ошибки в ключах goal:',
     notes: 'Цель проекта — замечания:',
@@ -1093,6 +1107,10 @@ const LINKS: Record<Lang, Record<'errors' | 'notes' | 'missing' | 'none' | 'drop
     dropped: 'goal: c4 — условие снято',
     unread: 'цель не прочитана — ссылки на условия не проверены (kermach roadmap goal)',
     bare: 'ни одна карта не называет это условие',
+    first: 'Проверка роадмапа: ошибок в ключах goal — 1, они ниже. Волну они не останавливают.',
+    card: 'карта не прочитана, её ключ goal не проверен',
+    old: 'это условие называют только готовые карты, и по датам не видно, что они закрыты под эту цель',
+    apart: 'непрочитанные карты не в счёт',
   },
   uk: {
     errors: 'Ціль проєкту — помилки в ключах goal:',
@@ -1102,6 +1120,10 @@ const LINKS: Record<Lang, Record<'errors' | 'notes' | 'missing' | 'none' | 'drop
     dropped: 'goal: c4 — умову знято',
     unread: 'ціль не прочитано — посилання на умови не перевірено (kermach roadmap goal)',
     bare: 'жодна картка не називає цю умову',
+    first: 'Перевірка роадмапу: помилок у ключах goal — 1, вони нижче. Хвилю вони не зупиняють.',
+    card: 'картку не прочитано, її ключ goal не перевірено',
+    old: 'цю умову називають лише готові картки, і з дат не видно, що їх закрито під цю ціль',
+    apart: 'непрочитані картки не враховано',
   },
   en: {
     errors: 'Project goal — errors in the goal keys:',
@@ -1111,6 +1133,10 @@ const LINKS: Record<Lang, Record<'errors' | 'notes' | 'missing' | 'none' | 'drop
     dropped: 'goal: c4 — the condition is dropped',
     unread: 'the goal is not read, so the links to conditions are not checked (kermach roadmap goal)',
     bare: 'no card names this condition',
+    first: 'Roadmap check: errors in the goal keys — 1, they are below. They do not stop a wave.',
+    card: 'the card is not read, its goal key is not checked',
+    old: 'only done cards name this condition, and their dates do not show that they were closed for this goal',
+    apart: 'cards that are not read do not count',
   },
   de: {
     errors: 'Projektziel — Fehler in den goal-Schlüsseln:',
@@ -1120,6 +1146,10 @@ const LINKS: Record<Lang, Record<'errors' | 'notes' | 'missing' | 'none' | 'drop
     dropped: 'goal: c4 — die Bedingung ist gestrichen',
     unread: 'das Ziel wurde nicht gelesen, die Verweise auf Bedingungen sind nicht geprüft (kermach roadmap goal)',
     bare: 'keine Karte nennt diese Bedingung',
+    first: 'Roadmap-Prüfung: Fehler in den goal-Schlüsseln — 1, sie stehen unten. Eine Welle halten sie nicht auf.',
+    card: 'die Karte wurde nicht gelesen, ihr goal-Schlüssel ist nicht geprüft',
+    old: 'nur fertige Karten nennen diese Bedingung, und ihre Daten zeigen nicht, dass sie für dieses Ziel geschlossen wurden',
+    apart: 'nicht gelesene Karten zählen nicht mit',
   },
 };
 
@@ -1168,6 +1198,31 @@ describe('the conditions a card names', () => {
   });
 });
 
+// No key of a card has a list of words yet: the form is tried on a key that only this test adds.
+describe('a list of words in a header key', () => {
+  const FROM_BOARD = { canon: board.word, say: board.say, blank: board.blank, warnSay: board.warnSay };
+  const KEY = 'only_test';
+  beforeEach(() => {
+    headKeys.CARD_KEYS[KEY] = { form: 'list', of: ['высокая', 'низкая'], item: (v: string) => (v === 'x1' ? v : '') };
+  });
+  afterEach(() => {
+    delete headKeys.CARD_KEYS[KEY];
+  });
+
+  it('is read in any board language, beside items of its own form; a wrong item is named with the allowed words', () => {
+    expect(headKeys.readList(KEY, '[high, niedrig, x1, high, soon]', FROM_BOARD)).toEqual({
+      got: ['высокая', 'низкая', 'x1'],
+      wrong: ['soon'],
+    });
+    expect(headKeys.badKey(KEY, 'high, soon', 'en', FROM_BOARD)).toBe(`${KEY}: «soon» — allowed are high, low`);
+  });
+
+  it('is written in the words of the board, from the program and by a change of the language', () => {
+    expect(headKeys.writeKey(KEY, ['высокая', 'x1'], 'en', FROM_BOARD)).toBe('high, x1');
+    expect(headKeys.writeKey(KEY, 'high,  x1, soon', 'de', FROM_BOARD)).toBe('hoch,  x1, soon');
+  });
+});
+
 describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () => {
   const roadmap = (project: string, ...args: string[]) => {
     const r = spawnSync(process.execPath, [CLI, 'roadmap', ...args], {
@@ -1186,8 +1241,8 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     putCard(project, 't1', 'goal: c1, c99');
     putCard(project, 't2', 'goal: c2');
     const r = roadmap(project, 'check');
-    expect(r.out).toContain(`${LINKS[lang].errors}\n- t1: ${LINKS[lang].missing}\n`);
-    expect(r.out).not.toContain('t2:');
+    // The first line does not say "no errors" above the errors.
+    expect(r.out).toBe(`${LINKS[lang].first}\n\n${LINKS[lang].errors}\n- t1: ${LINKS[lang].missing}\n`);
     expect(r.status).toBe(4);
     expect(board.checkBoard(board.read(project))).toEqual([]);
   });
@@ -1241,6 +1296,109 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     expect(r.status).toBe(4);
   });
 
+  /** The header of the goal in force and the goal before it. */
+  const NOW = ['id: g2', 'status: действует', 'created: 2026-06-10 12:00'];
+  const AGAIN = ['id: g2', 'status: действует', 'created: 2025-01-01 10:00'];
+  const BEFORE = small(condition('c1'), [
+    'id: g1',
+    'status: закрыта',
+    'created: 2026-01-01 09:00',
+    'closed: 2026-06-10 11:00',
+  ]);
+  const DONE = 'status: готово';
+
+  it.each(LANGS)('%s: a card done for an earlier goal does not cover the condition of the same number', (lang) => {
+    const { project } = newProject(lang, {
+      'g1.md': BEFORE,
+      'g2.md': small([...condition('c1'), ...condition('c2'), ...condition('c3'), ...condition('c4')], NOW),
+    });
+    putCard(project, 't1', DONE, 'closed: 2026-01-02 10:00', 'goal: c1');
+    putCard(project, 't2', DONE, 'closed: 2026-06-10 10:59', 'goal: c1, c2');
+    putCard(project, 't3', DONE, 'closed: 2026-06-10 12:01', 'goal: c4');
+    // It is not an error either: the numbers of a done card are of its own goal.
+    putCard(project, 't4', DONE, 'closed: 2026-01-02 10:00', 'goal: c99');
+    const r = roadmap(project, 'check');
+    expect(r.out).toContain(
+      `\n\n${LINKS[lang].notes}\n` +
+        `- c1: ${LINKS[lang].old}: t1, t2 — Условие c1\n` +
+        `- c2: ${LINKS[lang].old}: t2 — Условие c2\n` +
+        `- c3: ${LINKS[lang].bare} — Условие c3\n`,
+    );
+    expect(r.out).not.toContain('c4');
+    expect(r.out).not.toContain('t4');
+    expect([r.status, r.err]).toEqual([0, '']);
+  });
+
+  it.each([
+    ['closed in the minute when the goal was made', NOW, [DONE, 'closed: 2026-06-10 12:00'], false],
+    ['closed later', NOW, [DONE, 'closed: 2026-06-10 12:01'], true],
+    ['closed later, the day only', NOW, [DONE, 'closed: 2026-06-11'], true],
+    ['done without dates', NOW, [DONE], false],
+    ['done without the closing date, made for this goal', NOW, [DONE, 'created: 2026-06-10 12:05'], true],
+    ['done without the closing date, made earlier', NOW, [DONE, 'created: 2026-06-10 10:00'], false],
+    // The work of an open card is still ahead, whenever the card was made.
+    ['open, made earlier', NOW, ['created: 2026-01-02 10:00'], true],
+    ['closed for the goal before one without a date', NOW.slice(0, 2), [DONE, 'closed: 2026-03-01'], false],
+    ['closed after the goal before one without a date', NOW.slice(0, 2), [DONE, 'closed: 2026-07-01'], true],
+    // This goal was closed, the other one was in force for a while, and this one was opened again.
+    ['closed for the goal between', AGAIN, [DONE, 'closed: 2026-03-01 10:00'], false],
+    ['closed before the goal between', AGAIN, [DONE, 'closed: 2025-03-01 10:00'], true],
+  ])('a card %s', (_name, head, card, covers) => {
+    const { project } = newProject('ru', { 'g1.md': BEFORE, 'g2.md': small(condition('c1'), head) });
+    putCard(project, 't1', ...card, 'goal: c1');
+    const { out } = roadmap(project, 'check');
+    if (covers) expect(out).toBe(NO_ERRORS);
+    else expect(out).toContain(`- c1: ${LINKS.ru.old}: t1 — Условие c1\n`);
+  });
+
+  it('neither goal says when it was in force: a done card may be of the earlier one', () => {
+    const { project } = newProject('ru', {
+      'g1.md': small(condition('c1'), ['id: g1', 'status: закрыта']),
+      'g2.md': small(condition('c1'), ['id: g2', 'status: действует']),
+    });
+    putCard(project, 't1', DONE, 'closed: 2026-06-10 12:00', 'goal: c1');
+    expect(roadmap(project, 'check').out).toContain(`- c1: ${LINKS.ru.old}: t1 — Условие c1\n`);
+  });
+
+  it('the first goal of a project: a card done before it can name no other goal', () => {
+    const { project } = newProject('ru', {
+      'g1.md': small(condition('c1'), ['id: g1', 'status: действует', 'created: 2026-06-10 12:00']),
+    });
+    putCard(project, 't1', DONE, 'closed: 2026-01-02 10:00', 'goal: c1');
+    expect(roadmap(project, 'check').out).toBe(NO_ERRORS);
+  });
+
+  it('a done card that names what the goal does not hold is not an error', () => {
+    const { project } = newProject('ru', { 'g1.md': small(condition('c1')) });
+    putCard(project, 't1', DONE, 'goal: c1, c99');
+    const r = roadmap(project, 'check');
+    expect([r.status, r.out]).toEqual([0, NO_ERRORS]);
+  });
+
+  it.each(LANGS)('%s: a goal that is not read is said also when no card names a condition', (lang) => {
+    const { project } = newProject(lang, { 'g1.md': 'no header\n' });
+    putCard(project, 't1');
+    const r = roadmap(project, 'check');
+    expect(r.out).toContain(`\n\n${LINKS[lang].notes}\n- ${LINKS[lang].unread}\n`);
+    expect(r.status).toBe(0);
+  });
+
+  it.each(LANGS)('%s: a card that is not read is named, and the conditions are not simply bare', (lang) => {
+    const { project } = newProject(lang, { 'g1.md': small(condition('c1')) });
+    putCard(project, 't1', 'goal:', '  - c1', '  - c99');
+    const r = roadmap(project, 'check');
+    expect(r.out).toContain(`${LINKS[lang].first}\n\n${LINKS[lang].errors}\n- t1.md: ${LINKS[lang].card} — `);
+    expect(r.out).toContain(`- c1: ${LINKS[lang].bare} — Условие c1; ${LINKS[lang].apart}\n`);
+    expect(r.status).toBe(4);
+  });
+
+  it('a card that is not read on a board without goals changes nothing in the check', () => {
+    const { project } = newProject('ru');
+    putCard(project, 't1', 'goal:', '  - c1');
+    const r = roadmap(project, 'check');
+    expect([r.status, r.out]).toEqual([0, NO_ERRORS]);
+  });
+
   it('a check of one phase looks at its cards only and names no bare conditions', () => {
     const { project } = newProject('ru', { 'g1.md': SHOP });
     fs.writeFileSync(
@@ -1268,6 +1426,10 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     for (const [value, said] of [
       ['c99', '--goal: c99 — такого условия в цели g1 нет'],
       ['three', '--goal: «three» — нужно c<номер>'],
+      // Not one number: the card would get no key, and nobody would know.
+      [',', '--goal: «,» — нужно c<номер>'],
+      ['—', '--goal: «—» — нужно c<номер>'],
+      ['[]', '--goal: «[]» — нужно c<номер>'],
     ]) {
       const bad = roadmap(project, 'new', 't', 'New', '--goal', value);
       expect(bad.err).toContain(said);
@@ -1286,6 +1448,62 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     const r = roadmap(project, 'new', 't', 'New', '--goal', 'c1');
     expect(r.err).toContain('--goal: c1 — there is no active goal');
     expect(r.status).toBe(1);
+  });
+
+  it('new f --goal makes a phase with its own goal, with a goal of the project and without', () => {
+    for (const goals of [{}, { 'g1.md': SHOP }]) {
+      const { project } = newProject('ru', goals as Record<string, string>);
+      const r = roadmap(project, 'new', 'f', 'Support', '--goal', 'Orders work');
+      expect([r.status, r.err]).toEqual([0, '']);
+      expect(r.out).toContain('заведена f1: ');
+      const [phase] = board.read(project).phases;
+      expect([phase.id, phase.title, phase.goal]).toEqual(['f1', 'Support', 'Orders work']);
+    }
+  });
+
+  it('new f --goal without a board is refused: a folder of goals is not one', () => {
+    const { project } = newProject('ru', { 'g1.md': SHOP });
+    fs.rmSync(path.join(project, '.kermach', 'roadmap'), { recursive: true });
+    expect(roadmap(project, 'new', 'f', 'Support', '--goal', 'Orders work').status).toBe(3);
+    expect(fs.readdirSync(path.join(project, '.kermach'))).toEqual(['goals']);
+  });
+
+  it.each(LANGS)('%s: start with a summary says what the check says', async (lang) => {
+    const { project } = newProject(lang, { 'g1.md': small([...condition('c1'), ...condition('c2')]) });
+    putCard(project, 't1', 'goal: c1, c99');
+    // The window of the project: it answers that the tab of the main session is open.
+    const pipe = guard.mintPipe('test');
+    const asked: string[] = [];
+    const server = net.createServer((sock) => {
+      sock.on('error', () => {});
+      sock.once('data', (d) => {
+        asked.push(JSON.parse(String(d)).cmd);
+        sock.end(`${JSON.stringify({ ok: true, sid: 's1', title: 'Main' })}\n`);
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(pipe, resolve);
+    });
+    try {
+      const env = named({ KERMACH_BROWSER_PIPE: pipe, KERMACH_BROWSER_AUTH: 'test' });
+      const out = await new Promise<string>((resolve, reject) => {
+        execFile(
+          process.execPath,
+          [CLI, 'roadmap', 'start', '--summary', 'Done'],
+          { cwd: project, env, encoding: 'utf8', windowsHide: true, timeout: 30000 },
+          (e, stdout, stderr) => (e ? reject(new Error(`${e.message}\n${stderr}`)) : resolve(stdout)),
+        );
+      });
+      expect(asked).toEqual(['roadmap-start']);
+      expect(out).toContain(
+        `\n${LINKS[lang].first}\n\n${LINKS[lang].errors}\n- t1: ${LINKS[lang].missing}\n\n` +
+          `${LINKS[lang].notes}\n- c2: ${LINKS[lang].bare} — Условие c2\n`,
+      );
+    } finally {
+      await new Promise((resolve) => {
+        server.close(resolve);
+      });
+    }
   });
 });
 
