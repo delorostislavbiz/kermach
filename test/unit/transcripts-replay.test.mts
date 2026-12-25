@@ -267,7 +267,7 @@ describe('replay: new keys of a dictionary (D-039)', () => {
   });
 });
 
-describe('replay: old keys of a dictionary, gone or with another text (D-089)', () => {
+describe('replay: old keys of a dictionary, gone or with another text (divergence: D-089)', () => {
   const dict = (words: Record<string, unknown>) =>
     ipc('projects', 'settings:dict', [], { lang: 'uk', dict: words }, 'sync');
   const base = [launch(0), step('a'), dict({ a: '1', b: ['2', '3', '4'], c: '5' }), launch(1), step('a'), dict({})];

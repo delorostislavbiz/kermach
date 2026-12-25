@@ -9,6 +9,8 @@
 //     the prefix plus the literal), `const tr = (k, ru, v) => … i18n').t(k, ru, v)`, `const t = i18n.t`; the position of
 //     the key is the wrapper's parameter that goes into the call (`tx(el, key, ru)`);
 //   - the run's sayer of the automations (plugins/automations/lang.js `sayer`, store.js `sayOf`): the same dictionaries;
+//   - a function the file was given, whatever its name: `d.tr('a.key', 'A text')`, `say('a.key', 'A text')`. Told by what
+//     is passed: a literal key and a literal text beside it; under the names t, n, T, tr, say any second argument will do;
 //   - in renderer/next/ the three names of shared/i18n.ts and nothing else: `t(`, `n(` and `msg(`, also as a member
 //     (`tr.t(`), with the key as a literal first argument. `nextProblems` below finds what would slip past it: a key
 //     built at run time, a renamed function, a dictionary key written outside such a call;
@@ -24,6 +26,11 @@ export interface Use {
   key: string;
   file: string;
   line: number;
+  /**
+   * The text (or its three forms) the code has beside the key, as written; in the markup, the tag with its text. Absent if
+   * it is not a literal there.
+   */
+  text?: string | undefined;
 }
 export interface Dynamic {
   file: string;
@@ -66,6 +73,13 @@ function files(root: string): string[] {
   for (const d of DIRS) walk(d);
   return out.sort();
 }
+
+const LITERAL = String.raw`(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\x60(?:[^\x60\\]|\\.)*\x60)`;
+/** The text after a key: the next argument; for the plural forms a number may stand between. */
+const TEXT = new RegExp(String.raw`\s*,\s*(?:(${LITERAL})|(?:[^,'"\x60[\]]+,\s*)?(\[\s*${LITERAL}[^\]]*\]))`, 'y');
+/** A name with a file's extension: 'automation.json', 'notepad.exe'. */
+const FILE_NAME = /\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i;
+const LETTER = /\p{L}/u;
 
 const lineAt = (s: string, i: number) => {
   let n = 1;
@@ -220,7 +234,14 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     const s = blanked(fs.readFileSync(path.join(root, file), 'utf8'));
     const ws = wrappers(s);
     for (const w of ws) wrapperNames.push(`${file}:${w.line} ${w.name}${w.prefix ? ` (${w.prefix}…)` : ''}`);
-    const add = (key: string, i: number) => uses.push({ key, file, line: lineAt(s, i) });
+    /** `end`: where the literal of the key ends, to read the text beside it. */
+    const add = (key: string, i: number, end?: number) => {
+      TEXT.lastIndex = end ?? s.length;
+      const m = TEXT.exec(s);
+      uses.push({ key, file, line: lineAt(s, i), text: m?.[1] ?? m?.[2] });
+    };
+    /** The end of the literal of the key `k` in the match `m` of a call. */
+    const endOf = (m: RegExpMatchArray, k: string) => (m.index as number) + m[0].lastIndexOf(k) + k.length + 1;
     const dynSeen = new Set<string>();
     const dyn = (arg: string, i: number) => {
       const line = lineAt(s, i);
@@ -246,7 +267,7 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     };
     // The translation objects.
     for (const m of s.matchAll(new RegExp(String.raw`${OBJ}\(\s*(?:(['"])(${KEY})\1\s*[,)]|([^\s'")][^,)]*))`, 'g'))) {
-      if (m[2]) add(m[2], m.index);
+      if (m[2]) add(m[2], m.index, endOf(m, m[2]));
       else if (m[3] !== undefined) dyn(m[3], m.index);
     }
     // The wrappers of this file.
@@ -259,8 +280,22 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
         'g',
       );
       for (const m of s.matchAll(re)) {
-        if (m[2]) add(w.prefix + m[2], m.index);
+        if (m[2]) add(w.prefix + m[2], m.index, endOf(m, m[2]));
         else if (m[3] !== undefined && !/^(?:\/\*\*|\(|[A-Za-z_$][\w$]*\s*=>)/.test(m[3])) dyn(m[3], m.index);
+      }
+    }
+    // The functions the file was given: a key and its text beside it. Not in renderer/next/, where nextProblems holds the
+    // rule of the three names; not a wrapper with a prefix, whose literal is only a part of the key.
+    if (!file.startsWith(NEXT)) {
+      const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
+      for (const m of s.matchAll(new RegExp(String.raw`([\w$]+|\))\(\s*(['"])(${KEY})\2(?=\s*[,)])`, 'g'))) {
+        const [name, key] = [m[1] as string, m[3] as string];
+        const member = /\.\s*$/.test(s.slice(0, m.index));
+        if (had.has(`${lineAt(s, m.index)}|${key}`) || FILE_NAME.test(key)) continue;
+        if (!member && ws.some((w) => w.prefix && w.name === name)) continue;
+        TEXT.lastIndex = m.index + m[0].length;
+        const text = TEXT.exec(s);
+        if (/^(?:t|n|T|tr|say)$/.test(name) || (text && LETTER.test(text[0]))) add(key, m.index, m.index + m[0].length);
       }
     }
     // The tables whose keys a call takes through a variable (main/notify.ts): a key literal
@@ -268,29 +303,46 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     // may be a suffix. A last word that is a file extension is a file name ('automation.json', 'задание.md').
     // Not in renderer/next/: a table there is made of msg(…).
     const next = file.startsWith(NEXT);
-    if (next) for (const c of nextCalls(s)) if (c.key) add(c.key, c.at);
+    if (next) for (const c of nextCalls(s)) if (c.key) add(c.key, c.at, s.indexOf(c.key, c.at) + c.key.length + 1);
     if (!next && !ws.some((w) => w.prefix)) {
       const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
       const row = String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`;
       for (const m of s.matchAll(new RegExp(row, 'g'))) {
-        if (/\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i.test(m[2])) continue;
+        if (FILE_NAME.test(m[2])) continue;
         const i = m.index + m[0].indexOf(m[2]);
-        if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i);
+        if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i, i + m[2].length + 1);
       }
     }
     // The html markup.
     for (const m of s.matchAll(/data-i18n(?:-title|-placeholder|-aria-label)?=(["'])([^"']*)\1/g)) {
-      if (new RegExp(String.raw`^${KEY}$`).test(m[2])) add(m[2], m.index);
-      else dyn(`data-i18n="${m[2]}"`, m.index);
+      if (new RegExp(String.raw`^${KEY}$`).test(m[2])) {
+        const tag = /^<[^>]*>[^<]*/.exec(s.slice(s.lastIndexOf('<', m.index)));
+        uses.push({
+          key: m[2],
+          file,
+          line: lineAt(s, m.index),
+          text: tag?.[0].replace(/\bdata-i18n[\w-]*="[^"]*"/g, ''),
+        });
+      } else dyn(`data-i18n="${m[2]}"`, m.index);
     }
   }
   return { uses, dynamic, wrappers: wrapperNames };
 }
 
-/** The keys missing from a dictionary, each with its first use. */
-export function missing(uses: Use[], dict: Record<string, unknown>): Use[] {
+/**
+ * Whether a use needs ru.json. The scripts of the plugins' windows have Russian texts beside their keys, and a person reads
+ * those (docs/plan-migration-05.md S3); a text of placeholders and signs only is the same in every language. The new pages
+ * have English texts, all of them.
+ */
+const needsRussian = (u: Use) =>
+  u.file.startsWith(NEXT) ||
+  u.text === undefined ||
+  (LETTER.test(u.text.replace(/\{\w+\}/g, '')) && !/[А-Яа-яЁё]/.test(u.text));
+
+/** The keys missing from the dictionary of a language, each with its first use that needs it. */
+export function missing(uses: Use[], dict: Record<string, unknown>, lang: string): Use[] {
   const first = new Map<string, Use>();
-  for (const u of uses) if (!first.has(u.key)) first.set(u.key, u);
+  for (const u of uses) if (!first.has(u.key) && (lang !== 'ru' || needsRussian(u))) first.set(u.key, u);
   return [...first.values()]
     .filter((u) => !Object.prototype.hasOwnProperty.call(dict, u.key))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

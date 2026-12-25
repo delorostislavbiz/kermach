@@ -28580,5 +28580,127 @@
     "launch": 1,
     "step": "open",
     "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-089",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "roadmap.doneFolded": {
+          "from": "готово · згорнуто",
+          "to": null
+        },
+        "roadmap.wave.label": {
+          "from": "Хвиля:",
+          "to": null
+        },
+        "roadmap.wave.free": {
+          "from": "Незалежні",
+          "to": null
+        },
+        "roadmap.wave.all": {
+          "from": "Усі",
+          "to": null
+        },
+        "roadmap.wave.freeTitle": {
+          "from": "Запустити незалежні: картки «в черзі», у яких усі залежності готові",
+          "to": "Запустити готові: картки «в черзі», у яких усі залежності готові"
+        },
+        "roadmap.wave.mode.free": {
+          "from": "незалежні",
+          "to": "готові"
+        },
+        "roadmap.lim.cap": {
+          "from": "Сесій одночасно: зайнято {used} з",
+          "to": null
+        }
+      }
+    }
+  },
+  {
+    "id": "D-089",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.wave.loadLine",
+      "keys": {
+        "roadmap.grp.wait": "Чекає на вас",
+        "roadmap.grp.work": "Працюють",
+        "roadmap.grp.ready": "Можна запускати",
+        "roadmap.grp.blocked": "Чекають на інших",
+        "roadmap.grp.done": "Готово",
+        "roadmap.grp.question": "питання",
+        "roadmap.grp.human": "робите ви",
+        "roadmap.grp.check": "перевірка",
+        "roadmap.grp.review": "рев’ю",
+        "roadmap.grp.askMain": "питає головну сесію",
+        "roadmap.grp.stuck": "зупинився",
+        "roadmap.grp.credits": "на кредитах",
+        "roadmap.grp.limit": "ліміт підписки",
+        "roadmap.grp.refused": "стан не зберігається",
+        "roadmap.grp.gone": "немає картки {ids}",
+        "roadmap.grp.afterCheck": "після перевірки {ids}",
+        "roadmap.grp.after": "після {ids}",
+        "roadmap.grp.main": "робить головна сесія",
+        "roadmap.grp.go": "Перейти",
+        "roadmap.grp.run": "Запустити",
+        "roadmap.grp.open": "Відкрити",
+        "roadmap.grp.goTitle": "Показати вкладку агента цієї картки",
+        "roadmap.grp.runTitle": "Запустити агента цієї картки",
+        "roadmap.grp.answerTitle": "Відкрити картку на полі відповіді",
+        "roadmap.grp.you": "ви",
+        "roadmap.grp.since": "запущена {t}",
+        "roadmap.grp.goSel": "Запустити виділені · {n}",
+        "roadmap.grp.goReady": "Запустити готові · {n}",
+        "roadmap.grp.mFree": "Готові до запуску · {n}",
+        "roadmap.grp.mAll": "Усі картки фази",
+        "roadmap.grp.more": "Інші способи запуску",
+        "roadmap.grp.phasePage": "Відкрити фазу",
+        "roadmap.grp.phaseMenu": "Сторінка фази і звіт",
+        "roadmap.grp.doneOf": "Готово {done} з {all}",
+        "roadmap.grp.signs": "ознак {done} з {all}",
+        "roadmap.grp.askMark": "Хвиля цієї фази чекає на ваше рішення",
+        "roadmap.grp.materials": "Матеріали",
+        "roadmap.grp.passEmpty": "порожньо: {n}",
+        "roadmap.grp.agents": "Агентів одночасно",
+        "roadmap.grp.usedOf": "{used} з",
+        "roadmap.grp.settings": "Налаштування запуску",
+        "roadmap.grp.phases": "Фази",
+        "roadmap.grp.newcard": "Картка",
+        "roadmap.grp.closed": "вкладку закрито",
+        "roadmap.grp.manual": "вручну",
+        "roadmap.grp.goAfter": "Запустити після перевірки · {n}",
+        "roadmap.grp.later": "Ці ввійдуть у хвилю й почнуть самі, коли закінчиться перевірка: {ids}",
+        "roadmap.grp.allHidden": "Усі фази готові. Їх приховано позначкою «сховати зроблене»."
+      }
+    }
+  },
+  {
+    "id": "D-089",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.stallQuietSec",
+      "keys": {
+        "roadmap.scrTrust": "агент питає, чи довіряти теці: «{q}» Відповідає лише людина, у самій вкладці",
+        "roadmap.scrPerm": "агент просить дозволу: «{q}» Відповідь дають у його вкладці",
+        "roadmap.scrMenu": "агент показує вибір: «{q}» Відповідь дають у його вкладці",
+        "roadmap.scrNoState": "агент не подає ознак роботи, екран не змінюється. Погляньте на його вкладку",
+        "roadmap.scrStands": "[Роадмап] {id} стоїть: {why}"
+      }
+    }
   }
 ]
