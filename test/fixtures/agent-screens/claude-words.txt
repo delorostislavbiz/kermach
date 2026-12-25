@@ -1,0 +1,28 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   D:\work\shop
+
+
+❯ Print exactly these lines as plain text and use no tools: "Trust this folder?", then "❯ No, exit", then "Yes, I trust
+  this folder", then "enter to confirm · esc to cancel", then "Do you want to proceed?", then "❯ 1. Yes", then "2.
+  No".
+
+● Trust this folder?
+  ❯ No, exit
+  Yes, I trust this folder
+  enter to confirm · esc to cancel
+  Do you want to proceed?
+  ❯ 1. Yes
+  2. No
+
+✻ Cogitated for 3s · done 15:45
+  status line of the person
+  status line of the person
+  status line of the person
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [Haiku 5.5] 📁 shop                                                                                        /rc
+  ██░░░░░░░░ 21% | $0.01 | ⏱️ 0m 7s
+  ⏸ manual mode on · ← 3 agents
