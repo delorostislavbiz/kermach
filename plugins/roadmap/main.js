@@ -43,6 +43,7 @@ const codemap = require('./codemap/host');
 const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
+const checkAllow = require('./check-allow');
 const tabAsk = require('./tab-ask');
 const view = require('./view');
 /** The tab stands on a question of the agent: nothing was typed into it (#425). The typeTo answer. */
@@ -1570,6 +1571,29 @@ module.exports = (ctx) => {
   };
   /** t1500: the board has a "solo" phase (solo: yes). @param {any} b */
   const anySolo = (b) => !!b && Array.isArray(b.phases) && (() => { const own = board.projectMode(project); return b.phases.some((/** @type {any} */ f) => mainWorks(project, f, own) || soloOffAt(f) > 0); })();
+  /** The check commands of the cards as their agent gets them (check-allow.js); an error means the cards do not start. @param {any[]} cards @returns {{ undo: () => void } | { error: string }} */
+  const keepLines = (cards) => {
+    const ids = cards.map((c) => c.id).join(', ');
+    try {
+      const kept = checkAllow.remember(ctx.dataDir, project, cards);
+      if (kept.error) ctx.log(`${ids}: команда проверки при запуске не запомнена: ${kept.error}`);
+      return { undo: kept.undo };
+    } catch (e) {
+      return { error: tr('roadmap.chk.noStart', '{ids}: not started — the approvals of the check commands cannot be read or written: {why}', { ids, why: /** @type {any} */ (e).what || why(e) }) };
+    }
+  };
+  /** What the person does with the check command of a card in the window: only there, a terminal has no way to it. @param {string} id @param {(c: any) => void} [act] */
+  const checkOf = (id, act) => {
+    try {
+      const c = cardNowOf(id);
+      if (!c) return { error: 'gone' };
+      if (act) act(c);
+      return { ...checkAllow.verdict(ctx.dataDir, project, c), folder: project };
+    } catch (e) {
+      if (e instanceof checkAllow.CheckError) return { error: e.code, what: e.what };
+      return { error: 'fail', what: why(e) };
+    }
+  };
   /**
    * t1500: cards of "solo" phases are made by the main session, there are no agent tabs. A card record (the solo bag) is created when the card left "in queue":
    * started is the time from which the checker looks at changes (git). A "done" card goes to the checker through the same gradeLater/gradeOne as an agent card;
@@ -1631,7 +1655,11 @@ module.exports = (ctx) => {
           }
         }
         // A checked card is in work again: new work: the start time anew, the rounds from the first.
-        if (!rec || (rec.grade && rec.grade.st === 'done')) rec = { sid, from: sid, started: Date.now(), solo: true };
+        if (!rec || (rec.grade && rec.grade.st === 'done')) {
+          rec = { sid, from: sid, started: Date.now(), solo: true };
+          const kept = keepLines([c]);
+          if ('error' in kept) ctx.log(kept.error);
+        }
         if (rec !== recs[id]) ch[id] = rec;
         continue;
       }
@@ -5366,6 +5394,8 @@ module.exports = (ctx) => {
       log = `${RUNS_DIR.split(path.sep).join('/')}/${ref}-${stamp}.log`;
     }
     const hid = bg ? { hidden: true, logPath: log } : {};
+    const kept = keepLines([c]);
+    if ('error' in kept) return kept;
     // t1330: the card start for the checker is the project HEAD before the tab; if the folder is not under git, empty: the checker takes files by time.
     // We ask git before the tab but wait after: the tab does not wait for git (a wave opens cards in a row), the launch record goes at once, base is appended below.
     const baseP = grader.baseOf(project);
@@ -5374,6 +5404,7 @@ module.exports = (ctx) => {
     if (!r || 'error' in r) {
       const e = r ? r.error : 'нет ответа';
       ctx.log(`${ref}: вкладка не открылась: ${e}`);
+      kept.undo();
       return { error: e };
     }
     const sid = r.session.sid;
@@ -5495,9 +5526,11 @@ module.exports = (ctx) => {
       // KERMACH_CARD is numbers separated by commas: Claude hooks look only that it is not empty (t1043).
       const env = { KERMACH_CARD: refs.join(','), KERMACH_BOARD: path.join(project, '.kermach', 'roadmap') };
       const o = { kind, args: [...la.args, ...lt.args], ...lt.mcp ? { mcp: lt.mcp } : {}, env, title, ...(kind === 'claude' ? { followBypass: true } : {}), ...(bg ? { hidden: true, logPath: log } : {}) };
+      const kept = keepLines(list);
+      if ('error' in kept) return { ...kept, skipped };
       // The prompt file is one-t1-t2.md: the name does not coincide with the single card launch file. The label has only letters, digits and spaces (longPrompt).
       const r = await openWith(o, `one-${refs.join('-')}`, `пачка ${refs.join(', ')}`, pr.text, 'промпт', { title: `Промпт пачки карт ${refs.join(' ')}`, it: 'Он' });
-      if (!r || 'error' in r) { const e = r ? r.error : 'нет ответа'; ctx.log(`пачка ${refs.join(', ')}: вкладка не открылась: ${e}`); return { error: e, skipped }; }
+      if (!r || 'error' in r) { const e = r ? r.error : 'нет ответа'; ctx.log(`пачка ${refs.join(', ')}: вкладка не открылась: ${e}`); kept.undo(); return { error: e, skipped }; }
       const sid = r.session.sid;
       const started = Date.now();
       /** @type {Record<string, any>} */
@@ -5749,11 +5782,13 @@ module.exports = (ctx) => {
     const budget = String(o.budget || s.budget).replace(/^\s*\$/, '').replace(',', '.').trim();
     const model = String(o.model || s.model);
     const effort = String(o.effort || s.effort);
+    const kept = keepLines([c]);
+    if ('error' in kept) return kept;
     let jid;
     try {
       jid = cs.add(project, { title: `${id}: ${c.title}`.slice(0, 200), body: credBody(c), kind: 'агент', model, effort, budget,
         files: grader.pathsOf(c.fields.files).join(', '), check: credCheck(c) || undefined, card: id });
-    } catch (e) { return { error: why(e) }; }
+    } catch (e) { kept.undo(); return { error: why(e) }; }
     try { writeStatus(id, 'в работе'); } catch (e) { ctx.log(`${id}: статус «в работе» после «На кредиты» не записан: ${why(e)}`); }
     ctx.log(`${id}: на кредиты — задание ${jid}, ${model} · ${effort}, потолок $${budget}`);
     return { id: jid };
@@ -6822,6 +6857,19 @@ module.exports = (ctx) => {
         } catch (e) { return { error: String((e && /** @type {any} */ (e).message) || e) }; }
       })();
       // "Make an agreement" (t960): the agent creates a "Work rule: …" (in Russian) as a decision, the person changes the type (t925, FORMAT.md).
+      // The check command of a card (check-allow.js): how it stands, the consent of the person to a pattern, the consent taken back.
+      if (cmd === 'checkState') return checkOf(String(args[0] || ''));
+      if (cmd === 'checkAllow') {
+        const id = String(args[0] || ''), o = args[1] && typeof args[1] === 'object' ? args[1] : {};
+        return checkOf(id, (c) => {
+          checkAllow.approve(ctx.dataDir, project, c, { line: String(o.line ?? ''), pattern: String(o.pattern ?? ''), at: board.stamp() });
+          ctx.log(`${id}: команда проверки утверждена человеком: ${String(o.pattern ?? '').slice(0, 500)}`);
+        });
+      }
+      if (cmd === 'checkForget') {
+        const id = String(args[0] || '');
+        return checkOf(id, (c) => { checkAllow.forget(ctx.dataDir, project, c); ctx.log(`${id}: утверждение команды проверки отозвано человеком`); });
+      }
       // Only a decision with such a title: the window could have shown the button by an old board. The previous agent goes into the journal, the rollback is by it.
       if (cmd === 'pact') return (async () => {
         const ref = String(args[0]);

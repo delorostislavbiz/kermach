@@ -59,6 +59,8 @@ const RM_PASSPORT = [
 
 /** The picture of the board, next to this file; the address is known only while the script runs. */
 const RM_VIEW = document.currentScript ? new URL('board-view.js', /** @type {HTMLScriptElement} */ (document.currentScript).src).href : 'board-view.js';
+/** The check command of a card, next to it as well. */
+const RM_CHECK = RM_VIEW.replace(/board-view\.js$/, 'check-form.js');
 
 /** @param {any} host */
 function roadmapSetup(host) {
@@ -1089,6 +1091,22 @@ function roadmapSetup(host) {
     tag.onerror = () => { bvFail = 'board-view.js'; host.log('доска: board-view.js не загрузился'); if (!stopped && open) draw(); };
     document.head.appendChild(tag);
   }
+  // ——— The check command of the open card: check-form.js, loaded the same way ———
+  /** @type {any} */
+  let ckf = null;
+  const ckStart = () => {
+    ckf = w.kermachCheckForm({ esc, api, card: () => (cur && !stopped ? cur.id : ''), box: () => cardEl.querySelector('.chk') });
+    style.textContent += w.kermachCheckForm.css;
+    void ckf.refresh();
+  };
+  if (typeof w.kermachCheckForm === 'function') setTimeout(() => { if (!stopped) ckStart(); }, 0);
+  else {
+    const tag = document.createElement('script');
+    tag.src = RM_CHECK;
+    tag.onload = () => { if (!stopped) ckStart(); };
+    tag.onerror = () => host.log('карта: check-form.js не загрузился');
+    document.head.appendChild(tag);
+  }
   const draw = () => {
     if (stopped) return;
     const b = last;
@@ -1309,6 +1327,7 @@ function roadmapSetup(host) {
       + '<div class="step" data-step="next" hidden></div><div class="step" data-step="pick" hidden><span></span><button type="button" class="btn" data-act="unpick"></button></div></div></div>'
       + `<div class="f" data-f="human">${lab('human')}<div class="v"><div class="seg" data-k="human">`
       + Object.keys(RM_HUMAN).map((v) => `<button type="button" data-v="${esc(v)}"></button>`).join('') + `</div>${ext('human')}</div></div></div>`
+      + '<div class="box cbox chk" hidden></div>'
       + `<div class="box cbox"><div class="cap" data-cap="close"></div>${RM_CLOSE.map(text).join('')}</div>`
       + '<div class="box cbox"><div class="cap" data-cap="decs"></div><div class="decs"></div></div>';
   };
@@ -1577,6 +1596,7 @@ function roadmapSetup(host) {
     }
     paintCard(c);
     paintNotes();
+    if (ckf) void ckf.refresh();
   };
 
   /** @param {string} id */
@@ -1597,6 +1617,7 @@ function roadmapSetup(host) {
     paintCard(c);
     paintNotes();
     growAll();
+    if (ckf) void ckf.refresh();
   };
   /**
    * The card prompt across the whole panel (t514), instead of the form: the number, label and mark of each part, the text as it goes to the agent.
@@ -3260,6 +3281,7 @@ function roadmapSetup(host) {
     if (act && act.dataset.act === 'credits') { launch(true); return; }
     if (act && act.dataset.act === 'toCredits') { crFormOpen(); return; }
     if (act && act.dataset.act === 'crGo') { crFormGo(); return; }
+    if (act && ckf && /^chk/.test(act.dataset.act || '')) { void ckf.click(act.dataset.act); return; }
     if (act && act.dataset.act === 'crNo') { /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true; return; }
     if (act && act.dataset.act === 'show') { showRun(); return; }
     if (act && act.dataset.act === 'unpick') { unpick(); return; }

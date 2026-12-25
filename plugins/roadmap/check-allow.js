@@ -1,0 +1,302 @@
+// @ts-check
+'use strict';
+/**
+ * Which check commands (check_run of a card) the person has approved on this computer. A board comes with the folder of a
+ * project, from anywhere, so a command of it is only text until then. What is kept lies in the data folder of the program,
+ * a file per project, and does not come with the board:
+ *   check-allow/<name of the project path>.json: { project, allow: [{ pattern, at }], lines: { t1: "the command" } }
+ * allow is what the person has approved in the window; lines is the command of a card as it was when its agent started.
+ * Nothing is run here: verdict() says whether a command may be run.
+ */
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const DIR = 'check-allow';
+const FILE_MAX = 8 * 1024 * 1024;
+/** Longer than a person would read; Windows takes 8191 signs in a command line. */
+const LINE_MAX = 2000;
+const ALLOW_MAX = 500;
+
+/** The places of a pattern: the kept name, then the names a person may write it by. */
+const PLACES = {
+  файлы: ['файлы', 'файли', 'files', 'dateien'],
+  имена: ['имена', 'імена', 'names', 'namen'],
+  карточка: ['карточка', 'картка', 'card', 'karte'],
+};
+const FILES = '{файлы}';
+const NAMES = '{имена}';
+const CARD = '{карточка}';
+const BRACES = /\{\p{L}[^{}]*\}/u;
+
+/** Signs that join commands, put a value in or cannot be seen; of the spaces only the plain one. */
+const SIGN = /[&|;<>%^`$]|\p{C}|[^\S ]/u;
+const NAME = /^[\p{L}\p{N}_.:-]+(?:,[\p{L}\p{N}_.:-]+)*$/u;
+const POSIX = process.platform !== 'win32';
+/** A file without quotes: only what both shells take as it is. In quotes also spaces and the signs that are safe there. */
+const BARE = /^[\p{L}\p{M}\p{N}_./\\@+[\]-]+$/u;
+const QUOTED = /^[\p{L}\p{M}\p{N}_./\\@+[\]() ,='#~-]+$/u;
+
+/** Programs that run the file they are given: such a file is a part of the command, not a place. */
+const RUNNERS = new Set(['node', 'bun', 'deno', 'tsx', 'ts-node', 'python', 'python3', 'py', 'ruby', 'perl', 'php', 'bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd', 'cscript', 'wscript']);
+/** Keys after which the name of a check stands. */
+const NAME_KEYS = new Set(['--only', '--grep', '--testNamePattern', '-t', '-k', '-g', '-run']);
+
+/** The answers of this module with a code: the window has the words for them. */
+class CheckError extends Error {
+  /** @param {string} code @param {string} [what] */
+  constructor(code, what = '') {
+    super(what ? `${code}: ${what}` : code);
+    this.code = code;
+    this.what = what;
+  }
+}
+
+/**
+ * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string> }} Store
+ * @typedef {{ id: string, check_run?: string }} Card
+ * @typedef {'none' | 'new' | 'ok' | 'changed' | 'bad' | 'broken'} St
+ * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string }} Verdict
+ */
+
+/** @param {string} project */
+const projectKey = (project) => (POSIX ? path.resolve(project) : path.resolve(project).toLowerCase());
+/** @param {string} dataDir @param {string} project */
+const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${crypto.createHash('sha1').update(projectKey(project)).digest('hex').slice(0, 16)}.json`);
+/** The command of a card; one sign past the limit is enough to see that it is too long. @param {Card} card */
+const lineOf = (card) => String(card.check_run || '').trim().slice(0, LINE_MAX + 1);
+
+/** @param {string} dataDir @param {string} project @returns {Store} */
+function read(dataDir, project) {
+  const file = fileOf(dataDir, project);
+  let text;
+  try {
+    if (fs.statSync(file).size > FILE_MAX) throw new Error(`more than ${FILE_MAX} bytes`);
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if (/** @type {any} */ (e).code === 'ENOENT') return { project: projectKey(project), allow: [], lines: {} };
+    throw new CheckError('broken', `${file}: ${/** @type {any} */ (e).message}`);
+  }
+  let s;
+  try { s = JSON.parse(text); } catch { throw new CheckError('broken', file); }
+  const good = s && s.project === projectKey(project) && Array.isArray(s.allow) && s.allow.every((/** @type {any} */ a) => a && typeof a.pattern === 'string')
+    && s.lines && typeof s.lines === 'object' && !Array.isArray(s.lines) && Object.values(s.lines).every((l) => typeof l === 'string');
+  if (!good) throw new CheckError('broken', file);
+  return s;
+}
+
+/** @param {string} dataDir @param {string} project @param {Store} s */
+function write(dataDir, project, s) {
+  const file = fileOf(dataDir, project);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, `${JSON.stringify(s, null, 1)}\n`, 'utf8');
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(tmp, file); return; } catch (e) {
+        // An antivirus or an indexer holds the file for a moment.
+        if (i >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(String(/** @type {any} */ (e).code))) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      }
+    }
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* it was not made */ }
+    throw new CheckError('unsaved', `${file}: ${/** @type {any} */ (e).message}`);
+  }
+}
+
+/**
+ * The words of a command or a pattern: divided by spaces outside of double quotes, each word as it is written.
+ * @param {string} line @returns {string[]}
+ */
+function words(line) {
+  if (line.length > LINE_MAX) throw new CheckError('long');
+  const sign = SIGN.exec(line);
+  if (sign) throw new CheckError('sign', /[!-~]/.test(sign[0]) ? sign[0] : `U+${(sign[0].codePointAt(0) || 0).toString(16).toUpperCase().padStart(4, '0')}`);
+  // \" ends the quotes for one program and not for another.
+  if (line.includes('\\"') || (line.split('"').length - 1) % 2) throw new CheckError('quote');
+  return line.match(/(?:"[^"]*"|[^ "])+/g) || [];
+}
+
+/** The words of a command: a place belongs to a pattern, in a command it is an error. @param {string} line */
+function commandWords(line) {
+  const ws = words(line);
+  const place = ws.find((w) => BRACES.test(w));
+  if (place) throw new CheckError('place', place);
+  return ws;
+}
+
+/** The words of a pattern, its places under their kept names. @param {string} pattern */
+function patternWords(pattern) {
+  const ws = words(pattern).map((w) => {
+    if (!BRACES.test(w)) return w;
+    const name = Object.entries(PLACES).find(([, all]) => all.some((n) => `{${n}}` === w.toLowerCase()));
+    if (!name) throw new CheckError('place', w);
+    return `{${name[0]}}`;
+  });
+  if (!ws.length) throw new CheckError('empty');
+  if ([FILES, NAMES, CARD].includes(/** @type {string} */ (ws[0]))) throw new CheckError('program');
+  // One group of files: with two the same command would fit in more ways than one.
+  if (ws.filter((w) => w === FILES).length > 1) throw new CheckError('place', FILES);
+  return ws;
+}
+
+/** Whether the path stays in the project when the links on the way are followed. @param {string} project @param {string} full */
+function inside(project, full) {
+  /** @param {string} p */
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return ''; } };
+  const root = real(project);
+  if (!root) return false;
+  let at = full;
+  // The file may not be there yet: then its nearest folder. A broken link has a real path to nowhere and is not let through.
+  while (!real(at)) {
+    try { fs.lstatSync(at); return false; } catch { /* not there */ }
+    const up = path.dirname(at);
+    if (up === at) return false;
+    at = up;
+  }
+  const rel = path.relative(root, real(at));
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+/** Whether the word is a file of the project, by a path from its folder. @param {string} project @param {string} word */
+function isFile(project, word) {
+  const quoted = /^"[^"]+"$/.test(word);
+  const name = quoted ? word.slice(1, -1) : word;
+  if (!(quoted ? QUOTED : BARE).test(name) || /^[-@~/\\ ]|[/\\ ]$/.test(name)) return false;
+  if (POSIX && name.includes('\\')) return false;
+  // Windows drops dots and spaces at the end of a name, so ".." can be written in more ways than one.
+  if (name.split(/[/\\]/).some((p) => /^[. ]{2,}$/.test(p))) return false;
+  const full = path.join(project, name);
+  let st = null;
+  try { st = fs.statSync(full); } catch { /* the agent may be about to write it */ }
+  // A bare word that is not a file yet may be a subcommand of the program.
+  if (st ? !st.isFile() : !/[./\\]/.test(name)) return false;
+  return inside(project, full);
+}
+/** @param {string} word */
+const isName = (word) => NAME.test(word) && /[\p{L}\p{N}]/u.test(word) && !word.split(',').some((n) => n.startsWith('-'));
+
+/** @param {string} project @param {string} id @param {string[]} ws @param {string[]} pattern */
+function fits(project, id, ws, pattern) {
+  const at = pattern.indexOf(FILES);
+  const extra = ws.length - pattern.length;
+  if (at < 0 ? extra !== 0 : extra < 0) return false;
+  return ws.every((w, i) => {
+    const p = at < 0 || i < at ? pattern[i] : i <= at + extra ? FILES : pattern[i - extra];
+    if (p === FILES) return isFile(project, w);
+    if (p === NAMES) return isName(w);
+    return p === CARD ? w === id : w === p;
+  });
+}
+
+/** The pattern offered to the person: what is likely to change from card to card, the rest word by word. @param {string} project @param {string} id @param {string[]} ws */
+function suggest(project, id, ws) {
+  /** @type {string[]} */
+  const out = [];
+  let files = false;
+  ws.forEach((w, i) => {
+    const prev = ws[i - 1] || '';
+    // From the last program that runs files: with nothing but keys between, this word is what it runs.
+    const from = ws.slice(0, i).findLastIndex((x) => RUNNERS.has(x.toLowerCase().replace(/\.exe$/, '')));
+    const run = from >= 0 && ws.slice(from + 1, i).every((x) => x.startsWith('-') && x !== '--test');
+    if (i && w === id) out.push(CARD);
+    else if (i && (NAME_KEYS.has(prev) || (i === 2 && ws[0] === 'cargo' && prev === 'test')) && isName(w)) out.push(NAMES);
+    else if (i && !run && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
+      if (!files) out.push(FILES);
+      else if (out.at(-1) !== FILES) out.push(w);
+      files = true;
+    } else out.push(w);
+  });
+  return fits(project, id, ws, out) ? out.join(' ') : ws.join(' ');
+}
+
+/**
+ * Whether the check command of this card may be run now: only when st is "ok". The card is given as it is on the disk now.
+ * none: there is no command; new: it is not approved; changed: it is not the one the agent started with (was);
+ * bad: such a command is never run (why, what); broken: the approvals cannot be read (what).
+ * @param {string} dataDir @param {string} project @param {Card} card @returns {Verdict}
+ */
+function verdict(dataDir, project, card) {
+  const line = lineOf(card);
+  /** @type {Store} */
+  let s;
+  try { s = read(dataDir, project); } catch (e) {
+    return line ? { st: 'broken', line, what: /** @type {CheckError} */ (e).what, pattern: '' } : { st: 'none', line, pattern: '' };
+  }
+  const was = Object.hasOwn(s.lines, card.id) ? s.lines[card.id] : line;
+  const changed = was === line ? null : { st: /** @type {const} */ ('changed'), was };
+  if (!line) return { st: 'none', line, pattern: '', ...changed };
+  /** @type {string[]} */
+  let ws;
+  try { ws = commandWords(line); } catch (e) {
+    const { code, what } = /** @type {CheckError} */ (e);
+    return { st: 'bad', line, pattern: '', why: code, what, ...changed };
+  }
+  const found = s.allow.find((a) => { try { return fits(project, card.id, ws, patternWords(a.pattern)); } catch { return false; } });
+  if (found) return { st: 'ok', line, pattern: found.pattern, ...changed };
+  return { st: 'new', line, pattern: suggest(project, card.id, ws), ...changed };
+}
+
+/**
+ * The person approves a pattern for the command he sees; it also becomes the command of the card. A CheckError says why not.
+ * @param {string} dataDir @param {string} project @param {Card} card @param {{ line: string, pattern: string, at: string }} o
+ */
+function approve(dataDir, project, card, o) {
+  const line = lineOf(card);
+  if (o.line !== line) throw new CheckError('moved');
+  const s = read(dataDir, project);
+  if (line) {
+    const ws = commandWords(line);
+    const p = patternWords(o.pattern);
+    if (!fits(project, card.id, ws, p)) throw new CheckError('other');
+    const pattern = p.join(' ');
+    if (!s.allow.some((a) => a.pattern === pattern)) {
+      if (s.allow.length >= ALLOW_MAX) throw new CheckError('many', String(ALLOW_MAX));
+      s.allow.push({ pattern, at: o.at });
+    }
+  }
+  if (Object.hasOwn(s.lines, card.id)) s.lines[card.id] = line;
+  write(dataDir, project, s);
+}
+
+/** The person takes back every pattern the command of the card goes by. @param {string} dataDir @param {string} project @param {Card} card */
+function forget(dataDir, project, card) {
+  const s = read(dataDir, project);
+  const ws = commandWords(lineOf(card));
+  s.allow = s.allow.filter((a) => { try { return !fits(project, card.id, ws, patternWords(a.pattern)); } catch { return true; } });
+  write(dataDir, project, s);
+}
+
+/**
+ * The agents of these cards are about to start: their commands are kept, an empty one too, so that a command the agent
+ * writes is seen. A command that is kept already stays: only the person replaces it. A card with a command does not start
+ * without this (CheckError); one without a command does, and the error comes back in the answer.
+ * undo is for a tab that did not open.
+ * @param {string} dataDir @param {string} project @param {Card[]} cards @returns {{ error: string, undo: () => void }}
+ */
+function remember(dataDir, project, cards) {
+  /** @type {string[]} */
+  const mine = [];
+  try {
+    const s = read(dataDir, project);
+    for (const c of cards) if (!Object.hasOwn(s.lines, c.id)) { s.lines[c.id] = lineOf(c); mine.push(c.id); }
+    if (mine.length) write(dataDir, project, s);
+  } catch (e) {
+    if (cards.some(lineOf)) throw e;
+    return { error: String(/** @type {any} */ (e).message), undo: () => {} };
+  }
+  return {
+    error: '',
+    undo: () => {
+      if (!mine.length) return;
+      try {
+        const s = read(dataDir, project);
+        for (const id of mine) delete s.lines[id];
+        write(dataDir, project, s);
+      } catch { /* the line stays: the person will be asked once more than needed */ }
+    },
+  };
+}
+
+module.exports = { verdict, approve, forget, remember, CheckError };

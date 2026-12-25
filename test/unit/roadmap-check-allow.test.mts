@@ -204,6 +204,8 @@ describe('a pattern', () => {
     '//server/share/a.js',
     '../a.js',
     'src/../../a.js',
+    'src/../a.js',
+    '".. /a.js"',
     '--config=a.js',
     '"--config=a.js"',
     '@a.js',
@@ -427,7 +429,9 @@ describe('a card without a command', () => {
 describe('the form of the card', () => {
   const NEW = { st: 'new', line: 'npm test <a.js', folder: '/work/shop', pattern: 'npm test {файлы}' };
   const form = () => {
-    const page: any = {};
+    const t = (_key: string, ru: string, v: Record<string, unknown> = {}) =>
+      ru.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all));
+    const page: any = { I18n: { t } };
     if (fs.existsSync(FORM)) vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
     expect(page.kermachCheckForm).toBeTypeOf('function');
     const field = { value: '' };
@@ -447,8 +451,6 @@ describe('the form of the card', () => {
     let state: any = {};
     let answer: any = null;
     const f = page.kermachCheckForm({
-      T: (_k: string, ru: string, v: Record<string, unknown> = {}) =>
-        ru.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all)),
       esc: (s: unknown) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
       api: async (...a: any[]) => {
         calls.push(a);
