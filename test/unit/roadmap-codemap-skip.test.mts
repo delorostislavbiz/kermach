@@ -3,12 +3,12 @@
 // The program only proposes folders (probes, copies, builds); a person or the main session decides.
 // The CLI is the built one (`pnpm run build` before the tests), the map is built by the real builder, and the updates are
 // made by the real map process on the temporary project.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -16,6 +16,7 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const CODEMAP = path.join(ROOT, 'plugins', 'roadmap', 'codemap');
 const cm = require(path.join(CODEMAP, 'index.js'));
+const skips = require(path.join(CODEMAP, 'skip.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-skip-'));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
@@ -44,20 +45,25 @@ async function mapped(name: string, files: Record<string, string>, list?: unknow
   return root;
 }
 
-/** `kermach code …` in the folder, with these variables on top of a clean environment. */
-function code(root: string, args: string[], vars: Record<string, string> = {}) {
+/** A clean environment of the command, with these variables on top. */
+function envOf(vars: Record<string, string> = {}) {
   const env = guard.scrub(process.env);
   for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
+  return guard.childOptions({
+    ...env,
+    KERMACH_PIPE: guard.mintPipe('test'),
+    KERMACH_DATA: path.join(work, 'data'),
+    APPDATA: path.join(work, 'appdata'),
+    ...vars,
+  });
+}
+
+/** `kermach code …` in the folder, with these variables on top of a clean environment. */
+function code(root: string, args: string[], vars: Record<string, string> = {}) {
   const r = spawnSync(process.execPath, [CLI, 'code', ...args], {
     cwd: root,
-    env: guard.childOptions({
-      ...env,
-      KERMACH_PIPE: guard.mintPipe('test'),
-      KERMACH_DATA: path.join(work, 'data'),
-      APPDATA: path.join(work, 'appdata'),
-      ...vars,
-    }),
+    env: envOf(vars),
     encoding: 'utf8',
     windowsHide: true,
     timeout: 30000,
@@ -218,6 +224,56 @@ describe('kermach code, folders left out of the map', { timeout: 120000 }, () =>
     }
   });
 
+  it('a folder that had no code when the map was built is named with the files it has now', async () => {
+    const r = await mapped(
+      'filled',
+      { ...PROJECT, 'empty/notes.md': 'x\n', 'late/t1/notes.md': 'x\n', 'src/vendor/lib.css': 'a {}\n' },
+      { skip: ['late', 'empty', 'gone'] },
+    );
+    // Without code yet: the folders are named all the same, except the one that is not on the disk.
+    expect(left(code(r, ['find', 'use50']))).toEqual([
+      'не в карте кода (ищите там grep): empty (файлов 0), late (файлов 0)',
+    ]);
+    write(r, {
+      'late/t1/p.js': caller(50),
+      'late/p.py': 'x = 1\n',
+      'late/node_modules/m/i.js': caller(51),
+      'src/vendor/lib.js': caller(52),
+    });
+    const line = 'не в карте кода (ищите там grep): late (файлов 2), src/vendor (файлов 1), empty (файлов 0)';
+    const a = code(r, ['find', 'use50']);
+    expect(a.status).toBe(6);
+    expect(left(a)).toEqual([line]);
+    expect(left(code(r, ['callers', 'target']))).toEqual([line]);
+    expect(code(r, ['skip']).out).toMatch(/^ {2}late — файлов 2$/m);
+    // Taken off the list: its files are not in the map yet, and that is said too.
+    setList(r, { skip: ['empty'] });
+    expect(code(r, ['find', 'use50']).out).toMatch(/^ещё не в карте кода: late \(файлов 2\)/m);
+  });
+
+  it('a very big folder is not counted to the end, and the count says so', async () => {
+    const r = await mapped('big-late', { ...PROJECT, 'late/notes.md': 'x\n' }, { skip: ['late'] });
+    for (let i = 0; i < 3100; i++) fs.writeFileSync(path.join(r, 'late', `f${i}.js`), '');
+    const [line] = left(code(r, ['find', 'absent']));
+    expect(line).toMatch(/late \(файлов \d+ или больше\)$/);
+    expect(Number(/файлов (\d+)/.exec(line!)![1])).toBeGreaterThan(1000);
+  });
+
+  it('a list bigger than 256 KB is not read, and it is said', async () => {
+    const r = await mapped('huge', PROJECT);
+    setList(r, { skip: ['spikes'], note: 'x'.repeat(256 * 1024) });
+    const a = code(r, ['callers', 'target']);
+    expect(files(a)).toEqual(ALL);
+    expect(a.out).toMatch(/^\.kermach\/codemap\.json не прочитан: больше 256 КБ/m);
+  });
+
+  it('the command loads only its own files until it is asked something: the general help stays quick', () => {
+    // guard.cjs of the tests is loaded before the command.
+    const js = `const was = Object.keys(require.cache); require(${JSON.stringify(path.join(CODEMAP, 'cli.js'))}); console.log(Object.keys(require.cache).filter((f) => !was.includes(f)).map((f) => require('path').basename(f)).sort().join())`;
+    const r = spawnSync(process.execPath, ['-e', js], { env: envOf(), encoding: 'utf8', windowsHide: true });
+    expect(r.stdout.trim(), r.stderr).toBe('cli.js,skip.js');
+  });
+
   it('many folders with long names stay within the limit of an answer', async () => {
     const all: Record<string, string> = { ...PROJECT };
     const skip: string[] = [];
@@ -353,6 +409,49 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
     }
   });
 
+  it('several commands at once: every folder that was said to be written is in the list', async () => {
+    const dirs = ['spikes', 'spikes2', 'probes', 'src/spikes'];
+    const run = (dir: string) =>
+      new Promise<string>((res) => {
+        const p = spawn(process.execPath, [CLI, 'code', 'skip', dir], { cwd: root, env: envOf(), windowsHide: true });
+        let err = '';
+        p.stderr.on('data', (x) => (err += x));
+        p.on('close', (status) => res(`${status}${err}`));
+      });
+    for (let i = 0; i < 6; i++) {
+      fs.rmSync(listFile(root), { force: true });
+      expect(await Promise.all(dirs.map(run)), `round ${i}`).toEqual(['0', '0', '0', '0']);
+      expect(getList(root).skip, `round ${i}`).toEqual([...dirs].sort());
+    }
+    expect(fs.readdirSync(path.join(root, '.kermach')).sort()).toEqual(['codemap', 'codemap.json']);
+  });
+
+  it('the list is busy for a moment: the write is repeated', () => {
+    const rename = fs.renameSync;
+    let busy = 3;
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to) === listFile(root) && busy-- > 0) throw Object.assign(new Error('EPERM: busy'), { code: 'EPERM' });
+      rename(from, to);
+    });
+    try {
+      skips.write(root, { ...skips.read(root), skip: ['spikes'] });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(busy).toBeLessThan(0);
+    expect(getList(root).skip).toEqual(['spikes']);
+  });
+
+  it('.kermach leads outside the project: the list is not written there', () => {
+    const out = path.join(work, `outside-${n}`);
+    fs.renameSync(path.join(root, '.kermach'), out);
+    fs.symlinkSync(out, path.join(root, '.kermach'), 'junction');
+    const a = code(root, ['skip', 'spikes']);
+    expect(a.status).toBe(1);
+    expect(a.err).toContain('ведёт за пределы проекта');
+    expect(fs.readdirSync(out)).toEqual(['codemap']);
+  });
+
   it('a folder of probes is proposed until it is decided about, and not to a card agent', () => {
     const a = code(root, ['callers', 'target']);
     expect(files(a)).toEqual(ALL);
@@ -401,6 +500,26 @@ describe('what is proposed', { timeout: 120000 }, () => {
     expect(names(a)).toHaveLength(1);
     expect(a.out).toMatch(/^ {2}(?:shipped — .* main|main — .* shipped)/m);
     expect(proposed(code(r, ['callers', 'same1']))).toHaveLength(1);
+  });
+
+  it('many copies are proposed as well as a few', async () => {
+    for (const [count, original] of [
+      [8, 'main'],
+      [30, 'main'],
+      [30, 'zmain'],
+    ] as const) {
+      const copies = Array.from({ length: count }, (_, i) => `wt/c${String(i).padStart(2, '0')}`);
+      const all: Record<string, string> = Object.assign(
+        {},
+        ...[original, ...copies].flatMap((c) => [ten(`${c}/a`, same), ten(`${c}/b`, (i) => same(i + 10))]),
+      );
+      // The first copy lost a file: the others are still seen.
+      delete all[`${copies[0]}/a/f3.js`];
+      const a = code(await mapped(`copies-${count}-${original}`, all), ['skip']);
+      // All the folders but one: which of the equal ones is the original is not known.
+      expect(a.out).toMatch(new RegExp(`показано ${Math.min(count, 15)} из ${count}(?:,|$)`, 'm'));
+      if (original === 'main') expect(names(a)).not.toContain('main');
+    }
   });
 
   it('a copy inside its own original is the inner folder', async () => {
@@ -486,6 +605,25 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
     expect(fs.statSync(mapFile(root)).mtimeMs).toBe(was);
   });
 
+  it('files written later into an empty listed folder: every answer names the folder', async () => {
+    fs.mkdirSync(path.join(root, 'late', 't1'), { recursive: true });
+    setList(root, { skip: ['late'] });
+    await until('the list in the map', () => cm.readMap(mapFile(root))?.head.leftOut.list[0]?.[0] === 'late');
+    // Writing the map changes a folder of the project, so one more look at the files follows: the new files come after it.
+    await new Promise((res) => setTimeout(res, 1500));
+    write(root, { 'late/t1/p1.js': caller(30), 'late/t1/p2.js': caller(31) });
+    await new Promise((res) => setTimeout(res, 1500));
+    try {
+      const line = 'не в карте кода (ищите там grep): late (файлов 2)';
+      expect(left(code(root, ['callers', 'target']))).toEqual([line]);
+      const a = code(root, ['find', 'use30']);
+      expect(a.status).toBe(6);
+      expect(left(a)).toEqual([line]);
+    } finally {
+      fs.rmSync(path.join(root, 'late'), { recursive: true });
+    }
+  });
+
   it('a spoiled list keeps the map as it is and is reported once', async () => {
     setList(root, { skip: ['spikes'] });
     await until('a map without spikes', () => inMap(root).length === KEPT.length);
@@ -500,5 +638,43 @@ describe('the map process follows the list', { timeout: 120000 }, () => {
     expect(inMap(root)).toEqual([...KEPT, 'src/new.js', 'src/new2.js'].sort());
     expect(got.filter((m) => m.type === 'error')).toHaveLength(1);
     expect(got.find((m) => m.type === 'error').message).toContain('codemap.json');
+  });
+
+  /** The map process on one more folder, until its first error. */
+  const firstError = async (r: string): Promise<string> => {
+    got.length = 0;
+    const stop = host.watch(r, mapFile(r), (m: any) => {
+      got.push(m);
+      wake();
+    });
+    try {
+      await until('an error', () => got.some((m) => m.type === 'error'));
+    } finally {
+      stop();
+    }
+    return got.find((m) => m.type === 'error').message;
+  };
+
+  it('a spoiled list and no map yet: everything is in the map, and the message says so', async () => {
+    const r = path.join(work, 'live-spoiled');
+    fs.mkdirSync(path.join(r, '.kermach'), { recursive: true });
+    write(r, PROJECT);
+    fs.writeFileSync(listFile(r), '{ "skip": ["spikes"');
+    const message = await firstError(r);
+    expect(inMap(r)).toEqual(ALL);
+    expect(message).toContain('в карте кода все папки');
+    expect(message).not.toContain('прежним');
+  });
+
+  it('a spoiled list and a map of another parser: the new map leaves out the folders of the old one', async () => {
+    const r = await mapped('live-old', PROJECT, { skip: ['spikes'] });
+    const old = cm.readMap(mapFile(r));
+    old.head.parser = 'another parser';
+    cm.writeMap(mapFile(r), old);
+    fs.writeFileSync(listFile(r), '{ "skip": ["spikes"');
+    const message = await firstError(r);
+    expect(cm.readMap(mapFile(r)).head.parser).not.toBe('another parser');
+    expect(inMap(r)).toEqual(KEPT);
+    expect(message).toContain('оставил прежним');
   });
 });
