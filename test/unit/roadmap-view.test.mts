@@ -534,10 +534,10 @@ describe('the main part of the plugin', () => {
     const p = plugin(files, undefined, { refused: 'too big' });
     const w = await p.api.handle('wave', 'f1', 'free', []);
     if (w.error) await p.api.handle('waveForce', 'f1');
-    // The refusal comes with the first card: that one is not started, the next one waits.
+    // The refusal comes with the record of the first card, the next one is not started.
     await expect
       .poll(async () => (await p.api.handle('board')).view.phases.f1.blocked, { timeout: 3000 })
       .toEqual([{ id: 't2', why: 'refused' }]);
-    expect(p.tabs).toEqual([]);
+    expect(p.tabs.filter((t) => t.ownTitle.startsWith('t2'))).toEqual([]);
   });
 });

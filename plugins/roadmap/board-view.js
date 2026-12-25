@@ -23,6 +23,8 @@ function roadmapView(kit) {
   let picked = '';
   /** The current phase as it was when the board opened: it does not change under the eyes of the person while it is not done. */
   let held = '';
+  /** The phase the last picture has shown as the chosen one. */
+  let seen = '';
   /** The open menu of a phase header. @type {{ phase: string, kind: string } | null} */
   let menu = null;
   /** Expanded parts of the left column: the settings and the "In background" list; not here means by itself. @type {Map<string, boolean>} */
@@ -58,6 +60,8 @@ function roadmapView(kit) {
         return esc(T('grp.after', 'после {ids}', { ids }));
       }
       case 'slot': return esc(T('wave.slot', 'ждёт места'));
+      case 'limit': return esc(T('grp.limit', 'ждёт: лимит подписки'));
+      case 'refused': return esc(T('grp.refused', 'ждёт: состояние не сохраняется'));
       case 'file': return esc(T('wave.file', 'ждёт файл: {id}', { id: (r.ids || []).join(', ') }));
       case 'load': return esc(T('wave.load', 'ждёт: флаг нагрузки'));
       case 'draft': return esc(T('draft', 'черновик'));
@@ -257,8 +261,11 @@ function roadmapView(kit) {
     return html + kit.warnings();
   };
 
-  /** The phases that are shown: "hide done" takes away the finished ones. @param {any} b */
-  const shown = (b) => b.phases.filter((/** @type {any} */ f) => !(st().hideDone && phDone(f) && !b.view.phases[f.id].work.length));
+  /** The phases that are shown: "hide done" takes away the finished ones, but not one where a card waits for the person or somebody works: the marks at the top lead there. @param {any} b */
+  const shown = (b) => b.phases.filter((/** @type {any} */ f) => {
+    const g = b.view.phases[f.id];
+    return !(st().hideDone && phDone(f) && !g.wait.length && !g.work.length);
+  });
   /** The phase to show: the chosen one, otherwise the current one, which stays until it is done. @param {any} b @param {any[]} list */
   const chosen = (b, list) => {
     const has = (/** @type {string} */ id) => list.some((f) => f.id === id);
@@ -274,6 +281,7 @@ function roadmapView(kit) {
     const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
     const list = shown(b);
     const now = chosen(b, list);
+    seen = now;
     const msg = messages(b);
     const none = list.length ? '' : `<div class="why" style="padding:8px 14px">${esc(b.phases.length ? T('grp.allHidden', 'Все фазы готовы. Они скрыты галочкой «скрыть сделанное».') : T('noPhases', 'Фаз пока нет: карты без фазы — во «Входящих».'))}</div>`;
     const done = b.phases.filter(phDone).length;
@@ -293,12 +301,18 @@ function roadmapView(kit) {
     return `${msg}${chips}${phases}${none}<div class="tail">${materials(b)}${background(b)}${settings(b)}</div>`;
   };
 
+  /** Chooses a phase in one column. The one that was open by itself stays open: only the person closes a phase. @param {string} id */
+  const choose = (id) => {
+    const { folds } = st();
+    if (seen && seen !== id && !folds.has(seen)) folds.set(seen, true);
+    picked = id;
+  };
   /** Shows the group in the first phase that has it; the inbox when no phase has. @param {string} group */
   const jump = (group) => {
     const b = st().board;
     const f = b.phases.find((/** @type {any} */ x) => b.view.phases[x.id][group].length);
     if (!f) { kit.openInbox(); return; }
-    picked = f.id;
+    choose(f.id);
     st().folds.set(f.id, true);
     kit.draw();
     const to = kit.body.querySelector(`.phase[data-phase="${f.id}"] .gh.${group}`);
@@ -361,7 +375,7 @@ function roadmapView(kit) {
     if (n) { kit.newcard(); return true; }
     // A phase opened in one column is the chosen one in two columns too.
     const f = at('.ph.fold');
-    if (f && f.getAttribute('data-fold')) picked = f.dataset.fold || '';
+    if (f && f.getAttribute('data-fold')) choose(f.dataset.fold || '');
     return false;
   };
   /** Puts the board into the panel and keeps the scroll of its parts. @param {any} b */

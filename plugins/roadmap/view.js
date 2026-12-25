@@ -2,9 +2,9 @@
 // Plugin "Roadmap": the groups of the board for the window. A pure function over the board that main.js has already read:
 // no disk, no settings, the board itself does not change. Each card of a phase stands in exactly one group:
 //   wait     the person has to do something: a question, a pause, a card for the person whose turn has come;
-//   work     somebody is at it: an agent, the checker, the main session with a question, a job on credits;
+//   work     somebody is at it: an agent, the checker, the main session with a question, a job that goes on credits;
 //   ready    can be started now;
-//   blocked  waits for something that comes without the person, and why says for what;
+//   blocked  waits for something that comes without the person, and why says for what; a job in the queue of credits is here, whatever the status of its card;
 //   done     done and checked; only the numbers, a board has thousands of them.
 // The window has the words for why; the order of the cards is that of the phase.
 // Beside the groups stands free: what the wave of the ready ones (waveStart of main.js, mode free) takes. These are the ready cards and those that wait
@@ -12,6 +12,8 @@
 
 /** What stops a card of a running wave from starting (the st of an item, main.js). */
 const HELD = new Set(['slot', 'file', 'load']);
+/** The st slot stands for more than a place: the why that main.js writes beside it. */
+const SLOT = new Map([['лимит подписки', 'limit'], ['запись отклонена', 'refused']]);
 /** The st of an item that its wave leads no more (WAVE_END of main.js): another wave may take the card. */
 const LEFT = new Set(['done', 'fail', 'closed', 'off']);
 
@@ -28,15 +30,18 @@ const draft = (/** @type {any} */ c) => String((c.extra && c.extra.draft) || '')
 /** A phase is done as the window counts it: with signs when all are checked, without them by the status in the file. @param {any} f */
 const phaseDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
 
+/** A job on credits that still holds its card; one whose runner has died does not. @param {any} j */
+const held = (j) => !!j && (j.status === 'в очереди' || (j.status === 'идёт' && j.running !== false));
+
 /** items: the place of a card in a wave, run is whether that wave goes on. @typedef {{ byId: Map<string, any>, items: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} X */
 /**
  * Whether the wave of the ready ones takes the card: the rules of waveStart, in its order. A dependency is asked only for "done" in its file: what the checker still holds the wave waits for.
  * @param {any} c @param {boolean} opens @param {X} x
  */
-function taken(c, opens, { byId, items, opt }) {
+function taken(c, opens, { byId, items, jobs, opt }) {
   const it = items.get(c.id);
   return opens && c.status === 'в очереди' && !(c.run && !c.run.gone) && !(opt.starting && opt.starting(c.id)) && !(it && it.run && !LEFT.has(it.st))
-    && c.human !== 'нужен человек' && !(opt.isDraft || draft)(c) && c.depends.every((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
+    && !(Object.hasOwn(jobs, c.id) && held(jobs[c.id])) && c.human !== 'нужен человек' && !(opt.isDraft || draft)(c) && c.depends.every((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
 }
 
 /**
@@ -48,13 +53,17 @@ function taken(c, opens, { byId, items, opt }) {
 function place(c, opens, x) {
   const { byId, items, jobs, grades, opt } = x;
   const live = !!c.run && !c.run.gone;
+  // A card made on credits has a launch record for its checker, but no tab to show.
+  const tab = live && !c.run.credits;
   const at = (/** @type {any} */ v) => (Number(v) > 0 ? { since: Number(v) } : {});
   const stall = opt.stalls && Object.hasOwn(opt.stalls, c.id) ? opt.stalls[c.id] : null;
   const started = live ? at(c.run.started) : {};
-  const go = live ? /** @type {const} */ ({ act: 'go' }) : {};
-  const job = Object.hasOwn(jobs, c.id) ? jobs[c.id] : null;
+  const go = tab ? /** @type {const} */ ({ act: 'go' }) : {};
+  // Sent to credits, a card is "in work" at once, though its job only stands in the queue. A tab says more than a job.
+  const starts = !!(opt.starting && opt.starting(c.id));
+  const job = !tab && !starts && Object.hasOwn(jobs, c.id) && held(jobs[c.id]) ? jobs[c.id].status : '';
   const it = items.get(c.id);
-  const held = it && it.run ? it.st : '';
+  const stands = it && it.run ? it.st : '';
 
   if (c.status === 'готово' && !c.grading) return ['done', { id: c.id }];
   if (c.status === 'готово' || c.status === 'на проверке') return ['work', { id: c.id, why: 'check', ...go, ...(grades.has(c.id) ? at(grades.get(c.id).since) : started) }];
@@ -63,10 +72,11 @@ function place(c, opens, x) {
     const since = stall ? at(stall.human || stall.at) : started;
     if (c.askMain) return ['work', { id: c.id, why: 'askmain', ...go, ...since }];
     // The question that the agent shows in its tab is answered there, a question in the card is answered in the card.
-    return ['wait', { id: c.id, why: 'question', act: c.askScreen && live ? 'go' : 'answer', ...since }];
+    return ['wait', { id: c.id, why: 'question', act: c.askScreen && tab ? 'go' : 'answer', ...since }];
   }
   if (c.status === 'пауза') return ['wait', { id: c.id, why: 'pause', act: opens ? 'run' : 'open' }];
   if (c.status === 'в работе') {
+    if (job) return [job === 'идёт' ? 'work' : 'blocked', { id: c.id, why: 'credits' }];
     if (stall && stall.key !== 'ask') return ['work', { id: c.id, why: 'stuck', ...go, ...at(stall.at) }];
     // What the wave knows of it: the tab is closed and the card is not done (a new tab after that counts); a hand started the card, and the stop of the wave leaves its tab.
     const why = it && it.st === 'closed' && !live ? 'closed' : it && it.manual && it.st === 'run' ? 'manual' : '';
@@ -74,18 +84,18 @@ function place(c, opens, x) {
   }
   if (c.status !== 'в очереди') return ['blocked', { id: c.id, why: 'status', text: String(c.status || '') }];
 
-  if (live || (opt.starting && opt.starting(c.id))) return ['work', { id: c.id, ...go, ...started }];
-  if (job && job.status === 'идёт') return ['work', { id: c.id, why: 'credits' }];
+  if (live || starts) return ['work', { id: c.id, ...go, ...started }];
+  if (job === 'идёт') return ['work', { id: c.id, why: 'credits' }];
   const ids = c.depends.filter((/** @type {string} */ d) => !byId.has(d) || !opt.depDone(byId.get(d)));
   if (ids.length) {
     const gone = ids.filter((/** @type {string} */ d) => !byId.has(d));
     const check = ids.filter((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
     return ['blocked', { id: c.id, why: 'after', ids, ...(gone.length ? { gone } : {}), ...(check.length ? { check } : {}) }];
   }
-  if (job && job.status === 'в очереди') return ['blocked', { id: c.id, why: 'credits' }];
-  if (HELD.has(held)) return ['blocked', { id: c.id, why: held, ...(held === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
+  if (job) return ['blocked', { id: c.id, why: 'credits' }];
+  if (HELD.has(stands)) return ['blocked', { id: c.id, why: (stands === 'slot' && SLOT.get(it.why)) || stands, ...(stands === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
   // Its last dependency has just finished: the wave starts it at the next step.
-  if (held === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
+  if (stands === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
   if ((opt.isDraft || draft)(c)) return ['blocked', { id: c.id, why: 'draft' }];
   if (!opens) return ['blocked', { id: c.id, why: 'main' }];
   if (c.human === 'нужен человек') return ['wait', { id: c.id, why: 'human', act: 'open' }];

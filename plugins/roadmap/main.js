@@ -2353,6 +2353,7 @@ module.exports = (ctx) => {
     if (want && !want.size) return { error: tr('roadmap.err14', 'no cards selected') };
     const mine = runsOf();
     const busy = inWaves();
+    const jobs = credJobs();
     /** @type {{ id: string, why: string, st?: string }[]} */
     const skipped = [];
     /** @type {(typeof waves)[number]['items']} */
@@ -2364,6 +2365,8 @@ module.exports = (ctx) => {
       const why = c.status !== 'в очереди' ? 'status' : b.inbox.includes(id) ? 'inbox' : (mine[id] && !mine[id].gone) || starting.has(id) ? 'running' : busy.has(id) ? 'wave' : '';
       // Done and running cards in "all" and "independent" are not a skip but not their case: only selected ones go into the mark.
       if (why) { if (want) skipped.push(why === 'status' ? { id, why, st: c.status } : { id, why }); continue; }
+      // Put back into the queue while its job on credits waits or goes: a second agent would do the same work.
+      if (jobs[id] && credHeld(jobs[id])) { skipped.push({ id, why: 'credits' }); continue; }
       if (mode !== 'sel' && c.human === 'нужен человек') { skipped.push({ id, why: 'human' }); continue; }
       // A draft of a distant phase (t1325): "How to check" will be appended at the check after the previous phase, until then we do not give it to an agent.
       if (mode !== 'sel' && isDraft(c)) { skipped.push({ id, why: 'draft' }); continue; }
@@ -5661,6 +5664,8 @@ module.exports = (ctx) => {
     }
     return out;
   };
+  /** The job still holds its card: it waits for its turn or its runner is alive. @param {any} j a job of credJobs */
+  const credHeld = (j) => j.head.status === 'в очереди' || (j.head.status === 'идёт' && credStore().alive(j.head.pid));
   /** Why the card does not go to credits (the checkbox is off); '' means it goes. @param {any} c */
   const credWhy = (c) => {
     if (c.human === 'нужен человек') return 'нужен человек';
@@ -6060,7 +6065,7 @@ module.exports = (ctx) => {
       if (c.status === 'готово' && (gradeHeld(m) || gradeHeld(solos[c.id]))) /** @type {any} */ (c).grading = true;
       if (costs[c.id]) /** @type {any} */ (c).gradeCost = costs[c.id];
       // hidden (t1060): the tab was launched in the background and is not shown yet: the card has the "Show" button.
-      if (m) /** @type {any} */ (c).run = { started: m.started, gone: !!m.gone, st: m.st || '', at: m.at || 0, hidden: !!m.hidden };
+      if (m) /** @type {any} */ (c).run = { started: m.started, gone: !!m.gone, st: m.st || '', at: m.at || 0, hidden: !!m.hidden, ...(m.credits && !m.sid ? { credits: true } : {}) };
       // #425: the words of the question from the screen of the tab.
       if (m && !m.gone && m.askScr && c.status === 'ждёт ответа') /** @type {any} */ (c).askScreen = m.askScr.text;
       const u = untold.get(c.id);

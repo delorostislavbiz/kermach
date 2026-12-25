@@ -206,16 +206,10 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .ph .s { color: var(--muted); flex-shrink: 0; }
     #plugin-roadmap-panel .ph .h { flex-shrink: 0; }
     #plugin-roadmap-panel .ph .c { color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
-    /* Волна (t687): кнопки в заголовке фазы. t1132: имя и счёт — первая строка (имя с нулевой основой не выталкивает счёт),
-       кнопки — всегда второй строкой и переносятся внутри рамки, на любой ширине панели. */
+    /* t1132: имя и счёт фазы — одна строка: имя с нулевой основой не выталкивает счёт. */
     #plugin-roadmap-panel .ph { flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; box-sizing: border-box; }
     #plugin-roadmap-panel .ph .n { flex: 1 1 0; }
     #plugin-roadmap-panel .ph .grow { display: none; }
-    #plugin-roadmap-panel .ph .wbtns { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 0 100%; min-width: 0; }
-    #plugin-roadmap-panel .ph .wbtns .wlabel { align-self: center; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-    #plugin-roadmap-panel .ph .wbtns button { height: 22px; padding: 0 8px; border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; white-space: nowrap; cursor: pointer; }
-    #plugin-roadmap-panel .ph .wbtns button:hover:not(:disabled) { background: var(--hover); }
-    #plugin-roadmap-panel .ph .wbtns button:disabled { color: var(--muted); opacity: .55; cursor: default; }
     #plugin-roadmap-panel .ph .seln { color: var(--rm-info); flex-shrink: 0; font-size: 11.5px; }
     #plugin-roadmap-panel .wnote { padding: 0 12px 6px; font-size: 11.5px; line-height: 16px; color: var(--rm-warn); overflow-wrap: anywhere; }
     #plugin-roadmap-panel .wave { margin: 2px 8px 4px; padding: 5px 8px; border-radius: 5px; background: color-mix(in srgb, var(--rm-info) 8%, transparent); display: flex; flex-direction: column; gap: 3px; }
@@ -238,11 +232,6 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .wave button { height: 22px; padding: 0 8px; border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; flex-shrink: 0; }
     #plugin-roadmap-panel .wave button[data-wave="stop"] { color: var(--rm-bad); border-color: color-mix(in srgb, var(--rm-bad) 50%, transparent); }
     #plugin-roadmap-panel .wave button[data-wave="stop"].sure { background: var(--rm-bad); color: var(--on-accent, #fff); }
-    /* t1098: «Сессий одновременно» и «В фоне» — одним блоком в рамке, как соседние .box. */
-    #plugin-roadmap-panel .sess { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; }
-    #plugin-roadmap-panel .sess { border-color: var(--accent, #21B568); }  /* t1631: рамка ярче соседних, цвет из темы */
-    #plugin-roadmap-panel .sess .lim, #plugin-roadmap-panel .sess .bgl { padding: 0; }
-    #plugin-roadmap-panel .sess .lim + .bgl { border-top: 1px solid var(--line, rgba(141,145,165,.14)); padding-top: 6px; }
     #plugin-roadmap-panel .lim { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 4px; color: var(--muted); font-size: 11.5px; min-width: 0; }
     #plugin-roadmap-panel .lim > select, #plugin-roadmap-panel .lim > .bgx { white-space: nowrap; }
     #plugin-roadmap-panel .lim > span:first-child { margin-right: -6px; }
@@ -312,7 +301,6 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rcrd .tile .v { font-weight: 600; font-size: 14px; margin-top: 2px; }
     #plugin-roadmap-panel .rcrd .tile .s { color: var(--muted); font-size: 11px; margin-top: 2px; }
     #plugin-roadmap-panel .rcrd .foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
-    #plugin-roadmap-panel .card.done-row .tt { color: var(--text); }
     #plugin-roadmap-panel .si { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; line-height: 1; }
     #plugin-roadmap-panel .si.muted { color: var(--muted); background: rgba(var(--muted-rgb, 141,145,165), .16); }
     #plugin-roadmap-panel .si.info { color: var(--rm-info); background: color-mix(in srgb, var(--rm-info) 18%, transparent); }
@@ -562,8 +550,8 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rdecs .dpatt button:disabled { opacity: .55; cursor: default; }
     #plugin-roadmap-panel .rdecs .none { padding: 4px; color: var(--muted); }
     @container rmp (max-width: 479px) {
-      #plugin-roadmap-panel .card:not(.done-row) { flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; }
-      #plugin-roadmap-panel .card:not(.done-row) .meta { flex-basis: 100%; margin-left: 0; padding-left: 26px; white-space: normal; }
+      #plugin-roadmap-panel .card { flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; }
+      #plugin-roadmap-panel .card .meta { flex-basis: 100%; margin-left: 0; padding-left: 26px; white-space: normal; }
     }
     /* Узкая панель: подпись поля над значением, три списка и переключатель — на всю ширину строки. */
     @container rmp (max-width: 399px) {
@@ -919,7 +907,7 @@ function roadmapSetup(host) {
     /** @type {Record<string, string>} */
     const WHY = { human: T('wave.why.human', 'нужен человек'), inbox: T('wave.why.inbox', 'во «Входящих»'), running: T('wave.why.running', 'уже запущена'),
       wave: T('wave.why.wave', 'уже в другой волне'), phase: T('wave.why.phase', 'не в этой фазе'), agent: T('wave.why.agent', 'другой агент'),
-      draft: T('wave.why.draft', 'черновик') };
+      draft: T('wave.why.draft', 'черновик'), credits: T('grp.credits', 'на кредитах') };
     // Skips of the continuation of an interrupted wave (t1422).
     Object.assign(WHY, { changed: T('wave.why.changed', 'изменена после остановки'), gone: T('wave.why.gone', 'карты нет на доске') });
     return got(WHY, x.why) || x.why;

@@ -2782,6 +2782,8 @@
  "roadmap.grp.askMain": "asks the main session",
  "roadmap.grp.stuck": "stopped",
  "roadmap.grp.credits": "on credits",
+ "roadmap.grp.limit": "waiting: subscription limit",
+ "roadmap.grp.refused": "waiting: the state is not saved",
  "roadmap.grp.gone": "no card {ids}",
  "roadmap.grp.afterCheck": "after the check of {ids}",
  "roadmap.grp.after": "after {ids}",
