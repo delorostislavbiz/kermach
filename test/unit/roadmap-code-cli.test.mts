@@ -322,3 +322,204 @@ describe('kermach code, one limit for the whole answer', { timeout: 120000 }, ()
     }
   });
 });
+
+describe('kermach code, the keys: --in, --short, --count', { timeout: 120000 }, () => {
+  let folders = ''; // src, src/deep, src2 and core: the same names in different folders
+  let close = ''; // two declarations on one line, both called on another one
+  beforeAll(async () => {
+    folders = await mapped('folders', {
+      'core/base.js': 'function base() {}\nfunction twin() {}\n',
+      'src/a.js': [
+        'function first() {}',
+        'function second() {}',
+        'function pairCall() { first(); second(); }',
+        'function inA() {',
+        '  base();',
+        '  twin();',
+        '}',
+        "const flag = '--no-daemon';",
+        '',
+      ].join('\n'),
+      'src/deep/b.js': 'function inB() {\n  base();\n}\n',
+      'src2/c.js': 'function inC() {\n  base();\n}\nfunction twin() {}\n',
+      'docs/readme.md': 'base\n',
+    });
+    close = await mapped('close', {
+      'src/a.js': 'function x1() {} function x2() {}\nfunction both() { x1(); x2(); }\n',
+    });
+  }, 120000);
+
+  /** The lines of an answer that name a place: they start with a path. */
+  const places = (a: ReturnType<typeof code>) => a.lines.map((l) => l.trim()).filter((l) => /^[\w./-]+\.js:\d/.test(l));
+
+  /** The answer is good and its places are exactly these, told by "file:line". */
+  function only(a: ReturnType<typeof code>, want: string[]) {
+    expect(a.status, a.err).toBe(0);
+    within(a);
+    expect(places(a).map((l) => /^[^:]+:\d+/.exec(l)![0])).toEqual(want);
+    expect(shown(a.out)).toEqual([want.length, want.length]);
+  }
+
+  it('--in: declarations, calls and lines of the folder only, and not of its namesake', () => {
+    only(code(folders, 'find', 'twin', '--in', 'src2'), ['src2/c.js:4']);
+    only(code(folders, 'callers', 'base'), ['src/a.js:5', 'src/deep/b.js:2', 'src2/c.js:2']);
+    only(code(folders, 'callers', 'base', '--in', 'src'), ['src/a.js:5', 'src/deep/b.js:2']);
+    only(code(folders, 'callers', 'base', '--in', 'src/deep'), ['src/deep/b.js:2']);
+    for (const cmd of ['words', 'meaning']) {
+      const a = code(folders, cmd, 'base', '--in', 'src');
+      expect(a.status, a.err).toBe(0);
+      expect(
+        places(a)
+          .map((l) => l.split(':')[0])
+          .sort(),
+      ).toEqual(['src/a.js', 'src/deep/b.js']);
+      expect(shown(a.out)).toEqual([2, 2]);
+    }
+  });
+
+  it('--in: a name declared outside the folder is told apart from an unknown one', () => {
+    const a = code(folders, 'find', 'base', '--in', 'src');
+    only(a, ['src/a.js:5', 'src/deep/b.js:2']);
+    expect(a.out).toContain('объявления «base» в папке src нет (вне неё: 1)');
+    const b = code(folders, 'calls', 'inA', '--in', 'src2');
+    expect(b.status, b.err).toBe(6);
+    expect(b.out).toContain('в папке src2 объявления «inA» нет (вне неё: 1)');
+    expect(shown(b.out)).toEqual([0, 0]);
+  });
+
+  it('--in: calls picks the declarations of the folder, what they call may be anywhere', () => {
+    const a = code(folders, 'calls', 'inA', '--in', 'src');
+    only(a, ['src/a.js:5', 'src/a.js:6']);
+    expect(a.out).toContain('→ core/base.js:1 function base');
+  });
+
+  it('--in with several declarations: those of the folder and those called from it', () => {
+    const a = code(folders, 'callers', 'twin', '--in', 'src');
+    expect(a.lines.filter((l) => l.startsWith('== '))).toEqual([
+      '== core/base.js:2 function twin — всего 1',
+      '== src2/c.js:4 function twin — всего 1',
+    ]);
+    expect(places(a)).toEqual(['src/a.js:6 function inA возможно']);
+    expect(shown(a.out)).toEqual([1, 1]);
+    const own = code(folders, 'callers', 'twin', '--in', 'src2');
+    expect(own.lines.filter((l) => l.startsWith('== '))).toEqual(['== src2/c.js:4 function twin — всего 0']);
+    const none = code(folders, 'callers', 'twin', '--in', 'src/deep');
+    expect(none.status, none.err).toBe(0);
+    expect(none.out).toContain('в папке src/deep никто не вызывает');
+    expect(none.lines.filter((l) => l.startsWith('== '))).toEqual([]);
+    expect(shown(none.out)).toEqual([0, 0]);
+  });
+
+  it('--in: from the project folder, from the current one with ./ or ../, or a full path', () => {
+    const want = ['src/deep/b.js:2'];
+    only(code(folders, 'callers', 'base', '--in', 'src/deep/'), want);
+    only(code(path.join(folders, 'src'), 'callers', 'base', '--in', 'src/deep'), want);
+    only(code(path.join(folders, 'src'), 'callers', 'base', '--in', './deep'), want);
+    only(code(path.join(folders, 'src', 'deep'), 'callers', 'base', '--in', '.'), want);
+    only(code(folders, 'callers', 'base', '--in', path.join(folders, 'src', 'deep')), want);
+    expect(shown(code(path.join(folders, 'src'), 'callers', 'base', '--in', '..').out)).toEqual([3, 3]);
+  });
+
+  it.runIf(process.platform !== 'linux')(
+    '--in: the letter case of the folder does not matter where the disk ignores it',
+    () => {
+      only(code(folders, 'callers', 'base', '--in', 'SRC/Deep'), ['src/deep/b.js:2']);
+    },
+  );
+
+  it('--in: a folder that is not there is an error, not an empty answer', () => {
+    for (const [dir, why] of [
+      ['nosuch', 'нет такой папки'],
+      ['src/a.js', 'это не папка'],
+      ['..', 'вне проекта'],
+      [work, 'вне проекта'],
+    ]) {
+      for (const cmd of ['find', 'callers', 'calls', 'words']) {
+        const a = code(folders, cmd, 'base', '--in', dir);
+        expect(a.status, `${cmd} --in ${dir}: ${a.out}`).toBe(1);
+        expect(a.err).toContain(why);
+        expect(a.out).toBe('');
+      }
+    }
+    const docs = code(folders, 'words', 'base', '--in', 'docs');
+    expect(docs.status, docs.err).toBe(6);
+    expect(docs.out).toContain('в папке docs нет файлов из карты кода');
+  });
+
+  it('an unknown or incomplete key is an error, not a search word', () => {
+    for (const args of [
+      ['--nope'],
+      ['-x'],
+      ['--in=src'],
+      ['--in'],
+      ['--in', '--short'],
+      ['--in', 'src', '--in', 'src2'],
+    ]) {
+      for (const cmd of ['find', 'words']) {
+        const a = code(folders, cmd, 'base', ...args);
+        expect(a.status, `${cmd} ${args.join(' ')}: ${a.out}`).toBe(1);
+        expect(a.err).toMatch(/--/);
+        expect(a.out).toBe('');
+      }
+    }
+  });
+
+  it('after -- everything is a query word, and --help shows the help in any place', () => {
+    const a = code(folders, 'find', '--', '--no-daemon');
+    only(a, ['src/a.js:8']);
+    const h = code(folders, 'find', 'base', '--help');
+    expect(h.status, h.err).toBe(0);
+    for (const key of ['--in', '--short', '--count']) expect(h.out).toContain(key);
+  });
+
+  it('--short: a file and a line, the counts stay', () => {
+    for (const [args, row, total] of [
+      [['find', 'same'], /^src\/f\d{3}\.js:2$/, 60],
+      [['find', 'mark'], /^src\/f\d{3}\.js:8$/, 60],
+      [['words', 'same'], /^src\/f\d{3}\.js:\d+$/, 120],
+      [['callers', 'same'], /^ {2}src\/f\d{3}\.js:\d+$/, 60 * 20],
+      [['calls', 'same'], /^ {2}src\/f(\d{3})\.js:\d → src\/f\1\.js:1$/, 60 * 3],
+    ] as [string[], RegExp, number][]) {
+      counted(code(many, ...args, '--short'), row, total);
+    }
+    const a = code(many, 'callers', 'same', '--short');
+    for (let i = 0; i < 60; i++) expect(a.out).toContain(`== ${file(i)}:2 — всего 20\n`);
+    expect(code(folders, 'calls', 'inA', '--short', '--in', 'src').out).toContain('src/a.js:5 → core/base.js:1\n');
+  });
+
+  it('--count: only the count, the same as without the limit', () => {
+    for (const [args, total] of [
+      [['find', 'same'], 60],
+      [['callers', 'same'], 60 * 20],
+      [['calls', 'same'], 60 * 3],
+      [['words', 'same'], 120],
+    ] as [string[], number][]) {
+      const a = code(many, ...args, '--count');
+      expect(a.status, a.err).toBe(0);
+      expect(a.lines).toEqual([`показано 0 из ${total} (только счёт)`]);
+      expect(shown(code(many, ...args).out)[1]).toBe(total);
+    }
+    const count = (...args: string[]) => shown(code(folders, ...args, '--count').out)[1];
+    expect(count('callers', 'base')).toBe(3);
+    expect(count('callers', 'base', '--in', 'src')).toBe(2);
+    expect(shown(code(shared, 'callers', 'shared', '--count').out)[1]).toBe(31);
+    const text = code(many, 'find', 'mark', '--count');
+    expect(shown(text.out)[1]).toBe(60);
+    expect(text.lines).toHaveLength(2);
+    expect(text.out).toContain('в карте нет');
+    const lonely = code(many, 'callers', 'lonely', '--count');
+    expect(lonely.status, lonely.err).toBe(0);
+    expect(shown(lonely.out)).toEqual([0, 0]);
+    expect(lonely.out).toContain('никто не вызывает');
+    const absent = code(many, 'find', 'absent', '--count');
+    expect(absent.status, absent.err).toBe(6);
+    expect(shown(absent.out)).toEqual([0, 0]);
+  });
+
+  it('--short joins rows of one place, and --count counts them the way they are shown', () => {
+    only(code(close, 'calls', 'both', '--short'), ['src/a.js:2']);
+    expect(shown(code(close, 'calls', 'both').out)).toEqual([2, 2]);
+    expect(shown(code(close, 'calls', 'both', '--count').out)[1]).toBe(2);
+    expect(shown(code(close, 'calls', 'both', '--count', '--short').out)[1]).toBe(1);
+  });
+});
