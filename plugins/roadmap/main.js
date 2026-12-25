@@ -3149,7 +3149,8 @@ module.exports = (ctx) => {
   /**
    * The queue of lines into source tabs: id is the card, kind is wait ("waits for an answer"), perm ("asks permission", t1133) or done ("done"), sid is the agent tab, from is the source tab,
    * q is a question from the card or "What was done", at is when queued. The check puts, tellFlush writes one line at a time.
-   * @type {{ id: string, kind: 'wait' | 'perm' | 'done' | 'comp' | 'ask' | 'stuck' | 'grader', sid: string, from: string, q: string, at: number, held?: boolean }[]}
+   * human (#425) is what the person is told if the line reaches no tab, '' means the person knows already; without it the text of the line.
+   * @type {{ id: string, kind: 'wait' | 'perm' | 'done' | 'comp' | 'ask' | 'stuck' | 'grader', sid: string, from: string, q: string, at: number, held?: boolean, human?: string }[]}
    */
   const tells = [];
   /**
@@ -3179,6 +3180,8 @@ module.exports = (ctx) => {
   const tellNotify = (m, text, why) => {
     // t1632: the main session could not be told: the person sees one line in plain words, not the text for the main session.
     if (m.kind === 'grader') { graderUntold(why); return; }
+    if (m.human === '') { ctx.log(`${m.id}: ${why} — человеку об этом уже сказано`); return; }
+    if (m.human) text = m.human;
     ctx.log(`${m.id}: ${why} — уведомление: «${text}»`);
     // t1215 (d333): the card was called by a command, and the line did not reach the tab: the window draws "nobody to tell" at the card while the status is the same.
     // t1485: also without a source: no main tab or the mark was removed: an icon at the card, like "nobody to tell" (sign 5 of phase f21).
@@ -3440,6 +3443,8 @@ module.exports = (ctx) => {
         // t1485: the window has a tab with the "Main" mark: the message goes only into it, of any agent, wherever the card was launched from.
         const mk = taskOf('orch');
         const mt = mk && r && 'tabs' in r ? composeTabOf(r.tabs, mk) : undefined;
+        // #425: the tab that launched the card is closed: the main tab of the project hears of the question.
+        if (m.human !== undefined && m.from && r && 'tabs' in r && !r.tabs.some((/** @type {any} */ x) => x.sid === m.from)) m.from = '';
         // t1514: the main session was closed or the mark removed while the line waited: we do not throw the line away: hold keeps it until a new main session, a notification and a line into the companion itself.
         if (m.kind === 'comp' && !(mt && mt.alive !== false)) { drop(); compHold(m, text); continue; }
         // t1488: a question to a companion goes into it itself: bypassing the "Main" mark and the search for the main tab.
@@ -3498,6 +3503,8 @@ module.exports = (ctx) => {
           if (typeof ctx.notify === 'function') ctx.notify({ sid: m.sid, state: m.kind !== 'done' ? 'waiting' : 'done', text: `[Роадмап] ${UNSURE} (вкладка ${m.from}). ${UNSURE_SAY}. Строка: «${oneLine(text, 300)}»` });
           continue;
         }
+        // The text of the person is mixed with the line: this is told in any case.
+        if (fail === TYPED_OVER) delete m.human;
         if (fail) { tellNotify(m, fail === TYPED_OVER ? typedSay(text) + (m.stash ? tr('roadmap.stashSay', ' Your earlier text is stashed: it returns after you send, or with Ctrl+S in an empty field', {}) : '') : text, `вкладка ${m.from} не приняла строку: ${fail}`); continue; }
         let gone = untold.delete(m.id);
         for (const [id, u] of untold) if (u.from === m.from) { untold.delete(id); gone = true; }
@@ -3579,11 +3586,28 @@ module.exports = (ctx) => {
     if (telegram) telegram.close(key, id);
     ctx.log(`${id}: карта больше не стоит — ${how}`);
   };
-  /** The main session line: kind stuck, q is the ready text; sid is the agent tab of the first card (a Windows notification if there is no main session). @param {string[]} ids @param {string} text */
-  const stallPush = (ids, text) => {
+  /**
+   * The main session line: kind stuck, q is the ready text; sid is the agent tab of the first card (a Windows notification if there is no main session).
+   * #425: a question on the screen (say in the position is what the person was told) goes to the tab that launched the card, like tell; again is a reminder, the person hears it too.
+   * @param {string[]} ids of one group of stallGroups @param {string} text @param {boolean} [again]
+   */
+  const stallPush = (ids, text, again) => {
     const run = runsOf()[ids[0]];
-    tells.push({ id: ids.join(','), kind: 'stuck', sid: run ? String(run.sid || '') : '', from: '', q: prompt.defuseAt(text), at: Date.now() });
+    const st = stallsOf();
+    const said = ids.map((id) => st[id] && st[id].say).filter(Boolean);
+    tells.push({ id: ids.join(','), kind: 'stuck', sid: run ? String(run.sid || '') : '', from: said.length ? fromOf(run) : '', q: prompt.defuseAt(text), at: Date.now(),
+      ...(said.length ? { human: again ? said.join('\n') : '' } : {}) });
     tellFlush();
+  };
+  /** Cards of one line to one tab. @param {string[]} ids @param {Record<string, any>} st the positions */
+  const stallGroups = (ids, st) => {
+    /** @type {Map<string, string[]>} */
+    const by = new Map();
+    for (const id of ids) {
+      const to = st[id] && st[id].say ? `say:${fromOf(runsOf()[id])}` : '';
+      by.set(to, [...(by.get(to) || []), id]);
+    }
+    return [...by.values()];
   };
   /**
    * t2001: a write failed after WRITE_RETRY_N retries too: one line to the person, like gradeReput: into the main tab, if none, a Windows notification.
@@ -3694,7 +3718,8 @@ module.exports = (ctx) => {
     for (const e of list) if (st[e[0]] && st[e[0]].key === 'gone' && st[e[0]].sid) { e[1] = goneWhy(st[e[0]].sid); st[e[0]].why = e[1]; }
     for (const [id, w] of list) if (st[id]) ch[id] = { ...st[id], why: w, told: now };
     if (Object.keys(ch).length) patchStalls(ch);
-    stallPush(list.map(([id]) => id), tr('roadmap.tellStuck', '[Roadmap] stuck: {list}. What to do — the «{para}» paragraph in the project CLAUDE.md', { para: stuckPara(), list: list.map(([id, w]) => `${id} (${oneLine(w, 160)})`).join(', ') }));
+    const whyOf = new Map(list);
+    for (const ids of stallGroups([...whyOf.keys()], st)) stallPush(ids, tr('roadmap.tellStuck', '[Roadmap] stuck: {list}. What to do — the «{para}» paragraph in the project CLAUDE.md', { para: stuckPara(), list: ids.map((id) => `${id} (${oneLine(whyOf.get(id), 160)})`).join(', ') }));
   };
   /**
    * t1490: the card tab is not at the daemon. The reason is by the window tab file (tabs\<project>.json of the program data folder): if there is a record, the window holds the tab
@@ -3971,11 +3996,10 @@ module.exports = (ctx) => {
    * The poll of stuck cards (t1491, t1492, t1494) once per stall.pollSec: tabs of "in work" cards: silence, a circular error, a limit;
    * waves: the check (a dependency got stuck, t1492); reminders to the main session (t1494). If there are no launches and positions, we read nothing.
    */
-  /** #425: questions on the screen of a tab (tab-ask.js). A line about one goes to the main session within seconds, not a minute; without a main session the person is told and that is all. */
+  /** #425: questions on the screen of a tab (tab-ask.js). A line about one goes to the main session or to the tab that launched the card within seconds, not a minute. */
   const scrAsk = tabAsk.watch({
-    tr, log: (m) => ctx.log(m), runs: runsOf, patchRuns, writeStatus, asksOf, stalls: stallsOf, note: stallNote, clear: stallClear, mainLive,
-    toMain: (id, main) => {
-      if (!main) { stallBuf.delete(id); return; }
+    tr, log: (m) => ctx.log(m), runs: runsOf, patchRuns, writeStatus, asksOf, stalls: stallsOf, note: stallNote, clear: stallClear,
+    soon: () => {
       clearTimeout(stallTimer);
       if (!stopped) stallTimer = setTimeout(stallSend, Math.min(stallCfg().gather, 5000));
     },
@@ -4045,10 +4069,10 @@ module.exports = (ctx) => {
           ctx.log(`${asks.join(',')}: напоминание главной — вопрос без ответа`);
           stallPush(asks, tr('roadmap.tellRemindAsk', '[Roadmap] reminder: {list} has been waiting for an answer for {n} min — the question is in the card, answer there', { list: asks.join(', '), n }));
         }
-        if (rest.length) {
-          const text = tr('roadmap.tellRemind', '[Roadmap] reminder: {list} are still stuck, no reaction for {n} min. What to do — the «{para}» paragraph in the project CLAUDE.md', { para: stuckPara(), list: rest.map((id) => `${id} (${oneLine(cur[id].why, 160)})`).join(', '), n });
-          ctx.log(`${rest.join(',')}: напоминание главной — реакции нет`);
-          stallPush(rest, text);
+        for (const ids of stallGroups(rest, cur)) {
+          const text = tr('roadmap.tellRemind', '[Roadmap] reminder: {list} are still stuck, no reaction for {n} min. What to do — the «{para}» paragraph in the project CLAUDE.md', { para: stuckPara(), list: ids.map((id) => `${id} (${oneLine(cur[id].why, 160)})`).join(', '), n });
+          ctx.log(`${ids.join(',')}: напоминание главной — реакции нет`);
+          stallPush(ids, text, true);
         }
       }
       for (const [id, run] of Object.entries(runs)) {
@@ -4066,7 +4090,7 @@ module.exports = (ctx) => {
         if (stopped) return;
         const s0 = st[id];
         const lim = limitOfTab(scr, String(t.kind || run.kind || ''));
-        if (scrAsk.poll(id, c, t, scr, !!lim, r.tabs)) { screens.delete(t.sid); continue; }
+        if (scrAsk.poll(id, c, t, scr, !!lim)) { screens.delete(t.sid); continue; }
         if (lim) {
           const at = lim.until ? hhmm(lim.until) : '';
           stallNote(id, `limit:${at}`, at ? tr('roadmap.stallLimit', 'limit until {at}', { at }) : tr('roadmap.stallLimitNoTime', 'subscription limit', {}), c, { until: lim.until || now + 20 * 60000 });
@@ -4082,7 +4106,7 @@ module.exports = (ctx) => {
           if (!prev || prev.sig !== sig) {
             screens.set(t.sid, { sig, at: now, err: '' });
             if (prev && s0 && s0.key === 'nostate') stallClear(id, 'экран снова меняется');
-          } else scrAsk.still(id, c, t, scr, now - prev.at, { start: stallCfg().start, quiet: quietOf(c) }, r.tabs);
+          } else scrAsk.still(id, c, t, scr, now - prev.at, { start: stallCfg().start, quiet: quietOf(c) });
           continue;
         }
         // The agent does not work (waits for an answer, at the prompt): it is led by the check "waits for an answer"; silence and error are only for "works".

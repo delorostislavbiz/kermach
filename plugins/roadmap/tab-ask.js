@@ -5,6 +5,8 @@
 
 /** The hint of the keys, the last line of an open question. */
 const HINT = /\b(enter|return)\b.{0,12}\b(confirm|continue|select|submit)\b|\besc\b.{0,4}\b(cancel|reject|exit|back)\b/i;
+/** The last key named in a line: a narrow window breaks the hint after it. */
+const LAST_KEY = /\b(?:enter|return|esc)\b(?!.*\b(?:enter|return|esc)\b).*$/i;
 /** The option under the cursor. Claude numbers the options not in every question. */
 const CURSOR = /^\s*[│|]?\s*[❯›]\s+\S/;
 /** ">" is also the input field of other agents, so with a number only. */
@@ -28,6 +30,14 @@ const BELOW = 24;
 
 const flat = (/** @type {string[]} */ ls) => ls.join(' ').replace(/[│|]/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** Whether the screen ends with the hint. Of two lines it is only when its last key is in one and the action in the other. @param {string[]} ls */
+const hinted = (ls) => {
+  const last = ls[ls.length - 1];
+  if (HINT.test(last)) return true;
+  const key = LAST_KEY.exec(ls[ls.length - 2]);
+  return !!key && !HINT.test(key[0]) && HINT.test(`${key[0].trimEnd()} ${last.trimStart()}`);
+};
+
 /** Whether the tab is of an agent whose questions are known here. @param {any} kind */
 const knows = (kind) => /^(agent:)?(claude|codex)$/.test(String(kind || ''));
 
@@ -42,7 +52,7 @@ const askOnScreen = (screen, kind) => {
   const ls = String(screen || '').split('\n').map((l) => l.trimEnd()).filter(Boolean);
   const end = ls.length - 1;
   // The hint is the last line. The same words higher are text of the conversation: the input field and the status line are under them.
-  if (end < 1 || !HINT.test(ls[end])) return null;
+  if (end < 1 || !hinted(ls)) return null;
   let at = -1;
   for (let i = end - 1; i >= Math.max(0, end - BELOW); i--) {
     if (RULE.test(ls[i])) break;
@@ -78,8 +88,8 @@ const BUSY = /esc to interrupt/i;
  * @param {{ tr: (key: string, en: string, vars?: any) => string, log: (m: string) => void, runs: () => Record<string, any>,
  *   patchRuns: (ch: Record<string, any>) => any, writeStatus: (id: string, status: string) => { own: any }, asksOf: (c: any) => boolean,
  *   stalls: () => Record<string, any>, note: (id: string, sit: string, why: string, c: any, more: any) => boolean, clear: (id: string, how: string) => void,
- *   toMain: (id: string, live: boolean) => void, mainLive: (tabs: any[]) => boolean, show?: (sid: string) => Promise<any>, notify?: (o: any) => void,
- *   changed: () => void, again: () => void }} d again: the check by the states goes once more
+ *   soon: () => void, show?: (sid: string) => Promise<any>, notify?: (o: any) => void,
+ *   changed: () => void, again: () => void }} d soon: the lines about stuck cards go within seconds; again: the check by the states goes once more
  */
 const watch = (d) => {
   /** A question seen in a tab that has a state: told only if the next poll sees it too, else the hook tells it. @type {Map<string, string>} */
@@ -95,13 +105,13 @@ const watch = (d) => {
     d.again();
   };
   const cut = (/** @type {string} */ s) => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
-  /** One notification to the person and one line to the main session, not gathered with others for a minute. */
-  const say = (/** @type {string} */ id, /** @type {string} */ sit, /** @type {string} */ why, /** @type {any} */ c, /** @type {any} */ t, /** @type {any[]} */ tabs) => {
+  /** One notification to the person and one line to another tab. say: the line does not notify the person a second time, and the reminder says the same. */
+  const say = (/** @type {string} */ id, /** @type {string} */ sit, /** @type {string} */ why, /** @type {any} */ c, /** @type {any} */ t) => {
     const now = Date.now();
-    if (!d.note(id, sit, why, c, { told: now, tgWarn: now })) return;
-    d.toMain(id, d.mainLive(tabs));
     const text = sit === 'nostate' ? d.tr('roadmap.scrStands', '[Roadmap] {id} has stopped: {why}', { id, why })
       : d.tr('roadmap.askHuman', '[Roadmap] {id} is waiting for your answer: {why}', { id, why });
+    if (!d.note(id, sit, why, c, { told: now, tgWarn: now, say: text })) return;
+    d.soon();
     if (d.notify) d.notify({ sid: t.sid, state: 'waiting', text });
   };
   const whyOf = (/** @type {{ kind: string, text: string }} */ ask) => {
@@ -125,9 +135,8 @@ const watch = (d) => {
   /**
    * One card, one poll. true: the tab stands on a question or has just left it, silence and errors are not judged.
    * @param {string} id @param {any} c @param {any} t @param {string} scr @param {boolean} limited the subscription limit is on the screen: its menu is not a question
-   * @param {any[]} tabs
    */
-  const poll = (id, c, t, scr, limited, tabs) => {
+  const poll = (id, c, t, scr, limited) => {
     const run = d.runs()[id];
     if (!run) return false;
     const found = askOnScreen(scr, t.kind || run.kind);
@@ -162,7 +171,7 @@ const watch = (d) => {
       }
       d.log(`${id}: статус в работе → ждёт ответа — вопрос на экране вкладки ${t.sid}: «${ask.text}»`);
     }
-    say(id, `scr:${ask.kind}:${ask.text.slice(0, 80)}`, whyOf(ask), { ...c, status: 'ждёт ответа' }, t, tabs);
+    say(id, `scr:${ask.kind}:${ask.text.slice(0, 80)}`, whyOf(ask), { ...c, status: 'ждёт ответа' }, t);
     // Without the focus: what a person types elsewhere must not get into the menu.
     if (ask.kind !== 'perm' && t.hidden && d.show) {
       d.show(t.sid).then((r) => {
@@ -178,12 +187,12 @@ const watch = (d) => {
   /**
    * A tab without a state whose screen stands and is not a known question: the agent did not begin.
    * @param {string} id @param {any} c @param {any} t @param {string} scr @param {number} stands how long the screen is the same, ms
-   * @param {{ start: number, quiet: number }} term start for agents that tell their state, quiet for the others @param {any[]} tabs
+   * @param {{ start: number, quiet: number }} term start for agents that tell their state, quiet for the others
    */
-  const still = (id, c, t, scr, stands, term, tabs) => {
+  const still = (id, c, t, scr, stands, term) => {
     const limit = knows(t.kind) && !BUSY.test(scr) ? term.start : term.quiet;
     if (stands < limit) return;
-    say(id, 'nostate', d.tr('roadmap.scrNoState', 'the agent gives no sign of work, and its screen does not change. Look at its tab', {}), c, t, tabs);
+    say(id, 'nostate', d.tr('roadmap.scrNoState', 'the agent gives no sign of work, and its screen does not change. Look at its tab', {}), c, t);
   };
   /**
    * The mark in the check of the statuses by the states of the tabs: { run, hold }. hold: the status is not touched.
