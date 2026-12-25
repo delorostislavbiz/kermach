@@ -1,10 +1,11 @@
 // The sizes of every window against the tables of test/fixtures/look-sizes/: heights, widths, paddings, gaps and corners that
 // the styles give as a number. Each window has a table of its own; each of its screens names elements and what they measure.
 //   "28px"                                 the same in every look
-//   { "studio": "36px", "new": "46px" }    "new" is Kermach and Termius Dark; a look that is not named has no such element,
-//                                          or its styles give no number for it
+//   { "studio": "36px", "deck": "36px", "new": "46px" }    "new" is Kermach and Termius Dark; a look that is not named has
+//                                          no such element, or its styles give no number for it
+// A selector may end with ::before or ::after: the part that the styles draw is measured.
 // A size that follows from the text does not belong in a table: the fonts of a runner of CI are others. The check holds that
-// itself: each screen is measured twice, the second time in another font with wider letters, and a number that moved is red.
+// itself: each screen is measured twice, the second time in another, far larger font, and a number that moved is red.
 // The scale and the size of the page are set here, so the screen of the computer does not matter either.
 // To change a number: change it in the style and in the table; a red line says what the page has now.
 // A part of a table may have a file of its own, `settings-look.json`: what stands before the first dash is the window.
@@ -121,7 +122,8 @@ fs.mkdirSync(BIN, { recursive: true });
 for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
 
-// The project is a repository with a commit, a change, a folder and a document: the panels have something to draw.
+// The project is a repository with a commit, a change at the top and one two folders down, and a document:
+// the panels have something to draw.
 const repo = (...args) =>
   execFileSync('git', ['-c', 'user.name=check', '-c', 'user.email=check@localhost', ...args], {
     cwd: PROJECT,
@@ -129,16 +131,19 @@ const repo = (...args) =>
     windowsHide: true,
   });
 repo('init', '-q', '-b', 'main');
-fs.mkdirSync(path.join(PROJECT, 'docs'), { recursive: true });
-fs.writeFileSync(path.join(PROJECT, 'docs', 'more.txt'), 'one\n');
+const DEEP = path.join(PROJECT, 'docs', 'old');
+fs.mkdirSync(DEEP, { recursive: true });
+fs.writeFileSync(path.join(DEEP, 'more.txt'), 'one\n');
 fs.writeFileSync(path.join(PROJECT, 'kept.txt'), 'one\n');
 const NOTES = path.join(PROJECT, 'notes.md');
 fs.writeFileSync(NOTES, '# Notes\n');
 repo('add', '.');
 repo('commit', '-q', '-m', 'the first one');
 fs.writeFileSync(path.join(PROJECT, 'kept.txt'), 'one\ntwo\n');
+fs.writeFileSync(path.join(DEEP, 'more.txt'), 'one\ntwo\n');
 
-const LOOKS = ['studio', 'kermach', 'termius'];
+/** The looks of Windows; Glass is of macOS only (main/ui-themes.ts). */
+const LOOKS = ['studio', 'deck', 'kermach', 'termius'];
 /** The page of every window: larger than any step of the styles for a narrow or a low one. */
 const VIEW = { width: 1440, height: 900 };
 const DIR = path.join(__dirname, '..', 'fixtures', 'look-sizes');
@@ -154,30 +159,40 @@ for (const file of fs.readdirSync(DIR)) {
 }
 /** What a number is in a look; undefined: this look has no such element. */
 const wantedIn = (value, look) =>
-  typeof value === 'string' ? value : (value[look] ?? (look === 'studio' ? undefined : value.new));
+  typeof value === 'string' ? value : (value[look] ?? (/^(kermach|termius)$/.test(look) ? value.new : undefined));
 
 // Nothing moves: a hidden window draws no frames, and a transition would stand at its beginning.
 const STILL = '*, *::before, *::after { transition: none !important; animation: none !important; }';
-const OTHER_FONT = '* { font-family: "Courier New", monospace !important; letter-spacing: 3px !important; }';
+// Far larger than any font of a runner: an element that gives way only when the text around it grows is found too.
+const OTHER_FONT = `* {
+  font: 22px/2.2 "Courier New", monospace !important;
+  letter-spacing: 6px !important;
+}`;
 /**
  * In the page: of each selector, what its first element on the screen has for each property, null when there is no such
  * element; the same in the other font; the size of a word in the two, which must differ; the size and the scale of the page.
  * It is one task of the page: no frame is drawn in the other font, and nothing of the page learns of it.
  */
 const read = (asked, font) => {
-  const seen = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-  const found = Object.entries(asked).map(([selector, names]) => ({
-    names,
-    el: [...document.querySelectorAll(selector)].find(seen),
-  }));
+  const found = Object.entries(asked).map(([selector, names]) => {
+    // A drawn part is not an element: its element is looked for, and the styles are asked for the part. A part that the
+    // styles do not draw has numbers too, so its content is looked at.
+    const [, of, part] = /^(.*?)(::before|::after)?$/.exec(selector);
+    const seen = (el) => {
+      if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
+      const style = part && getComputedStyle(el, part);
+      return !style || (style.content !== 'none' && style.display !== 'none');
+    };
+    return { names, part, el: [...document.querySelectorAll(of)].find(seen) };
+  });
   const word = document.createElement('span');
   word.textContent = 'illustration';
   word.style.position = 'fixed';
   document.body.append(word);
   const now = () => {
     const { width, height } = word.getBoundingClientRect();
-    const rows = found.map(({ names, el }) => {
-      const style = el && getComputedStyle(el);
+    const rows = found.map(({ names, part, el }) => {
+      const style = el && getComputedStyle(el, part);
       return style ? names.map((n) => style.getPropertyValue(n)) : null;
     });
     return { rows, word: `${width}x${height}` };
