@@ -125,9 +125,9 @@ const LOCK_STEP_MS = 25;
 
 /**
  * Run fn under the lock <file>.lock. The lock is a file made with wx: a link on its name cannot be opened, only a new file is created.
- * @param {string} file @param {() => void} fn
+ * @param {string} file @param {() => void} fn @param {string} [what] the start of the error when the lock is not taken
  */
-function locked(file, fn) {
+function locked(file, fn, what = 'журнал не записан') {
   const lock = `${file}.lock`;
   const nap = new Int32Array(new SharedArrayBuffer(4));
   const until = Date.now() + LOCK_WAIT_MS;
@@ -137,7 +137,7 @@ function locked(file, fn) {
     // that cannot be deleted (a folder in its place, a file held open without delete rights) went to a new round through continue
     // past the pause: up to LOCK_WAIT_MS the loop spun without rest and took a core (spikes/t2012-asked-lock).
     if (round > 0) {
-      if (Date.now() > until) throw new Error(`журнал не записан: замок ${lock} не взять за ${LOCK_WAIT_MS / 1000} с (${code}) — нет права записи в папку или замок держит другой процесс`);
+      if (Date.now() > until) throw new Error(`${what}: замок ${lock} не взять за ${LOCK_WAIT_MS / 1000} с (${code}) — нет права записи в папку или замок держит другой процесс`);
       Atomics.wait(nap, 0, 0, LOCK_STEP_MS);
     }
     try { fs.closeSync(fs.openSync(lock, 'wx')); break; } catch (e) {
@@ -197,4 +197,4 @@ function counts(mapFile) {
   return { ...c, file };
 }
 
-module.exports = { record, counts, fileOf, writeFileOf, FILE, MAX_BYTES, KEEP };
+module.exports = { record, counts, locked, fileOf, writeFileOf, FILE, MAX_BYTES, KEEP };

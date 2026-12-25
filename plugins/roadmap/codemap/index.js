@@ -47,8 +47,9 @@ function sieve(skip) {
       if (own) { list.set(own, /** @type {number} */ (list.get(own)) + code); return false; }
       const m = VENDOR_DIR.exec(dir ? `${rel}/` : rel);
       if (m) {
+        // A folder without code is written down too: files may come later, and an answer has to name it then.
         const d = rel.slice(0, m.index + m[0].length);
-        if (code) vendor.set(d, (vendor.get(d) || 0) + 1);
+        vendor.set(d, (vendor.get(d) || 0) + code);
         return false;
       }
       if (dir) return true;
@@ -556,7 +557,8 @@ const EXTRACT = 7;
  * If cancelled (cancelled returned true), the header has cancelled: true and the map is incomplete; writeMap does not write such a map, readMap does not read it.
  * @param {string} root
  * gramFail: a language grammar did not load: the file goes to skipped.failed, the build goes on, and whoever builds reports the failure (t894).
- * @param {{ vendor?: string, cancelled?: () => boolean, gramFail?: (lang: string, e: unknown) => void }} [o]
+ * was: the folders left out of the map that is replaced: they stay out if the list on disk is spoiled.
+ * @param {{ vendor?: string, cancelled?: () => boolean, gramFail?: (lang: string, e: unknown) => void, was?: string[] }} [o]
  */
 async function build(root, o = {}) {
   const t0 = performance.now();
@@ -565,7 +567,8 @@ async function build(root, o = {}) {
   const list = await entriesOrHang(root, stop);
   // No folder: an empty list with missing (t854, t861): the map would come out empty instead of an error.
   if (list.missing) throw new Error(`нет папки ${root}`);
-  const sift = sieve((await skips.load(root)).skip);
+  const now = await skips.load(root);
+  const sift = sieve(now.broken ? o.was || [] : now.skip);
   const ps = await openParser(o);
   /** @type {any[]} */
   const files = [];
@@ -577,9 +580,8 @@ async function build(root, o = {}) {
   try {
     for (const e of list.entries) {
       if (stop()) { cancelled = true; break; }
-      if (e.dir) continue;
       const rel = e.rel.split(path.sep).join('/');
-      if (!sift.takes(rel, false)) continue;
+      if (!sift.takes(rel, e.dir) || e.dir) continue;
       const lang = LANG_OF[path.extname(e.rel).toLowerCase()];
       if (MINIFIED.test(rel)) { skipped.minified.push(rel); continue; }
       const full = path.join(root, e.rel);
@@ -626,6 +628,22 @@ async function build(root, o = {}) {
 /** The map lines: the header, then files in path order. @param {{ head: any, files: any[] }} map */
 const toJsonl = (map) => [map.head, ...[...map.files].sort((a, b) => (a.file < b.file ? -1 : 1))].map((r) => JSON.stringify(r)).join('\n') + '\n';
 
+/** Put the temp file in place of file; if that fails, the temp file is removed. The list of folders (skip.js) is written the same way. @param {string} tmp @param {string} file */
+function moveOver(tmp, file) {
+  // Windows: the file is busy for a moment: another program copy renames it or an antivirus opened it. Then rename gives EPERM, EACCES or EBUSY.
+  // Repeat with a growing pause, like graceful-fs; the pause is random so two copies do not repeat attempts at the same moment.
+  // Probe t856, two copies, 20 edits: without repeats 0-4 failures per run, with repeats none, waiting no more than 21 ms. If it fails, remove .tmp and throw.
+  for (let i = 1; ; i++) {
+    try { fs.renameSync(tmp, file); return; } catch (e) {
+      if (i >= RENAME_TRIES || !['EPERM', 'EACCES', 'EBUSY'].includes(/** @type {any} */ (e).code)) {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* no harm: the next write will overwrite it */ }
+        throw e;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.round(Math.random() * 20 * i));
+    }
+  }
+}
+
 /**
  * Write the whole map: into a temp file, then rename, so a reader does not see half.
  * A cancelled map is not written: an incomplete map does not replace a full one.
@@ -652,18 +670,7 @@ function writeMap(file, map) {
       }
     } catch (e) { if (/** @type {any} */ (e).code !== 'ENOENT') { try { fs.rmSync(tmp, { force: true }); } catch { /* the next write will overwrite it */ } throw e; } }
   }
-  // Windows: the map file is busy for a moment: another program copy renames it or an antivirus opened it. Then rename gives EPERM, EACCES or EBUSY.
-  // Repeat with a growing pause, like graceful-fs; the pause is random so two copies do not repeat attempts at the same moment.
-  // Probe t856, two copies, 20 edits: without repeats 0-4 failures per run, with repeats none, waiting no more than 21 ms. If it fails, remove .tmp and throw.
-  for (let i = 1; ; i++) {
-    try { fs.renameSync(tmp, file); return; } catch (e) {
-      if (i >= RENAME_TRIES || !['EPERM', 'EACCES', 'EBUSY'].includes(/** @type {any} */ (e).code)) {
-        try { fs.rmSync(tmp, { force: true }); } catch { /* no harm: the next write will overwrite it */ }
-        throw e;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.round(Math.random() * 20 * i));
-    }
-  }
+  moveOver(tmp, file);
 }
 
 /**
@@ -704,4 +711,4 @@ async function readMapAsync(file) {
   return typeof got === 'string' ? parseMap(got) : null;
 }
 
-module.exports = { build, extract, fill, openParser, toJsonl, writeMap, readMap, readMapAsync, inside, sieve, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };
+module.exports = { build, extract, fill, openParser, toJsonl, writeMap, moveOver, readMap, readMapAsync, inside, sieve, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };

@@ -3618,7 +3618,7 @@ async function main() {
     else await sessionsCmd(x);
     return;
   }
-  // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs and path.
+  // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs, path and its own skip.js.
   if ('help' in o) {
     process.stdout.write(
       `${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}` : HELP}\n`,

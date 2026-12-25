@@ -83,6 +83,7 @@ function codeOf(entries, skip) {
     const rel = e.rel.split(path.sep).join('/');
     // Foreign code (t924) is not in the map; its folders are not watched: the time of hundreds of vendor\ folders would only lengthen the round.
     // The same for the folders of the list: how many files they hold is counted anew only when the rest of the project gets a new list.
+    // A folder that had none is counted by the answer itself (cli.js sorted), so it is named at once when files appear there.
     if (!sift.takes(rel, e.dir)) continue;
     if (e.dir) dirs.add(e.rel); else files.add(rel);
   }
@@ -97,9 +98,11 @@ const listOf = (map) => skips.leftOf(map.head).list.map(([dir]) => dir);
  */
 async function skipNow(root, r) {
   const got = await skips.load(root);
-  if (got.error && r.listErr !== got.error) send({ type: 'error', root, message: `${got.error}${got.broken ? ' — список пропущенных папок оставил прежним' : ''}` });
+  const was = listOf(/** @type {{ head: any }} */ (r.map));
+  const still = !got.broken ? '' : was.length ? ' — список пропущенных папок оставил прежним' : ' — пока файл не исправлен, в карте кода все папки';
+  if (got.error && r.listErr !== got.error) send({ type: 'error', root, message: `${got.error}${still}` });
   r.listErr = got.error;
-  return got.broken ? listOf(/** @type {{ head: any }} */ (r.map)) : got.skip;
+  return got.broken ? was : got.skip;
 }
 
 /**
@@ -320,7 +323,7 @@ async function start(root) {
     try {
       // Another copy could have finished writing the map and released the lock while we read: take its map, do not build a second one.
       if (lk === 'mine' && fits(await cm.readMapAsync(r.file), root)) { dropLock(r); begin(root); return; }
-      map = await cm.build(root, { cancelled: () => r.gone, gramFail: (lang, e) => gramFail(root, lang, e) });
+      map = await cm.build(root, { cancelled: () => r.gone, gramFail: (lang, e) => gramFail(root, lang, e), was: old ? listOf(old) : [] });
       if (r.gone) return;
       r.map = map;
       save(r, root);

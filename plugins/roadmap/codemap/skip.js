@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { within, hungError, HUNG } = require('../../../dist/main/project-files');
+// project-files, asked.js and index.js are loaded where they are needed: cli.js takes this file for its help and has to stay quick.
 
 /** The list as answers and errors name it. */
 const NAME = '.kermach/codemap.json';
@@ -15,8 +15,10 @@ const NAME = '.kermach/codemap.json';
 const MAX_BYTES = 256 * 1024;
 /** A folder with fewer code files does not clutter the search: it is not proposed. */
 const MIN_FILES = 10;
-/** Files with the same content in more places than this are a common template, not a copy of a folder. */
+/** With so many equal files each one is compared with the first ones only: comparing all with all would grow as the square of the copies. */
 const SAME_MAX = 8;
+/** How many files and folders one answer looks at to count the code in the folders that had none: more is not counted to the end. */
+const COUNT_MAX = 3000;
 
 /** @typedef {{ skip: string[], keep: string[], error: string, broken: boolean, raw: Record<string, any> }} List broken: the file has no usable list at all */
 /** @typedef {{ list: [string, number][], vendor: [string, number][], built: number }} LeftOut folder and its number of code files; built are single files of ready builds */
@@ -76,6 +78,7 @@ function read(root) {
 
 /** The same for the map process: if the disk does not answer in time, it is a hungError, as for the project files. @param {string} root @returns {Promise<List>} */
 async function load(root) {
+  const { within, hungError, HUNG } = require('../../../dist/main/project-files');
   const file = fileOf(root);
   const p = fs.promises.stat(file).then(async (st) => { const why = strange(st); return why ? broken(why) : parse(await fs.promises.readFile(file, 'utf8')); }).catch(failed);
   const got = await within(p);
@@ -83,17 +86,63 @@ async function load(root) {
   return /** @type {List} */ (got);
 }
 
-/** Write the list: other keys of the file stay. The file is replaced whole, so the map process never reads half of it. @param {string} root @param {List} list */
-function write(root, list) {
+/** The file to write: .kermach may be a link outward, and nothing is written outside the project, as with the map (worker.js outsideOf). @param {string} root */
+function ownFile(root) {
   const file = fileOf(root);
   const base = path.dirname(file);
-  // .kermach may be a link outward: nothing is written outside the project, as with the map (worker.js outsideOf).
   const rel = path.relative(fs.realpathSync(root), fs.realpathSync(base));
   if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`папка ${base} ведёт за пределы проекта`);
+  return file;
+}
+
+/** Write the list: other keys of the file stay. The file is replaced whole, so the map process never reads half of it. @param {string} root @param {List} list */
+function write(root, list) {
+  const file = ownFile(root);
   const tmp = `${file}.${process.pid}.tmp`;
   fs.rmSync(tmp, { force: true });
   fs.writeFileSync(tmp, `${JSON.stringify({ ...list.raw, skip: list.skip, keep: list.keep }, null, 2)}\n`, { flag: 'wx' });
-  try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+  require('./index').moveOver(tmp, file);
+}
+
+/**
+ * Change the list as it is on disk now, under a lock: two commands at once would each write its own folder over the other's.
+ * @param {string} root @param {(list: List) => List} edit it may throw: the list stays as it was
+ */
+function change(root, edit) {
+  require('./asked').locked(ownFile(root), () => {
+    const list = read(root);
+    if (list.error) throw new Error(list.error);
+    write(root, edit(list));
+  }, 'список занят');
+}
+
+/**
+ * Counts the code files that lie in a folder now. A folder without code when the map was built is not followed by the map process,
+ * and probes written there later would be left out in silence. The limit is common for all folders of one answer.
+ * @param {string} root @param {(name: string) => boolean} isCode
+ * @returns {(dir: string) => { dir: string, files: number, more?: boolean, gone?: boolean }} more: not counted to the end; gone: no such folder
+ */
+function counting(root, isCode) {
+  const { SKIP } = require('../../../dist/main/project-files');
+  let room = COUNT_MAX;
+  return (dir) => {
+    let files = 0;
+    const queue = [path.join(root, dir)];
+    try { if (!fs.statSync(queue[0]).isDirectory()) return { dir, files, gone: true }; } catch { return { dir, files, gone: true }; }
+    while (queue.length) {
+      if (room-- <= 0) return { dir, files, more: true };
+      const at = /** @type {string} */ (queue.pop());
+      /** @type {fs.Dirent[]} */
+      let list = [];
+      try { list = fs.readdirSync(at, { withFileTypes: true }); } catch { /* no rights: the others are counted */ }
+      for (const e of list) {
+        if (room-- <= 0) return { dir, files, more: true };
+        // Links are not followed, as in the list of the project files.
+        if (e.isDirectory()) { if (!SKIP.has(e.name)) queue.push(path.join(at, e.name)); } else if (e.isFile() && isCode(e.name)) files++;
+      }
+    }
+    return { dir, files };
+  };
 }
 
 /** Which folder of the list path rel lies in; '' means none. Every file of the project is asked about, so it goes up the path and not over the list. @param {string[]} dirs */
@@ -117,6 +166,7 @@ function leftOf(head) {
 /**
  * A map by the list as it is now, even when the map was built by another one (the window is closed or has not looked yet):
  * the files of a folder added to the list are dropped, and a folder taken off it is named in back: its files are not in the map yet.
+ * A count of 0 is what the builder saw: the folder may have got files since then (counting).
  * @param {{ head: any, files: any[] }} map @param {string[]} skip
  * @returns {{ files: any[], left: LeftOut, back: [string, number][] }}
  */
@@ -129,7 +179,7 @@ function apply(map, skip) {
   const files = map.files.filter((r) => { const d = of(r.file); if (d) add(d, 1); return !d; });
   for (const [dir, n] of was.list) { const d = of(dir); if (d) add(d, n); }
   const vendor = was.vendor.filter(([dir, n]) => { const d = of(dir); if (d) add(d, n); return !d; });
-  return { files, left: { list: [...count], vendor, built: was.built }, back: was.list.filter(([dir, n]) => n && !of(dir)) };
+  return { files, left: { list: [...count], vendor, built: was.built }, back: was.list.filter(([dir]) => !of(dir)) };
 }
 
 /** Folder names that usually mean probes, copies and builds. Only a proposal: a person decides. */
@@ -169,10 +219,11 @@ function candidates(files, keep) {
   /** @type {Map<string, { a: string, b: string, n: number }>} */
   const twins = new Map();
   for (const l of same.values()) {
-    if (l.length < 2 || l.length > SAME_MAX) continue;
-    for (let i = 0; i < l.length; i++) {
+    if (l.length < 2) continue;
+    const parts = l.map((f) => f.split('/'));
+    for (let i = 0; i < l.length && i < SAME_MAX; i++) {
       for (let j = i + 1; j < l.length; j++) {
-        const x = l[i].split('/'); const y = l[j].split('/');
+        const x = parts[i]; const y = parts[j];
         let k = 0;
         while (k < x.length && k < y.length && x[x.length - 1 - k] === y[y.length - 1 - k]) k++;
         // k is 0 for another file name: equal files, not a copy of a folder. The common end of the paths may take in the original too
@@ -196,10 +247,12 @@ function candidates(files, keep) {
     // A folder that holds its own twin is the original with the copy inside: only the inner one is a copy.
     const fits = [[a, b], [b, a]].filter(([d, o]) => d && !under(o, d) && n * 2 >= (total.get(d) || 0));
     if (!fits.length || (a && kept(a)) || (b && kept(b))) continue;
-    if ([a, b].some((d) => d && out.some((c) => under(d, c.dir)))) continue;
     // The smaller folder: more of it is a copy.
     fits.sort((x, y) => (total.get(x[0]) || 0) - (total.get(y[0]) || 0) || (x[0] < y[0] ? 1 : -1));
     const [dir, other] = fits[0];
+    // A template in a thousand small folders makes thousands of pairs: they are dropped before the slower check.
+    if ((total.get(dir) || 0) < MIN_FILES) continue;
+    if ([a, b].some((d) => d && out.some((c) => under(d, c.dir)))) continue;
     const twin = other || 'папке проекта';
     out.push({ dir, files: total.get(dir) || 0, why: `из них ${n} такие же, как в ${twin}: возможно, одна из папок — копия`, twin });
   }
@@ -207,4 +260,4 @@ function candidates(files, keep) {
   return big.filter((c) => !big.some((o) => o !== c && o.dir !== c.dir && under(c.dir, o.dir))).sort((x, y) => y.files - x.files || (x.dir < y.dir ? -1 : 1));
 }
 
-module.exports = { NAME, read, load, write, folder, outer, under, fold, finder, leftOf, apply, candidates };
+module.exports = { NAME, read, load, write, change, counting, folder, outer, under, fold, finder, leftOf, apply, candidates };
