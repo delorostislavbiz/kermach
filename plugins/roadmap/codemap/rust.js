@@ -625,7 +625,8 @@ function linker(files, byName, parentOf, project) {
       const type = last(parentOf(caller));
       const got = ownMembers(type, name, typesAt(caller, type), file);
       const to = got.to.filter((s) => s.kind === 'method');
-      if (to.length && !got.foreign) return hit(to, 'self');
+      // A slice, a tuple and the like are types of the language and have its methods too.
+      if (to.length && !got.foreign) return hit(to, 'self', maybe && !/^\w+$/.test(type));
       maybe ||= to.length > 0;
     }
     return hit(methods, 'name', maybe);

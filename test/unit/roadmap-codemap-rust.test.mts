@@ -471,6 +471,11 @@ fn go(a: &[u8]) {
     unit_it();
     a.wide();
 }
+impl Order for [u8] {
+    fn cmp(&self, other: &Name) {
+        self.cmp(other.as_bytes());
+    }
+}
 `,
     });
     for (const [name, full] of [
@@ -495,6 +500,8 @@ fn go(a: &[u8]) {
     expect(callers('unit_it')).toEqual({ exact: [], maybe: [] });
     // a.wide() may be the one of the trait and the one of the slice.
     expect(callers('[T]::wide')).toEqual({ exact: [], maybe: ['src/lib.rs:30'] });
+    // A slice has its own cmp() from the standard library.
+    expect(callers('[u8].cmp')).toEqual({ exact: [], maybe: ['src/lib.rs:34'] });
   });
 
   it('two types with one name: a call through one is not surely a method of the other', async () => {
