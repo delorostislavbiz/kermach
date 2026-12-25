@@ -89,18 +89,6 @@
     "id": "D-025",
     "session": "crooked-ipc",
     "launch": 0,
-    "step": "refusal-sweep",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-025",
-    "session": "crooked-ipc",
-    "launch": 0,
     "step": "raw-projects",
     "add": {
       "k": "ipc",
@@ -128,18 +116,6 @@
         "error": "окно без проекта"
       }
     }
-  },
-  {
-    "id": "D-025",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
-    },
-    "pages": "legacy"
   },
   {
     "id": "D-025",
@@ -2383,34 +2359,6 @@
     "session": "crooked-ipc",
     "launch": 0,
     "step": "refusal-sweep",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов term:attach отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:close отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:create отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:ctxWin отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:hide отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:image отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:paste отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:reorder отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:resize отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:restart отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:seen отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:unhide отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:update отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:warm отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:write отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-016",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
     "win": "foreign",
     "ch": "term:attach",
     "answer": {
@@ -2600,34 +2548,6 @@
         "[<pid>] вызов term:warm: данные не по договору (аргумент: Expected object) — обработан как пришёл"
       ]
     }
-  },
-  {
-    "id": "D-016",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов term:attach отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:close отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:create отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:ctxWin отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:hide отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:image отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:paste отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:reorder отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:resize отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:restart отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:seen отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:unhide отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:update отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:warm отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов term:write отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "legacy"
   },
   {
     "id": "D-017",
@@ -3121,307 +3041,6 @@
     "id": "D-036",
     "session": "crooked-ipc",
     "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "bridge-projects",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
     "step": "refusal-sweep",
     "add": {
       "k": "ipc",
@@ -3481,668 +3100,6 @@
         "error": "вызов не из окна программы"
       }
     }
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "refusal-sweep",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "ipc",
-      "win": "projects",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 0,
-    "step": "raw-projects",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:import отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов prefs:set отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>",
-        "[<pid>] вызов settings:first отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "open",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): <app>/renderer/projects.html",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): <app>/renderer/projects.html"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [null],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [
-        {
-          "crooked": true
-        }
-      ],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": ["<x × 100000>"],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "bridge-project",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
-      ]
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:get",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:import",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "prefs:set",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "ipc",
-      "win": "project:<p1>",
-      "ch": "settings:first",
-      "kind": "invoke",
-      "args": [7],
-      "answer": {
-        "error": "вызов не из окна программы"
-      }
-    },
-    "pages": "legacy"
-  },
-  {
-    "id": "D-036",
-    "session": "crooked-ipc",
-    "launch": 1,
-    "step": "raw-project",
-    "add": {
-      "k": "log",
-      "file": "main.log",
-      "lines": [
-        "[<pid>] вызов prefs:get отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:import отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html",
-        "[<pid>] вызов settings:first отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html"
-      ]
-    },
-    "pages": "legacy"
   },
   {
     "id": "D-039",
@@ -4482,7 +3439,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -4521,11 +3478,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -5015,7 +3968,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -5054,11 +4007,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -5130,10 +4079,6 @@
           "imported": false,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -5278,10 +4223,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -9441,7 +8382,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -9449,11 +8390,7 @@
         "dict": "<folded>",
         "schemes": "<folded>",
         "version": "<folded>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -9701,10 +8638,6 @@
           "imported": false,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -9762,10 +8695,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -13142,10 +12071,6 @@
           "imported": false,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -14238,7 +13163,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -14277,11 +13202,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -14787,10 +13708,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -14848,10 +13765,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -14913,10 +13826,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -14974,10 +13883,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -15553,7 +14458,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -15592,11 +14497,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -15653,10 +14554,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -15714,10 +14611,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -16243,10 +15136,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -16773,10 +15662,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -16839,10 +15724,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -16909,10 +15790,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -16975,10 +15852,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -16996,7 +15869,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -17035,11 +15908,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -17441,10 +16310,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -17502,10 +16367,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -17563,10 +16424,6 @@
           "imported": true,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -18224,10 +17081,6 @@
           "imported": false,
           "sideOff": {},
           "grpOff": {}
-        },
-        "pages": {
-          "projects": "next",
-          "project": "next"
         }
       }
     }
@@ -18839,7 +17692,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -18878,11 +17731,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },
@@ -29478,7 +28327,7 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons", "pages"]
+          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
         }
       ],
       "answer": {
@@ -29517,11 +28366,7 @@
           }
         ],
         "version": "<version>",
-        "tabIcons": "<folded>",
-        "pages": {
-          "projects": "next",
-          "project": "next"
-        }
+        "tabIcons": "<folded>"
       }
     }
   },

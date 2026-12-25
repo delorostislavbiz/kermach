@@ -5,7 +5,7 @@
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
 // the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
-// the installed exe with no --pages: both new pages load, hidden, on its own data dir (test/smoke/installed-pages.cjs) ->
+// the installed exe: both pages load, hidden, on its own data dir (test/smoke/installed-pages.cjs) ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
 // the same update when the daemon runs but cannot be reached (a wrong key file), and with three tabs open ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
@@ -205,15 +205,11 @@ try {
   // Nor those of Migration 04 S9: bin/src and daemon/src.
   for (const d of ['bin/src', 'daemon/src'])
     check(`the sources of ${d}/ are not shipped`, !fs.existsSync(path.join(APP, d)));
-  // The new pages (Migration 05 S4, docs/renderer-design.md §8.4): renderer/dist/ with their production CSP, no
+  // The pages (Migration 05 S4, docs/renderer-design.md §8.4): renderer/dist/ with their production CSP, no
   // renderer/next/, no devtools code. The same check as test/unit/renderer-build.test.mts on the staged layout.
   {
     const problems = require('./renderer-check.cjs').rendererProblems(path.join(APP, 'renderer'));
-    check(
-      'the new pages: built, each with its CSP, no sources, no devtools',
-      problems.length === 0,
-      problems.join('; '),
-    );
+    check('the pages: built, each with its CSP, no sources, no devtools', problems.length === 0, problems.join('; '));
   }
   {
     let missing = 'paths.js not loaded';
@@ -283,10 +279,10 @@ try {
   sleep(2000);
   check('KERMACH_DAEMON_IMPL=legacy: daemon gone after shutdown', mine().length === 0, shown());
 
-  // 3c2. The new pages in the installed app (Migration 05 S4, docs/plan-migration-05.md §5): the installed exe is started with
-  // no --pages on a data folder and a pipe of its own, and both windows must load their page of renderer/dist/ (address,
-  // production CSP, no CSP violation, data-ready, a bridge call answered). So the default of the channel is checked in
-  // the build that ships. test/smoke/installed-pages.cjs does it and stops the app by its PID tree; no window is shown.
+  // 3c2. The pages in the installed app (Migration 05 S4, docs/plan-migration-05.md §5): the installed exe is started
+  // on a data folder and a pipe of its own, and both windows must load their page of renderer/dist/ (address,
+  // production CSP, no CSP violation, data-ready, a bridge call answered): checked in the build that
+  // ships. test/smoke/installed-pages.cjs does it and stops the app by its PID tree; no window is shown.
   {
     const probe = spawnSync(
       process.execPath,
@@ -311,12 +307,12 @@ try {
     process.stdout.write(out.replace(/^/gm, '    '));
     const bad = out.split(/\r?\n/).filter((l) => l.startsWith('FAIL'));
     check(
-      'installed, no --pages: both new pages load (projects window, project window)',
+      'installed: both pages load (projects window, project window)',
       probe.status === 0 && /^RESULT: ok$/m.test(out),
       probe.error ? String(probe.error.message) : bad.join(' | ').slice(0, 400) || `exit ${probe.status}`,
     );
     sleep(1000);
-    check('installed, no --pages: no process of the install left', mine().length === 0, shown());
+    check('installed, the pages: no process of the install left', mine().length === 0, shown());
     killMine();
   }
 

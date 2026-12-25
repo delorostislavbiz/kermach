@@ -1,10 +1,8 @@
 // A person's own plugin in the project window (docs/renderer-inventory.md H1, H2), in a live window: its lines in the three
-// places, what its code can reach, and the plugin that is off. The same steps on both pages: the legacy page writes what it
-// shows to SMOKE_LEGACY (SMOKE_PHASE=own-old), the new one is held against it (own-new). No window is ever shown.
-// Both pages are held to the record of the legacy one too (legacy-record.cjs, own.json, S10): own-old and SMOKE_LEGACY go with the
-// legacy pages, the record stays.
-// Usage: electron test/smoke/user-plugin.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
-// SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each look)
+// places, what its code can reach, and the plugin that is off. What the page shows and what the journal says are held to the
+// record of the legacy page of 1.3.0 (legacy-record.cjs, own.json). No window is ever shown.
+// Usage: electron test/smoke/user-plugin.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SHOTS,
+// a folder for a picture of each look)
 // - The plugins are those of test/fixtures/user-plugins, in the `plugins\` folder of this data dir.
 // - "The code is not loaded" is what the scheme of the app is asked for: the address of the code is not among it.
 // - "The network is closed" is what a server of this process on 127.0.0.1 is asked for: nothing.
@@ -14,12 +12,10 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { RECORDING, recordOf } = require('./legacy-record.cjs');
+const { recordOf } = require('./legacy-record.cjs');
 const OUT = String(process.env.SMOKE_OUT);
 const DATA = String(process.env.SMOKE_DATA);
-const LEGACY = String(process.env.SMOKE_LEGACY);
 const SHOTS = process.env.SMOKE_SHOTS;
-const NEW = process.env.SMOKE_PHASE === 'own-new';
 const lines = [];
 let ok = true;
 const check = (name, cond, extra = '') => {
@@ -106,7 +102,7 @@ const serving = new Promise((resolve) =>
   }),
 );
 
-const PAGE = `kermach-app://app/renderer/${NEW ? 'dist/project.html' : 'index.html'}`;
+const PAGE = 'kermach-app://app/renderer/dist/project.html';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Asks until the answer is true, 20 s at most; the last answer. */
 const until = async (ask) => {
@@ -155,7 +151,7 @@ const SEEN = `(() => {
     };
   };
   const strip = document.getElementById('rtabs');
-  // divergence: D-066. The new page draws "more", the legacy one writes its character: the drawing is told as the character.
+  // divergence: D-066. The page draws "more", the legacy one wrote its character: the drawing is told as the character of the record.
   const wordOf = (el) => (el.querySelector(':scope > svg[data-sign="more"]') ? '⋯' : el.innerText);
   return {
     bottom: place('bottom'),
@@ -167,10 +163,9 @@ const SEEN = `(() => {
   };
 })()`;
 
-/** Holds what the page showed and what the journal says to the record of the legacy page; the legacy page writes it when asked. */
+/** Holds what the page showed and what the journal says to the record of the legacy page. */
 const holdRecord = (seen, journal) => {
   const record = recordOf('own');
-  const writes = RECORDING && !NEW;
   const project = String(process.env.SMOKE_PROJECT);
   /** @type {Record<string, { draw?: unknown[], facts: unknown }>} */
   const now = {};
@@ -195,19 +190,12 @@ const holdRecord = (seen, journal) => {
         list,
       ),
     };
-  if (writes) {
-    for (const [name, it] of Object.entries(now)) record.make(name, it);
-    record.save();
-  }
   for (const [name, it] of Object.entries(now)) {
     const bad = record.differs(name, it);
     check(`${name}: as recorded of the legacy page`, !bad, bad);
   }
   const wanted = Object.keys(record.states());
-  check(
-    `every state of the record is held (${wanted.length}${writes ? ', written now' : ''})`,
-    Object.keys(now).join() === wanted.join(),
-  );
+  check(`every state of the record is held (${wanted.length})`, Object.keys(now).join() === wanted.join());
 };
 
 const run = async () => {
@@ -239,7 +227,7 @@ const run = async () => {
     await w.webContents.capturePage(undefined, { stayHidden: true });
     await sleep(200);
     const image = await w.webContents.capturePage(undefined, { stayHidden: true });
-    fs.writeFileSync(path.join(SHOTS, `${name.replace(/\W+/g, '-')}-${NEW ? 'new' : 'old'}.png`), image.toPNG());
+    fs.writeFileSync(path.join(SHOTS, `${name.replace(/\W+/g, '-')}.png`), image.toPNG());
   };
 
   const on = !!(await journal('own-probe', 'включён'));
@@ -313,32 +301,7 @@ const run = async () => {
   check('no error dialogs', !errors.length, errors.join(' | ').slice(0, 300));
   server.close();
 
-  const got = { seen, journal: Object.fromEntries(IDS.map((id) => [id, journalOf(id)])) };
-  holdRecord(got.seen, got.journal);
-  if (!NEW) {
-    fs.writeFileSync(LEGACY, JSON.stringify(got));
-    for (const [id, list] of Object.entries(got.journal)) lines.push(`info ${id}: ${list.join(' / ').slice(0, 900)}`);
-    return;
-  }
-  const was = JSON.parse(fs.readFileSync(LEGACY, 'utf8'));
-  for (const id of IDS)
-    check(
-      `the journal of ${id} is that of the legacy page`,
-      JSON.stringify(got.journal[id]) === JSON.stringify(was.journal[id]),
-      got.journal[id].join() === was.journal[id].join()
-        ? `${got.journal[id].length} lines`
-        : `${JSON.stringify(got.journal[id])}, not ${JSON.stringify(was.journal[id])}`.slice(0, 1500),
-    );
-  for (const [name, state] of Object.entries(was.seen))
-    for (const part of Object.keys(state)) {
-      const [a, b] = [JSON.stringify(got.seen[name]?.[part]), JSON.stringify(state[part])];
-      const at = a.split('').findIndex((c, i) => c !== b[i]);
-      check(
-        `${name}: ${part} as on the legacy page`,
-        a === b,
-        a === b ? '' : `${a.slice(Math.max(0, at - 200), at + 200)}, not ${b.slice(Math.max(0, at - 200), at + 200)}`,
-      );
-    }
+  holdRecord(seen, Object.fromEntries(IDS.map((id) => [id, journalOf(id)])));
 };
 
 void app
@@ -355,10 +318,6 @@ void app
     );
     done();
   });
-process.argv.push(
-  `--pages=projects:next,project:${NEW ? 'next' : 'legacy'}`,
-  '--project',
-  String(process.env.SMOKE_PROJECT),
-);
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

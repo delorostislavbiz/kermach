@@ -1,10 +1,12 @@
-// Opening a link of the terminal and its hint (docs/renderer-inventory.md X9, X10; m05 S6, request 13): the same events go to
-// the legacy terminal, run whole, and to the new one (terminal-input.mts), on the same screen of @xterm/headless.
+// Opening a link of the terminal and its hint (docs/renderer-inventory.md X9, X10; m05 S6, request 13), on a screen
+// of @xterm/headless (terminal-input.mts), held to what the legacy terminal did with the same events
+// (test/fixtures/legacy-pages/terminal-open.json).
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import { linkHint, linkMenu } from '../../renderer/next/src/terminal/open-link.ts';
-import { both, newSide, type Scene, type Side } from './terminal-input.mts';
+import { recordedCases } from './legacy-record.mts';
+import { journalOf, newSide, type Scene, type Side } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -33,9 +35,16 @@ const click =
   };
 const CTRL = { ctrlKey: true };
 const SHIFT = { ctrlKey: true, shiftKey: true };
+// The journals of the legacy terminal.
+const record = recordedCases('terminal-open');
+/** The words of a menu and of a hint are left out: they may be written better. The tests below have them. */
+const wordless = (lines: readonly string[]) =>
+  lines.map((l) =>
+    l.startsWith('menu ') ? l.replace(/\/[^;]*/g, '') : l.startsWith('hint ') && l !== 'hint off' ? 'hint on' : l,
+  );
 const same = async (scene: Scene, steps: (side: Side) => unknown) => {
-  const { old, now } = await both({ screen, ...scene }, steps);
-  expect(now).toEqual(old);
+  const now = await journalOf({ screen, ...scene }, steps);
+  record.now(record.key(), wordless(now));
   return now;
 };
 /** What was called, without the events themselves. */

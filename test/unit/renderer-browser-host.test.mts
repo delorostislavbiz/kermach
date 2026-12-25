@@ -1,38 +1,19 @@
 // The browser's window part on the new project page (docs/renderer-design.md §6.4), request 16б of S7: the loader puts
-// in the tag of plugins/browser/window.js first, and starts `KermachBrowser` with the host of the legacy page
-// (renderer/project-page.js:2745-2788) once the settings came; a "Browser" turned off opens no site tab, not even for a
+// in the tag of plugins/browser/window.js first, and starts `KermachBrowser` with the host it is written against once the settings came; a "Browser" turned off opens no site tab, not even for a
 // moment (t188). The browser's own behaviour (B1–B13) is its code, checked in S8. The loader runs over a fake document
 // and bridge, as in renderer-plugin-host.test.mts: the test plays the tag's code by defining `KermachBrowser`.
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { Raw } from '../../renderer/next/src/adapter/raw.ts';
 import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
 import { startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
-import { ROOT } from './legacy-page.mts';
-import { LEGACY_SIDE } from './legacy-record.mts';
 
-const LEGACY = fs.readFileSync(path.join(ROOT, 'renderer/project-page.js'), 'utf8');
 const URL = 'kermach-app://app/plugins/browser/window.js';
 const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const sorted = (list: readonly string[]) => [...list].sort((a, b) => a.localeCompare(b));
 
-/** The members of the legacy host of the browser: its own, and those of `pageApi` in place of `...pageApi`. */
-const legacyMembers = () => {
-  const from = LEGACY.indexOf("plugins.set('browser', { stop: null, on: false, setup: () => w.KermachBrowser({");
-  const to = LEGACY.indexOf('    }) });', from);
-  const own = [...LEGACY.slice(from, to).matchAll(/^ {8}(\.\.\.)?(\w+)[,:]/gm)].map((m) => [m[1] ?? '', m[2] ?? '']);
-  const api = LEGACY.slice(
-    LEGACY.indexOf('  const pageApi = {'),
-    LEGACY.indexOf('\n  };', LEGACY.indexOf('  const pageApi = {')),
-  );
-  const pageApi = [...api.matchAll(/^ {4}(\w+): /gm)].map((m) => m[1] ?? '');
-  return own.flatMap(([spread, name]) => (spread && name === 'pageApi' ? pageApi : [name]));
-};
-
-/** The same members by name: what plugins/browser/window.js may take from the page. */
+/** What plugins/browser/window.js may take from the page. */
 const MEMBERS = [
   'addButton',
   'addTab',
@@ -211,16 +192,15 @@ describe("renderer/next: the browser's window part, request 16б of S7", () => {
     expect(w.tags.map((t) => t.src)).toEqual([URL, 'kermach-app://app/plugins/roadmap/window.js']);
   });
 
-  it('§6.4: KermachBrowser gets a host with every member of the legacy host, once the settings came', async () => {
+  it('§6.4: KermachBrowser gets a host with every member it is written against, once the settings came', async () => {
     const w = world();
     w.load();
     // No settings yet: the browser waits for them (t188).
     expect(w.hosts).toHaveLength(0);
     w.settings({ plugins: {} });
     expect(w.hosts).toHaveLength(1);
-    const want = legacyMembers();
-    expect(want).toHaveLength(19);
-    expect(sorted(Object.keys(w.hosts[0]!))).toEqual(sorted(want));
+    expect(MEMBERS).toHaveLength(19);
+    expect(sorted(Object.keys(w.hosts[0]!))).toEqual(MEMBERS);
     expect(w.hosts[0]!.icons).toBe(w.win['Icons']);
     expect(w.journal).toEqual(['плагин browser: включён']);
     // The same settings again do not start it twice.
@@ -228,9 +208,6 @@ describe("renderer/next: the browser's window part, request 16б of S7", () => {
     expect(w.hosts).toHaveLength(1);
   });
 
-  it(`${LEGACY_SIDE}: the members of its host of the browser are the ones named here`, () => {
-    expect(sorted(legacyMembers())).toEqual(MEMBERS);
-  });
   it('§6.4: KermachBrowser gets each of the 19 members the browser is written against', () => {
     const w = world({ settings: { plugins: {} } });
     w.load();

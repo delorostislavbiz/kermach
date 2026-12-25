@@ -1,14 +1,9 @@
 // The list of the tabs on the left and the strip of the new project page (docs/renderer-inventory.md P13, P14, P15, P16,
-// P22, P38; m05 S7, request 6) against the legacy page. The part of `render` that writes #list and #tabs is cut out of
-// renderer/project-page.js as text and run on the same tabs, with renderer/icons.js, states.js and i18n.js; its markup is
-// read into a tree and compared with the one the new page draws over the fake bridge: the same elements, classes,
-// attributes and words, in the same order.
+// P22, P38; m05 S7, request 6) held to the drawings of the legacy page for the same tabs
+// (test/fixtures/legacy-pages/tabs-drawings.json): the same elements, classes, attributes and words, in the same order.
 // The group "In background" (request 12) is compared here too; its button and list: renderer-project-background.test.mts.
 // Not here: the groups that fold (request 13), the pages and site tabs (16), the star of the main
 // tab and the diamond of a companion (18), dragging (8), the layout (11). The tab menu: renderer-project-tab-act.test.mts.
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
@@ -18,18 +13,8 @@ import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { EVERY_STATE, ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { langOf, legacyPage, ROOT } from './legacy-page.mts';
 import { drawingLines, recordedCases } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
-
-const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
-/** The text of renderer/project-page.js from `from` up to (not with) `to`, the first one after it. */
-function cut(from: string, to: string): string {
-  const a = SRC.indexOf(from);
-  const b = SRC.indexOf(to, a + from.length);
-  if (a < 0 || b < 0) throw new Error(`${from} ... ${to} is not where it was in renderer/project-page.js`);
-  return SRC.slice(a, b);
-}
 
 /** A tab as main lists it. */
 const session = (sid: string, more: Record<string, unknown> = {}) => ({
@@ -49,35 +34,6 @@ const EVERY = EVERY_STATE;
 
 type Node = { readonly tag: string; readonly attrs: Record<string, string>; readonly kids: readonly Node[] } | string;
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const decode = (s: string) =>
-  s.replace(/&(#\d+|[a-z]+);/g, (all, e: string) =>
-    e.startsWith('#') ? String.fromCharCode(Number(e.slice(1))) : (ENTITIES[e] ?? all),
-  );
-/** The markup the legacy page writes, as a tree: it is written by the page itself, so it is well formed. */
-function treeOf(html: string): Node[] {
-  const top: { tag: string; attrs: Record<string, string>; kids: Node[] } = { tag: '', attrs: {}, kids: [] };
-  const stack = [top];
-  for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g)) {
-    const parent = stack.at(-1)!;
-    if (m[5] !== undefined) {
-      parent.kids.push(decode(m[5]));
-      continue;
-    }
-    if (m[1]) {
-      if (stack.length === 1 || parent.tag !== m[2]) throw new Error(`</${m[2]}> closes <${parent.tag}>`);
-      stack.pop();
-      continue;
-    }
-    const attrs: Record<string, string> = {};
-    for (const a of (m[3] ?? '').matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) attrs[a[1]!] = decode(a[2] ?? '');
-    const el = { tag: m[2]!, attrs, kids: [] as Node[] };
-    parent.kids.push(el);
-    if (!m[4]) stack.push(el);
-  }
-  if (stack.length !== 1) throw new Error(`<${stack.at(-1)!.tag}> is not closed`);
-  return top.kids;
-}
 /** divergence: D-066. The character of the legacy page that a drawing of the new one stands for. */
 const SIGNS: Record<string, string> = { more: '⋯', chevD: '▾', chevR: '▸' };
 const signOf = (n: TestHost.TestElement): string | undefined => SIGNS[n.attrs['data-sign'] ?? ''];
@@ -121,132 +77,17 @@ function plain(nodes: readonly Node[]): unknown[] {
   return out.filter((n) => typeof n !== 'string' || n.trim() !== '');
 }
 
-/** The legacy tab of a listed one (project-page.js `addTab`, `sync`). */
-const legacyTab = (s: Record<string, any>, lost: boolean) => ({
-  sid: s.sid,
-  kind: s.kind,
-  runs: String(s['runs'] || ''),
-  title: s.title,
-  color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#737373',
-  icon: s.icon,
-  alive: s.alive,
-  state: s.state,
-  bypass: !!s['bypass'],
-  warm: !!s['warm'],
-  warmLast: s['warmLast'],
-  connecting: !!s['connecting'],
-  ...(s['failed'] && { failed: s['notice'] }),
-  ...(lost && s.alive && { lost: true }),
-});
-
-/** #list and #tabs as the legacy `render` writes them for these tabs. */
-function legacyRender(list: readonly Record<string, any>[], active: string, lost = false, bg: readonly unknown[] = []) {
-  const old = legacyPage();
-  old.set({ dict: langOf('en') });
-  const context = vm.createContext({
-    Icons: old.Icons,
-    States: old.States,
-    I18n: old.I18n,
-    Theme: old.Theme,
-    window: { Theme: old.Theme },
-    tabsOf: list.map((s) => legacyTab(s, lost)),
-    bgOf: bg,
-    active,
-  });
-  const body = [
-    'const { svg, DEFAULT_COLOR } = Icons;',
-    'const { STATES } = States;',
-    cut('  const esc = ', '\n') + ';',
-    cut('  const tabColor = ', '\n'),
-    cut('  const stateOf = ', '\n  // The reason a warm-up'),
-    cut('  const WARM_WHY = {', '\n  // How much longer'),
-    'const out = {};',
-    "const $ = (id) => (out[id] ??= { innerHTML: '', classList: { toggle() {} } });",
-    'const ordered = () => tabsOf;',
-    "const lay = null, mainSid = '', comps = new Map(), compHeld = new Set(), bgRows = bgOf, grpOff = {};",
-    cut('    const list = ordered();\n    // The label', '    // The terminal card header (D-9)'),
-    '({ list: out.list.innerHTML, tabs: out.tabs.innerHTML });',
-  ].join('\n');
-  const { list: l, tabs } = vm.runInContext(body, context, { filename: 'project-page.js (render)' }) as Record<
-    string,
-    string
-  >;
-  return { list: plain(treeOf(l!)), tabs: plain(treeOf(tabs!)) };
-}
-
-/** The headers and the frames of the terminals as the legacy `render` makes them: the tree and the style of each pane. */
-function legacyHeads(list: readonly Record<string, any>[], lost = false) {
-  const old = legacyPage();
-  old.set({ dict: langOf('en') });
-  const panes = list.map((s) => {
-    const heads: { className: string; innerHTML: string }[] = [];
-    const pane = {
-      tinted: false,
-      tint: '',
-      heads,
-      classList: { toggle: (_name: string, on: boolean) => void (pane.tinted = on) },
-      style: {
-        setProperty: (_name: string, value: string) => void (pane.tint = value),
-        removeProperty: () => void (pane.tint = ''),
-      },
-      querySelector: () => null,
-      prepend: (el: (typeof heads)[number]) => void heads.push(el),
-    };
-    return { ...legacyTab(s, lost), pane };
-  });
-  const context = vm.createContext({
-    States: old.States,
-    list: panes,
-    document: { createElement: () => ({ className: '', innerHTML: '' }) },
-    DEFAULT_COLOR: old.Icons.DEFAULT_COLOR,
-  });
-  const body = [
-    'const { STATES } = States;',
-    cut('  const STD_COLORS = ', '\n') + ';',
-    cut('  const esc = ', '\n') + ';',
-    cut('  const tabColor = ', '\n'),
-    cut('  const stateOf = ', '\n  const glyph'),
-    cut('    for (const x of list) {\n      if (x.page || !x.pane) continue;', '    revealActive(list.length);'),
-  ].join('\n');
-  vm.runInContext(body, context, { filename: 'project-page.js (headers)' });
-  return panes.map(({ sid, pane }) => ({
-    sid,
-    tint: pane.tinted ? pane.tint : '',
-    heads: pane.heads.map((el) => [el.className, plain(treeOf(el.innerHTML))]),
-  }));
-}
-/** What the legacy `slots` writes into an empty part of a layout, the tab `inPart` being in another one. */
-function legacySlot(list: readonly Record<string, any>[], inPart: string) {
-  const old = legacyPage();
-  old.set({ dict: langOf('en') });
-  const context = vm.createContext({
-    Icons: old.Icons,
-    I18n: old.I18n,
-    lay: { parts: [inPart, ''] },
-    ordered: () => list.map((s) => legacyTab(s, false)),
-  });
-  const body = [
-    'const { svg } = Icons;',
-    cut('  const esc = ', '\n') + ';',
-    cut('      const free = ordered()', '      if (el.dataset.html'),
-    'html;',
-  ].join('\n');
-  return plain(treeOf(vm.runInContext(body, context, { filename: 'project-page.js (slots)' }) as string));
-}
-
-// Each drawing as the legacy page made it. The lines with `legacy` go with the legacy pages (S10).
+// Each drawing as the legacy page made it.
 const record = recordedCases('tabs-drawings');
-/** What the new page drew is the recorded; and, until S10, the legacy page draws the same. */
-const same = (key: string, now: unknown, old: unknown): void => {
+/** What the page drew is the recorded drawing. */
+const same = (key: string, now: unknown): void => {
   // The trees of the drawings are lines to be read, the rest is as it is.
   const lines = (v: any): unknown => {
     if (!v || typeof v !== 'object') return v;
     if (Array.isArray(v)) return v.some((n) => n?.tag) ? drawingLines(v) : v.map(lines);
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, lines(x)]));
   };
-  record.legacy(key, lines(old));
   record.now(key, lines(now));
-  expect(now).toEqual(old);
 };
 
 type Page = {
@@ -327,15 +168,10 @@ describe('renderer/next: the list of the tabs and the strip', () => {
   it('P14, P13: a row and a tab of the strip for each state and sign are those of the legacy page', async () => {
     await open(listOf(EVERY), (page) =>
       Effect.sync(() => {
-        const old = legacyRender(EVERY, 'w');
         const now = page.drawn();
-        same('every state', now, old);
-        expect(old.list).toHaveLength(EVERY.length + 1);
-        expect(old.tabs).toHaveLength(EVERY.length);
+        same('every state', now);
         expect(now.list).toHaveLength(EVERY.length + 1);
-        for (let i = 0; i < old.list.length; i++) expect(now.list[i], `row ${i}`).toEqual(old.list[i]);
         expect(now.tabs).toHaveLength(EVERY.length);
-        for (let i = 0; i < old.tabs.length; i++) expect(now.tabs[i], `tab ${i}`).toEqual(old.tabs[i]);
       }),
     );
   });
@@ -353,10 +189,10 @@ describe('renderer/next: the list of the tabs and the strip', () => {
   it('P34, D-9: each terminal has its header, the colour dot, the name and the state, as the legacy page writes it', async () => {
     await open(listOf(EVERY), (page) =>
       Effect.gen(function* () {
-        same('the headers', headsOf(page), legacyHeads(EVERY));
+        same('the headers', headsOf(page));
         page.fake.fire('term:lost');
         yield* page.wait();
-        same('the headers, no connection', headsOf(page), legacyHeads(EVERY, true));
+        same('the headers, no connection', headsOf(page));
       }),
     );
   });
@@ -371,7 +207,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     };
     await open({ ...listOf(EVERY), 'layout:get': () => saved }, (page) =>
       Effect.sync(() => {
-        same('an empty part', page.slots(), [legacySlot(EVERY, EVERY[0]!.sid)]);
+        same('an empty part', page.slots());
       }),
     );
   });
@@ -385,7 +221,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     ];
     await open(listOf(two), (page) =>
       Effect.sync(() => {
-        same('the head of "Agents"', [page.drawn().list[0]], [legacyRender(two, 'a').list[0]]);
+        same('the head of "Agents"', [page.drawn().list[0]]);
         expect(Locator.textOf(page.byId('list')!.children[0] as TestHost.TestElement)).toBe('Agents4 · 2 waiting');
         expect(Locator.textOf(page.byId('termCount')!)).toBe('3');
       }),
@@ -398,10 +234,9 @@ describe('renderer/next: the list of the tabs and the strip', () => {
       Effect.gen(function* () {
         page.fake.fire('term:lost');
         yield* page.wait();
-        const old = legacyRender(some, 'a', true);
-        same('no connection', page.drawn(), old);
+        same('no connection', page.drawn());
         expect(page.all('project.tab')[0]?.attrs['title']).toBe('no connection');
-        // The legacy page counts a tab without a link as alive: it is attached again when the link is back.
+        // The page counts a tab without a link as alive: it is attached again when the link is back.
         expect(Locator.textOf(page.byId('termCount')!)).toBe('1');
       }),
     );
@@ -414,11 +249,8 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     );
     await open(listOf([...shown, ...hidden]), (page) =>
       Effect.sync(() => {
-        // project-page.js:2215: the rows of the list of main in the background, with the title and the state.
-        const bg = hidden.map((s) => ({ sid: s.sid, title: s.title, state: s.state, kind: s.kind }));
-        const old = legacyRender(shown, 'a', false, bg);
-        expect(old.list).toHaveLength(2 + 1 + hidden.length);
-        same('in background', page.drawn().list, old.list);
+        expect(page.drawn().list).toHaveLength(2 + 1 + hidden.length);
+        same('in background', page.drawn().list);
         expect(Locator.textOf(page.byId('list')!.children[2] as TestHost.TestElement)).toBe(
           'In background6 · 1 waiting',
         );
@@ -444,7 +276,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* page.click(page.all('project.tab')[2]);
         expect(page.shown()).toBe('c');
         expect(page.all('project.tab').map((el) => el.attrs['class'])).toEqual(['tab', 'tab', 'tab on']);
-        // A click on the tab on the screen gives its terminal the focus back (the legacy `show`): another `focus`.
+        // A click on the tab on the screen gives its terminal the focus back: another `focus`.
         const focus = page.mount('Xterm', 'c')?.mount.args.focus;
         yield* page.click(page.all('project.tab')[2]);
         expect(page.mount('Xterm', 'c')?.mount.args.focus).toBe(focus + 1);
@@ -490,7 +322,7 @@ describe('renderer/next: the list of the tabs and the strip', () => {
         yield* TestHost.settle;
         const kids = (id: string) =>
           plain(((page.root.all(Locator.attr('id', id))[0] as TestHost.TestElement).children ?? []).map(hostTree));
-        same('the case "every state"', { list: kids('list'), tabs: kids('tabs') }, legacyRender(EVERY_STATE, 'w'));
+        same('the case "every state"', { list: kids('list'), tabs: kids('tabs') });
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });

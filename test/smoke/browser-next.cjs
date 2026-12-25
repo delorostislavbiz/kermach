@@ -1,11 +1,9 @@
 // The browser in the project window, live (Migration 05 S8): a site tab with real pages of 127.0.0.1, the links that
 // open a new window, the tab keys from inside a page, the "Browser" item and button, the language and the switch in the
-// settings. The same checks run on the legacy page (`browser-old`) and on the new one (`browser-new`), and each start
-// prints what it saw ("info seen"), for the two to be compared.
+// settings. What was seen is printed too ("info seen").
 // Usage: electron test/smoke/browser-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 'use strict';
 const {
-  OLD,
   check,
   info,
   sleep,
@@ -430,7 +428,7 @@ const steps = async (p, d) => {
   await sleep(500);
   const again = await until(() =>
     js(
-      `(${OLD} || document.documentElement.hasAttribute('data-ready')) && !!document.getElementById('addBrowser') && document.querySelectorAll('#tabs .tab').length > 1`,
+      `document.documentElement.hasAttribute('data-ready') && !!document.getElementById('addBrowser') && document.querySelectorAll('#tabs .tab').length > 1`,
     ),
   );
   const restored = await settled(strip, (o) => o.length === keptOrder.length - 1);

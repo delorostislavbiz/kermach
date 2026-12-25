@@ -1,9 +1,6 @@
-// Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID. Without --pages
-// there is a third one, `back`: the setting and the switch that brought the legacy pages back in 1.3.0 are there, and do
-// nothing any more (D-069).
-// Usage: node test/smoke/run.cjs [--pages=next|legacy|projects:<kind>,project:<kind>] [--channel=next|stable]   (the pages:
-// the same checks on the new pages, the twins of docs/renderer-design.md §7.4. The channel: the app in that channel;
-// without it, stable)
+// Runner for the app smoke test: three starts of the app on one isolated data dir, then cleanup by PID. In the third one,
+// `back`, the setting and the switch that brought the legacy pages back in 1.3.0 are there, and do nothing any more (D-069).
+// Usage: node test/smoke/run.cjs [--channel=next|stable]   (the app in that channel; without it, stable)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -11,12 +8,10 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-const { checkPages } = require('./pages-of-run.cjs');
 const given = process.argv.slice(2);
-const pages = (given.find((a) => a.startsWith('--pages=')) || '').slice('--pages='.length);
 const channel = (given.find((a) => a.startsWith('--channel=')) || '').slice('--channel='.length);
-// An argument that is not understood must not pass as a run on the legacy pages or in channel stable.
-if (given.length !== (pages ? 1 : 0) + (channel ? 1 : 0) || !['', 'next', 'stable'].includes(channel))
+// An argument that is not understood must not pass as a run in channel stable.
+if (given.length !== (channel ? 1 : 0) || !['', 'next', 'stable'].includes(channel))
   throw new Error(`not understood: ${given.join(' ')}`);
 // guard.scrub below takes KERMACH_CHANNEL out of the app's environment: given so, the run would be stable without a word.
 if (process.env.KERMACH_CHANNEL !== undefined) {
@@ -25,8 +20,7 @@ if (process.env.KERMACH_CHANNEL !== undefined) {
   );
   process.exit(1);
 }
-if (pages) checkPages(pages);
-console.log(`pages: ${pages || 'the default of the channel'}; channel: ${channel || 'stable'}`);
+console.log(`channel: ${channel || 'stable'}`);
 const electron = String(require('electron'));
 // The app runs from its build (dist/main/): a missing or old build fails here with one line, before Electron starts.
 try {
@@ -48,13 +42,11 @@ const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, S
 delete env.ELECTRON_RUN_AS_NODE;
 // The channel asked for, named on purpose after the scrub: the scrub keeps a channel of the machine out of the run.
 if (channel) env.KERMACH_CHANNEL = channel;
-if (pages) env.SMOKE_PAGES = pages;
-else delete env.SMOKE_PAGES;
 
 // The key `pages` that the start `back` writes, as the release notes of 1.3.0 gave it to a person.
 const BACK = { projects: 'legacy', project: 'legacy' };
 let failed = false;
-for (const phase of pages ? ['1', '2'] : ['1', '2', 'back']) {
+for (const phase of ['1', '2', 'back']) {
   // The way back of 1.3.0: the key goes into the settings.json of this data dir, as a person writes it, while the app is
   // closed. Start 1 has no such key.
   if (phase === 'back') {
@@ -125,7 +117,6 @@ try {
     [path.join(__dirname, 'run-listeners.cjs'), ...(channel ? [`--channel=${channel}`] : [])],
     {
       cwd: ROOT,
-      env: { ...process.env, SMOKE_PAGES: pages },
       stdio: 'inherit',
       timeout: 600000,
       windowsHide: true,

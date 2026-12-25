@@ -12,7 +12,7 @@ import {
   type StateName,
 } from '../../renderer/next/src/shared/states.ts';
 import { LOOKS, fakeRoot, langOf, legacyPage, plain } from './legacy-page.mts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { recorded } from './legacy-record.mts';
 
 describe('renderer/next: the look', () => {
   it('S1: the same <html> as theme.js on every look and after every change', () => {
@@ -56,7 +56,7 @@ describe('renderer/next: the look against the record of theme.js', () => {
   };
   const NAMES = [...KEPT, ...Object.keys(POOR)];
   type Shown = ReturnType<ReturnType<typeof fakeRoot>['shown']>;
-  it(`${LEGACY_SIDE}: the record is <html> after theme.js`, () => {
+  it('the record is <html> after theme.js', () => {
     const old = legacyPage();
     const all = LOOKS.filter(([name]) => KEPT.includes(name)).map(([name, look]) => {
       const kept = look && { ...look, list: [], terminal: { foreground: look.terminal.foreground } };
@@ -73,7 +73,7 @@ describe('renderer/next: the look against the record of theme.js', () => {
       const html = plain(old.root.shown());
       all.push([name, { look, html: { ...html, vars: { ...html.vars, '--need': NEED, '--need-rgb': '236,168,85' } } }]);
     }
-    record.legacy(Object.fromEntries(all));
+    record.sameAll(Object.fromEntries(all));
   });
   it('S1: the recorded <html> on each recorded look, after each other one', () => {
     expect(record.keys()).toEqual(NAMES);
@@ -96,30 +96,6 @@ describe('renderer/next: the terminal states against the record of states.js', (
     const { dict } = langOf(lang);
     return { lang, dict: Object.fromEntries(Object.keys(dict).map((k) => [k, k])) };
   };
-  it(`${LEGACY_SIDE}: the record is the table of states.js`, () => {
-    const old = legacyPage();
-    const names = Object.keys(old.States.STATES);
-    const colors = LOOKS.map(([name, look]) => {
-      const roles = ['ok', 'accent', 'warn', 'danger', 'muted'];
-      const window = look && Object.fromEntries(roles.map((r) => [r, look.window[r]]));
-      old.set({ look: look && { ...look, window } });
-      return [name, { window, colors: names.map((s) => old.States.STATES[s].color) }] as const;
-    });
-    old.set({ look: null, dict: keysOf('en') });
-    const words = names.map((s) => [s, old.States.STATES[s].words] as const);
-    const drawings = names.map((s) => [s, old.States.STATES[s].g] as const);
-    const forms = LANGS.map((lang) => {
-      old.set({ dict: langOf(lang) });
-      return [lang, COUNTS.map((n) => old.I18n.form(n))] as const;
-    });
-    record.legacy({
-      order: old.States.ORDER,
-      words: Object.fromEntries(words),
-      forms: Object.fromEntries(forms),
-      drawings: Object.fromEntries(drawings),
-      colors: Object.fromEntries(colors),
-    });
-  });
   const names = Object.keys(STATES) as StateName[];
   it('S5: the order, the words of 1, 2 and 5 terminals, and their form for a count in each language', () => {
     record.same('order', ORDER);
@@ -148,30 +124,6 @@ describe('renderer/next: the terminal states against the record of states.js', (
 });
 
 describe('renderer/next: the terminal states', () => {
-  it('S5: the same states, order, colours, drawings and words as states.js', () => {
-    const old = legacyPage();
-    expect(Object.keys(STATES)).toEqual(Object.keys(old.States.STATES));
-    expect([...ORDER]).toEqual(plain(old.States.ORDER));
-    for (const [name, look] of LOOKS) {
-      old.set({ look });
-      for (const s of Object.keys(STATES) as StateName[]) {
-        const was = old.States.STATES[s];
-        expect(stateColor(look, s), `${name}, ${s}`).toBe(was.color);
-        expect(STATES[s].svg.replaceAll('{c}', stateColor(look, s))).toBe(was.g);
-      }
-    }
-    for (const lang of ['en', 'uk', 'de', 'ru']) {
-      const value = langOf(lang);
-      old.set({ dict: value });
-      const tr = translator(value);
-      for (const s of Object.keys(STATES) as StateName[]) {
-        const was = old.States.STATES[s];
-        expect(stateWord(tr, s), `${lang}, ${s}`).toBe(was.word);
-        for (const n of [0, 1, 2, 5, 11, 21, 22])
-          expect(stateWord(tr, s, n), `${lang}, ${s}, ${n}`).toBe(was.words[old.I18n.form(n)]);
-      }
-    }
-  });
   it('S5: the English of the code is the entry of en.json', () => {
     const en = langOf('en').dict;
     for (const s of Object.values(STATES)) for (const w of s.words) expect(w.en, w.key).toBe(en[w.key]);

@@ -87,8 +87,8 @@ const killTree = (pid) =>
 
 /**
  * @param {string} name the session (test/transcripts/sessions/<name>.cjs)
- * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, pages?: string, twin?: boolean, start?: number }} o `pages`: the
- *   value of the app's switch `--pages` in every launch, none when empty; `twin`: the steps of test/transcripts/next/;
+ * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, twin?: boolean, start?: number }} o `twin`: the
+ *   steps of test/transcripts/next/, on the new pages; without it the session's own, on the legacy pages of an old tree;
  *   `start`: which start of the session it is (starts.cjs)
  */
 async function runSession(name, o) {
@@ -253,7 +253,8 @@ async function runSession(name, o) {
         tmp: dirs.tmp,
         home: dirs.home,
         projects: fix.projects,
-        args: [...session.launches[i].args({ projects: fix.projects }), ...(o.pages ? [`--pages=${o.pages}`] : [])],
+        // A tree with both kinds of page opens the legacy ones by the switch; an older one does not know it.
+        args: [...session.launches[i].args({ projects: fix.projects }), ...(o.twin ? [] : ['--pages=legacy'])],
         // Part 4 of S3: every powershell with an encoded or stdin script doubled too (record.cjs installProcesses).
         strict: !!session.strictProcesses,
       };

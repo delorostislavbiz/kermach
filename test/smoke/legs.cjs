@@ -17,39 +17,22 @@ const PAGES = 'node test/smoke/run-pages.cjs';
 // The same app in channel "next": its own data dir and pipe names, the updater and the Task Scheduler off.
 const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 
-// Balanced by the times of main's CI run 50153364799 (17.12.2026), in seconds: each of the three run.cjs 150; updater 29; update,
-// theme and plugins-pre04 4 together; of the pages settings 74, side 118, list 65, menu 49, term 27, the other phases 18. The
-// setup and the build of a leg take 45 to 90 s more. Not every leg is under 6 min now: by main's runs 51178272856 and
-// 51186468046, smoke (3) takes 437 and 454 s and smoke (4) 279 and 281 s; with the phases `marks` (request 5 of S8)
-// smoke (4) is about 420 s.
+// Balanced by the times of the legs of 1.3.0 in CI, without the starts on the legacy pages (S10): a run.cjs takes about 150 s,
+// the updater 29, a phase of the pages from 5 to 60. The setup and the build of a leg take 45 to 90 s more. These four legs
+// are not timed in CI yet.
 /** @type {string[][]} */
 const LEGS = [
-  // 367 s in CI run 51260287381 (23.12.2026), with the two starts `order` of parts-next.cjs
   [
-    'node test/smoke/run.cjs --pages=legacy',
     'node test/smoke/run-update.cjs',
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-first-picture.cjs',
     'node test/smoke/run-fallback-font.cjs',
-    'node test/smoke/run-plugins-pre04.cjs --pages=legacy',
-    `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order,seed,upgrade ${PAGES}`,
+    `SMOKE_ONLY=next,look,dialogs,menu,project,browser,step,empty,rename,error,order,parts,seed,upgrade ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
-  // 199 s, and the frame of the project page (S7, a start of the app with no tab: not timed yet) and the two starts of
-  // plugin-parts.cjs (not timed in CI yet)
-  ['node test/smoke/run.cjs --pages=projects:next,project:legacy', `SMOKE_ONLY=menu,project,browser,parts ${PAGES}`],
-  // 215 s, and eight starts of parts-next.cjs (not timed in CI yet)
   [CHANNEL_NEXT, `SMOKE_ONLY=list,restart,hide,ends,more ${PAGES}`],
-  // 176 s in CI run 51138504614 (22.12.2026), and the two starts of browser-agent.cjs (about 100 s on a laptop: not timed in
-  // CI yet)
   [`SMOKE_ONLY=settings,side,term,agent ${PAGES}`],
-  // Both new pages (run.cjs without the switch: the default, then the way back by settings.json): 182 s in CI run 51123934926 (22.12.2026): run.cjs 148, the two starts of live-next.cjs 20 and the two of
-  // user-plugin.cjs 14. The run of plugins-pre04 came after it: not timed yet.
-  [
-    'node test/smoke/run.cjs',
-    'node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next',
-    `SMOKE_ONLY=live,own,views,marks ${PAGES}`,
-  ],
+  ['node test/smoke/run.cjs', 'node test/smoke/run-plugins-pre04.cjs', `SMOKE_ONLY=live,own,views,marks ${PAGES}`],
 ];
 
 /** A command without its variables, and the variables. @param {string} command */

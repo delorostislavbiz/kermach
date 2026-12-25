@@ -1,7 +1,6 @@
-// The places where the new project page differs from the legacy one (Migration 05 S8, the second search for lost
-// parts). The same steps run on the legacy page (`...-old`) and on the new one (`...-new`); each check asks for what the
-// legacy page does.
-// Usage: electron test/smoke/parts-next.cjs     (env as in browser-views.cjs; SMOKE_PHASE: the first word names the steps, the last one the page)
+// The places where the new project page differed from the legacy one (Migration 05 S8, the second search for lost
+// parts). Each check asks for what the legacy page of 1.3.0 did.
+// Usage: electron test/smoke/parts-next.cjs     (env as in browser-views.cjs; SMOKE_PHASE: its first word names the steps)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -619,7 +618,7 @@ const more = async (p, d) => {
     for (const how of ['Esc', 'a press outside']) {
       const got = await closed(how);
       seen(`N7, ${how}`, got);
-      // A press outside leaves the focus on the body in the legacy page too: it is printed only.
+      // A press outside leaves the focus on the body in the legacy page of 1.3.0 too: it is printed only.
       if (how !== 'Esc') continue;
       check(
         `N7: the menu "⋯" closed by ${how} gives the focus back to the terminal`,
@@ -650,7 +649,7 @@ const error = async (p) => {
 };
 
 // browser-common.cjs chose a look without the new frame. No look at all is Termius Dark.
-const theme = /^step-(kermach)-/.exec(PHASE)?.[1];
+const theme = /^step-(kermach)$/.exec(PHASE)?.[1];
 if (PHASE.startsWith('step') || PHASE.startsWith('more'))
   fs.writeFileSync(
     path.join(DATA, 'settings.json'),

@@ -15,11 +15,8 @@ const DIR = path.join(__dirname, 'ported');
 const guard = require('../guard.cjs');
 const { idOf, argsOf } = require('./ported-args.cjs');
 /**
- * name, runtime, entry, needs ('ru'), screen ('wide'), pages (the app's switch `--pages`). One line per entry point; a
- * check may have several. A check that drives the pages of the app names them: 'legacy' is the check as it was written, on the
- * pages that are the way back since the flip of channel stable (S9). The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
- * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5). The twins
- * with 'projects:next,project:next' (S7) drive the new project page too: their selectors come from _lib/projects-row.js.
+ * name, runtime, entry, needs ('ru'), screen ('wide'). One line per entry point; a check may have several. The two checks
+ * that click in the pages of the app (t1315-moved, t-warm-tab) take their selectors from _lib/projects-row.js.
  */
 const CHECKS = [
   ['t85-daemon', 'node', 'check.js'],
@@ -28,25 +25,17 @@ const CHECKS = [
   ['t1210-hooks', 'node', 'probe.js'],
   ['t82-clear', 'node', 'check.js'],
   ['t1013-race', 'node', 'run.js'],
-  // No pages: it reads the title of the window only, so it runs on the pages the app opens by default.
   ['t1216-launch', 'node', 'quit.js', 'ru'],
   ['t1216-launch', 'node', 'pdaemon.js'],
   ['t1316-legacy', 'node', 'check.js'],
-  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'legacy'],
+  ['t1315-moved', 'node', 'run-ui.js', 'ru'],
   ['t1464-redraw', 'node', 'probe.js'],
   ['t2152-field-mark', 'node', 'unit.js'],
   ['t141-own', 'electron-node', 'probe-own.js'],
   ['t1181-resize', 'node', 'gate.js'],
   // 'wide': on a GitHub runner the window is narrower, the top rule of the input field with the conversation name wraps
   // to a second row and the check cannot find the field (run 46745621187). Runs locally only.
-  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'legacy'],
-  // The twins of the two window checks that click a row of the Projects window (S5 PR 8): the same scenes, the window on its new page,
-  // the project window on the old one. The row is found by its testid (_lib/projects-row.js), which only the new page has.
-  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:legacy'],
-  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:legacy'],
-  // The twins on both new pages (S7 request 22): the project window on its new page too.
-  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:next'],
-  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:next'],
+  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide'],
   ['t2099-utf8', 'electron', 'probe.js'],
   ['t2059-safe', 'node', 'settings-probe.js'],
   ['t2059-safe', 'node', 'counter-probe.js'],
@@ -56,7 +45,7 @@ const CHECKS = [
 ];
 
 if (process.argv.includes('--list')) {
-  for (const [n, rt, e, , , pages] of CHECKS) console.log(`${n}\t${rt}\t${e}${pages ? `\t--pages=${pages}` : ''}`);
+  for (const [n, rt, e] of CHECKS) console.log(`${n}\t${rt}\t${e}`);
   process.exit(0);
 }
 // --daemon <file>: run on another daemon file. Only the checks that start the daemon file themselves can do it;
@@ -82,7 +71,6 @@ const TAKES_DAEMON = [
 // t1216-launch is not here: it stays green on a daemon file that throws — it checks how the app quits, not the daemon.
 const VIA_APP = ['t1315-moved', 't-warm-tab', 't2099-utf8'];
 const only = process.argv.slice(2).filter((a, i) => !a.startsWith('--') && i + 2 !== di + 1);
-// A twin has its own name, `name/entry --pages=…` (the line of the log), so one twin can be run alone; `name` runs the check and its twins.
 const todo = CHECKS.filter(
   (row) =>
     (!only.length || only.includes(row[0]) || only.includes(`${row[0]}/${row[2]}`) || only.includes(idOf(row))) &&

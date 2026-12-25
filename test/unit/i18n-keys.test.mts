@@ -26,7 +26,7 @@ describe('i18n keys of the code', () => {
       'main/agents.ts',
       'plugins/automations/page.js',
       'plugins/automations/run.js',
-      'renderer/index.html',
+      'plugins/dashboard/window.html',
     ])
       expect(files).toContain(f);
   });

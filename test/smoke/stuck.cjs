@@ -111,7 +111,7 @@ async function trace(w, within) {
 /**
  * The report of the first failure, after the line of `what`: what is loading (C), a trace (D), the frames of the other
  * windows and of a new hidden one (B), and last, as it may wake the window, its own frames with the throttling off (A).
- * A says nothing for pages-list.cjs: it turns the throttling off before its steps, and `list-old` failed with that
+ * A says nothing for pages-list.cjs: it turns the throttling off before its steps, and its phase failed with that
  * (#230).
  */
 async function deeper(w, within) {

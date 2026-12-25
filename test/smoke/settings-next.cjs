@@ -1,21 +1,17 @@
-// The new window "Settings" against the one of 1.3.0 (docs/renderer-inventory.md S15–S21), in one hidden window: first the
-// legacy code goes through the steps below, then the new one, with the same real presses and the same made-up main
-// (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be equal.
-// Then every look, and a window 700 points high. The pages are built by run-pages.cjs into SMOKE_PROBE. The app itself is
+// The window "Settings" against the record of the one of 1.3.0 (docs/renderer-inventory.md S15–S21; legacy-record.cjs,
+// settings.json), in one hidden window: it goes through the steps below with real presses and a made-up main
+// (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be as recorded.
+// Then every look, and a window 700 points high. The page is built by run-pages.cjs into SMOKE_PROBE. The app itself is
 // not started: no daemon, no settings, no data of it.
-// Nothing of the legacy window is hidden any more (PR 13 took the last lines out of LATER and LATER_CALLS): every section and
-// the bottom of the window are compared.
-// Both sides are held to the record of the legacy window too (legacy-record.cjs, settings.json, S10): the legacy side goes with the
-// legacy pages, the record stays.
 // Usage: electron test/smoke/settings-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
-// SMOKE_SHOTS, by hand: a folder for the pairs of pictures)
+// SMOKE_SHOTS, by hand: a folder for the pictures)
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { RECORDING, recordOf, drawingOf } = require('./legacy-record.cjs');
+const { recordOf, drawingOf } = require('./legacy-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -51,18 +47,14 @@ app.commandLine.appendSwitch('force-device-scale-factor', '1');
 nativeTheme.themeSource = 'light';
 protocol.registerSchemesAsPrivileged([{ scheme: 'probe', privileges: { standard: true, secure: true } }]);
 
-/** What the legacy window shows and the new one has not yet: nothing. */
-const LATER = [];
-/** What those parts ask of main: nothing. */
-const LATER_CALLS = /^$/;
 /**
- * A question, not a change: the legacy window asks it at every paint of its own, the new one when the settings change and
- * after main has written them. So it is compared apart: after a change it must come last.
+ * A question, not a change: the legacy window asked it at every paint of its own, this one asks when the settings change and
+ * after main has written them. So it is not in the record: after a change it must come last.
  */
 const SLEEP = 'term:sleepState []';
 /** A call of "Telegram": it changes no setting, so the daemon is not asked for the sleep after it. */
 const TELEGRAM = 'settings:set [{"telegramOp"';
-/** How a page gets the settings, the look and the language: the new one by settings:first (docs/renderer-design.md §2.4). */
+/** How the page gets the settings, the look and the language (docs/renderer-design.md §2.4): not in the record. */
 const READS = /^(settings:(get|look|dict|schemes|first|version)|tabIcons:list)/;
 
 /** The looks, the dictionaries, the plugins and the schemes as main has them. */
@@ -101,11 +93,10 @@ const PAINTED = `(() => {
     'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
     'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
     'overflow', 'cursor', 'visibility', 'fill', 'stroke', 'transform', 'appearance', '-webkit-app-region'];
-  // Compared on their own, or the hooks of one of the two sides (data-bad, data-ids: what the legacy code keeps there).
+  // Told on their own, or hooks of the code that nobody sees.
   const OWN = ['class', 'style', 'title', 'hidden', 'value', 'data-testid', 'data-id', 'data-plugin', 'data-z', 'data-w', 'data-bad', 'data-ids'];
   for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
-  // Russian: the legacy page has no lang, the new one says it.
-  const out = [{ name: 'html', lang: document.documentElement.lang || 'ru' }];
+  const out = [{ name: 'html', lang: document.documentElement.lang }];
   const walk = (el, at) => {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
@@ -122,7 +113,7 @@ const PAINTED = `(() => {
     out.push(item);
     const list = el.localName === 'select' || el.localName === 'optgroup';
     // An element with display:contents has no box: it is not a place of its own, its children are the ones of its parent
-    // (the bottom of the new window is one such: the legacy one has its three parts side by side in the body).
+    // (the bottom of the window is one such: the legacy one had its three parts side by side in the body).
     const shown = (e) => [...e.children].flatMap((c) => {
       const d = getComputedStyle(c).display;
       return d === 'contents' ? shown(c) : list || d !== 'none' ? [c] : [];
@@ -144,22 +135,6 @@ const MARKUP = `(() => {
 /** How many presses the page has heard. */
 const HEARD = '(window.heard || 0)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** The first differences of two paintings, '' when they are the same. */
-const differences = (was, now) => {
-  const bad = [];
-  for (let i = 0; i < Math.max(was.length, now.length) && bad.length < 6; i++) {
-    const a = was[i];
-    const b = now[i];
-    if (!a || !b || a.name !== b.name) {
-      bad.push(`element ${i}: ${a ? a.name : 'none'} → ${b ? b.name : 'none'}`);
-      break;
-    }
-    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
-    if (keys.length) bad.push(`${a.name}: ${keys.map((k) => `${k} «${a[k]}» → «${b[k]}»`).join(', ')}`);
-  }
-  return bad.join('\n       ');
-};
-
 // What main says in the states of the views (the same made-up values as the unit tests, renderer/next/src/shared/settings/fixtures.ts).
 const KEY_SET = { has: true, mode: 'key', masked: '••••wxyz', cmd: '', budget: 7.5, model: 'sonnet' };
 const TG_SET = { has: true, masked: '••••9876', chat: '', owner: '', code: '4321', codeChanged: false, dupMin: 20 };
@@ -175,8 +150,8 @@ const TG_GROUP = {
 const WIDTH = 980;
 const HEIGHT = 700;
 
-/** One side in the window: what a step may do with it. */
-const sideOf = (w, page) => {
+/** The page in the window: what a step may do with it. */
+const sideOf = (w) => {
   const wc = w.webContents;
   const js = (code) => wc.executeJavaScript(code);
   const painted = () => js(PAINTED);
@@ -184,12 +159,12 @@ const sideOf = (w, page) => {
     (await js('probe.calls.map((c) => [c.ch, ...c.args])'))
       .map(([ch, ...args]) => {
         if (ch !== 'plugin:call') return `${ch} ${JSON.stringify(args)}`;
-        // What is written to the browser's sizes is compared too; the id of an own size is made of the time, so it is not.
+        // What is written to the browser's sizes is held too; the id of an own size is made of the time, so it is not.
         return args[1] === 'browser:views-set'
           ? `${ch} ${args[1]} ${JSON.stringify(args.slice(2)).replace(/"id":"[0-9a-z]+"/g, '"id":"#"')}`
           : `${ch} ${args[1]}`;
       })
-      .filter((c) => !LATER_CALLS.test(c) && !READS.test(c));
+      .filter((c) => !READS.test(c));
   /**
    * The mouse away from the window: an element under it is drawn as hovered or not by the moment. A hidden window takes a
    * move of the mouse late, unless a key comes after it.
@@ -246,11 +221,10 @@ const sideOf = (w, page) => {
   const open = async (settings, height = HEIGHT, serve = {}) => {
     w.setContentSize(WIDTH, height);
     await wc.loadURL(
-      `probe://app/dist/${page}?settings=${encodeURIComponent(JSON.stringify(settings))}&serve=${encodeURIComponent(JSON.stringify(serve))}`,
+      `probe://app/dist/settings-probe.html?settings=${encodeURIComponent(JSON.stringify(settings))}&serve=${encodeURIComponent(JSON.stringify(serve))}`,
     );
     // The animations of the CSS move and fade the window while it opens.
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
-    if (LATER.length) await wc.insertCSS(`${LATER.join(', ')} { display: none !important }`);
     const drawn = `!!document.querySelector('.dlg.set .sec.plg:not([hidden])')`;
     await until('the window is drawn', `${drawn} && innerHeight === ${height}`);
     wc.focus();
@@ -281,7 +255,7 @@ const dir = (k) => `input.dir[data-k="${k}"]`;
 const plugin = (id) => `.plg input[data-id="${id}"]`;
 const LANG = '.sec.lng select';
 const view = (k) => `.bvw[data-k="${k}"]`;
-/** The steps of both sides: a name, and what is done. */
+/** The steps: a name, and what is done. */
 const STEPS = [
   ['opened', () => {}],
   ['the zoom', (s) => s.press('.seg button:nth-child(3)')],
@@ -386,7 +360,7 @@ const STEPS = [
   ['the window "Settings" once more', (s) => s.open({})],
   ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],
   ['"Appearance" without the frame', (s) => s.press(nav('look'))],
-  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the legacy window shows what it does.
+  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the record has what the legacy window did.
   ['"API credits"', (s) => s.press(nav('api'))],
   ['the key: typed', (s) => s.type('.akey', 'sk-test-0000-abcd')],
   ['the key: Enter', (s) => s.key('Enter')],
@@ -487,19 +461,19 @@ const STEPS = [
 ];
 const PANES = ['look', 'gen', 'plg', 'api', 'tg'];
 
-const walk = async (s, side) => {
+const walk = async (s) => {
   const out = [];
   await s.open({});
   for (const [name, act] of STEPS) {
     await act(s);
     await s.settle();
     out.push({ name, painted: await s.painted(), calls: await s.calls() });
-    if (SHOTS) await s.shot(`step-${String(out.length).padStart(2, '0')}-${side}.png`);
+    if (SHOTS) await s.shot(`step-${String(out.length).padStart(2, '0')}.png`);
   }
   return out;
 };
 /**
- * D-042, the one place where the two differ for a person: the cursor is in the field of the font, nothing is typed, and
+ * D-042, the one place where the window differs from the legacy one for a person: the cursor is in the field of the font, nothing is typed, and
  * another window makes the font 20; then Enter.
  */
 const stale = async (s) => {
@@ -572,7 +546,7 @@ const views = (looks) => [
     settings: { sleepMin: 0, pluginSettings: { frame: { width: 3 } }, plugins: { browser: false } },
   },
 ];
-const look = async (s, side, list) => {
+const look = async (s, list) => {
   const out = {};
   for (const { name, settings, height, serve } of list) {
     await s.open(settings, height, serve);
@@ -581,7 +555,7 @@ const look = async (s, side, list) => {
       // To the end: the last row must be reachable in a window that is lower than the section.
       await s.settle();
       out[`${name}, ${p}`] = await s.painted();
-      await s.shot(`${name}-${p}-${side}.png`);
+      await s.shot(`${name}-${p}.png`);
       await s.js(`(() => { const m = document.querySelector('.set-main'); m.scrollTop = m.scrollHeight; })()`);
       out[`${name}, ${p}, scrolled to the end`] = await s.painted();
     }
@@ -590,16 +564,10 @@ const look = async (s, side, list) => {
 };
 
 const run = async () => {
-  const errors = { old: [], new: [] };
-  let side = 'old';
+  const errors = [];
   try {
     const real = data();
-    // The sheet of the page of today: with it the legacy window is as recorded with the <style> of projects.html.
-    const sheet = fs.readFileSync(path.join(ROOT, 'renderer', 'next', 'src', 'projects', 'page.css'), 'utf8');
-    const made = {
-      'data.js': { type: 'text/javascript', body: `window.probe = { data: ${JSON.stringify(real)} };` },
-      'projects-style.css': { type: 'text/css', body: sheet },
-    };
+    const made = { 'data.js': { type: 'text/javascript', body: `window.probe = { data: ${JSON.stringify(real)} };` } };
     protocol.handle('probe', serve(made));
     const w = new BrowserWindow({
       show: false,
@@ -609,73 +577,40 @@ const run = async () => {
       webPreferences: { sandbox: true, backgroundThrottling: false },
     });
     w.webContents.on('console-message', (e) => {
-      if (e.level === 'error') errors[side].push(e.message);
+      if (e.level === 'error') errors.push(e.message);
     });
-    const sides = { old: sideOf(w, 'settings-legacy-probe.html'), new: sideOf(w, 'settings-probe.html') };
-    const list = views(real.looks);
-    const got = {};
-    for (side of ['old', 'new'])
-      got[side] = {
-        steps: await walk(sides[side], side),
-        views: await look(sides[side], side, list),
-        stale: await stale(sides[side]),
-        left: await left(sides[side]),
-      };
+    const page = sideOf(w);
+    const steps = await walk(page);
+    const looks = await look(page, views(real.looks));
+    const font = await stale(page);
+    const fields = await left(page);
 
-    check(
-      'the legacy window is there',
-      got.old.steps[0].painted.length > 60,
-      `${got.old.steps[0].painted.length} elements`,
-    );
-    let askedOld = 0;
-    let askedNew = 0;
-    got.old.steps.forEach((was, i) => {
-      const now = got.new.steps[i];
-      const diff = differences(was.painted, now.painted);
-      check(`${was.name}: looks the same`, !diff, diff);
-      const a = was.calls.slice(askedOld);
-      const b = now.calls.slice(askedNew);
-      askedOld = was.calls.length;
-      askedNew = now.calls.length;
-      // On opening the sections ask for what they show each by itself, the legacy window one after another: the same
-      // questions are compared in any order; every later step in the order.
-      const but = (calls) => {
-        const some = calls.filter((c) => c !== SLEEP);
-        return (i === 0 ? some.sort() : some).join();
-      };
-      const both = `${a.join(' | ')} → ${b.join(' | ')}`;
-      check(`${was.name}: asks the same of main`, but(a) === but(b), both);
-      if (but(b).startsWith('settings:set') && !but(b).startsWith(TELEGRAM))
-        check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
+    check('the window is there', steps[0].painted.length > 60, `${steps[0].painted.length} elements`);
+    /** What was asked of main in a step. */
+    const callsOf = (i) => steps[i].calls.slice(i ? steps[i - 1].calls.length : 0);
+    steps.forEach((step, i) => {
+      const calls = callsOf(i);
+      const change = calls.find((c) => c !== SLEEP) || '';
+      if (change.startsWith('settings:set') && !change.startsWith(TELEGRAM))
+        check(`${step.name}: then asks for the sleep`, calls.at(-1) === SLEEP, calls.join(' | '));
     });
-    // The record of the legacy window: of a step what is painted and what it asked, of a look what is painted.
+    // The record of the legacy window: of a step what is painted and what it asked, of a look what is painted. On opening the
+    // sections ask for what they show each by itself: these questions are held in any order, those of every later step in the order.
     const record = recordOf('settings');
-    const lasting = (side) => {
-      const { steps, views: looks } = got[side];
-      const asked = (i) => steps[i].calls.slice(i ? steps[i - 1].calls.length : 0).filter((c) => c !== SLEEP);
-      return Object.fromEntries([
-        ...steps.map((x, i) => [x.name, { draw: drawingOf(x.painted), facts: i ? asked(i) : asked(i).sort() }]),
-        ...Object.entries(looks).map(([name, painted]) => [name, { draw: drawingOf(painted) }]),
-      ]);
-    };
-    if (RECORDING) {
-      for (const [name, it] of Object.entries(lasting('old'))) record.make(name, it);
-      record.save();
+    const asked = (i) => callsOf(i).filter((c) => c !== SLEEP);
+    const now = Object.fromEntries([
+      ...steps.map((x, i) => [x.name, { draw: drawingOf(x.painted), facts: i ? asked(i) : asked(i).sort() }]),
+      ...Object.entries(looks).map(([name, painted]) => [name, { draw: drawingOf(painted) }]),
+    ]);
+    for (const [name, it] of Object.entries(now)) {
+      const bad = record.differs(name, it);
+      check(`${name}: as recorded of the legacy window`, !bad, bad);
     }
     const wanted = Object.keys(record.states());
-    for (const [who, now] of [
-      ['the legacy window', lasting('old')],
-      ['the new window', lasting('new')],
-    ]) {
-      for (const [name, it] of Object.entries(now)) {
-        const bad = record.differs(name, it);
-        check(`${name}: ${who} is as recorded`, !bad, bad);
-      }
-      check(`${who}: every state of the record is held (${wanted.length})`, Object.keys(now).join() === wanted.join());
-    }
-    // The steps are not empty: the new window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
+    check(`every state of the record is held (${wanted.length})`, Object.keys(now).join() === wanted.join());
+    // The steps are not empty: the window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
     const said = (name, cls, text) =>
-      got.new.steps.find((x) => x.name === name)?.painted.some((e) => e.name.includes(cls) && e.text.includes(text));
+      steps.find((x) => x.name === name)?.painted.some((e) => e.name.includes(cls) && e.text.includes(text));
     check('"API credits" shows the masked key after "Save"', said('the key: "Save" once more', '.ast', '••••wxyz'));
     check('"Telegram" shows the code after "New code"', said('"New code"', '.tgcode', '8765'));
     check('the line of the update shows the progress', said('the download: 40 per cent', '.updm', '40 %'));
@@ -685,56 +620,31 @@ const run = async () => {
     );
     check('the bottom shows the version', said('opened', '.ver', 'Kermach 1.3.0'));
     // The question of the lead of S5 PR 13: does Enter in the key, the command and the token save them, as their handlers say? The
-    // frame of the window takes Enter first, in both windows (dialogs.js modal(), shared/surface.ts), so it does not.
+    // frame of the window takes Enter first (shared/surface.ts), so it does not.
     for (const name of ['the key: Enter', 'the command: Enter', 'the token: Enter']) {
-      const at = got.old.steps.findIndex((x) => x.name === name);
-      const sent = (side) => got[side].steps[at].calls.slice(at ? got[side].steps[at - 1].calls.length : 0);
-      lines.push(`info ${name}: the legacy window sent [${sent('old')}], the new one [${sent('new')}]`);
-      check(
-        `${name}: neither window saves anything`,
-        ![...sent('old'), ...sent('new')].some((c) => /^apikey:save|telegramOp/.test(c)),
-        `${sent('old')} | ${sent('new')}`,
-      );
+      const sent = callsOf(steps.findIndex((x) => x.name === name));
+      check(`${name}: nothing is saved`, !sent.some((c) => /^apikey:save|telegramOp/.test(c)), sent.join(' | '));
     }
-    // Closing "Settings" cancels a download, in both windows (dialogs.js:1569): once, whatever the way.
-    const last = (side) => got[side].steps.at(-1).calls.slice(got[side].steps.at(-2).calls.length);
-    check(
-      'Esc: both ask main to cancel the update once',
-      [...last('old'), ...last('new')].join() === 'update:cancel [],update:cancel []',
-      `${last('old')} | ${last('new')}`,
-    );
-    check('Esc closes both', got.old.steps.at(-1).painted.length === 1 && got.new.steps.at(-1).painted.length === 1);
-    for (const [name, was] of Object.entries(got.old.views)) {
-      const diff = differences(was, got.new.views[name]);
-      check(`${name}: looks the same`, !diff, diff);
-    }
-    check(
-      'a font of another window, the legacy field',
-      got.old.stale === '17, settings:set [{"termFont":17}]',
-      got.old.stale,
-    );
+    // Closing "Settings" cancels a download: once, whatever the way.
+    const last = callsOf(steps.length - 1);
+    check('Esc: main is asked to cancel the update once', last.join() === 'update:cancel []', last.join(' | '));
+    check('Esc closes the window', steps.at(-1).painted.length === 1);
     check(
       'a font of another window is shown and stays (divergence: D-042)',
-      got.new.stale === '20, settings:set [{"termFont":20}]',
-      got.new.stale,
+      font === '20, settings:set [{"termFont":20}]',
+      font,
     );
     const typed = ['.acmd pass show', '.gam 7', '.tdup 25'].map((x) => `${x} cursor true asked true`).join('; ');
-    check(
-      'the window is left with the cursor in a field: the legacy field keeps its text',
-      got.old.left === typed,
-      got.old.left,
-    );
-    check('the window is left with the cursor in a field: the new one too', got.new.left === typed, got.new.left);
+    check('the window is left with the cursor in a field: the field keeps its text', fields === typed, fields);
     // At 700 points "Plugins" is higher than its place: the list scrolls, the buttons under it stay.
-    const at = (name, cls) => got.new.views[name].find((e) => e.name.endsWith(cls));
+    const at = (name, cls) => looks[name].find((e) => e.name.endsWith(cls));
     check(`${HEIGHT} points high: "Plugins" scrolls`, !!at('kermach-light, plg', '/div.set-main').scroll);
     const close = at('kermach-light, plg', '/button.cancel.ok').box.split(' ').map(Number);
     check('and "Close" stays in the window', close[1] + close[3] < HEIGHT, close.join(' '));
-    check('the new page: no errors in the console', errors.new.length === 0, errors.new.join(' | ').slice(0, 600));
-    if (errors.old.length) lines.push(`info the legacy page wrote errors: ${errors.old.join(' | ').slice(0, 600)}`);
+    check('no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 600));
     check('the window was never visible', !w.isVisible());
   } catch (e) {
-    lines.push(`error (${side}): ${(e && e.stack) || e}`);
+    lines.push(`error: ${(e && e.stack) || e}`);
     ok = false;
   }
   lines.push(`info ${Math.round(process.uptime())} s`);

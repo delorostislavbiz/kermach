@@ -421,7 +421,7 @@ describe('replay: the `list` that the plugin Limits asks for on its timer of 30 
     expect(compare(quiet, at(other))).toMatchObject({ channel: 'create' });
     expect(compare(quiet, at(...list(1, [], 'cli <pid>')))).toMatchObject({ channel: 'list' });
   });
-  it('both sides ask in that step: compared as before, and so are the other sessions and the legacy pages', () => {
+  it('both sides ask in that step: compared as before, and so are the other sessions and the windows that are not new pages', () => {
     const at = (...r: unknown[]) => [launch(0), step('a'), limits, ...r, step('b')];
     expect(compare(at(...list(1)), at(...list(1)))).toBeNull();
     expect(compare(at(...list(1, [{ sid: 'x' }])), at(...list(1)))).toMatchObject({ channel: 'list' });

@@ -1,7 +1,6 @@
 // App smoke test (plan Phase 1 acceptance): the app starts from the source tree and works as before.
 // Runs the real main/main.js inside Electron with its own data dir and daemon pipe; no window is ever shown.
-// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2|back,
-// SMOKE_PAGES: the value of the app's switch --pages, for the new pages; without it the app gets no switch)
+// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2|back)
 // Phase 1: windows load, daemon starts, a shell tab is created and answers. Phase 2 (second start, same data dir):
 // the tab created in phase 1 is still alive in the daemon; then the daemon is shut down. Phase back: settings.json
 // has the key `pages` with "legacy" and the app has the switch --pages=legacy, the way back of 1.3.0. Both do nothing
@@ -28,9 +27,6 @@ process.on('uncaughtException', (e) => {
 
 const ROOT = path.join(__dirname, '..', '..');
 const PHASE = process.env.SMOKE_PHASE || '1';
-const PAGES = process.env.SMOKE_PAGES || '';
-// Whether each window of this run is on its new page: the switch, or else the default of the channel (pages-of-run.cjs).
-const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
@@ -66,29 +62,28 @@ app.whenReady().then(async () => {
     if (!cond) ok = false;
   };
   /**
-   * Which page each window is on: a run on the new pages that opened a legacy one would check nothing.
+   * Each window is on its page of renderer/dist/.
    * @param {Electron.BrowserWindow | undefined} projectPage the project window of this run
    */
   const checkPagesOf = (projectPage) => {
     const url = wins()
       .map((w) => w.webContents.getURL())
       .find((u) => /projects\.html/.test(u));
-    const isNew = /\/dist\/projects\.html/.test(String(url));
     check(
-      `the Projects window is on its ${NEW.projects ? 'new' : 'legacy'} page`,
-      !!url && isNew === NEW.projects,
+      'the Projects window is on its new page',
+      /\/dist\/projects\.html/.test(String(url)),
       String(url).split('/').slice(-3).join('/'),
     );
     const own = String(projectPage && projectPage.webContents.getURL()).split('?')[0];
     check(
-      `the project window is on its ${NEW.project ? 'new' : 'legacy'} page`,
-      (NEW.project ? /\/dist\/project\.html$/ : /renderer\/index\.html$/).test(own),
+      'the project window is on its new page',
+      /\/dist\/project\.html$/.test(own),
       own.split('/').slice(-3).join('/'),
     );
   };
   /** The project window opens the Projects window, as its header button does. @param {Electron.BrowserWindow[]} loaded */
   const openProjects = async (loaded) => {
-    const projectPage = loaded.find((w) => /kermach-app:|index\.html/.test(w.webContents.getURL()));
+    const projectPage = loaded.find((w) => /kermach-app:/.test(w.webContents.getURL()));
     if (projectPage)
       await projectPage.webContents.executeJavaScript('window.kermach.projects.window()').catch(() => {});
     return projectPage;
@@ -279,7 +274,6 @@ app.whenReady().then(async () => {
 });
 
 process.argv.push('--project', process.env.SMOKE_PROJECT);
-if (PAGES) process.argv.push(`--pages=${PAGES}`);
 if (PHASE === 'back') process.argv.push('--pages=legacy');
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

@@ -1,6 +1,5 @@
-// The new pages in an INSTALLED app (Migration 05 S4, docs/plan-migration-05.md §5 S4/S5): the install smoke starts the
-// installed Kermach.exe with no `--pages` and checks that both windows load their page of renderer/dist/ from the scheme:
-// the default of the channel is what the person gets (main/pages.ts). test/smoke/pages-next.cjs does it for the tree's main
+// The pages in an INSTALLED app (Migration 05 S4, docs/plan-migration-05.md §5 S4/S5): the install smoke starts the
+// installed Kermach.exe and checks that both windows load their page of renderer/dist/ from the scheme. test/smoke/pages-next.cjs does it for the tree's main
 // inside the tree's Electron; here the program is the exe that was installed, so the exe is not ours to patch.
 //
 // How it looks inside without product code: the exe is started with `--inspect-brk=127.0.0.1:<port>` (the Electron

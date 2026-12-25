@@ -1,4 +1,4 @@
-// The frame of the new project page in the app (Migration 05 S7, request 5): started with `--pages=next` as pages-next.cjs,
+// The frame of the new project page in the app (Migration 05 S7, request 5): started as pages-next.cjs,
 // on its own data dir and daemon pipe, on a project without tabs; no window is ever shown.
 // Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
 // the page writes an error in its console, and the check of the console must fail)
@@ -87,9 +87,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
 /**
- * The ids of the legacy page in the order of the document, as recorded: those of the markup of renderer/index.html and those that
- * renderer/project-page.js makes as it starts. test/unit/renderer-project-page.test.mts holds the record to both while they are
- * there, and the new page to the record.
+ * The ids of the legacy page in the order of the document, as recorded: those of its markup and those that its script made as it
+ * started. test/unit/renderer-project-page.test.mts holds the page to the same record.
  */
 const legacyIds = () => {
   const file = path.join(ROOT, 'test', 'fixtures', 'legacy-pages', 'project-ids.json');
@@ -998,6 +997,6 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

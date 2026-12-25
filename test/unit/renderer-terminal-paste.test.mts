@@ -1,36 +1,15 @@
 // The text of a paste and of dropped files, for the terminal of the new project page (m05 S6, request 4).
-// S26 (paste cleanup, renderer/paste-safe.js) and the text of the paths of X7 (renderer/terminal.js, dropText): the old function and the
-// new one run on the same inputs, and the answers are equal. The old functions are cut out of the old files as they are.
-// X5 (the paste by the person) and the event of X7 (the drop): the same events go to the legacy terminal, run whole, and to
-// the new one (terminal-input.mts).
-import fs from 'node:fs';
-import path from 'node:path';
-import { createRequire } from 'node:module';
+// S26 (paste cleanup), the text of the paths of X7, X5 (the paste by the person) and the event of X7 (the drop) are held to
+// what the legacy page did (test/fixtures/legacy-pages/terminal-paste.json); the events go through terminal-input.mts.
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { dropText } from '../../renderer/next/src/terminal/drop.ts';
 import { cleanPasteText, makePaste, oneQuestion } from '../../renderer/next/src/terminal/paste.ts';
 import { recordedCases } from './legacy-record.mts';
-import { both, newSide, type Scene, type Side } from './terminal-input.mts';
+import { journalOf, newSide, type Scene, type Side } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
 
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const require = createRequire(import.meta.url);
-
-/** `cleanPasteText` of renderer/paste-safe.js, the file itself (it exports the function for the tests). */
-const oldClean: (text: unknown) => string = require(path.join(ROOT, 'renderer', 'paste-safe.js')).cleanPasteText;
-
-/** `dropText` of renderer/terminal.js: the text from `const DROP_IMAGE` to the end of the function, run as it is. */
-const oldDrop: (paths: string[]) => string = (() => {
-  const src = fs.readFileSync(path.join(ROOT, 'renderer', 'terminal.js'), 'utf8').replaceAll('\r\n', '\n');
-  const from = src.indexOf('const DROP_IMAGE');
-  const start = src.indexOf('function dropText(');
-  const to = src.indexOf('\n}\n', start) + 3;
-  if (from < 0 || start < from || to < start) throw new Error('dropText is not where it was in renderer/terminal.js');
-  return new Function(`${src.slice(from, to)}\nreturn dropText;`)();
-})();
-
-// The answers of the legacy files. The lines with `legacy` go with the legacy pages (S10), and the comparisons with them too.
+// The answers of the legacy files.
 const record = recordedCases('terminal-paste');
 
 describe('the cleanup of a paste (S26)', () => {
@@ -60,13 +39,10 @@ describe('the cleanup of a paste (S26)', () => {
     { toString: () => 'an object\r\nwith a text' },
   ];
   it('S26: the answer equals paste-safe.js on every character of C0, DEL and C1, on line breaks and on values that are no strings', () => {
-    const all = (clean: (text: unknown) => string) => ({
-      'each character from 0 to 0xa2': chars.map(clean),
-      'the rest': inputs.filter((v) => !chars.includes(v as string)).map((v) => [String(v), clean(v)]),
+    record.now('the cleanup', {
+      'each character from 0 to 0xa2': chars.map((c) => cleanPasteText(c)),
+      'the rest': inputs.filter((v) => !chars.includes(v as string)).map((v) => [String(v), cleanPasteText(v)]),
     });
-    record.legacy('the cleanup', all(oldClean));
-    record.now('the cleanup', all(cleanPasteText));
-    for (const text of inputs) expect(cleanPasteText(text), JSON.stringify(String(text))).toBe(oldClean(text));
   });
   it('S26: ESC becomes a visible mark, other control characters go, every line break is LF, tab and LF stay', () => {
     expect(cleanPasteText('a\x1b[201~\r\nb\rc\x07\td\x9b')).toBe('a␛[201~\nb\nc\td');
@@ -113,10 +89,10 @@ describe('the text of dropped files (X7, the text of the paths)', () => {
     ['', 'x'],
   ];
   it('X7: the text equals the one of terminal.js on the same lists of paths (plain, with a space, with shell characters, images)', () => {
-    const all = (text: (paths: string[]) => string) => lists.map((paths) => [paths, text(paths)]);
-    record.legacy('the text of dropped files', all(oldDrop));
-    record.now('the text of dropped files', all(dropText));
-    for (const paths of lists) expect(dropText(paths), JSON.stringify(paths)).toBe(oldDrop(paths));
+    record.now(
+      'the text of dropped files',
+      lists.map((paths) => [paths, dropText(paths)]),
+    );
   });
   it('X7: a plain path goes as it is, any other in double quotes, a space follows; an image without shell characters goes inside the paste brackets', () => {
     expect(dropText(['/a/b.txt', 'C:\\a b\\c.txt'])).toBe('/a/b.txt "C:\\a b\\c.txt" ');
@@ -153,17 +129,14 @@ describe('the paste by the person (X5)', () => {
       for (const text of texts)
         for (const brackets of [true, false])
           for (const yes of [true, false]) {
-            const { old, now } = await both({ clip: { text }, brackets, yes }, (side) => way(side, text));
+            const now = await journalOf({ clip: { text }, brackets, yes }, (side) => way(side, text));
             const key = `${name}: ${JSON.stringify(text)}, ${brackets ? 'brackets' : 'no brackets'}, the answer ${yes ? 'yes' : 'no'}`;
-            record.legacy(key, old);
             record.now(key, now);
-            expect(now, JSON.stringify([name, text, brackets, yes])).toEqual(old);
           }
     });
 
   const pasted = async (scene: Scene) => {
-    const { old, now } = await both(scene, ({ key }) => key({ key: 'v', code: 'KeyV', ctrlKey: true }));
-    expect(now).toEqual(old);
+    const now = await journalOf(scene, ({ key }) => key({ key: 'v', code: 'KeyV', ctrlKey: true }));
     expect(now[0]).toBe('key prevented kept');
     return now.slice(1);
   };
@@ -198,9 +171,7 @@ describe('the paste by the person (X5)', () => {
       side.fire('contextmenu', { button: 2 });
     };
     for (const mouse of ['none', 'any']) {
-      const picked = await both({ selected: 'ab', clip: { text: 'x' }, mouse }, click);
-      expect(picked.now).toEqual(picked.old);
-      expect(picked.now).toEqual([
+      expect(await journalOf({ selected: 'ab', clip: { text: 'x' }, mouse }, click)).toEqual([
         'mousedown stopped',
         'mouseup stopped',
         'clipboard "ab"',
@@ -208,9 +179,7 @@ describe('the paste by the person (X5)', () => {
         'focus',
         'contextmenu prevented',
       ]);
-      const empty = await both({ clip: { text: 'x' }, mouse, brackets: true }, click);
-      expect(empty.now).toEqual(empty.old);
-      expect(empty.now).toEqual([
+      expect(await journalOf({ clip: { text: 'x' }, mouse, brackets: true }, click)).toEqual([
         'mousedown stopped',
         'mouseup stopped',
         'focus',
@@ -221,9 +190,7 @@ describe('the paste by the person (X5)', () => {
   });
   it('X5: the paste event of the page never reaches xterm, also without a text (t222)', async () => {
     for (const props of [{ clipboardData: { getData: () => '' } }, { clipboardData: null }]) {
-      const { old, now } = await both({}, ({ fire }) => fire('paste', props));
-      expect(now).toEqual(old);
-      expect(now).toEqual(['paste prevented stopped']);
+      expect(await journalOf({}, ({ fire }) => fire('paste', props))).toEqual(['paste prevented stopped']);
     }
   });
 
@@ -276,14 +243,11 @@ describe('the paste by the person (X5)', () => {
 });
 
 describe('a drop on the terminal (X7, the event)', () => {
-  const dropped = async (what: Parameters<Side['drop']>[1]) => {
-    const { old, now } = await both({}, ({ drop }) => {
+  const dropped = (what: Parameters<Side['drop']>[1]) =>
+    journalOf({}, ({ drop }) => {
       drop('dragover', what);
       drop('drop', what);
     });
-    expect(now, JSON.stringify(what)).toEqual(old);
-    return now;
-  };
   it('X7: files give their paths to the program, and the terminal takes the focus; the window does not go to the file (t61)', async () => {
     expect(await dropped({ files: ['C:\\a b\\c.txt', 'C:\\i.png'] })).toEqual([
       'dragover prevented copy',
@@ -294,13 +258,22 @@ describe('a drop on the terminal (X7, the event)', () => {
   });
   it('X7: a row of the panel "Files" gives the paths of its data (t1147); data that is no list gives nothing', async () => {
     const rows = JSON.stringify(['C:\\a.txt', '', 7, null, 'C:\\b.txt']);
-    expect(await dropped({ rows })).toContain(`program ${JSON.stringify('C:\\a.txt C:\\b.txt ')}`);
+    expect(await dropped({ rows })).toEqual([
+      'dragover prevented copy',
+      `program ${JSON.stringify('C:\\a.txt C:\\b.txt ')}`,
+      'focus',
+      'drop prevented stopped none',
+    ]);
     for (const bad of ['', '[]', '{', '[1]'])
       expect(await dropped({ rows: bad })).toEqual(['dragover prevented copy', 'focus', 'drop prevented stopped none']);
   });
   it('X7: a line break or ESC in a name cannot end the paste or press Enter', async () => {
-    const now = await dropped({ files: ['C:\\a\r\nb\x1b[201~.txt'] });
-    expect(now).toContain(`program ${JSON.stringify('"C:\\a b␛[201~.txt" ')}`);
+    expect(await dropped({ files: ['C:\\a\r\nb\x1b[201~.txt'] })).toEqual([
+      'dragover prevented copy',
+      `program ${JSON.stringify('"C:\\a b␛[201~.txt" ')}`,
+      'focus',
+      'drop prevented stopped none',
+    ]);
   });
   it('X7: anything else is left to the page', async () => {
     expect(await dropped({ types: ['text/plain'] })).toEqual(['dragover none', 'drop none']);

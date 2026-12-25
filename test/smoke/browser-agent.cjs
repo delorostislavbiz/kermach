@@ -1,6 +1,6 @@
 // The agent in the browser of the project window, live (Migration 05 S8, request 6): the real command `kermach browser` in a
-// process of its own, against the tabs, the marks and the permissions of the window. The same checks run on the legacy page
-// (`agent-old`) and on the new one (`agent-new`), and each start prints what it saw ("info seen"), for the two to be compared.
+// process of its own, against the tabs, the marks and the permissions of the window. What was seen is
+// printed too ("info seen").
 // No agent is started: the command is what an agent would call.
 // Usage: electron test/smoke/browser-agent.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE,
 // SMOKE_TEMP: the temporary folder of the run; SMOKE_REAL_MINUTE=1: by hand, the limit of 60 s of a command without an end is waited for)
@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const common = require('./browser-common.cjs');
-const { app, webContents, DATA, PROJECT, OLD, check, info, sleep, until, settled, opened, openWindow, run } = common;
+const { app, webContents, DATA, PROJECT, check, info, sleep, until, settled, opened, openWindow, run } = common;
 const guard = require('../guard.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -31,7 +31,7 @@ const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 const SECOND = path.join(path.dirname(PROJECT), 'project-second');
 
 const steps = async (p, d) => {
-  const { js, wc, press, hit, w } = p;
+  const { js, press, hit, w } = p;
 
   // --- The command, aimed at this run only. The first thing of all: a wrong channel ends the run before any command.
   const cli = require(path.join(ROOT, 'plugins', 'browser', 'cli.js'));
@@ -829,7 +829,7 @@ const steps = async (p, d) => {
 
   // --- The command from a real tab "Terminal" of the page: what main puts into its environment.
   if (WIN) {
-    const out = path.join(PROJECT, `from-tab-${OLD ? 'old' : 'new'}.txt`);
+    const out = path.join(PROJECT, 'from-tab.txt');
     const were = await strip();
     const from = Date.now();
     await press('#addShell');

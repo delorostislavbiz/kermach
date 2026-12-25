@@ -7,15 +7,14 @@ Every `.cjs` in this folder is a twin, so helpers live in `../drive.cjs`. The tw
 - The name, the fixture (the session's own function), the launches, the steps and their times are the session's. Only the
   `run` of a step differs. `../next-pages.cjs` `twinProblems` checks it before a run and in the unit tests.
 - A step finds the page's elements by testid, from `renderer/next/src/shared/testids.ts`: `h.next.click(w, 'projects.add')`.
-- A twin says the value of `--pages` it runs with in its `pages`. All of them run with both new pages,
-  `projects:next,project:next`, so a project window that a step opens is the new page too. Without a value it would be
-  `projects:next,project:legacy`; CI has a step for each value (`../groups.cjs`), and the step of that one has no twin now.
+- Without a twin a session is compared by nothing, so `../groups.cjs` fails CI on one that has none.
 - A difference of the new pages only is an entry of `../divergences.json` with `"pages": "next"`.
 - The new page reads the Russian dictionary (D-037). The entry of each twin names the file, `{ "$file": "plugins/translate/ru.json" }`,
   and the answer is compared with all of it. Who adds or changes a text there has nothing to write into D-037.
 
 ```
-node test/transcripts/replay.cjs --pages=projects:next,project:next [--session start]
+node test/transcripts/replay.cjs [--session start]
 ```
 
-Without `--session` it runs every twin of those pages. A twin named with other pages than its own is refused.
+Without `--session` it runs every twin. The sessions of `../sessions/` drive the legacy pages, which this tree no longer has:
+they run only on an old tree (`--record` and `--first-driver`, `../replay.cjs`).

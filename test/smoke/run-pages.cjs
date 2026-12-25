@@ -1,12 +1,10 @@
-// Runner for test/smoke/pages-next.cjs (Migration 05 S4): one start of the app with --pages=next on an isolated data
-// dir; then the mixed case of D-036 (docs/answers-05-s4.md §2) on a second isolated data dir, two starts on it:
-// --pages=projects:next,project:legacy, then --pages=next. Then pages-look.cjs on a third data dir: the look and the
-// language at the first visible frame (S5). Then dialogs-next.cjs: the menu and the dialogs on a page of their own, built
-// here, without the app (S5), and settings-next.cjs: the window "Settings" against the legacy one, on two such pages.
-// Then pages-list.cjs twice, on a data dir each: the projects window of 1.3.0, and the new one against it (S5); twice more
-// for its sections, groups and drags (S5 PR 9); and pages-menu.cjs twice in the same way: the menu of a project and
-// "+ Project" (S5 PR 10). Then term-next.cjs: the terminals of the new project page, with a live
-// daemon (S6), and project-next.cjs: the frame of the new project page against the record of the legacy one (S7). At the end
+// Runner for the checks of the pages in the app: test/smoke/pages-next.cjs (Migration 05 S4), one start on an isolated data
+// dir. Then pages-look.cjs on a second data dir: the look and the language at the first visible frame (S5). Then
+// dialogs-next.cjs: the menu and the dialogs on a page of their own, built here, without the app (S5), and settings-next.cjs:
+// the window "Settings" on such a page. Then pages-list.cjs twice: the projects window, and its sections, groups and drags;
+// and pages-menu.cjs: the menu of a project and "+ Project". Then term-next.cjs: the terminals of the project page, with a
+// live daemon (S6), project-next.cjs: its frame (S7), and the other checks of the project window, each on a data dir of its own.
+// The phases settings, list, side, menu, project and own are held to the records of the legacy pages of 1.3.0. At the end
 // upgrade-1.2.cjs: the preferences of a profile of 1.2.0 (S10). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (SMOKE_ONLY=list,menu: the phases of pages-phases.cjs whose name begins so, for a leg of
 // CI, test/smoke/legs.cjs, or by hand; SMOKE_SHOTS)
@@ -16,7 +14,6 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const { PHASES: LISTED, pick } = require('./pages-phases.cjs');
-const { emptyStart } = require('./after-start.cjs');
 const { frozenStart } = require('./stuck.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -40,61 +37,35 @@ fs.mkdirSync(project);
 // The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
 const guard = require('../guard.cjs');
 /**
- * An isolated data dir and pipe: `next` for the checks of both new pages, `mixed` for the two starts of D-036, `look` for
- * the Light theme and Ukrainian of pages-look.cjs, `list-old` and `list-new` for the two pages of pages-list.cjs, `side-old`
- * and `side-new` for the same two pages and what a person does in the column and with the groups, `menu-old` and `menu-new` for
- * those of pages-menu.cjs, each with a folder of projects of its own (the two names are equally wide), `term` and `project`
- * for the terminals and the frame of the new project page, `live-site` and `live-refused` for the two starts of live-next.cjs, `own-old` and
- * `own-new` for the two pages of user-plugin.cjs, `browser-old` and `browser-new` for the two pages of browser-next.cjs,
- * `agent-old` and `agent-new` for those of browser-agent.cjs, `views-old` and `views-new` for those of browser-views.cjs,
- * `marks-old` and `marks-new` for those of browser-marks.cjs, `upgrade` for the two of upgrade-1.2.cjs; `agent` and `views` each with a temporary folder of its own.
+ * An isolated data dir and pipe for each phase; `upgrade` is for the two of upgrade-1.2.cjs, and `look` lends its environment to
+ * the phases that start no app (`dialogs`, `settings`).
  */
 const PHASES = [
   'next',
-  'mixed',
   'look',
-  'list-old',
-  'list-new',
-  'side-old',
-  'side-new',
-  'menu-old',
-  'menu-new',
+  'list',
+  'side',
+  'menu',
   'term',
   'project',
   'live-site',
   'live-refused',
-  'own-old',
-  'own-new',
-  'browser-old',
-  'browser-new',
-  'agent-old',
-  'agent-new',
-  'views-old',
-  'views-new',
-  'restart-old',
-  'restart-new',
-  'step-kermach-old',
-  'step-kermach-new',
-  'step-none-old',
-  'step-none-new',
-  'empty-old',
-  'empty-new',
-  'hide-old',
-  'hide-new',
-  'rename-old',
-  'rename-new',
-  'ends-old',
-  'ends-new',
-  'more-old',
-  'more-new',
-  'error-old',
-  'error-new',
-  'order-old',
-  'order-new',
-  'marks-old',
-  'marks-new',
-  'parts-old',
-  'parts-new',
+  'own',
+  'browser',
+  'agent',
+  'views',
+  'restart',
+  'step-kermach',
+  'step-none',
+  'empty',
+  'hide',
+  'rename',
+  'ends',
+  'more',
+  'error',
+  'order',
+  'marks',
+  'parts',
   'upgrade',
 ];
 const runs = PHASES.map((name) => {
@@ -120,9 +91,8 @@ const runs = PHASES.map((name) => {
     SMOKE_PROJECT: own || project,
     SMOKE_NODE: process.execPath,
   };
-  env.SMOKE_LEGACY = path.join(base, `legacy-${name.split('-')[0]}.json`);
-  env.SMOKE_WORK = path.join(base, name === 'menu-old' ? 'work-ab' : 'work-ba');
-  if (name.startsWith('menu')) fs.mkdirSync(env.SMOKE_WORK);
+  env.SMOKE_WORK = path.join(base, 'work-ba');
+  if (name === 'menu') fs.mkdirSync(env.SMOKE_WORK);
   if (temp) env.TEMP = env.TMP = env.SMOKE_TEMP = temp;
   delete env.ELECTRON_RUN_AS_NODE;
   return { name, data, pipe, env };
@@ -177,8 +147,8 @@ const waitStore = (run) => {
   if (Date.now() - from > 100) console.log(`waited ${Date.now() - from} ms for the store, held: ${held(run)}\n`);
 };
 const STORE_WAIT = 30000;
-// By hand only, to see what a storage process that ends late gives: SMOKE_HOLD_STORE=<seconds> holds the store of the
-// mixed case from before its second start (`after`). A window that opens meanwhile gets an empty localStorage.
+// By hand only, to see what a storage process that ends late gives: SMOKE_HOLD_STORE=<seconds> holds the store of
+// upgrade-1.2.cjs from before its second start (`upgrade`). A window that opens meanwhile gets an empty localStorage.
 const holdStore = (run) => {
   const s = Number(process.env.SMOKE_HOLD_STORE || 0);
   if (!s) return;
@@ -208,7 +178,7 @@ const fresh = (run, phase, n) => {
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, 'smoke');
-  if (phase.startsWith('menu')) {
+  if (phase === 'menu') {
     // The daemon of the start before may stand in a folder of a project.
     stopDaemon(run);
     try {
@@ -226,54 +196,33 @@ const fresh = (run, phase, n) => {
 
 let failed = false;
 const started = new Set();
-/** The phase `after` has had its one repeat (#280). */
-let emptyRepeated = false;
 const SCRIPT = {
   look: 'pages-look.cjs',
-  'restart-old': 'parts-next.cjs',
-  'restart-new': 'parts-next.cjs',
-  'step-kermach-old': 'parts-next.cjs',
-  'step-kermach-new': 'parts-next.cjs',
-  'step-none-old': 'parts-next.cjs',
-  'step-none-new': 'parts-next.cjs',
-  'empty-old': 'parts-next.cjs',
-  'empty-new': 'parts-next.cjs',
-  'hide-old': 'parts-next.cjs',
-  'hide-new': 'parts-next.cjs',
-  'rename-old': 'parts-next.cjs',
-  'rename-new': 'parts-next.cjs',
-  'ends-old': 'parts-next.cjs',
-  'ends-new': 'parts-next.cjs',
-  'more-old': 'parts-next.cjs',
-  'more-new': 'parts-next.cjs',
-  'error-old': 'parts-next.cjs',
-  'error-new': 'parts-next.cjs',
-  'order-old': 'parts-next.cjs',
-  'order-new': 'parts-next.cjs',
-  'parts-old': 'plugin-parts.cjs',
-  'parts-new': 'plugin-parts.cjs',
+  restart: 'parts-next.cjs',
+  'step-kermach': 'parts-next.cjs',
+  'step-none': 'parts-next.cjs',
+  empty: 'parts-next.cjs',
+  hide: 'parts-next.cjs',
+  rename: 'parts-next.cjs',
+  ends: 'parts-next.cjs',
+  more: 'parts-next.cjs',
+  error: 'parts-next.cjs',
+  order: 'parts-next.cjs',
+  parts: 'plugin-parts.cjs',
   dialogs: 'dialogs-next.cjs',
   settings: 'settings-next.cjs',
-  'list-old': 'pages-list.cjs',
-  'list-new': 'pages-list.cjs',
-  'side-old': 'pages-list.cjs',
-  'side-new': 'pages-list.cjs',
-  'menu-old': 'pages-menu.cjs',
-  'menu-new': 'pages-menu.cjs',
+  list: 'pages-list.cjs',
+  side: 'pages-list.cjs',
+  menu: 'pages-menu.cjs',
   term: 'term-next.cjs',
   project: 'project-next.cjs',
   'live-site': 'live-next.cjs',
   'live-refused': 'live-next.cjs',
-  'own-old': 'user-plugin.cjs',
-  'own-new': 'user-plugin.cjs',
-  'browser-old': 'browser-next.cjs',
-  'browser-new': 'browser-next.cjs',
-  'agent-old': 'browser-agent.cjs',
-  'agent-new': 'browser-agent.cjs',
-  'views-old': 'browser-views.cjs',
-  'views-new': 'browser-views.cjs',
-  'marks-old': 'browser-marks.cjs',
-  'marks-new': 'browser-marks.cjs',
+  own: 'user-plugin.cjs',
+  browser: 'browser-next.cjs',
+  agent: 'browser-agent.cjs',
+  views: 'browser-views.cjs',
+  marks: 'browser-marks.cjs',
   seed: 'upgrade-1.2.cjs',
   upgrade: 'upgrade-1.2.cjs',
 };
@@ -336,11 +285,6 @@ const start = (run, phase, title, n = 1) => {
     );
     return start(run, phase, title, n + 1);
   }
-  if (phase === 'after' && !emptyRepeated && emptyStart(text)) {
-    emptyRepeated = true;
-    console.log('the page read null and nothing was imported: this phase starts once more on the same data folder\n');
-    return start(run, phase, title, n + 1);
-  }
   if (status !== 0 && frozenStart(text) && n < STARTS) {
     console.log(`the window drew nothing: start ${n + 1} of ${STARTS} on a new data folder\n`);
     return start(fresh(run, phase, n + 1), phase, title, n + 1);
@@ -351,11 +295,8 @@ const start = (run, phase, title, n = 1) => {
   }
 };
 start(runs[0], 'next', 'the new pages');
-start(runs[1], 'mixed', 'the mixed case, --pages=projects:next,project:legacy');
-holdStore(runs[1]);
-start(runs[1], 'after', 'the mixed case, then --pages=next on the same data folder');
 // This phase asks nothing of the snapshot of the old localStorage, so it never exits with 3 and is never repeated.
-start(runs[2], 'look', 'the look and the language at the first frame');
+start(runs[1], 'look', 'the look and the language at the first frame');
 // The menu and the dialogs, and "Settings": the pages are built into the folder of this run (renderer/next/vite.probe.config.ts). No app is
 // started on this data dir, so it has no daemon and is not in `runs`.
 const probe = path.join(base, 'probe');
@@ -377,61 +318,43 @@ const built =
 if (built && built.status === 0) {
   for (const [phase, title] of [
     ['dialogs', 'the menu and the dialogs'],
-    ['settings', 'the window "Settings" against the one of 1.3.0'],
+    ['settings', 'the window "Settings" against the record of 1.3.0'],
   ]) {
     const data = path.join(base, `data-${phase}`);
     fs.mkdirSync(data);
-    const env = { ...runs[2].env, SMOKE_DATA: data, SMOKE_PIPE: guard.mintPipe('smoke'), SMOKE_PROBE: probe };
+    const env = { ...runs[1].env, SMOKE_DATA: data, SMOKE_PIPE: guard.mintPipe('smoke'), SMOKE_PROBE: probe };
     start({ env, data }, phase, title);
   }
 } else if (built) {
   console.log(`the pages of the dialogs were not built (exit ${built.status})\n${built.stdout}${built.stderr}`);
   failed = true;
 }
-start(runs[3], 'list-old', 'the projects window of 1.3.0');
-start(runs[4], 'list-new', 'the new projects window against it');
-start(runs[5], 'side-old', 'the sections, the groups and the drags of 1.3.0');
-start(runs[6], 'side-new', 'the new ones against them');
-start(runs[7], 'menu-old', 'the menu of a project and "+ Project" of 1.3.0');
-start(runs[8], 'menu-new', 'the new ones against them');
-start(runs[9], 'term', 'the terminals of the new project page');
-start(runs[10], 'project', 'the frame of the new project page against the record of the legacy one');
-start(runs[11], 'live-site', 'a site tab, an agent beside it and a plugin that throws, on the new project page');
-start(runs[12], 'live-refused', 'a first list that main refuses, on the new project page');
-start(runs[13], 'own-old', 'the plugins of a person in the project window of 1.3.0');
-start(runs[14], 'own-new', 'the same plugins in the new one, against it');
-start(runs[15], 'browser-old', 'the browser in the project window of 1.3.0');
-start(runs[16], 'browser-new', 'the browser in the new project window');
-start(runs[17], 'agent-old', 'the agent in the browser of the project window of 1.3.0');
-start(runs[18], 'agent-new', 'the agent in the browser of the new project window');
-start(runs[19], 'views-old', 'the views, pictures and downloads of the browser in the project window of 1.3.0');
-start(runs[20], 'views-new', 'the same in the new project window');
-start(runs[21], 'restart-old', 'the tabs of a layout after the daemon began again, in the project window of 1.3.0');
-start(runs[22], 'restart-new', 'the same in the new project window');
-start(runs[23], 'step-kermach-old', 'Ctrl+PgUp and Ctrl+PgDn in the look Kermach, in the project window of 1.3.0');
-start(runs[24], 'step-kermach-new', 'the same in the new project window');
-start(runs[25], 'step-none-old', 'the same keys with no look chosen, in the project window of 1.3.0');
-start(runs[26], 'step-none-new', 'the same in the new project window');
-start(runs[27], 'empty-old', 'an empty part of a layout and a new tab, in the project window of 1.3.0');
-start(runs[28], 'empty-new', 'the same in the new project window');
-start(runs[29], 'hide-old', 'a tab that goes to the background, in the project window of 1.3.0');
-start(runs[30], 'hide-new', 'the same in the new project window');
-start(runs[31], 'rename-old', 'F2 on a site tab, in the project window of 1.3.0');
-start(runs[32], 'rename-new', 'the same in the new project window');
-start(runs[33], 'ends-old', 'an agent that ends in the open tab, in the project window of 1.3.0');
-start(runs[34], 'ends-new', 'the same in the new project window');
-start(runs[35], 'more-old', 'the menu "⋯" of the right panel closed by Esc, in the project window of 1.3.0');
-start(runs[36], 'more-new', 'the same in the new project window');
-start(runs[37], 'error-old', 'the tooltip of a tab that did not start, in the project window of 1.3.0');
-start(runs[38], 'error-new', 'the same in the new project window');
-start(runs[39], 'order-old', 'a tab moved in the strip and the file of the layout, in the project window of 1.3.0');
-start(runs[40], 'order-new', 'the same in the new project window');
-start(runs[41], 'marks-old', 'the marks and bookmarks of the browser in the project window of 1.3.0');
-start(runs[42], 'marks-new', 'the same in the new project window');
-start(runs[43], 'parts-old', 'the stream scene in the project window of 1.3.0');
-start(runs[44], 'parts-new', 'the same in the new project window');
-start(runs[45], 'seed', 'the data folder that 1.2.0 leaves');
-start(runs[45], 'upgrade', 'the first start of this version on it');
+start(runs[2], 'list', 'the projects window against the record of 1.3.0');
+start(runs[3], 'side', 'its sections, groups and drags against the record');
+start(runs[4], 'menu', 'the menu of a project and "+ Project" against the record');
+start(runs[5], 'term', 'the terminals of the new project page');
+start(runs[6], 'project', 'the frame of the new project page against the record of 1.3.0');
+start(runs[7], 'live-site', 'a site tab, an agent beside it and a plugin that throws, on the new project page');
+start(runs[8], 'live-refused', 'a first list that main refuses, on the new project page');
+start(runs[9], 'own', 'the plugins of a person in the project window, against the record');
+start(runs[10], 'browser', 'the browser in the project window');
+start(runs[11], 'agent', 'the agent in the browser of the project window');
+start(runs[12], 'views', 'the views, pictures and downloads of the browser');
+start(runs[13], 'restart', 'the tabs of a layout after the daemon began again');
+start(runs[14], 'step-kermach', 'Ctrl+PgUp and Ctrl+PgDn in the look Kermach');
+start(runs[15], 'step-none', 'the same keys with no look chosen');
+start(runs[16], 'empty', 'an empty part of a layout and a new tab');
+start(runs[17], 'hide', 'a tab that goes to the background');
+start(runs[18], 'rename', 'F2 on a site tab');
+start(runs[19], 'ends', 'an agent that ends in the open tab');
+start(runs[20], 'more', 'the menu "⋯" of the right panel closed by Esc');
+start(runs[21], 'error', 'the tooltip of a tab that did not start');
+start(runs[22], 'order', 'a tab moved in the strip and the file of the layout');
+start(runs[23], 'marks', 'the marks and bookmarks of the browser');
+start(runs[24], 'parts', 'the stream scene and the built-in parts of the project window');
+start(runs[25], 'seed', 'the data folder that 1.2.0 leaves');
+holdStore(runs[25]);
+start(runs[25], 'upgrade', 'the first start of this version on it');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

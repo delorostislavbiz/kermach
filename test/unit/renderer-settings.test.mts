@@ -1,7 +1,6 @@
 // The window "Settings" of the new pages (docs/renderer-inventory.md S15–S18; renderer/next/src/shared/settings/) on
 // Effect's TestHost, over the fake bridge. The whole runs beside the legacy window, with real presses, in a hidden
 // window (test/smoke/settings-next.cjs).
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer, Scope } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
@@ -27,7 +26,7 @@ import * as cases from '../../renderer/next/src/shared/settings/settings.cases.t
 import { themeItem, themePatch } from '../../renderer/next/src/shared/settings/theme.ts';
 import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { recorded } from './legacy-record.mts';
 
 type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
 type Services = Layer.Success<ReturnType<typeof pageLayer>> | TestHost.TestHost | Scope.Scope;
@@ -804,23 +803,9 @@ describe('renderer/next: the window of the agents (S21)', () => {
     return (ch: string) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
   };
 
-  /** The table is a literal of the legacy file: it is read as JavaScript, as the legacy window has it. */
-  const legacyInstall = () => {
-    const old = readFileSync(new URL('../../renderer/dialogs.js', import.meta.url), 'utf8');
-    const from = old.indexOf('const INSTALL = {');
-    const text = old.slice(old.indexOf('{', from), old.indexOf('};', from) + 1);
-    return new Function(`return ${text}`)() as Record<string, unknown>;
-  };
-  it('S21: the table of the commands and the pages is the one of the legacy window, line for line', () => {
-    const rows = Object.entries(legacyInstall());
-    expect(rows.length).toBeGreaterThan(15);
-    expect(INSTALL).toEqual(Object.fromEntries(rows));
-  });
   // The program offers these commands to be run and opens these pages: a change here is a change of the record too.
-  it(`${LEGACY_SIDE}: the recorded commands and pages are those of renderer/dialogs.js`, () => {
-    recorded('agents-install').legacy(legacyInstall());
-  });
   it('S21: the recorded command and page of every agent', () => {
+    expect(Object.keys(INSTALL).length).toBeGreaterThan(15);
     recorded('agents-install').sameAll(INSTALL);
   });
 

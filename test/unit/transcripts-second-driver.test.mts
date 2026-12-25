@@ -1,6 +1,6 @@
 // The second driver of the transcripts (docs/renderer-design.md §7): the same sessions on the new pages. Here is the
-// device, without Electron: the names of the new windows, the divergences of one kind of page, the fold of the first
-// read, the twins, the switch, the testid helpers.
+// device, without Electron: the names of the new windows, the divergences, the fold of the first read, the twins, the
+// windows that are new pages, the testid helpers.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -8,14 +8,13 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { FirstRead } from '../../contract/ipc/settings.ts';
-import { parseSwitch } from '../../main/pages.ts';
 
 const req = createRequire(import.meta.url);
 const { pageName } = req('../transcripts/page-name.cjs');
-const { SESSIONS, adjusted, firstDifference, twinsOfRun } = req('../transcripts/replay.cjs');
+const { SESSIONS, adjusted, firstDifference, needsLegacyPages, needsTwins } = req('../transcripts/replay.cjs');
 const { meaning } = req('../transcripts/meaning.cjs');
-const { fold, pagesOf, twinNames, twinPages, twinProblems } = req('../transcripts/next-pages.cjs');
-const { groupOf, outputsOf } = req('../transcripts/groups.cjs');
+const { fold, isNext, twinNames, twinProblems } = req('../transcripts/next-pages.cjs');
+const { groupOf } = req('../transcripts/groups.cjs');
 const { WIN_PATH } = req('../transcripts/normalize.cjs');
 const { helpers } = req('../transcripts/drive.cjs');
 const TRANSCRIPTS = path.join(import.meta.dirname, '..', 'transcripts');
@@ -60,20 +59,11 @@ describe('second driver: the names of the windows', () => {
   });
 });
 
-describe('second driver: a divergence of one kind of page', () => {
+describe('second driver: a divergence', () => {
   const base = [launch(0), step('open'), ipc('projects', 'settings:get', [], { a: 1 })];
   const added = ipc('projects', 'settings:first', [], {});
-  const on = (entry: object, pages?: string) =>
-    adjusted('s', base, [], [{ id: 'D-036', session: 's', launch: 0, step: 'open', ...entry }], pages);
-  it('"pages": "next" is not applied to a run on the legacy pages', () => {
-    expect(on({ add: added, pages: 'next' })).toEqual(base);
-    expect(on({ add: added, pages: 'next' }, 'legacy')).toEqual(base);
-    // Nor is it refused there as an entry that does nothing.
-    expect(on({ win: 'projects', drop: 'no:such', pages: 'next' })).toEqual(base);
-    expect(on({ relog: { from: 'x', to: 'y' }, pages: 'next' })).toEqual(base);
-    expect(on({ unlog: 'x', pages: 'next' })).toEqual(base);
-    expect(on({ ch: 'settings:get', answer: { a: 2 }, pages: 'next' })).toEqual(base);
-  });
+  const on = (entry: object) =>
+    adjusted('s', base, [], [{ id: 'D-036', session: 's', launch: 0, step: 'open', ...entry }]);
   it('"steps" gives one answer to the steps it names and to no other', () => {
     const get = (answer: unknown) => ipc('projects', 'settings:get', [], answer);
     const three = [launch(0), step('a'), get(1), step('b'), get(1), step('c'), get(1)];
@@ -86,7 +76,7 @@ describe('second driver: a divergence of one kind of page', () => {
       ch: 'settings:get',
       answer: 2,
     };
-    expect(adjusted('s', three, [], [entry], 'next')).toEqual([
+    expect(adjusted('s', three, [], [entry])).toEqual([
       launch(0),
       step('a'),
       get(2),
@@ -95,7 +85,7 @@ describe('second driver: a divergence of one kind of page', () => {
       step('c'),
       get(2),
     ]);
-    const refused = (more: object) => () => adjusted('s', three, [], [{ ...entry, ...more }], 'next');
+    const refused = (more: object) => () => adjusted('s', three, [], [{ ...entry, ...more }]);
     expect(refused({ steps: [] })).toThrow(/without id, session and step/);
     expect(refused({ step: 'b' })).toThrow(/without id, session and step/);
     expect(refused({ drop: 'settings:get' })).toThrow(/without id, session and step/);
@@ -104,10 +94,10 @@ describe('second driver: a divergence of one kind of page', () => {
   const TMP_JSON = path.join(TMP, 'outside.json');
   fs.writeFileSync(TMP_JSON, '{}');
   afterAll(() => fs.rmSync(TMP, { recursive: true, force: true }));
-  it('"$file" in an answer that is not a file of the repository is refused, on any pages and in any session', () => {
+  it('"$file" in an answer that is not a file of the repository is refused, in any session', () => {
     const named = (value: unknown, more: object = {}) => {
       const answer = { lang: 'ru', dict: { $file: value, ...more } };
-      return () => on({ session: 'other', ch: 'settings:get', answer, pages: 'next' });
+      return () => on({ session: 'other', ch: 'settings:get', answer });
     };
     expect(named(RU_JSON)).not.toThrow();
     for (const bad of ['plugins/translate/no-such.json', 'plugins/translate', '', '.', 7, null])
@@ -137,7 +127,7 @@ describe('second driver: a divergence of one kind of page', () => {
   });
   it('"$file" in an added call is refused as in an answer; elsewhere in "add" it is a value like any other', () => {
     const add = read('settings:dict', { $file: 'plugins/translate/no-such.json' });
-    expect(() => on({ session: 'other', add, pages: 'next' })).toThrow(/"\$file" is not a file of the repository/);
+    expect(() => on({ session: 'other', add })).toThrow(/"\$file" is not a file of the repository/);
     const beside = read('settings:dict', { $file: RU_JSON, a: 'b' });
     expect(() => on({ add: beside })).toThrow(/"\$file" stands alone/);
     const value = { $file: RU_JSON };
@@ -145,19 +135,15 @@ describe('second driver: a divergence of one kind of page', () => {
     const call = ipc('projects', 'x', [value], null);
     for (const record of [files, call]) expect(on({ add: record })).toEqual([...base, record]);
   });
-  it('it is applied to a run on the new pages, and "pages": "legacy" is not', () => {
-    expect(on({ add: added, pages: 'next' }, 'next')).toEqual([...base, added]);
-    expect(on({ add: added, pages: 'legacy' }, 'next')).toEqual(base);
-    expect(on({ add: added, pages: 'legacy' })).toEqual([...base, added]);
-    expect(() => on({ win: 'projects', drop: 'no:such', pages: 'next' }, 'next')).toThrow(/takes away nothing/);
-    expect(() => on({ unlog: 'x', pages: 'next' }, 'next')).toThrow(/takes away nothing/);
-  });
-  it('an entry without "pages" is applied to both', () => {
+  it('"pages": "next" is a note: the entry is applied, and refused when it does nothing, as one without it', () => {
     expect(on({ add: added })).toEqual([...base, added]);
-    expect(on({ add: added }, 'next')).toEqual([...base, added]);
+    expect(on({ add: added, pages: 'next' })).toEqual([...base, added]);
+    expect(() => on({ win: 'projects', drop: 'no:such', pages: 'next' })).toThrow(/takes away nothing/);
+    expect(() => on({ unlog: 'x', pages: 'next' })).toThrow(/takes away nothing/);
   });
-  it('another value of "pages" is refused, in any session', () => {
-    expect(() => on({ session: 'other', add: added, pages: 'new' })).toThrow(/pages/);
+  it('another value of "pages" is refused, in any session: the legacy pages are gone', () => {
+    for (const pages of ['new', 'legacy'])
+      expect(() => on({ session: 'other', add: added, pages }), pages).toThrow(/pages/);
   });
 });
 
@@ -171,7 +157,7 @@ describe('second driver: the fold of the first read (folded.json)', () => {
   /** The comparison as replay.cjs main makes it: `adds` are the entries of divergences.json for `settings:first`. */
   const diff = (base: unknown[], now: unknown[], adds: { step: string; [entry: string]: unknown }[] = []) => {
     const divs = adds.map((a) => ({ id: 'D-036', session: 's', launch: 0, pages: 'next', ...a }));
-    const sides = fold(adjusted('s', base, [], divs, 'next'), now, FOLDED, isProjects);
+    const sides = fold(adjusted('s', base, [], divs), now, FOLDED, isProjects);
     return firstDifference('s', meaning(sides.base, isProjects), meaning(sides.now, isProjects));
   };
   const base = [launch(0), step('open'), read('settings:look', null), read('settings:dict', UK)];
@@ -287,7 +273,7 @@ describe('second driver: the fold of the first read (folded.json)', () => {
       expect(diff([...swept, look], [...swept, first({ look: { bg: '#000' } })], [add])).not.toBeNull();
     });
   });
-  it('a window on its legacy page is not folded', () => {
+  it('a window that is not a new page is not folded', () => {
     const p = 'project:<p1>';
     const sides = fold(
       [launch(0), step('open'), read('settings:look', null, p), read('settings:look', null, p)],
@@ -333,30 +319,16 @@ describe('second driver: what two terminals write by themselves', () => {
     const attach = (sid: string) => ipc('project:<p1>', 'term:attach', [{ sid }], { ok: true });
     expect(diff([attach('1'), attach('2')], [attach('2'), attach('1')])).not.toBeNull();
   });
-  it('on the legacy page the order of the window stays', () => {
+  it('in a window that is not a new page the order stays', () => {
     expect(diff(both, [write('2', 'x'), write('1', 'x'), write('1', 'y')], false)).not.toBeNull();
   });
 });
 
-describe('second driver: the switch', () => {
-  it('names both windows, and the app reads the same pages from it', () => {
-    for (const value of ['legacy', 'next', 'projects:next,project:legacy', 'projects:next,project:next']) {
-      const p = pagesOf(value);
-      const app = parseSwitch([`--pages=${value}`]).pages;
-      expect([p.isNext('projects'), p.isNext('project:<p1>')]).toEqual([
-        app?.projects === 'next',
-        app?.project === 'next',
-      ]);
-      expect(p.value).toBe(value);
-    }
-    expect(pagesOf('legacy').kind).toBe('legacy');
-    expect(pagesOf('projects:next,project:legacy').kind).toBe('next');
-    expect(pagesOf('projects:next,project:legacy').isNext('plugin:tasks')).toBe(false);
-  });
-  it('is refused when it leaves a window out, or is not understood', () => {
-    expect(() => pagesOf('projects:next')).toThrow(/"project" is not named/);
-    for (const bad of ['', 'new', 'projects:new,project:legacy', 'projects:next,projects:legacy'])
-      expect(() => pagesOf(bad), bad).toThrow(/not understood/);
+describe('second driver: the windows that are new pages', () => {
+  it('the projects window and every project window, no other', () => {
+    for (const win of ['projects', 'project:<p1>', 'project:<p4>']) expect(isNext(win), win).toBe(true);
+    for (const win of ['plugin:tasks', 'blank', 'guest', 'foreign', 'legacy-storage', undefined])
+      expect(isNext(win), String(win)).toBe(false);
   });
 });
 
@@ -403,21 +375,22 @@ describe('second driver: the twins', () => {
   });
 });
 
-describe('second driver: the pages of a twin', () => {
-  it('every twin runs with both new pages', () => {
-    expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual(
-      Object.fromEntries(twinNames().map((name: string) => [name, 'projects:next,project:next'])),
-    );
+describe('second driver: what a run compares', () => {
+  it('every session has a twin; a run of one without it is refused', () => {
+    expect(new Set(twinNames())).toEqual(new Set(SESSIONS));
+    expect(() => needsTwins(SESSIONS)).not.toThrow();
+    expect(() => needsTwins(['start', 'no-such'])).toThrow(/no twin of no-such/);
   });
-  it('a run on other pages than the twin drives is refused, and without --session it takes the twins of its pages', () => {
-    expect(twinsOfRun('projects:next,project:next')).toEqual(SESSIONS);
-    expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
-    expect(() => twinsOfRun('projects:next,project:legacy', ['project-three-tabs'])).toThrow(
-      /the twin project-three-tabs runs on --pages=projects:next,project:next/,
-    );
-    expect(() => twinsOfRun('projects:next,project:next', ['no-such'])).toThrow(/no twin of no-such/);
-    for (const pages of ['projects:legacy,project:next', 'projects:next,project:legacy'])
-      expect(() => twinsOfRun(pages), pages).toThrow(/no twin to run/);
+  it('the sessions themselves are refused on a tree without the legacy pages', () => {
+    const old = fs.mkdtempSync(path.join(os.tmpdir(), 'first-driver-'));
+    try {
+      expect(() => needsLegacyPages(old)).toThrow(/has no legacy pages/);
+      fs.mkdirSync(path.join(old, 'renderer'));
+      fs.writeFileSync(path.join(old, 'renderer', 'index.html'), '');
+      expect(() => needsLegacyPages(old)).not.toThrow();
+    } finally {
+      fs.rmSync(old, { recursive: true, force: true });
+    }
   });
 });
 
@@ -449,7 +422,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
       expect(entry.answer, session).toEqual({ lang: 'ru', dict: { $file: RU_JSON } });
       const at = entry.steps?.[0] ?? entry.step;
       const asked = [launch(entry.launch ?? 0), step(at), read('settings:dict', null, entry.win)];
-      const [, , r] = adjusted(session, asked, [], [entry], 'next');
+      const [, , r] = adjusted(session, asked, [], [entry]);
       // As text: the order of the keys is compared by the replay as well.
       expect(JSON.stringify(r.answer), session).toBe(JSON.stringify({ lang: 'ru', dict }));
     }
@@ -639,20 +612,25 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
 });
 
 describe('second driver: the groups of CI', () => {
-  it('a group runs its sessions, and the twins of them', () => {
-    expect(groupOf('a;b,c', 1, ['a', 'b', 'c'], ['a', 'c'])).toEqual({ mine: ['b', 'c'], twins: ['c'], problems: [] });
-    expect(groupOf('a;b,c', 0, ['a', 'b', 'c'], [])).toEqual({ mine: ['a'], twins: [], problems: [] });
+  it('a group runs its sessions; a session without a twin fails every group', () => {
+    const all = ['a', 'b', 'c'];
+    expect(groupOf('a;b,c', 1, all, all)).toEqual({ mine: ['b', 'c'], problems: [] });
+    expect(groupOf('a;b,c', 0, all, all)).toEqual({ mine: ['a'], problems: [] });
+    for (const i of [0, 1]) expect(groupOf('a;b,c', i, all, ['a', 'c']).problems).toEqual(['no twin: b']);
   });
   it('a session or a twin outside the groups fails every group', () => {
     const problems = (spec: string, i: number, sessions: string[], twins: string[]) =>
       groupOf(spec, i, sessions, twins).problems;
     for (const i of [0, 1]) {
-      expect(problems('a;b', i, ['a', 'b', 'c'], [])).toEqual(['not in a group: c']);
-      expect(problems('a;b', i, ['a', 'b'], ['d'])).toEqual(['a twin of no session of the groups: d']);
-      expect(problems('a;a,b', i, ['a', 'b'], [])).toEqual(['twice: a']);
-      expect(problems('a;b', i, ['a'], [])).toEqual(['not a session: b']);
+      expect(problems('a;b', i, ['a', 'b', 'c'], ['a', 'b', 'c'])).toEqual([
+        'not in a group: c',
+        'a twin of no session of the groups: c',
+      ]);
+      expect(problems('a;b', i, ['a', 'b'], ['a', 'b', 'd'])).toEqual(['a twin of no session of the groups: d']);
+      expect(problems('a;a,b', i, ['a', 'b'], ['a', 'b'])).toEqual(['twice: a']);
+      expect(problems('a;b', i, ['a'], ['a'])).toEqual(['not a session: b']);
     }
-    expect(problems('a;b', 2, ['a', 'b'], [])).toEqual(['the group 2 is empty']);
+    expect(problems('a;b', 2, ['a', 'b'], ['a', 'b'])).toEqual(['the group 2 is empty']);
   });
   it('the groups of ci.yml hold every session and every twin', () => {
     const yml = fs.readFileSync(path.join(TRANSCRIPTS, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
@@ -661,31 +639,14 @@ describe('second driver: the groups of CI', () => {
     expect(matrix).toHaveLength(spec.split(';').length);
     const groups = matrix.map((i) => groupOf(spec, i, SESSIONS, twinNames()));
     expect(groups.flatMap((g) => g.problems)).toEqual([]);
-    expect(new Set(groups.flatMap((g) => g.twins))).toEqual(new Set(twinNames()));
+    expect(new Set(groups.flatMap((g) => g.mine))).toEqual(new Set(twinNames()));
   });
-  it('the twins of a group are split by the pages they drive', () => {
-    const pages: Record<string, string> = { a: 'projects:next,project:legacy', b: 'projects:next,project:next' };
-    const of = (name: string) => pages[name];
-    expect(outputsOf(['a', 'b'], of)).toEqual({ twins: 'a', 'twins-project': 'b' });
-    expect(outputsOf([], of)).toEqual({ twins: '', 'twins-project': '' });
-    expect(() => outputsOf(['a', 'c'], (name: string) => pages[name] ?? 'next')).toThrow(
-      /no step of CI for the twin c, --pages=next/,
-    );
-  });
-  it('ci.yml has a step for the twins of each pages, and it runs with those pages', () => {
+  it('ci.yml runs the twins of the group in one step, and no other run of replay.cjs', () => {
     const yml = fs.readFileSync(path.join(TRANSCRIPTS, '..', '..', '.github', 'workflows', 'ci.yml'), 'utf8');
-    const steps = [
-      ...yml.matchAll(
-        /if: \$\{\{ !cancelled\(\) && steps\.groups\.outputs\.(\S+) != '' && steps\.build\.outcome == 'success' \}\}\n +run: node test\/transcripts\/replay\.cjs --pages=(\S+) --session "\$\{\{ steps\.groups\.outputs\.(\S+) \}\}" --out "\$\{\{ runner\.temp \}\}\/transcripts-now\/(\S+)"/g,
-      ),
-    ].map((m) => m.slice(1));
-    expect(steps).toEqual([
-      ['twins', 'projects:next,project:legacy', 'twins', 'next'],
-      ['twins-project', 'projects:next,project:next', 'twins-project', 'next-project'],
+    const runs = [...yml.matchAll(/^ +run: (node test\/transcripts\/replay\.cjs.*)$/gm)].map((m) => m[1]);
+    expect(runs).toEqual([
+      'node test/transcripts/replay.cjs --session "${{ steps.groups.outputs.sessions }}" --out "${{ runner.temp }}/transcripts-now"',
     ]);
-    for (const [out, pages] of steps)
-      for (const name of twinNames().filter((n: string) => twinPages(n) === pages))
-        expect(outputsOf([name], twinPages)[out as string], name).toBe(name);
   });
 });
 

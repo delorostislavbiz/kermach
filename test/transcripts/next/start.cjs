@@ -5,7 +5,6 @@ const session = require('../sessions/start.cjs');
 
 module.exports = {
   name: 'start',
-  pages: 'projects:next,project:next',
   fixture: session.fixture,
   launches: [
     {

@@ -1,6 +1,5 @@
 // The browser in the project window, live (Migration 05 S8, request 4): the views of a site tab, the developer panel,
-// downloads, "Screenshot", "Pick element" and their tooltips. The same checks run on the legacy page (`views-old`) and on
-// the new one (`views-new`). No window is shown: the editor of the screenshot is a window whose `show` is replaced
+// downloads, "Screenshot", "Pick element" and their tooltips. No window is shown: the editor of the screenshot is a window whose `show` is replaced
 // (browser-common.cjs), and the developer panel of a site is not opened.
 // Usage: electron test/smoke/browser-views.cjs     (env: SMOKE_DATA, SMOKE_TEMP, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT,
 // SMOKE_NODE, SMOKE_PHASE; TEMP and TMP are SMOKE_TEMP)

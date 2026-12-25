@@ -16,7 +16,7 @@ import type { Raw } from '../../renderer/next/src/adapter/raw.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
-import { PLUGINS_WAIT_MS, settled, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
+import { PLUGINS_WAIT_MS, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { tabOf } from '../../renderer/next/src/adapter/terminals.ts';
@@ -24,11 +24,10 @@ import { bottomArgs, cacheLabel, paintBottom } from '../../renderer/next/src/pro
 import { navRows } from '../../renderer/next/src/project/nav.ts';
 import { listed, NO_TABS } from '../../renderer/next/src/project/tabs.ts';
 import { ROOT } from './legacy-page.mts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-const LEGACY = read('renderer/project-page.js');
 const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const session = (sid: string) => ({ sid, kind: 'claude', title: sid, color: '', icon: 'bot', alive: true });
@@ -216,21 +215,6 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     expect(w.win['terminalusPlugin']).toBe(w.win['kermachPlugin']);
   });
 
-  /** The caps of the legacy page: a group -> its members, in the order of `makeCaps`. */
-  const legacyCaps = () => {
-    const legacy = LEGACY.slice(LEGACY.indexOf('const makeCaps = '), LEGACY.indexOf('w.kermachPluginCore = '));
-    const groups = [...legacy.matchAll(/^ {6}(\w+): \{/gm)].map((m) => m[1]!);
-    return Object.fromEntries(
-      groups.map((g) => {
-        const from = legacy.indexOf(`      ${g}: {`);
-        const to = legacy.indexOf('\n      },', from);
-        return [g, [...legacy.slice(from, to).matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]!)];
-      }),
-    );
-  };
-  it(`${LEGACY_SIDE}: the recorded caps are those of its makeCaps`, () => {
-    recorded('plugin-caps').legacy(legacyCaps());
-  });
   it('§6.1: a built-in plugin gets the recorded caps, each a function', async () => {
     const w = world(LIST);
     await tick();
@@ -242,7 +226,7 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
       for (const [name, member] of Object.entries(members)) expect(typeof member, `${g}.${name}`).toBe('function');
   });
 
-  it('§6.1: the host has the members of BuiltInHost, and the caps those of the legacy makeCaps', async () => {
+  it('§6.1: the host has the members of BuiltInHost, and the seven members of the pages', async () => {
     const w = world(LIST);
     await tick();
     let host: BuiltInHost | null = null;
@@ -255,16 +239,6 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     );
     const want = sorted([...block.matchAll(/^ {2}readonly (\w+)/gm)].map((m) => m[1] ?? ''));
     expect(sorted(Object.keys(host ?? {}))).toEqual(want);
-    const legacy = LEGACY.slice(LEGACY.indexOf('const makeCaps = '), LEGACY.indexOf('w.kermachPluginCore = '));
-    const groups = [...legacy.matchAll(/^ {6}(\w+): \{/gm)].map((m) => m[1]);
-    const members = (g: string) => {
-      const from = legacy.indexOf(`      ${g}: {`);
-      const to = legacy.indexOf('\n      },', from);
-      return [...legacy.slice(from, to).matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]);
-    };
-    const caps = host!.caps as unknown as Record<string, Record<string, unknown>>;
-    expect(Object.keys(caps)).toEqual(groups);
-    for (const g of groups) expect([g, Object.keys(caps[g] ?? {})]).toEqual([g, members(g)]);
     expect(sorted(Object.keys(host!.pages))).toEqual(
       sorted(['addButton', 'addTab', 'isActive', 'removeButton', 'removeTab', 'setTab', 'show']),
     );

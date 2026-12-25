@@ -11,8 +11,8 @@ import { clip, isMac, mod, tab, tabCmd, zoom } from '../../renderer/next/src/sha
 import { mediaAtom } from '../../renderer/next/src/shared/media.ts';
 import { moveOldKeys } from '../../renderer/next/src/shared/moved.ts';
 import * as S from '../../renderer/next/src/shared/settings.ts';
-import { langOf, legacyPage } from './legacy-page.mts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { langOf } from './legacy-page.mts';
+import { recorded } from './legacy-record.mts';
 
 describe('renderer/next: the language', () => {
   const FORMS = ['{n} tab', '{n} tabs', '{n} tabs'] as const;
@@ -43,20 +43,6 @@ describe('renderer/next: the language', () => {
 });
 
 describe('renderer/next: the keys', () => {
-  it('S6: mod and zoom answer as keys.js on every set of modifiers, on both systems', () => {
-    const { Keys } = legacyPage();
-    const codes = ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'Digit0', 'Numpad0', 'Digit1', 'KeyC'];
-    for (const mac of [true, false])
-      for (let m = 0; m < 16; m++)
-        for (const code of codes) {
-          const ev = { code, ctrl: !!(m & 1), meta: !!(m & 2), alt: !!(m & 4), shift: !!(m & 8) };
-          const dom = { code, key: '', ctrlKey: ev.ctrl, metaKey: ev.meta, altKey: ev.alt, shiftKey: ev.shift };
-          expect(mod(ev, mac)).toBe(Keys.mod(dom, mac));
-          expect(zoom(ev, mac), JSON.stringify({ ...ev, mac })).toBe(Keys.zoom(dom, mac));
-        }
-    for (const p of ['MacIntel', 'Win32', '']) expect(isMac(p)).toBe(legacyPage(p).Keys.mac);
-  });
-
   // The keys of the tabs and of the clipboard in the terminal (X4 uses them): the answers of keys.js and of keys.ts on every set of
   // modifiers, on both systems, by the physical key (`code`) and with the letters of a Russian layout in `key`.
   const KEYS = [
@@ -89,15 +75,6 @@ describe('renderer/next: the keys', () => {
           run(ev, dom, mac, JSON.stringify({ ...ev, mac }));
         }
   };
-  it('S6: tab, clip and tabCmd answer as keys.js on every set of modifiers, on both systems, with a Russian layout', () => {
-    const { Keys } = legacyPage();
-    each((ev, dom, mac, name) => {
-      expect(tab(ev, mac), name).toBe(Keys.tab(dom, mac));
-      expect(tabCmd(ev, mac), name).toBe(Keys.tabCmd(dom, mac));
-      for (const selected of [true, false])
-        expect(clip(ev, mac, selected), `${name} ${selected}`).toBe(Keys.clip(dom, mac, selected));
-    });
-  });
   // The record keeps every combination that is an answer, by its name; each one that is not in it is "nothing".
   const record = recorded('keys');
   /** `ask` over both sweeps above: the name of a combination -> its answer, without the empty ones. */
@@ -122,14 +99,6 @@ describe('renderer/next: the keys', () => {
           }
     return out;
   };
-  it(`${LEGACY_SIDE}: the recorded keys are those of renderer/keys.js`, () => {
-    const { Keys } = legacyPage();
-    record.legacy(
-      answers((what, _ev, dom, mac) =>
-        what.startsWith('clip') ? Keys.clip(dom, mac, what !== 'clip') : Keys[what](dom, mac),
-      ),
-    );
-  });
   it('S6: the recorded answer of mod, zoom, tab, clip and tabCmd on every set of modifiers, on both systems', () => {
     const now = { mod, zoom, tab, tabCmd } as Record<string, (ev: any, mac: boolean) => unknown>;
     record.sameAll(

@@ -1,5 +1,5 @@
 // The look and the language of the new pages at their first visible frame (t257 no wrong colours, t258 no untranslated
-// frame; docs/renderer-design.md §2.6), and after a change of the settings. Started with `--pages=next` on an isolated
+// frame; docs/renderer-design.md §2.6), and after a change of the settings. Started on an isolated
 // data folder whose settings.json has the Light theme and Ukrainian. No window is ever shown.
 // Usage: electron test/smoke/pages-look.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; run-pages.cjs)
 // The moment is caught inside the page: a preload script of the session, added by this check, watches <html> and takes
@@ -169,7 +169,7 @@ const run = async () => {
     check('projects.html: at data-ready the title is Ukrainian (t258)', first.title === uk[TITLE], first.title);
     check('projects.html: at data-ready ui.css and its parts are applied', first.uiCss === '15px', first.uiCss);
 
-    // What the plugins see, the same as on the legacy page.
+    // What the plugins see, the same as on the legacy page of 1.3.0.
     const facade = await js(
       `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'из вызова'), color: Theme.color('bg'), mode: Theme.mode(), svg: Icons.svg('folder') } : null`,
     );
@@ -248,5 +248,5 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

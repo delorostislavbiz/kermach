@@ -149,7 +149,7 @@ jobs:
 
   # The app smoke: the real app from the build, hidden, on its own data dirs and daemon pipes. The scripts of `test:smoke`, the
   # run in channel "next" and the updater end to end (docs/answers-04-s11.md §2: check, download with its sha256, the launch of a
-  # stand-in installer, against a local fake of the GitHub list) in five legs in parallel, balanced by the times of a run of
+  # stand-in installer, against a local fake of the GitHub list) in four legs in parallel, balanced by the times of a run of
   # main: at most 6 min each. The legs are in test/smoke/legs.cjs. Each leg checks first that the legs together are
   # exactly these scripts and the phases of run-pages.cjs, each once, as the groups of `transcripts` do; the matrix here is held
   # against them by test/unit/smoke-legs.test.mts.
@@ -164,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [0, 1, 2, 3, 4]
+        leg: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -306,9 +306,9 @@ jobs:
   # settings 37, crooked-ipc 29, schedule 28, agents 12. Each group checks first that the groups together are exactly
   # SESSIONS of replay.cjs, each once: a new session that is not put into a group fails every group, it is never skipped
   # (test/transcripts/groups.cjs).
-  # The second driver (docs/renderer-design.md §7) is a second step of the same job: the sessions of the group that have a
-  # twin in test/transcripts/next/, on the new pages. A twin of no group fails every group too. All the twins drive both new
-  # pages now: the step of the legacy project page has none.
+  # The sessions run through their twins in test/transcripts/next/, on the new pages: the second driver
+  # (docs/renderer-design.md §7), the only one since the legacy pages are gone. A twin of no group fails every group, and so
+  # does a session without a twin.
   transcripts:
     needs: changes
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
@@ -338,15 +338,6 @@ jobs:
 
       - name: Transcripts of main against the baselines of v1.1.1
         run: node test/transcripts/replay.cjs --session "${{ steps.groups.outputs.sessions }}" --out "${{ runner.temp }}/transcripts-now"
-
-      # Its own folder: a twin has the name of its session. Not run while the group has no twin; the step `groups` says so.
-      - name: The second driver, the sessions of the group that have a twin, on the new pages
-        if: ${{ !cancelled() && steps.groups.outputs.twins != '' && steps.build.outcome == 'success' }}
-        run: node test/transcripts/replay.cjs --pages=projects:next,project:legacy --session "${{ steps.groups.outputs.twins }}" --out "${{ runner.temp }}/transcripts-now/next"
-
-      - name: The second driver, the twins of the group that drive the new project page
-        if: ${{ !cancelled() && steps.groups.outputs.twins-project != '' && steps.build.outcome == 'success' }}
-        run: node test/transcripts/replay.cjs --pages=projects:next,project:next --session "${{ steps.groups.outputs.twins-project }}" --out "${{ runner.temp }}/transcripts-now/next-project"
 
       - name: The transcripts of this run
         if: failure()
