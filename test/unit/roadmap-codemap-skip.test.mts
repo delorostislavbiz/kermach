@@ -410,8 +410,13 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
     expect(getList(root).skip).toEqual(['spikes']);
   });
 
-  it('a link to a folder is refused: the map does not follow it, and the folder behind it is not what was named', () => {
+  it('a link to a folder is refused: the map does not follow it, and the folder behind it is not what was named', async () => {
     fs.symlinkSync(path.join(root, 'src'), path.join(root, 'copy'), 'junction');
+    // git on Windows lists the files behind such a link as its own: the map drops them all the same.
+    spawnSync('git', ['init', '-q'], { cwd: root, env: envOf(), windowsHide: true });
+    const map = await cm.build(root);
+    expect(map.head.git).toBe(true);
+    expect(map.files.filter((f: any) => f.file.startsWith('copy'))).toEqual([]);
     for (const args of [
       ['skip', 'copy'],
       ['skip', './copy'],
