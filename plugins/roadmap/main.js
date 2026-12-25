@@ -2112,13 +2112,13 @@ module.exports = (ctx) => {
   /**
    * The waves of this window in launch order: one launched earlier gets the slot. A wave card: st is wait (waits for a dependency, why is which), slot (waits for a slot), file (waits for a file, why is who holds it),
    * load (the load flag is up, t1639), run (launched), done ("done" in the file), closed (the tab closed, the card not done), off (the status was set by another, why is which), fail (did not start, why).
-   * skipped are the cards the wave did not take: why is a reason code (human, status with the status in st, inbox, running, wave, phase), the words are in the window in the program language.
+   * skipped are the cards the wave did not take: why is a reason code (human, status with the status in st, inbox, running, wave, phase, credits), the words are in the window in the program language.
    * @type {{ id: string, letter: string, phase: string, mode: string, state: string, started: number, ended: number, skipped: { id: string, why: string, st?: string }[],
    *   items: { id: string, st: string, why: string, launched: boolean, manual?: boolean, started?: number, skip?: boolean }[] }[]}
    * manual: the card was launched by a person with the "Run" button while it waited in the wave (t728): the wave leads it, but "stop" does not close its tab.
    * started is the started of the launch record the wave leads: by it, not by sid (sid changes after revive, t577). A record with another started is
    * a card launched again after its tab was closed, by hand or by another wave: it is no longer a wave launch, and "stop" does not close it.
-   * skip: a continuation of an interrupted wave (t1422) did not take the card: changed after the stop, another status, in another wave; pump no longer leads it.
+   * skip: a continuation of an interrupted wave (t1422) did not take the card: changed after the stop, another status, in another wave, on credits; pump no longer leads it.
    */
   const waves = [];
   let waveSeq = 0;
@@ -2289,6 +2289,7 @@ module.exports = (ctx) => {
     const b = board.read(project);
     if (b.errors.some((e) => e.file === board.DIR)) return { error: tr('roadmap.err11', 'the board folder cannot be read') };
     const busy = inWaves();
+    const jobs = credJobs();
     /** @type {string[]} */
     const off = [];
     /** Skips for the wave line in the window: by code, like waveStart: the words are in the program language. @type {{ id: string, why: string, st?: string }[]} */
@@ -2299,10 +2300,10 @@ module.exports = (ctx) => {
       if (c && c.status === 'готово') continue;
       let mt = 0;
       if (c) try { mt = fs.statSync(path.join(board.root(project), c.file)).mtimeMs; } catch { /* the file vanished: below "no card" at the next read */ }
-      const why = !c ? 'карты нет на доске' : c.status !== 'в очереди' ? c.status : busy.has(it.id) ? 'в другой волне' : mt > w.closedAt ? 'изменена после остановки' : '';
+      const why = !c ? 'карты нет на доске' : c.status !== 'в очереди' ? c.status : busy.has(it.id) ? 'в другой волне' : credHolder(it.id, jobs) ? 'на кредитах' : mt > w.closedAt ? 'изменена после остановки' : '';
       if (why) {
         it.st = 'off'; it.why = why; it.skip = true; off.push(`${it.id} — ${why}`);
-        skipped.push(!c ? { id: it.id, why: 'gone' } : c.status !== 'в очереди' ? { id: it.id, why: 'status', st: c.status } : { id: it.id, why: busy.has(it.id) ? 'wave' : 'changed' });
+        skipped.push(!c ? { id: it.id, why: 'gone' } : c.status !== 'в очереди' ? { id: it.id, why: 'status', st: c.status } : { id: it.id, why: busy.has(it.id) ? 'wave' : credHolder(it.id, jobs) ? 'credits' : 'changed' });
       } else { it.st = 'slot'; it.why = ''; }
     }
     cut.splice(i, 1);
@@ -2368,7 +2369,7 @@ module.exports = (ctx) => {
       // Done and running cards in "all" and "independent" are not a skip but not their case: only selected ones go into the mark.
       if (why) { if (want) skipped.push(why === 'status' ? { id, why, st: c.status } : { id, why }); continue; }
       // Put back into the queue while its job on credits waits or goes: a second agent would do the same work.
-      if (jobs[id] && credHeld(jobs[id])) { skipped.push({ id, why: 'credits' }); continue; }
+      if (credHolder(id, jobs)) { skipped.push({ id, why: 'credits' }); continue; }
       if (mode !== 'sel' && c.human === 'нужен человек') { skipped.push({ id, why: 'human' }); continue; }
       // A draft of a distant phase (t1325): "How to check" will be appended at the check after the previous phase, until then we do not give it to an agent.
       if (mode !== 'sel' && isDraft(c)) { skipped.push({ id, why: 'draft' }); continue; }
@@ -3045,6 +3046,9 @@ module.exports = (ctx) => {
       let b = board.read(project, { primed: true });
       if (b.errors.some((e) => e.file === board.DIR)) return;
       let loadOn = await loadFlagOn();
+      /** The jobs on credits: read once a step, and again after a launch, which takes seconds. @type {Record<string, any> | null} */
+      let jobs = null;
+      const onCredits = (/** @type {string} */ id) => !!credHolder(id, jobs || (jobs = credJobs()));
       for (const w of act) {
         for (const it of w.items) {
           if (stopped || w.state !== 'run') break;
@@ -3071,6 +3075,13 @@ module.exports = (ctx) => {
           if (it.st === 'fail' || it.skip) continue;
           if (!c) { it.st = 'fail'; it.why = 'карты нет на доске'; continue; }
           if (c.status !== 'в очереди') { it.st = 'off'; it.why = c.status; continue; }
+          // In the queue while its job on credits waits or goes. As with a new wave, the decision is final: after the job the person says whether the card goes once more.
+          if (onCredits(it.id)) {
+            it.st = 'off'; it.why = 'на кредитах'; it.skip = true;
+            w.skipped.push({ id: it.id, why: 'credits' });
+            ctx.log(`волна ${w.letter}: ${it.id} не запускаю — карта на кредитах`);
+            continue;
+          }
           // t1588: "done" without a checker result is not yet satisfied (depDone), both waves: "all" and "independent".
           const wait = c.depends.filter((d) => !depDone(b.cards.find((y) => y.id === d)));
           if (wait.length) {
@@ -3087,6 +3098,8 @@ module.exports = (ctx) => {
               // t1525: the dependency "on check"/"on review" (the checker hangs) or "in work" without a live tab, longer than the threshold; "in queue" outside waves: the wave will not launch it.
               const rd = x ? runsOf()[x.id] : null;
               const inWave = !!x && act.some((w2) => w2.items.some((i2) => i2.id === x.id && i2.st !== 'fail' && i2.st !== 'off' && !i2.skip));
+              // A card on credits has no tab and stands in no wave: nothing to start again, its job goes.
+              if (x && ['в очереди', 'в работе'].includes(x.status) && onCredits(d)) continue;
               const s = !x ? 'нет' : x.status === 'пауза' ? 'пауза' : isDraft(x) ? 'черновик' : x.status === 'ждёт ответа' && old ? 'ждёт ответа'
                 : HOLD.includes(x.status) && old ? 'проверка' : x.status === 'в очереди' && !inWave && old ? 'очередь'
                   : x.status === 'в работе' && !(rd && !rd.gone) && !starting.has(x.id) && old ? 'без вкладки' : '';
@@ -3130,6 +3143,7 @@ module.exports = (ctx) => {
           const r = await run(it.id, { quiet: true });
           // The tab was opening for seconds: the flag could have been set meanwhile.
           loadOn = await loadFlagOn();
+          jobs = null;
           if (!r || 'error' in r) { it.st = 'fail'; it.why = r ? String(r.error) : 'нет ответа'; it.launched = false; ctx.log(`волна ${w.letter}: ${it.id} не запущена: ${it.why}`); continue; }
           it.started = (runsOf()[it.id] || {}).started;
           // The launch goes into the file at once: if the program crashes in the middle of a wave, after opening the card will not be launched a second time (t1422).
@@ -5017,6 +5031,8 @@ module.exports = (ctx) => {
     { const f = b.phases.find((x) => x.id === c.phase); if (noLaunch(project, f)) return { error: launchRefuse(project, f) }; }
     // t1989: a state write is rejected now: the launch would not be written: the tab is open, and "Roadmap" does not know about it.
     if (refusing()) return { error: `карта ${ref} не запущена — ${REFUSED}` };
+    // Whatever the status: credits put the card "in work" without a tab, and the person may put it back into the queue.
+    { const j = credHolder(ref); if (j) return { error: tr('roadmap.err38', '{id} is already on credits: job {v1}', { id: ref, v1: j.id }) }; }
     // Any agent of the core catalog (t576): not installed, switched off, unknown, does not take the task at launch: the reason is named by the core in the openTab answer.
     const agent = c.agent || 'claude';
     // Before the first await: a second call, while the first waits for the daemon or the tab, sees the flag (t554).
@@ -5424,7 +5440,7 @@ module.exports = (ctx) => {
   };
   /**
    * "Run by one agent" (t703): several cards, one prompt, one tab. ids are the selected cards in phase order; if empty, the cards of phase phase, like the "all" wave.
-   * Cards "in queue" of one phase are taken, without a live launch, not in a running wave, of the same agent as the first; "needs a person" and a draft (t1325) only if selected. More than ONE_MAX is a refusal.
+   * Cards "in queue" of one phase are taken, without a live launch and a job on credits, not in a running wave, of the same agent as the first; "needs a person" and a draft (t1325) only if selected. More than ONE_MAX is a refusal.
    * All batch cards are "in work" and a launch record with one sid and batch (the order). The status by the tab is led by sync: the current one is the first "in work" or "waits for an answer".
    * @param {unknown} ids @param {string} phase @param {{ bg?: boolean, from?: string }} [opt]
    */
@@ -5440,16 +5456,17 @@ module.exports = (ctx) => {
     if (want.length > ONE_MAX) return { error: tr('roadmap.err31', 'more than {ONE_MAX} cards in the batch: {length}', { ONE_MAX, length: want.length }) };
     const mine = runsOf();
     const busy = inWaves();
+    const jobs = credJobs();
     /** @type {{ id: string, why: string, st?: string }[]} */
     const skipped = [];
     const list = [];
     for (const id of want.length ? f.cards.filter((x) => want.includes(x)) : f.cards) {
       const c = b.cards.find((x) => x.id === id);
       if (!c) continue;
-      const why = c.status !== 'в очереди' ? 'status' : b.inbox.includes(id) ? 'inbox' : (mine[id] && !mine[id].gone) || starting.has(id) ? 'running' : busy.has(id) ? 'wave'
+      const why = c.status !== 'в очереди' ? 'status' : b.inbox.includes(id) ? 'inbox' : (mine[id] && !mine[id].gone) || starting.has(id) ? 'running' : busy.has(id) ? 'wave' : credHolder(id, jobs) ? 'credits'
         : !want.length && c.human === 'нужен человек' ? 'human' : !want.length && isDraft(c) ? 'draft'
         : list.length && (c.agent || 'claude') !== (list[0].agent || 'claude') ? 'agent' : '';
-      if (why) { if (want.length || why === 'human' || why === 'draft') skipped.push(why === 'status' ? { id, why, st: c.status } : { id, why }); continue; }
+      if (why) { if (want.length || ['human', 'draft', 'credits'].includes(why)) skipped.push(why === 'status' ? { id, why, st: c.status } : { id, why }); continue; }
       if (list.length < ONE_MAX) list.push(c);
     }
     for (const id of want) if (!f.cards.includes(id)) skipped.push({ id, why: 'phase' });
@@ -5668,6 +5685,8 @@ module.exports = (ctx) => {
   };
   /** The job still holds its card: it waits for its turn or its runner is alive. @param {any} j a job of credJobs */
   const credHeld = (j) => j.head.status === 'в очереди' || (j.head.status === 'идёт' && credStore().alive(j.head.pid));
+  /** The job that holds the card now, or null: no agent takes such a card. @param {string} id @param {Record<string, any>} [jobs] credJobs, from a caller that asks about many cards */
+  const credHolder = (id, jobs = credJobs()) => (jobs[id] && credHeld(jobs[id]) ? jobs[id] : null);
   /** Why the card does not go to credits (the checkbox is off); '' means it goes. @param {any} c */
   const credWhy = (c) => {
     if (c.human === 'нужен человек') return 'нужен человек';

@@ -34,6 +34,12 @@ const phaseDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status
 /** A job on credits that still holds its card; one whose runner has died does not. @param {any} j */
 const held = (j) => !!j && (j.status === 'в очереди' || (j.status === 'идёт' && j.running !== false));
 
+/**
+ * The record of a card that has stopped is about its status and its launch at that minute; the poll of main.js removes an old one within half a minute.
+ * A record without them is taken as it is. @param {any} c @param {any} s
+ */
+const about = (c, s) => (!s.st || s.st === c.status) && !(s.run !== undefined && c.run && !c.run.gone && Number(c.run.started) > Number(s.run));
+
 /** items: the place of a card in a wave, run is whether that wave goes on. @typedef {{ byId: Map<string, any>, items: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} X */
 /**
  * Whether the wave of the ready ones takes the card: the rules of waveStart, in its order. A dependency is asked only for "done" in its file: what the checker still holds the wave waits for.
@@ -57,7 +63,7 @@ function place(c, opens, x) {
   // A card made on credits has a launch record for its checker, but no tab to show.
   const tab = live && !c.run.credits;
   const at = (/** @type {any} */ v) => (Number(v) > 0 ? { since: Number(v) } : {});
-  const stall = opt.stalls && Object.hasOwn(opt.stalls, c.id) ? opt.stalls[c.id] : null;
+  const stall = opt.stalls && Object.hasOwn(opt.stalls, c.id) && about(c, opt.stalls[c.id]) ? opt.stalls[c.id] : null;
   const started = live ? at(c.run.started) : {};
   const go = tab ? /** @type {const} */ ({ act: 'go' }) : {};
   // Sent to credits, a card is "in work" at once, though its job only stands in the queue. A tab says more than a job.
@@ -75,7 +81,7 @@ function place(c, opens, x) {
     // The question that the agent shows in its tab is answered there, a question in the card is answered in the card.
     return ['wait', { id: c.id, why: 'question', act: c.askScreen && tab ? 'go' : 'answer', ...since }];
   }
-  if (c.status === 'пауза') return ['wait', { id: c.id, why: 'pause', act: opens ? 'run' : 'open' }];
+  if (c.status === 'пауза') return ['wait', { id: c.id, why: 'pause', act: opens && !job ? 'run' : 'open' }];
   if (c.status === 'в работе') {
     if (job) return [job === 'идёт' ? 'work' : 'blocked', { id: c.id, why: 'credits' }];
     if (stall && stall.key !== 'ask') return ['work', { id: c.id, why: 'stuck', ...go, ...at(stall.at) }];
