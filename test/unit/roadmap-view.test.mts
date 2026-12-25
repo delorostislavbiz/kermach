@@ -276,6 +276,36 @@ describe('the groups of a phase', () => {
     );
     expect(place(v, 't1')).toMatchObject({ name: 'work', row: { why: 'stuck', since: 77 } });
   });
+
+  it('a record about another status of the card, or about its launch before this one, says nothing of it', () => {
+    const row = (status: string, stall: Record<string, unknown>, more: Record<string, unknown> = {}) =>
+      place(
+        view([card('t1', status, { run: { started: 50, gone: false }, ...more })], {}, { stalls: { t1: stall } }),
+        't1',
+      ).row!;
+    const works = { id: 't1', act: 'go', since: 50 };
+    // The card waited in a wave for a card that stood, its tab was closed: it has begun to work since.
+    expect(row('в работе', { key: 'dep:t9=пауза', at: 77, st: 'в очереди', run: 0 })).toEqual(works);
+    expect(row('в работе', { key: 'gone', at: 77, st: 'пауза', run: 40 })).toEqual(works);
+    expect(row('в работе', { key: 'quiet', at: 77, st: 'в работе', run: 40 })).toEqual(works);
+    expect(row('в работе', { key: 'quiet', at: 77, st: 'в работе', run: 50 })).toEqual({
+      ...works,
+      why: 'stuck',
+      since: 77,
+    });
+    // The time of a question is that of the question.
+    expect(row('ждёт ответа', { key: 'ask', at: 77, st: 'ждёт ответа', run: 50 }).since).toBe(77);
+    expect(row('ждёт ответа', { key: 'quiet', at: 77, st: 'в работе', run: 50 }).since).toBe(50);
+  });
+
+  it('a paused card that credits hold is not offered for a start', () => {
+    const act = (job?: Record<string, unknown>) =>
+      place(view([card('t1', 'пауза')], { creditJobs: job ? { t1: job } : {} }), 't1').row!.act;
+    expect(act()).toBe('run');
+    expect(act({ status: 'не прошло' })).toBe('run');
+    expect(act({ status: 'в очереди' })).toBe('open');
+    expect(act({ status: 'идёт', running: true })).toBe('open');
+  });
 });
 
 describe('the board as a whole', () => {
