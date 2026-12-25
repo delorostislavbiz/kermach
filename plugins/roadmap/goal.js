@@ -864,37 +864,48 @@ function ofGoal(r, g, c) {
 
 /**
  * The keys goal of the cards against the goal in force, for `kermach roadmap check`. Errors: a card that is not done names what
- * is not a condition of that goal; the file of a card is not read. Remarks: a card of a dropped condition and, on the whole board,
- * an open condition that no card of this goal names. None of them is an error of board.checkBoard: a wave does not stop for them.
+ * is not a condition of that goal; the file of a card is not read. Remarks: the same in a done card of this goal, a card of a dropped
+ * condition and, on the whole board, an open condition that no card of this goal names; beside an absent condition also the remarks
+ * of the goal: its line may be there with a slip. None of them is an error of board.checkBoard: a wave does not stop for them.
  * lines is empty when there is nothing to say; first stands in the place of "no errors" when there are errors here.
  * @param {import('./board').Board} b @param {Goals} r @param {string} [phase] only the cards of this phase
  * @returns {{ lines: string[], ok: boolean, first: string }}
  */
 function links(b, r, phase = '') {
   const of = phase ? b.phases.find((f) => f.id === phase) : null;
-  const cards = b.cards.filter((c) => c.status !== 'готово' && (!of || of.cards.includes(c.id)));
+  const mine = b.cards.filter((c) => !of || of.cards.includes(c.id));
+  const cards = mine.filter((c) => c.status !== 'готово');
   const g = r.active;
   const lost = !g && unread(r).length > 0;
   /** @type {string[]} */
   const errors = [];
   /** @type {string[]} */
   const notes = [];
+  // Without goals there is nothing to compare, and the key may be one of a person: only the board has its remark.
+  const some = r.goals.length > 0 || lost;
   // An item of the key that is not a number of a condition: the board has a remark about it, and the check must not pass it by.
-  for (const c of cards) for (const w of b.warnings) if (w.file === path.basename(c.file) && w.reason.startsWith('goal: ')) errors.push(`${c.id}: ${w.reason}`);
-  // The key and the phase of a card that is not read are not known. Without goals there is nothing to compare.
-  const apart = r.goals.length || lost ? b.errors.filter((e) => /^t\d{1,6}\.md$/i.test(e.file)) : [];
+  if (some) for (const c of cards) for (const w of b.warnings) if (w.file === path.basename(c.file) && w.reason.startsWith('goal: ')) errors.push(`${c.id}: ${w.reason}`);
+  // The key and the phase of a card that is not read are not known.
+  const apart = some ? b.errors.filter((e) => /^t\d{1,6}\.md$/i.test(e.file)) : [];
   for (const e of apart) errors.push(text('linkCard', r.lang, e));
   const linked = cards.filter((c) => c.goal.length);
   if (lost) {
     if (linked.length) errors.push(`${text('linkUnread', r.lang)}: ${linked.map((c) => c.id).join(', ')}`);
     else if (!phase) notes.push(text('linkUnread', r.lang));
   } else {
+    let absent = false;
     for (const c of linked) {
       const bad = unknownIds(r, c.goal);
-      if (bad) errors.push(`${c.id}: ${bad}`);
+      if (bad) { errors.push(`${c.id}: ${bad}`); absent = true; }
       const dropped = c.goal.filter((id) => g && g.conditions.some((x) => x.id === id && x.state === STATE[2])).join(', ');
       if (dropped) notes.push(`${c.id}: ${text('linkDropped', r.lang, { list: dropped })}`);
     }
+    // Nobody works on a done card any more, so its wrong number is a remark. The numbers of an earlier goal are not compared.
+    if (g) for (const c of mine) {
+      const bad = c.status === 'готово' && ofGoal(r, g, c) ? unknownIds(r, c.goal) : '';
+      if (bad) { notes.push(`${c.id}: ${bad}`); absent = true; }
+    }
+    if (g && absent) for (const w of r.warnings) if (w.file === g.file) notes.push(`${w.file}: ${w.reason}`);
     // A done card of this goal names its condition too: an open one with cards is not bare.
     if (g && !phase) for (const c of g.conditions) {
       const named = c.state === STATE[0] ? b.cards.filter((t) => t.goal.includes(c.id)) : [];
