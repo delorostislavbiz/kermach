@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { make } from '../../main/i18n.ts';
+import { digest, recordedCases } from './legacy-record.mts';
 import { pageTexts, PROJECT_FILES, PROJECTS_WINDOW, TERMINAL_FILE, TERMINAL_LINES } from './page-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -142,6 +143,35 @@ describe('the Russian texts of the terminal', () => {
       .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
     expect(bad).toEqual([]);
   });
+});
+
+// The same comparison without the legacy pages: their texts, a digest for each group of keys, against ru.json. A text of
+// ru.json written better on purpose makes its group red: the message says the new digest, and it goes into
+// test/fixtures/legacy-pages/ru-texts.json by hand. `keys` are the keys the legacy pages had in the group.
+describe('the Russian texts the legacy pages had, recorded', () => {
+  const record = recordedCases('ru-texts');
+  type Group = { keys: string[]; texts: string };
+  const legacyTexts = new Map(
+    [
+      ...pageTexts(ROOT, PROJECTS_WINDOW, (k) => en[k] !== undefined).texts,
+      ...pageTexts(ROOT, PROJECT_FILES, (k) => en[k] !== undefined).texts,
+      ...pageTexts(ROOT, [TERMINAL_FILE], (k) => en[k] !== undefined).texts,
+      ...pageTexts(ROOT, [TERMINAL_LINES.file], (k) => TERMINAL_LINES.keys.includes(k)).texts,
+    ].map((t) => [t.key, t.text] as const),
+  );
+  const GROUPS = ['dialogs', 'icons', 'layout', 'page', 'projects', 'states', 'term', 'the rest'];
+  const groupOf = (key: string) => {
+    const name = key.split('.')[0] as string;
+    return GROUPS.includes(name) ? name : 'the rest';
+  };
+  for (const group of GROUPS)
+    it(`the group "${group}" of ru.json has the recorded texts`, () => {
+      // The legacy side; it goes with the legacy pages (S10).
+      const keys = [...legacyTexts.keys()].filter((k) => groupOf(k) === group).sort();
+      record.legacy(group, { keys, texts: digest(keys.map((k) => legacyTexts.get(k))) });
+      const had = record.want(group) as Group;
+      record.now(group, { keys: had.keys, texts: digest(had.keys.map((k) => ru[k])) });
+    });
 });
 
 /** A dictionary call with a string literal key and a string literal text: the text is what the code carries. */
