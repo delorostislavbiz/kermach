@@ -28,11 +28,12 @@ function body(c) {
 
 /**
  * The command of the job: the agent may run it, and the program runs it after the agent. It is check_run; without the key,
- * the first command in backticks in "How to check", as before the key. A line with a sign of the shell is not taken.
+ * the first command in backticks in "How to check", as before the key. A line with a sign of the shell is not taken, and no
+ * other command takes its place: it would say "passed" about a check that nobody ran.
  * @param {any} c
  */
 function command(c) {
-  if (c.check_run && !SHELL_SIGN.test(c.check_run)) return c.check_run;
+  if (c.check_run) return SHELL_SIGN.test(c.check_run) ? '' : c.check_run;
   for (const m of String(c.fields.check || '').matchAll(/`([^`\n]+)`/g)) if (grader.hasCommand(`\`${m[1]}\``)) return m[1].trim();
   return '';
 }
