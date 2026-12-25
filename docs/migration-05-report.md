@@ -89,7 +89,8 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
   - [ ] the memory hour passed: the end within +10 % of minute 10, listeners and timers back to their start
     (`docs/answers-05-s9.md` §3.5).
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B of the terminal
-    is within +10 % (#243), on the minimal page. The project window has not been measured yet. Channel `next` has no speed
+    is within +10 % (#243), on the minimal page. The project window passed on
+    25.12.2026 (`docs/migration-05-measure-desktop.md` §12). Channel `next` has no speed
     gate; both windows are measured on the stable flip build (`docs/answers-05-s9.md` §3.1, §3.2).
 - [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
