@@ -35,8 +35,6 @@ const RM_STATUS = {
 const RM_GRADING = { icon: '◐', tone: 'info' };
 /** A card is finished for the window: "done" and the check is over; the wave counts it the same way. @param {any} c */
 const rmDone = (c) => c.status === 'готово' && !c.grading;
-/** Card statuses at which work goes on for the card: a phase with such a card is expanded. */
-const RM_ACTIVE = new Set(['в работе', 'ждёт ответа', 'на проверке', 'на ревью', 'пауза']);
 /** Card body fields (board.js keys): the label; mono means monospaced, for paths and commands. */
 const RM_TEXT = [
   { key: 'what', ru: 'что сделать' }, { key: 'why', ru: 'зачем' }, { key: 'files', ru: 'файлы', mono: true },
@@ -58,6 +56,9 @@ const RM_PASSPORT = [
   { key: 'disconnect', ru: 'обрыв соединения' }, { key: 'samples', ru: 'где образцы и канон' }, { key: 'keep', ru: 'что не трогать' },
   { key: 'required', ru: 'что ещё обязано быть, кроме зелёной проверки' }, { key: 'journal', ru: 'журнал' },
 ];
+
+/** The picture of the board, next to this file; the address is known only while the script runs. */
+const RM_VIEW = document.currentScript ? new URL('board-view.js', /** @type {HTMLScriptElement} */ (document.currentScript).src).href : 'board-view.js';
 
 /** @param {any} host */
 function roadmapSetup(host) {
@@ -870,33 +871,6 @@ function roadmapSetup(host) {
     return last.cards.filter((/** @type {any} */ c) => ids.has(c.id) && c.status !== 'готово').reverse();
   };
 
-  /**
-   * Wave buttons in the phase header (t687): the phase is not done and has a card "in queue". "Selected" is inactive while nothing is selected in this phase.
-   * @param {any} f @param {any[]} cards @param {number} nsel
-   */
-  const waveButtons = (f, cards, nsel) => {
-    if (phDone(f) || !cards.some((c) => c.status === 'в очереди')) return '';
-    const b = (/** @type {string} */ mode, /** @type {string} */ text, /** @type {string} */ title, off = false) =>
-      `<button type="button" data-wave="${mode}" data-ph="${esc(f.id)}" title="${esc(title)}"${off ? ' disabled' : ''}>${esc(text)}</button>`;
-    return `<span class="wbtns"><span class="wlabel">${esc(T('wave.label', 'Волна:'))}</span>${b('free', T('wave.free', 'Независимые'), T('wave.freeTitle', 'Запустить независимые: карты «в очереди», у которых все зависимости готовы'))}`
-      + b('all', T('wave.all', 'Все'), T('wave.allTitle', 'Запустить все карты фазы «в очереди»: у кого зависимости не готовы — ждут и стартуют сами'))
-      + b('sel', nsel ? T('wave.selN', 'Выделенные · {n}', { n: nsel }) : T('wave.sel', 'Выделенные'), T('wave.selTitle', 'Запустить выделенные карты. Выделить: Ctrl+щелчок, Shift+щелчок, рамка мышью; снять — Esc'), !nsel)
-      // t703: a batch by one agent: the selected cards, and with no selection the phase cards "in queue", up to 5.
-      + b('one', T('wave.one', 'Одним агентом'), T('wave.oneTitle', 'Выполнить одним агентом: один промпт и одна вкладка на до 5 карт «в очереди» по порядку — выделенные, а без выделения карты фазы. Карта, которую агент не взял, после закрытия вкладки вернётся в очередь'))
-      // t1522: the "Credits" plugin exists: the phase cards as jobs in the depends order.
-      + (last && last.creditsBar ? `<span class="wlabel">·</span>${b('credits', T('cr.phase', 'Фазу на кредиты…'), T('cr.phaseTitle', 'Положить карты фазы «в очереди» на кредиты: каждая — отдельное задание «агент», по порядку зависимостей. Сначала окно — что уйдёт и сколько стоит'))}` : '')
-      + '</span>';
-  };
-  /**
-   * The phase report (t701): for a phase where all cards are done and the file is assembled: "Report" (a document) and "Result by agent". If the result is already appended: the "Result again" button.
-   * @param {any} f @param {any} b
-   */
-  const reportButtons = (f, b) => {
-    const r = b.reports && b.reports[f.id];
-    if (!r) return '';
-    return `<span class="wbtns"><button type="button" data-report="${esc(f.id)}" title="${esc(T('report.openTitle', 'Отчёт фазы: что сделано и чем доказано по каждой карте, записи фазы — {file}', { file: r.file }))}">${esc(T('report.open', 'Отчёт'))}</button>`
-      + `<button type="button" data-sum="${esc(f.id)}" title="${esc(T('report.sumTitle', 'Агент дописывает в отчёт вывод простыми словами и записи, которые пригодятся в других проектах'))}">${esc(r.sum ? T('report.sumAgain', 'Итог заново') : T('report.sum', 'Итог агентом'))}</button></span>`;
-  };
   /** "Report" is a document tab (the "Markdown" plugin); if it is missing or refused, the default program. @param {string} ph */
   const reportOpen = async (ph) => {
     const r = last && last.reports && last.reports[ph];
@@ -1046,6 +1020,87 @@ function roadmapSetup(host) {
     };
     setTimeout(pick, 50);
   };
+  const untoldHint = (/** @type {string} */ why) => T('untoldHint', 'Строка «[Роадмап]» об этой карте не дошла до вкладки, из которой её запустили ({why}), и ушла уведомлением Windows. Откройте карту — пометка снимется; снимется и после следующего сообщения в ту вкладку', { why });
+  // ——— The picture of the board: board-view.js, loaded once per window ———
+  /** @type {any} */
+  let bv = null;
+  /** Why board-view.js is not here; empty while it is loading. */
+  let bvFail = '';
+  /** Two rows of the materials that are only read. */
+  const useRows = () => {
+    const b = last;
+    let html = '';
+    // The usefulness of notes (t837): used reviews of cards for all time and two quality counters. No reviews and no repeats means no row.
+    // 3 missed repeats or more is a reason to review the selection (the 14.10 memory conclusions, question 3): the row is labeled so.
+    const use = useOf(b);
+    if (use.given || use.unmerged) {
+      html += `<div class="box inbox use${use.missed >= 3 ? ' fix' : ''}" title="${esc(T('use.title', 'Отзывы агентов о поданных заметках — поле used карт, за всё время. Не объединены — записи с пометкой «похожа на dN»: та же причина записана ещё раз. Пропущенный повтор — новая запись карты похожа на старую, а старую этой карте не подали. Заметки в подсчёт пропусков не входят. Три таких случая — повод разобрать подбор заметок'))}">`
+        + `<span>${esc(T('use.cap', 'Заметки агентам: подано {n}, помогло {ok}, неверна {bad}', { n: use.given, ok: use.ok, bad: use.bad }))}</span>`
+        + `<span class="uq">${esc(T('use.q', 'не объединены: {u} (до агентов доходят: {r}), пропущенный повтор: {m}', { u: use.unmerged, r: use.reach, m: use.missed }))}`
+        + `${use.missed >= 3 ? esc(T('use.fix', ' — разобрать подбор')) : ''}</span></div>`;
+    }
+    // "By meaning" queries (t842, the 14.10 decision): an agent called kermach code meaning: the counter is from the journal next to the code map. If there were no queries, no row.
+    if (b.asked && b.asked.asked > 0) html += `<div class="box inbox asked" title="${esc(T('asked.title', 'Агенты искали код командой kermach code meaning. Поиск по смыслу пока не подключён — искали по словам. «Не нашли» — ответ пустой или слабый: слова запроса нет в коде или у лучшего места совпала половина слов и меньше. Растёт «не нашли» — пора вернуться к поиску по смыслу. Запросы — в {file}', { file: b.asked.file }))}">`
+      + `<span>${esc(T('asked.cap', 'Поиск по смыслу: просили {n}, не нашли {m}', { n: b.asked.asked, m: b.asked.missed }))}</span></div>`;
+    return html;
+  };
+  /** What stands in the way of the whole board: only these two lines of the warnings reach the person. */
+  const warnings = () => {
+    const b = last;
+    let html = '';
+    // t1632: the checker is broken and the main session could not be told: this is the only thing a person sees from that data.
+    // t2080: a card state write is rejected (main.js put): the person sees it here, not only in main.log.
+    if (b.writeRefused) html += `<div class="note warn writerefused">${esc(T('writeRefused', 'Программа не может сохранить состояние карт с {at}: файл состояния больше предела. Пока так, новые карты не запускаются, а отметки о запусках и проверках не сохраняются. Программа пробует снова каждые {sec} с. Что сделать: скажите об этом главной сессии — ей нужен файл {file} и строки «состояние карт не записано» в main.log.', b.writeRefused))}</div>`;
+    if (b.graderDown) html += `<div class="note warn graderdown">${esc(T('graderDown', 'Карты не проверяются с {at}: проверяющий не запускается. Программа пробует снова раз в {min} мин. Главной сессии сказать не удалось.', b.graderDown))}</div>`;
+    return html;
+  };
+  /** The fields of the launch settings. */
+  const settingsHtml = () => {
+    const b = last;
+    const opts = Array.from({ length: Number(b.slots.top) || 8 }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === b.slots.max ? ' selected' : ''}>${n}</option>`).join('');
+    // "In background" (t1060): card agents are in hidden tabs, a card has "Show", a finished one closes itself, the screen is in .kermach/runs/<card>-<time>.log.
+    const rest = `<label class="bgx" title="${esc(T('bg.title', 'Агент карты запускается в скрытой вкладке: в полосе её нет, у карты кнопка «Показать». Карта стала «готово» — вкладка закрывается сама, экран остаётся в .kermach/runs/<карта>-<время>.log'))}">`
+      + `<input type="checkbox" data-do="bg"${bgOn ? ' checked' : ''}><span>${esc(T('bg.cap', 'в фоне'))}</span></label>`
+      // "Main session agent" (t1485): kermach roadmap start and the "New main session" button open the main tab on it.
+      + `<label class="bgx" title="${esc(T('mainAgent.title', 'На каком агенте открывается главная сессия: kermach roadmap start и кнопка «Новая главная сессия». Сообщения о картах идут во вкладку с пометкой «Главная» — её можно переставить из меню вкладки'))}">`
+      + `<span>${esc(T('mainAgent.cap', 'главная:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>`
+      // t2128: the term after which a card question from the main session goes to the person. A saved term outside the list gets its own row.
+      + `<label class="bgx" title="${esc(T('mainAsk.title', 'Вопрос карты сначала получает главная сессия. Не ответила за этот срок — вопрос уходит вам: уведомление и Telegram. Напоминание главной — через половину срока'))}">`
+      + `<span>${esc(T('mainAsk.cap', 'вопрос мне через:'))}</span><select data-do="mainask">${[...new Set([...mainAskList, mainAsk])].sort((x, y) => x - y).map((n) => `<option value="${n}"${n === mainAsk ? ' selected' : ''}>${esc(T('mainAsk.opt', '{n} мин', { n }))}</option>`).join('')}</select></label>`;
+    return { bg: bgOn, mainAg, mainAsk, rest, limSelect: `<select data-do="lim">${opts}</select>` };
+  };
+  /** The numbers of the materials. The inbox counts open cards, like its own screen (t516); notes and lines for the person have no row on a board without them. */
+  const materials = () => ({
+    inbox: inboxCards().length,
+    notes: notesAll().length ? { fresh: notesAll().filter(noteNew).length } : null,
+    human: humanAll().length ? { open: humanOpen().length } : null,
+    passEmpty: last.passport ? passEmpty(last.passport) : 0,
+    decs: last.decisions.filter((/** @type {any} */ d) => d.type !== 'заметка').length,
+    wrong: last.decisions.filter(isWrong).length,
+  });
+  const bvStart = () => {
+    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, waveLine, bgHtml, materials, useRows, warnings, api,
+      healthWord: (/** @type {string[]} */ h) => T(`health.${h[1]}`, h[2]),
+      settings: settingsHtml, draw: () => draw(), openInbox: () => openInbox(), newcard: () => newcardRun(), log: (/** @type {string} */ m) => host.log(m), untoldHint,
+      note: (/** @type {string} */ phase, /** @type {string} */ text) => { if (text) waveNote = { phase, text }; else if (waveNote && waveNote.phase === phase) waveNote = null; },
+      openCard: (/** @type {string} */ id, /** @type {boolean} */ answer) => {
+        openCard(id);
+        const box = answer ? /** @type {HTMLTextAreaElement | null} */ (cardEl.querySelector('.ansv')) : null;
+        if (box) { box.focus(); box.scrollIntoView({ block: 'center' }); }
+      },
+      st: () => ({ board: last, sel, folds, wItems, hideDone, waveNote, ncNote: nc.note, ncBusy: nc.busy }) });
+    style.textContent += w.kermachRoadmapView.css;
+    bv.size(panel.clientWidth);
+    if (open) draw();
+  };
+  if (typeof w.kermachRoadmapView === 'function') setTimeout(() => { if (!stopped) bvStart(); }, 0);
+  else {
+    const tag = document.createElement('script');
+    tag.src = RM_VIEW;
+    tag.onload = () => { if (!stopped) bvStart(); };
+    tag.onerror = () => { bvFail = 'board-view.js'; host.log('доска: board-view.js не загрузился'); if (!stopped && open) draw(); };
+    document.head.appendChild(tag);
+  }
   const draw = () => {
     if (stopped) return;
     const b = last;
@@ -1063,6 +1118,7 @@ function roadmapSetup(host) {
     newcard.setAttribute('aria-disabled', String(nc.busy));
     orchBtn.hidden = !(b && !b.error && b.exists);
     orchBtn.setAttribute('aria-disabled', String(oc.busy));
+    if (bv) bv.off();
     if (!b) { body.textContent = ''; return; }
     if (b.error) { body.innerHTML = `<div class="box errs"><div class="e">${esc(T('readFail', 'Доска не прочитана: {why}', { why: b.error }))}</div></div>`; return; }
     if (!b.exists) {
@@ -1083,57 +1139,6 @@ function roadmapSetup(host) {
     // The board appeared: the line under the button has served: if the empty screen returns (the folder was deleted), there is no old line.
     comp.note = null;
     label.hidden = false;
-    /** @type {Map<string, any>} */
-    const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
-    // Above the board there is no "composing…" line (t583): the board exists, so composing is over, even if the tab is alive.
-    // The counter is open cards, like the "Inbox" screen list (t516): a closed card leaves both the list and the number.
-    let html = nc.note ? `<div class="ncnote${nc.note.bad ? ' bad' : ''}">${esc(nc.note.text)}</div>` : '';
-    html += `<div class="box inbox ibx" data-do="inbox"><span>${esc(T('inbox', 'Входящие'))}</span><span class="badge">${inboxCards().length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // Notes (t1628): an item next to "Inbox", the counter is only new ones. No notes on the board means no item.
-    if (notesAll().length) html += `<div class="box inbox ibx" data-do="notes"><span>${esc(T('nt.title', 'Заметки'))}</span><span class="badge">${notesAll().filter(noteNew).length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // What a person should check (t1644): a board without such lines has no item, like "Decisions". The counter is open ones: if all are closed, the item with zero, closed ones are visible on the screen.
-    if (humanAll().length) html += `<div class="box inbox ibx" data-do="human"><span>${esc(T('hm.title', 'Проверить человеку'))}</span><span class="badge">${humanOpen().length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // No passport means no row: an empty "passport" block on a board without a passport says nothing.
-    if (b.passport) html += `<div class="box inbox pass" data-do="passport"><span>${esc(T('passport', 'Паспорт проекта'))}</span>${passBadge(b.passport)}<span class="grow"></span>${chevron(false)}</div>`;
-    // No records means no row, as for the passport: the agent creates d<N>.md as a file, and the row appears by itself (t517).
-    // Notes are counted by their own item (t1628).
-    const nDecs = b.decisions.filter((/** @type {any} */ d) => d.type !== 'заметка').length;
-    if (nDecs) html += `<div class="box inbox ibx" data-do="decs"><span>${esc(T('decs', 'Решения, тупики, договорённости'))}</span><span class="badge">${nDecs}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // "To look at" (t987): records an agent marked "wrong"; if there are none, there is no row.
-    const nWrong = b.decisions.filter(isWrong).length;
-    if (nWrong) html += `<div class="box inbox ibx wrongs" data-do="decsWrong" title="${esc(T('wrongBoxTitle', 'Агент отметил эти записи «неверна» и объяснил почему. Агентам они не подаются, пока вы не решите: «верна» или «отменить»'))}">`
-      + `<span>${esc(T('wrongBox', 'Посмотреть: записи с отметкой «неверна»'))}</span><span class="badge">${nWrong}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // The usefulness of notes (t837): used reviews of cards for all time and two quality counters. No reviews and no repeats means no row.
-    // 3 missed repeats or more is a reason to review the selection (the 14.10 memory conclusions, question 3): the row is labeled so.
-    const use = useOf(b);
-    if (use.given || use.unmerged) {
-      html += `<div class="box inbox use${use.missed >= 3 ? ' fix' : ''}" title="${esc(T('use.title', 'Отзывы агентов о поданных заметках — поле used карт, за всё время. Не объединены — записи с пометкой «похожа на dN»: та же причина записана ещё раз. Пропущенный повтор — новая запись карты похожа на старую, а старую этой карте не подали. Заметки в подсчёт пропусков не входят. Три таких случая — повод разобрать подбор заметок'))}">`
-        + `<span>${esc(T('use.cap', 'Заметки агентам: подано {n}, помогло {ok}, неверна {bad}', { n: use.given, ok: use.ok, bad: use.bad }))}</span>`
-        + `<span class="uq">${esc(T('use.q', 'не объединены: {u} (до агентов доходят: {r}), пропущенный повтор: {m}', { u: use.unmerged, r: use.reach, m: use.missed }))}`
-        + `${use.missed >= 3 ? esc(T('use.fix', ' — разобрать подбор')) : ''}</span></div>`;
-    }
-    // "By meaning" queries (t842, the 14.10 decision): an agent called kermach code meaning: the counter is from the journal next to the code map. If there were no queries, no row.
-    if (b.asked && b.asked.asked > 0) html += `<div class="box inbox asked" title="${esc(T('asked.title', 'Агенты искали код командой kermach code meaning. Поиск по смыслу пока не подключён — искали по словам. «Не нашли» — ответ пустой или слабый: слова запроса нет в коде или у лучшего места совпала половина слов и меньше. Растёт «не нашли» — пора вернуться к поиску по смыслу. Запросы — в {file}', { file: b.asked.file }))}">`
-      + `<span>${esc(T('asked.cap', 'Поиск по смыслу: просили {n}, не нашли {m}', { n: b.asked.asked, m: b.asked.missed }))}</span></div>`;
-    // The project session limit (t689): busy now and the list 1…top. The main part did not send slots before t689, so no row.
-    const sessAt = html.length;
-    if (b.slots && b.phases.length) {
-      const opts = Array.from({ length: Number(b.slots.top) || 8 }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === b.slots.max ? ' selected' : ''}>${n}</option>`).join('');
-      html += `<div class="lim" title="${esc(T('lim.title', 'Сколько карт проекта работают одновременно — и запущенные волной, и кнопкой «Запустить». Сверх предела карты волны ждут места'))}">`
-        + `<span>${esc(T('lim.cap', 'Сессий одновременно: занято {used} из', { used: b.slots.used }))}</span><select data-do="lim">${opts}</select>`
-        // "In background" (t1060): card agents are in hidden tabs, a card has "Show", a finished one closes itself, the screen is in .kermach/runs/<card>-<time>.log.
-        + `<label class="bgx" title="${esc(T('bg.title', 'Агент карты запускается в скрытой вкладке: в полосе её нет, у карты кнопка «Показать». Карта стала «готово» — вкладка закрывается сама, экран остаётся в .kermach/runs/<карта>-<время>.log'))}">`
-        + `<input type="checkbox" data-do="bg"${bgOn ? ' checked' : ''}><span>${esc(T('bg.cap', 'в фоне'))}</span></label>`
-        // "Main session agent" (t1485): kermach roadmap start and the "New main session" button open the main tab on it.
-        + `<label class="bgx" title="${esc(T('mainAgent.title', 'На каком агенте открывается главная сессия: kermach roadmap start и кнопка «Новая главная сессия». Сообщения о картах идут во вкладку с пометкой «Главная» — её можно переставить из меню вкладки'))}">`
-        + `<span>${esc(T('mainAgent.cap', 'главная:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>`
-        // t2128: the term after which a card question from the main session goes to the person. A saved term outside the list gets its own row.
-        + `<label class="bgx" title="${esc(T('mainAsk.title', 'Вопрос карты сначала получает главная сессия. Не ответила за этот срок — вопрос уходит вам: уведомление и Telegram. Напоминание главной — через половину срока'))}">`
-        + `<span>${esc(T('mainAsk.cap', 'вопрос мне через:'))}</span><select data-do="mainask">${[...new Set([...mainAskList, mainAsk])].sort((x, y) => x - y).map((n) => `<option value="${n}"${n === mainAsk ? ' selected' : ''}>${esc(T('mainAsk.opt', '{n} мин', { n }))}</option>`).join('')}</select></label></div>`;
-    }
-    // The "In background" list (t1073): who is in hidden tabs, in what state, how long it runs. The number of hidden tabs is the "in background: N" button at "+" (t1061), not repeated here.
-    if (Array.isArray(b.bg) && b.phases.length) html += bgHtml(b.bg, Array.isArray(b.reviews) ? b.reviews : [], Array.isArray(b.grades) ? b.grades : []);
-    if (html.length > sessAt) html = `${html.slice(0, sessAt)}<div class="box sess">${html.slice(sessAt)}</div>`;
     wItems = new Map();
     for (const wv of Array.isArray(b.waves) ? b.waves : []) for (const it of wv.items) {
       const was = wItems.get(it.id);
@@ -1144,60 +1149,8 @@ function roadmapSetup(host) {
       const fz = b.phases.find((/** @type {any} */ x) => x.id === sel.phase);
       for (const id of [...sel.ids]) if (!fz || !fz.cards.includes(id)) sel.ids.delete(id);
     }
-    // t1075: file errors (a card is not shown) in red. t1632: warnings (b.warnings) do not go to the screen, the main session triages them at acceptance.
-    if (b.errors.length) {
-      html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Файлы с ошибкой — не показаны: {n}', { n: b.errors.length }))}</div>`;
-      for (const p of b.errors) html += `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`;
-      html += '</div>';
-    }
-    // t1632: the checker is broken and the main session could not be told: this is the only thing a person sees from that data.
-    // t2080: a card state write is rejected (main.js put): the person sees it here, not only in main.log.
-    if (b.writeRefused) html += `<div class="note warn writerefused">${esc(T('writeRefused', 'Программа не может сохранить состояние карт с {at}: файл состояния больше предела. Пока так, новые карты не запускаются, а отметки о запусках и проверках не сохраняются. Программа пробует снова каждые {sec} с. Что сделать: скажите об этом главной сессии — ей нужен файл {file} и строки «состояние карт не записано» в main.log.', b.writeRefused))}</div>`;
-    if (b.graderDown) html += `<div class="note warn graderdown">${esc(T('graderDown', 'Карты не проверяются с {at}: проверяющий не запускается. Программа пробует снова раз в {min} мин. Главной сессии сказать не удалось.', b.graderDown))}</div>`;
-    for (const f of b.phases) {
-      const cards = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
-      const done = cards.filter(rmDone);
-      const grading = cards.some((/** @type {any} */ c) => c.grading);
-      if (hideDone && phDone(f) && !grading) continue;
-      const busy = phStatus(f) === 'идёт' || grading || cards.some((/** @type {any} */ c) => RM_ACTIVE.has(c.status));
-      const fopen = folds.has(f.id) ? !!folds.get(f.id) : busy;
-      const hl = got(HEALTH, f.health);
-      const dot = hl ? hl[0] : '';
-      let right = '';
-      if (fopen && hl) right += `<span class="h ${hl[0]}">${esc(T(`health.${hl[1]}`, hl[2]))}</span>`;
-      if (!fopen || !hl) right += `<span class="s">${esc(phaseWord(phStatus(f)))}</span>`;
-      if (cards.length) right += `<span class="c">${esc(T('count', '{done} из {all}', { done: done.length, all: cards.length }))}</span>`;
-      const nsel = sel.phase === f.id ? sel.ids.size : 0;
-      if (nsel) right = `<span class="seln">${esc(T('wave.selCount', 'выделено {n}', { n: nsel }))}</span>${right}`;
-      html +=`<div class="box phase" data-phase="${esc(f.id)}"><div class="ph fold" data-fold="${esc(f.id)}"><span class="dot ${dot}"></span>`
-        + `<span class="n" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Открыть фазу: цель, признаки готовности, здоровье'))}">${esc(T('phase', 'Фаза {n}', { n: f.num }))} · ${esc(f.title || f.id)}</span><span class="grow"></span>${right}`
-        + `${waveButtons(f, cards, nsel)}${reportButtons(f, b)}</div>`;
-      if (waveNote && waveNote.phase === f.id) html += `<div class="wnote">${esc(waveNote.text)}</div>`;
-      else if (b.reports && b.reports[f.id] && b.reports[f.id].sumSt) html += `<div class="wnote">${esc(sumWord(b.reports[f.id].sumSt))}</div>`;
-      // An interrupted wave (t1422) is visible in a collapsed phase too: when the window opens, it is at once visible that the wave can be continued.
-      for (const wv of Array.isArray(b.cut) ? b.cut : []) if (wv.phase === f.id) html += cutLine(wv);
-      // The roadmap check (t1437) is also in a collapsed phase: a wave did not start because of it.
-      for (const e of Array.isArray(b.checks) ? b.checks : []) if (e.phase === f.id) html += checkLine(e);
-      if (!fopen) { html += '</div>'; continue; }
-      if (cards.length) html += `<div class="bar"><i style="width:${Math.round((done.length / cards.length) * 100)}%"></i></div>`;
-      if (hl && dot !== 'g' && f.healthWhy) html += `<div class="why">${esc([f.healthWhy, f.healthBy, f.healthAt].filter(Boolean).join(' · '))}</div>`;
-      for (const wv of Array.isArray(b.waves) ? b.waves : []) if (wv.phase === f.id) html += waveLine(wv);
-      const live = cards.filter((/** @type {any} */ c) => !rmDone(c));
-      html += '<div class="cards">';
-      for (const c of live) html += cardRow(c, byId, true);
-      if (done.length && !hideDone) {
-        const key = `${f.id}:done`;
-        if (folds.get(key)) for (const c of done) html += cardRow(c, byId, true);
-        else {
-          html += `<div class="card done-row fold" data-fold="${esc(key)}"><span class="si ok">✓</span><span class="tt">${esc(done.map((/** @type {any} */ c) => c.id).join(', '))}</span>`
-            + `<span class="meta">${esc(T('doneFolded', 'готово · свёрнуто'))}</span></div>`;
-        }
-      }
-      if (!cards.length) html += `<div class="card"><span class="tt" style="color:var(--muted)">${esc(T('noCards', 'В фазе пока нет карт'))}</span></div>`;
-      html += '</div></div>';
-    }
-    if (!b.phases.length && !b.errors.length) html += `<div class="why" style="padding:4px 4px">${esc(T('noPhases', 'Фаз пока нет: карты без фазы — во «Входящих».'))}</div>`;
-    body.innerHTML = html;
+    // The picture of the board is board-view.js. A board without the groups is a shot of an older version, the fresh one is on its way.
+    if (bv && b.view) { bv.size(panel.clientWidth); bv.paint(b); } else body.innerHTML = bvFail ? `<div class="box errs"><div class="e">${esc(T('readFail', 'Доска не прочитана: {why}', { why: bvFail }))}</div></div>` : '';
   };
 
   // ——— A card across the whole panel (t512) ———
@@ -3360,7 +3313,7 @@ function roadmapSetup(host) {
     paintRight();
     paintRow();
     if (save) api('setState', { open: on });
-    if (on) load();
+    if (on) { if (bv) bv.fresh(); load(); }
   };
   /** The panel goes into the column: under "Files" if they are there, otherwise first; visible if open. The Git list is below. */
   const toRight = () => {
@@ -3369,7 +3322,11 @@ function roadmapSetup(host) {
     panel.hidden = !open;
   };
   /** The panel moved: the column, the row on the left, the header button; card fields by the new width. */
-  const moved = () => { paintRight(); paintRow(); paintFull(); if (cur) growAll(); };
+  const moved = () => { paintRight(); paintRow(); paintFull(); if (cur) growAll(); resized(); };
+  /** One column or two, by the width of the panel: the board is drawn anew when it changes. */
+  const resized = () => { if (!stopped && bv && bv.size(panel.clientWidth) && open) draw(); };
+  const watchSize = new ResizeObserver(resized);
+  watchSize.observe(panel);
   /** Scroll of panel parts (t601): moving a node to another place resets scrollTop: remember before the move, restore when the panel is visible again. */
   const parts = [body, cardEl, promptEl, passEl, phaseEl, inboxEl, humanEl, notesEl, decsEl];
   const scrolls = () => parts.map((el) => el.scrollTop);
@@ -3680,7 +3637,7 @@ function roadmapSetup(host) {
   document.addEventListener('mouseup', bandStop);
   /** Esc clears the selection if input is not in a field and not in a terminal (xterm has its own textarea). @param {KeyboardEvent} ev */
   const onKey = (ev) => {
-    if (ev.key !== 'Escape' || stopped || !sel.ids.size || panel.hidden || body.hidden) return;
+    if (ev.key !== 'Escape' || stopped || panel.hidden || body.hidden || (bv && bv.escape()) || !sel.ids.size) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
     if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
     const a = document.activeElement;
@@ -3724,6 +3681,7 @@ function roadmapSetup(host) {
   body.addEventListener('keyup', (ev) => { if (ev.key === 'Escape' && isLim(ev.target)) limDone(); });
   body.addEventListener('click', (ev) => {
     if (Date.now() - bandEnd < 300) return;
+    if (bv && bv.click(ev)) return;
     const wb = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-wave]'));
     if (wb) { if (!(/** @type {HTMLButtonElement} */ (wb)).disabled) waveClick(wb); return; }
     // t1522: the "credits · …" icon on a card row is a job in the "Credits" panel, it does not open the card.
@@ -3882,7 +3840,7 @@ function roadmapSetup(host) {
     }
   });
   // The "how long it runs" time in the "In background" list (t1073): once a minute only the labels are rewritten; the data arrive with the board by events.
-  const bgClock = setInterval(() => { if (open) for (const e of body.querySelectorAll('.bgr .bt')) e.textContent = lasted(Number(/** @type {HTMLElement} */ (e).dataset.since) || 0); }, 60000);
+  const bgClock = setInterval(() => { if (open) for (const e of body.querySelectorAll('[data-since]')) e.textContent = lasted(Number(/** @type {HTMLElement} */ (e).dataset.since) || 0); }, 60000);
   // A wave "stop" (t687): the main part named the tabs, the window closes them without a question, like term.close; the status "pause" will be set by sync.
   host.on('waveClose', (/** @type {any} */ x) => {
     const close = host.caps && host.caps.tabs && host.caps.tabs.closeSilently;
@@ -3920,6 +3878,7 @@ function roadmapSetup(host) {
     if (syncTimer) clearTimeout(syncTimer);
     if (pq.timer) clearTimeout(pq.timer);
     clearInterval(bgClock);
+    watchSize.disconnect();
     document.removeEventListener('mousemove', bandMove);
     document.removeEventListener('mouseup', bandStop);
     document.removeEventListener('keydown', onKey);

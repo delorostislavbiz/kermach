@@ -44,6 +44,7 @@ const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
 const tabAsk = require('./tab-ask');
+const view = require('./view');
 /** The tab stands on a question of the agent: nothing was typed into it (#425). The typeTo answer. */
 const TAB_ASKS = 'во вкладке открыт вопрос агента — строка в неё не напечатана';
 /** The program dictionary (t1126): lines into the source tab and the notification are in the program language. Without the core (a probe outside Electron) in Russian. */
@@ -2329,10 +2330,11 @@ module.exports = (ctx) => {
    * checked "not checked: the checker is not started…" (keep): satisfied: the wave does not wait for a checker that will not come.
    * t1703: a card of a "solo" phase (a soloOf record): the same: while the record has no checker result (grade not done and not stop), not satisfied; the window writes "being checked" meanwhile.
    * @param {any} x a board.js card or undefined @param {Record<string, any>} [mine] launch records @param {Record<string, any>} [solos] records of "solo" cards
+   * @param {any} [check] card_check of the passport, from a caller that asks about many cards: without it the passport is read at each call
    */
-  const depDone = (x, mine = runsOf(), solos = soloOf()) => {
+  const depDone = (x, mine = runsOf(), solos = soloOf(), check = undefined) => {
     if (!x || x.status !== 'готово') return false;
-    if (grader.skipOf(x, board.cardStart(project).check)) return true;
+    if (grader.skipOf(x, check === undefined ? board.cardStart(project).check : check)) return true;
     if (/^\s*нужна доработка/.test(String((x.extra && x.extra.checked) || ''))) return false;
     const so = solos[x.id];
     if (so && !(so.grade && (so.grade.st === 'done' || so.grade.st === 'stop'))) return false;
@@ -2910,7 +2912,8 @@ module.exports = (ctx) => {
   /** The signature of what the window shows besides board files. The attempt count (t830) and gone are in it: the check changes them without a file edit, and the window shows the step of the next launch (t832). */
   const sigNow = () => {
     const tries = Object.entries({ ...pastOf(), ...runsOf() }).map(([id, r]) => [id, r.tries, !!r.waited, !!r.gone, r.askScr ? r.askScr.text : '']);
-    return JSON.stringify([waves.map(waveView), cut.map((w) => w.id), usedOf(), maxOf(), tries, bgTabs, reviewsView(), gradeRows(), gradeCosts(), [...sums].map(([ph, s]) => ph + s.st), [...checks].map(([ph, e]) => ph + e.why + e.at)]);
+    return JSON.stringify([waves.map(waveView), cut.map((w) => w.id), usedOf(), maxOf(), tries, bgTabs, reviewsView(), gradeRows(), gradeCosts(), [...sums].map(([ph, s]) => ph + s.st), [...checks].map(([ph, e]) => ph + e.why + e.at),
+      Object.entries(stallsOf()).map(([id, s]) => [id, s.key, s.to]), [...starting]]);
   };
   const sendIfChanged = () => {
     // The panel was not opened or was closed: we do not send to the window: when opened, it takes the board with the board command.
@@ -6151,6 +6154,10 @@ module.exports = (ctx) => {
     /** @type {any} */ (b).creditJobs = cj;
     /** @type {any} */ (b).creditsBar = credBar();
     credJobSig = credSigNow();
+    // The groups of the board for the window: last, they stand on the marks set above.
+    const own = board.projectMode(project);
+    const { check } = board.cardStart(project);
+    /** @type {any} */ (b).view = view.build(b, { depDone: (c) => depDone(c, mine, solos, check), launches: (f) => board.phaseMode(project, f, own).head.launch !== 'none', starting: (id) => starting.has(id), stalls: askSt, isDraft });
     return b;
   };
   // The "by meaning" counter (t947): the agent writes asked.jsonl, not board files: board.watch does not see it, and the line would wait for a board edit.

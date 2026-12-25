@@ -1,0 +1,114 @@
+// @ts-check
+// Plugin "Roadmap": the groups of the board for the window. A pure function over the board that main.js has already read:
+// no disk, no settings, the board itself does not change. Each card of a phase stands in exactly one group:
+//   wait     the person has to do something: a question, a pause, a card for the person whose turn has come;
+//   work     somebody is at it: an agent, the checker, the main session with a question, a job on credits;
+//   ready    can be started now: what the wave of the independent ones takes;
+//   blocked  waits for something that comes without the person, and why says for what;
+//   done     done and checked; only the numbers, a board has thousands of them.
+// The window has the words for why; the order of the cards is that of the phase.
+
+/** What stops a card of a running wave from starting (the st of an item, main.js). */
+const HELD = new Set(['slot', 'file', 'load']);
+
+/** @typedef {{ id: string, why?: string, act?: 'answer' | 'go' | 'run' | 'open', since?: number, ids?: string[], gone?: string[], check?: string[], text?: string }} Row */
+/** @typedef {{ wait: Row[], work: Row[], ready: Row[], blocked: Row[], done: string[] }} Groups */
+/**
+ * depDone: the main part counts a dependency as finished (the wave asks the same); launches: the program opens tabs for the cards of the phase;
+ * starting: the tab of the card is opening; stalls: where a card stands and since when; isDraft: a draft of a distant phase.
+ * @typedef {{ depDone: (c: any) => boolean, launches?: (f: any) => boolean, starting?: (id: string) => boolean, stalls?: Record<string, any>, isDraft?: (c: any) => boolean }} Opt
+ */
+
+const draft = (/** @type {any} */ c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
+
+/** A phase is done as the window counts it: with signs when all are checked, without them by the status in the file. @param {any} f */
+const phaseDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
+
+/**
+ * The group of one card and its row. The first rule that fits decides, so a card cannot be in two groups; the last one takes all the rest, so none is lost.
+ * @param {any} c @param {boolean} opens the program opens tabs for the cards of this phase
+ * @param {{ byId: Map<string, any>, held: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} x
+ * @returns {[keyof Groups, Row]}
+ */
+function place(c, opens, x) {
+  const { byId, held, jobs, grades, opt } = x;
+  const live = !!c.run && !c.run.gone;
+  const at = (/** @type {any} */ v) => (Number(v) > 0 ? { since: Number(v) } : {});
+  const stall = opt.stalls && Object.hasOwn(opt.stalls, c.id) ? opt.stalls[c.id] : null;
+  const started = live ? at(c.run.started) : {};
+  const go = live ? /** @type {const} */ ({ act: 'go' }) : {};
+  const job = Object.hasOwn(jobs, c.id) ? jobs[c.id] : null;
+
+  if (c.status === 'готово' && !c.grading) return ['done', { id: c.id }];
+  if (c.status === 'готово' || c.status === 'на проверке') return ['work', { id: c.id, why: 'check', ...go, ...(grades.has(c.id) ? at(grades.get(c.id).since) : started) }];
+  if (c.status === 'на ревью') return ['work', { id: c.id, why: 'review', ...go, ...started }];
+  if (c.status === 'ждёт ответа') {
+    const since = stall ? at(stall.human || stall.at) : started;
+    if (c.askMain) return ['work', { id: c.id, why: 'askmain', ...go, ...since }];
+    // The question that the agent shows in its tab is answered there, a question in the card is answered in the card.
+    return ['wait', { id: c.id, why: 'question', act: c.askScreen && live ? 'go' : 'answer', ...since }];
+  }
+  if (c.status === 'пауза') return ['wait', { id: c.id, why: 'pause', act: opens ? 'run' : 'open' }];
+  if (c.status === 'в работе') {
+    return stall && stall.key !== 'ask' ? ['work', { id: c.id, why: 'stuck', ...go, ...at(stall.at) }] : ['work', { id: c.id, ...go, ...started }];
+  }
+  if (c.status !== 'в очереди') return ['blocked', { id: c.id, why: 'status', text: String(c.status || '') }];
+
+  if (live || (opt.starting && opt.starting(c.id))) return ['work', { id: c.id, ...go, ...started }];
+  if (job && job.status === 'идёт') return ['work', { id: c.id, why: 'credits' }];
+  const ids = c.depends.filter((/** @type {string} */ d) => !byId.has(d) || !opt.depDone(byId.get(d)));
+  if (ids.length) {
+    const gone = ids.filter((/** @type {string} */ d) => !byId.has(d));
+    const check = ids.filter((/** @type {string} */ d) => byId.has(d) && byId.get(d).status === 'готово');
+    return ['blocked', { id: c.id, why: 'after', ids, ...(gone.length ? { gone } : {}), ...(check.length ? { check } : {}) }];
+  }
+  if (job && job.status === 'в очереди') return ['blocked', { id: c.id, why: 'credits' }];
+  const it = held.get(c.id);
+  if (it && HELD.has(it.st)) return ['blocked', { id: c.id, why: it.st, ...(it.st === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
+  // Its last dependency has just finished: the wave starts it at the next step.
+  if (it && it.st === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
+  if ((opt.isDraft || draft)(c)) return ['blocked', { id: c.id, why: 'draft' }];
+  if (!opens) return ['blocked', { id: c.id, why: 'main' }];
+  if (c.human === 'нужен человек') return ['wait', { id: c.id, why: 'human', act: 'open' }];
+  return ['ready', { id: c.id, act: 'run', ...(it && it.st === 'fail' ? { why: 'fail', text: String(it.why || '') } : {}) }];
+}
+
+/**
+ * phases: the groups of each phase; inbox: the groups of the cards without a phase; current: the phase to show first; totals: who waits and who works on the whole board.
+ * @param {any} b the board after snapshot() of main.js @param {Opt} opt
+ */
+function build(b, opt) {
+  const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
+  /** The place of a card in a running wave. @type {Map<string, any>} */
+  const held = new Map();
+  for (const w of b.waves || []) if (w.state === 'run') for (const it of w.items) held.set(it.id, it);
+  const grades = new Map((b.grades || []).map((/** @type {any} */ g) => [g.card, g]));
+  const x = { byId, held, jobs: b.creditJobs || {}, grades, opt };
+  const totals = { wait: 0, work: 0 };
+  /** @param {string[]} ids @param {any} [f] */
+  const groups = (ids, f) => {
+    /** @type {Groups} */
+    const g = { wait: [], work: [], ready: [], blocked: [], done: [] };
+    const opens = !f || !opt.launches || opt.launches(f);
+    for (const id of ids) {
+      const c = byId.get(id);
+      if (!c) continue;
+      const [name, row] = place(c, opens, x);
+      if (name === 'done') g.done.push(id); else g[name].push(row);
+    }
+    totals.wait += g.wait.length;
+    totals.work += g.work.length;
+    return g;
+  };
+  /** @type {Record<string, Groups>} */
+  const phases = {};
+  for (const f of b.phases) phases[f.id] = groups(f.cards, f);
+  const inbox = groups(b.inbox || []);
+  // The current phase: where somebody works or has asked; then the first that is on; then the first that is not done; then the last.
+  const busy = (/** @type {any} */ f) => phases[f.id].work.length || phases[f.id].wait.some((r) => r.why === 'question');
+  const cur = b.phases.find(busy) || b.phases.find((/** @type {any} */ f) => f.status === 'идёт' && !phaseDone(f))
+    || b.phases.find((/** @type {any} */ f) => !phaseDone(f)) || b.phases.at(-1);
+  return { phases, inbox, current: cur ? cur.id : '', totals };
+}
+
+module.exports = { build };

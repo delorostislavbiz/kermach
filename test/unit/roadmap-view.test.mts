@@ -73,6 +73,14 @@ const STATUSES = [
 ];
 
 describe('the groups of a phase', () => {
+  it('offer no start for a paused card of a phase whose cards the program does not start', () => {
+    const cards = [card('t7', 'пауза')];
+    expect(place(view(cards, {}, { launches: () => false }), 't7')).toMatchObject({
+      name: 'wait',
+      row: { act: 'open' },
+    });
+    expect(place(view(cards, {}, { launches: () => true }), 't7')).toMatchObject({ name: 'wait', row: { act: 'run' } });
+  });
   it('have each card exactly once, whatever stands in it', () => {
     const cards: Card[] = [];
     const waves: any[] = [];
@@ -135,7 +143,6 @@ describe('the groups of a phase', () => {
     ['a question to the main session', card('t7', 'ждёт ответа', { askMain: true }), 'work', { why: 'askmain' }],
     ['a pause', card('t7', 'пауза'), 'wait', { why: 'pause', act: 'run' }],
     ['a card in work', card('t7', 'в работе', { run: { started: 9, gone: false } }), 'work', { since: 9, act: 'go' }],
-    ['a card in work without a tab', card('t7', 'в работе'), 'work', { act: undefined }],
     ['a check', card('t7', 'на проверке'), 'work', { why: 'check' }],
     ['a review', card('t7', 'на ревью'), 'work', { why: 'review' }],
     ['in the queue with a live tab', card('t7', 'в очереди', { run: { started: 1, gone: false } }), 'work'],
@@ -161,6 +168,10 @@ describe('the groups of a phase', () => {
     const { name, row: got } = place(view([DONE, WORKS, CHECKED, c]), 't7');
     expect(name).toBe(group);
     if (row) expect(got).toMatchObject(row);
+  });
+
+  it('a card in work without a tab has no tab to go to', () => {
+    expect(place(view([card('t7', 'в работе')]), 't7')).toEqual({ name: 'work', row: { id: 't7' } });
   });
 
   it.each([
