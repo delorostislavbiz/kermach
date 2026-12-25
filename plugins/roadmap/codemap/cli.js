@@ -32,7 +32,8 @@ const HELP = `kermach code — поиск по карте кода проект�
                                  строка «слабый ответ» перед местами — слов запроса в коде нет или у лучшего места совпала
                                  половина слов и меньше: места, скорее всего, не те — ищите grep или другими словами
   kermach code skip              какие папки не входят в карту и какие программа предлагает убрать: пробы, копии, сборки
-  kermach code skip ПАПКА…       не брать папки в карту и в поиск. Решает человек или главная сессия: агенту карты — отказ, код 5
+  kermach code skip ПАПКА…       не брать папки в карту и в поиск. Решает человек, главная сессия
+                                 или построитель роадмапа: агенту карты и автоматизации — отказ, код 5
   kermach code keep ПАПКА…       вернуть папки в поиск или оставить в нём и больше не предлагать; отказ — как у skip
   kermach code --help            эта справка
 
@@ -185,13 +186,16 @@ function keysOf(args) {
 /** The folder as the disk names it: links resolved, the real letter case. @param {string} p */
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return ''; } };
 
+/** The full path of a folder as it was written; the disk is not looked at. @param {string} root @param {string} dir */
+const fullOf = (root, dir) => path.resolve(/^\.\.?(?:$|[\\/])/.test(dir) ? process.cwd() : root, dir);
+
 /**
  * The folder of --in, from the project folder with forward slashes; '' is the whole project.
  * A path that starts with ./ or ../ is from the current folder, any other relative one from the project folder, as answers name files.
  * @param {string} root @param {string} dir
  */
 function folderOf(root, dir) {
-  const full = path.resolve(/^\.\.?(?:$|[\\/])/.test(dir) ? process.cwd() : root, dir);
+  const full = fullOf(root, dir);
   const found = real(full);
   if (!found) die(`code: нет такой папки: ${clip(full)}`, 1);
   if (!fs.statSync(found).isDirectory()) die(`code: это не папка: ${clip(full)}`, 1);
@@ -434,10 +438,12 @@ function sorted(map, root) {
   const { files, left, back } = skips.apply(map, skip);
   const { LANG_OF } = require('./index.js');
   const now = skips.counting(root, (name) => path.extname(name).toLowerCase() in LANG_OF);
-  /** A folder that had no code when the map was built may have some now. @param {[string, number][]} pairs @returns {Folder[]} */
-  const fresh = (pairs) => pairs.map(([dir, n]) => (n ? { dir, files: n } : now(dir)));
+  /** A folder that had no code when the map was built may have some now, and one that had may be gone. @param {[string, number][]} pairs @returns {Folder[]} */
+  const fresh = (pairs) => pairs.map(([dir, n]) => (n && !skips.gone(root, dir) ? { dir, files: n } : now(dir)));
   const some = (/** @type {Folder} */ x) => x.files > 0 || !!x.more;
   return {
+    // Maps of older versions do not say what they left out.
+    old: !(map.head && map.head.leftOut),
     list, files, back: fresh(back).filter(some), propose: () => skips.candidates(files, list.keep),
     // A folder of the list is named even without code: a person put it there. An empty folder of third-party packages is nobody's decision.
     left: { list: fresh(left.list), vendor: fresh(left.vendor).filter(some), built: left.built },
@@ -460,13 +466,17 @@ function skipList(s, head) {
   ].filter((p) => p.rows.length);
   const closing = [
     ...(s.list.error ? [clip(s.list.error)] : []),
+    ...(s.old ? [OLD] : []),
     ...(s.back.length ? [waiting(s.back)] : []),
     ...(s.list.keep.length ? [clip(`оставлены в поиске, их программа не предлагает: ${s.list.keep.map((d) => brief(d)).join(', ')}`)] : []),
     'не брать в карту — kermach code skip ПАПКА; вернуть или оставить в поиске — kermach code keep ПАПКА',
   ];
-  const { lines, shown, total } = fit(places.length ? [] : ['в карте весь код проекта: лишних папок программа не видит'], places, closing);
+  const { lines, shown, total } = fit(places.length || s.old ? [] : ['в карте весь код проекта: лишних папок программа не видит'], places, closing);
   process.stdout.write(`${[...lines, `показано ${shown} из ${total}${shown < total ? ', сначала самые большие' : ''}`, ...closing].join('\n')}\n`);
 }
+
+/** The line for a map of a version that did not write down what it left out. */
+const OLD = 'карту собрала прежняя версия Kermach: папки чужих библиотек в неё не вошли, а какие — не записано, ищите в них grep. Kermach обновит карту сам, пока открыто окно проекта';
 
 /** The line about folders taken off the list: the map does not have their files yet. @param {Folder[]} back */
 const waiting = (back) => folders('ещё не в карте кода: ', back, ' — вернули в поиск, Kermach добавит сам, пока открыто окно проекта');
@@ -489,8 +499,12 @@ function decide(cmd, dirs, root, s) {
   };
   for (const x of dirs) {
     // A folder of the list may be gone from the disk: it is known by its name.
-    const dir = (cmd === 'keep' && known.find((d) => fold(d) === fold(skips.folder(x)))) || folderOf(root, x);
+    const listed = cmd === 'keep' && known.find((d) => fold(d) === fold(skips.folder(x)));
+    const dir = listed || folderOf(root, x);
     const name = clip(dir, 100);
+    // The map does not follow links: the list would get the folder behind the link, which nobody named, and that may be the product itself.
+    const link = listed ? '' : skips.linkIn(root, skips.folder(path.relative(root, fullOf(root, x))));
+    if (link) die(`code ${cmd}: ${clip(x, 100)} — путь через ссылку ${clip(link, 100)}, он ведёт в ${name || 'папку проекта'}. По ссылкам карта не ходит: назовите настоящий путь папки`, 1);
     if (!dir) die(`code ${cmd}: ${clip(x, 100)} — это вся папка проекта, нужна папка внутри неё`, 1);
     const lib = s.left.vendor.find((v) => under(dir, v.dir));
     if (lib) die(`code ${cmd}: ${name} — чужие библиотеки, программа не берёт их в карту никогда`, 1);
@@ -558,6 +572,7 @@ function main(argv) {
   /** Lines after the counter: what the search did not look into. */
   const closing = [
     ...(outOf.length ? [folders('не в карте кода (ищите там grep): ', outOf)] : []),
+    ...(sort.old ? [OLD] : []),
     ...(back.length ? [waiting(back)] : []),
     ...(extra.length ? [folders('похоже на пробы, копии или сборки: ', extra, ' — решает человек или главная сессия: kermach code skip')] : []),
     ...(sort.list.error ? [clip(sort.list.error)] : []),

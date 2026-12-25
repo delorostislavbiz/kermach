@@ -17,8 +17,8 @@ const skips = require('./skip');
 const { entriesOrHang, within, hungError, HUNG } = require('../../../dist/main/project-files');
 
 const PERIOD_MS = Number(process.env.T840_PERIOD_MS) || 3000;
-/** How many previous round times to wait before the next: a 100 ms round means the next one is not earlier than 2 s. */
-const PERIOD_X = 20;
+/** How many previous round times to wait before the next: a 100 ms round means the next one is not earlier than 2 s. Checks set it lower, like the period. */
+const PERIOD_X = Number(process.env.T840_PERIOD_X) || 20;
 const MINIFIED = /\.min\.(?:js|mjs|cjs)$/i;
 // The first build lock (t877): one copy of the program builds the map of a folder, the others wait for its map. The lock is alive while its modification time is fresh:
 // the holder touches the file every LOCK_BEAT_MS. If the copy was killed, the time stands still, and after LOCK_STALE_MS the lock counts as abandoned and is removed.
@@ -398,7 +398,8 @@ async function refresh(root, r, full) {
   }
   for (const rel of byFile.keys()) if (!want.has(rel)) changed++;
   // The folders left out are in the header: they changed, so the map is written even when its files are the same.
-  if (!changed && JSON.stringify(leftOut) !== JSON.stringify(was)) changed = 1;
+  // A map of an older version has no such note at all: it gets one even if nothing is left out, or answers would go on saying that it is not known.
+  if (!changed && (!map.head.leftOut || JSON.stringify(leftOut) !== JSON.stringify(was))) changed = 1;
   // The previous write failed: repeat it even if nothing changed on disk.
   if (!changed && !relist) { if (r.dirty) save(r, root); return 0; }
   const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, leftOut, updated: new Date().toISOString() };

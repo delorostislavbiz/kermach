@@ -116,6 +116,21 @@ function change(root, edit) {
   }, 'список занят');
 }
 
+/** Is the folder surely not on the disk. One that cannot be looked at (no rights) is not gone: it has to be named. @param {string} root @param {string} dir */
+function gone(root, dir) {
+  try { return !fs.statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory(); } catch { return false; }
+}
+
+/** The first link on the way to a folder inside the project; '' means there is none. @param {string} root @param {string} dir */
+function linkIn(root, dir) {
+  const parts = dir.split('/');
+  for (let i = 1; dir && i <= parts.length; i++) {
+    const rel = parts.slice(0, i).join('/');
+    if (fs.lstatSync(path.join(root, rel), { throwIfNoEntry: false })?.isSymbolicLink()) return rel;
+  }
+  return '';
+}
+
 /**
  * Counts the code files that lie in a folder now. A folder without code when the map was built is not followed by the map process,
  * and probes written there later would be left out in silence. The limit is common for all folders of one answer.
@@ -127,8 +142,8 @@ function counting(root, isCode) {
   let room = COUNT_MAX;
   return (dir) => {
     let files = 0;
+    if (gone(root, dir)) return { dir, files, gone: true };
     const queue = [path.join(root, dir)];
-    try { if (!fs.statSync(queue[0]).isDirectory()) return { dir, files, gone: true }; } catch { return { dir, files, gone: true }; }
     while (queue.length) {
       if (room-- <= 0) return { dir, files, more: true };
       const at = /** @type {string} */ (queue.pop());
@@ -260,4 +275,4 @@ function candidates(files, keep) {
   return big.filter((c) => !big.some((o) => o !== c && o.dir !== c.dir && under(c.dir, o.dir))).sort((x, y) => y.files - x.files || (x.dir < y.dir ? -1 : 1));
 }
 
-module.exports = { NAME, read, load, write, change, counting, folder, outer, under, fold, finder, leftOf, apply, candidates };
+module.exports = { NAME, read, load, write, change, counting, gone, linkIn, folder, outer, under, fold, finder, leftOf, apply, candidates };
