@@ -185,10 +185,10 @@ const real = (p) => { try { return fs.realpathSync.native(p); } catch { return '
 function folderOf(root, dir) {
   const full = path.resolve(/^\.\.?(?:$|[\\/])/.test(dir) ? process.cwd() : root, dir);
   const found = real(full);
-  if (!found) die(`code: нет такой папки: ${full}`, 1);
-  if (!fs.statSync(found).isDirectory()) die(`code: это не папка: ${full}`, 1);
+  if (!found) die(`code: нет такой папки: ${clip(full)}`, 1);
+  if (!fs.statSync(found).isDirectory()) die(`code: это не папка: ${clip(full)}`, 1);
   const rel = path.relative(real(root) || root, found);
-  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) die(`code: папка вне проекта: ${full}`, 1);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) die(`code: папка вне проекта: ${clip(full)}`, 1);
   return rel.split(path.sep).join('/');
 }
 
