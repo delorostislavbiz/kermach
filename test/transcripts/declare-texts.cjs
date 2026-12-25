@@ -81,17 +81,22 @@ function written(value, indent, taken) {
   return rows.length ? `${open}\n${rows.join(',\n')}\n${indent}${close}` : `${open}${close}`;
 }
 
-/**
- * The text of divergences.json with these entries in the place of the ones of that id. The rest of the file is not
- * formatted again: an entry is what stands between `  {` and `  }`.
- * @param {string} text @param {string} id @param {any[]} entries
- */
-function rewritten(text, id, entries) {
+/** The entries of divergences.json as they stand there: each from `  {` to `  }`. @param {string} text @returns {string[]} */
+function blocksOf(text) {
   const blocks = text.match(/^ {2}\{\n[\s\S]*?^ {2}\}(?=,?$)/gm) || [];
   if (blocks.length !== JSON.parse(text).length)
     throw new Error('divergences.json is not formatted: run vp check --fix');
-  const kept = blocks.filter((b) => !isMine(JSON.parse(b), id));
-  return `[\n${[...kept, ...entries.map((d) => `  ${written(d, '  ', 0)}`)].join(',\n')}\n]\n`;
+  return blocks;
+}
+const blockOf = (/** @type {any} */ entry) => `  ${written(entry, '  ', 0)}`;
+
+/**
+ * The text of divergences.json without the entries of that id, and with these at its end. The rest is not formatted again.
+ * @param {string} text @param {string} id @param {any[]} entries
+ */
+function rewritten(text, id, entries) {
+  const kept = blocksOf(text).filter((b) => !isMine(JSON.parse(b), id));
+  return `[\n${[...kept, ...entries.map(blockOf)].join(',\n')}\n]\n`;
 }
 
 /**
@@ -115,23 +120,44 @@ function declaredBy(id, all) {
           `run it with ${d.id}, which takes what is new`,
       );
   }
+  return dictWith(others);
+}
+
+/** The recorded dictionary with these entries. @param {any[]} entries @returns {Dict} */
+function dictWith(entries) {
   const records = fs
     .readFileSync(path.join(__dirname, 'main', `${AT.session}.jsonl`), 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l));
-  return adjusted(AT.session, records, undefined, others).find(
+  return adjusted(AT.session, records, undefined, entries).find(
     (/** @type {any} */ r) => r.ch === AT.ch && r.answer?.lang === 'uk',
   ).answer[FIELD];
 }
 
 /**
+ * Whether divergences.json has these entries of that id, and in a place where they do give the dictionary `now`.
+ * @param {string} text @param {string} id @param {any[]} entries @param {Dict} now
+ */
+function isDeclared(text, id, entries, now) {
+  const mine = blocksOf(text).filter((b) => isMine(JSON.parse(b), id));
+  if (!same(mine, entries.map(blockOf))) return false;
+  try {
+    return same(dictWith(JSON.parse(text)), now);
+  } catch {
+    // An entry before the one it stands on: replay.cjs refuses it.
+    return false;
+  }
+}
+
+/**
  * What makes `now` the dictionary declared under that id: the entries of the id, and the text of divergences.json with them.
+ * They go to its end, after all they may stand on; a file that says the same already stays as it is.
  * @param {string} text @param {string} id @param {Dict} now @returns {{ text: string, entries: any[] }}
  */
 function declaring(text, id, now) {
   const entries = entriesOf(id, declaredBy(id, JSON.parse(text)), now);
-  return { text: rewritten(text, id, entries), entries };
+  return { text: isDeclared(text, id, entries, now) ? text : rewritten(text, id, entries), entries };
 }
 
 /** The keys which the entries of an id have and its row of the register does not name. @param {string} id @returns {string[]} */
