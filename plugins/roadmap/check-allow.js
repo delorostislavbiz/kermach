@@ -37,10 +37,18 @@ const POSIX = process.platform !== 'win32';
 const BARE = /^[\p{L}\p{M}\p{N}_./\\@+[\]-]+$/u;
 const QUOTED = /^[\p{L}\p{M}\p{N}_./\\@+[\]() ,='#~-]+$/u;
 
-/** Programs that run the file they are given: such a file is a part of the command, not a place. */
-const RUNNERS = new Set(['node', 'bun', 'deno', 'tsx', 'ts-node', 'python', 'python3', 'py', 'ruby', 'perl', 'php', 'bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd', 'cscript', 'wscript']);
-/** Keys after which the name of a check stands. */
-const NAME_KEYS = new Set(['--only', '--grep', '--testNamePattern', '-t', '-k', '-g', '-run']);
+/** Programs that run what they are given, a file or a program of their own: that is a part of the command, not a place. */
+const RUNNERS = new Set(['node', 'bun', 'deno', 'tsx', 'ts-node', 'python', 'py', 'ruby', 'perl', 'php', 'java', 'dotnet', 'go', 'bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd', 'cscript', 'wscript',
+  'npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bunx', 'uv', 'uvx', 'vp', 'make', 'just', 'docker', 'podman']);
+/** What may stand between such a program and what it runs. */
+const RUN_WORDS = new Set(['run', 'exec', 'dlx', 'x']);
+const KEY = /^(?:-|\/{1,2}[a-z]+$)/i;
+/** Keys without a value. After any other one the word may be its value: a config, a module, a folder. */
+const FREE_KEYS = new Set(['--', '--test', '--run']);
+/** Keys after which the name of a check stands; the short ones mean something else to a program that tests nothing. */
+const NAME_KEYS = new Set(['--only', '--grep', '--testNamePattern']);
+const TEST_KEYS = new Set(['-t', '-k', '-g', '-run']);
+const TESTS = /test|spec|jest|mocha/i;
 
 /** The answers of this module with a code: the window has the words for them. */
 class CheckError extends Error {
@@ -141,38 +149,25 @@ function patternWords(pattern) {
   return ws;
 }
 
-/** Whether the path stays in the project when the links on the way are followed. @param {string} project @param {string} full */
-function inside(project, full) {
-  /** @param {string} p */
-  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return ''; } };
-  const root = real(project);
-  if (!root) return false;
-  let at = full;
-  // The file may not be there yet: then its nearest folder. A broken link has a real path to nowhere and is not let through.
-  while (!real(at)) {
-    try { fs.lstatSync(at); return false; } catch { /* not there */ }
-    const up = path.dirname(at);
-    if (up === at) return false;
-    at = up;
-  }
-  const rel = path.relative(root, real(at));
-  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
-}
-
-/** Whether the word is a file of the project, by a path from its folder. @param {string} project @param {string} word */
+/**
+ * Whether the word is a file of the project, by a path from its folder. The file must be there: a word that is not a file
+ * is a script, a package or an image to one program or another.
+ * @param {string} project @param {string} word
+ */
 function isFile(project, word) {
   const quoted = /^"[^"]+"$/.test(word);
   const name = quoted ? word.slice(1, -1) : word;
   if (!(quoted ? QUOTED : BARE).test(name) || /^[-@~/\\ ]|[/\\ ]$/.test(name)) return false;
   if (POSIX && name.includes('\\')) return false;
-  // Windows drops dots and spaces at the end of a name, so ".." can be written in more ways than one.
-  if (name.split(/[/\\]/).some((p) => /^[. ]{2,}$/.test(p))) return false;
+  // Windows drops dots and spaces at the end of a name, so ".." and the name of a file can be written in more ways than one.
+  if (name.split(/[/\\]/).some((p) => p !== '.' && /[. ]$/.test(p))) return false;
   const full = path.join(project, name);
-  let st = null;
-  try { st = fs.statSync(full); } catch { /* the agent may be about to write it */ }
-  // A bare word that is not a file yet may be a subcommand of the program.
-  if (st ? !st.isFile() : !/[./\\]/.test(name)) return false;
-  return inside(project, full);
+  try {
+    if (!fs.statSync(full).isFile()) return false;
+    // The links on the way are followed: the file itself must be in the project.
+    const rel = path.relative(fs.realpathSync.native(project), fs.realpathSync.native(full));
+    return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  } catch { return false; }
 }
 /** @param {string} word */
 const isName = (word) => NAME.test(word) && /[\p{L}\p{N}]/u.test(word) && !word.split(',').some((n) => n.startsWith('-'));
@@ -190,6 +185,25 @@ function fits(project, id, ws, pattern) {
   });
 }
 
+/** The program a word names, without its folder and ending. @param {string} word */
+const programOf = (word) => word.toLowerCase().replace(/"/g, '').replace(/^.*[/\\]/, '').replace(/\.(?:exe|cmd)$/, '').replace(/^python[\d.]+$/, 'python');
+
+/**
+ * Whether the word belongs to the command and never becomes a place for files: it may be the value of a key, or it is what
+ * the last program before it runs. In doubt it does: a pattern with a word too many only asks the person once more.
+ * @param {string[]} ws @param {number} i
+ */
+function isPart(ws, i) {
+  const ofKey = (/** @type {number} */ n) => KEY.test(ws[n - 1] || '') && !FREE_KEYS.has(/** @type {string} */ (ws[n - 1])) && !(ws[n - 1] || '').includes('=');
+  if (ofKey(i)) return true;
+  const from = ws.slice(0, i).findLastIndex((w) => RUNNERS.has(programOf(w)));
+  if (from < 0) return false;
+  const between = ws.slice(from + 1, i);
+  if (between.includes('--test') || (/^py/.test(programOf(/** @type {string} */ (ws[from]))) && between.includes('-m'))) return false;
+  const plain = between.filter((w, n) => !KEY.test(w) && !ofKey(from + 1 + n));
+  return plain.length === (RUN_WORDS.has(plain[0] || '') ? 1 : 0);
+}
+
 /** The pattern offered to the person: what is likely to change from card to card, the rest word by word. @param {string} project @param {string} id @param {string[]} ws */
 function suggest(project, id, ws) {
   /** @type {string[]} */
@@ -197,12 +211,10 @@ function suggest(project, id, ws) {
   let files = false;
   ws.forEach((w, i) => {
     const prev = ws[i - 1] || '';
-    // From the last program that runs files: with nothing but keys between, this word is what it runs.
-    const from = ws.slice(0, i).findLastIndex((x) => RUNNERS.has(x.toLowerCase().replace(/\.exe$/, '')));
-    const run = from >= 0 && ws.slice(from + 1, i).every((x) => x.startsWith('-') && x !== '--test');
+    const named = NAME_KEYS.has(prev) || (TEST_KEYS.has(prev) && ws.slice(0, i - 1).some((x) => TESTS.test(x))) || (i === 2 && ws[0] === 'cargo' && prev === 'test');
     if (i && w === id) out.push(CARD);
-    else if (i && (NAME_KEYS.has(prev) || (i === 2 && ws[0] === 'cargo' && prev === 'test')) && isName(w)) out.push(NAMES);
-    else if (i && !run && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
+    else if (i && named && isName(w)) out.push(NAMES);
+    else if (i && !isPart(ws, i) && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
       if (!files) out.push(FILES);
       else if (out.at(-1) !== FILES) out.push(w);
       files = true;

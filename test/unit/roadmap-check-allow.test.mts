@@ -103,10 +103,21 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
     allow: async (pattern: string, id = 't1') =>
       p.handle('checkAllow', id, { line: (await p.state(id)).line, pattern }),
     ok: async (pattern: string, id = 't1') => expect(await p.allow(pattern, id)).toMatchObject({ st: 'ok' }),
-    /** A look at the board, to its end. */
-    sync: async () => {
-      await p.handle('sync');
-      await new Promise((done) => setTimeout(done, 100));
+    /** The file with the approvals, there after the first one. */
+    store: () => {
+      const folder = path.join(data, 'check-allow');
+      return path.join(
+        folder,
+        fs.readdirSync(folder).find((n) => n.endsWith('.json'))!,
+      );
+    },
+    /** Looks at the board until the line of the card is kept. */
+    kept: async (id: string) => {
+      const look = async () => {
+        await p.handle('sync');
+        return JSON.parse(fs.readFileSync(p.store(), 'utf8')).lines;
+      };
+      await expect.poll(look, { timeout: 5000 }).toHaveProperty(id);
     },
     launch: async (id = 't1') => {
       const r = await p.handle('run', id);
@@ -215,6 +226,7 @@ describe('a pattern', () => {
   // Behind every word stands a real file, so that it is the word that is refused.
   it.each([
     ['C:a.js', 'a.js'],
+    ['a.js:x', 'a.js:x'],
     ['/etc/a.js', 'etc/a.js'],
     ['//server/share/a.js', 'server/share/a.js'],
     ['../a.js', '../a.js'],
@@ -371,8 +383,7 @@ describe('a pattern', () => {
   it('is not taken when the project has five hundred', async () => {
     const p = start({ t1: 'npm test', t2: 'npm run lint' });
     await p.ok('npm test');
-    const [name] = fs.readdirSync(path.join(p.data, 'check-allow'));
-    const store = path.join(p.data, 'check-allow', name!);
+    const store = p.store();
     const kept = JSON.parse(fs.readFileSync(store, 'utf8'));
     for (let i = 1; i < 500; i++) kept.allow.push({ pattern: `npm run n${i}`, at: '' });
     fs.writeFileSync(store, JSON.stringify(kept));
@@ -425,36 +436,29 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     const p = start({ t1: 'npm test a.js' }, { solo: true });
     await p.ok('npm test {файлы}');
     p.write('t1', 'npm test a.js', 'в работе');
-    const seen = async () => {
-      await p.handle('sync');
-      p.write('t1', 'npm test c.js', 'в работе');
-      const { st } = await p.state();
-      p.write('t1', 'npm test a.js', 'в работе');
-      return st;
-    };
-    await expect.poll(seen).toBe('changed');
+    await p.kept('t1');
+    p.write('t1', 'npm test c.js', 'в работе');
+    expect((await p.state()).st).toBe('changed');
   });
 
   it('is the one of the queue when the main session closes the card before anyone sees it in work', async () => {
-    const p = start({ t1: 'npm test a.js' }, { solo: true });
+    const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' }, { solo: true });
     await p.ok('npm test {файлы}');
-    await p.sync();
+    // The line of t2 is kept by the look that has seen t1 in the queue.
+    p.write('t2', 'npm test b.js', 'в работе');
+    await p.kept('t2');
     p.write('t1', 'npm test c.js', 'готово');
-    await expect.poll(async () => (await p.sync(), p.state())).toMatchObject({ st: 'changed', was: 'npm test a.js' });
+    await p.kept('t1');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
   });
 
   it('is the one of the closed card when nobody has seen it before', async () => {
     const p = start({}, { solo: true });
     p.write('t1', 'npm test a.js', 'готово');
     await p.ok('npm test {файлы}');
-    const seen = async () => {
-      await p.sync();
-      p.write('t1', 'npm test c.js', 'готово');
-      const { st } = await p.state();
-      p.write('t1', 'npm test a.js', 'готово');
-      return st;
-    };
-    await expect.poll(seen).toBe('changed');
+    await p.kept('t1');
+    p.write('t1', 'npm test c.js', 'готово');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
   });
 
   it('is not replaced by the next launch: the agent would have changed it with nobody asked', async () => {
@@ -513,8 +517,8 @@ describe('approvals that cannot be read', () => {
   it('approve nothing, are not written over, and hold only the cards with a command', async () => {
     const p = start({ t1: 'npm test', t2: undefined });
     await p.ok('npm test');
-    const [name] = fs.readdirSync(path.join(p.data, 'check-allow'));
-    const store = path.join(p.data, 'check-allow', name!);
+    const store = p.store();
+    const name = path.basename(store);
     fs.writeFileSync(store, '{ "allow": [');
     expect((await p.state()).st).toBe('broken');
     const r = await p.handle('checkAllow', 't1', { line: 'npm test', pattern: 'npm test' });

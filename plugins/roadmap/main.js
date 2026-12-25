@@ -1642,7 +1642,7 @@ module.exports = (ctx) => {
       let rec = recs[id];
       // The main tab number changed (a restart): remarks go to the new one.
       if (rec && sid && rec.sid !== sid) rec = { ...rec, sid, from: sid };
-      if (c.status === 'в очереди') { if (rec) ch[id] = null; continue; }
+      if (c.status === 'в очереди') { soloLine.set(id, c.check_run); if (rec) ch[id] = null; continue; }
       if (c.status !== 'готово') {
         // The card was moved out of "done" in the middle of a check: the result of that check is no longer about this work (like t1340 for an agent card).
         if (rec && rec.grade && rec.grade.st === 'run') {
@@ -1671,6 +1671,9 @@ module.exports = (ctx) => {
         if (proj.has(c.phase) && (!(Number.isFinite(closed) && closed >= since) || String((c.extra && c.extra.checked) || '').trim())) continue;
         rec = { sid, from: sid, started: (Number.isFinite(closed) ? closed : Date.now()) - GRADE_SOLO_BACK_MS, solo: true };
         ctx.log(`${id}: фаза «сама» — карта закрыта без замеченного «в работе», изменения смотрю с ${hhmm(rec.started)}`);
+        // Its check command as it was last seen in the queue: since then the main session could have changed it.
+        const kept = keepLines([soloLine.has(id) ? { ...c, check_run: soloLine.get(id) } : c]);
+        if ('error' in kept) ctx.log(kept.error);
       }
       const g = rec.grade;
       if ((g && (g.st === 'done' || g.st === 'stop')) || grading.has(id)) { if (rec !== recs[id]) ch[id] = rec; continue; }
@@ -1716,6 +1719,8 @@ module.exports = (ctx) => {
     if (reput.length) gradeWake(Date.now());
     for (const [id, rec, round, at] of go) gradeLater(id, rec, round, at);
   };
+  /** The check commands of the cards soloPass has seen in the queue. @type {Map<string, string>} */
+  const soloLine = new Map();
   /** The queue of soloPass checks before patchSolo. @type {[string, any, number, number][]} */
   const soloGo = [];
   /**
