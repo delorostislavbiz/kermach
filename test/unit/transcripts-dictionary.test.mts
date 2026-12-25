@@ -93,4 +93,40 @@ describe('transcripts: the entries declare-texts.cjs writes', () => {
     expect(rewritten(text([other, mine, same]), 'D-099', [next])).toBe(text([other, same, next]));
     expect(rewritten(text([other, mine]), 'D-099', [])).toBe(text([other]));
   });
+  it('are laid out as the formatter does it: a list on one line of up to 120 signs, whatever its texts have in them', () => {
+    // The expected lines are the output of `vp check --fix`.
+    const fits = 'я'.repeat(120 - '        "n": ["{n}", ""],'.length);
+    const entries = [
+      { id: 'D-099', insert: { keys: { n: ['{n}', fits], m: ['{n}', `${fits}я`], o: ['[a]', '{b}', 'c "q"'] } } },
+      { id: 'D-099', change: { keys: { p: { from: ['{n} a', '{n} b', '{n} c'], to: null } } } },
+    ];
+    const out: string = declare().rewritten('[]\n', 'D-099', entries);
+    expect(JSON.parse(out)).toEqual(entries);
+    expect(out.split('\n').filter((l) => /^ {8}/.test(l))).toEqual([
+      `        "n": ["{n}", "${fits}"],`,
+      '        "m": [',
+      '          "{n}",',
+      `          "${fits}я"`,
+      '        ],',
+      String.raw`        "o": ["[a]", "{b}", "c \"q\""]`,
+      '        "p": {',
+      '          "from": ["{n} a", "{n} b", "{n} c"],',
+      '          "to": null',
+      '        }',
+    ]);
+  });
+  it('of an id on whose keys another id stands are not written: the error names the id to run it with', () => {
+    const { declaredBy, entriesOf } = declare();
+    const at = { session: 'settings', launch: 0, step: 'language-uk', win: 'projects', ch: 'settings:dict' };
+    const from = UK['page.partFailed'];
+    for (const more of [
+      { insert: { field: 'dict', after: 'page.partFailed', keys: { 'zed.a': 'а' } } },
+      { change: { field: 'dict', keys: { 'page.partFailed': { from, to: 'а' } } } },
+    ]) {
+      const all = [...ENTRIES, { id: 'D-999', ...at, ...more }];
+      expect(() => declaredBy('D-039', all)).toThrow(/page\.partFailed.*run it with D-999/);
+      // The advice holds: under the later id the same dictionary is declared.
+      expect(entriesOf('D-999', declaredBy('D-999', all), UK)).toEqual([]);
+    }
+  });
 });

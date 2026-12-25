@@ -122,8 +122,25 @@ describe('i18n keys of the code', () => {
         "const s = `${require('./lang').sayer(c.dataDir)('a.key', 'A text')}`;",
         "throw new Error(sayOf(dataDir)('a.key', 'A text'));",
         "const T = require('../../dist/main/i18n').t;\nT('a.key', 'A text');",
+        "const f = (d) => d.tr?.('a.key', 'A text');",
+        "const f = (d) => d.tr(`a.key`, 'A text');",
+        "const f = (d) => d.tr(/* why */ 'a.key', 'A text');",
       ])
-        expect(at(line), line).toEqual(['a.key']);
+        expect.soft(at(line), line).toEqual(['a.key']);
+      // One of two keys, whatever the condition.
+      for (const line of [
+        "const f = (d) => d.tr(q ? 'a.key' : 'a.two', 'A text');",
+        "const f = (d) => d.tr?.(\n  is(q) && w === 'x' ? 'a.key' : 'a.two',\n  'A text',\n);",
+        "I18n.t(q ? 'a.key' : 'a.two', 'A text');",
+      ])
+        expect.soft(at(line), line).toEqual(['a.key', 'a.two']);
+      // The tables of the refusals of `roadmap close`: the key and its Russian text, either of them first.
+      for (const line of [
+        "const SAY = {\n  'a.key': 'нет файла {rel}',\n};",
+        "const KEYS = {\n  'нет файла {rel}':\n    'a.key',\n};",
+        "const KEYS = { 'нет файла {rel}': 'a.key' };",
+      ])
+        expect.soft(at(line), line).toEqual(['a.key']);
       // The key of a wrapper with a prefix is only the full one.
       expect(at("const T = (k, ru) => I18n.t(`a.${k}`, ru);\nT('b.key', 'A text');")).toEqual(['a.b.key']);
       // A storage key, a program, a file and an example in a comment are not keys.
@@ -132,11 +149,18 @@ describe('i18n keys of the code', () => {
         "cp.spawn('notepad.exe', [t], { stdio: 'ignore' });",
         "path.join('board.json', 'cards');",
         "// d.tr('a.key', 'A text')",
+        "path.join(q ? 'board.json' : 'board.md', 'cards');",
+        "const A = { 'board.json': 'доска' };",
+        "const s = q ? 'доска' : 'a.key';",
       ])
-        expect(at(line), line).toEqual([]);
+        expect.soft(at(line), line).toEqual([]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+  it('sees every refusal of `roadmap close`: they stand in tables (board.js CLOSE_SAY, kermach.ts CLOSE_KEYS)', () => {
+    const keys = new Set(found.uses.map((u) => u.key));
+    expect(Object.keys(dictOf('en')).filter((k) => k.startsWith('close.') && !keys.has(k))).toEqual([]);
   });
   it('the English, Ukrainian and German dictionaries have the same keys', () => {
     // Also the keys built at run time, which the search of the code cannot see.
