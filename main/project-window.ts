@@ -160,7 +160,7 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   // The page has its project in the address: its first picture needs it (main/first-look.ts).
   const page = `${pages.NEXT_PAGE.project}?id=${encodeURIComponent(p.id)}`;
   // No ready-to-show for long: the journal says why (D-063).
-  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, page: 'next', disk: false, log: c.log, app });
+  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, log: c.log, app });
   void legacyStorage.take().then(() => {
     step('перенос localStorage пройден');
     if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl(page));

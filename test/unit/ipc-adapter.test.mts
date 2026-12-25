@@ -209,51 +209,6 @@ describe('main/ipc/adapter.ts', () => {
     expect(s.lines).toHaveLength(3);
   });
 
-  // divergence: D-036
-  it("checks the new-page channels (access 'next') with allowedNext before the payload: a legacy page's crooked call writes one line", async () => {
-    const f = fake();
-    const lines: string[] = [];
-    const checked: string[] = [];
-    const legacy = { page: 'legacy', returnValue: undefined as unknown, sender: { id: 1 } };
-    const next = { page: 'next', returnValue: undefined as unknown, sender: { id: 1 } };
-    // The sender check as main/sender.ts does it: a legacy page passes allowed, and allowedNext refuses it with its line.
-    adapter._use({
-      ipcMain: f.ipcMain,
-      allowed: (_e, ch) => {
-        checked.push(`allowed ${ch}`);
-        return true;
-      },
-      allowedNext: (e, ch) => {
-        checked.push(`allowedNext ${ch}`);
-        if (e.page === 'next') return true;
-        lines.push(`вызов ${ch} отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html`);
-        return false;
-      },
-      log: (m) => lines.push(m),
-      loadAfterMs: 0,
-    });
-    const got: unknown[] = [];
-    adapter.serve('settings', { 'prefs:set': (_e, p) => got.push(p) as never });
-    adapter.serve('projects', { 'projects:remove': () => ({ ok: true }) });
-    const set = f.handles.get('prefs:set') as Listener;
-    expect(await set(legacy, 7)).toEqual({ error: 'вызов не из окна программы' });
-    await settle();
-    expect(got).toEqual([]);
-    expect(lines).toEqual([
-      'вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html',
-    ]);
-    // A new page passes, and its crooked payload is reported as before (D-017).
-    await set(next, 8);
-    await settle();
-    expect(got).toEqual([8]);
-    expect(lines.slice(1)).toEqual([
-      'вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл',
-    ]);
-    // A channel of access 'app' still goes by allowed alone.
-    await (f.handles.get('projects:remove') as Listener)(legacy, 'p1');
-    expect(checked).toEqual(['allowedNext prefs:set', 'allowedNext prefs:set', 'allowed projects:remove']);
-  });
-
   it('does not check the raw data plane', async () => {
     const s = setup();
     adapter.serveRaw('term:resize', () => undefined);

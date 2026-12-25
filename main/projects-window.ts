@@ -803,8 +803,6 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
   // No ready-to-show for long: the journal says why (D-063).
   const step = startWatch.watch(win, {
     name: 'окно «Проекты»',
-    page: 'next',
-    disk: false,
     log: c.log,
     app,
   });

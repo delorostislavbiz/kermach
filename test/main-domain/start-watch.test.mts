@@ -43,9 +43,9 @@ const page =
 
 let lines: string[] = [];
 let app = new EventEmitter();
-const open = (o: { page?: 'legacy' | 'next'; disk?: boolean } = {}) => {
+const open = () => {
   const win = new FakeWindow();
-  const step = watch(win, { name: 'окно', page: 'next', disk: false, log: (m) => lines.push(m), app, system, ...o });
+  const step = watch(win, { name: 'окно', log: (m) => lines.push(m), app, system });
   return { win, wc: win.webContents, step };
 };
 const START = { isMainFrame: true, isSameDocument: false };
@@ -196,8 +196,6 @@ describe('the watch of a start (main/start-watch.ts)', () => {
 describe('the record (main/start-report.ts)', () => {
   const START_OF = (over: object = {}) => ({
     name: 'окно',
-    page: 'next' as const,
-    disk: false,
     from: Date.now() - 10_000,
     steps: [],
     committed: true,
@@ -269,12 +267,6 @@ describe('the record (main/start-report.ts)', () => {
     expect(t).toContain('readyState: loading');
     expect(t).toContain('отметка data-ready: нет;');
     expect(t).toContain('процесс страницы: 77, отвечает');
-  });
-
-  it('the legacy page has no data-ready, and the one from the disk no files of the scheme', async () => {
-    const t = await text({ page: 'legacy', disk: true });
-    expect(t).toContain('отметка data-ready: у старой страницы её нет');
-    expect(t).toContain('файлы страницы: с диска, мимо схемы');
   });
 });
 

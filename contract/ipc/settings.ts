@@ -73,17 +73,13 @@ export const settings = RpcGroup.make(
   invoke0('apikey:check', orError(Schema.Struct({ ok: Schema.Boolean, error: Schema.optionalKey(Schema.String) }))),
   invokeN('tabIcons:add', [Schema.String, opt(Schema.String)], orError(Schema.Struct({ list: IconList }))),
   invokeN('tabIcons:remove', [Schema.String], orError(Schema.Struct({ list: IconList }))),
-  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page, and the four preferences. The legacy
-  // pages never call them, and a call from one is refused (access `next`, D-036).
+  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a page, and the four preferences (D-036).
   invokeN(
     'settings:first',
     [opt(Schema.Struct({ parts: Schema.optionalKey(Schema.Array(FirstPart)) }))],
     orError(FirstRead),
-    { access: 'next' },
   ),
-  invoke0('prefs:get', orError(Prefs), { access: 'next' }),
-  invokeN('prefs:set', [PrefsPatch], orError(Prefs), { access: 'next' }),
-  invokeN('prefs:import', [PrefsFound], orError(Schema.Struct({ imported: Schema.Boolean, prefs: Prefs })), {
-    access: 'next',
-  }),
+  invoke0('prefs:get', orError(Prefs)),
+  invokeN('prefs:set', [PrefsPatch], orError(Prefs)),
+  invokeN('prefs:import', [PrefsFound], orError(Schema.Struct({ imported: Schema.Boolean, prefs: Prefs }))),
 );

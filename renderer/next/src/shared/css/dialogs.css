@@ -1,231 +1,1132 @@
-
-  .dlg-back, .dlg-menu-back { position: fixed; inset: 0; z-index: 1000; -webkit-app-region: no-drag; }
-  .dlg-back { background: var(--overlay); display: flex; align-items: center; justify-content: center; }
-  .dlg { width: var(--w); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); background: var(--bg); border: 1px solid rgba(var(--muted-rgb),.22); border-radius: 8px;
-    display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.45); outline: 0; color: var(--text); font: 13px 'Segoe UI', system-ui, sans-serif; }
-  .dlg-title { height: 36px; display: flex; align-items: center; padding-left: 14px; flex-shrink: 0; }
-  .dlg-title .t { flex: 1; font-size: 12px; }
-  .dlg-title .x { width: 46px; height: 100%; display: flex; align-items: center; justify-content: center; }
-  .dlg-title .x:hover { background: var(--danger); color: #fff; }
-  .dlg-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 6px 16px 16px; }
-  /* «Настройки» (t336): разделы не сжимаются — иначе раздел «Плагины» ниже своего содержимого, и строки под ним налезают на выключатели; не влезло — прокрутка. */
-  .dlg-body.scroll { overflow-y: auto; }
-  .dlg-body.scroll > * { flex-shrink: 0; }
-  .dlg .sec { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-  .dlg .cap { font-size: 11px; color: var(--muted); }
-  .dlg .prev { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px 0 6px; border-radius: 4px; background: var(--hover); margin-top: -2px; }
-  .dlg .prev .strip { width: 3px; height: 28px; border-radius: 2px; flex-shrink: 0; }
-  .dlg .prev .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .dlg .prev .n { font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dlg .prev .s { font-size: 11px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 30 цветов (t1662) — три ряда по 10 на всю ширину, «Свой цвет» — строкой под ними. */
-  .dlg .pal { display: grid; grid-template-columns: repeat(10, 26px); justify-content: space-between; align-items: center; gap: 8px 0; }
-  .dlg .sec:has(> .pal) { flex-shrink: 0; } /* В низком окне палитра не сжимается: иначе «Свой цвет» наезжает на подпись «Значок» (t1662). */
-  .dlg .sw { width: 26px; height: 26px; border-radius: 4px; display: flex; align-items: center; justify-content: center; outline-offset: 2px; flex-shrink: 0; }
-  .dlg .sw.on { outline: 2px solid var(--text); }
-  .dlg .own { grid-column: 1 / -1; justify-self: start; margin-top: 2px; position: relative; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 4px; font-size: 12px; white-space: nowrap; }
-  .dlg .own:hover { background: var(--hover); }
-  .dlg .own.on { border-color: var(--text); }
-  .dlg .own i { width: 16px; height: 16px; border-radius: 3px; display: none; align-items: center; justify-content: center; }
-  .dlg .own.on i { display: flex; }
-  .dlg .own input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; border: 0; padding: 0; }
-  .dlg .head { display: flex; align-items: center; }
-  .dlg .head .cap { flex: 1; }
-  .dlg .find { width: 200px; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.18); border-radius: 4px; }
-  .dlg .find:focus-within { border-color: rgba(var(--muted-rgb),.4); }
-  .dlg .find input, .dlg .field { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 12px 'Segoe UI', system-ui, sans-serif; }
-  .dlg .find input::placeholder { color: var(--muted); }
-  .dlg .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; overflow-y: auto; min-height: 0; }
-  .dlg .g { height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 4px; outline-offset: -1px; }
-  .dlg .g:hover, .dlg .g.on { background: var(--hover); }
-  .dlg .g.on { outline: 1px solid var(--c); }
-  .dlg .ci-own { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-  .dlg .ci-own .g { position: relative; width: 44px; }
-  .dlg .ci-own .del { position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; display: none; align-items: center; justify-content: center; border-radius: 7px; background: var(--hover); cursor: pointer; }
-  .dlg .ci-own .g:hover .del { display: flex; }
-  .dlg .ci-own-add { height: 26px; padding: 0 10px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 13px; background: transparent; color: inherit; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
-  .dlg .ci-own-add:hover { background: var(--hover); }
-  .dlg .ci-own-err { font-size: 12px; flex-basis: 100%; }
-  .dlg .ci-own-err:empty { display: none; }
-  /* Плитка значка в заголовке «Переименовать», подсказка клавиш, «+» у «Свой цвет» — только в виде Kermach (ниже). */
-  .dlg-title .pic, .dlg .rn-hint, .dlg .own .plus { display: none; }
-  .dlg .none { grid-column: 1 / -1; padding: 14px 0; text-align: center; color: var(--muted); font-size: 12px; }
-  .dlg .field { height: 32px; padding: 0 10px; font-size: 13px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.18); border-radius: 4px; }
-  .dlg .field:focus { border-color: rgba(var(--muted-rgb),.4); }
-  .dlg .msg { display: flex; flex-direction: column; gap: 6px; line-height: 18px; }
-  .dlg .msg .muted { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; white-space: pre-line; }
-  .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
-  .dlg .btns button { height: 30px; padding: 0 16px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 4px; background: none; color: var(--text); font: 13px 'Segoe UI', system-ui, sans-serif; outline-offset: 2px; }
-  .dlg .btns button:hover { background: var(--hover); }
-  .dlg .btns button:focus-visible { outline: 1px solid var(--text); }
-  .dlg .btns .ok { background: var(--button); border-color: var(--button); color: var(--button-fg); }
-  .dlg .btns .ok:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-  .dlg .btns .ok:disabled { opacity: .45; }
-  .dlg .btns .danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-  .dlg .btns .danger:hover { background: var(--danger-hover); border-color: var(--danger-hover); }
-  .dlg .seg { display: flex; gap: 8px; }
-  .dlg .seg button:disabled { opacity: .45; cursor: default; }
-  .dlg .seg button, .dlg .stepper button, .dlg .stepper input { height: 30px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 4px; background: none; color: var(--text); font: 13px 'Segoe UI', system-ui, sans-serif; outline-offset: 2px; }
-  .dlg .seg button { flex: 1; }
-  .dlg .seg button:hover, .dlg .stepper button:hover { background: var(--hover); }
-  .dlg .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .dlg .seg button:focus-visible, .dlg .stepper button:focus-visible { outline: 1px solid var(--text); }
-  .dlg .stepper { display: flex; align-items: center; gap: 8px; }
-  .dlg .stepper button { width: 30px; padding: 0; }
-  .dlg .stepper input { width: 64px; padding: 0 8px; text-align: center; background: var(--hover); }
-  .dlg .stepper .hint { color: var(--muted); font-size: 12px; }
-  .dlg .chk { display: flex; align-items: center; gap: 10px; }
-  .dlg .chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-  .dlg .chk.ntfr { margin-top: 8px; }
-  /* «Настройки» (t669, Д-19): окошко 780×640, разделы слева 200 px, справа заголовок раздела и карточки; прокручивается только правая часть.
+.dlg-back,
+.dlg-menu-back {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  -webkit-app-region: no-drag;
+}
+.dlg-back {
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dlg {
+  width: var(--w);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  background: var(--bg);
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  outline: 0;
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+.dlg-title {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  flex-shrink: 0;
+}
+.dlg-title .t {
+  flex: 1;
+  font-size: 12px;
+}
+.dlg-title .x {
+  width: 46px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dlg-title .x:hover {
+  background: var(--danger);
+  color: #fff;
+}
+.dlg-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 16px 16px;
+}
+/* «Настройки» (t336): разделы не сжимаются — иначе раздел «Плагины» ниже своего содержимого, и строки под ним налезают на выключатели; не влезло — прокрутка. */
+.dlg-body.scroll {
+  overflow-y: auto;
+}
+.dlg-body.scroll > * {
+  flex-shrink: 0;
+}
+.dlg .sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.dlg .cap {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dlg .prev {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px 0 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  margin-top: -2px;
+}
+.dlg .prev .strip {
+  width: 3px;
+  height: 28px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.dlg .prev .text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dlg .prev .n {
+  font-size: 13px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dlg .prev .s {
+  font-size: 11px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 30 цветов (t1662) — три ряда по 10 на всю ширину, «Свой цвет» — строкой под ними. */
+.dlg .pal {
+  display: grid;
+  grid-template-columns: repeat(10, 26px);
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 0;
+}
+.dlg .sec:has(> .pal) {
+  flex-shrink: 0;
+} /* В низком окне палитра не сжимается: иначе «Свой цвет» наезжает на подпись «Значок» (t1662). */
+.dlg .sw {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline-offset: 2px;
+  flex-shrink: 0;
+}
+.dlg .sw.on {
+  outline: 2px solid var(--text);
+}
+.dlg .own {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 2px;
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid rgba(var(--muted-rgb), 0.25);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dlg .own:hover {
+  background: var(--hover);
+}
+.dlg .own.on {
+  border-color: var(--text);
+}
+.dlg .own i {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.dlg .own.on i {
+  display: flex;
+}
+.dlg .own input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+}
+.dlg .head {
+  display: flex;
+  align-items: center;
+}
+.dlg .head .cap {
+  flex: 1;
+}
+.dlg .find {
+  width: 200px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--hover);
+  border: 1px solid rgba(var(--muted-rgb), 0.18);
+  border-radius: 4px;
+}
+.dlg .find:focus-within {
+  border-color: rgba(var(--muted-rgb), 0.4);
+}
+.dlg .find input,
+.dlg .field {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font:
+    12px 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+.dlg .find input::placeholder {
+  color: var(--muted);
+}
+.dlg .grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.dlg .g {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  outline-offset: -1px;
+}
+.dlg .g:hover,
+.dlg .g.on {
+  background: var(--hover);
+}
+.dlg .g.on {
+  outline: 1px solid var(--c);
+}
+.dlg .ci-own {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.dlg .ci-own .g {
+  position: relative;
+  width: 44px;
+}
+.dlg .ci-own .del {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 14px;
+  height: 14px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--hover);
+  cursor: pointer;
+}
+.dlg .ci-own .g:hover .del {
+  display: flex;
+}
+.dlg .ci-own-add {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(var(--muted-rgb), 0.25);
+  border-radius: 13px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dlg .ci-own-add:hover {
+  background: var(--hover);
+}
+.dlg .ci-own-err {
+  font-size: 12px;
+  flex-basis: 100%;
+}
+.dlg .ci-own-err:empty {
+  display: none;
+}
+/* Плитка значка в заголовке «Переименовать», подсказка клавиш, «+» у «Свой цвет» — только в виде Kermach (ниже). */
+.dlg-title .pic,
+.dlg .rn-hint,
+.dlg .own .plus {
+  display: none;
+}
+.dlg .none {
+  grid-column: 1 / -1;
+  padding: 14px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dlg .field {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  background: var(--hover);
+  border: 1px solid rgba(var(--muted-rgb), 0.18);
+  border-radius: 4px;
+}
+.dlg .field:focus {
+  border-color: rgba(var(--muted-rgb), 0.4);
+}
+.dlg .msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 18px;
+}
+.dlg .msg .muted {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.dlg .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+.dlg .btns button {
+  height: 30px;
+  padding: 0 16px;
+  border: 1px solid rgba(var(--muted-rgb), 0.25);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  outline-offset: 2px;
+}
+.dlg .btns button:hover {
+  background: var(--hover);
+}
+.dlg .btns button:focus-visible {
+  outline: 1px solid var(--text);
+}
+.dlg .btns .ok {
+  background: var(--button);
+  border-color: var(--button);
+  color: var(--button-fg);
+}
+.dlg .btns .ok:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.dlg .btns .ok:disabled {
+  opacity: 0.45;
+}
+.dlg .btns .danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.dlg .btns .danger:hover {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+}
+.dlg .seg {
+  display: flex;
+  gap: 8px;
+}
+.dlg .seg button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.dlg .seg button,
+.dlg .stepper button,
+.dlg .stepper input {
+  height: 30px;
+  border: 1px solid rgba(var(--muted-rgb), 0.25);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  outline-offset: 2px;
+}
+.dlg .seg button {
+  flex: 1;
+}
+.dlg .seg button:hover,
+.dlg .stepper button:hover {
+  background: var(--hover);
+}
+.dlg .seg button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.dlg .seg button:focus-visible,
+.dlg .stepper button:focus-visible {
+  outline: 1px solid var(--text);
+}
+.dlg .stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dlg .stepper button {
+  width: 30px;
+  padding: 0;
+}
+.dlg .stepper input {
+  width: 64px;
+  padding: 0 8px;
+  text-align: center;
+  background: var(--hover);
+}
+.dlg .stepper .hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.dlg .chk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dlg .chk input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.dlg .chk.ntfr {
+  margin-top: 8px;
+}
+/* «Настройки» (t669, Д-19): окошко 780×640, разделы слева 200 px, справа заголовок раздела и карточки; прокручивается только правая часть.
      Раздел прячется атрибутом hidden — элементы и классы прежние, их ищут проверки. */
-  .dlg.set { height: 640px; }
-  .dlg.set .dlg-body { gap: 14px; }
-  /* «Остановить всё» внизу «Настроек» (t2153): только в видах Kermach и Termius Dark, в старых оформлениях кнопка осталась в шапке «Проектов». */
-  .dlg .stopr { display: none; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line, rgba(var(--muted-rgb),.22)); }
-  .dlg .stopr button { flex-shrink: 0; height: 30px; padding: 0 14px; border: 1px solid rgba(var(--danger-rgb),.55); border-radius: 6px; background: none; color: var(--danger); font: 13px 'Segoe UI', system-ui, sans-serif; white-space: nowrap; }
-  .dlg .stopr button:hover { background: rgba(var(--danger-rgb),.12); border-color: var(--danger); }
-  .dlg .stopr button:disabled { opacity: .45; background: none; }
-  .dlg .stopr .hint { min-width: 0; font-size: 12px; color: var(--muted); }
-  .dlg .stopr .hint.bad { color: var(--danger); }
-  .dlg .set-wrap { flex: 1; min-height: 0; display: flex; gap: 20px; }
-  .dlg .set-nav { flex: 0 0 200px; display: flex; flex-direction: column; gap: 2px; }
-  .dlg .set-nav button { height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); text-align: left; font: 13px 'Segoe UI', system-ui, sans-serif; outline-offset: -1px; }
-  .dlg .set-nav button:hover { background: var(--hover); color: var(--text); }
-  .dlg .set-nav button.on { background: var(--hover); color: var(--text); font-weight: 600; }
-  .dlg .set-nav button:focus-visible { outline: 1px solid var(--text); }
-  .dlg .set-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
-  .dlg .set-main > * { flex-shrink: 0; }
-  .dlg .set-h { font-size: 17px; font-weight: 600; line-height: 24px; }
-  .dlg .set-pane { display: flex; flex-direction: column; gap: 10px; }
-  .dlg .set-pane[hidden] { display: none; }
-  .dlg .set-pane > :is(.sec, .frm) { min-height: 50px; justify-content: center; padding: 12px 14px; background: var(--card, var(--hover)); border: 1px solid var(--line, rgba(var(--muted-rgb),.14)); border-radius: 10px; }
-  .dlg .set-pane > .frm { display: flex; flex-direction: column; gap: 8px; }
-  .dlg .set-pane > .sec.bvws { margin-top: 0 !important; }
-  .bvws input.bad { outline: 1px solid #e5484d; background: rgba(229,72,77,.12); }
-  .bvws .bvadd { margin-top: 6px; }
-  .bvws .bvadd:disabled { opacity: .45; }
-  /* В разделе «Браузер» строки «Мобильный», «Планшет», свои размеры и кнопка «Добавить размер» стоят ровно по левому краю: у всех inline-отступ 22 px (t1678, d431). */
-  .dlg .set-pane :is(.bvw, .bvwc, .bvaddw) { margin-left: 0 !important; }
-  .dlg .set-pane .frm .stepper { margin-left: 0 !important; }
-  .dlg .set-pane .set-off { color: var(--muted); font-size: 12px; }
-  /* Папки новых проектов и «Входящих» (t1286): поле пути, кнопка «Выбрать…», подсказка и строка ошибки. */
-  .dlg .dirs .stepper { margin-top: 6px; }
-  .dlg .dirs .stepper input.dir { flex: 1; min-width: 0; width: auto; text-align: left; }
-  .dlg .dirs .stepper button.pick { width: auto; padding: 0 12px; flex: none; }
-  .dlg .dirs .dirh { margin-top: 4px; color: var(--muted); font-size: 12px; }
-  .dlg .dirs .dire { margin-top: 4px; color: var(--danger, #e5484d); font-size: 12px; overflow-wrap: anywhere; }
-  .dlg .dirs .dirs-gap { height: 12px; }
-  /* «Агенты» (t407): весь каталог — своим окошком; прокручивается тело окошка, у списка своей прокрутки нет. В «Настройках» — найденные агенты строками .arow (t1150). */
-  .dlg .agt .row, .dlg .cxh .row, .dlg .agt .arow { display: flex; align-items: center; gap: 10px; }
-  .dlg .agt .alist { margin-bottom: 14px; }
-  /* Выключатель строки — k-switch: в темах Kermach и Termius он того же вида, что в окошке «Агенты» (ui-kermach.css), в остальных — галочка 16 px, как .fixed. */
-  .dlg .agt .arow > input { margin: 0; flex-shrink: 0; }
-  html:not(:is([data-ui="kermach"], [data-ui="termius"])) .dlg .agt .arow > input { width: 16px; height: 16px; accent-color: var(--accent); }
-  .dlg .agt .arow > .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .dlg .agt .arow .mng { height: 26px; padding: 0 10px; font-size: 12px; }
-  .dlg .agt .chk.cur { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
-  /* Хук Codex (t797): итог проверки у самого Codex и кнопка «Проверить снова». */
-  .dlg .cxh .st { flex: 1; min-width: 0; }
-  .dlg .agt .open, .dlg .agt .mng, .dlg .cxh .re, .dlg .agt .how button { height: 30px; padding: 0 14px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 4px; background: none; color: var(--text);
-    font: 13px 'Segoe UI', system-ui, sans-serif; outline-offset: 2px; flex-shrink: 0; }
-  .dlg .agt .open:hover, .dlg .agt .mng:hover, .dlg .cxh .re:hover, .dlg .agt .how button:hover { background: var(--hover); }
-  .dlg .agt .open:focus-visible, .dlg .agt .mng:focus-visible, .dlg .cxh .re:focus-visible, .dlg .agt .how button:focus-visible { outline: 1px solid var(--text); }
-  .dlg .agt .list { display: flex; flex-direction: column; gap: 12px; }
-  .dlg .agt .chk { align-items: flex-start; }
-  .dlg .agt .chk > input { margin-top: 1px; flex-shrink: 0; }
-  .dlg .agt .logo { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-  .dlg .agt .logo > * { max-width: 16px; max-height: 16px; }
-  .dlg .agt .chk > span:not(.fixed) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .dlg .agt .sub { color: var(--muted); font-size: 11px; }
-  .dlg .agt .apath { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dlg .agt .fixed { width: 16px; flex: 0 0 16px; }
-  .dlg .agt .na .logo, .dlg .agt .na .nm { opacity: .5; }
-  .dlg .agt .how { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
-  .dlg .agt .how .line { display: flex; align-items: center; gap: 6px; }
-  .dlg .agt .how code { flex: 1; min-width: 0; padding: 4px 8px; border-radius: 4px; background: var(--hover); color: var(--text); font: 12px Consolas, 'Cascadia Mono', monospace;
-    overflow-wrap: anywhere; user-select: text; cursor: text; }
-  .dlg .agt .how button { height: 24px; padding: 0 10px; font-size: 12px; }
-  .dlg .agt .how .link { align-self: flex-start; height: auto; padding: 0; border: 0; color: var(--accent); text-decoration: underline; }
-  .dlg .agt .how .link:hover { background: none; color: var(--accent-hover); }
-  .dlg-menu { position: fixed; min-width: 190px; padding: 4px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.22); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.4);
-    color: var(--text); font: 13px 'Segoe UI', system-ui, sans-serif; }
-  .dlg-menu .item { height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 10px; border-radius: 4px; white-space: nowrap; }
-  .dlg-menu .item:hover { background: rgba(var(--muted-rgb),.14); }
-  .dlg-menu .item.danger { color: var(--danger-hover); }
-  .dlg-menu .item.off { opacity: .5; cursor: default; }
-  .dlg-menu .item.off:hover { background: none; }
-  .dlg.ctx .seg button { white-space: nowrap; padding: 0 8px; }
-  .dlg.ctx .ctx-own { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-  .dlg.ctx .ctx-own input { flex: none; width: 110px; height: 30px; }
-  .dlg.ctx .ctx-note { margin-top: 10px; font-size: 12px; color: var(--muted); }
-  .dlg.ctx .ctx-err { margin-top: 6px; font-size: 12px; color: var(--danger-hover); }
-  .dlg.ctx .ctx-note:empty, .dlg.ctx .ctx-err:empty { display: none; }
-  .dlg-menu .ghead { padding: 6px 10px 2px; font-size: 10px; line-height: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; cursor: default; }
-  .dlg-menu .sep { height: 1px; margin: 4px 6px; background: rgba(var(--muted-rgb),.14); }
+.dlg.set {
+  height: 640px;
+}
+.dlg.set .dlg-body {
+  gap: 14px;
+}
+/* «Остановить всё» внизу «Настроек» (t2153): только в видах Kermach и Termius Dark, в старых оформлениях кнопка осталась в шапке «Проектов». */
+.dlg .stopr {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line, rgba(var(--muted-rgb), 0.22));
+}
+.dlg .stopr button {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid rgba(var(--danger-rgb), 0.55);
+  border-radius: 6px;
+  background: none;
+  color: var(--danger);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+.dlg .stopr button:hover {
+  background: rgba(var(--danger-rgb), 0.12);
+  border-color: var(--danger);
+}
+.dlg .stopr button:disabled {
+  opacity: 0.45;
+  background: none;
+}
+.dlg .stopr .hint {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dlg .stopr .hint.bad {
+  color: var(--danger);
+}
+.dlg .set-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 20px;
+}
+.dlg .set-nav {
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dlg .set-nav button {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  outline-offset: -1px;
+}
+.dlg .set-nav button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.dlg .set-nav button.on {
+  background: var(--hover);
+  color: var(--text);
+  font-weight: 600;
+}
+.dlg .set-nav button:focus-visible {
+  outline: 1px solid var(--text);
+}
+.dlg .set-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+.dlg .set-main > * {
+  flex-shrink: 0;
+}
+.dlg .set-h {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.dlg .set-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dlg .set-pane[hidden] {
+  display: none;
+}
+.dlg .set-pane > :is(.sec, .frm) {
+  min-height: 50px;
+  justify-content: center;
+  padding: 12px 14px;
+  background: var(--card, var(--hover));
+  border: 1px solid var(--line, rgba(var(--muted-rgb), 0.14));
+  border-radius: 10px;
+}
+.dlg .set-pane > .frm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dlg .set-pane > .sec.bvws {
+  margin-top: 0 !important;
+}
+.bvws input.bad {
+  outline: 1px solid #e5484d;
+  background: rgba(229, 72, 77, 0.12);
+}
+.bvws .bvadd {
+  margin-top: 6px;
+}
+.bvws .bvadd:disabled {
+  opacity: 0.45;
+}
+/* В разделе «Браузер» строки «Мобильный», «Планшет», свои размеры и кнопка «Добавить размер» стоят ровно по левому краю: у всех inline-отступ 22 px (t1678, d431). */
+.dlg .set-pane :is(.bvw, .bvwc, .bvaddw) {
+  margin-left: 0 !important;
+}
+.dlg .set-pane .frm .stepper {
+  margin-left: 0 !important;
+}
+.dlg .set-pane .set-off {
+  color: var(--muted);
+  font-size: 12px;
+}
+/* Папки новых проектов и «Входящих» (t1286): поле пути, кнопка «Выбрать…», подсказка и строка ошибки. */
+.dlg .dirs .stepper {
+  margin-top: 6px;
+}
+.dlg .dirs .stepper input.dir {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  text-align: left;
+}
+.dlg .dirs .stepper button.pick {
+  width: auto;
+  padding: 0 12px;
+  flex: none;
+}
+.dlg .dirs .dirh {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dlg .dirs .dire {
+  margin-top: 4px;
+  color: var(--danger, #e5484d);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.dlg .dirs .dirs-gap {
+  height: 12px;
+}
+/* «Агенты» (t407): весь каталог — своим окошком; прокручивается тело окошка, у списка своей прокрутки нет. В «Настройках» — найденные агенты строками .arow (t1150). */
+.dlg .agt .row,
+.dlg .cxh .row,
+.dlg .agt .arow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dlg .agt .alist {
+  margin-bottom: 14px;
+}
+/* Выключатель строки — k-switch: в темах Kermach и Termius он того же вида, что в окошке «Агенты» (ui-kermach.css), в остальных — галочка 16 px, как .fixed. */
+.dlg .agt .arow > input {
+  margin: 0;
+  flex-shrink: 0;
+}
+html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.dlg .agt .arow > .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dlg .agt .arow .mng {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.dlg .agt .chk.cur {
+  outline: 1px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+/* Хук Codex (t797): итог проверки у самого Codex и кнопка «Проверить снова». */
+.dlg .cxh .st {
+  flex: 1;
+  min-width: 0;
+}
+.dlg .agt .open,
+.dlg .agt .mng,
+.dlg .cxh .re,
+.dlg .agt .how button {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid rgba(var(--muted-rgb), 0.25);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  outline-offset: 2px;
+  flex-shrink: 0;
+}
+.dlg .agt .open:hover,
+.dlg .agt .mng:hover,
+.dlg .cxh .re:hover,
+.dlg .agt .how button:hover {
+  background: var(--hover);
+}
+.dlg .agt .open:focus-visible,
+.dlg .agt .mng:focus-visible,
+.dlg .cxh .re:focus-visible,
+.dlg .agt .how button:focus-visible {
+  outline: 1px solid var(--text);
+}
+.dlg .agt .list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dlg .agt .chk {
+  align-items: flex-start;
+}
+.dlg .agt .chk > input {
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+.dlg .agt .logo {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dlg .agt .logo > * {
+  max-width: 16px;
+  max-height: 16px;
+}
+.dlg .agt .chk > span:not(.fixed) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dlg .agt .sub {
+  color: var(--muted);
+  font-size: 11px;
+}
+.dlg .agt .apath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dlg .agt .fixed {
+  width: 16px;
+  flex: 0 0 16px;
+}
+.dlg .agt .na .logo,
+.dlg .agt .na .nm {
+  opacity: 0.5;
+}
+.dlg .agt .how {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 5px;
+}
+.dlg .agt .how .line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dlg .agt .how code {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--text);
+  font:
+    12px Consolas,
+    'Cascadia Mono',
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
+}
+.dlg .agt .how button {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.dlg .agt .how .link {
+  align-self: flex-start;
+  height: auto;
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.dlg .agt .how .link:hover {
+  background: none;
+  color: var(--accent-hover);
+}
+.dlg-menu {
+  position: fixed;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--hover);
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+.dlg-menu .item {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.dlg-menu .item:hover {
+  background: rgba(var(--muted-rgb), 0.14);
+}
+.dlg-menu .item.danger {
+  color: var(--danger-hover);
+}
+.dlg-menu .item.off {
+  opacity: 0.5;
+  cursor: default;
+}
+.dlg-menu .item.off:hover {
+  background: none;
+}
+.dlg.ctx .seg button {
+  white-space: nowrap;
+  padding: 0 8px;
+}
+.dlg.ctx .ctx-own {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.dlg.ctx .ctx-own input {
+  flex: none;
+  width: 110px;
+  height: 30px;
+}
+.dlg.ctx .ctx-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dlg.ctx .ctx-err {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--danger-hover);
+}
+.dlg.ctx .ctx-note:empty,
+.dlg.ctx .ctx-err:empty {
+  display: none;
+}
+.dlg-menu .ghead {
+  padding: 6px 10px 2px;
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: default;
+}
+.dlg-menu .sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(var(--muted-rgb), 0.14);
+}
 
-  /* Kermach и Termius Dark (этап d1, пачка 4: t666–t668) — ряд «Окошки» макета Claude Design (template.html 318–396). Теней нет: глубина фоном и рамкой.
+/* Kermach и Termius Dark (этап d1, пачка 4: t666–t668) — ряд «Окошки» макета Claude Design (template.html 318–396). Теней нет: глубина фоном и рамкой.
      Цвет --c ставит окошко: выбранный цвет в «Цвет и значок», цвет терминала в «Переименовать»; тинт — доля --tint-a, как в макете. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg { border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg.ci { width: 560px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg:is(.rn, .q) { width: 440px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-title { height: 48px; gap: 10px; padding: 0 8px 0 20px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-title .t { font-size: var(--fs-title); font-weight: 600; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-title .x { width: 30px; height: 30px; border-radius: 15px; color: var(--muted); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-title .x:hover { background: var(--hover); color: var(--text); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-title .pic { display: flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 8px;
-    background: color-mix(in srgb, var(--c) calc(var(--tint-a, .18) * 100%), transparent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-body { gap: 18px; padding: 0 20px 20px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg:is(.rn, .q) .dlg-body { gap: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .cap { font-weight: 600; padding: 0 2px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .sec:has(> .prev) { gap: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .prev { height: 54px; gap: 12px; padding: 0 12px; margin-top: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .prev .strip { order: 2; width: 4px; height: 30px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .prev .pic { width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px;
-    background: color-mix(in srgb, var(--c) calc(var(--tint-a, .18) * 100% + 4%), transparent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .prev .n { font-size: var(--fs-name); font-weight: 500; }
-  /* «Свой цвет» — капсула справа от подписи «Цвет», как в макете; в разметке она осталась в .pal, ставится поверх строки подписи. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .sec:has(> .pal) { position: relative; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .sec:has(> .pal) > .cap { height: 24px; display: flex; align-items: center; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .pal { grid-template-columns: repeat(10, 34px); gap: 8px 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .sw { width: auto; height: auto; aspect-ratio: 1; border-radius: 50%; transition: transform .2s cubic-bezier(.3,1.6,.5,1); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .sw:hover { transform: scale(1.15); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .own { position: absolute; top: 0; right: 2px; margin: 0; height: 24px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .own.on { border-color: var(--text); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .own i { border-radius: 50%; width: 14px; height: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .own .plus { display: flex; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .own.on .plus { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .head { gap: 10px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .find { width: 220px; height: 30px; padding: 0 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .find:focus-within { border-color: var(--accent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .find input { font-size: var(--fs-btn); }
-  /* Сетка значков: 9 колонок, 272 px с прокруткой; в низком окне сжимается, а не выталкивает кнопки. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .grid { grid-template-columns: repeat(9, minmax(0, 1fr)); flex: 0 1 272px; min-height: 96px; align-content: start; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .g { border-radius: 8px; transition: background .15s, transform .2s cubic-bezier(.3,1.6,.5,1); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .g.on { outline-width: 1.5px; background: color-mix(in srgb, var(--c) calc(var(--tint-a, .18) * 100%), transparent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .g:hover { background: var(--hover); transform: scale(1.08); }
-  /* «Переименовать» (t668): поле 36 px с рамкой 2 px акцентом, выделение — акцент 28 %. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg.rn .field { flex: none; height: 36px; border: 2px solid var(--accent); box-shadow: none; background: var(--card); font-size: var(--fs-name); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg.rn .field::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .rn-hint { display: block; margin-top: -6px; font-size: var(--fs-desc); color: var(--muted); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .btns { padding-top: 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .stopr { display: flex; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .btns button { padding: 0 18px; font-size: var(--fs-base); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .btns :is(.ok, .danger) { padding: 0 20px; font-weight: 500; }
-  /* Меню правого щелчка (t666): 220 px, пункт 30 px; под мышью — акцент; опасный пункт — --danger. Значки красятся цветом текста пункта.
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg {
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: none;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg.ci {
+  width: 560px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg:is(.rn, .q) {
+  width: 440px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title {
+  height: 48px;
+  gap: 10px;
+  padding: 0 8px 0 20px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .t {
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .x {
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+  color: var(--muted);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .pic {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) calc(var(--tint-a, 0.18) * 100%), transparent);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-body {
+  gap: 18px;
+  padding: 0 20px 20px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg:is(.rn, .q) .dlg-body {
+  gap: 14px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .cap {
+  font-weight: 600;
+  padding: 0 2px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .sec:has(> .prev) {
+  gap: 6px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev {
+  height: 54px;
+  gap: 12px;
+  padding: 0 12px;
+  margin-top: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev .strip {
+  order: 2;
+  width: 4px;
+  height: 30px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev .pic {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) calc(var(--tint-a, 0.18) * 100% + 4%), transparent);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev .n {
+  font-size: var(--fs-name);
+  font-weight: 500;
+}
+/* «Свой цвет» — капсула справа от подписи «Цвет», как в макете; в разметке она осталась в .pal, ставится поверх строки подписи. */
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .sec:has(> .pal) {
+  position: relative;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .sec:has(> .pal) > .cap {
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .pal {
+  grid-template-columns: repeat(10, 34px);
+  gap: 8px 0;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .sw {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .sw:hover {
+  transform: scale(1.15);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  margin: 0;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own.on {
+  border-color: var(--text);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own i {
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own .plus {
+  display: flex;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own.on .plus {
+  display: none;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .head {
+  gap: 10px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find {
+  width: 220px;
+  height: 30px;
+  padding: 0 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find:focus-within {
+  border-color: var(--accent);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find input {
+  font-size: var(--fs-btn);
+}
+/* Сетка значков: 9 колонок, 272 px с прокруткой; в низком окне сжимается, а не выталкивает кнопки. */
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .grid {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  flex: 0 1 272px;
+  min-height: 96px;
+  align-content: start;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .g {
+  border-radius: 8px;
+  transition:
+    background 0.15s,
+    transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .g.on {
+  outline-width: 1.5px;
+  background: color-mix(in srgb, var(--c) calc(var(--tint-a, 0.18) * 100%), transparent);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .g:hover {
+  background: var(--hover);
+  transform: scale(1.08);
+}
+/* «Переименовать» (t668): поле 36 px с рамкой 2 px акцентом, выделение — акцент 28 %. */
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg.rn .field {
+  flex: none;
+  height: 36px;
+  border: 2px solid var(--accent);
+  box-shadow: none;
+  background: var(--card);
+  font-size: var(--fs-name);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg.rn .field::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .rn-hint {
+  display: block;
+  margin-top: -6px;
+  font-size: var(--fs-desc);
+  color: var(--muted);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .btns {
+  padding-top: 0;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .stopr {
+  display: flex;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .btns button {
+  padding: 0 18px;
+  font-size: var(--fs-base);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .btns :is(.ok, .danger) {
+  padding: 0 20px;
+  font-weight: 500;
+}
+/* Меню правого щелчка (t666): 220 px, пункт 30 px; под мышью — акцент; опасный пункт — --danger. Значки красятся цветом текста пункта.
      Подсказка клавиш — из data-kbd через ::after: textContent пункта остаётся подписью (по ней ищут пункт проверки t164-pin). */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu { min-width: 220px; padding: 5px; display: flex; flex-direction: column; gap: 1px; background: var(--menu); border: 1px solid var(--line-strong); border-radius: 10px;
-    box-shadow: none; font-family: var(--font-ui); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item { padding: 0 10px; border-radius: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item > svg { flex-shrink: 0; stroke: currentColor; color: currentColor; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item:hover { background: var(--accent); color: var(--on-accent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item.danger { color: var(--danger); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item.danger:hover { background: var(--danger); color: #fff; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item[data-kbd]::after { content: attr(data-kbd); margin-left: auto; padding-left: 16px; font-size: var(--fs-cap); color: var(--muted); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .item:is(:hover, .danger)[data-kbd]::after { color: inherit; opacity: .7; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu .sep { margin: 4px 6px; background: var(--line); }
-  /* Появление меню: прозрачность и масштаб от угла у курсора, .18 s. Сдвига на 4 px из макета нет: он заводил бы меню на точку щелчка (step3-10). */
-  @keyframes dlgPop { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu.pop { animation: dlgPop .18s var(--ease-in) backwards; }
-  @media (prefers-reduced-motion: reduce) { html:is([data-ui="kermach"], [data-ui="termius"]) .dlg-menu.pop { animation: none; } }
-  
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu {
+  min-width: 220px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--menu);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: none;
+  font-family: var(--font-ui);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item {
+  padding: 0 10px;
+  border-radius: 6px;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item > svg {
+  flex-shrink: 0;
+  stroke: currentColor;
+  color: currentColor;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item.danger {
+  color: var(--danger);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item.danger:hover {
+  background: var(--danger);
+  color: #fff;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item[data-kbd]::after {
+  content: attr(data-kbd);
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: var(--fs-cap);
+  color: var(--muted);
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item:is(:hover, .danger)[data-kbd]::after {
+  color: inherit;
+  opacity: 0.7;
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .sep {
+  margin: 4px 6px;
+  background: var(--line);
+}
+/* Появление меню: прозрачность и масштаб от угла у курсора, .18 s. Сдвига на 4 px из макета нет: он заводил бы меню на точку щелчка (step3-10). */
+@keyframes dlgPop {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu.pop {
+  animation: dlgPop 0.18s var(--ease-in) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu.pop {
+    animation: none;
+  }
+}

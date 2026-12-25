@@ -901,14 +901,13 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       // nothing to do, as before
     }
   }
-  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page and the four preferences. The legacy
-  // pages never call them, and a call from one is refused by the adapter before its payload is read (access `next`,
-  // main/ipc/channels.ts, sender.allowedNext; D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
+  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a page and the four preferences
+  // (D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
   prefsOf = c;
   prefsModule?.init(c);
   const tellPrefs = (prefs: WindowPrefs) => {
-    // As apply() sends settings:changed (a Page is the window's webContents), but only to the windows on a new page
-    // (D-036, as term:attached by answer Q2): a legacy page and a plugin's own window get no new event.
+    // As apply() sends settings:changed (a Page is the window's webContents), but only to the pages of the
+    // program (D-036, as term:attached by answer Q2): a plugin's own window gets no such event.
     for (const w of pages()) if (sender.nextPage(w.getURL())) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
   };
   serveSettings('settings:first', (_e, ask) => {

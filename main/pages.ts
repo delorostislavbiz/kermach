@@ -1,5 +1,5 @@
 // The two pages of the program's windows, built by Vite into renderer/dist/ (renderer/next/). Until S10 of Migration 05
-// each window could load its legacy page instead, by the key `pages` of settings.json or the switch `--pages` (D-034);
+// each window could load a legacy page instead, by the key `pages` of settings.json or the switch `--pages` (D-034);
 // both do nothing now (D-069).
 
 /** The page of each window inside renderer/, as the scheme serves it (main/app-scheme.ts pageUrl). */

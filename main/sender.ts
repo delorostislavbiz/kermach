@@ -73,22 +73,9 @@ function refuse(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, channel:
 }
 
 /**
- * The check of the four channels of Migration 05 (settings:first, prefs:get, prefs:set, prefs:import; D-036): allowed,
- * and the page is one of the two new pages. A legacy page gets the same refusal as a foreign one, with the reason
- * «не новая страница» (the owner's decision of 16.12.2026, variant (b)): under legacy no file, no import, no event.
- */
-export function allowedNext(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, channel: string): boolean {
-  if (!allowed(e, channel)) return false;
-  const url = String(e.senderFrame ? e.senderFrame.url : '');
-  if (nextPage(url)) return true;
-  refuse(e, channel, 'не новая страница', url);
-  return false;
-}
-
-/**
- * Whether `url` is one of the two new pages of Migration 05 (D-033), by the same rules as allowed: the scheme, a file
+ * Whether `url` is one of the two pages of the program (D-033), by the same rules as allowed: the scheme, a file
  * inside the renderer folder, dist/project.html or dist/projects.html. main/settings.ts sends prefs:changed only to
- * these (D-036): a legacy page and a plugin's own window get nothing new.
+ * these (D-036): a plugin's own window gets no such event.
  */
 export function nextPage(url: string): boolean {
   if (!url.startsWith(`${appScheme.SCHEME}:`)) return false;

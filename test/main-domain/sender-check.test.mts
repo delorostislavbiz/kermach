@@ -66,6 +66,14 @@ describe('main/sender.ts allowed()', () => {
   });
 });
 
+describe('main/app-scheme.ts fileOf()', () => {
+  it('serves the folder of the pages and not xterm: it is in their bundle since the legacy pages went (S10)', () => {
+    const { fileOf } = req('../../dist/main/app-scheme.js') as typeof import('../../main/app-scheme.ts');
+    expect(fileOf(scheme('theme.css'), '')).toBe(path.join(renderer, 'theme.css'));
+    expect(fileOf('kermach-app://app/node_modules/@xterm/xterm/lib/xterm.js', '')).toBe('');
+  });
+});
+
 describe('main/sender.ts allowed(): the two pages', () => {
   // divergence: D-033
   it('answers dist/project.html and dist/projects.html from the scheme (with a query or hash)', () => {
@@ -78,7 +86,7 @@ describe('main/sender.ts allowed(): the two pages', () => {
   it('refuses every other address of docs/migration-05-spikes.md §1.3, each with a journal line', () => {
     const from = lines.length;
     const refused = [
-      // the new pages from file://: their module scripts do not run there
+      // the pages from file://: their module scripts do not run there
       file('dist/project.html'),
       file('dist/projects.html'),
       // another .html of dist/, a chunk, the sources in renderer/next/
@@ -103,7 +111,7 @@ describe('main/sender.ts allowed(): the two pages', () => {
   });
 
   // divergence: D-036
-  it('nextPage(): only the two new pages from the scheme, the windows prefs:changed goes to', () => {
+  it('nextPage(): only the two pages from the scheme, the windows prefs:changed goes to', () => {
     expect(sender.nextPage(scheme('dist/project.html'))).toBe(true);
     expect(sender.nextPage(`${scheme('dist/projects.html')}?x=1#y`)).toBe(true);
     for (const url of [
@@ -112,7 +120,7 @@ describe('main/sender.ts allowed(): the two pages', () => {
       scheme('projects.html'),
       file('index.html'),
       file('projects.html'),
-      // the new pages from file://, another .html of dist/, a plugin's own window, a foreign page
+      // the pages from file://, another .html of dist/, a plugin's own window, a foreign page
       file('dist/project.html'),
       scheme('dist/workbench.html'),
       'kermach-app://app/plugins/automations/window.html',
@@ -121,27 +129,5 @@ describe('main/sender.ts allowed(): the two pages', () => {
       '',
     ])
       expect(sender.nextPage(url), url).toBe(false);
-  });
-
-  // divergence: D-036
-  it('allowedNext(): the four channels of 05 answer only the two pages; the address of a legacy page gets the refusal and a line', () => {
-    const from = lines.length;
-    const next = (url: string | null, kind: 'main' | 'sub' = 'main') =>
-      sender.allowedNext(event(url, kind), `t:${++n}`);
-    expect(next(scheme('dist/project.html'))).toBe(true);
-    expect(next(`${scheme('dist/projects.html')}?x=1#y`)).toBe(true);
-    expect(lines.length - from).toBe(0);
-    const refused = [scheme('index.html'), scheme('projects.html'), file('index.html'), file('projects.html')];
-    for (const url of refused) expect(next(url), url).toBe(false);
-    const said = lines.slice(from);
-    expect(said.length).toBe(refused.length);
-    for (const l of said) expect(l).toMatch(/^вызов t:\d+ отклонён \(не страница программы, window 5\): /);
-    // a foreign page and a subframe keep the reasons of allowed()
-    expect(next('https://example.com/renderer/dist/project.html')).toBe(false);
-    expect(next(scheme('dist/project.html'), 'sub')).toBe(false);
-    expect(lines.slice(-2).map((l) => /\((чужая страница|не главный кадр),/.exec(l)?.[1])).toEqual([
-      'чужая страница',
-      'не главный кадр',
-    ]);
   });
 });

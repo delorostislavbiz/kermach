@@ -1,7 +1,7 @@
 // The project window's own scheme (t1404): kermach-app://app/… instead of file://. The project window opens from it, and its CSP 'self' means only
 // the files this scheme serves. A plugin's own worker (blob:, renderer/next/src/plugins/own.ts) lives under the same CSP:
 // import(file://…) from anywhere on disk is refused (spikes\t1404-scheme\result.txt), and so is import() over the network, as after t1400.
-// Only the folders below are served: the page and its code, fonts, xterm, the code of built-in plugins and the folders of own plugins. The rest of the disk gives 404.
+// Only the folders below are served: the page and its code (xterm is in its bundle), fonts, the code of built-in plugins and the folders of own plugins. The rest of the disk gives 404.
 import { protocol, net } from 'electron';
 import fs from 'fs';
 import path from 'path';
@@ -26,7 +26,6 @@ const roots = (dataDir: string): Record<string, string> => ({
   renderer: path.join(SRC, 'renderer'),
   // Fonts of the window and the terminal: url('../fonts/…') in theme.css.
   fonts: path.join(SRC, 'fonts'),
-  'node_modules/@xterm': path.join(SRC, 'node_modules', '@xterm'),
   plugins: path.join(SRC, 'plugins'),
   // No data folder (sender.js) means no own plugins: a root relative to the working folder is not served.
   ...(dataDir ? { own: path.join(dataDir, 'plugins') } : {}),

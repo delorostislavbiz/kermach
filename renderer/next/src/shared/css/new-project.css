@@ -1,19 +1,91 @@
-
-    .dlg.np .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .dlg.np .tl { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid rgba(var(--muted-rgb),.22); border-radius: 8px; background: var(--hover); cursor: default; }
-    .dlg.np .tl.on { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
-    .dlg.np .tl .ti { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; flex: none; }
-    .dlg.np .tl b { display: block; font-weight: 600; }
-    .dlg.np .tl span.d { font-size: 12px; color: var(--muted); }
-    .dlg.np .lead { color: var(--muted); }
-    .dlg.np .fl { display: flex; flex-direction: column; gap: 4px; }
-    .dlg.np .fl .cap { font-size: 12px; color: var(--muted); }
-    .dlg.np .field { flex: none; height: 34px; box-sizing: border-box; }
-    .dlg.np .row2 { display: flex; gap: 6px; }
-    .dlg.np .row2 .field { flex: 1; }
-    .dlg.np .pick { width: 34px; display: grid; place-items: center; border: 1px solid rgba(var(--muted-rgb),.18); border-radius: 4px; background: var(--hover); cursor: default; }
-    .dlg.np .err { color: var(--danger); font-size: 12px; min-height: 0; }
-    .dlg.np .err:empty { display: none; }
-    .dlg.np .chk { display: flex; gap: 9px; align-items: flex-start; }
-    .dlg.np .chk input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--button, var(--accent)); flex: none; }
-    .dlg.np .hint { font-size: 12px; color: var(--muted); }
+.dlg.np .tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.dlg.np .tl {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--muted-rgb), 0.22);
+  border-radius: 8px;
+  background: var(--hover);
+  cursor: default;
+}
+.dlg.np .tl.on {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+.dlg.np .tl .ti {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.dlg.np .tl b {
+  display: block;
+  font-weight: 600;
+}
+.dlg.np .tl span.d {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dlg.np .lead {
+  color: var(--muted);
+}
+.dlg.np .fl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dlg.np .fl .cap {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dlg.np .field {
+  flex: none;
+  height: 34px;
+  box-sizing: border-box;
+}
+.dlg.np .row2 {
+  display: flex;
+  gap: 6px;
+}
+.dlg.np .row2 .field {
+  flex: 1;
+}
+.dlg.np .pick {
+  width: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(var(--muted-rgb), 0.18);
+  border-radius: 4px;
+  background: var(--hover);
+  cursor: default;
+}
+.dlg.np .err {
+  color: var(--danger);
+  font-size: 12px;
+  min-height: 0;
+}
+.dlg.np .err:empty {
+  display: none;
+}
+.dlg.np .chk {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+.dlg.np .chk input {
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--button, var(--accent));
+  flex: none;
+}
+.dlg.np .hint {
+  font-size: 12px;
+  color: var(--muted);
+}
