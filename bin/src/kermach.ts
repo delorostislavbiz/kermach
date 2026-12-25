@@ -356,9 +356,10 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        Без fN — незаконченные фазы. Ошибки есть — код 4: волна фазы не стартует, пока человек
                                        не нажмёт «запускать всё равно» в панели «Роадмапа». Ниже — замечания доски всего проекта
                                        и строка о сломанном проверяющем, с фазами и без; на код выхода они не влияют
-                                       Ключи goal карт сверяются с действующей целью: ссылка на условие, которого в ней нет, —
-                                       ошибка, код 4, но волну она не останавливает. Карта снятого условия и, без fN, открытое
-                                       условие без карт — замечания, на код выхода не влияют
+                                       Ключи goal карт сверяются с действующей целью: ссылка на условие, которого в ней нет,
+                                       и непрочитанная карта — ошибки, код 4, но волну они не останавливают. Карта снятого условия
+                                       и, без fN, открытое условие без карт — замечания, на код выхода не влияют. Готовая карта
+                                       прежней цели условие действующей не закрывает
   kermach roadmap stats [fN]           таблица итогов по готовым картам (t1503): вид карты, агент, модель и усилие — сколько
                                        карт, сколько закрыто с первой попытки (tries: 1 и проверяющий не возвращал), сколько
                                        вернул проверяющий. Без fN — вся доска. Главная читает её раз в фазу.
@@ -1368,7 +1369,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   // goal [gN]: the goal of the project. It only reads, so a card agent may run it; a wrong argument is refused in the board language.
   if (rest[0] === 'goal')
     return {
-      goal: rest[1] || '',
+      goalId: rest[1] || '',
       badArgs: rest.length > 2 || (rest[1] !== undefined && !/^g\d{1,6}$/.test(rest[1])),
     };
   if (rest[0] !== 'new') die(`нет такой команды: roadmap ${rest[0]}. Справка — kermach roadmap --help`, 1);
@@ -1399,7 +1400,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     priority_why?: string;
     complexity?: string;
     complexity_why?: string;
-    // The value of --goal of a card; o.goal is the argument of another command.
+    // The value of --goal of a card: numbers of conditions. The --goal of a new phase is its text, o.goal.
     conditions?: string;
     bug_phase?: string;
     bug_by?: string;
@@ -1888,10 +1889,16 @@ function checkLines(board: any, b: any, phase: string = '') {
   ];
 }
 
-/** What follows the roadmap check about the keys goal of the cards (goal.js); empty lines when there is nothing to say. */
-function goalCheck(project: string, b: any, phase: string = ''): { lines: string[]; ok: boolean } {
+/**
+ * The lines of the roadmap check and what follows them about the keys goal of the cards (goal.js). ok is false when there are
+ * errors of either kind; the errors of the keys alone do not stand under the line "no errors".
+ */
+function goalCheck(board: any, project: string, b: any, phase: string = ''): { lines: string[]; ok: boolean } {
   const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
-  return goal.links(b, goal.read(project), phase);
+  const links = goal.links(b, goal.read(project), phase);
+  const lines = checkLines(board, b, phase);
+  const ok = lines.length === 1;
+  return { lines: [...(ok && !links.ok ? [links.first] : lines), ...links.lines], ok: ok && links.ok };
 }
 
 /**
@@ -2077,7 +2084,7 @@ function humanLines(b: any, all: boolean): string[] {
 /** kermach roadmap new (t684, t804): board.create hands out the number, the same as the button in the window; it prints the number, the path and the "looks like" hint. */
 async function roadmap(o: any) {
   // The goals lie beside the board, not in it: they are read without a board too.
-  const project = boardProject() || (o.goal === undefined ? '' : boardProject('goals'));
+  const project = boardProject() || (o.goalId === undefined ? '' : boardProject('goals'));
   if (!project)
     die(
       `доски «Роадмапа» нет: ни в ${process.cwd()}, ни выше нет папки .kermach\\roadmap. Откройте в Kermach окно проекта → «Роадмап» → «Составить роадмап»`,
@@ -2100,18 +2107,15 @@ async function roadmap(o: any) {
     const b = board.read(project);
     if (o.phase && !b.phases.some((f: any) => f.id === o.phase))
       return die(`roadmap check: фазы ${o.phase} на доске нет`, 4);
-    const lines = checkLines(board, b, o.phase);
     // t1695: the remarks and a broken reviewer are shown on any board. They do not affect the exit code: it is only about errors.
     const remarks = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).boardRemarks(
       b,
       project,
       roadmapDataDir(),
     );
-    const links = goalCheck(project, b, o.phase);
-    process.stdout.write(
-      `${clean([...lines, ...links.lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`,
-    );
-    if (lines.length > 1 || !links.ok) process.exitCode = 4;
+    const { lines, ok } = goalCheck(board, project, b, o.phase);
+    process.stdout.write(`${clean([...lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`);
+    if (!ok) process.exitCode = 4;
     return;
   }
   if (o.stats) {
@@ -2192,10 +2196,10 @@ async function roadmap(o: any) {
     process.stdout.write(`${clean(out.join('\n'))}\n`);
     return;
   }
-  if (o.goal !== undefined) {
+  if (o.goalId !== undefined) {
     const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
     if (o.badArgs) return die(goal.text('badArgs', board.boardLang(project)), 1);
-    const out = goal.lines(goal.read(project), o.goal);
+    const out = goal.lines(goal.read(project), o.goalId);
     process.stdout.write(`${clean(out.lines.join('\n'))}\n`);
     if (!out.ok) process.exitCode = 4;
     return;
@@ -2478,12 +2482,13 @@ async function roadmap(o: any) {
     const bad = board.badHeadKey('goal', o.conditions, lang);
     if (bad) return die(bad.replace('goal', '--goal'), 1);
     const ids = board.headList('goal', o.conditions);
-    if (ids.length) {
-      const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
-      const unknown: string = goal.unknownIds(goal.read(project), ids);
-      if (unknown) return die(unknown.startsWith('goal:') ? `--${unknown}` : `--goal: ${unknown}`, 1);
-      headKeys.goal = ids;
-    }
+    // Only commas or a dash: a file may have such a key, but a flag without a number is a mistake.
+    if (!ids.length)
+      return die(board.warnSay('{key}: «{v}» — нужно {p}<номер>', lang, { key: '--goal', v: o.conditions, p: 'c' }), 1);
+    const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+    const unknown: string = goal.unknownIds(goal.read(project), ids);
+    if (unknown) return die(unknown.startsWith('goal:') ? `--${unknown}` : `--goal: ${unknown}`, 1);
+    headKeys.goal = ids;
   }
   let id: string;
   try {
@@ -3068,8 +3073,7 @@ async function roadmapWindow(cmd: 'start' | 'wave', board: string, o: any) {
     if (summary && !r.already) {
       const bd = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
       try {
-        const made = bd.read(board);
-        out.push(...checkLines(bd, made), ...goalCheck(board, made).lines);
+        out.push(...goalCheck(bd, board, bd.read(board)).lines);
       } catch (e) {
         out.push(`проверка роадмапа не прошла: ${(e && (e as any).message) || e}`);
       }

@@ -219,7 +219,7 @@ Only a human may launch with them, with the button "run anyway" in the same line
 The "Selected" wave checks only the selected cards: it needs neither the review nor the phase criteria. Continuing an interrupted wave is not checked: it was already launched.
 Once the cards are fixed, the line disappears by itself on the next board read.
 
-`kermach roadmap check` also compares the `goal` keys with the active goal. Errors, code 4: a card that is not "done" names a condition that the goal does not have; there is no active goal; an item of the key is not a number. When the goal is not read, the command says so and calls no condition absent. Remarks, which do not change the code: a card of a dropped condition and, without fN, an open condition that no card names. None of this stops a wave or stands as a line under the phase.
+`kermach roadmap check` also compares the `goal` keys with the active goal. Errors, code 4: a card that is not "done" names a condition that the goal does not have; there is no active goal; an item of the key is not a number; the file of a card is not read while the project has a goal. When the goal is not read, the command says so and calls no condition absent. Remarks, which do not change the code: a card of a dropped condition and, without fN, an open condition that no card of this goal names. None of this stops a wave or stands as a line under the phase.
 
 ### Fresh roadmap checker (t1438)
 The program catches errors of form. Errors of content — a card that does not move a phase criterion, a check measuring the wrong goal — are caught by a fresh agent: the builder sees its own mistakes poorly.
@@ -523,7 +523,7 @@ A condition is three lines:
 - The command and the state are one line each. The text of a condition and what a human looks at may go on over the next lines. The program does not read other lines right under them: it gives a remark about the first one, and an edit leaves them in place. After an empty line there is free text, without a remark.
 
 A person changes the goal and drops conditions. The program does not watch over this yet.
-A card names its conditions with the key `goal`. Each goal numbers its conditions from `c1`, and the key does not name the goal: after a change of the goal, look through the keys of the cards.
+A card names its conditions with the key `goal`. Each goal numbers its conditions from `c1`, and the key does not name the goal. So the check takes a done card as one of the goal in whose time it was closed (`closed`, without it `created`). When the dates do not show it, the card does not cover a condition of the active goal; if the condition has no other cards, the check names both the condition and that card. A done card with a number that the goal does not have is not an error. A card that is not "done" is taken as one of the active goal: after a change of the goal, look through the keys of such cards.
 To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4. No board but a folder of goals — the goal is read all the same; neither a board nor a folder of goals — code 3.
 
 ## Board language — `lang:` in the passport (t1429)

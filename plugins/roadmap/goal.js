@@ -185,6 +185,16 @@ const TEXT = {
   others: ['Другие цели: {list}', 'Інші цілі: {list}', 'Other goals: {list}', 'Weitere Ziele: {list}'],
   // The keys goal of the cards, for `kermach roadmap check`.
   linkErrors: ['Цель проекта — ошибки в ключах goal:', 'Ціль проєкту — помилки в ключах goal:', 'Project goal — errors in the goal keys:', 'Projektziel — Fehler in den goal-Schlüsseln:'],
+  linkFirst: [
+    'Проверка роадмапа: ошибок в ключах goal — {n}, они ниже. Волну они не останавливают.',
+    'Перевірка роадмапу: помилок у ключах goal — {n}, вони нижче. Хвилю вони не зупиняють.',
+    'Roadmap check: errors in the goal keys — {n}, they are below. They do not stop a wave.',
+    'Roadmap-Prüfung: Fehler in den goal-Schlüsseln — {n}, sie stehen unten. Eine Welle halten sie nicht auf.'],
+  linkCard: [
+    '{file}: карта не прочитана, её ключ goal не проверен — {reason}',
+    '{file}: картку не прочитано, її ключ goal не перевірено — {reason}',
+    '{file}: the card is not read, its goal key is not checked — {reason}',
+    '{file}: die Karte wurde nicht gelesen, ihr goal-Schlüssel ist nicht geprüft — {reason}'],
   linkNotes: ['Цель проекта — замечания:', 'Ціль проєкту — зауваження:', 'Project goal — remarks:', 'Projektziel — Hinweise:'],
   linkMissing: ['goal: {list} — такого условия в цели {id} нет', 'goal: {list} — такої умови в цілі {id} немає', 'goal: {list} — goal {id} has no such condition', 'goal: {list} — im Ziel {id} gibt es diese Bedingung nicht'],
   linkNoGoal: ['goal: {list} — действующей цели нет', 'goal: {list} — активної цілі немає', 'goal: {list} — there is no active goal', 'goal: {list} — es gibt kein aktives Ziel'],
@@ -195,6 +205,12 @@ const TEXT = {
     'the goal is not read, so the links to conditions are not checked (kermach roadmap goal)',
     'das Ziel wurde nicht gelesen, die Verweise auf Bedingungen sind nicht geprüft (kermach roadmap goal)'],
   bare: ['{id}: ни одна карта не называет это условие — {v}', '{id}: жодна картка не називає цю умову — {v}', '{id}: no card names this condition — {v}', '{id}: keine Karte nennt diese Bedingung — {v}'],
+  bareOld: [
+    '{id}: это условие называют только готовые карты, и по датам не видно, что они закрыты под эту цель: {list} — {v}',
+    '{id}: цю умову називають лише готові картки, і з дат не видно, що їх закрито під цю ціль: {list} — {v}',
+    '{id}: only done cards name this condition, and their dates do not show that they were closed for this goal: {list} — {v}',
+    '{id}: nur fertige Karten nennen diese Bedingung, und ihre Daten zeigen nicht, dass sie für dieses Ziel geschlossen wurden: {list} — {v}'],
+  bareApart: ['; непрочитанные карты не в счёт', '; непрочитані картки не враховано', '; cards that are not read do not count', '; nicht gelesene Karten zählen nicht mit'],
 };
 
 /** @param {keyof typeof TEXT} key @param {string} lang @param {Record<string, string | number>} [vars] */
@@ -819,11 +835,40 @@ function unknownIds(r, ids) {
 }
 
 /**
+ * A date of a header as text that is compared: the day and the minute, '' when it is not a date. A day without a time is its start,
+ * with `late` its end.
+ * @param {string} s @param {boolean} [late]
+ */
+function moment(s, late = false) {
+  const m = /^(\d{4}-\d\d-\d\d)(?:[ T](\d\d:\d\d))?/.exec(s.trim());
+  return m ? `${m[1]} ${m[2] || (late ? '99:99' : '')}` : '';
+}
+
+/**
+ * Whether the numbers in the key goal of a card are of the goal in force. Every goal numbers its conditions from c1 and the key does
+ * not name the goal, so a done card is of the goal in whose time it was closed; when the dates do not show it, it is not counted.
+ * The work of a card that is not done is still ahead: it counts. The first goal of a project has no other one before it.
+ * @param {Goals} r @param {Goal} g @param {import('./board').Card} c
+ */
+function ofGoal(r, g, c) {
+  const others = r.goals.filter((x) => x !== g);
+  if (c.status !== 'готово' || (g.num === 1 && !others.length)) return true;
+  const at = moment(c.closed) || moment(c.created);
+  const from = moment(g.created, true);
+  if (at <= from) return false;
+  return !others.some((o) => {
+    const till = moment(o.closed, true);
+    return till ? at > moment(o.created) && at <= till : !from;
+  });
+}
+
+/**
  * The keys goal of the cards against the goal in force, for `kermach roadmap check`. Errors: a card that is not done names what
- * is not a condition of that goal. Remarks: a card of a dropped condition and, on the whole board, an open condition that no card
- * names. None of them is an error of board.checkBoard: a wave does not stop for them. lines is empty when there is nothing to say.
+ * is not a condition of that goal; the file of a card is not read. Remarks: a card of a dropped condition and, on the whole board,
+ * an open condition that no card of this goal names. None of them is an error of board.checkBoard: a wave does not stop for them.
+ * lines is empty when there is nothing to say; first stands in the place of "no errors" when there are errors here.
  * @param {import('./board').Board} b @param {Goals} r @param {string} [phase] only the cards of this phase
- * @returns {{ lines: string[], ok: boolean }}
+ * @returns {{ lines: string[], ok: boolean, first: string }}
  */
 function links(b, r, phase = '') {
   const of = phase ? b.phases.find((f) => f.id === phase) : null;
@@ -836,6 +881,9 @@ function links(b, r, phase = '') {
   const notes = [];
   // An item of the key that is not a number of a condition: the board has a remark about it, and the check must not pass it by.
   for (const c of cards) for (const w of b.warnings) if (w.file === path.basename(c.file) && w.reason.startsWith('goal: ')) errors.push(`${c.id}: ${w.reason}`);
+  // The key and the phase of a card that is not read are not known. Without goals there is nothing to compare.
+  const apart = r.goals.length || lost ? b.errors.filter((e) => /^t\d{1,6}\.md$/i.test(e.file)) : [];
+  for (const e of apart) errors.push(text('linkCard', r.lang, e));
   const linked = cards.filter((c) => c.goal.length);
   if (lost) {
     if (linked.length) errors.push(`${text('linkUnread', r.lang)}: ${linked.map((c) => c.id).join(', ')}`);
@@ -847,11 +895,16 @@ function links(b, r, phase = '') {
       const dropped = c.goal.filter((id) => g && g.conditions.some((x) => x.id === id && x.state === STATE[2])).join(', ');
       if (dropped) notes.push(`${c.id}: ${text('linkDropped', r.lang, { list: dropped })}`);
     }
-    // A done card names its condition too: an open one with cards is not bare.
-    if (g && !phase) for (const c of g.conditions) if (c.state === STATE[0] && !b.cards.some((t) => t.goal.includes(c.id))) notes.push(text('bare', r.lang, { id: c.id, v: short(c.text) }));
+    // A done card of this goal names its condition too: an open one with cards is not bare.
+    if (g && !phase) for (const c of g.conditions) {
+      const named = c.state === STATE[0] ? b.cards.filter((t) => t.goal.includes(c.id)) : [];
+      if (c.state !== STATE[0] || named.some((t) => ofGoal(r, g, t))) continue;
+      const list = named.slice(0, 5).map((t) => t.id).join(', ') + (named.length > 5 ? '…' : '');
+      notes.push(text(list ? 'bareOld' : 'bare', r.lang, { id: c.id, v: short(c.text), list }) + (apart.length ? text('bareApart', r.lang) : ''));
+    }
   }
   const part = (/** @type {'linkErrors' | 'linkNotes'} */ head, /** @type {string[]} */ list) => (list.length ? ['', text(head, r.lang), ...list.map((x) => `- ${x}`)] : []);
-  return { lines: [...part('linkErrors', errors), ...part('linkNotes', notes)], ok: !errors.length };
+  return { lines: [...part('linkErrors', errors), ...part('linkNotes', notes)], ok: !errors.length, first: text('linkFirst', r.lang, { n: errors.length }) };
 }
 
 module.exports = { STATUS, BY, STATE, SECTIONS, root, read, counts, create, update, lines, unknownIds, links, text };

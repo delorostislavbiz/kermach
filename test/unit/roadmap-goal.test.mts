@@ -1242,7 +1242,10 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     putCard(project, 't2', 'goal: c2');
     const r = roadmap(project, 'check');
     // The first line does not say "no errors" above the errors.
-    expect(r.out).toBe(`${LINKS[lang].first}\n\n${LINKS[lang].errors}\n- t1: ${LINKS[lang].missing}\n`);
+    // A board of another language also has the remark about its empty passport, below.
+    const said = `${LINKS[lang].first}\n\n${LINKS[lang].errors}\n- t1: ${LINKS[lang].missing}\n`;
+    expect(r.out.slice(0, said.length)).toBe(said);
+    expect(r.out).not.toContain('t2:');
     expect(r.status).toBe(4);
     expect(board.checkBoard(board.read(project))).toEqual([]);
   });
@@ -1356,8 +1359,10 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
       'g1.md': small(condition('c1'), ['id: g1', 'status: закрыта']),
       'g2.md': small(condition('c1'), ['id: g2', 'status: действует']),
     });
-    putCard(project, 't1', DONE, 'closed: 2026-06-10 12:00', 'goal: c1');
-    expect(roadmap(project, 'check').out).toContain(`- c1: ${LINKS.ru.old}: t1 — Условие c1\n`);
+    for (const id of ['t1', 't2', 't3', 't4', 't5', 't6'])
+      putCard(project, id, DONE, 'closed: 2026-06-10 12:00', 'goal: c1');
+    // A long list of them is cut.
+    expect(roadmap(project, 'check').out).toContain(`- c1: ${LINKS.ru.old}: t1, t2, t3, t4, t5… — Условие c1\n`);
   });
 
   it('the first goal of a project: a card done before it can name no other goal', () => {
@@ -1407,7 +1412,10 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     );
     putCard(project, 't1', 'phase: f1', 'goal: c99');
     putCard(project, 't2', 'goal: c98');
+    // It may be of this phase: its file is not read.
+    putCard(project, 't3', 'phase: f1', 'goal:', '  - c97');
     const r = roadmap(project, 'check', 'f1');
+    expect(r.out).toContain(`- t3.md: ${LINKS.ru.card} — `);
     expect(r.out).toContain('- t1: goal: c99 — такого условия в цели g1 нет\n');
     expect(r.out).not.toContain('c98');
     expect(r.out).not.toContain(LINKS.ru.bare);
