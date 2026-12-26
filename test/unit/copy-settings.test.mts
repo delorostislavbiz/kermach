@@ -29,6 +29,7 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
 worktree.useText((_key, text) => text);
 const credits = require('../../plugins/credits/main.js');
+const automations = require('../../plugins/automations/copy.js');
 
 const PASSWORD = 'made-up-password-7f3a';
 const ENV = `KEY=${PASSWORD}\n`;
@@ -285,6 +286,21 @@ describe('a settings file outside git and a copy of the project', { timeout: 120
     expect('error' in again && again.copyDirty).toEqual(['?? src/t2.js']);
   });
 
+  it('the merge alone refuses a clean copy that had the file in a commit and took it out', async () => {
+    const project = newProject({ '.gitignore': BOTH }, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    git(copy.path, 'add', '-f', '.env', 'src/t1.js');
+    git(copy.path, 'commit', '-qm', 'agent');
+    git(copy.path, 'rm', '-q', '--cached', '.env');
+    git(copy.path, 'commit', '-qm', 'undo');
+    expect(git(copy.path, 'status', '--porcelain')).toBe('');
+    const before = state(project);
+    expect(await worktree.mergeCopy(project, copy)).toMatchObject({ error: expect.stringContaining('.env') });
+    expect(leaked(project, 'HEAD')).toBe(false);
+    expect(state(project)).toEqual(before);
+  });
+
   it('a copy that is only made has nothing to save, to compare or to merge, and goes away without a question', async () => {
     const project = newProject({}, { '.env': ENV, 'config/.env': ENV });
     const copy = await newCopy(project);
@@ -309,6 +325,188 @@ describe('a settings file outside git and a copy of the project', { timeout: 120
     fs.rmSync(path.join(project, 'secrets.json'));
     put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
     expect(await take(project, copy)).toContain('secrets.json');
+    expect(leaked(project, '--all')).toBe(false);
+  });
+});
+
+describe('a file of the person under another name', { timeout: 120000 }, () => {
+  const LONG = `${ENV}PORT=3000\nNODE_ENV=development\nMAIL_HOST=mail.example.test\n`;
+  const copied = (copy: string, to: string) => fs.copyFileSync(path.join(copy, '.env'), path.join(copy, to));
+  const moves: { say: string; ignore: string; to: string; agent: (copy: string, to: string) => void }[] = [
+    {
+      say: 'moved into a folder',
+      ignore: '/.env\n',
+      to: 'server/.env',
+      agent: (copy, to) => {
+        fs.mkdirSync(path.join(copy, 'server'));
+        fs.renameSync(path.join(copy, '.env'), path.join(copy, to));
+      },
+    },
+    ...['.env.bak', '.env.local', '.env.production'].map((to) => ({
+      say: 'copied',
+      ignore: '.env\n',
+      to,
+      agent: copied,
+    })),
+    {
+      say: 'copied with an edit',
+      ignore: '.env\n',
+      to: '.env.test',
+      agent: (copy, to) => put(copy, { [to]: `# for the tests\r\nPORT=4000\r\n${ENV.trim()}\r\n` }),
+    },
+  ];
+  for (const m of moves) {
+    it(`${m.say}, ${m.to}: refused with the edits, alone and committed`, async () => {
+      for (const how of ['edits', 'alone', 'committed'] as const) {
+        const project = newProject({ '.gitignore': m.ignore }, { '.env': LONG });
+        const copy = await newCopy(project);
+        m.agent(copy.path, m.to);
+        if (how !== 'alone') put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+        if (how === 'committed') commit(copy.path, 'agent');
+        const before = [state(project), state(copy.path)];
+        expect(await take(project, copy), how).toContain(m.to);
+        expect(leaked(project, how === 'committed' ? 'HEAD' : '--all'), how).toBe(false);
+        expect([state(project), state(copy.path)], how).toEqual(before);
+      }
+    });
+  }
+
+  it('what the history of the project has already is no secret: a sample both files began with', async () => {
+    const sample = 'MAIL_HOST=mail.example.test\nNODE_ENV=development\nKEY=\n';
+    const project = newProject({ '.gitignore': '.env\n', '.env.example': sample }, { '.env': sample + ENV });
+    const copy = await newCopy(project);
+    put(copy.path, { '.env.test': `${sample}PORT=1\n` });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'show', 'HEAD:.env.test')).toContain('PORT=1');
+  });
+
+  it('an edit of the file git sees is not dropped in silence', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(copy.path, { '.env': `${ENV}PORT=1\n` });
+    expect(await worktree.saveCopy(copy.path, 'x')).toMatchObject({ error: expect.stringContaining('.env') });
+    expect(await worktree.mergeCopy(project, copy)).toMatchObject({ error: expect.stringContaining('.env') });
+    expect(leaked(project, '--all')).toBe(false);
+  });
+
+  it('the person changed the file in the project: the copy still has nothing of its own', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(project, { '.env': 'KEY=another\n' });
+    expect(await worktree.saveCopy(copy.path, 'x')).toEqual({ saved: false });
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+  });
+});
+
+describe('a new settings file of the agent is its work', { timeout: 120000 }, () => {
+  const NEW = { '.env.development': 'PORT=1\n' };
+  it('a copy of a project without settings files, and of one with them', async () => {
+    for (const files of [{}, { '.env': ENV }] as Files[]) {
+      const project = newProject({ '.gitignore': '.env\n' }, files);
+      const copy = await newCopy(project);
+      put(copy.path, NEW);
+      expect(await worktree.diffCopy(project, copy, { stat: true })).toMatchObject({
+        files: [{ path: '.env.development', add: 1 }],
+      });
+      expect(await take(project, copy)).toBe('');
+      expect(git(project, 'show', 'HEAD:.env.development')).toBe('PORT=1\n');
+    }
+  });
+
+  const newRun = async (project: string) => {
+    const copy = await automations.make(project, 'a-1', 'r1');
+    expect(copy.error).toBeUndefined();
+    return copy as Copy;
+  };
+  it('a copy of an automation: the run gives the file, «Merge» brings it', async () => {
+    const project = newProject();
+    const copy = await newRun(project);
+    put(copy.path, NEW);
+    const settled = await automations.settle(project, copy, 'run');
+    expect(settled).toMatchObject({ files: [{ path: '.env.development', add: 1 }], removed: false });
+    expect(settled.error).toBeUndefined();
+    expect(await automations.merge(project, copy)).toMatchObject({ ok: true, merged: 1 });
+    expect(git(project, 'ls-files')).toContain('.env.development');
+  });
+
+  it('a copy of an automation where the agent wrote the file of the person: an error, and the copy stays', async () => {
+    for (const name of ['.env', '.env.local']) {
+      const project = newProject({}, { '.env': ENV });
+      const copy = await newRun(project);
+      put(copy.path, { [name]: ENV });
+      const settled = await automations.settle(project, copy, 'run');
+      expect(settled).toMatchObject({ removed: false });
+      expect(settled.error).toContain(name);
+      expect(read(copy.path, name)).toBe(ENV);
+      expect(leaked(project, '--all')).toBe(false);
+    }
+  });
+
+  it('a copy of an automation without an edit still goes away by itself', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newRun(project);
+    expect(await automations.settle(project, copy, 'run')).toEqual({ files: [], removed: true });
+  });
+});
+
+describe('the names of the folders and the place of the project', { timeout: 120000 }, () => {
+  for (const env of ['config/.env', 'my conf/.env', 'настройки/.env', 'my conf/deep/.env']) {
+    it(`${env}: a copy that is only made has no edits and goes away without a question`, async () => {
+      const project = newProject({}, { [env]: ENV });
+      const copy = await newCopy(project);
+      const folder = `${env.split('/')[0]}/`;
+      expect(await worktree.copies(project)).toMatchObject([{ name: 'c1', dirty: 0 }]);
+      expect(await worktree.leftovers(copy.path)).toEqual([]);
+      put(copy.path, { [`${folder}note.txt`]: 'agent\n' });
+      expect(await worktree.copies(project)).toMatchObject([{ dirty: 1 }]);
+      expect(await worktree.remove(copy.path)).toMatchObject({ dirty: [`?? ${folder}`] });
+      fs.rmSync(path.join(copy.path, folder, 'note.txt'));
+      expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+    });
+  }
+
+  it('a renamed file and a file with a space are named in the refusal to remove', async () => {
+    const project = newProject({ 'b c.txt': 'text of the file\n' });
+    const copy = await newCopy(project);
+    git(copy.path, 'mv', 'b c.txt', 'd e.txt');
+    put(copy.path, { 'n m.txt': 'x\n' });
+    expect(await worktree.remove(copy.path)).toMatchObject({ dirty: ['R  b c.txt -> d e.txt', '?? n m.txt'] });
+    expect(await worktree.copies(project)).toMatchObject([{ dirty: 2 }]);
+  });
+
+  /** The project itself is a linked working folder on its own branch. */
+  function linked(committed: Files, files: Files = {}) {
+    const main = newProject();
+    const project = `${main}-linked`;
+    git(main, 'worktree', 'add', '-q', '-b', 'feature', project);
+    put(project, { 'own.txt': 'feature\n', ...committed });
+    commit(project, 'feature');
+    put(project, files);
+    return project;
+  }
+  it('a project in a linked working folder: .env under git there goes as before', async () => {
+    const project = linked({ '.env': 'PORT=1\n' });
+    const copy = await newCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n', '.env': 'PORT=2\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'show', 'HEAD:.env')).toBe('PORT=2\n');
+  });
+  it('a project in a linked working folder: .env outside git is refused, and a new copy goes away', async () => {
+    const project = linked({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    expect(await worktree.leftovers(copy.path)).toEqual([]);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toContain('.env');
+    expect(leaked(project, '--all')).toBe(false);
+  });
+
+  it('many folders, some of them ignored: only the files git would see are named', async () => {
+    const names = Array.from({ length: 60 }, (_, i) => `d ${String(i).padStart(2, '0')}/.env`);
+    const project = newProject({}, Object.fromEntries(names.map((f) => [f, ENV])));
+    const copy = await newCopy(project);
+    put(copy.path, { '.gitignore': '.env\n!/d 07/.env\n', 'd 58/.gitignore': '!.env\n' });
+    const said = await take(project, copy);
+    expect(said.match(/d \d\d\/\.env/g)).toEqual(['d 07/.env', 'd 58/.env']);
     expect(leaked(project, '--all')).toBe(false);
   });
 });
@@ -350,6 +548,19 @@ describe('a copy made by an earlier version: no list of the files', { timeout: 1
       expect(said).toContain('server.key');
       expect(leaked(project, 'HEAD')).toBe(false);
     }
+  });
+
+  it('a new .env.development is refused by name and stays: nobody can say whose it is', async () => {
+    const project = newProject();
+    const copy = oldCopy(project);
+    put(copy.path, { '.env.development': 'PORT=1\n' });
+    const named = { error: expect.stringContaining('.env.development') };
+    expect(await worktree.diffCopy(project, copy, { stat: true })).toMatchObject({
+      files: [{ path: '.env.development' }],
+    });
+    expect(await worktree.saveCopy(copy.path, 'x')).toMatchObject(named);
+    expect(await worktree.mergeCopy(project, copy)).toMatchObject(named);
+    expect(await worktree.remove(copy.path)).toMatchObject({ dirty: ['?? .env.development'] });
   });
 });
 
