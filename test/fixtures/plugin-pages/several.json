@@ -1,0 +1,792 @@
+{
+  "answers": {
+    "git multiInfo": {
+      "git": true,
+      "agents": [
+        {
+          "id": "claude",
+          "title": "Claude",
+          "canModel": true,
+          "models": [
+            "one",
+            "two"
+          ]
+        },
+        {
+          "id": "codex",
+          "title": "Codex",
+          "canModel": true,
+          "models": [
+            "one",
+            "two"
+          ]
+        },
+        {
+          "id": "grok",
+          "title": "Grok",
+          "canModel": false,
+          "models": []
+        }
+      ]
+    },
+    "git multiRuns": {
+      "runs": []
+    },
+    "projects:copy": {},
+    "projects:update": {
+      "ok": true
+    },
+    "projects:removeCopy": {},
+    "projects:open": {
+      "ok": true
+    },
+    "git multiStart": {
+      "run": {
+        "id": "run-1",
+        "time": 1765360800000,
+        "task": "Make it faster",
+        "items": [
+          {
+            "agent": "claude",
+            "label": "Claude (one)",
+            "branch": "work/one",
+            "copyId": "copy-3"
+          },
+          {
+            "agent": "codex",
+            "label": "Codex",
+            "branch": "work/two",
+            "copyId": "copy-4"
+          }
+        ]
+      }
+    },
+    "git multiStatus": {
+      "items": [
+        {
+          "state": "done"
+        },
+        {
+          "state": "working"
+        }
+      ]
+    },
+    "git multiFiles": {
+      "add": 3,
+      "del": 1,
+      "files": [
+        {
+          "path": "main.js",
+          "add": 2,
+          "del": 1
+        },
+        {
+          "path": "docs/more.txt",
+          "add": 1,
+          "del": 0
+        }
+      ]
+    },
+    "git multiDiff": {
+      "hunks": [
+        {
+          "newStart": 1,
+          "newLines": 1,
+          "lines": [
+            {
+              "t": "-",
+              "old": 1,
+              "text": "slow()"
+            },
+            {
+              "t": "+",
+              "new": 1,
+              "text": "quick()"
+            }
+          ]
+        }
+      ]
+    },
+    "git multiTake": {
+      "merged": 2,
+      "commit": "abc1234"
+    },
+    "git multiForget": {
+      "ok": true
+    }
+  },
+  "at the start": [
+    [
+      "git multiRuns"
+    ]
+  ],
+  "steps": {
+    "\"+\" opens the form": {
+      "calls": [
+        [
+          "git multiInfo"
+        ]
+      ],
+      "shows": {
+        "agents": [
+          "claude",
+          "codex"
+        ],
+        "models": [
+          [
+            "one",
+            "two"
+          ],
+          [
+            "one",
+            "two"
+          ]
+        ],
+        "start": false,
+        "words": []
+      }
+    },
+    "the task and a third agent": {
+      "calls": [],
+      "shows": {
+        "agents": [
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "models": [
+          [
+            "one",
+            "two"
+          ],
+          [
+            "one",
+            "two"
+          ],
+          "off"
+        ],
+        "start": true,
+        "words": []
+      }
+    },
+    "without the third agent": {
+      "calls": [],
+      "shows": {
+        "agents": [
+          "claude",
+          "codex"
+        ],
+        "models": [
+          [
+            "one",
+            "two"
+          ],
+          [
+            "one",
+            "two"
+          ]
+        ],
+        "start": true,
+        "words": []
+      }
+    },
+    "the second copy is not made": {
+      "calls": [
+        [
+          "projects:copy",
+          "<id>"
+        ],
+        [
+          "projects:update",
+          "copy-1",
+          {
+            "name": "project — Claude"
+          }
+        ],
+        [
+          "projects:copy",
+          "<id>"
+        ],
+        [
+          "projects:removeCopy",
+          "copy-1",
+          false
+        ]
+      ],
+      "shows": {
+        "agents": [
+          "claude",
+          "codex"
+        ],
+        "models": [
+          [
+            "one",
+            "two"
+          ],
+          [
+            "one",
+            "two"
+          ]
+        ],
+        "start": true,
+        "words": [
+          "no room on the disk"
+        ]
+      }
+    },
+    "the agents start": {
+      "calls": [
+        [
+          "projects:copy",
+          "<id>"
+        ],
+        [
+          "projects:update",
+          "copy-3",
+          {
+            "name": "project — Claude (one)"
+          }
+        ],
+        [
+          "projects:copy",
+          "<id>"
+        ],
+        [
+          "projects:update",
+          "copy-4",
+          {
+            "name": "project — Codex"
+          }
+        ],
+        [
+          "git multiStart",
+          {
+            "task": "Make it faster",
+            "items": [
+              {
+                "agent": "claude",
+                "model": "one",
+                "label": "Claude (one)",
+                "copyId": "copy-3"
+              },
+              {
+                "agent": "codex",
+                "model": "",
+                "label": "Codex",
+                "copyId": "copy-4"
+              }
+            ]
+          }
+        ],
+        [
+          "git multiRuns"
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "main.js"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "main.js"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "an agent ends its work": {
+      "calls": [
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "main.js"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "main.js"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "another file": {
+      "calls": [
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "docs/more.txt"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "docs/more.txt"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "read again": {
+      "calls": [
+        [
+          "git multiFiles",
+          "run-1",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "docs/more.txt"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "docs/more.txt"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "a copy is opened": {
+      "calls": [
+        [
+          "projects:open",
+          "copy-4"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "a solution is taken": {
+      "calls": [
+        [
+          "git multiTake",
+          "run-1",
+          1
+        ],
+        [
+          "git multiRuns"
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "docs/more.txt"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "docs/more.txt"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Codex",
+          "Claude (one)"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mtake",
+              "mopen",
+              "mrm"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "a copy with changes is removed": {
+      "calls": [
+        [
+          "projects:removeCopy",
+          "copy-3",
+          false
+        ],
+        [
+          "projects:removeCopy",
+          "copy-3",
+          true
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "docs/more.txt"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "docs/more.txt"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [],
+            "buttons": []
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "closed, and \"+\" shows it again": {
+      "calls": [
+        [
+          "git multiFiles",
+          "run-1",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "main.js"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "main.js"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "copies": [
+          {
+            "files": [],
+            "buttons": []
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "mopen",
+              "mrm"
+            ]
+          }
+        ],
+        "changes": [
+          [],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "the run is forgotten": {
+      "calls": [
+        [
+          "git multiForget",
+          "run-1"
+        ],
+        [
+          "git multiRuns"
+        ]
+      ],
+      "shows": null
+    }
+  }
+}

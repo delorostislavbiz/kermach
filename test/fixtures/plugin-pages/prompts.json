@@ -1,0 +1,241 @@
+{
+  "answers": {
+    "prompts list": {
+      "items": [
+        {
+          "key": "reviewer",
+          "scope": "user",
+          "name": "reviewer.md",
+          "path": "C:/sample/home/agents/reviewer.md"
+        },
+        {
+          "key": "builder",
+          "scope": "project",
+          "name": "builder.md",
+          "path": "C:/sample/work/agents/builder.md"
+        }
+      ]
+    },
+    "prompts context claude": {
+      "ok": true,
+      "who": "claude",
+      "files": [
+        {
+          "path": "C:/sample/home/CLAUDE.md",
+          "type": "user",
+          "lines": 3,
+          "text": "The rules of all projects"
+        },
+        {
+          "path": "C:/sample/work/CLAUDE.md",
+          "type": "project",
+          "lines": 2,
+          "text": "The rules of this project"
+        },
+        {
+          "path": "C:/sample/work/a/first.md",
+          "type": "project",
+          "lines": 1,
+          "text": "Brought in",
+          "via": "CLAUDE.md"
+        }
+      ]
+    },
+    "prompts context codex": {
+      "ok": true,
+      "who": "codex",
+      "files": [
+        {
+          "path": "C:/sample/work/AGENTS.md",
+          "type": "project",
+          "lines": 1,
+          "text": "For Codex"
+        },
+        {
+          "path": "C:/sample/home/AGENTS.md",
+          "type": "user",
+          "lines": 1,
+          "text": "For Codex too"
+        }
+      ]
+    },
+    "prompts context agent:builder": {
+      "ok": true,
+      "who": "agent:builder",
+      "agent": {
+        "path": "C:/sample/work/agents/builder.md",
+        "lines": 1,
+        "text": "Build it"
+      },
+      "files": [
+        {
+          "path": "C:/sample/work/CLAUDE.md",
+          "type": "project",
+          "lines": 2,
+          "text": "The rules of this project"
+        }
+      ]
+    },
+    "prompts context agent:reviewer": {
+      "ok": false,
+      "code": "notAgent",
+      "error": "no such agent"
+    }
+  },
+  "at the start": [],
+  "steps": {
+    "\"+\" opens it": {
+      "calls": [
+        [
+          "prompts context",
+          "claude"
+        ],
+        [
+          "prompts list"
+        ]
+      ],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "claude"
+        ],
+        "files": [
+          "C:/sample/home/CLAUDE.md",
+          "C:/sample/work/CLAUDE.md",
+          "C:/sample/work/a/first.md"
+        ],
+        "text": []
+      }
+    },
+    "a file is unfolded": {
+      "calls": [],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "claude"
+        ],
+        "files": [
+          "C:/sample/home/CLAUDE.md",
+          "C:/sample/work/CLAUDE.md",
+          "C:/sample/work/a/first.md"
+        ],
+        "text": [
+          "The rules of this project"
+        ]
+      }
+    },
+    "Codex": {
+      "calls": [
+        [
+          "prompts context",
+          "codex"
+        ]
+      ],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "codex"
+        ],
+        "files": [
+          "C:/sample/work/AGENTS.md",
+          "C:/sample/home/AGENTS.md"
+        ],
+        "text": []
+      }
+    },
+    "an agent of the project": {
+      "calls": [
+        [
+          "prompts context",
+          "agent:builder"
+        ]
+      ],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "agent:builder"
+        ],
+        "files": [
+          "C:/sample/work/agents/builder.md",
+          "C:/sample/work/CLAUDE.md"
+        ],
+        "text": []
+      }
+    },
+    "the same once more: read again": {
+      "calls": [
+        [
+          "prompts context",
+          "agent:builder"
+        ]
+      ],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "agent:builder"
+        ],
+        "files": [
+          "C:/sample/work/agents/builder.md",
+          "C:/sample/work/CLAUDE.md"
+        ],
+        "text": []
+      }
+    },
+    "an agent that is no more": {
+      "calls": [
+        [
+          "prompts context",
+          "agent:reviewer"
+        ]
+      ],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "agent:reviewer"
+        ],
+        "files": [],
+        "text": []
+      }
+    },
+    "closed": {
+      "calls": [],
+      "shows": null
+    }
+  }
+}

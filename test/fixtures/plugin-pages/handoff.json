@@ -1,0 +1,225 @@
+{
+  "answers": {
+    "history handoffOf": {
+      "agent": "claude",
+      "id": "talk-1",
+      "guessed": true
+    },
+    "history handoffInfo": {
+      "agent": "claude",
+      "id": "talk-1",
+      "from": "claude",
+      "fromName": "Claude",
+      "to": "codex",
+      "title": "The first talk",
+      "cwd": "C:/sample/work",
+      "excerpt": "notes/talk-1.md",
+      "text": "Go on from here.",
+      "live": {
+        "where": "tab"
+      },
+      "targets": [
+        {
+          "id": "claude",
+          "title": "Claude",
+          "canModel": true,
+          "models": [
+            "one",
+            "two"
+          ]
+        },
+        {
+          "id": "codex",
+          "title": "Codex",
+          "canModel": true,
+          "models": [
+            "one",
+            "two"
+          ]
+        },
+        {
+          "id": "grok",
+          "title": "Grok",
+          "canModel": false,
+          "models": []
+        }
+      ]
+    },
+    "history handoff": {
+      "ok": true
+    }
+  },
+  "at the start": [],
+  "steps": {
+    "the menu of a tab opens it": {
+      "calls": [
+        [
+          "history handoffOf",
+          {
+            "sid": "<sid>",
+            "kind": "claude",
+            "runs": ""
+          }
+        ],
+        [
+          "history handoffInfo",
+          {
+            "agent": "claude",
+            "id": "talk-1"
+          }
+        ]
+      ],
+      "shows": {
+        "words": [
+          "The first talk",
+          "C:/sample/work",
+          "notes/talk-1.md"
+        ],
+        "alive": true,
+        "to": [
+          "codex",
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "model": [
+          "",
+          "one",
+          "two"
+        ]
+      }
+    },
+    "an agent that takes no model": {
+      "calls": [],
+      "shows": {
+        "words": [
+          "The first talk",
+          "C:/sample/work",
+          "notes/talk-1.md"
+        ],
+        "alive": true,
+        "to": [
+          "grok",
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "model": "off"
+      }
+    },
+    "an agent with models": {
+      "calls": [],
+      "shows": {
+        "words": [
+          "The first talk",
+          "C:/sample/work",
+          "notes/talk-1.md"
+        ],
+        "alive": true,
+        "to": [
+          "codex",
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "model": [
+          "",
+          "one",
+          "two"
+        ]
+      }
+    },
+    "main refuses": {
+      "calls": [
+        [
+          "history handoff",
+          {
+            "agent": "claude",
+            "id": "talk-1",
+            "to": "codex",
+            "model": "two",
+            "text": "Go on, and be short."
+          }
+        ]
+      ],
+      "shows": {
+        "words": [
+          "The first talk",
+          "C:/sample/work",
+          "notes/talk-1.md",
+          "the agent is busy"
+        ],
+        "alive": true,
+        "to": [
+          "codex",
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "model": [
+          "",
+          "one",
+          "two"
+        ]
+      }
+    },
+    "it is handed off": {
+      "calls": [
+        [
+          "history handoff",
+          {
+            "agent": "claude",
+            "id": "talk-1",
+            "to": "codex",
+            "model": "two",
+            "text": "Go on, and be short."
+          }
+        ]
+      ],
+      "shows": null
+    },
+    "a tab that knows its conversation": {
+      "calls": [
+        [
+          "history handoffOf",
+          {
+            "sid": "<sid>",
+            "kind": "claude",
+            "runs": ""
+          }
+        ],
+        [
+          "history handoffInfo",
+          {
+            "agent": "claude",
+            "id": "talk-1"
+          }
+        ]
+      ],
+      "shows": {
+        "words": [
+          "The first talk",
+          "C:/sample/work",
+          "notes/talk-1.md"
+        ],
+        "alive": true,
+        "to": [
+          "codex",
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "model": [
+          "",
+          "one",
+          "two"
+        ],
+        "the guess was told": true
+      }
+    },
+    "it is cancelled": {
+      "calls": [],
+      "shows": null
+    }
+  }
+}
