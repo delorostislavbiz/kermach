@@ -978,6 +978,16 @@ describe.concurrent('a new settings file of the agent is its work', { timeout: 1
     const copy = await newRun(project);
     expect(await automations.settle(project, copy, 'run')).toEqual({ files: [], removed: true });
   });
+
+  it('... also when the person has unsaved edits, whatever encoding git has for the messages', async () => {
+    for (const keys of [['logOutput'], ['commit'], ['logOutput', 'commit']]) {
+      const project = newProject({}, { 'src/a.js': 'module.exports = 2;\n' });
+      for (const k of keys) git(project, 'config', `i18n.${k}Encoding`, 'windows-1251');
+      const copy = await newRun(project);
+      expect(await automations.settle(project, copy, 'run'), keys.join()).toEqual({ files: [], removed: true });
+      expect(read(project, 'src/a.js')).toBe('module.exports = 2;\n');
+    }
+  });
 });
 
 describe.concurrent('the names of the folders and the place of the project', { timeout: 120000 }, () => {
