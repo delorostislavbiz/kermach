@@ -195,6 +195,9 @@ try {
     'resources/app/node_modules/@xterm/headless/package.json',
   ])
     check(`installed: ${f}`, fs.existsSync(path.join(INST, f)));
+  // The build of the pages takes these into renderer/dist/: the packages themselves are not shipped (docs/answers-05-s10.md §2.5).
+  for (const d of ['xterm', 'addon-fit', 'addon-webgl'])
+    check(`not installed: @xterm/${d}`, !fs.existsSync(path.join(INST, 'resources/app/node_modules/@xterm', d)));
   const freshFiles = fs.readdirSync(INST).sort().join(', ');
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
   // The production build ships main without source maps (docs/main-design.md §3.7): the release keeps them beside it.

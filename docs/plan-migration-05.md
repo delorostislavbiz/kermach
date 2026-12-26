@@ -298,7 +298,7 @@ The design note (S2) may change the folders, but not the rules of §2.2–§2.10
 | Golden and ported | unchanged | every push |
 | Window checks | the checks that read a window's DOM (inventory T1 `t1315-moved`, T2 `t-warm-tab`, T6 `plugins-pre04`) and the smoke that opens windows (T4 `app-smoke`, T5 `listeners`, T7 `theme-moved`) run on the legacy pages unchanged, and each has a twin for the new pages. (Answers §4.2 named `t334-states`; the inventory shows that it never loads a page.) | every push |
 | Build | every staged page carries its production CSP; the staged app has `renderer/dist/` and not `renderer/next/`; no devtools code (`ui-devtools`, `@effect-ui`, `4774`) in `renderer/dist/` | every push that builds, and the install smoke |
-| Install smoke | `release-stable` and `release-win`: install, run, update from 1.0.9, 1.1.1 and 1.2.0, uninstall; the new pages load in the installed app | on installer changes and tags |
+| Install smoke | `release-stable` and `release-win`: install, run, update from 1.0.9, 1.1.1, 1.2.0 and 1.3.0, uninstall; the new pages load in the installed app | on installer changes and tags |
 | Island | the attach test of §2.7; hidden tabs keep streaming; WebGL given back off screen | every push, from S6 |
 | Perf | §4 | the steps named there |
 | Memory | `scripts/` gets an hour's run: tab churn and output in a project window, the renderer's working set sampled. It passes when the value at the end is within +10 % of the value at ten minutes, and the listener and timer counts are back to their start | S9, on the flip build |
@@ -434,7 +434,13 @@ The flip is one release:
 - the flip build is measured against a fresh 1.1.1 and reported;
 - if `effect` has a newer release, the upgrade is asked for before the tag (answers §5.3).
 
+**S9 is closed.** 1.3.0 was published on 26.12.2026 (tag `v1.3.0` on `36b5b71`). Three things of this list went another way:
+Rostyslav's couple of hours on the draft did not happen before the publishing, `effect` 4.2.2 was not raised before the tag,
+and the short measurement had no 1.1.1 side (`docs/answers-05-s10.md` §6). The report says it in «S9».
+
 **S10 — The legacy pages removed,** both in one release, after the stable flip is published (the owners, 24.12.2026).
+- **When it is merged** (the owners, 26.12.2026; this changes `docs/answers-05-s10.md` §4.2): «the merge no longer waits for the
+  use of 1.3.0, the next release does». #427 goes first, then #428.
 - **Deleted:** the legacy page's HTML and scripts. `renderer/plugin-worker.js` stays, and so does the CSS the new pages
   use.
 - **The lint list:** take `renderer/next/src/shared/css/**` out of the lint `LEGACY` list (`vite.config.ts`). Once the legacy
@@ -459,10 +465,12 @@ The flip is one release:
 
 ## 6. Releases during 05 (answers §5.2)
 
-- **`main` stays releasable,** with stable on the legacy pages until the stable flip. The owners may tag a release from
+- **`main` stays releasable,** with stable on the legacy pages until the stable flip (1.3.0). The owners may tag a release from
   `main` at any step; 1.3.0 also ships items 21–22.
-- **A hotfix of 1.2.x** is made on `release/1.2.x` from `v1.2.0` and cherry-picked to `main`.
-- **Every release's install smoke** updates from 1.0.9, 1.1.1 and 1.2.0. Once a release is published, it joins the
+- **A fix of 1.3.x** is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (the owners, 26.12.2026). From S10
+  on, `main` has no legacy pages, so a fix of 1.3.x is not released from `main`.
+- **The next release waits for the use of 1.3.0;** the merge of S10 does not (the owners, 26.12.2026).
+- **Every release's install smoke** updates from 1.0.9, 1.1.1, 1.2.0 and 1.3.0. Once a release is published, it joins the
   `--from` list.
 - **The stable flip of both windows is one release, and each removal is its own release.** Its Ukrainian notes say what
   changed for the person and how to go back (the setting while the legacy page exists, the previous installer after).
