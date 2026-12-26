@@ -677,6 +677,7 @@ const presetProbe = async (w) => {
  * on it. A shell in "One", in "2 columns" and without the bottom line: it fills its part to the edges, its last row is whole
  * and under nothing, and its rows and columns are those of the daemon. The frame of a colour of its own, the line of the part
  * that has the keys and the frame of the project are on the screen; on macOS the title keeps the place of the three buttons.
+ * In the list a tab that waits for an answer has a line and a bold name.
  */
 const frameProbe = async (w) => {
   const js = (code) => w.webContents.executeJavaScript(code);
@@ -837,7 +838,70 @@ const frameProbe = async (w) => {
     border.wide >= 1 && border.under.length === 0,
     JSON.stringify(border),
   );
-  await js(`window.KermachTermClose(${JSON.stringify(sid)}, true)`);
+
+  // The row of a tab that waits for an answer: a line at its left and a bold name, no background of its own. The class comes
+  // from the state (tabs-drawings.json holds that); here it is put for the moment of the reading, as `mac` above, because a
+  // tab that waits calls the person. The second shell takes the screen, so the row of the first has no background by right.
+  await lay('k:one');
+  await press(w, '#plus');
+  await press(w, '#addShell');
+  const second = await settled(
+    () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '' && x !== sid,
+  );
+  const ROWS = `(() => {
+    const line = document.createElement('i');
+    line.style.color = 'var(--need)';
+    document.body.append(line);
+    const need = getComputedStyle(line).color;
+    line.remove();
+    const of = (sid) => {
+      const row = document.querySelector('#list > .term[data-sid="' + sid + '"]');
+      if (!row) return null;
+      const read = () => {
+        const s = getComputedStyle(row);
+        return { ground: s.backgroundColor + ' ' + s.backgroundImage, line: s.boxShadow, name: getComputedStyle(row.querySelector('.n')).fontWeight };
+      };
+      const now = { on: row.classList.contains('on'), seen: row.getClientRects().length > 0, had: row.classList.contains('need') };
+      const calm = read();
+      row.classList.add('need');
+      const waits = read();
+      row.classList.remove('need');
+      return { ...now, calm, waits };
+    };
+    return { need, other: of(${JSON.stringify(sid)}), open: of(${JSON.stringify(second)}) };
+  })()`;
+  const PLAIN = 'rgba(0, 0, 0, 0) none';
+  const rows = await settled(
+    () => js(ROWS),
+    (r) => !!r.open?.on && !!r.other && !r.other.on && r.other.calm.ground === PLAIN,
+  );
+  const both = [rows.other, rows.open];
+  check(
+    'the rows of two tabs are in the list, one of them open; one that does not wait has no line and no bold name, and no background when it is not open',
+    both.every((r) => r && r.seen && !r.had && r.calm.line === 'none' && Number(r.calm.name) < 600) &&
+      !rows.other.on &&
+      rows.open.on &&
+      rows.other.calm.ground === PLAIN &&
+      rows.open.calm.ground !== PLAIN,
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has no background of its own',
+    both.every((r) => r && r.waits.ground === r.calm.ground),
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has a line of 3 px at its left, in the colour of waiting',
+    both.every((r) => r && r.waits.line === `${rows.need} 3px 0px 0px 0px inset`),
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has a bold name',
+    both.every((r) => r && r.waits.name === '700'),
+    JSON.stringify(rows),
+  );
+  for (const x of [second, sid]) if (x) await js(`window.KermachTermClose(${JSON.stringify(x)}, true)`);
   await until(async () => (await js('window.KermachTermTabs()')).length === 0);
   c.close();
 };
