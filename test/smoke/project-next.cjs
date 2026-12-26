@@ -339,6 +339,10 @@ const pageProbe = async (w) => {
     p.sid !== '' && p.on && p.shown && p.board && !p.xterm,
     JSON.stringify(p),
   );
+  if (['kermach', 'termius'].includes(await wc.executeJavaScript('document.documentElement.dataset.ui'))) {
+    const page = await wc.executeJavaScript(around('#panes > .pane.page.on'));
+    check('a page tab has no frame and no round corners', bare(page), JSON.stringify(page));
+  }
   // The file of the layout is written 300 ms after a change.
   await sleep(500);
   const shown = await wc.executeJavaScript('window.kermach.layout.get()');
@@ -673,11 +677,34 @@ const presetProbe = async (w) => {
 };
 
 /**
+ * What is drawn around a tab in its part: its two pseudo-elements, and the lines and corners of the part itself. The frame of a
+ * card was a `::before` over the part, so a border of the part alone would not tell of it.
+ */
+const around = (pane) => `(() => {
+  const el = document.querySelector(${JSON.stringify(pane)});
+  if (!el) return null;
+  const s = getComputedStyle(el);
+  return { tinted: el.classList.contains('tinted'), focus: el.classList.contains('focus'),
+    before: getComputedStyle(el, '::before').content, after: getComputedStyle(el, '::after').content,
+    border: s.borderWidth, outline: s.outlineStyle, shadow: s.boxShadow, corners: s.borderRadius };
+})()`;
+/** Nothing is drawn around it: no frame, no corners. The line of the part with the keys (`::after`) is checked where it is. */
+const bare = (a) =>
+  !!a &&
+  !a.tinted &&
+  a.before === 'none' &&
+  a.border === '0px' &&
+  a.outline === 'none' &&
+  a.shadow === 'none' &&
+  a.corners === '0px';
+
+/**
  * The frame of the looks Kermach and Termius Dark: the parts of the window stand edge to edge, and a terminal keeps what lies
  * on it. A shell in "One", in "2 columns" and without the bottom line: it fills its part to the edges, its last row is whole
  * and under nothing, and its rows and columns are those of the daemon. The frame of a colour of its own, the line of the part
  * that has the keys and the frame of the project are on the screen; on macOS the title keeps the place of the three buttons.
- * In the list a tab that waits for an answer has a line and a bold name.
+ * A terminal and a page without a colour of their own have no frame and no round corners. In the list a tab that waits for an
+ * answer has a line and a bold name. An empty part that is too low for its tabs can be scrolled to all of them.
  */
 const frameProbe = async (w) => {
   const js = (code) => w.webContents.executeJavaScript(code);
@@ -755,6 +782,7 @@ const frameProbe = async (w) => {
     return p;
   };
   const one = await stands('"One"', (p) => !p.split && p.bottomLine);
+  const alone = await js(around(PANE));
   // The page shows the line again whenever it draws its items: it is held hidden for as long as the check looks.
   await js(`(() => {
     const line = document.getElementById('bottom');
@@ -767,6 +795,12 @@ const frameProbe = async (w) => {
   await js("window.__held.disconnect(); document.getElementById('bottom').hidden = false; 0");
   await lay('k:cols2');
   const half = await stands('"2 columns"', (p) => p.split && p.bottomLine);
+  const beside = await js(around(PANE));
+  check(
+    'a terminal without a colour of its own has no frame and no round corners, alone and in a part',
+    bare(alone) && bare(beside),
+    JSON.stringify({ alone, beside }),
+  );
   check(
     'the rows and columns follow the place: more rows without the bottom line, fewer columns in a part',
     taller.rows >= one.rows && taller.pane.bottom > one.pane.bottom && half.cols < one.cols && half.rows < one.rows,
@@ -901,7 +935,59 @@ const frameProbe = async (w) => {
     both.every((r) => r && r.waits.name === '700'),
     JSON.stringify(rows),
   );
-  for (const x of [second, sid]) if (x) await js(`window.KermachTermClose(${JSON.stringify(x)}, true)`);
+
+  // An empty part with the tabs that are not in view, made too low for them: in the middle they would begin over the top of
+  // the part, where no scrolling goes. A third shell takes the place of the second, and the first, closed, leaves its part
+  // empty. The second, put into that part by its button, takes the keys from the third.
+  await lay('k:cols2');
+  await press(w, '#plus');
+  await press(w, '#addShell');
+  const third = await settled(
+    () => js("document.querySelector('#panes > .pane.on.focus:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '' && x !== sid && x !== second,
+  );
+  await js(`window.KermachTermClose(${JSON.stringify(sid)}, true)`);
+  const PICK = `#panes > .lslot button[data-sid="${second}"]`;
+  await until(() => js(`!!document.querySelector(${JSON.stringify(PICK)})`));
+  const slot = await js(`(() => {
+    const el = document.querySelector('#panes > .lslot');
+    if (!el || el.children.length < 2) return null;
+    const read = () => {
+      const [at, first, last] = [el, el.firstElementChild, el.lastElementChild].map((x) => x.getBoundingClientRect());
+      return { over: first.top - at.top, under: at.bottom - last.bottom };
+    };
+    const roomy = read();
+    const was = el.style.height;
+    el.style.height = '40px';
+    el.scrollTop = 0;
+    const top = read();
+    el.scrollTop = el.scrollHeight;
+    const end = read();
+    el.scrollTop = 0;
+    el.style.height = was;
+    return { roomy, top, end };
+  })()`);
+  check(
+    'an empty part has its question and tabs in the middle, and when it is too low for them it is scrolled from the first to the last',
+    !!slot &&
+      slot.roomy.over > 40 &&
+      Math.abs(slot.roomy.over - slot.roomy.under) < 1.5 &&
+      slot.top.over >= 0 &&
+      slot.top.under < 0 &&
+      slot.end.under >= 0,
+    JSON.stringify(slot),
+  );
+  await press(w, PICK);
+  const left = await settled(
+    () => js(around(`#panes > .pane.on[data-sid="${third}"]`)),
+    (a) => !!a && !a.focus,
+  );
+  check(
+    'a terminal in the part without the keys has nothing drawn around it, nor the line of the keys',
+    bare(left) && !left.focus && left.after === 'none',
+    JSON.stringify(left),
+  );
+  for (const x of [third, second]) if (x) await js(`window.KermachTermClose(${JSON.stringify(x)}, true)`);
   await until(async () => (await js('window.KermachTermTabs()')).length === 0);
   c.close();
 };
