@@ -2,7 +2,8 @@
 
 **Since S10 a build has one page a window,** so the comparison of the legacy page with the new one (`--ab pages`, `--ui`,
 `--next-pages`) is no longer in the scripts. The commands of §8 and §10 and those of the later sections that use it run from a
-commit before S10. The gate of three builds (`--v111 --v120 --main`) is as it was.
+commit before S10. The gate of three builds (`--v111 --v120 --main`) stays. Since `docs/answers-05-s10.md` §3.2 every build shows its
+windows there, each on its own pages, and a median of `fp_ms − window_ms` over 100 ms on main stops the release.
 
 Measured 16.12.2026 for main after #151. A measurement: no product code was changed.
 
@@ -472,7 +473,7 @@ The raw files are in `C:\tmp\.test\kermach-measure\e21189c\raw-term\` on the des
 
 ## 11. The measure of the project window (the stable flip build): the commands
 
-For the owners, on the desktop, when the project window is to become the default. Nothing here has been measured yet.
+For the owners, on the desktop, when the project window is to become the default. For 1.3.0 it was run in a short form: §12.
 
 **The build** is that of §2 with `pnpm run build`, then `node build/stage.mts --channel next --stage-only`: one staged app for both
 parts.
@@ -506,3 +507,64 @@ node scripts/perf-term-sum.cjs --ab pages --dir <folder>
   attached in the new project window.
 
 **Not checked:** the windows shown, so `fcp_ms` and the gap; `perf-gate.cjs` itself was not run on these pages.
+
+## 12. The measure of 1.3.0 (the stable flip build), short form, 25.12.2026
+
+The rules are those of docs/answers-05-s10.md §6: one sitting of the pages A/B, one block a side of the terminal A/B, no timing of main's start.
+**Both parts pass.** On the new pages every wait of a person is 43 to 51 % shorter.
+
+- **The build** is `689c49c` (`origin/main`), staged in channel next. Its program differs from `000bb08` (#417) only in the pages that
+  channel stable opens by itself, and the scripts name the pages of each side.
+- **The desktop** is that of §1. Electron 45.8.2. The pages A/B ran under Node 24.24.0 from 20:56 to 21:15 (Warsaw), the terminal A/B under
+  the installed Node 26 from 20:35 to 20:41: `perf-term.cjs` does not ask for a version.
+- **The load** before each block was 2.1 to 6.9 %, with 28 GB or more available and no Kermach running. Each wait took 71 to 73 s.
+- `sum` gives no verdict on so few starts (answers-05-s10 §6.3), so the medians below are taken from the raw rows by the same rules. All 54
+  starts of the windows have both `fp_ms` and `fcp_ms`.
+
+### 12.1. The windows (both new: `--next-pages next`), 9 starts a side and a kind
+
+The time a person waits is the later of `window_ms` and `fcp_ms`. In brackets: the smallest and the largest value.
+
+| Row | Legacy | New | Change |
+|---|---|---|---|
+| First window with its content, cold, ms | 935 [919..999] | 530 [503..589] | −43.3 % |
+| First window with its content, warm, ms | 939 [911..991] | 511 [492..574] | −45.6 % |
+| First window with its content, three tabs, ms | 959 [941..1031] | 536 [520..582] | −44.1 % |
+| Third tab attached, ms | 1542 [1470..1722] | 760 [755..857] | −50.7 % |
+| App memory, cold, working set, MB | 421.9 | 429.9 | +1.9 % |
+| App memory, cold, private, MB | 264.0 | 267.1 | +1.2 % |
+| App memory, warm, working set, MB | 430.2 | 440.4 | +2.4 % |
+| App memory, warm, private, MB | 265.6 | 267.1 | +0.6 % |
+| App memory, three tabs, working set, MB | 611.8 | 610.7 | −0.2 % |
+| App memory, three tabs, private, MB | 485.5 | 480.1 | −1.1 % |
+| Not a gate row: `window_ms`, cold / warm / three tabs | 874 / 874 / 918 | 450 / 443 / 466 | |
+| Not a gate row: connected to the daemon, cold / warm / three tabs | 354 / 218 / 208 | 374 / 207 / 200 | |
+
+No row is over +10 %, so there is nothing for the `after-05` issue.
+
+**The empty window** (`fp_ms − window_ms`, the median stops the flip over 100 ms):
+
+| Start | Legacy | New | New, the largest |
+|---|---|---|---|
+| cold | 56 | 77 | 90 |
+| warm | 60 | 75 | 109 |
+| three tabs (the project window) | 41 | 68 | 114 |
+
+It passes. Two of the 27 new starts are over 100 ms, one warm and one with three tabs.
+
+### 12.2. The terminal, on the full project window, 3 starts a side and a kind
+
+| Row | Legacy | New | Change |
+|---|---|---|---|
+| Echo, key → drawn, ms (120 keys a side, all drawn) | 1.86 | 1.88 | +1.4 % |
+| One tab, 4 MB, MB/s (9 pours a side, all whole) | 40.8 | 38.9 | −4.7 % |
+| Three tabs at once, 4 MB each, MB/s (9 pours a side, all whole) | 42.5 | 41.2 | −3.1 % |
+
+Both sides: 120 × 30, WebGL in the visible tab, DOM in the hidden ones.
+
+### 12.3. What was not measured here
+
+- **The start of main against 1.2.0:** the trace of the modules in #417 stands for it (answers-05-s10 §6.4).
+- **The memory hour:** on the laptop, its result is in #417.
+
+The raw files are in `.sandbox\measure\` of the owners' clone on the desktop (`pages\s1`, `term\s0`).

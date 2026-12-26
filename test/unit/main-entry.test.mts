@@ -6,7 +6,7 @@ import { afterAll, describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -23,14 +23,23 @@ type Seen = {
   quit: number | null;
   cached: string[];
 };
-function run(...flags: string[]): Seen {
+function start(hide: string[], flags: string[]) {
   // D-012: a working tree names its pipe and data folder; this run connects to nothing.
-  const env = { ...process.env, KERMACH_PIPE: require('../guard.cjs').mintPipe('test'), KERMACH_DATA: data };
+  const env = {
+    ...process.env,
+    KERMACH_PIPE: require('../guard.cjs').mintPipe('test'),
+    KERMACH_DATA: data,
+    ENTRY_HIDE: hide.join(','),
+  };
   delete env.KERMACH_HANG_WATCH;
   delete env.ELECTRON_RUN_AS_NODE;
-  const out = execFileSync(process.execPath, [DRIVER, ROOT, ...flags], { env, encoding: 'utf8', timeout: 30000 });
-  return JSON.parse(out.trim().split('\n').pop() as string) as Seen;
+  return spawnSync(process.execPath, [DRIVER, ROOT, ...flags], { env, encoding: 'utf8', timeout: 30000 });
 }
+const seenOf = (r: ReturnType<typeof start>): Seen => {
+  expect(r.status, r.stderr).toBe(0);
+  return JSON.parse(r.stdout.trim().split('\n').pop() as string) as Seen;
+};
+const run = (...flags: string[]): Seen => seenOf(start([], flags));
 // The modules of the app the branches never load (§3.5: "no module of the app is in require.cache").
 const APP = ['app.js', 'terminals.js', 'projects-window.js', 'project-window.js', 'dashboard-window.js', 'plugins.js'];
 
@@ -63,5 +72,23 @@ describe('the entry dist/main/main.js', () => {
     expect(s.branch).toBe(branch);
     expect(s.wrappedAtProtocol).toBe(true);
     for (const m of APP) expect(s.cached).not.toContain(m);
+  });
+
+  // The owners, docs/answers-05-s10.md §3.3: without the pages the windows would open empty.
+  describe('a tree without the built pages', () => {
+    const PAGES = ['renderer/dist/project.html', 'renderer/dist/projects.html'];
+    it.each(PAGES)('refuses to start without %s: one line that names the command, exit 1, no app', (page) => {
+      const r = start([page], []);
+      expect(r.stderr).toBe(`Kermach: ${page} is missing: run "pnpm run build"\n`);
+      expect(r.status).toBe(1);
+      // The driver prints what it saw at the end of a start: this one ended before.
+      expect(r.stdout).toBe('');
+    });
+    it('a branch without windows does not ask for them', () => {
+      expect(seenOf(start(PAGES, ['--tray'])).branch).toBe('tray');
+    });
+    it('a packaged app, with no main/ beside its build, has no such check', () => {
+      expect(seenOf(start(['main', ...PAGES], [])).branch).toBe('app');
+    });
   });
 });

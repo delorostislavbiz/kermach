@@ -4,9 +4,9 @@ The executor's report on `docs/plan-migration-05.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 23.12.2026, at the close of S8. The parts ticked are held by a
-test on every push that changes code. The new projects window is the default in channel `next` since S5. The new project
-window has the user plugin Worker and the browser's rows of S8 too (see «S8»); it is the default in channel `next` since #406.
+Ticked only when checked, with the step that did it. State on 26.12.2026, at the close of S9: 1.3.0 is published, and
+both windows open on their new pages in stable too (see «S9»). The parts ticked are held by a test on every push that changes
+code. In channel `next` the new projects window is the default since S5, the new project window since #406.
 
 - [ ] **Both windows run on Effect UI** from `renderer/dist/`, in stable and in `next`. The legacy pages and their
       scripts are gone; `renderer/plugin-worker.js` stays.
@@ -59,8 +59,8 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
   - [x] no devtools code is in a build (S4, #141 and #156: the same test);
   - [ ] the projects window is off `file://`.
   - Done before: the sender check answered only the two legacy pages, `index.html` and `projects.html` (D-032, #129).
-    The two new pages came in S4 (D-033, #143). The new projects page loads from the scheme; the legacy one, still the
-    default in stable, stays on `file://` until it is removed.
+    The two new pages came in S4 (D-033, #143). The new projects page loads from the scheme; the legacy one,
+    no longer the default since 1.3.0, stays on `file://` until it is removed.
 - [ ] **Text:** the source language is English, `ru.json` exists, and the i18n keys test covers `renderer/next/`.
   - Done: `ru.json` (S3; the texts of the projects window in #161, of the project window in #310), the keys test (#161).
 - [ ] **The gates of §3 are green,** the second driver and the window checks' twins among them. No transcript baseline
@@ -68,9 +68,10 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
   - Held so far: no file of `test/transcripts/main` changed since 15.12, the start of 05. `ci` on `main` e950344 is green
     (51225399860).
 - [ ] **Perf:**
-  - [ ] on the stable flip build, no row of the pages A/B or of the terminal A/B is more than 50 % worse than the legacy
+  - [x] on the stable flip build, no row of the pages A/B or of the terminal A/B is more than 50 % worse than the legacy
     page; the rows from +10 % to +50 % are in one issue with the label `after-05`, with both numbers
-    (`docs/answers-05-s9.md` §3.2, §3.3);
+    (`docs/answers-05-s9.md` §3.2, §3.3). S9: no row is over +10 %, so there is no issue
+    (`docs/migration-05-measure-desktop.md` §12);
   - [ ] the main-start rule held on every pull request that touched the start;
     - **S4: met on 16.12, with the warm row accepted** (docs/answers-05-gate.md §1,
       docs/migration-05-measure-desktop.md). The owners ran it on their desktop. The laptop sittings of 16.12 on
@@ -85,16 +86,20 @@ window has the user plugin Worker and the browser's rows of S8 too (see «S8»);
       #161 (`ru.json`, read under Russian for the first window's title, grew),
       S6 the attach mark (`main/terminals/dispatch.ts`, 214 bytes more) and the Russian texts of the terminal (`ru.json`,
       1,199 bytes more), S7 #252 (`main/pages.ts`) and #310 (`ru.json`). Without a trace: #170 (`ru.json`, 311 bytes more).
-  - [ ] the stable flip build's numbers against 1.1.1 are reported;
-  - [ ] the memory hour passed: the end within +10 % of minute 10, listeners and timers back to their start
-    (`docs/answers-05-s9.md` §3.5).
+    - **For 1.3.0 the start of main was not timed:** the trace in #417 stands for it (`docs/answers-05-s10.md` §6.4).
+  - [ ] the stable flip build's numbers against 1.1.1 are reported. **Not done:** the short measurement of 1.3.0 had no 1.1.1
+    side (`docs/answers-05-s10.md` §6), and the comparison with 1.1.1 ends (§2.2);
+  - [x] the memory hour passed: the end within +10 % of minute 10, listeners and timers back to their start
+    (`docs/answers-05-s9.md` §3.5). S9: https://github.com/delorostislavbiz/kermach/pull/417#issuecomment-8078376612.
   - Done before: the terminal measure on the legacy page and its first numbers (S1, #130; below). The A/B of the terminal
-    is within +10 % (#243), on the minimal page. The project window has not been measured yet. Channel `next` has no speed
+    is within +10 % (#243), on the minimal page. The project window passed on
+    25.12.2026 (`docs/migration-05-measure-desktop.md` §12). Channel `next` has no speed
     gate; both windows are measured on the stable flip build (`docs/answers-05-s9.md` §3.1, §3.2).
 - [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
+  - Done: the stable flip is published, 1.3.0 (26.12.2026). The removals are in `main` (S10) and go out with 1.4.0.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-068), the inventory (#120); `for-context.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-070), the inventory (#120); `for-context.md`
     pulled on 15.12 (#119). ADR 0009 (accepted 24.12) and the new pages in `architecture.md`
     (section 16) are written.
 
@@ -3157,6 +3162,78 @@ window on it or on a later commit when convenient, and nothing waits for that (`
   `term.ctxDefault` or `term.restart`.
 - A real agent (scripts stand in for it), the clipboard of the system, a person at the keyboard, macOS. No timings on the laptop.
 - The owners' measure of the project window (`docs/migration-05-measure-desktop.md` §11) has no result in the repository yet.
+
+## S9. The flips (closed on 26.12.2026)
+
+**1.3.0 is published.** Channel stable opens both windows on their new pages, in one release. The legacy pages are still in
+1.3.0, as the way back.
+
+### The conditions (plan §5, S9)
+
+- [x] The parity list of both windows is green, but for the rows the owners have settled (S8).
+- [x] The A/B is within the limit: no row is over +10 %, and every wait of a person is 43 to 51 % shorter on the new pages. The empty
+      window is 77, 75 and 68 ms by the median, under the 100 ms (`docs/migration-05-measure-desktop.md` §12).
+- [x] The memory hour: 147.6 MB at minute 10, 138.3 MB at the end, listeners and timers back to their start. It was the fourth
+      start; the first three stopped by themselves while other builds held the processor
+      (https://github.com/delorostislavbiz/kermach/pull/417#issuecomment-8078376612).
+- [x] Rostyslav's answers to the 25 points of `docs/migration-05-parity.uk.md`: all yes, 25.12.2026 (#430).
+- [x] One planned hour on an installed `next-v1.3.0-3` (`b9c8410`), in place of the days of use (#431). The owners, 26.12.2026: «the
+      owner's planned hour on next-v1.3.0-3 passed with clean logs».
+
+### The release
+
+| | |
+|---|---|
+| Tag | `v1.3.0` on `36b5b71`, the merge of #417 |
+| Published | 26.12.2026, 13:29 UTC |
+| `release-stable` on the tag | 51951044770, green in attempt 1 |
+| `ci` on the tag | 51951044587, green in attempt 1 |
+| `Kermach-Setup.exe` | sha256 `bd3a63827e2900d926c4aa71d15f620c1de27bcffd652ba309bbc981b92a2aed` |
+
+The install smoke of the next release updates from 1.3.0 too: `release-stable.yml` pins it by this sha256.
+
+### What did not go by the plan
+
+- **Rostyslav's couple of hours on the draft of 1.3.0 did not happen before the publishing,** though the plan asks for them.
+- **`effect` 4.2.2 was not raised before the tag,** though the plan asks for that; it was published on 23.12.2026.
+  1.3.0 ships with 4.2.1. The owners have now
+  agreed to the upgrade: it comes after S10, in a pull request of its own.
+- **The build was not measured against a fresh 1.1.1.** The short measurement has no such side (`docs/answers-05-s10.md` §6).
+
+### The requests merged after #424 (24.12–26.12, UTC)
+
+| Request | What | Merge | Run of `main` | |
+|---|---|---|---|---|
+| #426 | the projects window is never shown without its frame (D-068) | `689c49c` | 51672724173 | green |
+| #429 | the owners' answers on S10 (theirs) | `341b09e` | none, only `.md` files | — |
+| #430 | Rostyslav's answers to the list of parity | `b9c8410` | none, only `.md` files | — |
+| #431 | one planned hour replaces the days of use | `cad374a` | none by the merge, only `.md` files; the daily run on this commit is 51916029212 | green |
+| #417 | channel stable opens both windows on their new pages | `36b5b71` | 51951027996 | green |
+
+## S10. The removal of the legacy pages (26.12.2026)
+
+**`main` has no legacy pages any more.** Each window always opens its new page. Nobody has this version installed yet: it is
+published with the next release, 1.4.0, which waits for the use of 1.3.0 (the owners, 26.12.2026). The way back to the old
+windows is 1.3.0. A fix of 1.3.x is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (plan §5).
+
+- **Part A, #427** (merge `13610d8`): what the legacy pages answered and painted is recorded as data, in
+  `test/fixtures/legacy-pages/` and `test/fixtures/legacy-smoke/`, and the new pages are held to it. No file of the app changed.
+- **Part B, #428:** 12 files of the legacy pages are gone, 7744 lines. What each removed check held, and what holds it now, is in
+  the description of the request.
+
+What a person can notice:
+- The key `pages` in `settings.json` and the switch `--pages` do nothing, and one line in `main.log` says so (D-069).
+- Five synchronous channels that only the legacy pages called are gone (D-070). A person's own plugin never had them.
+- The preferences of 1.2.0 are still carried over at the first start.
+
+**The start of main:** S10 is not timed (`docs/answers-05-s10.md` §2.2). Its list of modules is the one of 1.3.0: 124 modules for
+the projects window, 122 for the project window, no difference.
+
+**Held by nothing now:** the places, sizes and fonts of the projects window, its menus, «Settings» and the lines of a person's
+plugin. Only the comparison with the living legacy page saw them.
+
+After S10, each in its own request: the packages `@xterm/*` leave `dependencies`, the texts of the plugins' window parts become
+English in the code, the longer waits of `perf-memory`, and `effect` 4.2.2.
 
 ## Install smoke with --pages=next (15.12.2026)
 
