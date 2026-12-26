@@ -79,7 +79,7 @@ export const onLeave =
 
 /** The look of a list to choose from: the style sheets have none for it. */
 export const SELECT =
-  'flex:1;min-width:0;height:26px;padding:0 6px;border-radius:6px;border:1px solid var(--line, rgba(141,145,165,.14));background:var(--hover);color:var(--text);font:inherit;outline:0';
+  'flex:1;min-width:0;height:26px;padding:0 6px;border-radius:var(--corner, 6px);border:1px solid var(--line, rgba(141,145,165,.14));background:var(--hover);color:var(--text);font:inherit;outline:0';
 
 /**
  * What a failed call says: the text of main's `{ error }` or of its refusal; null when the call never reached main (the

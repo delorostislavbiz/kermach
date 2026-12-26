@@ -10,7 +10,7 @@
       "height": { "new": "30px" },
       "padding": { "new": "0px 10px" },
       "gap": { "new": "8px" },
-      "border-radius": { "new": "6px" }
+      "border-radius": { "new": "0px", "was": "6px" }
     },
     "#lnav > .ln.wait > .dot": { "width": { "new": "9px" }, "height": { "new": "9px" } },
     "#lnav > .sep": { "height": { "new": "1px" }, "margin": { "new": "6px 4px 8px" } },
@@ -28,7 +28,7 @@
     "#band-wait .card": {
       "padding": { "studio": "10px 12px 10px 14px", "deck": "10px 12px 10px 14px", "new": "11px 14px 10px 12px" },
       "gap": { "studio": "6px", "deck": "6px", "new": "5px" },
-      "border-radius": "8px"
+      "border-radius": { "studio": "8px", "deck": "8px", "new": "0px", "was": "8px" }
     },
     "#band-wait .card .pic": {
       "width": { "new": "18px" },
@@ -42,7 +42,7 @@
     },
     "#band-wait .card > .ask": {
       "padding": { "studio": "6px 8px", "deck": "6px 8px", "new": "5px 8px 5px 26px" },
-      "border-radius": "6px"
+      "border-radius": { "studio": "6px", "deck": "6px", "new": "0px", "was": "6px" }
     },
     "#band-wait .card > .prog": { "gap": "8px" },
     "#band-wait .card > .prog > .track": { "height": "4px", "border-radius": "2px" },

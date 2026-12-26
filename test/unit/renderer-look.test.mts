@@ -1,6 +1,9 @@
 // The look of the new pages against renderer/theme.js (docs/renderer-inventory.md S1, S5): on every look of main, and on
 // every change from one to another, <html> gets the same variables, attributes and color-scheme.
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
+import * as uiThemes from '../../main/ui-themes.ts';
 import { NEED, lookWriter } from '../../renderer/next/src/shared/look.ts';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import {
@@ -128,5 +131,158 @@ describe('renderer/next: the terminal states', () => {
     const en = langOf('en').dict;
     for (const s of Object.values(STATES)) for (const w of s.words) expect(w.en, w.key).toBe(en[w.key]);
     expect(isState('waiting') && !isState('toString')).toBe(true);
+  });
+});
+
+// The corners of Kermach and Termius Dark are straight by one variable: a radius is written var(--corner, <the round one>),
+// so one deleted line brings all of them back. The sizes probe sees only the screens it opens, and asks for the old number of
+// a part of them; this reads every source of the windows. The panels, pages and windows of the plugins are not read here.
+describe('renderer: the corners of Kermach and Termius Dark', () => {
+  const ROOT = path.join(import.meta.dirname, '..', '..');
+  const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const SHARED = 'renderer/next/src/shared';
+  const PROJECT = 'renderer/next/src/project';
+  /** The styles of the looks that keep their round corners. */
+  const OLD_LOOKS = ['renderer/ui-deck.css', 'renderer/ui-glass.css', 'renderer/ui-studio.css'];
+  /** What each file may have beside var(--corner, …), in its order. A file that is not named has nothing of the kind. */
+  const PLAIN: Record<string, string[]> = {
+    // a switch and its knob
+    'renderer/ui-kermach.css': ['10px', '8px'],
+    // the ring of "working" when nothing may move; the dots of a part and of the current tab
+    'renderer/ui-kermach-project.css': ['3px', '4px', '4px'],
+    // the dots "new", "waits" and of a state
+    'renderer/ui-kermach-projects.css': ['3px', '3px', '3px'],
+    'renderer/next/src/projects/page.css': ['3px'],
+    'renderer/next/src/projects/parts.ts': ['8px'], // a bubble with a count
+    // the radii of the look: the last test holds them
+    'renderer/next/projects.html': ['var(--r-lg) var(--r-lg) 0 0'],
+    'renderer/next/workbench.html': ['var(--r-lg) var(--r-lg) 0 0'],
+    [`${SHARED}/css/dialogs.css`]: ['50%', '50%'], // the samples of colours
+    [`${PROJECT}/header.ts`]: ['3px'], // the dot "new"
+    [`${PROJECT}/right-view.ts`]: ['8px'], // a bubble with a count
+    [`${PROJECT}/tabrow.ts`]: ['8px'], // a bubble with a count
+    // Pictures carry their radius in their own style attribute: a rule of ui-kermach.css overrides these (the test of the pictures).
+    [`${SHARED}/globals.ts`]: ['22%'],
+    [`${SHARED}/icons.ts`]: ['22%'],
+    'renderer/icons.js': ['22%'],
+    [`${SHARED}/agent-logos-data.ts`]: Array.from({ length: 13 }, () => '2px'),
+  };
+  /**
+   * The round numbers, in the order of each file: what var(--corner, …) gives when --corner is gone. They are the radii from
+   * before the corners became straight. A new radius takes its place here; a number changes only when its round corner does.
+   */
+  const BACK: Record<string, string> = {
+    [`${PROJECT}/keys.ts`]: '8px 5px',
+    [`${PROJECT}/page.css`]: '2px 4px 2px 4px 4px 8px 4px 8px 4px 6px 4px 4px 8px',
+    'renderer/next/src/projects/page.css': '4px 4px 4px 3px 4px 4px 4px 4px 2px 3px 6px 6px',
+    [`${SHARED}/css/dialogs.css`]:
+      '8px 4px 2px 4px 4px 3px 4px 4px 7px 13px 4px 4px 4px 6px 8px 10px 4px 4px 4px 6px 4px 14px 15px 8px 10px 8px 12px 8px 8px 10px 6px',
+    [`${SHARED}/css/new-project.css`]: '8px 7px 4px',
+    [`${SHARED}/settings/section.ts`]: '6px',
+    'renderer/next/src/terminal/image-card.ts': '6px 3px',
+    'renderer/ui-kermach-project.css': '8px 6px 7px 5px 6px 6px 6px 3px 6px 6px 6px 6px 4px 5px 6px',
+    'renderer/ui-kermach-projects.css':
+      '6px 6px 6px 6px 6px 10px 10px 7px 8px 11px 8px 6px 4px 6px 6px 4px 8px 6px 8px 6px 6px 6px 4px',
+    'renderer/ui-kermach.css': '22% 2px 8px 6px 8px 10px 8px 6px 10px 6px 8px 4px',
+    'renderer/ui.css': '10px 2px 4px 6px 5px',
+  };
+  const FILES = (fs.readdirSync(path.join(ROOT, 'renderer'), { recursive: true }) as string[])
+    .map((file) => `renderer/${file.replaceAll('\\', '/')}`)
+    .filter((file) => /\.(css|html|[cm]?[jt]sx?)$/.test(file) && !/^renderer\/dist\/|\/node_modules\//.test(file))
+    .filter((file) => !OLD_LOOKS.includes(file))
+    .sort();
+  /**
+   * Every radius that a source sets, in a style or in code: `border-radius: 6px`, `borderTopLeftRadius: '6px'`,
+   * `style.borderRadius = '6px'`, `setProperty('border-radius', '6px')`. One that cannot be read is named by its line.
+   */
+  const radii = (file: string, source = read(file)) => {
+    let text = source.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '');
+    // An attribute selector may name a radius without setting one.
+    if (file.endsWith('.css')) text = text.replace(/\[[^\]\n]*\]/g, '[]');
+    else text = text.replace(/^\s*\/\/.*$/gm, '');
+    return [...text.matchAll(/border[a-z-]*radius/gi)]
+      .map((m) => {
+        const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 200);
+        const value = /^['"`]?\]?\s*[:=,]\s*(?:'([^';]*)|"([^";]*)|`([^`;]*)|([^;}'"`]*))/.exec(rest);
+        const said = value && (value[1] ?? value[2] ?? value[3] ?? value[4])!.replace('!important', '').trim();
+        return said || `unread: ${m[0]}${rest.split('\n')[0]}`;
+      })
+      .filter((v) => !/^0(px)?$/.test(v));
+  };
+  const BY_CORNER = /^var\(--corner, ([^()]+)\)$/;
+  /** Of each file that has any. */
+  const each = (of: (file: string) => string[]) =>
+    Object.fromEntries(FILES.map((file) => [file, of(file)] as const).filter(([, found]) => found.length));
+
+  it('every way to set a radius is read', () => {
+    const of = (source: string, file = 'a.ts') => radii(file, source);
+    for (const source of [
+      "a.style.borderRadius = '6px';",
+      "a.style.borderTopLeftRadius = '6px';",
+      "a.style['borderRadius'] = `6px`;",
+      "a.style.setProperty('border-radius', '6px');",
+      "css({ borderRadius: '6px', color: 'red' })",
+      "a.style.cssText = 'border-radius:6px;color:red';",
+      '`<i style="color:red;border-radius:6px">`',
+    ])
+      expect(of(source), source).toEqual(['6px']);
+    // What is counted in code is no number of a list, so it is red too.
+    expect(of("css({ borderRadius: n + 'px' })")).toEqual(['n +']);
+    expect(of('const radius = a.style.borderRadius;')).toEqual(['unread: borderRadius;']);
+    expect(of('a { border-top-left-radius: 6px 8px; } b[style*="border-radius:2px"] { margin: 0; }', 'a.css')).toEqual([
+      '6px 8px',
+    ]);
+    expect(of('a { border-radius: var(--corner, 6px) 8px; } b { border-radius: 0; }', 'a.css')).toEqual([
+      'var(--corner, 6px) 8px',
+    ]);
+  });
+
+  it('every radius of the windows reads --corner, but what stays round', () => {
+    expect(each((file) => radii(file).filter((v) => !BY_CORNER.test(v)))).toEqual(PLAIN);
+  });
+
+  it('without --corner each radius is the round one again', () => {
+    expect(each((file) => radii(file).flatMap((v) => BY_CORNER.exec(v)?.[1] ?? []))).toEqual(
+      Object.fromEntries(Object.entries(BACK).map(([file, list]) => [file, list.split(' ')])),
+    );
+  });
+
+  it('a picture with a radius of its own is straight by a rule that reads --corner', () => {
+    const css = read('renderer/ui-kermach.css');
+    for (const radius of ['22%', '2px'])
+      expect(css).toContain(
+        `img[style*="border-radius:${radius}"] { border-radius: var(--corner, ${radius}) !important; }`,
+      );
+    // The rule finds a picture by the text of its attribute, to the letter: with one space more in the code it is round again.
+    const found = [...css.matchAll(/img\[style\*="([^"]+)"\]/g)].map((m) => m[1]!);
+    for (const file of [
+      `${SHARED}/globals.ts`,
+      `${SHARED}/icons.ts`,
+      'renderer/icons.js',
+      `${SHARED}/agent-logos-data.ts`,
+    ]) {
+      const pictures = found.flatMap((text) =>
+        read(file)
+          .split(text)
+          .slice(1)
+          .map(() => text),
+      );
+      expect(pictures, `${file}: the pictures that the rules find`).toEqual(
+        PLAIN[file]!.map((radius) => `border-radius:${radius}`),
+      );
+    }
+  });
+
+  it('--corner is set in one line, and the radii of the themes read it', () => {
+    const set = FILES.concat('main/ui-themes.ts').flatMap((file) => {
+      const code = read(file).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+      return [...code.matchAll(/--corner(?:\s*:|['"`]\]?\s*[:,=])\s*[^;,}]+/g)].map((m) => `${file}: ${m[0].trim()}`);
+    });
+    expect(set).toEqual(['renderer/ui-kermach.css: --corner: 0px']);
+    const css = read('renderer/ui-kermach.css');
+    for (const ui of ['kermach', 'termius'])
+      for (const name of ['--r-sm', '--r-md', '--r-lg'])
+        // Without --corner the sheet gives what the program sets itself.
+        expect(css, `${ui} ${name}`).toContain(`${name}: var(--corner, ${uiThemes.shape(ui)[name]}) !important;`);
   });
 });

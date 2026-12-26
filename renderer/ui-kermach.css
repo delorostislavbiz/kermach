@@ -25,6 +25,16 @@ html:is([data-ui="kermach"], [data-ui="termius"]) {
   --shadow-pop: 0 4px 16px rgba(0,0,0,.14);
   --ease-in: cubic-bezier(.2,.8,.2,1); --ease-spring: cubic-bezier(.3,1.5,.5,1);
 }
+/* Straight corners. A radius of these looks is written var(--corner, <the round one>): delete the line below and all are
+   round again. What stays round (a switch, a dot of a state, a bubble with a count) has a plain number. */
+html:is([data-ui="kermach"], [data-ui="termius"]) { --corner: 0px; }
+/* The program sets --r-sm, --r-md and --r-lg of a look on <html> itself: only !important is above that. */
+html:is([data-ui="kermach"], [data-ui="termius"]) {
+  --r-sm: var(--corner, 6px) !important; --r-md: var(--corner, 8px) !important; --r-lg: var(--corner, 10px) !important;
+}
+/* The pictures of a project and the marks of the agents carry their radius in their own style attribute. */
+html:is([data-ui="kermach"], [data-ui="termius"]) img[style*="border-radius:22%"] { border-radius: var(--corner, 22%) !important; }
+html:is([data-ui="kermach"], [data-ui="termius"]) img[style*="border-radius:2px"] { border-radius: var(--corner, 2px) !important; }
 /* Шрифт интерфейса — Segoe UI Variable (--font-ui из ui-themes.js shape). Вес выше строк окошек с 'Segoe UI' в dialogs.js (.dlg .btns button и т. п.). */
 html:is([data-ui="kermach"], [data-ui="termius"])[data-ui] body,
 html:is([data-ui="kermach"], [data-ui="termius"])[data-ui] .dlg,
@@ -50,9 +60,9 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-s
 html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .agt .fixed { width: 32px; flex: 0 0 32px; }
 
 /* A row of choices: one border around the buttons, 30 px with it, no gaps; the chosen one is filled with the accent. In a dialog: .dlg .seg, the chosen button is .on. */
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) { display: inline-flex; gap: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) { display: inline-flex; gap: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button {
-  height: 28px; min-width: 52px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 12px; cursor: pointer;
+  height: 28px; min-width: 52px; padding: 0 12px; border: 0; border-radius: var(--corner, 6px); background: none; color: var(--text); font-size: 12px; cursor: pointer;
   transition: background .2s, color .2s;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button:hover:not(.on):not(:disabled) { background: var(--hover); }
@@ -61,7 +71,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > butto
 
 /* Buttons: 30 px; the main one is the accent, any other has the border --line-strong. In a dialog: .dlg .btns button and .ok. No shadows. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn, .dlg .btns button) {
-  height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; color: var(--text); font-size: 12px; cursor: pointer;
+  height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: none; color: var(--text); font-size: 12px; cursor: pointer;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn, .dlg .btns button):hover { background: var(--hover); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.primary, .dlg .btns .ok) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -69,14 +79,14 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.primary, .dlg .btns
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.danger, .dlg .btns .danger) { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
 
 /* Карточка-группа: фон --card, рамка --line, радиус 10; строки от 44 px, между строками — линия. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .k-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .k-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--corner, 10px); overflow: hidden; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-card > .k-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 14px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-card > .k-row + .k-row { border-top: 1px solid var(--line); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-row .k-sub { font-size: var(--fs-desc); color: var(--muted); }
 
 /* A field: 30 px; in focus its border is 2 px of the accent (by box-shadow, so the text does not move). */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field) {
-  height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input); color: var(--text); font-size: 12px; outline: 0;
+  height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--input); color: var(--text); font-size: 12px; outline: 0;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* A list to choose from in Settings is a field too. Its element has a style of its own (section.ts), which only !important wins over. */
@@ -119,8 +129,8 @@ html.k-hidden :is(.k-ring, .k-breathe, .k-sweep, .k-blink, .k-frame) { animation
 /* Рамка цвета вкладки вокруг терминала (t1053): класс tinted и --tab-c ставит project-page.js, когда цвет вкладки не по виду.
    Рамка — наложение ::before: размер .pane, который мерит подгонка xterm, не меняется. В старых темах — в поле 16 px вокруг xterm,
    чтобы не лечь на полосу прокрутки; в Kermach и Termius Dark — на месте серой рамки карточки. */
-html .pane.tinted:not(.page)::before { content: ''; position: absolute; inset: -6px; border: 2px solid var(--tab-c); border-radius: 6px; pointer-events: none; z-index: 9; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::before { inset: 0; border-radius: 10px; }
+html .pane.tinted:not(.page)::before { content: ''; position: absolute; inset: -6px; border: 2px solid var(--tab-c); border-radius: var(--corner, 6px); pointer-events: none; z-index: 9; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::before { inset: 0; border-radius: var(--corner, 10px); }
 
 /* Много вкладок (t1072), во всех темах: вкладки сжимаются до 96 px, имя — с многоточием, дальше полоса прокручивается (колесо — project-page.js).
    Края, за которыми есть ещё вкладки, гаснут маской: классы fade-s и fade-e ставит project-page.js по scrollLeft. */
@@ -133,13 +143,13 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::befor
 
 /* Скрытые вкладки (t1061), во всех темах: кнопка «в фоне: N» после «+» и её список с «показать» (project-page.js, paintBg).
    ask — какая-то из скрытых ждёт ответа или остановилась: кнопка цвета внимания. */
-#bgBtn { flex-shrink: 0; align-self: center; padding: 2px 8px; margin: 0 4px; border-radius: 6px; font-size: 12px; white-space: nowrap; cursor: pointer; color: var(--muted); border: 1px solid var(--line, transparent); }
+#bgBtn { flex-shrink: 0; align-self: center; padding: 2px 8px; margin: 0 4px; border-radius: var(--corner, 6px); font-size: 12px; white-space: nowrap; cursor: pointer; color: var(--muted); border: 1px solid var(--line, transparent); }
 #bgBtn:hover, #bgBtn.open { background: var(--hover, var(--selected)); color: var(--text); }
 #bgBtn.ask { color: #ECA855; border-color: #ECA855; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bgBtn { order: 1; }
-#bgList { position: fixed; z-index: 1000; min-width: 220px; max-width: 420px; max-height: 60vh; overflow-y: auto; padding: 4px; border-radius: 8px; background: var(--panel, var(--bg)); color: var(--text); border: 1px solid var(--line, #444); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+#bgList { position: fixed; z-index: 1000; min-width: 220px; max-width: 420px; max-height: 60vh; overflow-y: auto; padding: 4px; border-radius: var(--corner, 8px); background: var(--panel, var(--bg)); color: var(--text); border: 1px solid var(--line, #444); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
 #bgList .item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 12px; }
 #bgList .item .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bgList .item .st { color: #ECA855; white-space: nowrap; }
-#bgList .item button { flex-shrink: 0; font: inherit; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line, #555); background: transparent; color: var(--text); cursor: pointer; }
+#bgList .item button { flex-shrink: 0; font: inherit; padding: 2px 8px; border-radius: var(--corner, 4px); border: 1px solid var(--line, #555); background: transparent; color: var(--text); cursor: pointer; }
 #bgList .item button:hover { background: var(--hover, var(--selected)); }

@@ -3,7 +3,7 @@
     ".dlg.set": {
       "width": "780px",
       "height": "640px",
-      "border-radius": { "studio": "16px", "deck": "8px", "new": "14px" },
+      "border-radius": { "studio": "16px", "deck": "8px", "new": "0px", "was": "14px" },
       "border-width": { "studio": "1px", "new": "1px" }
     },
     ".dlg.set > .dlg-title": {
@@ -14,7 +14,7 @@
     ".dlg.set > .dlg-title > .x": {
       "width": { "studio": "32px", "deck": "36px", "new": "30px" },
       "height": { "studio": "32px", "new": "30px" },
-      "border-radius": { "studio": "7px", "deck": "0px", "new": "15px" }
+      "border-radius": { "studio": "7px", "deck": "0px", "new": "0px", "was": "15px" }
     },
     ".dlg.set > .dlg-body": {
       "padding": { "studio": "4px 22px 22px", "deck": "14px 16px", "new": "0px 20px 20px" },
@@ -22,54 +22,54 @@
     },
     ".dlg.set .set-wrap": { "gap": "20px" },
     ".dlg.set .set-nav": { "gap": "2px" },
-    ".dlg.set .set-nav > button": { "height": "34px", "padding": "0px 12px", "border-radius": "8px" },
+    ".dlg.set .set-nav > button": { "height": "34px", "padding": "0px 12px", "border-radius": { "studio": "8px", "deck": "8px", "new": "0px", "was": "8px" } },
     ".dlg.set .set-main": { "padding": "0px 4px 0px 0px", "gap": "12px" },
     ".dlg.set .set-pane": { "gap": "10px" },
     ".dlg.set .sec": {
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".dlg.set .sec > .cap": { "padding": { "deck": "0px", "new": "0px 2px" } },
     ".dlg.set .tms": {
       "height": { "studio": "32px", "deck": "26px", "new": "30px" },
       "font-size": { "new": "12px" },
       "padding": "0px 6px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "6px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "6px" }
     },
     ".dlg.set .seg": {
       "padding": { "studio": "3px", "deck": "0px", "new": "0px" },
       "gap": { "studio": "2px", "deck": "0px", "new": "0px" },
-      "border-radius": { "studio": "10px", "deck": "6px", "new": "8px" }
+      "border-radius": { "studio": "10px", "deck": "6px", "new": "0px", "was": "8px" }
     },
     ".dlg.set .seg > button": {
       "height": { "studio": "30px", "deck": "28px", "new": "28px" },
       "min-width": { "new": "52px" },
       "padding": { "new": "0px 12px" },
-      "border-radius": { "studio": "7px", "deck": "0px", "new": "6px" }
+      "border-radius": { "studio": "7px", "deck": "0px", "new": "0px", "was": "6px" }
     },
     ".dlg.set .stepper": { "gap": { "studio": "8px", "deck": "6px", "new": "8px" } },
     ".dlg.set .stepper > .m": {
       "width": { "studio": "34px", "deck": "28px", "new": "30px" },
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".dlg.set .stepper > .num": {
       "width": { "studio": "64px", "deck": "60px", "new": "64px" },
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".dlg.set .btns > .reset": {
       "height": { "studio": "36px", "deck": "28px", "new": "30px" },
       "padding": { "studio": "0px 18px", "deck": "0px 14px", "new": "0px 12px" },
-      "border-radius": { "studio": "10px", "deck": "6px", "new": "8px" }
+      "border-radius": { "studio": "10px", "deck": "6px", "new": "0px", "was": "8px" }
     },
     ".dlg.set .btns > .ok": {
       "height": { "studio": "36px", "deck": "28px", "new": "30px" },
       "padding": { "studio": "0px 18px", "deck": "0px 14px", "new": "0px 12px" },
-      "border-radius": { "studio": "10px", "deck": "6px", "new": "8px" }
+      "border-radius": { "studio": "10px", "deck": "6px", "new": "0px", "was": "8px" }
     },
     ".dlg .set-nav": { "flex-basis": "200px" },
     ".dlg .set-pane > .frm": { "gap": "8px" },
@@ -80,7 +80,7 @@
     },
     ".dlg .stopr button": {
       "height": { "new": "30px" },
-      "border-radius": { "new": "6px" },
+      "border-radius": { "new": "0px", "was": "6px" },
       "padding": { "new": "0px 12px" },
       "border-width": { "new": "1px" }
     },
@@ -96,7 +96,7 @@
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".set-pane[data-p=\"gen\"] .chk > .snd": {
       "width": { "new": "32px" },
@@ -107,23 +107,23 @@
       "width": { "studio": "64px", "deck": "60px", "new": "64px" },
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"gen\"] input.dir": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"gen\"] .pick": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 12px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"gen\"] .lng select": {
       "height": { "studio": "32px", "deck": "26px", "new": "30px" },
       "font-size": { "new": "12px" },
       "padding": "0px 6px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "6px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "6px" }
     },
     ".dlg .chk.ntfr": { "margin": "8px 0px 0px" },
     ".dlg .dirs .stepper": { "margin": "6px 0px 0px" },
@@ -137,7 +137,7 @@
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".set-pane[data-p=\"plg\"] .chk": { "gap": { "studio": "10px", "deck": "9px", "new": "10px" } },
     ".set-pane[data-p=\"plg\"] .chk > input": {
@@ -151,20 +151,20 @@
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".set-pane[data-p=\"brw\"] .bvw": { "gap": { "studio": "8px", "deck": "6px", "new": "8px" } },
     ".set-pane[data-p=\"brw\"] .bvw > input": {
       "width": "52px",
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 4px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"brw\"] .bvadd": {
       "height": { "studio": "36px", "deck": "28px", "new": "30px" },
       "padding": { "studio": "0px 18px", "deck": "0px 14px", "new": "0px 12px" },
       "margin": "6px 0px 0px",
-      "border-radius": { "studio": "10px", "deck": "6px", "new": "8px" }
+      "border-radius": { "studio": "10px", "deck": "6px", "new": "0px", "was": "8px" }
     }
   },
   "agt": {
@@ -172,7 +172,7 @@
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".set-pane[data-p=\"agt\"] .arow > .fixed": { "width": { "studio": "16px", "new": "32px" } },
     ".set-pane[data-p=\"agt\"] .arow > .k-switch": {
@@ -184,18 +184,18 @@
       "height": { "new": "48px" },
       "padding": { "deck": "0px", "new": "0px 10px" },
       "gap": "10px",
-      "border-radius": { "studio": "0px", "deck": "0px", "new": "7px" }
+      "border-radius": { "studio": "0px", "deck": "0px", "new": "0px", "was": "7px" }
     },
     ".set-pane[data-p=\"agt\"] .row > .open": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": { "studio": "0px 14px", "deck": "0px 12px", "new": "0px 12px" },
-      "border-radius": { "studio": "10px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "10px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".dlg .agt .alist": { "margin": "0px 0px 14px" },
     ".dlg .agt .arow > .txt": { "gap": "1px" },
     ".dlg .agt .arow .mng": { "height": "26px", "padding": { "studio": "0px 10px", "deck": "0px 10px", "new": "0px 8px" } },
     ".dlg .cxh .re": { "height": "30px", "padding": { "studio": "0px 14px", "deck": "0px 14px", "new": "0px 12px" } },
-    ".dlg .agt .mng": { "border-radius": "4px", "border-width": "1px" },
+    ".dlg .agt .mng": { "border-radius": { "studio": "4px", "deck": "4px", "new": "0px", "was": "4px" }, "border-width": "1px" },
     ".dlg .agt .open": { "padding": { "studio": "0px 14px", "new": "0px 12px" } }
   },
   "api": {
@@ -203,29 +203,29 @@
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".set-pane[data-p=\"api\"] .akey": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"api\"] .asv": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 12px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"api\"] .abud": {
       "width": { "studio": "64px", "deck": "60px", "new": "64px" },
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"api\"] .amod": {
       "height": { "studio": "32px", "deck": "26px", "new": "30px" },
       "font-size": { "new": "12px" },
       "padding": "0px 6px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "6px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "6px" }
     },
     "select.amod[style*=\"height\"]": { "height": { "deck": "26px", "new": "30px" }, "border-width": "1px" }
   },
@@ -234,23 +234,23 @@
       "min-height": "50px",
       "padding": "12px 14px",
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
-      "border-radius": "10px"
+      "border-radius": { "studio": "10px", "deck": "10px", "new": "0px", "was": "10px" }
     },
     ".set-pane[data-p=\"tg\"] .tkey": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"tg\"] .tsv": {
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 12px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     },
     ".set-pane[data-p=\"tg\"] .tdup": {
       "width": { "studio": "64px", "deck": "60px", "new": "64px" },
       "height": { "studio": "34px", "deck": "28px", "new": "30px" },
       "padding": "0px 8px",
-      "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "6px", "new": "0px", "was": "4px" }
     }
   }
 }
