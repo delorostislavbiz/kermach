@@ -6,9 +6,14 @@ const READS = 20;
 const PAUSE_MS = 500;
 /** How much of the end of the screen a failure prints. */
 const TAIL = 2000;
-const count = (/** @type {string} */ text) => (text.match(/smoke-marker/g) || []).length;
+/**
+ * The screen without its line ends. The daemon gives each row of the terminal on a line of its own, so a text that is longer
+ * than the rest of the row is cut, and where depends on the width that the page gave. @param {string} text
+ */
+const joined = (text) => text.replace(/\r?\n/g, '');
+const count = (/** @type {string} */ text) => (joined(text).match(/smoke-marker/g) || []).length;
 /** Whether PowerShell waits for a command at the end of the screen. @param {string} text */
-const prompted = (text) => /PS .*>\s*$/.test(text.trimEnd());
+const prompted = (text) => /PS .*>\s*$/.test(joined(text));
 
 /**
  * Reads the screen of the tab until the marker is there twice: once typed, once printed. 20 reads, 0.5 s apart.
