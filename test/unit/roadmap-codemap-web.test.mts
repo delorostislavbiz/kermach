@@ -1,4 +1,5 @@
-// CSS in the code map: `kermach code find` names the file and the line where a class, an id or a variable is declared.
+// CSS and HTML in the code map: `kermach code find` names the file and the line where a class, an id or a variable is declared,
+// and the places in HTML where the class or the id stands.
 // A small site is written to a temporary folder, its map is built by the real builder and the built CLI reads it
 // (`pnpm run build` before the tests); an old map and files that come later go through the real map process.
 import { spawnSync } from 'node:child_process';
@@ -596,10 +597,561 @@ ${Array.from({ length: 20 }, (_, i) => `use(need, ${i});\n`).join('')}`,
   });
 });
 
-describe('the landmark in the prompt of a card, in a project with styles', { timeout: 120000 }, () => {
+/** The rows of an answer that are places in HTML: "file:line name". */
+const stands = (a: Answer) =>
+  a.lines.flatMap((l) => {
+    const m = /^(\S+?):(\d+) html-(?:class|id) (\S+)/.exec(l);
+    return m ? [`${m[1]}:${m[2]} ${m[3]}`] : [];
+  });
+/** The line about pages that are not in the map or not whole there. */
+const leftPages = (a: Answer) => a.lines.filter((l) => l.startsWith('HTML не в карте кода'));
+/** The line about scripts inside pages. */
+const inlined = (a: Answer) => a.lines.filter((l) => l.startsWith('скрипты внутри HTML'));
+
+/** What the map holds of one page: "line name" for the places, and the same for the rules of its <style>. */
+async function page(name: string, text: string): Promise<{ uses: string[]; rules: string[]; rec: any }> {
+  const root = await mapped(name, { 'a.html': text });
+  const map = cm.readMap(mapFile(root));
+  expect(map.files, text).toHaveLength(1);
+  const rec = map.files[0];
+  const uses = (rec.uses || []).flatMap(([n, ...at]: any[]) => at.map((l: number) => `${l} ${n}`));
+  return { uses: uses.sort(), rules: rec.symbols.map((s: any) => `${s.start} ${s.name}`).sort(), rec };
+}
+
+// `<!--> .a #b -->` names the classes and ids that stand on that line, `<!--: .a -->` the rules declared on it; a line without a mark has none.
+const PAGE = `<!DOCTYPE html>
+<html class="no-js" lang="en"> <!--> .no-js -->
+<head>
+<title>A page <b class="fake">about</b> .fake</title>
+<link rel="stylesheet" href="app.css">
+<!-- <p class="fake" id="fake"> -->
+<script>
+  document.body.innerHTML = '<b class="fake">' + "</b>";
+</script>
+</head>
+<body id="top" CLASS='page  wide'> <!--> #top .page .wide -->
+<a class=btn href=/a/b>x</a><a id=go class="btn btn"/> <!--> .btn #go -->
+<p title="a class='fake' > b" data-class="fake" class = "lead">class="fake"</p> <!--> .lead -->
+<img alt="socks "BEST" 40 - 45" class="photo" src=x> <!--> .photo -->
+<img alt="a"" class="after-quote"> <a =x "y" class="after-junk"> <!--> .after-quote .after-junk -->
+<i class="md:flex w-1/2 [&amp;>p]:mt-0 a&#46;b кнопка"></i> <!--> .md:flex .w-1/2 [&>p]:mt-0 .a.b .кнопка -->
+<i class></i><i class=""></i><i class=" "></i><i id=""></i>
+<i id="two words"></i><i class="first" class="fake"></i> <!--> .first -->
+<textarea name="t"><b class="fake"></textarea><b class="after-text"></b> <!--> .after-text -->
+<template><b class="in-template"></b></template><noscript><b class="in-noscript"></b></noscript> <!--> .in-template .in-noscript -->
+<svg><g id="layer"><path class="line"/></g></svg><my-tag class="own" :class="{ fake: 1 }" [class.fake]="x"> <!--> #layer .line .own -->
+a < b <b class="less"> </nothing> <!--> .less -->
+</body>
+</html>
+`;
+const pageMarks = (text: string) =>
+  text.split('\n').flatMap((l, i) => {
+    const m = /<!--> (.*?) -->/.exec(l);
+    return m ? m[1]!.split(' ').map((name) => `${i + 1} ${/^[.#]/.test(name) ? '' : '.'}${name}`) : [];
+  });
+
+describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
+  it('the map holds each place with its line, and nothing else', async () => {
+    const got = await page('page', PAGE);
+    expect(got.uses).toEqual(pageMarks(PAGE).sort());
+    expect(got.rules).toEqual([]);
+  });
+
+  it('a class is found with its rule in CSS and its places in HTML', async () => {
+    const r = await mapped('site', {
+      'css/app.css': '.btn {\n  color: red;\n}\n.card .btn { color: red }\n#main { top: 0 }\n',
+      'index.html': '<main id="main">\n  <a class="btn big" href="#">Go</a>\n</main>\n',
+      'pages/about.htm': '<p>\n<a\n  href="#"\n  class="big\n    btn">Go</a>\n',
+    });
+    expect(cm.readMap(mapFile(r)).head.other).toEqual([]);
+    const a = code(r, 'find', '.btn');
+    expect(a.status, a.out + a.err).toBe(0);
+    expect(a.lines.slice(0, 7)).toEqual([
+      '== объявлено в стилях (CSS) — всего 2',
+      'css/app.css:1-3 css-class .btn',
+      'css/app.css:4 css-class .btn — .card .btn',
+      '== стоит в HTML — всего 2, файлов 2',
+      'index.html:2 html-class .btn — <a class="btn big" href="#">Go</a>',
+      'pages/about.htm:5 html-class .btn — btn">Go</a>',
+      'показано 4 из 4',
+    ]);
+    // Nothing else has this name, so it is found without the sign too.
+    expect(body(code(r, 'find', 'btn'))).toBe(body(a));
+    const id = code(r, 'find', '#main');
+    expect(id.lines.slice(0, 4)).toEqual([
+      '== объявлено в стилях (CSS) — всего 1',
+      'css/app.css:5 css-id #main',
+      '== стоит в HTML — всего 1, файлов 1',
+      'index.html:1 html-id #main — <main id="main">',
+    ]);
+    expect(code(r, 'find', '.btn', '--short').lines.filter((l) => /^\S+:\d+$/.test(l))).toEqual([
+      'css/app.css:1',
+      'css/app.css:4',
+      'index.html:2',
+      'pages/about.htm:5',
+    ]);
+    expect(code(r, 'find', '.btn', '--count').lines[0]).toBe('показано 0 из 4 (только счёт)');
+    // Another sign, another letter case or a part of the name is another name.
+    for (const no of ['#btn', '.main', '.BTN', '.bt', '.href']) expect(stands(code(r, 'find', no)), no).toEqual([]);
+  });
+
+  it('a name as a style sheet writes it, with escaped characters, meets the one in HTML', async () => {
+    const r = await mapped('escaped', {
+      'a.css': '.md\\:flex, .\\[\\&\\>p\\]\\:mt-0 { color: red }\n',
+      'a.html': '<i class="md:flex [&amp;>p]:mt-0">\n',
+    });
+    for (const asked of ['.md:flex', '.md\\:flex', '.[&>p]:mt-0']) {
+      const a = code(r, 'find', asked);
+      expect(styles(a), asked).toHaveLength(1);
+      expect(stands(a), asked).toHaveLength(1);
+    }
+  });
+
+  it('the rules of <style> inside a page are rules of CSS with the lines of the page', async () => {
+    const text = `<head><style>.one { color: red } .two {
+  color: red;
+} </style>
+<style type="text/css" media="print">
+  .three .four { --gap: 1px }
+</style><style type="text/less">.fake { .fake; }</style>
+</head><b class="one">
+`;
+    const got = await page('style', text);
+    expect(got.rules).toEqual(['1 .one', '1 .two', '5 --gap', '5 .four', '5 .three']);
+    expect(got.uses).toEqual(['7 .one']);
+    const ids = got.rec.symbols.map((s: any) => s.id);
+    expect(ids.slice(0, 2)).toEqual(['1:14', '1:34']);
+    const r = path.join(work, 'style');
+    const a = code(r, 'find', '.one');
+    expect(styles(a)).toEqual(['a.html:1 .one']);
+    expect(stands(a)).toEqual(['a.html:7 .one']);
+    expect(code(r, 'find', '.two').lines[0]).toBe('a.html:1-3 css-class .two');
+  });
+
+  it('templates: whole names are found, pieces of names are not made up', async () => {
+    for (const [i, [text, names]] of (
+      [
+        ['<b class="btn {% if a > 1 %}on{% else %}off{% endif %} last">', '.btn .last .off .on'],
+        ['<b class="btn{% if a %} on{% endif %}">', '.btn .on'],
+        ['<b class="btn-{% if a %}on{% endif %} x">', '.x'],
+        ['<b class="{{#if a}}on{{/if}} {{ b }} c-{{ d }} {{e}}-f x">', '.on .x'],
+        ['<b class="row-{% cycle "odd" "even" %} x">', '.x'],
+        ['<b class="<?php echo $a ? "q" : ""; ?> x <?php if ($b > 2) { ?>y<?php } ?>">', '.x .y'],
+        ['<b class="<%= f("a > b") %> x <% if (a) { %>y<% } else { %>z<% } %>">', '.x .y .z'],
+        ['<b {% if a %}class="t"{% else %}class="u"{% endif %} id="i-{{ n }}">', '.t .u'],
+        ['<b <?php if ($a > 1) echo "x"; ?> class="t" id="k">', '#k .t'],
+        ['<b class={{ a }} id="k">', '#k'],
+        ['<b class="${a} x">', '.x'],
+        ['{# <b class="no"> #}{{!-- <b class="no"> --}}<b class="t">', '.t'],
+        ['<code>{{</code><b class="t"></b><code>}}</code>', '.t'],
+        ['<b class="t">{% <i class="u">', '.t .u'],
+        ['<script type="text/x-handlebars"><b class="t {{a}}"></b></script>', '.t'],
+        ['<script type="text/template">\n<b class="t">\n<style>.r { top: 0 }</style></script>', '.t'],
+      ] as const
+    ).entries()) {
+      const got = await page(`template-${i}`, text);
+      expect(got.uses.map((x) => x.replace(/^\d+ /, '')).sort(), text).toEqual(names.split(' '));
+    }
+    const script = await page(
+      'template-lines',
+      '<p>\n<script type="text/template">\n<b class="t">\n<style>\n.r { top: 0 }</style></script>',
+    );
+    expect(script.uses).toEqual(['3 .t']);
+    expect(script.rules).toEqual(['5 .r']);
+  });
+
+  it('pages with a byte order mark, with CRLF, and with next to nothing in them', async () => {
+    expect((await page('page-bom', '\ufeff<b class="a">\r\n<b\r\nclass="b\r\nc">\r\n')).uses).toEqual([
+      '1 .a',
+      '3 .b',
+      '4 .c',
+    ]);
+    const tiny = [
+      '',
+      '<',
+      '<b',
+      '<b class',
+      '<b class=',
+      '<b class="',
+      '<!--',
+      '<style>',
+      '<script>',
+      '</',
+      '&',
+      '{{',
+      '<?',
+    ];
+    for (const [i, text] of tiny.entries()) {
+      expect((await page(`page-tiny-${i}`, text)).uses, text).toEqual([]);
+    }
+    // A tag that is not closed does not hide the ones after it.
+    expect((await page('page-open', '<b class="a"\n<i class="b">\n<i class="c\n')).uses).toEqual(['1 .a', '2 .b']);
+  });
+
+  it('a large page takes time by its size, not by the square of it', async () => {
+    const ps = await cm.openParser();
+    await ps.ready('html');
+    const took = (text: string) => {
+      expect(text.length).toBeLessThan(cm.MAX_BYTES);
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t = performance.now();
+        cm.extract(ps, 'html', text);
+        best = Math.min(best, performance.now() - t);
+      }
+      return best;
+    };
+    for (const [what, one] of [
+      ['rows', (i: number) => `<div class="c${i} d"><p id="p${i}">text</p></div>\n`],
+      ['tags that are not closed', (i: number) => `<div class="c${i}"><p>\n`],
+      ['openings of templates', () => '{{ {% <? <% ${ {# <b class="a">\n'],
+      ['broken quotes', () => `<b alt="a "b" c" title='x class="d" \n`],
+      ['small styles', (i: number) => `<style>.s${i} { top: 0 }</style>\n`],
+      ['comments that are not closed', () => '<!-- <b class="a">\n'],
+    ] as const) {
+      const text = (n: number) => Array.from({ length: n }, (_, i) => one(i)).join('');
+      took(text(200));
+      const small = took(text(1000));
+      expect(took(text(10000)) / small, what).toBeLessThan(40);
+    }
+    ps.close();
+  });
+});
+
+describe('kermach code, what an answer says of a name of CSS and HTML', { timeout: 120000 }, () => {
+  let root = '';
+  beforeAll(async () => {
+    root = await mapped('said', {
+      'css/app.css': '.both { top: 0 }\n.ruled { top: 0 }\n#ruled-id { top: 0 }\n.far { top: 0 }\n',
+      'pages/a.html': '<b class="both bare">\n<b id="bare-id">\n<b class="far">\n<b class="far">\n',
+      'js/a.js': "function go() {\n  el.classList.add('ruled');\n  return '.both';\n}\n",
+    });
+  }, 120000);
+  /** An answer never says for certain that a name is not used. */
+  const CERTAIN = /нигде|никто|не использу|лишн(?:ий|яя|ее) /;
+
+  it('a rule without a place in HTML: not "used nowhere", and how to look further', () => {
+    for (const [asked, bare] of [
+      ['.ruled', 'ruled'],
+      ['#ruled-id', 'ruled-id'],
+    ] as const) {
+      const a = code(root, 'find', asked);
+      expect(styles(a)).toHaveLength(1);
+      expect(stands(a)).toEqual([]);
+      expect(a.lines).toContain(
+        `в HTML «${asked}» не найдено, но это не ответ «не нужно»: имя может ставить скрипт, шаблон, PHP или JSX — проверьте grep "${bare}"`,
+      );
+      expect(a.out).not.toMatch(CERTAIN);
+    }
+  });
+
+  it('a place in HTML without a rule', () => {
+    for (const asked of ['.bare', '#bare-id']) {
+      const a = code(root, 'find', asked);
+      expect(stands(a)).toHaveLength(1);
+      expect(a.lines).toContain(
+        `правила CSS для «${asked}» в карте нет: оно может быть в Sass, Less, в стилях не из карты или на другом сайте`,
+      );
+    }
+    expect(code(root, 'find', '.both').out).not.toMatch(/не найдено|правила CSS для/);
+  });
+
+  it('a name that is nowhere in the map', () => {
+    const a = code(root, 'find', '.nothing');
+    expect(a.status, a.out).toBe(6);
+    expect(a.out).toContain('в HTML «.nothing» не найдено, но это не ответ «не нужно»');
+    expect(a.out).not.toMatch(CERTAIN);
+  });
+
+  it('a variable of CSS has no places in HTML, and nothing is said of them', async () => {
+    const r = await mapped('said-var', { 'a.css': '.x { --gap: 1px }\n', 'a.html': '<b class="gap">\n' });
+    const a = code(r, 'find', '--', '--gap');
+    expect(styles(a)).toHaveLength(1);
+    expect(a.out).not.toContain('HTML');
+  });
+
+  it('--in: what is outside the folder is counted, not denied', () => {
+    const a = code(root, 'find', '.far', '--in', 'css');
+    expect(styles(a)).toEqual(['css/app.css:4 .far']);
+    expect(stands(a)).toEqual([]);
+    expect(a.lines).toContain('в HTML вне папки css: мест 2, первое pages/a.html:3');
+    const b = code(root, 'find', '.far', '--in', 'pages');
+    expect(stands(b)).toEqual(['pages/a.html:3 .far', 'pages/a.html:4 .far']);
+    expect(b.lines).toContain('правила CSS вне папки pages: 1, первое css/app.css:4');
+    const c = code(root, 'find', '.far', '--in', 'js');
+    expect(c.status, c.out).toBe(6);
+    expect(c.out).toContain('в папке js «.far» нет (вне неё: правил CSS 1, мест в HTML 2)');
+    for (const x of [a, b, c]) expect(x.out).not.toContain('не найдено');
+  });
+
+  it('callers and calls send to find, where the places in HTML are', () => {
+    for (const cmd of ['callers', 'calls']) {
+      for (const asked of ['.both', '.bare', '#bare-id', '.ruled']) {
+        const a = code(root, cmd, asked);
+        expect(a.status, a.out).toBe(6);
+        expect(a.out).toContain(`где объявлено и где стоит в HTML — kermach code find "${asked}"`);
+        expect(a.out).not.toMatch(CERTAIN);
+      }
+    }
+  });
+
+  it('a class on very many lines: every file first, one place of each', async () => {
+    const files: Record<string, string> = { 'a.css': '.row { top: 0 }\n' };
+    for (let i = 0; i < 5; i++) files[`p${i}.html`] = '<p class="row">\n'.repeat(40);
+    const a = code(await mapped('said-many', files), 'find', '.row');
+    expect(a.out).toContain('== стоит в HTML — всего 200, файлов 5');
+    expect(new Set(stands(a).map((x) => x.split(':')[0])).size).toBe(5);
+    expect(a.out).toContain('показано 15 из 201');
+  });
+
+  it('the help says what is not seen in HTML', () => {
+    const help = code(root, '--help').out;
+    expect(help).toMatch(/Классы, которые собирает скрипт/);
+    expect(help).toContain('html-class');
+    expect(help).not.toContain('Кто пользуется классом, карта не знает');
+  });
+});
+
+/** Pages with the names of the code of JS, and a script inside one of them. */
+const PAGES = {
+  'src/look.html': '<b class="open main" id="close">\n<b class="toggle hidden x" id="btn">\n',
+  'lib/look.html': '<b class="render title body go" id="LIMIT">\n<script>\nfunction open() { close(); }\n</script>\n',
+};
+
+describe('kermach code, the other languages beside HTML', { timeout: 120000 }, () => {
+  let plain = '';
+  let both = '';
+  beforeAll(async () => {
+    plain = await mapped('no-pages', JS);
+    both = await mapped('pages', { ...JS, ...PAGES });
+  }, 120000);
+  /** An answer without the line about scripts inside pages: it is the only one that may be added. */
+  const rest = (a: Answer) =>
+    body(a)
+      .split('\n')
+      .filter((l) => !l.startsWith('скрипты внутри HTML'))
+      .join('\n');
+
+  it('the records of the map and the count of declarations are the same', () => {
+    const [a, b] = [plain, both].map((r) => cm.readMap(mapFile(r)));
+    expect(b.files.filter((f: any) => f.lang !== 'html').map((f: any) => ({ ...f, mtime: 0 }))).toEqual(
+      a.files.map((f: any) => ({ ...f, mtime: 0 })),
+    );
+    expect(b.head.symbols).toBe(a.head.symbols);
+    expect(b.files).toHaveLength(a.files.length + 2);
+  });
+
+  it('a name of the code is answered by the code alone, letter for letter as without pages', () => {
+    for (const name of ['open', 'close', 'toggle', 'main', 'render', 'LIMIT', 'title', 'body', 'go']) {
+      for (const cmd of ['find', 'callers', 'calls']) {
+        for (const more of [[], ['--short'], ['--count'], ['--in', 'src']]) {
+          const args = [cmd, name, ...more];
+          const got = code(both, ...args);
+          const want = code(plain, ...args);
+          const hints = got.lines.filter((l) => l.startsWith('в HTML'));
+          // The code of src does not declare a name of lib, and its page has no such name either.
+          expect(hints, args.join(' ')).toEqual([]);
+          expect(rest(got), args.join(' ')).toBe(body(want));
+          expect(got.status, args.join(' ')).toBe(want.status);
+        }
+      }
+    }
+    for (const more of [[], ['--short'], ['--in', 'src']]) {
+      expect(rest(code(both, 'top', ...more))).toBe(body(code(plain, 'top', ...more)));
+    }
+  }, 240000);
+
+  it('a name that the code has and does not declare: its lines, and one line about CSS and HTML', async () => {
+    // hidden is a local variable of src/a.js, x a parameter.
+    for (const name of ['hidden', 'x']) {
+      const want = code(plain, 'find', name);
+      const got = code(both, 'find', name);
+      const hint = `в HTML есть .${name} (src/look.html:2) — спросите со знаком: kermach code find ".${name}"`;
+      expect(got.lines).toContain(hint);
+      expect(rest(got).replace(`${hint}\n`, '').replace('в коде нет', 'в карте нет')).toBe(body(want));
+    }
+    const r = await mapped('pages-styles', { ...JS, ...PAGES, 'src/look.css': '.hidden { top: 0 }\n' });
+    expect(code(r, 'find', 'hidden').lines).toContain(
+      'в стилях (CSS) и HTML есть .hidden (src/look.css:1) — спросите со знаком: kermach code find ".hidden"',
+    );
+  });
+
+  it('the scripts inside pages are not read, and the answers about the code say so', () => {
+    const line = 'скрипты внутри HTML (файлов 1: lib/look.html) карта не разбирает — функции и вызовы в них ищите grep';
+    for (const args of [
+      ['find', 'open'],
+      ['callers', 'open'],
+      ['calls', 'close'],
+      ['top'],
+      ['skip'],
+      ['find', 'nowhere'],
+    ]) {
+      expect(inlined(code(both, ...args)), args.join(' ')).toEqual([line]);
+    }
+    // The class is not in question there, and the folder has no such page.
+    expect(inlined(code(both, 'find', '.open'))).toEqual([]);
+    expect(inlined(code(both, 'find', 'open', '--in', 'src'))).toEqual([]);
+  });
+
+  it('which pages have scripts: code in <script> and in attributes, not data and templates', async () => {
+    for (const [i, [text, yes]] of (
+      [
+        ['<script>go()</script>', true],
+        ['<script type="module">go()</script>', true],
+        ['<b onclick="go()">', true],
+        ['<script src="a.js"></script>', false],
+        ['<script> </script>', false],
+        ['<script type="application/ld+json">{}</script>', false],
+        ['<script type="text/template"><b></script>', false],
+        ['<b class="on">', false],
+      ] as const
+    ).entries()) {
+      expect(!!(await page(`scripts-${i}`, text)).rec.scripts, text).toBe(yes);
+    }
+  });
+
+  it('a name that only pages have in their text is found by it', async () => {
+    const r = await mapped('pages-text', {
+      'a.js': 'function open() {}\n',
+      'a.html': '<script>\nfunction initMap() {}\n</script>\n',
+    });
+    const a = code(r, 'find', 'initMap');
+    expect(a.status, a.out).toBe(0);
+    expect(a.out).toContain('a.html:2  function initMap() {}');
+    expect(code(r, 'words', 'initMap').out).toContain('a.html:2');
+    expect(code(r, 'callers', 'initMap').status).toBe(6);
+  });
+
+  it('words: the places in the code stay as they are, the ones in HTML are said in one line', () => {
+    const got = code(both, 'words', 'open');
+    const note = got.lines.filter((l) => l.startsWith('в HTML'));
+    expect(note).toEqual(['в HTML мест по этим словам 2, первые: lib/look.html:3, src/look.html:1']);
+    expect(body(got).replace(`${note[0]}\n`, '')).toBe(body(code(plain, 'words', 'open')));
+  });
+
+  it('a folder with nothing but pages has no calls, and the answer says so', async () => {
+    const r = await mapped('html-folder', {
+      ...JS,
+      'web/a.html': '<b class="x">\n',
+      'mix/a.html': '',
+      'mix/a.css': '',
+    });
+    expect(code(r, 'callers', 'open', '--in', 'web').out).toContain('в папке web нет файлов кода, только HTML');
+    expect(code(r, 'top', '--in', 'mix').out).toContain('в папке mix нет файлов кода, только стили (CSS) и HTML');
+  });
+
+  it('a copy of a folder is proposed as before, whatever pages the two folders have', async () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 12; i++) for (const d of ['src', 'other']) files[`${d}/f${i}.js`] = `function f${i}() {}\n`;
+    const bare = code(await mapped('copy-2', files), 'find', 'f1');
+    expect(bare.out).toContain('похоже на пробы, копии или сборки: src');
+    for (let i = 0; i < 14; i++) for (const d of ['src', 'other']) files[`${d}/p${i}.html`] = `<b class="${d}-${i}">\n`;
+    expect(body(code(await mapped('copy-pages', files), 'find', 'f1'))).toBe(body(bare));
+  });
+});
+
+describe('kermach code, pages that are not taken whole', { timeout: 120000 }, () => {
+  it('every answer names them with the reason; the others are found', async () => {
+    const r = await mapped('left-pages', {
+      'src/a.js': 'function open() {}\n',
+      'a.html': '<b class="btn">\n',
+      'big.html': `<b class="huge">\n${'<!-- filler of a large page -->\n'.repeat(40000)}`,
+      'packed.html': `<style>${Array.from({ length: 200 }, (_, i) => `.r${i}{color:red;margin:0 auto}`).join('')}</style>\n<b class="r7">\n`,
+      'line.html': `${Array.from({ length: 2000 }, (_, i) => `<b class="btn in-line-${i}">`).join('')}\n`,
+    });
+    const text = '<b class="wide">\n';
+    fs.writeFileSync(path.join(r, 'utf16.html'), Buffer.from(`\ufeff${text}`, 'utf16le'));
+    fs.writeFileSync(
+      path.join(r, 'old.html'),
+      Buffer.from('<b class="btn \xea\xed">\n<style>.\xea { top: 0 }</style>\n', 'latin1'),
+    );
+    fs.writeFileSync(path.join(r, 'old-text.html'), Buffer.from('<b class="btn">\xea\xed</b>\n', 'latin1'));
+    cm.writeMap(mapFile(r), await cm.build(r));
+    const LEFT =
+      'HTML не в карте кода или не целиком (ищите там grep): big.html (больше 1 МБ), old.html (не в UTF-8, часть имён не прочитана), packed.html (сжатый <style>), utf16.html (не удалось разобрать)';
+    for (const args of [
+      ['find', '.btn'],
+      ['find', '.huge'],
+      ['find', 'open'],
+      ['find', '.btn', '--count'],
+      ['top'],
+      ['skip'],
+    ]) {
+      expect(leftPages(code(r, ...args)), args.join(' ')).toEqual([LEFT]);
+    }
+    expect(leftPages(code(r, 'find', 'open', '--in', 'src'))).toEqual([]);
+    // A page in one line is taken: its names are few places, one for a line.
+    expect(stands(code(r, 'find', '.btn')).sort()).toEqual([
+      'a.html:1 .btn',
+      'line.html:1 .btn',
+      'old-text.html:1 .btn',
+      'old.html:1 .btn',
+    ]);
+    expect(stands(code(r, 'find', '.in-line-1999'))).toEqual(['line.html:1 .in-line-1999']);
+    expect(stands(code(r, 'find', '.r7'))).toEqual(['packed.html:2 .r7']);
+    expect(left(code(r, 'find', '.btn'))).toEqual([]);
+  });
+
+  it('pages that come and change later: the map process says the same', async () => {
+    const r = await mapped('later-pages', { 'a.css': '.first { color: red }\n' });
+    vi.stubEnv('T840_PERIOD_MS', '50');
+    vi.stubEnv('T840_PERIOD_X', '1');
+    const host = require(path.join(CODEMAP, 'host.js'));
+    const until = async (what: string, ok: () => boolean) => {
+      const end = Date.now() + 20000;
+      while (!ok()) {
+        if (Date.now() > end) throw new Error(`waited too long: ${what}`);
+        await new Promise((res) => setTimeout(res, 50));
+      }
+    };
+    const at = () => stands(code(r, 'find', '.first'));
+    try {
+      host.watch(r, mapFile(r), () => {});
+      write(r, { 'a.html': '<b class="first">\n<style>.own { top: 0 }</style>\n' });
+      await until('a new page', () => at().length === 1);
+      expect(styles(code(r, 'find', '.own'))).toEqual(['a.html:2 .own']);
+      write(r, { 'a.html': '<p>\n<p>\n<b class="first">\n' });
+      await until('a changed page', () => at()[0] === 'a.html:3 .first');
+      expect(styles(code(r, 'find', '.own'))).toEqual([]);
+      fs.rmSync(path.join(r, 'a.html'));
+      await until('a page that is gone', () => at().length === 0);
+    } finally {
+      vi.unstubAllEnvs();
+      await host.stop();
+    }
+  });
+
+  it('a map made before HTML is not answered by, and the map process builds a new one', async () => {
+    const r = await mapped('older-pages', { 'a.js': 'function open() {}\n', 'a.html': '<b class="btn">\n' });
+    const old = cm.readMap(mapFile(r));
+    const { html: _, ...grammars } = old.head.grammars;
+    old.head = { ...old.head, extract: 14, grammars, other: [['', '.html', 1]] };
+    old.files = old.files.filter((f: any) => !f.file.endsWith('.html'));
+    cm.writeMap(mapFile(r), old);
+    const a = code(r, 'find', '.btn');
+    expect(a.status, a.out).toBe(3);
+    vi.stubEnv('T840_PERIOD_MS', '50');
+    const host = require(path.join(CODEMAP, 'host.js'));
+    try {
+      const m: any = await new Promise((res) => {
+        host.watch(r, mapFile(r), res);
+      });
+      expect(m).toMatchObject({ type: 'map', how: 'rebuild' });
+    } finally {
+      vi.unstubAllEnvs();
+      await host.stop();
+    }
+    expect(stands(code(r, 'find', '.btn'))).toEqual(['a.html:1 .btn']);
+  });
+});
+
+describe('the landmark in the prompt of a card, in a project with styles and pages', { timeout: 120000 }, () => {
   /** What the prompt says to two cards of the project; in a process of its own, because a big map is watched after it is read. */
   function landmarks(root: string): string[] {
-    const cards = [{ title: 'saveSession' }, { title: 'saveSession', fields: { files: 'src/session.js, css/a0.css' } }];
+    const cards = [
+      { title: 'saveSession' },
+      { title: 'saveSession', fields: { files: 'src/session.js, css/a0.css, css/a0.html' } },
+    ];
     const script = `const p = require(${JSON.stringify(path.join(ROOT, 'plugins', 'roadmap', 'prompt.js'))});
       const said = ${JSON.stringify(cards)}.map((c) => p.orient(process.cwd(), c));
       process.stdout.write(JSON.stringify(said), () => process.exit(0));`;
@@ -613,9 +1165,12 @@ describe('the landmark in the prompt of a card, in a project with styles', { tim
     expect(r.status, r.stderr).toBe(0);
     return JSON.parse(r.stdout);
   }
-  /** Ten sheets with the word of the cards. */
-  const sheets = (rules: number) =>
-    Object.fromEntries(
+  /** Ten sheets and ten pages with the word of the cards. */
+  const web = (rules: number) => ({
+    ...Object.fromEntries(
+      Array.from({ length: 10 }, (_, k) => [`css/a${k}.html`, '<b class="saveSession">saveSession</b>\n']),
+    ),
+    ...Object.fromEntries(
       Array.from({ length: 10 }, (_, k) => [
         `css/a${k}.css`,
         Array.from(
@@ -623,7 +1178,8 @@ describe('the landmark in the prompt of a card, in a project with styles', { tim
           (_, i) => `.saveSession .part-${k}-${i}:hover > .${'long-name-'.repeat(7)}${i} { top: 0 }\n`,
         ).join(''),
       ]),
-    );
+    ),
+  });
   /** A bigger map is read another way: only the lines that are needed. */
   const BIG_MAP = 4 * 1048576;
 
@@ -636,13 +1192,13 @@ describe('the landmark in the prompt of a card, in a project with styles', { tim
       ['small', 1],
       ['big', 1300],
     ] as const) {
-      it(`${n} files of code and a ${how} map: the same with styles as without them`, async () => {
+      it(`${n} files of code and a ${how} map: the same with styles and pages as without them`, async () => {
         const js: Record<string, string> = { 'src/session.js': 'function saveSession() {}\n' };
         for (let i = 1; i < n; i++) js[`src/m${i}.js`] = `function part${i}() {}\n`;
         const want = landmarks(await mapped(`landmark-${n}-${how}-code`, js));
         expect(want[0]).toContain(says);
         expect(want[1]).toContain('src/session.js:1 function saveSession');
-        const r = await mapped(`landmark-${n}-${how}`, { ...js, ...sheets(rules) });
+        const r = await mapped(`landmark-${n}-${how}`, { ...js, ...web(rules) });
         expect(fs.statSync(mapFile(r)).size > BIG_MAP).toBe(how === 'big');
         expect(landmarks(r)).toEqual(want);
       });
@@ -888,21 +1444,24 @@ describe('maps made before CSS', { timeout: 120000 }, () => {
   });
 });
 
-describe('the parser file of CSS', () => {
-  it('is the file of its package, by the sum in vendor.json, and has a licence', () => {
-    const list = JSON.parse(fs.readFileSync(path.join(VENDOR, 'vendor.json'), 'utf8'));
-    const own = list.files.filter((f: any) => f.package === 'tree-sitter-css');
-    expect(own.map((f: any) => f.file).sort()).toEqual(['LICENSE-tree-sitter-css', 'tree-sitter-css.wasm']);
-    for (const f of own) {
-      const sum = createHash('sha256')
-        .update(fs.readFileSync(path.join(VENDOR, f.file)))
-        .digest('hex');
-      expect(sum, f.file).toBe(f.sha256);
-      expect(f.version).toBe(list.packages['tree-sitter-css'].version);
-    }
-    expect(list.packages['tree-sitter-css']).toMatchObject({
-      license: 'MIT',
-      integrity: expect.stringMatching(/^sha512-/),
-    });
-  });
+describe('the parser files of CSS and HTML', () => {
+  it.each(['tree-sitter-css', 'tree-sitter-html'])(
+    '%s: the file of its package, by the sum in vendor.json, and its licence',
+    (name) => {
+      const list = JSON.parse(fs.readFileSync(path.join(VENDOR, 'vendor.json'), 'utf8'));
+      const own = list.files.filter((f: any) => f.package === name);
+      expect(own.map((f: any) => f.file).sort()).toEqual([`LICENSE-${name}`, `${name}.wasm`]);
+      for (const f of own) {
+        const sum = createHash('sha256')
+          .update(fs.readFileSync(path.join(VENDOR, f.file)))
+          .digest('hex');
+        expect(sum, f.file).toBe(f.sha256);
+        expect(f.version).toBe(list.packages[name].version);
+      }
+      expect(list.packages[name]).toMatchObject({
+        license: 'MIT',
+        integrity: expect.stringMatching(/^sha512-/),
+      });
+    },
+  );
 });
