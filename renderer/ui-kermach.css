@@ -3,8 +3,8 @@
    Здесь — общее для всех окон: размеры текста, переключатель, сегменты, кнопки, карточки-группы, поля, анимации, точки состояний.
    Окно проекта — ui-kermach-project.css (пачка 2), «Проекты» — ui-kermach-projects.css (пачка 3). Классы и id, которые читают проверки, не переименовываются. */
 
-/* Termius Dark без схемы плагина «Темы» (look() = null): цвета макета сверх theme.css (README, «Токены тем») и форма — как shape('termius') в main\ui-themes.js.
-   Со схемой на <html> есть data-theme, и переменные ставит renderer\theme.js из схемы. */
+/* Termius Dark has no look of the program (look() of main/ui-themes.ts is null): its colours over theme.css and its form stand here.
+   Light and Dark have a look, and data-theme with it: renderer/next/src/shared/look.ts puts their variables on <html>. */
 html[data-ui="termius"]:not([data-theme]) {
   --side: #1A1D2F; --tab-active: #1E2A33; --menu: #20243A; --line: rgba(33,181,104,.16); --hover: rgba(141,145,165,.13);
   --selected: rgba(141,145,165,.13); --card: #1A1D2F; --term: #11142A; --line-strong: rgba(33,181,104,.26); --off: rgba(141,145,165,.3);

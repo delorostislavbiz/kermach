@@ -3,7 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import * as uiThemes from '../../main/ui-themes.ts';
 import { NEED, lookWriter } from '../../renderer/next/src/shared/look.ts';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import {
@@ -142,8 +141,6 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
   const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
   const SHARED = 'renderer/next/src/shared';
   const PROJECT = 'renderer/next/src/project';
-  /** The styles of the looks that keep their round corners. */
-  const OLD_LOOKS = ['renderer/ui-deck.css', 'renderer/ui-glass.css', 'renderer/ui-studio.css'];
   /** What each file may have beside var(--corner, …), in its order. A file that is not named has nothing of the kind. */
   const PLAIN: Record<string, string[]> = {
     // a switch and its knob
@@ -154,9 +151,6 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
     'renderer/ui-kermach-projects.css': ['3px', '3px', '3px'],
     'renderer/next/src/projects/page.css': ['3px'],
     'renderer/next/src/projects/parts.ts': ['8px'], // a bubble with a count
-    // the radii of the look: the last test holds them
-    'renderer/next/projects.html': ['var(--r-lg) var(--r-lg) 0 0'],
-    'renderer/next/workbench.html': ['var(--r-lg) var(--r-lg) 0 0'],
     [`${SHARED}/css/dialogs.css`]: ['50%', '50%'], // the samples of colours
     [`${PROJECT}/header.ts`]: ['3px'], // the dot "new"
     [`${PROJECT}/right-view.ts`]: ['8px'], // a bubble with a count
@@ -209,7 +203,7 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
       ),
     )
     .filter((file) => /\.(css|html|[cm]?[jt]sx?)$/.test(file) && !/^renderer\/dist\/|\/node_modules\//.test(file))
-    .filter((file) => !OLD_LOOKS.includes(file) && !NOT_YET.test(file))
+    .filter((file) => !NOT_YET.test(file))
     .sort();
   /**
    * Every radius that a source sets, in a style or in code: `border-radius: 6px`, `borderTopLeftRadius: '6px'`,
@@ -300,9 +294,13 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
     });
     expect(set).toEqual(['renderer/ui-kermach.css: --corner: 0px']);
     const css = read('renderer/ui-kermach.css');
-    for (const ui of ['kermach', 'termius'])
-      for (const name of ['--r-sm', '--r-md', '--r-lg'])
-        // Without --corner the sheet gives what the program sets itself.
-        expect(css, `${ui} ${name}`).toContain(`${name}: var(--corner, ${uiThemes.shape(ui)[name]}) !important;`);
+    // Termius Dark has no look of the program (null): its radii stand in the sheet.
+    const own = /html\[data-ui="termius"\]:not\(\[data-theme\]\) \{([^}]*)\}/.exec(css)![1]!;
+    for (const [theme, look] of LOOKS)
+      for (const name of ['--r-sm', '--r-md', '--r-lg']) {
+        const round = look ? look.vars[name] : new RegExp(`${name}: ([^;]+);`).exec(own)?.[1];
+        // Without --corner the sheet gives what the theme has itself.
+        expect(css, `${theme} ${name}`).toContain(`${name}: var(--corner, ${round}) !important;`);
+      }
   });
 });
