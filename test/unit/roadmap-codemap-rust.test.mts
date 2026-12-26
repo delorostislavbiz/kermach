@@ -1747,6 +1747,18 @@ mod tests {
 `,
     ],
     [
+      'an inner module without a star does not see the names of the file: only a macro may give it them',
+      `use a::f;
+use b as kit;
+mod tests {
+    fn t() {
+        f(); //= a?
+        kit::f(); //= b?
+    }
+}
+`,
+    ],
+    [
       'use super::*, also next to a star of a crate from outside and two modules up',
       `use a::f;
 mod tests {
