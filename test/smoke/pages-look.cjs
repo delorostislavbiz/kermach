@@ -1,5 +1,5 @@
 // The look and the language of the new pages at their first visible frame (t257 no wrong colours, t258 no untranslated
-// frame; docs/renderer-design.md §2.6), and after a change of the settings. Started with `--pages=next` on an isolated
+// frame; docs/renderer-design.md §2.6), and after a change of the settings. Started on an isolated
 // data folder whose settings.json has the Light theme and Ukrainian. No window is ever shown.
 // Usage: electron test/smoke/pages-look.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; run-pages.cjs)
 // The moment is caught inside the page: a preload script of the session, added by this check, watches <html> and takes
@@ -96,6 +96,8 @@ const pageOf = (name) =>
 const dictOf = (lang) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', `${lang}.json`), 'utf8').replace(/^﻿/, ''));
 const TITLE = 'projects.kermachProekty';
+/** The look main answers now, as the page asks for it. */
+const LOOK = "window.kermach.settings.first({ parts: ['look'] }).then((f) => f.look)";
 
 /** A snapshot against the look main answers now: every colour of the theme on its variable, and the attributes. */
 const sameLook = (s, look) => {
@@ -139,7 +141,7 @@ const run = async () => {
     ]) {
       const js = (code) => w.webContents.executeJavaScript(code);
       const first = JSON.parse(await js('document.documentElement.dataset.smokeFirst'));
-      const look = await js('window.kermach.settings.look()');
+      const look = await js(LOOK);
       check(`${name}: the check runs on a light theme`, !!look && look.kind === 'light' && look.ui === 'kermach');
       const bad = sameLook(first, look);
       check(`${name}: at data-ready the colours are the Light theme's (t257)`, bad.length === 0, bad.join('; '));
@@ -169,7 +171,7 @@ const run = async () => {
     check('projects.html: at data-ready the title is Ukrainian (t258)', first.title === uk[TITLE], first.title);
     check('projects.html: at data-ready ui.css and its parts are applied', first.uiCss === '15px', first.uiCss);
 
-    // What the plugins see, the same as on the legacy page.
+    // What the plugins see, the same as on the legacy page of 1.3.0.
     const facade = await js(
       `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'из вызова'), color: Theme.color('bg'), mode: Theme.mode(), svg: Icons.svg('folder') } : null`,
     );
@@ -195,7 +197,7 @@ const run = async () => {
       return s.title === ru[TITLE] && s.ui === 'termius' ? s : null;
     }, 20);
     const now = changed || (await js(SNAP));
-    const bad = sameLook(now, await js('window.kermach.settings.look()'));
+    const bad = sameLook(now, await js(LOOK));
     check(
       'projects.html: after a change of the theme its colours, the old ones gone',
       bad.length === 0,
@@ -248,5 +250,5 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

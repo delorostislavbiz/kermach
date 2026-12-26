@@ -1,10 +1,7 @@
 // The options, the size and the life of a terminal of the new project page (docs/renderer-inventory.md X1 and the terminal's
-// part of S14). The options of renderer/next/src/terminal/options.ts are compared with those of the legacy page
-// (renderer/terminal.js, run whole) on every look main can answer. The island (terminal/island.ts) runs on a made-up
+// part of S14). The options of renderer/next/src/terminal/options.ts are held to those of the legacy page
+// (test/fixtures/legacy-pages/terminal-options.json) on every look main can answer. The island (terminal/island.ts) runs on a made-up
 // terminal; the real one, with the private fields the sums read, needs a window.
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { FitAddon } from '@xterm/addon-fit';
 import { sizeOf, fit, measureTerminal } from '../../renderer/next/src/terminal/fit.ts';
@@ -14,26 +11,10 @@ import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { openIsland } from '../../renderer/next/src/terminal/island.ts';
 import type { Gl } from '../../renderer/next/src/terminal/webgl.ts';
 import { contrastOf, fontPx, termOptions, THEME, themeOf } from '../../renderer/next/src/terminal/options.ts';
-import { legacyPage, LOOKS, plain, ROOT } from './legacy-page.mts';
+import { LOOKS, plain } from './legacy-page.mts';
 import { recordedCases } from './legacy-record.mts';
 
-/** renderer/terminal.js on a page of nothing, with the look of `page`. */
-const legacyTerminal = (page: ReturnType<typeof legacyPage>) => {
-  const none = { addEventListener: () => {} };
-  const context: Record<string, any> = vm.createContext({
-    ...none,
-    Theme: page.Theme,
-    document: { ...none, fonts: { ...none } },
-    navigator: { platform: 'Win32' },
-    matchMedia: () => none,
-    performance,
-  });
-  context.window = context;
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'renderer', 'terminal.js'), 'utf8'), context);
-  return vm.runInContext('({ termOptions, contrastOf, THEME })', context);
-};
-
-// The options of the legacy page. The lines with `legacy` go with the legacy pages (S10), and the comparisons with `old` too.
+// The options of the legacy page.
 const record = recordedCases('terminal-options');
 /** The theme of the look itself is not kept, so a change of a colour in a theme does not move the record. */
 const told = (options: any, look: any) => {
@@ -44,30 +25,23 @@ const told = (options: any, look: any) => {
 
 describe('the xterm options (X1)', () => {
   it('X1: are those of the legacy page in every look', () => {
-    const page = legacyPage();
-    const old = legacyTerminal(page);
     const light: string[] = [];
     for (const [name, look] of LOOKS) {
-      page.set({ look });
       const now = termOptions(themeOf(look), 17);
-      record.legacy(name, told(old.termOptions(17), look));
       record.now(name, told(now, look));
-      expect(plain(now), name).toEqual(plain(old.termOptions(17)));
       if (now.minimumContrastRatio !== 1) light.push(name);
     }
-    // Both kinds are among the looks, so the comparison above says something of each.
+    // Both kinds are among the looks, so the record says something of each.
     expect(light).toContain('kermach light');
     expect(light).not.toContain('kermach dark');
   });
 
   it('X1: without a theme the terminal is Termius Dark, on its own background', () => {
-    const old = legacyTerminal(legacyPage());
-    expect(themeOf(null)).toEqual(plain(old.THEME));
+    expect(themeOf(null)).toEqual((record.want('Termius Dark') as { theme: unknown }).theme);
     expect(THEME['background']).toBe('#11142A');
   });
 
   it('X1: a light background asks for the contrast 4.5, a dark one for 1; no colour is dark', () => {
-    const old = legacyTerminal(legacyPage());
     for (const [background, ratio] of [
       ['#ffffff', 4.5],
       ['#FAFAFA', 4.5],
@@ -78,7 +52,6 @@ describe('the xterm options (X1)', () => {
       ['', 1],
     ] as const) {
       expect(contrastOf({ background }), background).toBe(ratio);
-      expect(old.contrastOf({ background }), background).toBe(ratio);
     }
     expect(contrastOf({})).toBe(1);
   });

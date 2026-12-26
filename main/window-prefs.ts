@@ -1,8 +1,8 @@
 // The four preferences of the shell's windows, kept by main (Migration 05, docs/renderer-design.md §3, answers §3.5):
 // the right panel's width, the left panel hidden per project, the section «Projects» of the left panel, and the
-// collapsed groups of the tab list. The legacy pages keep them in their localStorage (renderer/project-page.js,
-// renderer/right-resize.js); the new pages read them from here (settings:first, prefs:get), change them by prefs:set,
-// and import them once from their own localStorage (prefs:import). The plugins' keys stay in localStorage.
+// collapsed groups of the tab list. The legacy pages, removed in S10, kept them in their localStorage. The pages
+// read them from here (settings:first, prefs:get), change them by prefs:set, and import once what the legacy pages left
+// in the localStorage (prefs:import). The plugins' keys stay in localStorage.
 // The file is window-prefs.json in the data folder, written the way settings.json is: the whole file to .tmp, then a
 // rename. It is read at the first call, not at main's start. The file is reached through the port `PrefsFile`
 // (rule 1 of docs/main-architecture.md §3); its live adapter is main/adapters/node/prefs-file.ts.
@@ -70,7 +70,7 @@ const flags = (v: unknown): Record<string, boolean> => {
   return out;
 };
 
-/** The section «Projects», by the rules of the legacy page (renderer/project-page.js loadCfg); `railOff` the old key. */
+/** The section «Projects», by the rules the legacy page had; `railOff` the old key. */
 export function cleanRail(v: unknown, railOff = false): Rail {
   const r = isObject(v) ? v : {};
   const pick = (x: unknown, allowed: readonly string[], d: string) =>

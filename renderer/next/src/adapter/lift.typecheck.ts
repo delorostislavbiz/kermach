@@ -33,15 +33,8 @@ export const allLifted: Same<Lifted['_tag'], Tag> = true;
 // `unknown`, and no page that uses it can be run.
 export const noServices: Same<Rpc.ServicesClient<Lifted>, never> = true;
 
-// The first read's parts are the answers of the reads they stand for (#138, #147; docs/renderer-design.md §2.1): a
-// part that drifts from its sync read fails here.
+// The preferences come two ways, in the first read and by prefs:get (docs/renderer-design.md §2.1): a part that drifts from
+// that answer fails here. The other five parts have no read of their own since S10 (D-070).
 type First = LiftedSuccess<AnswerOf<'settings:first'>>;
 type Part<K extends keyof First> = Exclude<First[K], undefined>;
-export const firstParts: [
-  Same<Part<'look'>, AnswerOf<'settings:look'>>,
-  Same<Part<'dict'>, AnswerOf<'settings:dict'>>,
-  Same<Part<'schemes'>, AnswerOf<'settings:schemes'>>,
-  Same<Part<'version'>, AnswerOf<'settings:version'>>,
-  Same<Part<'tabIcons'>, AnswerOf<'tabIcons:list'>>,
-  Same<Part<'prefs'>, LiftedSuccess<AnswerOf<'prefs:get'>>>,
-] = [true, true, true, true, true, true];
+export const firstPrefs: Same<Part<'prefs'>, LiftedSuccess<AnswerOf<'prefs:get'>>> = true;

@@ -13,10 +13,9 @@ export const IpcKind = Context.Reference<Kind>('kermach/contract/IpcKind', { def
  * (main/plugin-windows.js: each window's own check decides, fromWindow or editorOf); `editor` — the browser's snapshot
  * editor window alone (plugins/browser/main.js editorOf; its commands go behind plugin:call, so no entry of the contract
  * has it today); `guest` — a `<webview>` guest whose host is a project window and which the browser is waiting on
- * (browser:picked). Migration 05: `next` — one of the two new pages, dist/project.html or dist/projects.html from the
- * scheme (main/sender.ts allowedNext; D-036): a legacy page gets the refusal, as a foreign one.
+ * (browser:picked).
  */
-export type AccessRule = 'app' | 'project' | 'subscribed' | 'pluginWindow' | 'editor' | 'guest' | 'next';
+export type AccessRule = 'app' | 'project' | 'subscribed' | 'pluginWindow' | 'editor' | 'guest';
 export const Access = Context.Reference<AccessRule>('kermach/contract/Access', { defaultValue: () => 'app' });
 
 /**

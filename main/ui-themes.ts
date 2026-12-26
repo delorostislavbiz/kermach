@@ -42,7 +42,7 @@ export function palette(
 ): { window: Record<string, string>; terminal: Record<string, string>; vars: Record<string, string> } {
   const dark = mode === 'dark';
   if (ui === 'kermach') {
-    // The layout's Light and Dark (t651). ok is "working" (renderer\states.js), info is links and the site tab's "ready".
+    // The layout's Light and Dark (t651). ok is "working" (renderer/next/src/shared/states.ts), info is links and the site tab's "ready".
     return dark
       ? {
           window: win({
@@ -560,7 +560,7 @@ export function termius(scheme: any): TermiusLook | null {
 
 /**
  * The Termius Dark look with a scheme: the scheme's fields (from themes.json, so not checked by a type) with `ui` and
- * `vars`; no `list` (settings:look, contract/shapes.ts Look).
+ * `vars`; no `list` (contract/shapes.ts Look).
  */
 export type TermiusLook = {
   id: string;

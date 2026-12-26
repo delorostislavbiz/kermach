@@ -1,17 +1,12 @@
 // What the legacy pages painted and asked in the checks of this folder, kept as data in test/fixtures/legacy-smoke/ (Migration 05
-// S10: both legacy pages go in one release, and the phases `-old` with them). The same rule as test/unit/legacy-record.mts:
-//   - the new page is held to the record; that needs nothing of the legacy pages and stays;
-//   - a phase `-old` (and the legacy side of settings-next.cjs) is held to the same record. It goes with the legacy pages (S10),
-//     and so do `RECORDING`, `make` and `save` here.
-// A record is written only from the legacy page, and only when asked. The projects window is as wide as the screen lets it be, so
-// it is recorded for the screens of a desk and of the runners of CI (`screen` below):
-//   KERMACH_RECORD_LEGACY=1 SMOKE_ONLY=list,side,menu,settings,own node test/smoke/run-pages.cjs
-//   KERMACH_RECORD_LEGACY=1 SMOKE_SCREEN=1024x728 SMOKE_ONLY=list,side node test/smoke/run-pages.cjs
-// A record that is missing, or has no answer for a state, is red: it is never made on the way.
+// S10: both legacy pages went in one release). The new page is held to the record, as in test/unit/legacy-record.mts. The records
+// were written from the legacy pages of 1.3.0 themselves, by the code of this file at 18db1b28; nothing writes them any more. The
+// projects window is as wide as the screen lets it be, so it is recorded for the screens of a desk and of the runners of CI
+// (`screen` below). A record that is missing, or has no answer for a state, is red: it is never made on the way.
 //
 // What is kept does not depend on the fonts, the scale and the paths of a machine: the elements in their order, their classes,
 // attributes, tooltips and words, what a field holds, the focus, the colours, and what a check adds (the calls of main, the files).
-// Places, sizes, fonts and the other styles are not here: only the comparison with the live legacy page saw them.
+// Places, sizes, fonts and the other styles are not here: only the comparison with the live legacy page saw them, up to S10.
 //
 // The file. `lines`: an element as `tag#id.classes [attributes] {tooltip} "words" = value`; an icon is one line with a digest of its
 // shapes. `colours`: `words; on background; border …`. `nodes`: an element of a drawing, "line.colours", then its children as
@@ -22,7 +17,6 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..', 'fixtures', 'legacy-smoke');
-const RECORDING = process.env.KERMACH_RECORD_LEGACY === '1';
 
 /** @typedef {Record<string, any>} Painted an element of painted.cjs or of settings-next.cjs */
 /** @typedef {{ s: string, c: string, kids: Drawn[] }} Drawn an element: its line, its colours, what is inside */
@@ -241,8 +235,6 @@ const recordOf = (name, screen = 'any') => {
     if (!mine) throw new Error(`${name}.json has no states for ${screen}, only for ${Object.keys(all()).join(', ')}`);
     return mine;
   };
-  /** @type {Record<string, Seen>} */
-  const made = {};
   return {
     states,
     /** @param {string} state */
@@ -264,20 +256,7 @@ const recordOf = (name, screen = 'any') => {
         return String(e);
       }
     },
-    /** A state of the legacy page, for `save`. @param {string} state @param {Seen} now */
-    make: (state, now) => {
-      if (state in made) throw new Error(`${name}: «${state}» is recorded twice`);
-      made[state] = now;
-    },
-    /** Writes what was made; the states for other screens stay. Only from the legacy page, and only when asked. */
-    save: () => {
-      if (!RECORDING) throw new Error('a record is written with KERMACH_RECORD_LEGACY=1');
-      const rest = fs.existsSync(file) ? all() : {};
-      fs.mkdirSync(DIR, { recursive: true });
-      fs.writeFileSync(file, fileOf({ ...rest, [screen]: made }));
-      read = undefined;
-    },
   };
 };
 
-module.exports = { DIR, RECORDING, recordOf, drawingOf, without, find, apart, fileOf, statesOf };
+module.exports = { DIR, recordOf, drawingOf, without, find, apart, fileOf, statesOf };

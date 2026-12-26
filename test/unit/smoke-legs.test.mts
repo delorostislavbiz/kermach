@@ -66,12 +66,9 @@ describe('the legs of the app smoke', () => {
     expect(problems([...LEGS, ['node test/smoke/run-pages.cjs']]).join()).toContain('twice: the phase next');
   });
   it('a phase that takes what another one left is in the same start, after it', () => {
-    const at = LEGS.flat().find((c) => c.includes('menu')) ?? '';
-    const apart = [
-      ...changed(at, at.replace('menu', 'menu-old')),
-      ['SMOKE_ONLY=menu-new node test/smoke/run-pages.cjs'],
-    ];
-    expect(problems(apart).join()).toContain('the phase menu-new is not after menu-old');
+    const at = LEGS.flat().find((c) => c.includes(',upgrade ')) ?? '';
+    const apart = [...changed(at, at.replace(',upgrade ', ' ')), ['SMOKE_ONLY=upgrade node test/smoke/run-pages.cjs']];
+    expect(problems(apart).join()).toContain('the phase upgrade is not after seed');
   });
   it('every phase that run-pages.cjs starts is in the list', () => {
     const text = fs.readFileSync(path.join(ROOT, 'test/smoke/run-pages.cjs'), 'utf8');
@@ -120,12 +117,10 @@ describe('ci.yml', () => {
     expect(others.join()).not.toMatch(/test\/smoke\/|test:smoke|test:updater/);
     expect(CI).not.toMatch(/^ *continue-on-error/m);
   });
-  // The window checks T4 and T5 (app-smoke.cjs and listeners.cjs, both by run.cjs) on the new project page.
-  // Without the switch the run is on the default of channel stable, both new pages (smoke-pages-of-run.test.mts holds the
-  // default); the legacy pages, the way back, are run by the switch.
-  it('the smoke of both new pages runs in a leg, and the smoke of both legacy pages', () => {
+  // The window checks T4 and T5 (app-smoke.cjs and listeners.cjs, both by run.cjs), in both channels.
+  it('the smoke of the app runs in a leg, in channel stable and in channel next', () => {
     expect(LEGS.flat()).toContain('node test/smoke/run.cjs');
-    expect(LEGS.flat()).toContain('node test/smoke/run.cjs --pages=legacy');
+    expect(LEGS.flat()).toContain(CHANNEL);
   });
   // docs/answers-05-fcp.md §5.2: a slow setup of a runner does not read as a hang.
   it('the 10 minutes are on the scripts of the leg, and the job has 20', () => {

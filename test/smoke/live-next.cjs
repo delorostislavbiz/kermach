@@ -1,6 +1,6 @@
 // What only a live window shows of the new project page (Migration 05 S7): a site tab with a real page in it, an agent
-// that a plugin shows beside its page, a plugin whose item of "+" throws, a first list that main refuses. Started with
-// `--pages=next` as project-next.cjs, on its own data dir and daemon pipe; no window is ever shown.
+// that a plugin shows beside its page, a plugin whose item of "+" throws, a first list that main refuses. Started
+// as project-next.cjs, on its own data dir and daemon pipe; no window is ever shown.
 // Usage: electron test/smoke/live-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 // - No real agent is started: the tab "agent" is made through the daemon of this run with the kind `claude` and a script of
 //   node as its program, which keeps what it gets in a file. Main knows an agent that takes pictures by the kind.
@@ -578,6 +578,6 @@ app.whenReady().then(async () => {
   lines.push(`info the checks took ${Math.round((Date.now() - from) / 1000)} s`);
   await done();
 });
-process.argv.push('--pages=next', '--project', PROJECT);
+process.argv.push('--project', PROJECT);
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

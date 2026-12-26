@@ -6,7 +6,7 @@ export const Num = Schema.Finite;
 /** A text of a language dictionary: one form, or its three plural forms (main/i18n.js:137). */
 const Text = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
 const Colors = Schema.Record(Schema.String, Schema.String);
-/** The look of the window (main/settings.js look); settings:look and pluginWin:look answer it or null (the built-in look). */
+/** The look of the window (main/settings.js look); settings:first and pluginWin:look answer it or null (the built-in look). */
 export const Look = Schema.Struct({
   id: Schema.String,
   kind: Schema.String,
@@ -18,8 +18,8 @@ export const Look = Schema.Struct({
   window: Colors,
 });
 /**
- * The dictionary of the UI language and its code. settings:dict and pluginWin:dict give null for Russian until S10: the
- * legacy pages carry their own Russian texts (main/i18n.ts). settings:first gives plugins/translate/ru.json there
+ * The dictionary of the UI language and its code. pluginWin:dict gives null for Russian: the
+ * plugins' own windows carry their own Russian texts (main/i18n.ts). settings:first gives plugins/translate/ru.json there
  * (Migration 05 S5, D-037). English is the source language since Migration 04 S3.
  */
 export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) }));
@@ -87,14 +87,6 @@ export const Session = Schema.Struct({
   notice: Schema.optionalKey(Schema.String),
 });
 
-/** A window's page (Migration 05, docs/renderer-design.md §4): the legacy page or the new one of renderer/dist/. */
-export const PageKind = Schema.Literals(['legacy', 'next']);
-/** The setting `pages` of settings.json: either key may be missing. */
-export const PagesSetting = Schema.Struct({
-  projects: Schema.optionalKey(PageKind),
-  project: Schema.optionalKey(PageKind),
-});
-
 /** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */
 export const Settings = Schema.Struct({
   agents: OpenMap,
@@ -115,14 +107,9 @@ export const Settings = Schema.Struct({
   theme: Schema.String,
   ui: Schema.String,
   uiZoom: Num,
-  // Which page each window loads (Migration 05, main/pages.ts): only when settings.json has it.
-  pages: Schema.optionalKey(PagesSetting),
 });
 
-/** What main chose for each window (main/pages.ts): both keys, always. */
-export const Pages = Schema.Struct({ projects: PageKind, project: PageKind });
-
-/** The section «Projects» of the project window's left panel (`kermach.rail`, renderer/project-page.js loadCfg). */
+/** The section «Projects» of the project window's left panel (renderer/next/src/project/rail.ts). */
 export const Rail = Schema.Struct({
   show: Schema.String,
   height: Schema.String,

@@ -16,6 +16,10 @@ const adapter = createRequire(import.meta.url)(
   '../../dist/main/ipc/adapter.js',
 ) as typeof import('../../main/ipc/adapter.ts');
 
+const built = createRequire(import.meta.url)('../../dist/main/ipc/channels.js') as {
+  CHANNELS: typeof CHANNELS;
+};
+
 type Listener = (e: any, ...args: any[]) => unknown;
 const fake = () => {
   const handles = new Map<string, Listener>();
@@ -97,23 +101,37 @@ describe('main/ipc/adapter.ts', () => {
     expect(() => (s.handles.get('term:create') as Listener)(event(true))).toThrow();
   });
 
-  it('a sync read sets e.returnValue: the value, or its refusal; a send runs only for an allowed sender', () => {
+  // The sync channels left (S10, D-070) check their sender themselves (OWN_CHECK), so the adapter's own refusal of a sync
+  // read is held on two channels added to the table here, as a sync channel of the contract would be.
+  it('a sync read sets e.returnValue: the value, or its refusal; a send runs only for an allowed sender', ({
+    onTestFinished,
+  }) => {
     const s = setup();
     let sent = 0;
-    adapter.serve('settings', { 'settings:look': () => ({ id: 'x' }), 'tabIcons:list': () => [1] });
+    // The table of the build, which the adapter under test reads.
+    const table = built.CHANNELS as unknown as Record<string, unknown>;
+    const added = { group: 'settings', kind: 'sync', args: 'none', access: 'app' };
+    table['test:one'] = { ...added, refusal: null };
+    table['test:list'] = { ...added, refusal: [] };
+    onTestFinished(() => {
+      delete table['test:one'];
+      delete table['test:list'];
+    });
+    const handlers = { 'test:one': () => ({ id: 'x' }), 'test:list': () => [1] };
+    adapter.serve('settings', handlers as Parameters<typeof adapter.serve<'settings'>>[1]);
     adapter.serve('projects', {
       'projects:open': () => {
         sent++;
       },
     });
     const e1 = event(true);
-    (s.ons.get('settings:look') as Listener)(e1);
+    (s.ons.get('test:one') as Listener)(e1);
     expect(e1.returnValue).toEqual({ id: 'x' });
     const e2 = event(false);
-    (s.ons.get('settings:look') as Listener)(e2);
+    (s.ons.get('test:one') as Listener)(e2);
     expect(e2.returnValue).toBe(null);
     const e3 = event(false);
-    (s.ons.get('tabIcons:list') as Listener)(e3);
+    (s.ons.get('test:list') as Listener)(e3);
     expect(e3.returnValue).toEqual([]);
     expect((s.ons.get('projects:open') as Listener)(event(false), 'p')).toBe(undefined);
     expect(sent).toBe(0);
@@ -189,51 +207,6 @@ describe('main/ipc/adapter.ts', () => {
     create(event(true), { kind: 'shell', cols: 80, rows: 24, opts: { extra: 1 } });
     create(event(false), 7);
     expect(s.lines).toHaveLength(3);
-  });
-
-  // divergence: D-036
-  it("checks the new-page channels (access 'next') with allowedNext before the payload: a legacy page's crooked call writes one line", async () => {
-    const f = fake();
-    const lines: string[] = [];
-    const checked: string[] = [];
-    const legacy = { page: 'legacy', returnValue: undefined as unknown, sender: { id: 1 } };
-    const next = { page: 'next', returnValue: undefined as unknown, sender: { id: 1 } };
-    // The sender check as main/sender.ts does it: a legacy page passes allowed, and allowedNext refuses it with its line.
-    adapter._use({
-      ipcMain: f.ipcMain,
-      allowed: (_e, ch) => {
-        checked.push(`allowed ${ch}`);
-        return true;
-      },
-      allowedNext: (e, ch) => {
-        checked.push(`allowedNext ${ch}`);
-        if (e.page === 'next') return true;
-        lines.push(`вызов ${ch} отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html`);
-        return false;
-      },
-      log: (m) => lines.push(m),
-      loadAfterMs: 0,
-    });
-    const got: unknown[] = [];
-    adapter.serve('settings', { 'prefs:set': (_e, p) => got.push(p) as never });
-    adapter.serve('projects', { 'projects:remove': () => ({ ok: true }) });
-    const set = f.handles.get('prefs:set') as Listener;
-    expect(await set(legacy, 7)).toEqual({ error: 'вызов не из окна программы' });
-    await settle();
-    expect(got).toEqual([]);
-    expect(lines).toEqual([
-      'вызов prefs:set отклонён (не новая страница, window 1): kermach-app://app/renderer/index.html',
-    ]);
-    // A new page passes, and its crooked payload is reported as before (D-017).
-    await set(next, 8);
-    await settle();
-    expect(got).toEqual([8]);
-    expect(lines.slice(1)).toEqual([
-      'вызов prefs:set: данные не по договору ([0]: Expected object) — обработан как пришёл',
-    ]);
-    // A channel of access 'app' still goes by allowed alone.
-    await (f.handles.get('projects:remove') as Listener)(legacy, 'p1');
-    expect(checked).toEqual(['allowedNext prefs:set', 'allowedNext prefs:set', 'allowed projects:remove']);
   });
 
   it('does not check the raw data plane', async () => {

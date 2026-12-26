@@ -14,7 +14,6 @@ const fake = makeFake({
     schemes: [],
     version: '0.0.0-workbench',
     tabIcons: [],
-    pages: { projects: 'next', project: 'next' },
   }),
 });
 

@@ -1,12 +1,9 @@
 // The menu of a project and the two ways to add one (docs/renderer-inventory.md W11, W12, W13; the menus of §7.2) in the
-// projects window, the new page against the one of 1.3.0. Started twice by run-pages.cjs, on two data folders: with the
-// legacy page (SMOKE_PHASE=menu-old) each step writes what is painted, what main was asked, where the focus is and what is
-// on the disk to SMOKE_LEGACY; with the new one (menu-new) the same steps are held against that file. The mouse and the keys
-// are real events of the window. No window is ever shown.
-// Each step is held to the record of the legacy page too (legacy-record.cjs, menu.json, S10): the phase -old and the comparison with
-// SMOKE_LEGACY go with the legacy pages, the record stays.
-// Usage: electron test/smoke/pages-menu.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
-// SMOKE_LEGACY, SMOKE_WORK; by hand SMOKE_SHOTS, a folder for a picture of each menu and dialog)
+// projects window. Each step is held to the record of the legacy page of 1.3.0 (legacy-record.cjs, menu.json): what is
+// painted, what main was asked, where the focus is and what is on the disk. The mouse and the keys are real events of the
+// window. No window is ever shown.
+// Usage: electron test/smoke/pages-menu.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_WORK; by hand
+// SMOKE_SHOTS, a folder for a picture of each menu and dialog)
 // Main is the real one: projects are added, made, copied and deleted, with git, all under SMOKE_WORK, a folder of this run. The
 // window of the system that asks for a folder is replaced, and new projects go into SMOKE_WORK too (projectsBase).
 'use strict';
@@ -47,15 +44,12 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-const { paintedOf, differences } = require('./painted.cjs');
+const { paintedOf } = require('./painted.cjs');
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
-const { RECORDING, recordOf, drawingOf } = require('./legacy-record.cjs');
+const { recordOf, drawingOf } = require('./legacy-record.cjs');
 const { version: VERSION } = require('../../package.json');
-const NEW = process.env.SMOKE_PHASE === 'menu-new';
 const SHOTS = process.env.SMOKE_SHOTS;
-/** The legacy page writes the record instead of being held to it. */
-const WRITES = RECORDING && !NEW;
 
 // Everything this file makes or deletes is in here, and here is a folder of the system's temporary one.
 const WORK = fs.realpathSync.native(String(process.env.SMOKE_WORK));
@@ -130,7 +124,7 @@ const until = async (fn, tries = 100) => {
 /** What the window does when a wait is in vain, in one line (#216). */
 const stuck = watch(app);
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
-const PAGE = NEW ? '/renderer/dist/projects.html' : '/renderer/projects.html';
+const PAGE = '/renderer/dist/projects.html';
 const LOOKS = [
   { ui: 'kermach', appearance: 'light' },
   { ui: 'termius', appearance: 'dark' },
@@ -140,7 +134,7 @@ const LOOKS = [
 const run = async () => {
   try {
     const first = await until(
-      () => wins().find((w) => /(index|project)\.html$/.test(w.webContents.getURL().split(/[?#]/)[0])),
+      () => wins().find((w) => /\/dist\/project\.html$/.test(w.webContents.getURL().split(/[?#]/)[0])),
       200,
     );
     check('the project window is open', !!first);
@@ -150,11 +144,7 @@ const run = async () => {
       open.ask(() => first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)')),
     );
     const w = await until(() => wins().find((x) => x.webContents.getURL().split(/[?#]/)[0].endsWith(PAGE)));
-    check(
-      `the projects window opens its ${NEW ? 'new' : 'legacy'} page`,
-      !!opened && !!w,
-      opened && w ? '' : open.say(wins(), PAGE),
-    );
+    check('the projects window opens its new page', !!opened && !!w, opened && w ? '' : open.say(wins(), PAGE));
     if (!w) return done();
     const wc = w.webContents;
     const js = (code) => wc.executeJavaScript(code);
@@ -259,7 +249,6 @@ const run = async () => {
     wc.focus();
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
 
-    const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
     const seen = {};
     const record = recordOf('menu');
     /** The folder of the run, as the system writes it and as it was given: a project of another phase is in the list by its path. */
@@ -270,23 +259,14 @@ const run = async () => {
       for (const base of bases) s = s.replaceAll(JSON.stringify(base).slice(1, -1), '<base>');
       return JSON.parse(s);
     };
-    /** Holds a step against the same step of the legacy page: what is painted, and the facts. */
+    /** Holds a step against the same step of the record: what is painted, and the facts. */
     const hold = (name, { painted = [], ...facts }) => {
       check(`${name}: done once`, !(name in seen));
       seen[name] = plain({ painted, facts });
       lines.push(`info ${name}: ${JSON.stringify(seen[name].facts)}`);
       const kept = lasting({ draw: drawingOf(seen[name].painted), facts: seen[name].facts });
-      if (WRITES) record.make(name, kept);
-      else {
-        const other = record.differs(name, kept);
-        check(`${name}: as recorded of the legacy page`, !other, other);
-      }
-      if (!NEW) return;
-      const was = before[name] || { painted: [], facts: null };
-      const bad = [differences(was.painted, seen[name].painted)];
-      if (JSON.stringify(was.facts) !== JSON.stringify(seen[name].facts))
-        bad.push(`was ${JSON.stringify(was.facts)}, is ${JSON.stringify(seen[name].facts)}`);
-      check(`${name}: as on the legacy page (${painted.length} elements)`, !bad.filter(Boolean).length, bad.join(' '));
+      const other = record.differs(name, kept);
+      check(`${name}: as recorded of the legacy page (${painted.length} elements)`, !other, other);
     };
     /** What is painted with the mouse out of the page: a hidden window lights what a mouse stood on at a time of its own. */
     const unlit = async (...parts) => {
@@ -363,10 +343,10 @@ const run = async () => {
           .map(([t, text]) => `info ${t - began} ms: ${named(text)}`),
       );
     };
-    /** An item is found by its words, as a person does. The sign of a next menu is a character on the legacy page only (D-066). */
+    /** An item is found by its words, as a person does. */
     const itemAt = async (words) => {
       const i = await js(
-        `[...document.querySelectorAll('.dlg-menu .item')].findIndex((x) => x.textContent.replace('▸', '').trim() === ${JSON.stringify(words)})`,
+        `[...document.querySelectorAll('.dlg-menu .item')].findIndex((x) => x.textContent.trim() === ${JSON.stringify(words)})`,
       );
       if (i < 0) throw new Error(`no item ${words}`);
       return js(
@@ -407,7 +387,7 @@ const run = async () => {
       // The first picture of a hidden window is of the frame before.
       await wc.capturePage(undefined, { stayHidden: true });
       const image = await wc.capturePage(undefined, { stayHidden: true });
-      fs.writeFileSync(path.join(SHOTS, `${name.replace(/[ ,"+]+/g, '-')}-${NEW ? 'new' : 'old'}.png`), image.toPNG());
+      fs.writeFileSync(path.join(SHOTS, `${name.replace(/[ ,"+]+/g, '-')}.png`), image.toPNG());
     };
     const paint = async (name, sel, facts = {}) => {
       // The mouse stands over the item or the row that was pressed: it goes out of the way.
@@ -717,7 +697,7 @@ const run = async () => {
     hold('pin', { asked: asked(), notice: await notice() });
     await sleep(500);
 
-    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it, and the focus is where the legacy page leaves it.
+    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it, and the focus is where the legacy page left it.
     // Main is the real one over the data folder of this run: no key, no token, no network (the update is asked only by a click).
     await press('#settings');
     await need('the window "Settings"', has('.dlg.set .set-nav'));
@@ -728,18 +708,10 @@ const run = async () => {
     await sleep(200);
     hold('settings: closed by Esc', { focus: await focus(), asked: asked() });
 
-    if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(seen));
-    check(
-      `${Object.keys(seen).length} steps are made`,
-      Object.keys(seen).join() === Object.keys(NEW ? before : seen).join() && Object.keys(seen).length > 50,
-      `not made: ${Object.keys(before)
-        .filter((x) => !seen[x])
-        .join('; ')}`,
-    );
-    if (WRITES) record.save();
+    check(`${Object.keys(seen).length} steps are made`, Object.keys(seen).length > 50);
     const wanted = Object.keys(record.states());
     check(
-      `every step of the record is made (${wanted.length}${WRITES ? ', written now' : ''})`,
+      `every step of the record is made (${wanted.length})`,
       Object.keys(seen).join() === wanted.join(),
       `not made: ${wanted.filter((x) => !seen[x]).join('; ')}`,
     );
@@ -756,5 +728,5 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push(NEW ? '--pages=next' : '--pages=legacy', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

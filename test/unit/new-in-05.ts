@@ -4,3 +4,9 @@
 // second driver records them on the new pages (S5); the list only shrinks: test/unit/contract-baselines.test.mts fails
 // on a name the baselines record or the contract does not have.
 export const ADDED_IN_05 = ['settings:first', 'prefs:get', 'prefs:set', 'prefs:import'];
+/**
+ * The channels Migration 05 took out of the contract (S10, D-070): the synchronous reads that only the legacy pages called.
+ * The baselines of 1.1.1 have their calls; the tests that hold the contract to the baselines take them as gone, by this one
+ * list, and fail on a name of it that the contract still has.
+ */
+export const GONE_IN_05 = ['settings:look', 'settings:dict', 'settings:schemes', 'settings:version', 'tabIcons:list'];

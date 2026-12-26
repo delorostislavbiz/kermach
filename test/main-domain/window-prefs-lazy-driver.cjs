@@ -29,7 +29,6 @@ const adapter = require(path.join(out, 'ipc', 'adapter.js'));
 adapter._use({
   ipcMain: { handle: (ch, fn) => handles.set(ch, fn), on: (ch, fn) => handles.set(ch, fn) },
   allowed: () => true,
-  allowedNext: () => true,
   log: () => {},
   loadAfterMs: 0,
 });

@@ -4,15 +4,15 @@
 //   - ru.json has no key that en.json lacks, with the same shape and the same {placeholders};
 //   - no process-side dictionary call has a Russian text in the code any more (the page-side files are the S10 step);
 //   - main/i18n.ts under Russian reads ru.json directly, with or without a translate plugin, and settings:dict stays null;
-//   - every text of the legacy projects window (Migration 05 S5) and of the legacy terminal (S6) is in ru.json word for
-//     word: the new pages read it there.
+//   - every key the legacy pages had a Russian text for has one in ru.json (a record of the keys, not of the texts);
+//   - the captions of renderer/icons.js, which the plugins' own windows load, are those of ru.json.
 import { describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { make } from '../../main/i18n.ts';
-import { digest, recordedCases } from './legacy-record.mts';
-import { pageTexts, PROJECT_FILES, PROJECTS_WINDOW, TERMINAL_FILE, TERMINAL_LINES } from './page-texts.mts';
+import { recordedCases } from './legacy-record.mts';
+import { pageTexts } from './page-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -61,18 +61,17 @@ describe('ru.json', () => {
   });
 });
 
-// The legacy page shows the text of its call under Russian (settings:dict is null until S10), the new page the entry of
-// ru.json. So a person sees the same words on both only while these are equal. The legacy pages go in S10, this test too.
-describe('the Russian texts of the projects window and the shared layer', () => {
-  const page = pageTexts(ROOT, PROJECTS_WINDOW, (k) => en[k] !== undefined);
+// A plugin's own window shows the text of the call under Russian (pluginWin:dict is null there), the pages the entry of
+// ru.json. So a person sees the same captions of the icons in both only while these are equal.
+describe('the Russian texts of renderer/icons.js', () => {
+  const page = pageTexts(ROOT, ['renderer/icons.js'], (k) => en[k] !== undefined);
 
-  it('every key of the pages is read with its text', () => {
+  it('every key is read with its text', () => {
     expect(page.unread).toEqual([]);
-    expect(new Set(page.texts.map((t) => t.key)).size).toBeGreaterThan(400);
-    for (const f of PROJECTS_WINDOW) expect(page.texts.map((t) => t.file)).toContain(f);
+    expect(new Set(page.texts.map((t) => t.key)).size).toBeGreaterThan(20);
   });
 
-  it('ru.json has every key of the pages, with the text of the call', () => {
+  it('ru.json has every one of them, with the text of the call', () => {
     const bad = page.texts
       .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
       .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
@@ -81,30 +80,13 @@ describe('the Russian texts of the projects window and the shared layer', () => 
 });
 
 describe('the Russian texts of the project window (Migration 05 S7, request 18b)', () => {
-  const legacy = pageTexts(ROOT, PROJECT_FILES, (k) => en[k] !== undefined);
-
-  it('every key of the legacy project window is read with its text', () => {
-    // A key written twice (data-i18n beside the call that gives the text) is read by the call. The markup of
-    // page.shell has no text of its own (an icon first): its word is the name Shell.
-    const read = new Set(legacy.texts.map((t) => t.key));
-    expect(legacy.unread.filter((u) => !read.has(u.split(' ')[1] as string))).toEqual([
-      'renderer/index.html:172 page.shell',
-    ]);
+  it('the word of the shell, and the count under the strip: its key is built at run time', () => {
     expect(ru['page.shell']).toBe('Shell');
-    // The count under the strip: the key is built at run time (`page.tabCount.${form}`), so the parser does not see it.
     expect([ru['page.tabCount.one'], ru['page.tabCount.few'], ru['page.tabCount.many']]).toEqual([
       '{n} терминал',
       '{n} терминала',
       '{n} терминалов',
     ]);
-    expect(new Set(legacy.texts.filter((t) => t.key.startsWith('page.')).map((t) => t.key)).size).toBeGreaterThan(70);
-  });
-
-  it('ru.json has every one of them, with the text of the call', () => {
-    const bad = legacy.texts
-      .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
-      .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
-    expect(bad).toEqual([]);
   });
 
   it('every page.* key the new project window calls is in ru.json, en.json and uk.json', () => {
@@ -126,51 +108,17 @@ describe('the Russian texts of the project window (Migration 05 S7, request 18b)
   });
 });
 
-describe('the Russian texts of the terminal', () => {
-  const whole = pageTexts(ROOT, [TERMINAL_FILE], (k) => en[k] !== undefined);
-  const lines = pageTexts(ROOT, [TERMINAL_LINES.file], (k) => TERMINAL_LINES.keys.includes(k));
-  const texts = [...whole.texts, ...lines.texts];
-
-  it('every key of terminal.js is read with its text, and the two lines of project-page.js', () => {
-    expect([...whole.unread, ...lines.unread]).toEqual([]);
-    expect(new Set(whole.texts.map((t) => t.key)).size).toBe(13);
-    expect([...new Set(lines.texts.map((t) => t.key))].sort()).toEqual(TERMINAL_LINES.keys);
-  });
-
-  it('ru.json has every one of them, with the text of the call', () => {
-    const bad = texts
-      .filter((t) => JSON.stringify(ru[t.key]) !== JSON.stringify(t.text))
-      .map((t) => `${t.key} (${t.file}:${t.line}): ${ru[t.key] === undefined ? 'missing' : 'another text'}`);
-    expect(bad).toEqual([]);
-  });
-});
-
-// The same comparison without the legacy pages: their texts, a digest for each group of keys, against ru.json. A text of
-// ru.json written better on purpose makes its group red: the message says the new digest, and it goes into
-// test/fixtures/legacy-pages/ru-texts.json by hand. `keys` are the keys the legacy pages had in the group.
-describe('the Russian texts the legacy pages had, recorded', () => {
+// The keys the legacy pages had a Russian text for, by group: each has one in ru.json, or the new pages show it in English.
+// The texts are free: ru.json is a source like the other dictionaries (the owners, docs/answers-05-s10.md §2.8).
+describe('the keys the legacy pages had a Russian text for', () => {
   const record = recordedCases('ru-texts');
-  type Group = { keys: string[]; texts: string };
-  const legacyTexts = new Map(
-    [
-      ...pageTexts(ROOT, PROJECTS_WINDOW, (k) => en[k] !== undefined).texts,
-      ...pageTexts(ROOT, PROJECT_FILES, (k) => en[k] !== undefined).texts,
-      ...pageTexts(ROOT, [TERMINAL_FILE], (k) => en[k] !== undefined).texts,
-      ...pageTexts(ROOT, [TERMINAL_LINES.file], (k) => TERMINAL_LINES.keys.includes(k)).texts,
-    ].map((t) => [t.key, t.text] as const),
-  );
   const GROUPS = ['dialogs', 'icons', 'layout', 'page', 'projects', 'states', 'term', 'the rest'];
-  const groupOf = (key: string) => {
-    const name = key.split('.')[0] as string;
-    return GROUPS.includes(name) ? name : 'the rest';
-  };
   for (const group of GROUPS)
-    it(`the group "${group}" of ru.json has the recorded texts`, () => {
-      // The legacy side; it goes with the legacy pages (S10).
-      const keys = [...legacyTexts.keys()].filter((k) => groupOf(k) === group).sort();
-      record.legacy(group, { keys, texts: digest(keys.map((k) => legacyTexts.get(k))) });
-      const had = record.want(group) as Group;
-      record.now(group, { keys: had.keys, texts: digest(had.keys.map((k) => ru[k])) });
+    it(`the group "${group}": every recorded key has a text in ru.json`, () => {
+      const keys = record.want(group) as string[];
+      const texts = (k: string) => [ru[k] ?? ''].flat();
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.filter((k) => texts(k).some((x) => !x.trim()))).toEqual([]);
     });
 });
 

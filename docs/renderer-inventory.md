@@ -1,5 +1,9 @@
 # Renderer inventory (Migration 05, step 6.3)
 
+**The legacy pages this file describes were removed in S10.** It stays as the list of what they did. A reference to
+`renderer/project-page.js`, `dialogs.js`, `projects-page.js`, `terminal.js` and the other files of those pages, here and in the
+tests and comments of the tree, is to the file in the git history, up to the commit before S10.
+
 Read-only inventory of the two windows of the app's own renderer, for the parity list of `docs/answers-05-outline.md` §4.3 and the Mac line of §5.5. It lists every visible behaviour with its t-number, the `window.kermach` calls, the keys and menus, the `localStorage` keys and sync reads, the plugin host API in use, and the test that covers each item. Nothing was changed and nothing was run.
 
 - **Taken on:** `main` at `9d5852fd3c723f2dd724281c34ed9f9908a6fbee` (merge of PR #119, 15.12.2026). The `macos` section is taken from `origin/macos` at `38c9faf`, against the merge base `c76abc0`.

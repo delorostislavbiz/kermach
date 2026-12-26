@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { channels } from '../../contract/index.ts';
-import { ADDED_IN_05 } from './new-in-05.ts';
+import { ADDED_IN_05, GONE_IN_05 } from './new-in-05.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const MAIN = path.join(ROOT, 'main');
@@ -92,7 +92,9 @@ const contract = Object.entries(channels()).flatMap(([k, list]) => list.map((c) 
 
 describe('contract: the channel set (first form)', () => {
   it("the contract's channels are main's registrations minus the plugin-owned ones, kind by kind", () => {
-    expect(registered.size).toBe(97 - MOVED_BY_S5.length + ADDED_BY_S5.length + ADDED_05.length);
+    expect(registered.size).toBe(97 - MOVED_BY_S5.length + ADDED_BY_S5.length + ADDED_05.length - GONE_IN_05.length);
+    // divergence: D-070
+    for (const c of GONE_IN_05) expect(registered.has(c)).toBe(false);
     for (const c of [...ADDED_BY_S5, ...ADDED_05]) expect(registered.has(c)).toBe(true);
     const owned = [...registered].filter(([c]) => !PLUGIN_OWNED_IN_MAIN.includes(c));
     expect([...fromPlugins.keys()].sort()).toEqual([...SERVED_FROM_PLUGINS].sort());

@@ -1,5 +1,5 @@
 // The Projects window (screen 1 of the layout): projects by group, search, "Add folder", which agents run in a project and how many ordinary terminals.
-// The window has no system frame: the page draws the title and buttons (renderer\projects.html).
+// The window has no system frame: the page draws the title and buttons (renderer/next/projects.html).
 // The project list is main\projects.js; the terminal count comes from the daemon, and the list updates itself on its events.
 // A click on a project opens its window (main\project-window.js through ctx.openProject); the Projects window stays open.
 // Which groups are collapsed and the "list / tiles" view are in projects-view.json in the data folder (as Orca keeps collapsedGroups in the view settings and not in the list).
@@ -187,7 +187,7 @@ function register(c: Ctx) {
   alive.onChange(() => changed());
   windowState.init(c.dataDir, c.log);
   settings.register(c);
-  // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
+  // Custom svg icons (t2117, t2124): the file of the icons, which settings:first reads, and the channels that change it.
   require('./tab-look').initIcons(c);
   require('../plugins/browser/main').registerSwitch(c);
   // The browser's switch commands (disable, views, views-set) behind plugin:call; the project window adds the rest (main\project-window.js).
@@ -797,27 +797,22 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
     wtTimer.unref?.();
   }
   void syncCopies();
-  // The page (Migration 05, main/pages.ts, docs/renderer-design.md §4.3): the legacy page stays on file://, as it is. The
-  // new one comes from the scheme, after the localStorage snapshot of t1409: this window is usually the first, and the
-  // preload of the first kermach-app page takes the snapshot.
-  const page = pages.choose('projects', c.log);
+  // The page (Migration 05, main/pages.ts) comes from the scheme, after the localStorage snapshot of t1409: this window
+  // is usually the first, and the preload of the first kermach-app page takes the snapshot.
+  pages.tellWayBack(c.log);
   // No ready-to-show for long: the journal says why (D-063).
   const step = startWatch.watch(win, {
     name: 'окно «Проекты»',
-    page,
-    disk: page === 'legacy',
     log: c.log,
     app,
   });
-  if (page === 'next') {
-    const w = win;
-    // The carry-over's channels (storage:legacy, which the preload reads): the project window registers them too.
-    legacyStorage.register(c);
-    void legacyStorage.take().then(() => {
-      step('перенос localStorage пройден');
-      if (!w.isDestroyed()) void w.loadURL(appScheme.pageUrl(pages.NEXT_PAGE.projects));
-    });
-  } else void win.loadFile(TARGETS.projectsPage);
+  const w = win;
+  // The carry-over's channels (storage:legacy, which the preload reads): the project window registers them too.
+  legacyStorage.register(c);
+  void legacyStorage.take().then(() => {
+    step('перенос localStorage пройден');
+    if (!w.isDestroyed()) void w.loadURL(appScheme.pageUrl(pages.NEXT_PAGE.projects));
+  });
   return win;
 }
 

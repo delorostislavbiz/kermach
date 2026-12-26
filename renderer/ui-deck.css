@@ -36,7 +36,7 @@ html[data-ui="deck"] #pColor { width: 8px; height: 8px; border-radius: 2px; }
 html[data-ui="deck"] button:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 
 /* =====================================================================
-   Окно проекта (renderer\index.html)
+   Окно проекта (renderer\next\project.html)
    ===================================================================== */
 html[data-ui="deck"] #main { background: var(--bg); }
 
@@ -211,7 +211,7 @@ html[data-ui="deck"] .mdli:hover, html[data-ui="deck"] .mdli.on { background: va
 html[data-ui="deck"] .mdnone { font-family: var(--font-label); font-size: 11px; }
 
 /* =====================================================================
-   Окошки и меню (renderer\dialogs.js)
+   Окошки и меню (renderer\next\src\shared)
    ===================================================================== */
 html[data-ui="deck"] .dlg { background: var(--menu); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--dk-shadow); font-family: var(--font-ui); font-size: 12.5px; }
 html[data-ui="deck"] .dlg-title { height: 36px; padding-left: 14px; border-bottom: 1px solid var(--line); }
@@ -280,7 +280,7 @@ html[data-ui="deck"] .dlg-menu .item.danger:hover { background: rgba(var(--dange
 html[data-ui="deck"] .dlg-menu .sep { margin: 4px 0; background: var(--line); }
 
 /* =====================================================================
-   Окно «Проекты» (renderer\projects.html)
+   Окно «Проекты» (renderer\next\projects.html)
    ===================================================================== */
 html[data-ui="deck"] #bar { gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--side); }
 html[data-ui="deck"] #search { height: 30px; gap: 7px; padding: 0 9px; background: var(--input); border: 1px solid var(--line); border-radius: var(--r-md); }

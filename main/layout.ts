@@ -1,5 +1,5 @@
 // The project window's layout (t397): tabs\<project id>.layout.json in the data folder: which layout, the part proportions, which tab is in which part,
-// and which part has focus. The window reads it on opening and writes it after every change (with a 300 ms pause, renderer\project-page.js).
+// and which part has focus. The window reads it on opening and writes it after every change (with a 300 ms pause, renderer/next/src/project/layout-view.ts).
 // A tab in a part is stored as a key: a site tab has a permanent sid (from the plugin file), a Markdown tab has the file path (url), and a terminal's sid
 // is new on every window opening, so for it the key is the kind and its number among terminals of that kind in the strip (n).
 // Layout presets are shared by all projects, in settings.json (layoutPresets, settings.js).

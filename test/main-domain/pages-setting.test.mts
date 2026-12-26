@@ -1,6 +1,6 @@
-// The setting `pages` and the switch `--pages` (Migration 05 S4, docs/renderer-design.md §4, D-034): which page each
-// window loads. The order is the switch, then settings.json, then the channel's default; the setting is absent by
-// default, kept from the file, and dropped from a settings:set patch. The built modules (dist/main) are run in Node.
+// The setting `pages` and the switch `--pages` (D-034) do nothing any more (Migration 05 S10, D-069): both windows open
+// their new pages, one line of the journal says so to a person who asked for a legacy page, and the key stays in the
+// person's settings.json as it is written there. The built modules (dist/main) are run in Node.
 // Run `vp pack -F main` first.
 import '../unit/test-names.ts';
 import fs from 'node:fs';
@@ -10,7 +10,6 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 
 const req = createRequire(import.meta.url);
-const pages = req('../../dist/main/pages.js') as typeof import('../../main/pages.ts');
 const settings = req('../../dist/main/settings.js') as typeof import('../../main/settings.ts');
 // No Electron: the settings' host (main/adapters/electron/settings.ts) is a stand-in with no pages and no windows, so a
 // write of settings.json broadcasts to nobody.
@@ -33,133 +32,127 @@ const loaded = (json?: unknown): string => {
 };
 const onDisk = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
 
-describe('main/pages.ts: the switch --pages', () => {
-  // divergence: D-034
-  it('takes both windows, or each window, and nothing else', () => {
-    expect(pages.parseSwitch(['electron', '.', '--pages=next']).pages).toEqual({ projects: 'next', project: 'next' });
-    expect(pages.parseSwitch(['--pages=legacy']).pages).toEqual({ projects: 'legacy', project: 'legacy' });
-    expect(pages.parseSwitch(['--pages=projects:next,project:legacy']).pages).toEqual({
-      projects: 'next',
-      project: 'legacy',
-    });
-    expect(pages.parseSwitch(['--pages=project:next']).pages).toEqual({ project: 'next' });
-    expect(pages.parseSwitch(['--project', 'x']).pages).toBeNull();
-    for (const bad of [
-      '--pages=',
-      '--pages=new',
-      '--pages=projects:new',
-      '--pages=dash:next',
-      '--pages=project:next:x',
-    ])
-      expect(pages.parseSwitch([bad]), bad).toEqual({ pages: null, bad });
-    // The first --pages= counts; `--pages next` (two words) is not the switch.
-    expect(pages.parseSwitch(['--pages=next', '--pages=legacy']).pages).toEqual({ projects: 'next', project: 'next' });
-    expect(pages.parseSwitch(['--pages', 'next']).pages).toBeNull();
-  });
+const LEGACY = { projects: 'legacy', project: 'legacy' };
+/** What a start of the program with this command line writes when both windows open, the projects window twice. */
+const started = (...argv: string[]) => {
+  const file = req.resolve('../../dist/main/pages.js');
+  delete req.cache[file];
+  const pages = req(file) as typeof import('../../main/pages.ts');
+  const lines: string[] = [];
+  const was = process.argv;
+  try {
+    process.argv = ['electron', '.', ...argv];
+    for (const _window of ['projects', 'project', 'projects']) pages.tellWayBack((m) => lines.push(m));
+    return lines;
+  } finally {
+    process.argv = was;
+  }
+};
 
-  // divergence: D-034
-  it('is one word that does not start with --project, so the app keeps it over its own restart', () => {
-    // main/app.ts, the `quit` handler: app.relaunch keeps every argument but `--project <p>` and `--project=<p>`.
-    const keep = (argv: string[]) =>
-      argv.filter((a, i) => a !== '--project' && argv[i - 1] !== '--project' && !a.startsWith('--project='));
-    const argv = ['--pages=projects:next,project:legacy', '--project', 'D:\\p', '--project=D:\\q'];
-    expect(keep(argv)).toEqual(['--pages=projects:next,project:legacy']);
-    expect(pages.parseSwitch(keep(argv))).toEqual(pages.parseSwitch(argv));
-  });
-});
-
-describe('main/pages.ts: the choice', () => {
-  // divergence: D-034
-  it('the channel default: in both channels both windows open the new page (S5, S8, S9)', () => {
-    // docs/answers-05-pages-ab.md §3.1 and docs/answers-05-s9.md §3.1: the projects window flipped in channel next at the end
-    // of S5, the project window after the close of S8. Stable flips in S9, both windows in one release (the owners, 23.12).
-    const none = { switch: null, setting: undefined };
-    for (const win of ['projects', 'project'] as const) {
-      expect(pages.pick(win, { ...none, channel: 'next' }), win).toBe('next');
-      expect(pages.pick(win, { ...none, channel: 'stable' }), win).toBe('next');
+describe('main/pages.ts: the way back to the legacy pages is gone', () => {
+  // divergence: D-069
+  it('neither window reads a choice: one page each, and nothing of the start is asked for it', () => {
+    const src = (f: string) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'main', f), 'utf8');
+    for (const [file, page] of [
+      ['project-window.ts', 'pages.NEXT_PAGE.project}'],
+      ['projects-window.ts', 'pages.NEXT_PAGE.projects)'],
+    ] as const) {
+      expect(src(file).split(page), file).toHaveLength(2);
+      expect(src(file), file).not.toMatch(/\.loadFile\(/);
+      expect(src(file), file).not.toMatch(/pagesKey|index\.html/);
+      expect(
+        src(file)
+          .match(/\bpages\.(?!ts\b)\w+/g)
+          ?.filter((m) => m !== 'pages.tellWayBack'),
+        file,
+      ).toEqual(['pages.NEXT_PAGE']);
     }
-    expect(pages.DEFAULTS).toEqual({
-      next: { projects: 'next', project: 'next' },
-      stable: { projects: 'next', project: 'next' },
-    });
   });
 
-  // divergence: D-034
-  it.each(['next', 'stable'] as const)(
-    'the way back in channel %s: the switch or the setting of legacy keeps the legacy page, for each window',
-    (channel) => {
-      for (const win of ['projects', 'project'] as const) {
-        const other = win === 'project' ? 'projects' : 'project';
-        const back = { [win]: 'legacy' as const };
-        for (const from of [
-          { switch: back, setting: undefined },
-          { switch: null, setting: back },
-          { switch: back, setting: { [win]: 'next' as const } },
-          { switch: pages.parseSwitch(['--pages=legacy']).pages, setting: undefined },
-        ])
-          expect(pages.pick(win, { ...from, channel }), `${win}: ${JSON.stringify(from)}`).toBe('legacy');
-        // Only the window that is named goes back.
-        expect(pages.pick(other, { switch: null, setting: back, channel }), other).toBe('next');
+  // divergence: D-069
+  it('the key pages of settings.json and the switch --pages that asked for a legacy page: one line says they do nothing', () => {
+    for (const setting of [undefined, LEGACY, { projects: 'legacy' }, { project: 'legacy' }])
+      for (const argv of [
+        [],
+        ['--pages=legacy'],
+        ['--pages=projects:next,project:legacy'],
+        ['--pages=project:legacy'],
+      ]) {
+        loaded(setting && { pages: setting });
+        const lines = started(...argv);
+        const what = JSON.stringify({ setting, argv });
+        const asked = !!setting || argv.length > 0;
+        expect(lines, what).toHaveLength(asked ? 1 : 0);
+        if (asked) {
+          expect(lines[0], what).toContain('страницы окон: старых страниц больше нет');
+          expect(lines[0]?.includes('settings.json'), what).toBe(!!setting);
+          expect(lines[0]?.includes('--pages'), what).toBe(argv.length > 0);
+        }
       }
-    },
-  );
-
-  // divergence: D-034
-  it('goes switch, then settings.json, then the channel default (the defaults are the test above)', () => {
-    const setting = { projects: 'legacy' as const };
-    expect(pages.pick('projects', { switch: null, setting, channel: 'stable' })).toBe('legacy');
-    expect(pages.pick('project', { switch: null, setting, channel: 'stable' })).toBe('next');
-    expect(pages.pick('projects', { switch: { projects: 'next' }, setting, channel: 'next' })).toBe('next');
-    expect(
-      pages.pick('project', { switch: { projects: 'next' }, setting: { project: 'legacy' }, channel: 'next' }),
-    ).toBe('legacy');
   });
 
-  // divergence: D-034
-  it('reads the switch of the launch once: a later argv (a second launch) does not change it', () => {
-    loaded({ pages: { project: 'legacy' } });
-    const before = pages.chosen();
-    const argv = process.argv;
-    try {
-      process.argv = [...argv, '--pages=next'];
-      expect(pages.chosen()).toEqual(before);
-    } finally {
-      process.argv = argv;
+  // divergence: D-069
+  it('a value that asked for no legacy page is silent', () => {
+    for (const setting of [
+      { projects: 'next', project: 'next' },
+      'legacy',
+      ['legacy'],
+      { dashboard: 'legacy' },
+      null,
+      1,
+    ]) {
+      loaded({ pages: setting });
+      for (const argv of ['--pages=next', '--pages=new', '--pages=', '--pages=dash:legacy', '--page=legacy'])
+        expect(started(argv), JSON.stringify({ setting, argv })).toEqual([]);
     }
-    // The test's own argv has no --pages: the file decides the project window, the default the projects window.
-    expect(before).toEqual({ projects: 'next', project: 'legacy' });
   });
 });
 
 describe('main/settings.ts: the key pages', () => {
-  // divergence: D-034
-  it('is absent by default: a fresh data folder and settings.json without it stay as they were', () => {
-    loaded();
-    expect('pages' in settings.get()).toBe(false);
-    const dir = loaded({ uiZoom: 110 });
-    expect('pages' in settings.get()).toBe(false);
-    settings.set({ termFont: 15 });
-    expect('pages' in onDisk(dir)).toBe(false);
+  // divergence: D-069
+  it('is no setting of the program: the answers do not have it, whatever the file says', () => {
+    for (const json of [undefined, { uiZoom: 110 }, { pages: LEGACY }, { pages: { project: 'next' } }, { pages: 1 }]) {
+      loaded(json);
+      expect('pages' in settings.get(), JSON.stringify(json)).toBe(false);
+    }
   });
 
-  // divergence: D-034
-  it('keeps a valid value from settings.json, cleaned, and drops one that is not', () => {
-    loaded({ pages: { projects: 'next', project: 'legacy' } });
-    expect(settings.get().pages).toEqual({ projects: 'next', project: 'legacy' });
-    loaded({ pages: { projects: 'next', project: 'new', dashboard: 'next' } });
-    expect(settings.get().pages).toEqual({ projects: 'next' });
-    for (const bad of ['next', ['next'], { project: 1 }, null]) {
-      loaded({ pages: bad });
-      expect('pages' in settings.get(), JSON.stringify(bad)).toBe(false);
+  // divergence: D-069
+  it('stays in the file as the person wrote it when the program writes its settings', () => {
+    for (const value of [
+      LEGACY,
+      { project: 'legacy' },
+      { projects: 'next', project: 'new', dashboard: 1 },
+      'next',
+      null,
+    ]) {
+      const dir = loaded({ pages: value });
+      expect(settings.set({ termFont: 15 }).termFont).toBe(15);
+      expect(onDisk(dir), JSON.stringify(value)).toMatchObject({ termFont: 15 });
+      expect(onDisk(dir).pages, JSON.stringify(value)).toEqual(value);
+      // The next start reads it again, and writes it again.
+      settings.load(dir);
+      settings.set({ termFont: 16 });
+      expect(onDisk(dir).pages, JSON.stringify(value)).toEqual(value);
+    }
+  });
+
+  // divergence: D-069
+  it('does not pass from one data folder to the next, and does not appear in a file that has none', () => {
+    loaded({ pages: LEGACY });
+    for (const json of [undefined, { uiZoom: 110 }]) {
+      const dir = loaded(json);
+      settings.set({ termFont: 15 });
+      expect('pages' in onDisk(dir)).toBe(false);
     }
   });
 
   // divergence: D-034
-  it('is dropped from a settings:set patch: a page cannot flip itself, and the file keeps its value', () => {
+  it('is dropped from a settings:set patch: a page does not write it, and the file keeps its value', () => {
     const dir = loaded({ pages: { project: 'next' } });
-    const after = settings.set({ pages: { projects: 'next', project: 'legacy' }, termFont: 15 });
+    const after = settings.set({ pages: LEGACY, termFont: 15 });
     expect(after.termFont).toBe(15);
-    expect(after.pages).toEqual({ project: 'next' });
+    expect('pages' in after).toBe(false);
     expect(onDisk(dir).pages).toEqual({ project: 'next' });
     const fresh = loaded();
     settings.set({ pages: { projects: 'next' }, termFont: 16 });
@@ -168,7 +161,7 @@ describe('main/settings.ts: the key pages', () => {
   });
 });
 
-// The way back of the release notes asks a person to edit settings.json by hand, and an editor may save it as «UTF-8 with BOM».
+// The release notes of 1.3.0 asked a person to edit settings.json by hand, and an editor may save it as «UTF-8 with BOM».
 describe('main/settings.ts: settings.json with a byte order mark', () => {
   const BOM = '\uFEFF';
   const own = { v: 1, lang: 'uk', uiZoom: 125, termFont: 22, pages: { projects: 'legacy', project: 'legacy' } };
@@ -181,14 +174,12 @@ describe('main/settings.ts: settings.json with a byte order mark', () => {
   };
 
   // divergence: D-067
-  it('is read as the same file without the mark: every setting is kept and the way back works', () => {
+  it('is read as the same file without the mark: every setting is kept', () => {
     text(JSON.stringify(own));
     const plain = structuredClone(settings.get());
     text(BOM + JSON.stringify(own));
     expect(settings.get()).toEqual(plain);
-    expect(settings.get()).toMatchObject({ lang: 'uk', uiZoom: 125, termFont: 22, pages: own.pages });
-    for (const win of ['projects', 'project'] as const)
-      expect(pages.pick(win, { switch: null, setting: settings.get().pages, channel: 'next' }), win).toBe('legacy');
+    expect(settings.get()).toMatchObject({ lang: 'uk', uiZoom: 125, termFont: 22 });
   });
 
   // divergence: D-067

@@ -84,17 +84,11 @@ export const CHANNELS = {
   'apikey:check': { group: 'settings', kind: 'invoke', args: 'none', access: 'app', refusal: REFUSED },
   'tabIcons:add': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
   'tabIcons:remove': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
-  // Migration 05: the first read of a new page and the four preferences (main/window-prefs.ts).
-  // Migration 05, the two new pages only (D-036): the adapter checks them with sender.allowedNext.
-  'settings:first': { group: 'settings', kind: 'invoke', args: 'positional', access: 'next', refusal: REFUSED },
-  'prefs:get': { group: 'settings', kind: 'invoke', args: 'none', access: 'next', refusal: REFUSED },
-  'prefs:set': { group: 'settings', kind: 'invoke', args: 'positional', access: 'next', refusal: REFUSED },
-  'prefs:import': { group: 'settings', kind: 'invoke', args: 'positional', access: 'next', refusal: REFUSED },
-  'settings:look': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
-  'settings:dict': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
-  'settings:schemes': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: [] },
-  'settings:version': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: null },
-  'tabIcons:list': { group: 'settings', kind: 'sync', args: 'none', access: 'app', refusal: [] },
+  // Migration 05: the first read of a page and the four preferences (main/window-prefs.ts, D-036).
+  'settings:first': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
+  'prefs:get': { group: 'settings', kind: 'invoke', args: 'none', access: 'app', refusal: REFUSED },
+  'prefs:set': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
+  'prefs:import': { group: 'settings', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
   // plugins
   'plugins:list': { group: 'plugins', kind: 'invoke', args: 'none', access: 'app', refusal: REFUSED },
   'plugin:call': { group: 'plugins', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },

@@ -5,7 +5,7 @@ framework). Describes what *is*, not what should be. Since the cutover (ADR 0005
 Effect daemon: sections 3 and 4 describe it, section 13 lists what migrations 02 and 03 added around the app, and
 section 14 is the map of the daemon (S11 of plan 03, 12.12.2026). Section 15 is the map of main after Migration 04
 (14.12.2026, `main` after #77), and sections 3, 5 and 7 point at it. Section 16 is the map of the new pages of Migration 05
-(23.12.2026). The other sections are the baseline of v1.0.9; they still hold for the legacy pages and the plugins' own code.
+(23.12.2026; the legacy pages went in its step S10). The other sections are the baseline of v1.0.9; they still hold for the plugins' own code.
 
 ## 1. What the product actually is
 
@@ -134,8 +134,8 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 
 ## 6. Renderer
 
-This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which are still in the tree as the way
-back (`--pages=legacy`, or the key `pages` of `settings.json`). Both channels load the new pages of section 16.
+This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`) as they were. Migration 05 removed them in
+S10; the pages of the program are those of section 16.
 
 - No framework. Each page is an IIFE that reads `window.kermach`, builds DOM with
   `createElement`/`innerHTML` template strings (manual `esc()` escaping) and `onclick`/`addEventListener`.
@@ -147,7 +147,7 @@ back (`--pages=legacy`, or the key `pages` of `settings.json`). Both channels lo
 
 ## 7. Plugin system
 
-On the new project page the same plugin interface is hosted by `renderer/next/src/plugins/` (section 16).
+Since Migration 05 the project window hosts the plugins in `renderer/next/src/plugins/` (section 16).
 
 A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `enabled`, `lang`).
 
@@ -430,17 +430,12 @@ lines. The build output is `renderer/dist/`, ignored by git.
 | `terminal/` | the terminal island |
 | `plugins/` | the host of the plugins |
 
-**Which page a window loads** (`main/pages.ts`). The choice is per window: the switch `--pages` of the launch, then `pages`
-in `settings.json`, then the default of the channel. No environment variable selects it. The defaults are the same in
-channel `next` and in stable:
+**Which page a window loads** (`main/pages.ts`). Each window has one page, the same in channel `next` and in stable: the
+projects window `dist/projects.html`, the project window `dist/project.html`. The key `pages` of `settings.json` and the switch
+`--pages` chose between these and the legacy pages until S10; they do nothing now, and main says so in one line of the
+journal (D-069).
 
-| Window | Channel `next` and stable | The way back, until S10 |
-|---|---|---|
-| projects | new (`dist/projects.html`) | legacy (`projects.html`) |
-| project | new (`dist/project.html`) | legacy (`index.html`) |
-
-The new pages load from the scheme `kermach-app://app` only. `main/sender.ts` answers them from there and the two legacy
-pages, and no other file.
+The pages load from the scheme `kermach-app://app` only. `main/sender.ts` answers them from there, and no other file.
 
 **The start of a new page** (`mount.ts`). The body stays hidden until the root is mounted: the adapter's services, then the
 shared layer (one `settings:first` read: the look, the language, the icons, the settings), the root, `data-ready`. A failed
@@ -452,7 +447,7 @@ first read mounts with the defaults.
   `{ error }` from the success onto the error channel (`Denied | IpcError`); `lift.typecheck.ts` proves the types.
 - `call.ts`: one call. A read whose invoke was rejected is tried twice more, 100 ms apart; a write never.
 - `events.ts`: one subscription per event channel, removed with its scope. A coarse «ask again» event invalidates by key.
-- `term-stream.ts`: `term:data` split by tab. The event `term:attached`, sent by main only to a new page, says where the
+- `term-stream.ts`: `term:data` split by tab. The event `term:attached`, sent by main only to these pages, says where the
   old output ends before a snapshot.
 - `raw.ts`: what the plugin host sees, with main's answers as they come.
 
@@ -468,10 +463,11 @@ Hidden tabs keep streaming. `webgl.ts` gives a WebGL context to tabs on the scre
 of `plugins:list`; `host.ts` and `caps.ts` are the host and the capabilities; `places.ts` mounts the places at the bottom,
 on the right and at the foot of the left panel; `pages.ts` the page tabs; `browser-host.ts` the richer host of the
 browser's window part, whose own code did not change; `own.ts` runs a user plugin in its Worker
-(`renderer/plugin-worker.js`, the same for both pages).
+(`renderer/plugin-worker.js`).
 
-**CSS.** The new pages link the same sheets as the legacy ones (`renderer/theme.css`, `renderer/ui.css`);
-the rules that lived in the legacy HTML and JavaScript are copies in `renderer/next/src/`.
+**CSS.** The pages link the sheets of `renderer/` (`renderer/theme.css`, `renderer/ui.css`), which the plugins' own windows
+use too. The rules that lived in the HTML and the JavaScript of the legacy pages are in `renderer/next/src/`; since S10 that is
+their only copy.
 
 **The build.** `pnpm run build` is `vp pack` (main) and then `vp build -c renderer/next/vite.config.ts` (the two pages, ES
 modules, no source maps). `build/stage.mts` ships `renderer/dist/` and not `renderer/next/` (`build/app-files.mts`). In a
@@ -484,7 +480,9 @@ loopback, with Effect UI's devtools and their MCP server. It is never built, and
 **Checks.**
 - Unit and component tests `test/unit/renderer-*.test.mts`; `renderer-adapter-only.test.mts` holds the one reader of the
   bridge.
-- The transcript sessions with a twin in `test/transcripts/next/` run a second time on the new pages (the step after the
-  legacy run in the job `transcripts`).
-- The window checks of the new pages are in `test/smoke/` (`run-pages.cjs` and its phases).
+- The transcript sessions run by their twins in `test/transcripts/next/` (the job `transcripts`). The baselines are the
+  records of 1.1.1 on the legacy pages.
+- The window checks of the pages are in `test/smoke/` (`run-pages.cjs` and its phases).
+- What the legacy pages answered is kept as data in `test/fixtures/legacy-pages/` and `test/fixtures/legacy-smoke/`; the unit
+  tests and the window checks hold the pages to it.
 - `renderer/next` is type-checked as strict by `scripts/typecheck.cjs`.

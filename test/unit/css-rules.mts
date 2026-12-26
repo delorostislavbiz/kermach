@@ -1,4 +1,4 @@
-// A style sheet as its parser sees it, to compare the sheets of the new pages with the <style> of the legacy ones.
+// A style sheet as its parser sees it, to compare the rules of two sheets.
 
 /** No comments, no layout, one way to write a string, a number, a list. */
 export const plainCss = (css: string): string =>

@@ -1,11 +1,12 @@
-// What the plugins see on a new page, against the legacy files (docs/renderer-design.md §6.3): window.I18n, Theme, Icons.
+// What the plugins see on a new page, against renderer/i18n.js, theme.js and icons.js, which the plugins' own windows load
+// (docs/renderer-design.md §6.3): window.I18n, Theme, Icons.
 import { describe, expect, it } from 'vite-plus/test';
 import { AtomRegistry } from 'effect/reactivity';
 import { legacyI18n, legacyIcons, legacyTheme } from '../../renderer/next/src/shared/globals.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { lookAtom } from '../../renderer/next/src/shared/look.ts';
 import { LOOKS, langOf, legacyPage, plain } from './legacy-page.mts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { recorded } from './legacy-record.mts';
 
 const FORMS = ['{n} вкладка', '{n} вкладки', '{n} вкладок'];
 const FORM_KEY = Object.entries(langOf('uk').dict).find(([, v]) => Array.isArray(v))?.[0] as string;
@@ -21,7 +22,7 @@ describe('renderer/next: the page surface of the plugins', () => {
       throw new Error('a plugin of its own');
     });
     const off = now.onChange(() => (told.now += 1));
-    // main gives the legacy page null for Russian, the new one ru.json (D-037).
+    // main gives a plugin's own window null for Russian, the new page ru.json (D-037).
     for (const lang of ['', 'ru', 'uk', 'en', 'ru', 'de', '', 'uk']) {
       old.set({ dict: lang === '' || lang === 'ru' ? null : langOf(lang) });
       registry.set(langAtom, lang === '' ? null : langOf(lang));
@@ -116,7 +117,7 @@ describe('renderer/next: the page surface of the plugins against its record', ()
       art: projects.flatMap((p) => [[], ['#FF8C00', 30], ['red']].map((a) => Icons.projectArt(p, ...a))),
     };
   };
-  it(`${LEGACY_SIDE}: the record is what window.I18n, Theme and Icons answered`, () => {
+  it('the record is what i18n.js, theme.js and icons.js answer', () => {
     const old = legacyPage();
     const all: Record<string, unknown> = {};
     for (const lang of LANGS) {
@@ -127,7 +128,7 @@ describe('renderer/next: the page surface of the plugins against its record', ()
     old.set({ look: LOOK });
     all['Theme'] = look(old.Theme);
     all['Icons'] = icons(old.Icons);
-    record.legacy(all);
+    record.sameAll(all);
   });
   it('§6.3: I18n, Theme and Icons answer the plugins as recorded', () => {
     const registry = AtomRegistry.make();

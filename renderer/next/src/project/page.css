@@ -1,7 +1,6 @@
 /* The rules of the <style> of the legacy project page (renderer/index.html) that the frame and the terminals of the new page
-   need, in the same order (docs/renderer-design.md §8.2); each request of S7 brings the rules of its part.
-   test/unit/renderer-project-css.test.mts compares them. One thing is different: the address of the font. This sheet is a
-   part of renderer/dist/project.html, a folder deeper than renderer/index.html. */
+   need, in the same order (docs/renderer-design.md §8.2). That page was removed in S10, so change them here. The address of
+   the font is from renderer/dist/project.html, where the build puts this sheet. */
 @font-face {
   font-family: 'Kermach Mono';
   src: url('../../fonts/JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf');

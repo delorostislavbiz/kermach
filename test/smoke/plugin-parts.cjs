@@ -1,7 +1,6 @@
 // The built-in parts of the project window that no check drew on the new page (Migration 05 S8): "Stream scene" (off by
-// default), and what Credits, Limits, Git and the words of Program translation draw. The same steps run on the legacy
-// page (`parts-old`) and on the new one (`parts-new`), and each asks for the same: what EXPECTED says is what the legacy
-// page draws. They also ask for the order of the bottom line: its own items (the cache mark, the counter of the
+// default), and what Credits, Limits, Git and the words of Program translation draw. What EXPECTED says is
+// what the legacy page of 1.3.0 drew. They also ask for the order of the bottom line: its own items (the cache mark, the counter of the
 // terminals) stand around those of the plugins.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=parts); env as in browser-views.cjs.
 'use strict';
@@ -29,7 +28,7 @@ for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS'])
 // Before main registers its handlers: what the page told main, and when (the order of the bottom line).
 const bottom = require('./bottom-order.cjs');
 bottom.record(require('electron').ipcMain);
-const { check, sleep, until, settled, run, OLD, DATA, PROJECT } = require('./browser-common.cjs');
+const { check, sleep, until, settled, run, DATA, PROJECT } = require('./browser-common.cjs');
 
 // The kind "claude" is started from the PATH: a stand-in, never the real one.
 const BIN = path.join(DATA, 'bin');
@@ -390,13 +389,9 @@ const steps = async (p, d) => {
   for (const lang of ['uk', 'en', 'de', 'ru']) {
     await set({ lang });
     await drawn(`words ${lang}`);
-    // D-038 (2): the new pages always name the language of the page; the legacy one takes the attribute off under Russian.
+    // D-038 (2): the page always names its language, Russian too.
     const named = await js('document.documentElement.lang');
-    check(
-      `the language of the page under ${lang}`,
-      named === (OLD && lang === 'ru' ? '' : lang),
-      JSON.stringify(named),
-    );
+    check(`the language of the page under ${lang}`, named === lang, JSON.stringify(named));
   }
 
   // ---- the bottom line with tabs ----

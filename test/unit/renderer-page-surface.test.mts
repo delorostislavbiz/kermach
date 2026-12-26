@@ -1,14 +1,14 @@
 // The surface of the project page that the plugins and the command line read (Migration 05, S7 request 17;
 // docs/renderer-design.md §6.3, docs/renderer-inventory.md §7.5). A name the plugins' own window code takes from the
-// page must be there before the first tag runs; each answer is the legacy one, cut out of renderer/project-page.js and
-// renderer/dialogs.js and run on the same input.
+// page must be there before the first tag runs; the answers of KermachTermTabs and KermachTermClose are held to the record
+// of the legacy page.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vite-plus/test';
 import { startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { ROOT } from './legacy-page.mts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { recorded } from './legacy-record.mts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8').replace(/\r\n/g, '\n');
 const PLUGINS = fs
@@ -110,40 +110,8 @@ const HIDDEN = [
   { sid: 'h2', kind: 'shell', title: 'Shell bg' },
 ];
 
-/** The legacy functions, cut out and run on a page with TABS in the strip and HIDDEN in the background. */
-const legacy = () => {
-  const src = read('renderer', 'project-page.js');
-  const from = src.indexOf(
-    '  /** A live Claude, Codex or plugin agent: the button on it asks a question (closeTab). @param {Tab} x */',
-  );
-  const to = src.indexOf('\n  /**\n   * kermach tab buffer (t1231)', from);
-  if (from < 0 || to < 0) throw new Error('KermachTermTabs is not where it was in renderer/project-page.js');
-  const closed: string[] = [];
-  const w: Record<string, any> = {};
-  const tabs = new Map(TABS.map((x) => [x.sid, { ...x, pos: 0 }]));
-  const ctx = vm.createContext({
-    w,
-    tabs,
-    bg: [...HIDDEN],
-    ordered: () => [...tabs.values()],
-    closeFromPlugin: async (sid: string) => (closed.push(sid), sid === 'b' ? { error: 'не закрылась' } : { ok: true }),
-    t: { term: { close: async (sid: string) => (closed.push(sid), sid === 'h2' ? { error: 'нет' } : { ok: true }) } },
-    paintBg: () => undefined,
-    render: () => undefined,
-    String,
-  });
-  vm.runInContext(src.slice(from, to), ctx);
-  return { w, closed };
-};
-
 describe('S7 request 17: kermach tab list and kermach tab close', () => {
   const known = { tabs: TABS, hidden: HIDDEN };
-
-  it('KermachTermTabs lists the strip without the Error tab, then the background, as the legacy page does', async () => {
-    const { termTabs } = await import('../../renderer/next/src/project/cli.ts');
-    const { w } = legacy();
-    expect(termTabs(known)).toEqual(JSON.parse(JSON.stringify(w['KermachTermTabs']())));
-  });
 
   const cases: [string, unknown, unknown][] = [
     ['a shell', 'a', undefined],
@@ -161,15 +129,6 @@ describe('S7 request 17: kermach tab list and kermach tab close', () => {
     ['a hidden shell that main refuses to close', 'h2', undefined],
   ];
   const record = recorded('term-tabs-close');
-  it(`${LEGACY_SIDE}: the recorded answers are those of its KermachTermTabs and KermachTermClose`, async () => {
-    const all: Record<string, unknown> = { tabs: legacy().w['KermachTermTabs']() };
-    for (const [name, sid, force] of cases) {
-      const old = legacy();
-      const answer = await old.w['KermachTermClose'](sid, force);
-      all[name] = { answer, closed: old.closed };
-    }
-    record.legacy(all);
-  });
   it('KermachTermTabs and KermachTermClose: the recorded answers, and what main is asked to close', async () => {
     const { closeOf, termTabs } = await import('../../renderer/next/src/project/cli.ts');
     const all: Record<string, unknown> = { tabs: termTabs(known) };
@@ -177,54 +136,19 @@ describe('S7 request 17: kermach tab list and kermach tab close', () => {
       const closed: string[] = [];
       const fails: Record<string, string> = { b: 'не закрылась', h2: 'нет' };
       const close = async (s: string) => (closed.push(s), fails[s] ? { error: fails[s] } : { ok: true });
-      all[name] = { answer: await closeOf(known, { close, left: () => undefined }, sid, force), closed };
+      const left: string[] = [];
+      const answer = await closeOf(known, { close, left: (s) => void left.push(s) }, sid, force);
+      all[name] = { answer, closed };
+      // A hidden tab that main closed leaves the list of the background at once; nothing else is told here.
+      const gone = typeof sid === 'string' && sid.startsWith('h') && !('error' in answer);
+      expect(left, name).toEqual(gone ? [sid] : []);
     }
     record.sameAll(all);
   });
-
-  for (const [name, sid, force] of cases)
-    it(`KermachTermClose(${name}): the answer and the calls are the legacy ones`, async () => {
-      const { closeOf } = await import('../../renderer/next/src/project/cli.ts');
-      const old = legacy();
-      const want = JSON.parse(JSON.stringify(await old.w['KermachTermClose'](sid, force)));
-      const closed: string[] = [];
-      const left: string[] = [];
-      const got = await closeOf(
-        known,
-        {
-          close: async (s: string) => (
-            closed.push(s),
-            s === 'b' || s === 'h2' ? { error: s === 'b' ? 'не закрылась' : 'нет' } : { ok: true }
-          ),
-          left: (s: string) => void left.push(s),
-        },
-        sid,
-        force,
-      );
-      expect(JSON.parse(JSON.stringify(got))).toEqual(want);
-      expect(closed).toEqual(old.closed);
-      // A hidden tab that main closed leaves the list of the background at once; nothing else is told here.
-      expect(left).toEqual(typeof sid === 'string' && sid.startsWith('h') && !('error' in want) ? [sid] : []);
-    });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Dialogs.change
-
-const legacyChange = () => {
-  const src = read('renderer', 'dialogs.js');
-  const from = src.indexOf(
-    '  /** @type {{ uiZoom: number, termFont: number, sound: boolean, notify: boolean } | null} */\n  let cur = null;',
-  );
-  const to = src.indexOf('\n  /**\n   * Ctrl+plus / minus / 0', from);
-  if (from < 0 || to < 0) throw new Error('change is not where it was in renderer/dialogs.js');
-  const out: Record<string, any> = {};
-  vm.runInContext(
-    `${src.slice(from, to)}\n out.change = change; out.onSettings = onSettings; out.watch = watch;`,
-    vm.createContext({ out, Promise }),
-  );
-  return out;
-};
 
 const loaderWith = (first: unknown) => {
   const subs = new Set<(s: any) => void>();
@@ -249,7 +173,7 @@ const loaderWith = (first: unknown) => {
   return { win, loader, said: (s: any) => ((now = s), subs.forEach((f) => f(s))) };
 };
 
-describe('S7 request 17: Dialogs.change (renderer/dialogs.js change)', () => {
+describe('S7 request 17: Dialogs.change', () => {
   const START = { uiZoom: 100, termFont: 17, plugins: { git: true }, agents: { claude: { on: true } } };
 
   it('before the settings are read it answers null and does not call set', async () => {
@@ -264,19 +188,8 @@ describe('S7 request 17: Dialogs.change (renderer/dialogs.js change)', () => {
   });
 
   it('merges plugins and agents one level deep, tells the listeners at once, and answers what set answers', async () => {
-    const old = legacyChange();
-    const seenOld: any[] = [];
-    old['watch']({ settings: { onChanged: () => undefined, get: () => Promise.resolve(START) } });
-    await Promise.resolve();
-    await Promise.resolve();
-    old['onSettings']((s: any) => seenOld.push(JSON.parse(JSON.stringify(s))));
-    const setsOld: unknown[] = [];
     const patch = { uiZoom: 125, plugins: { files: false }, agents: { codex: { on: false } } };
-    const gotOld = await old['change'](
-      { settings: { set: (p: unknown) => (setsOld.push(p), Promise.resolve('set-answer')) } },
-      patch,
-    );
-    // The legacy `change` takes the object whose `settings.set` saves (markdown: D.change({ settings: caps.settings }, patch)).
+    // `change` takes the object whose `settings.set` saves (markdown: D.change({ settings: caps.settings }, patch)).
     const { win, said } = loaderWith(START);
     const seen: any[] = [];
     (win['Dialogs'] as any).onSettings((s: any) => seen.push(JSON.parse(JSON.stringify(s))));
@@ -286,7 +199,6 @@ describe('S7 request 17: Dialogs.change (renderer/dialogs.js change)', () => {
       patch,
     );
     expect(got).toBe('set-answer');
-    expect(gotOld).toBe('set-answer');
     expect(sets).toEqual([patch]);
     expect(seen.at(-1)).toEqual({
       uiZoom: 125,
@@ -294,7 +206,6 @@ describe('S7 request 17: Dialogs.change (renderer/dialogs.js change)', () => {
       plugins: { git: true, files: false },
       agents: { claude: { on: true }, codex: { on: false } },
     });
-    expect(seenOld.length).toBeGreaterThan(0);
     said(START);
   });
 });

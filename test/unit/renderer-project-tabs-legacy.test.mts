@@ -1,11 +1,7 @@
-// The tab model of the new project page against the legacy functions (docs/renderer-inventory.md P19, P24, P36, P37;
-// m05 S7, request 3). The old functions are cut out of renderer/project-page.js as text — `show`, `dropTab`,
-// `walkRecent`, `walkCommit`, `walkCancel`, `stepTab`, `moveTab`, `markSeen` and the line of `render` that calls it,
-// `syncSoon` — and run on the same steps as renderer/next/src/project/tabs.ts. After every step the tab on the screen,
-// the recent tabs, the order, the walk, the reorder sent to main and the "looked at" marks are equal.
+// The tab model of the project page (docs/renderer-inventory.md P19, P24, P36, P37; m05 S7, request 3) held to the states
+// of the legacy page over the same steps (test/fixtures/legacy-pages/tabs-runs.json): after every step the tab on the
+// screen, the recent tabs, the order, the walk, the reorder sent to main and the "looked at" marks are the recorded ones.
 // Not here: the layout (the parts of P19 and P36: request 11) and the site tabs with their places (request 16).
-import fs from 'node:fs';
-import path from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { Tab } from '../../renderer/next/src/adapter/terminals.ts';
@@ -27,78 +23,6 @@ import {
   walkEnded,
 } from '../../renderer/next/src/project/tabs.ts';
 import { recordedRuns } from './legacy-record.mts';
-
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
-
-/** The text of renderer/project-page.js from `from` up to (not with) `to`, the first one after it. */
-function cut(from: string, to: string): string {
-  const a = SRC.indexOf(from);
-  const b = SRC.indexOf(to, a + from.length);
-  if (a < 0 || b < 0) throw new Error(`${from} ... ${to} is not where it was in renderer/project-page.js`);
-  return SRC.slice(a, b);
-}
-
-/** The line of `render` that tells the daemon a tab was looked at (project-page.js:851). */
-const SEEN_LINE = 'if (active !== seenSid) { seenSid = active; markSeen(); }';
-
-type Legacy = {
-  show: (sid: string) => void;
-  dropTab: (sid: string) => void;
-  walkRecent: (dir: number) => void;
-  walkCommit: () => void;
-  walkCancel: () => void;
-  stepTab: (dir: number) => void;
-  moveTab: (sid: string, at: number) => void;
-  focus: () => void;
-  blur: () => void;
-  state: () => {
-    active: string;
-    recent: string[];
-    order: string[];
-    walk: { list: string[]; i: number; from: string } | null;
-  };
-  seen: string[];
-  reorders: string[][];
-};
-
-/** The legacy page with terminal tabs `sids`, no layout, no site tabs, the old frame; the first tab shown as at the start. */
-function legacy(sids: readonly string[]): Legacy {
-  if (!SRC.includes(SEEN_LINE)) throw new Error('the "looked at" line of render is not where it was');
-  const body = `
-    let active = ''; let recent = []; let walk = null; let lay = null; let lastAgent = ''; let seenSid = ''; let focused = true;
-    const seen = []; const reorders = [];
-    const tabs = new Map();
-    const pane = () => ({ remove() {}, classList: { toggle() {} } });
-    for (const sid of sids) tabs.set(sid, { sid, x: null, page: null, pane: pane() });
-    const document = { hasFocus: () => focused, documentElement: { dataset: { ui: '' } } };
-    const t = { log() {}, term: { seen: (sid) => seen.push(sid), reorder: (o) => { reorders.push(o); return Promise.resolve({}); } } };
-    const KermachSwitch = { setLog() {}, begin() {}, step(_n, f) { f(); } };
-    ${cut('const isAgent = (x)', '\n')}
-    ${cut('const inOther = (sid)', '\n')}
-    ${cut('const frameOn = () =>', '\n')}
-    const place = () => {}; const paintWalk = () => {}; const paint = () => {}; const saveLayout = () => {};
-    const ordered = () => [...tabs.values()];
-    const render = () => { ${SEEN_LINE} };
-    ${cut('function markSeen() {', "window.addEventListener('focus'")}
-    ${cut('function show(sid, walking, beside) {', '/**')}
-    ${cut('function dropTab(sid) {', '/** Ctrl+Tab')}
-    ${cut('function walkRecent(dir) {', '/**')}
-    ${cut('function walkCommit() {', '/** Esc')}
-    ${cut('function walkCancel() {', '// The Ctrl release')}
-    ${cut('function stepTab(dir) {', '// A right click')}
-    ${cut('function moveTab(sid, at) {', "document.addEventListener('mousedown'")}
-    if (sids.length) show(sids[0]);
-    return {
-      show, dropTab, walkRecent, walkCommit, walkCancel, stepTab, moveTab,
-      // The window's focus event calls markSeen (project-page.js:87); a blur cancels the walk (:1047).
-      focus: () => { focused = true; markSeen(); },
-      blur: () => { focused = false; walkCancel(); },
-      state: () => ({ active, recent: [...recent], order: ordered().map((x) => x.sid), walk: walk && { list: [...walk.list], i: walk.i, from: walk.from } }),
-      seen, reorders,
-    };`;
-  return new Function('sids', body)(sids) as Legacy;
-}
 
 const tab = (sid: string): Tab => ({
   sid,
@@ -175,20 +99,8 @@ function model(sids: readonly string[]) {
   };
 }
 
-const legacyRun = (old: Legacy, s: Step): void => {
-  if (s[0] === 'show') old.show(s[1]);
-  else if (s[0] === 'close') old.dropTab(s[1]);
-  else if (s[0] === 'walk') old.walkRecent(s[1]);
-  else if (s[0] === 'commit') old.walkCommit();
-  else if (s[0] === 'cancel') old.walkCancel();
-  else if (s[0] === 'step') old.stepTab(s[1]);
-  else if (s[0] === 'move') old.moveTab(s[1], s[2]);
-  else if (s[0] === 'focus') old.focus();
-  else old.blur();
-};
-
 /** The states of a page over the steps, for the record: with what each step told and sent. */
-const states = (page: Pick<Legacy, 'state' | 'seen' | 'reorders'>, steps: readonly Step[], run: (s: Step) => void) => {
+const states = (page: Omit<ReturnType<typeof model>, 'run'>, steps: readonly Step[], run: (s: Step) => void) => {
   let [seen, reorders] = [0, 0];
   const state = () => {
     const out = { ...page.state(), looked: page.seen.slice(seen), sent: page.reorders.slice(reorders) };
@@ -200,31 +112,11 @@ const states = (page: Pick<Legacy, 'state' | 'seen' | 'reorders'>, steps: readon
 };
 const runs = recordedRuns('tabs-runs');
 
-/** The new page on the steps gives the recorded states; and, until S10, both pages on the same steps are equal after each. */
+/** The page on the steps gives the recorded states. */
 const same = (sids: readonly string[], steps: readonly Step[], drawn = ''): void => {
   const key = drawn || runs.key();
-  // What runs the legacy page goes with it (S10): from here to the next blank line, and all below `runs.now`.
-  const was = legacy(sids);
-  runs.legacy(
-    key,
-    states(was, steps, (s) => legacyRun(was, s)),
-    !!drawn,
-  );
-
   const page = model(sids);
   runs.now(key, states(page, steps, page.run), !!drawn);
-
-  const old = legacy(sids);
-  const now = model(sids);
-  expect(now.state(), 'at the start').toEqual(old.state());
-  steps.forEach((s, n) => {
-    legacyRun(old, s);
-    now.run(s);
-    const where = `after step ${n + 1}: ${JSON.stringify(s)}`;
-    expect(now.state(), where).toEqual(old.state());
-    expect(now.seen, `${where}: looked at`).toEqual(old.seen);
-    expect(now.reorders, `${where}: reorder`).toEqual(old.reorders);
-  });
 };
 
 /** Steps drawn from a fixed seed, so a red run can be read again. */
@@ -254,7 +146,7 @@ function drawn(seed: number, sids: readonly string[], n: number): Step[] {
 
 const FIVE = ['a', 'b', 'c', 'd', 'e'];
 
-describe('the tab model against the legacy page', () => {
+describe('the tab model against the runs of the legacy page', () => {
   it('P19: a closed tab gives its place to the one open before it, else the next, else the one before (t76)', () => {
     same(FIVE, [
       ['show', 'c'],
@@ -346,7 +238,7 @@ describe('the tab model against the legacy page', () => {
   });
 });
 
-describe('P37: the list is asked again at most once every 250 ms, as the legacy page', () => {
+describe('P37: the list is asked again at most once every 250 ms', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -354,41 +246,8 @@ describe('P37: the list is asked again at most once every 250 ms, as the legacy 
     vi.useRealTimers();
   });
 
-  /** The legacy `syncSoon` with the head and the end of `sync` around a list that takes `takes` ms: the times the list was asked. */
-  const legacyAsks = async (events: readonly number[], takes: number, until: number): Promise<number[]> => {
-    // The head and the end of sync (project-page.js:2207-2210, :2302-2305), as the stub below has them.
-    for (const line of [
-      'if (creating || syncing) { dirty = true; return; }',
-      'lastSync = Date.now();',
-      'if (dirty && !creating) { dirty = false; syncSoon(); }',
-    ])
-      expect(SRC.slice(SRC.indexOf('async function sync() {'), SRC.indexOf('const SYNC_GAP'))).toContain(line);
-    const t0 = Date.now();
-    const asks: number[] = [];
-    const body = `
-      let creating = false; let syncing = false; let dirty = false; let lastSync = 0;
-      async function sync() {
-        if (creating || syncing) { dirty = true; return; }
-        syncing = true;
-        lastSync = Date.now();
-        try { await list(); } finally {
-          syncing = false;
-          if (dirty && !creating) { dirty = false; syncSoon(); }
-        }
-      }
-      ${cut('const SYNC_GAP = 250;', '// Subscriptions are set')}
-      return syncSoon;`;
-    const list = () => {
-      asks.push(Date.now() - t0);
-      return new Promise((r) => setTimeout(r, takes));
-    };
-    const syncSoon = new Function('list', body)(list) as () => void;
-    await play(events, until, syncSoon);
-    return asks;
-  };
-
   /** The EventHub's publisher of `term:list` (adapter/events.ts), the list asked through the adapter's call: the same times. */
-  const newAsks = async (events: readonly number[], takes: number, until: number): Promise<number[]> => {
+  const asksOf = async (events: readonly number[], takes: number, until: number): Promise<number[]> => {
     const t0 = Date.now();
     const asks: number[] = [];
     const fake = makeFake({
@@ -417,7 +276,7 @@ describe('P37: the list is asked again at most once every 250 ms, as the legacy 
     await vi.advanceTimersByTimeAsync(until - at);
   };
 
-  /** `asks`: when the new page asks main, in ms from the start. */
+  /** `asks`: when the page asks main, in ms from the start. */
   const CASES: Array<[name: string, events: number[], takes: number, asks: number[]]> = [
     ['one event', [0], 30, [0]],
     ['a burst of 20 in 100 ms, the list takes 400 ms', Array.from({ length: 20 }, (_, i) => i * 5), 400, [0, 400]],
@@ -434,21 +293,7 @@ describe('P37: the list is asked again at most once every 250 ms, as the legacy 
 
   for (const [name, events, takes, asks] of CASES)
     it(`P37: ${name}: main is asked at ${asks.join(', ')} ms`, async () => {
-      expect(await newAsks(events, takes, Math.max(...events) + 2000)).toEqual(asks);
-    });
-
-  for (const [name, events, takes] of CASES)
-    it(`P37: ${name}`, async () => {
       expect(GAP_MS).toBe(250);
-      const until = Math.max(...events) + 2000;
-      const old = await legacyAsks(events, takes, until);
-      const now = await newAsks(events, takes, until);
-      expect(old.length).toBeGreaterThan(0);
-      // The same asks at the same times. The legacy page asks again after an answer through setTimeout(…, 0), which the
-      // fake clock fires 1 ms later; the hub asks on the answer itself. So a time may differ by that one millisecond.
-      expect(now).toHaveLength(old.length);
-      now.forEach((at, i) =>
-        expect(Math.abs(at - (old[i] as number)), `ask ${i + 1}: ${at} and ${old[i]}`).toBeLessThanOrEqual(1),
-      );
+      expect(await asksOf(events, takes, Math.max(...events) + 2000)).toEqual(asks);
     });
 });

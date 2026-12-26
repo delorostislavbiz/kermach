@@ -23,8 +23,7 @@
 // проекта закрыто» once per main part it ends.
 // Instrumentation is from outside: Module._load wraps main's runtime.js and daemon-link.js exports, the prototype of
 // daemon-wire.js DaemonClient is wrapped; main's code is not changed. A wrapper that did not bind fails the run.
-// Usage: electron test/smoke/listeners.cjs   (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; LISTENERS_CYCLES;
-// SMOKE_PAGES: the value of the app's switch --pages, for the new pages; without it the app gets no switch)
+// Usage: electron test/smoke/listeners.cjs   (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; LISTENERS_CYCLES)
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -61,11 +60,8 @@ process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
 
-const PAGES = process.env.SMOKE_PAGES || '';
-// The pages of this run: the switch, or else the default of the channel (pages-of-run.cjs). The new ones are in /dist/.
-const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
-const PROJECTS_PAGE = NEW.projects ? /\/dist\/projects\.html/ : /renderer\/projects\.html/;
-const PROJECT_PAGE = NEW.project ? /\/dist\/project\.html/ : /renderer\/index\.html/;
+const PROJECTS_PAGE = /\/dist\/projects\.html/;
+const PROJECT_PAGE = /\/dist\/project\.html/;
 const CYCLES = Math.max(3, Number(process.env.LISTENERS_CYCLES) || 5);
 const SAMPLES = 3;
 const MAX_READS = 20;
@@ -548,6 +544,5 @@ void app.whenReady().then(async () => {
 });
 
 process.argv.push('--project', process.env.SMOKE_PROJECT);
-if (PAGES) process.argv.push(`--pages=${PAGES}`);
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(appEntry(ROOT).entry);

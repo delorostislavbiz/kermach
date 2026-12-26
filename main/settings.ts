@@ -4,7 +4,6 @@
 // The page zoom is the window's setZoomFactor; the page divides the terminal font by the zoom, so the visible letter size does not change.
 import fs from 'fs';
 import path from 'path';
-import * as pagesSetting from './pages.ts';
 import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
 import type { Prefs as WindowPrefs } from './window-prefs.ts';
@@ -183,7 +182,7 @@ const partKind = (k: any) =>
  * ui is the interface theme (main\ui-themes.js, t506, t651): kermach is the layout's Light and Dark; termius is Termius Dark, the default, with the Themes plugin's schemes;
  * the old look (before t651) is read as termius, the default theme; studio and deck are Nahorniak's themes; glass (macOS only) is absent from Settings, but a saved one works.
  * appearance is the light or dark look: system (as in the system), light, dark. For Termius Dark the scheme sets the look, and without a scheme it is dark.
- * All the fields are chosen by one Theme list in Settings (t723, renderer\dialogs.js): an item writes ui, appearance, theme and plugins.themes together;
+ * All the fields are chosen by one Theme list in Settings (t723, renderer/next/src/shared/settings/theme.ts): an item writes ui, appearance, theme and plugins.themes together;
  * plugins.themes is the "scheme enabled" flag, and the Themes plugin has no switch of its own.
  * sleepMin is the sleep threshold of a Claude tab in "done" (t1771), minutes; 0 means never put to sleep. The main process sends it to the daemon with a sleep request (terminals.js).
  * lang is the label language (t258): '' means Russian; otherwise a key from the "lang" field of an enabled plugin's plugin.json (main\i18n.js).
@@ -209,15 +208,15 @@ type Settings = {
   agents: Record<string, boolean>;
   pluginSettings: Record<string, Record<string, any>>;
   layoutPresets: any[];
-  /**
-   * Which page each window loads (Migration 05, main/pages.ts): absent by default, so a fresh settings.json and the
-   * answers of settings:get stay as they were. Read from the file only: settings:set drops it from a patch (set).
-   */
-  pages?: Partial<Record<pagesSetting.PageWindow, pagesSetting.PageKind>>;
 };
 
 let cur: Settings = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
 let file = '';
+/**
+ * The key `pages` of settings.json as the person wrote it, `undefined` without it: up to 1.3 it chose the pages of the
+ * windows. It is no setting any more (D-069), but it is the person's: save() writes it back as it is.
+ */
+let pagesRaw: unknown;
 /** The main process's subscribers to a settings change (t256, main\plugin-bridge.js: when a plugin is turned off, its main part stops). */
 const listeners: ((s: Settings) => void)[] = [];
 /** How many times the settings were written or loaded (t2082, genNow). */
@@ -363,14 +362,7 @@ function clean(raw: any, base: Settings, refused?: Record<string, string>): Sett
     agents: cleanFlags(r.agents, base.agents),
     pluginSettings: cleanBags(r.pluginSettings, base.pluginSettings, refused),
     layoutPresets: cleanPresets(r.layoutPresets, base.layoutPresets || []),
-    ...pagesOf(r.pages),
   };
-}
-
-/** The key `pages` of a cleaned value: only when the raw value has a valid one (main/pages.ts cleanSetting). */
-function pagesOf(raw: unknown): { pages?: Partial<Record<pagesSetting.PageWindow, pagesSetting.PageKind>> } {
-  const pages = pagesSetting.cleanSetting(raw);
-  return pages ? { pages } : {};
 }
 
 /**
@@ -455,6 +447,7 @@ function loadMain(dataDir: string) {
   file = path.join(dataDir, 'settings.json');
   gen++;
   cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
+  pagesRaw = undefined;
   langUnset = false;
   mainDirty = false;
   let text;
@@ -469,6 +462,7 @@ function loadMain(dataDir: string) {
     const raw = JSON.parse(text);
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('не объект');
     cur = clean(raw, DEFAULTS);
+    pagesRaw = raw.pages;
     if (raw.lang === undefined) langUnset = true;
     // A move without losses (t1265): there are no folder keys at all (a file from before this version), so we take the old values from projects.json: the project whose folder name is the Russian word for tasks with an underscore in front, and its parent folder.
     if (raw.inboxDir === undefined && raw.projectsBase === undefined) {
@@ -501,7 +495,7 @@ function loadMain(dataDir: string) {
 function save() {
   const vol = saveVol();
   try {
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur) }, null, 2));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur), pages: pagesRaw }, null, 2));
     fs.renameSync(file + '.tmp', file);
   } catch (e) {
     log(`настройки: settings.json не записан: ${String(e)}`);
@@ -522,7 +516,7 @@ function apply(w: Page) {
 }
 
 /**
- * What settings:look answers (contract/shapes.ts Look): a theme's look, or Termius Dark with a scheme (no `list`).
+ * The look of the window (contract/shapes.ts Look), a part of settings:first and the answer of pluginWin:look: a theme's look, or Termius Dark with a scheme (no `list`).
  * look()'s last branch, the bare scheme without `ui` and `vars`, is not reached: `cur.ui` is always one of
  * uiThemes.UIS (clean(), on load and on set), and uiThemes.look answers every one of them but termius.
  */
@@ -695,9 +689,7 @@ let lastRefused: Record<string, string> = {};
 const refusalOf = (id: string) => lastRefused[id] || '';
 
 function set(patch: any): Settings {
-  // `pages` is not set from a patch (Migration 05, docs/renderer-design.md §4.1): there is no control for it, built-in
-  // plugins can call set, and a page must not flip itself. The person edits settings.json or uses the switch --pages.
-  const { pages: _pages, ...pt } = patch && typeof patch === 'object' ? patch : ({} as Record<string, unknown>);
+  const pt = patch && typeof patch === 'object' ? patch : {};
   // The plugin and agent switches extend the previous ones and do not replace them: the window sends only what it changed.
   const part = (x: any) => (x && typeof x === 'object' ? x : {});
   // A plugin's bag is replaced entirely (t256): the plugin sends its whole object; null deletes the bag.
@@ -909,30 +901,20 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       // nothing to do, as before
     }
   }
-  // The theme before the first drawing (t257): preload asks synchronously, and renderer\theme.js sets the colours in <head>, so there is no dark flash.
-  // The version number for Settings (t1264): version from src\package.json, read directly, since app.getVersion() in probes gives the Electron number.
-  // A sync read answers by its value; the adapter checks the sender first and answers null (or []) to a refused one.
-  serveSettings('settings:version', () => (require('../package.json') as { version: string }).version);
-  serveSettings('settings:look', () => look());
-  // The schemes for the Theme list (t723): synchronous, and Settings builds the list at opening.
-  serveSettings('settings:schemes', () => schemes());
-  // The language dictionary for the window (t258): synchronous, and the window asks in <head> before drawing. If there is no language, null, and the disk is not touched.
-  serveSettings('settings:dict', () => (require('./i18n') as typeof import('./i18n.ts')).dict());
-  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a new page and the four preferences. The legacy
-  // pages never call them, and a call from one is refused by the adapter before its payload is read (access `next`,
-  // main/ipc/channels.ts, sender.allowedNext; D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
+  // Migration 05 (docs/renderer-design.md §2, §3): the first read of a page and the four preferences
+  // (D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
   prefsOf = c;
   prefsModule?.init(c);
   const tellPrefs = (prefs: WindowPrefs) => {
-    // As apply() sends settings:changed (a Page is the window's webContents), but only to the windows on a new page
-    // (D-036, as term:attached by answer Q2): a legacy page and a plugin's own window get no new event.
+    // As apply() sends settings:changed (a Page is the window's webContents), but only to the pages of the
+    // program (D-036, as term:attached by answer Q2): a plugin's own window gets no such event.
     for (const w of pages()) if (sender.nextPage(w.getURL())) require('./ipc/adapter').emit(w, 'prefs:changed', prefs);
   };
   serveSettings('settings:first', (_e, ask) => {
     const want = new Set<string>(ask && Array.isArray(ask.parts) ? ask.parts : FIRST_PARTS);
-    // The same functions the sync reads call (settings:look, settings:schemes, settings:version, tabIcons:list), so both
-    // pages get the same values. Only the dictionary differs, and only under Russian: ru.json here, null in settings:dict
-    // (D-037), since the new pages have English texts in their code and the legacy ones Russian.
+    // The theme before the first drawing (t257), so there is no dark flash; the dictionary of the window (t258), ru.json under
+    // Russian (D-037), since the pages have English texts in their code; the schemes of the Theme list (t723); the version
+    // for Settings (t1264), read from package.json, since app.getVersion() in probes gives the Electron number.
     return {
       ...(want.has('look') ? { look: look() } : {}),
       ...(want.has('dict') ? { dict: (require('./i18n') as typeof import('./i18n.ts')).firstDict() } : {}),
@@ -942,7 +924,6 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
         ? { tabIcons: (require('./tab-look') as typeof import('./tab-look.ts')).readIcons() }
         : {}),
       ...(want.has('prefs') ? { prefs: windowPrefs().get() } : {}),
-      ...(want.has('pages') ? { pages: pagesSetting.chosen() } : {}),
     };
   });
   serveSettings('prefs:get', () => windowPrefs().get());
@@ -962,7 +943,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
 }
 
 /** Every part of the first read (contract/ipc/settings.ts FirstPart). */
-const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs', 'pages'];
+const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs'];
 
 /**
  * main/window-prefs.ts at the first call of settings:first or prefs:* (the owners' word of 16.12): not on main's path
@@ -983,11 +964,14 @@ const sideOff = (dir: string): boolean => windowPrefs().get().sideOff[dir] === t
 
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */
 const langNow = () => cur.lang;
+/** The key `pages` of settings.json as it is in the file (main/pages.ts, D-069). */
+const pagesKey = (): unknown => pagesRaw;
 /** The settings write number (t2082): it grows on every write of settings.json and on load, and i18n uses it to drop its remembered dictionary. */
 const genNow = () => gen;
 
 export {
   langNow,
+  pagesKey,
   genNow,
   register,
   load,

@@ -1,6 +1,6 @@
 // The letter texture, the time of a switch, the shared widths (docs/renderer-inventory.md X3, the second half: t1225, t1687,
-// t2132) and «Redraw terminal» (X12: t1225, t1230) of the new project page. The steps run on the new modules and on the
-// legacy renderer/terminal.js, whole, in the same made-up window (terminal-web.mts). That the real xterm draws each line
+// t2132) and «Redraw terminal» (X12: t1225, t1230) of the new project page. The steps run in a made-up window
+// (terminal-web.mts); until S10 they ran on the legacy renderer/terminal.js too, with the same expectations. That the real xterm draws each line
 // once when it is redrawn while it prints is checked in a hidden window (test/smoke/term-next.cjs).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { isRedraw } from '../../renderer/next/src/terminal/redraw.ts';
@@ -8,7 +8,7 @@ import { makeSwitchTime } from '../../renderer/next/src/terminal/switch-time.ts'
 import { SHOW_CLEAR_MS, SHOW_WAIT_MS } from '../../renderer/next/src/terminal/texture.ts';
 import { forgetWidths, shareWidths } from '../../renderer/next/src/terminal/widths.ts';
 import { alive, fire, frame, startWeb, state } from './terminal-web.mts';
-import { newWindow, oldWindow, pass, showOnly, type Window } from './terminal-window.mts';
+import { newWindow, pass, showOnly, type Window } from './terminal-window.mts';
 
 vi.mock('@xterm/xterm', async () => ({ Terminal: (await import('./terminal-web.mts')).web.Term }));
 vi.mock('@xterm/addon-webgl', async () => ({ WebglAddon: (await import('./terminal-web.mts')).web.Webgl }));
@@ -32,12 +32,9 @@ const atRest = async (window: Window) => {
 };
 const slow = () => state.told.filter((l) => l.startsWith('переключение вкладки'));
 
-describe.each([
-  ['the new page', newWindow],
-  ['the legacy page', oldWindow],
-])('the letter texture (X3), %s', (_name, make) => {
+describe('the letter texture (X3)', () => {
   it('X3: a reset is for every tab with WebGL, once in a tick, whoever asks (t1225)', async () => {
-    const [a, b, c] = await atRest(make());
+    const [a, b, c] = await atRest(newWindow());
     for (const tab of [a, b, c]) tab.setFont(20);
     expect(state.cleared).toEqual([]);
     await pass();
@@ -45,7 +42,7 @@ describe.each([
   });
 
   it('X3: when the window comes back and when the DPI changes, each time; not when it is minimized', async () => {
-    await atRest(make());
+    await atRest(newWindow());
     const after = async (name: Parameters<typeof fire>[0]) => {
       state.cleared.length = 0;
       fire(name);
@@ -62,7 +59,7 @@ describe.each([
   });
 
   it('X3: after a tab is shown: 350 ms later, and not more often than once a minute (t1687)', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = [window.open('a', true), window.open('b', false), window.open('c', false)];
     await pass(SHOW_CLEAR_MS * 2);
     state.cleared.length = 0;
@@ -83,7 +80,7 @@ describe.each([
   });
 
   it('X3: a context that is lost does not stop the reset of the others', async () => {
-    await atRest(make());
+    await atRest(newWindow());
     const first = state.contexts.find((c) => !c.lost);
     if (first) first.lost = true;
     fire('focus');
@@ -92,7 +89,7 @@ describe.each([
   });
 
   it('X12: the redraw: its WebGL is made anew, the texture is reset in all the tabs, main is asked for the screen', async () => {
-    const [a] = await atRest(make());
+    const [a] = await atRest(newWindow());
     const before = state.contexts.length;
     a.redraw();
     await pass();
@@ -103,7 +100,7 @@ describe.each([
   });
 
   it('X12: a tab drawn by the DOM renderer is redrawn without WebGL', async () => {
-    const [, , c] = await atRest(make());
+    const [, , c] = await atRest(newWindow());
     const before = state.contexts.length;
     c.redraw();
     await pass();
@@ -111,7 +108,7 @@ describe.each([
   });
 
   it('X3: a slow switch writes its steps to the journal; a quick one only counts (t1687)', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = [window.open('a', true), window.open('b', false)];
     await pass(1000);
     state.frames.length = 0;
@@ -139,7 +136,7 @@ describe.each([
   });
 
   it('X3: a minimized window draws no frames, so its switch is not counted', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = [window.open('a', true), window.open('b', false)];
     await pass(1000);
     state.frames.length = 0;

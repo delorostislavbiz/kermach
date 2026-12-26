@@ -10,8 +10,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const shotLib = require(path.join(__dirname, '..', '_lib', 'shot.js'));
-// The row of a project: `.row[data-id]` on the legacy page, its testid on the new one (--pages, ported.cjs).
-const { rowOf, projectRootOf } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
+// The row of a project and the root of the project page, by their testids.
+const { rowOf, PROJECT_ROOT } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
@@ -148,8 +148,7 @@ async function scenes() {
   const ls = (code) => js(`(() => { ${code} })()`);
   const hasTab = () => js(`!!document.querySelector('${RM}')`);
   ok(await waitFor(() => js(`!!document.getElementById('plugin-roadmap')`), 8000), 'строка «Роадмап» слева есть');
-  // The twin on the new project page (--pages=…,project:next) proves that page is in the window: only it has the testid.
-  if (projectRootOf()) ok(await js(`!!document.querySelector('${projectRootOf()}')`), 'окно проекта на новой странице');
+  ok(await js(`!!document.querySelector('${PROJECT_ROOT}')`), 'окно проекта на своей странице');
   ok((await ls(`return localStorage.getItem('kermach.moved')`)) === '1', 'после первого открытия окна метка kermach.moved = 1');
   // The tab key, as the plugin writes it: open a tab by hand and read it.
   await js(`document.getElementById('plugin-roadmap').click()`);

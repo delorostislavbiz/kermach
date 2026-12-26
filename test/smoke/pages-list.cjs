@@ -1,17 +1,13 @@
-// The projects window of the new pages against the one of 1.3.0 (docs/renderer-inventory.md W1, W2, W3, W5, W14, W16,
-// W17): the same list in every look, both views, two widths of the window; the same header in more widths, and its menu
-// "…" of what does not fit. Started twice by run-pages.cjs, on two data folders: with the
-// legacy page (SMOKE_PHASE=list-old) it writes what is painted to SMOKE_LEGACY, with the new one (list-new) it holds its
-// own page against that file. No window is ever shown.
-// Two more phases, side-old and side-new, are the sections, the groups and the drags (W6, W7, W8 and §7.2, S5 PR 9): each step is
-// made with the mouse or a key on both pages, and the new one must paint the same and ask main for the same.
-// Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
-// SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
-// The search is compared too (S5 PR 8): its field in the bar, and the states with a query, a project chosen by the arrows
+// The projects window (docs/renderer-inventory.md W1, W2, W3, W5, W14, W16, W17) against the record of the legacy one of
+// 1.3.0 (legacy-record.cjs): the same list in every look, both views, two widths of the window (list.json); the same header in
+// more widths, and its menu "…" of what does not fit (header.json). No window is ever shown.
+// The phase `side` is the sections, the groups and the drags (W6, W7, W8 and §7.2, S5 PR 9): each step is made with the mouse or
+// a key, and the page must paint what is recorded and ask main for the same (side.json).
+// Usage: electron test/smoke/pages-list.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE=list|side;
+// by hand SMOKE_SHOTS, a folder for a picture of each state)
+// The search is held too (S5 PR 8): its field in the bar, and the states with a query, a project chosen by the arrows
 // (in the table and in the tiles), and nothing found.
-// Both pages are held to the record of the legacy one too (legacy-record.cjs, S10): list.json, side.json, and header.json for what
-// the header does with too little room. The phases -old and the comparison with SMOKE_LEGACY go with the legacy pages, the record
-// stays. By hand SMOKE_SCREEN=1024x728: the screen of a runner of CI, where the window is not as wide.
+// By hand SMOKE_SCREEN=1024x728: the screen of a runner of CI, where the window is not as wide.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
 // counters of the plugins, and the windows of the header's buttons are not opened.
 'use strict';
@@ -19,11 +15,11 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
-const { paintedOf, differences } = require('./painted.cjs');
+const { paintedOf } = require('./painted.cjs');
 const { sizeTo } = require('./window-size.cjs');
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
-const { RECORDING, recordOf, drawingOf, without, find, apart } = require('./legacy-record.cjs');
+const { recordOf, drawingOf, without, find, apart } = require('./legacy-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -55,11 +51,8 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-const NEW = String(process.env.SMOKE_PHASE).endsWith('-new');
-const SIDE = String(process.env.SMOKE_PHASE).startsWith('side');
+const SIDE = process.env.SMOKE_PHASE === 'side';
 const SHOTS = process.env.SMOKE_SHOTS;
-/** The legacy page writes the record instead of being held to it. */
-const WRITES = RECORDING && !NEW;
 fs.writeFileSync(
   path.join(String(process.env.KERMACH_DATA), 'settings.json'),
   JSON.stringify({ lang: 'en', ui: 'kermach', appearance: 'light' }),
@@ -192,7 +185,7 @@ const until = async (fn, tries = 100) => {
   return null;
 };
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
-const PAGE = NEW ? '/renderer/dist/projects.html' : '/renderer/projects.html';
+const PAGE = '/renderer/dist/projects.html';
 
 /**
  * What main does with the groups and the sections, over the list of this file: each call is written to `calls`, and after a
@@ -254,7 +247,7 @@ const standIn = (read, write, changed) => {
 };
 
 /**
- * The phases side-old and side-new: the sections in both widths, then the groups and the drags with the mouse. After each
+ * The phase `side`: the sections in both widths, then the groups and the drags with the mouse. After each
  * step: what is painted, the calls that main got, the focus, the search. Returns how many states there must be.
  */
 const sides = async ({ w, js, size, dress, type, settle, hold, shot, read, write }) => {
@@ -602,11 +595,7 @@ const run = async () => {
       open.ask(() => first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)')),
     );
     const w = await until(() => wins().find((x) => x.webContents.getURL().split(/[?#]/)[0].endsWith(PAGE)));
-    check(
-      `the projects window opens its ${NEW ? 'new' : 'legacy'} page`,
-      !!opened && !!w,
-      opened && w ? '' : open.say(wins(), PAGE),
-    );
+    check('the projects window opens its new page', !!opened && !!w, opened && w ? '' : open.say(wins(), PAGE));
     if (!w) return done();
     ipcMain.removeHandler('projects:list');
     ipcMain.handle('projects:list', () => list);
@@ -698,7 +687,7 @@ const run = async () => {
 
     // The width at which "New group" goes from the column into the line of counts (t2171), before any picture is taken: a picture makes a frame, and with a
     // frame the change event of matchMedia comes even in a hidden window (shared/media.ts, t2171).
-    if (NEW) {
+    {
       await give('table');
       await js(
         `window.__changes = 0; matchMedia('(min-width: 900px)').addEventListener('change', () => { window.__changes++; }); 0`,
@@ -748,16 +737,13 @@ const run = async () => {
         await sleep(150);
       }
       const image = await w.webContents.capturePage(undefined, { stayHidden: true });
-      const file = `${state.replace(/[^a-z0-9]+/gi, '-')}-${NEW ? 'new' : 'old'}.png`;
+      const file = `${state.replace(/[^a-z0-9]+/gi, '-')}.png`;
       fs.writeFileSync(path.join(SHOTS, file), image.toPNG());
     };
-    /** Holds what is painted now against the same state of the legacy page. */
+    /** Holds what is painted now against the same state of the record. */
     const hold = (state, seen) => {
       painted[state] = seen;
       keep(state, seen);
-      if (!NEW) return;
-      const bad = differences(before[state] || [], seen);
-      check(`${state}: as on the legacy page (${seen.length} elements)`, !bad, bad);
     };
 
     // The record. The list, the sections and the counts are told as they are. What of the header is there depends on the width of
@@ -811,7 +797,6 @@ const run = async () => {
         now.facts = { ...facts, calls: JSON.parse(page.calls) };
       }
       kept.push(state);
-      if (WRITES) return record.make(state, now);
       const bad = record.differs(state, now);
       check(`${state}: as recorded of the legacy page`, !bad, bad);
     };
@@ -846,14 +831,13 @@ const run = async () => {
       })()`);
     /**
      * The header narrower and narrower: the order in which things leave it. HEAD_WIDTHS are too far apart for that: two sections
-     * go between two of them. The record of the order, of how each thing looks and of the menu is made here too.
+     * go between two of them. The record has the order, how each thing looks, and the menu.
      */
     const narrower = async () => {
       for (const one of LOOKS.filter((l) => l.ui === 'kermach' || l.ui === 'termius')) {
         await dress(one);
         await give('table');
         const order = [];
-        const there = {};
         const bad = [];
         for (let width = HEAD_WIDTHS[0]; width > HEAD_WIDTHS.at(-1) - SWEEP; width -= SWEEP) {
           const sized = await size(Math.max(width, HEAD_WIDTHS.at(-1)));
@@ -863,56 +847,31 @@ const run = async () => {
           }
           const { seen } = await settle(paintedOf('#title', '#bar'));
           const draw = drawingOf(seen);
-          for (const id of IN_BAR) there[id] ??= find(draw, named(id));
           const now = awayOf(GOES, seen, draw);
           const gone = now.filter((id) => !order.includes(id));
           if (gone.length > 1) bad.push(`${gone.join()} leave at once at ${width} px`);
           if (now.length < order.length + gone.length) bad.push(`at ${width} px something came back`);
           order.push(...gone);
         }
-        if (!WRITES) {
-          const had = header.get(`${lookNow()}, the order`).facts.order;
-          // With narrow letters the last of them may still fit; that they go when they must is held at HEAD_WIDTHS.
-          if (order.join() !== had.slice(0, order.length).join())
-            bad.push(`recorded ${had.join()}, is ${order.join()}`);
-        } else if (order.length !== GOES.length)
-          bad.push(`it keeps ${GOES.filter((id) => !order.includes(id)).join()}`);
+        const had = header.get(`${lookNow()}, the order`).facts.order;
+        // With narrow letters the last of them may still fit; that they go when they must is held at HEAD_WIDTHS.
+        if (order.join() !== had.slice(0, order.length).join()) bad.push(`recorded ${had.join()}, is ${order.join()}`);
         check(
           `${lookNow()}: things leave the header in the recorded order, one at a time`,
           !bad.length,
           bad.join('; '),
         );
-        if (!WRITES) continue;
-        for (const id of IN_BAR) header.make(`${lookNow()}, ${id}`, { draw: [there[id]] });
-        header.make(`${lookNow()}, the order`, { facts: { order } });
-        await js(`document.getElementById('navMore').click()`);
-        await until(() => js(`!!document.querySelector('.dlg-menu .item')`), 30);
-        const { seen } = await settle(paintedOf('.dlg-menu'));
-        header.make(`${lookNow()}, the menu`, { draw: drawingOf(seen) });
-        await js(
-          `document.querySelector('.dlg-menu-back').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 0`,
-        );
-        await until(() => js(`!document.querySelector('.dlg-menu')`), 30);
-        lines.push(`info ${lookNow()}: the header loses ${order.join(', ')}`);
       }
-      if (WRITES) header.save();
     };
 
     const painted = {};
-    const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
-    /** The legacy page writes what it painted; the new one must have the same states, and not fewer than `least`. */
+    /** All the states of the record are held, and not fewer than `least` are painted. */
     const finish = (least) => {
-      if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(painted));
-      const states = Object.keys(NEW ? before : painted);
-      check(
-        `${Object.keys(painted).length} states are painted`,
-        Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),
-        `not painted: ${states.filter((x) => !painted[x]).join('; ')}`,
-      );
-      if (WRITES) record.save();
+      const count = Object.keys(painted).length;
+      check(`${count} states are painted`, count >= least, `at least ${least}`);
       const wanted = Object.keys(record.states());
       check(
-        `every state of the record is held (${wanted.length}${WRITES ? ', written now' : ''})`,
+        `every state of the record is held (${wanted.length})`,
         kept.join() === wanted.join(),
         `not held: ${wanted.filter((x) => !kept.includes(x)).join('; ')}`,
       );
@@ -921,8 +880,8 @@ const run = async () => {
         wins().every((x) => !x.isVisible()),
       );
     };
-    // The legacy page puts the placeholder of the search by the look once at its start and again at each change of the look; a window
-    // that starts in a new look keeps the older text (D-040). A change of the look first, so both pages are compared as they stay.
+    // A change of the look first, as when the record was made: the legacy page put the placeholder of the search by the look only at
+    // a change of it (D-040).
     await js(`window.kermach.settings.set({ ui: 'studio', appearance: 'dark' }).then(() => 0)`);
     await until(() => js(`document.documentElement.dataset.ui === 'studio'`), 60);
     const dress = async (look) => {
@@ -937,12 +896,8 @@ const run = async () => {
         60,
       );
       check(`${look.ui} ${look.appearance}: the page has the look`, !!dressed);
-      // The plus of "New project" keeps the colour of the look the legacy window started with (D-043): the plus of "Add folder",
-      // the same drawing, which follows the look, stands for it. The rest of the button is compared as it is.
-      if (!NEW)
-        await js(`document.getElementById('newIcon').innerHTML = document.getElementById('plusIcon').innerHTML; 0`);
     };
-    lines.push(`info the record is ${WRITES ? 'written' : 'read'}, for a window of ${WIDTHS[0]} px`);
+    lines.push(`info the record is read for a window of ${WIDTHS[0]} px`);
     if (SIDE) {
       const read = () => list;
       const write = (next) => void (list = next);
@@ -1032,7 +987,7 @@ const run = async () => {
       if (menus.length) lines.push(`info ${look.ui}, the menu: ${menus.join('; ')}`);
     }
 
-    // The buttons. On both pages main is asked; the legacy page hides the refusal of two of them (D-041), the new one says it.
+    // The buttons: main is asked, and the page says the refusal of each (D-041).
     await size(WIDTHS[0]);
     const said = [];
     for (const id of ['dash', 'navTasks', 'autos']) {
@@ -1041,14 +996,14 @@ const run = async () => {
       await until(() => pressed.includes(cmd), 30);
       const error = await until(
         () => js(`document.getElementById('error').textContent.includes(${JSON.stringify(cmd)})`),
-        NEW || id === 'navTasks' ? 30 : 5,
+        30,
       );
       said.push(`${id} ${!!error}`);
       await js(`document.getElementById('errorX')?.click()`);
     }
     check(
       'a button of the header that fails says why',
-      said.join() === `dash ${NEW},navTasks true,autos ${NEW}`,
+      said.join() === 'dash true,navTasks true,autos true',
       said.join(),
     );
     await js(`document.getElementById('stopAll').click()`);
@@ -1065,5 +1020,5 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push(NEW ? '--pages=next' : '--pages=legacy', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

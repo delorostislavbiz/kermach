@@ -1,9 +1,7 @@
 // The first read of a new page and the one-time import of the preferences (docs/renderer-design.md §2.3, §3.3): the
 // start of each entry before it mounts (renderer/next/src/mount.ts). Its own module so the unit test runs it on the
 // fake bridge without a document (test/unit/renderer-entries.test.mts).
-// Only the project page imports (docs/answers-05-s4.md §2, D-036): the four keys are the project window's alone, and the
-// projects window flips first (plan S5). If the projects page imported, the mark would be set while the legacy project
-// page goes on writing localStorage, and its changes until the project window flips would be lost.
+// Only the project page imports (docs/answers-05-s4.md §2, D-036): the four keys are the project window's alone.
 import { Effect } from 'effect';
 import type { PayloadOf } from '../../../contract/bridge.ts';
 import { Bridge } from './adapter/bridge.ts';
@@ -17,7 +15,7 @@ type Ask = NonNullable<PayloadOf<'settings:first'>[0]>;
 /** What each page asks of the first read: the projects page leaves the preferences out. */
 const ASK: { readonly [P in Page]: Ask | undefined } = {
   Project: undefined,
-  Projects: { parts: ['look', 'dict', 'schemes', 'version', 'tabIcons', 'pages'] },
+  Projects: { parts: ['look', 'dict', 'schemes', 'version', 'tabIcons'] },
 };
 
 /**

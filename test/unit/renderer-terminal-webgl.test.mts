@@ -1,13 +1,13 @@
 // WebGL of the terminals of the new project page (docs/renderer-inventory.md X3, the first half: t1074, t1214, t1687,
-// t1732). One made-up window runs twice: with renderer/next/src/terminal/webgl.ts and with the legacy renderer/terminal.js,
-// run whole. The same steps must leave the same contexts, the same lines of the journal and the same sizes.
+// t1732), renderer/next/src/terminal/webgl.ts in a made-up window. Until S10 the same steps ran on the legacy
+// renderer/terminal.js too and left the same contexts, the same lines of the journal and the same sizes.
 // What is counted is the contexts of the browser, not the addons: `dispose` of the addon does not end its context, only
 // `loseContext()` does. The real addon and its private `_renderer._gl` are checked in a hidden window (test/smoke/term-next.cjs).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { measureTerminal, sizeOf } from '../../renderer/next/src/terminal/fit.ts';
 import { GL_RELEASE_MS, GL_START } from '../../renderer/next/src/terminal/webgl.ts';
 import { alive, startWeb, state } from './terminal-web.mts';
-import { newWindow, oldWindow, paneOf, pass, showOnly } from './terminal-window.mts';
+import { newWindow, paneOf, pass, showOnly } from './terminal-window.mts';
 
 vi.mock('@xterm/xterm', async () => ({ Terminal: (await import('./terminal-web.mts')).web.Term }));
 vi.mock('@xterm/addon-webgl', async () => ({ WebglAddon: (await import('./terminal-web.mts')).web.Webgl }));
@@ -21,12 +21,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe.each([
-  ['the new page', newWindow],
-  ['the legacy page', oldWindow],
-])('WebGL only on the screen (X3), %s', (_name, make) => {
+describe('WebGL only on the screen (X3)', () => {
   it('X3: twenty tabs at once: no more than 8 contexts, then only the one of the shown tab (t1074)', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = Array.from({ length: 20 }, (_, i) => window.open(`t${i}`, i === 0));
     expect(alive()).toEqual(tabs.slice(0, GL_START).map((t) => t.pane.name));
     await pass();
@@ -35,21 +32,21 @@ describe.each([
   });
 
   it('X3: a shown tab that is the ninth gets its context too', async () => {
-    const window = make();
+    const window = newWindow();
     for (let i = 0; i < 12; i++) window.open(`t${i}`, i === 11);
     await pass();
     expect(alive()).toEqual(['t11']);
   });
 
   it('X3: a new tab says webgl before it is shown: the first line of the journal has it', async () => {
-    const tab = make().open('t0', false);
+    const tab = newWindow().open('t0', false);
     expect(tab.renderer()).toBe('webgl');
     await pass();
     expect([tab.renderer(), alive()]).toEqual(['dom', []]);
   });
 
   it('X3: the context goes back 300 ms after the tab left the screen, and to the browser, not to the garbage (t1687, t1732)', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = [window.open('a', true), window.open('b', false)];
     await pass();
     showOnly(tabs, 1);
@@ -61,7 +58,7 @@ describe.each([
   });
 
   it('X3: back before 300 ms: the same context, nothing made again; the next leave counts anew', async () => {
-    const tab = make().open('a', true);
+    const tab = newWindow().open('a', true);
     await pass();
     for (let i = 0; i < 3; i++) {
       tab.show(false);
@@ -79,7 +76,7 @@ describe.each([
   });
 
   it('X3: going through twenty tabs holds two contexts at a time when each is looked at', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = Array.from({ length: 20 }, (_, i) => window.open(`t${i}`, i === 0));
     await pass();
     state.most = 0;
@@ -92,7 +89,7 @@ describe.each([
   });
 
   it('X3: tabs that left the screen or were closed make room for a new one', async () => {
-    const window = make();
+    const window = newWindow();
     const gone = Array.from({ length: 8 }, (_, i) => window.open(`gone${i}`, true));
     for (const tab of gone) tab.close();
     expect(window.open('after', false).renderer()).toBe('webgl');
@@ -103,7 +100,7 @@ describe.each([
   });
 
   it('X3: a lost context: a line of the journal, the DOM renderer draws the screen; WebGL again when shown anew (t1214)', async () => {
-    const tab = make().open('a', true);
+    const tab = newWindow().open('a', true);
     await pass();
     state.told.length = 0;
     state.contexts[0]?.lose();
@@ -123,7 +120,7 @@ describe.each([
 
   it('X3: no WebGL at all: one line of the journal for a tab, and the DOM renderer', async () => {
     state.broken = true;
-    const tab = make().open('a', true);
+    const tab = newWindow().open('a', true);
     await pass();
     tab.show(false);
     await pass(1000);
@@ -136,7 +133,7 @@ describe.each([
   });
 
   it('X3: the size is the one by the cell of WebGL on the screen and off it; a switch tells the program nothing', async () => {
-    const window = make();
+    const window = newWindow();
     const tabs = Array.from({ length: 12 }, (_, i) => window.open(`t${i}`, i === 0));
     await pass();
     const sizes = () => state.told.filter((l) => /\dx\d/.test(l));
@@ -150,12 +147,12 @@ describe.each([
 
   it('X3: without a WebGL cell of that font the size is by the own cell', () => {
     state.broken = true;
-    const tab = make().open('a', true);
+    const tab = newWindow().open('a', true);
     expect([tab.term.cols, tab.term.rows]).toEqual([100, 25]);
   });
 });
 
-describe('WebGL only on the screen (X3), the new page alone', () => {
+describe('WebGL only on the screen (X3): the measuring and the close', () => {
   it('X3: the place is measured with WebGL, and its context goes back at once (t277, t1732)', () => {
     const pane = paneOf('measure');
     const host: any = { append: () => {}, ownerDocument: { createElement: () => pane } };
@@ -182,14 +179,6 @@ describe('WebGL only on the screen (X3), the new page alone', () => {
     await pass(1000);
     expect(state.told).toHaveLength(told);
     expect(sizeOf(tabs[0]?.term)).toBeNull();
-  });
-
-  it('X3: the legacy page leaves the context of a closed tab to the garbage (D-049)', async () => {
-    const tab = oldWindow().open('a', true);
-    await pass();
-    tab.close();
-    await pass(1000);
-    expect(alive()).toEqual(['a']);
   });
 
   it('X3: another size of the font has its own cell', async () => {

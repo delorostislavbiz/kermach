@@ -178,5 +178,4 @@ setTimeout(() => {
   done(false);
 }, 40000);
 if (!LIST) process.argv.push('--project', String(process.env.SMOKE_PROJECT));
-process.argv.push('--pages=projects:next,project:next');
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

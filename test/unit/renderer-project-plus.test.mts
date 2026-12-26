@@ -1,10 +1,8 @@
 // The "+" menu, the empty window and a new tab of the new project page (docs/renderer-inventory.md P6, P26, P27, P28,
-// P29 and §7.2 N2, N3; m05 S7, request 9), over the fake bridge. The items of the menu are read from the legacy markup
-// (renderer/index.html #adds) and from the items renderer/project-page.js makes and where it puts them, not typed here.
+// P29 and §7.2 N2, N3; m05 S7, request 9), over the fake bridge. The items of the menu are held to those of the
+// legacy page (test/fixtures/legacy-pages/plus-menu.json).
 // Not here: the items of the plugins (`host.pages.addButton`, request 16); "Companion session…" is shown only while the
 // "Roadmap" plugin is on the page (`roadmapOn`), so it stays hidden while the plugin is off (what it opens: renderer-project-companions.test.mts).
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
@@ -13,56 +11,11 @@ import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/a
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { ROOT } from './legacy-page.mts';
-import { LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
-
-const LEGACY = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
-const MARKUP = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
-const EN = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'en.json'), 'utf8')) as Record<
-  string,
-  string
->;
 
 type Item = { readonly id: string; readonly icon: string; readonly color: string; readonly label: string };
 type Entry = Item & { readonly hidden: boolean };
-
-/** The children of #adds in renderer/index.html: their id, icon, colour, words and `hidden`. */
-const markupItems = (): Entry[] => {
-  const adds = /<div id="adds">([\s\S]*?)<\/div>\n/.exec(MARKUP)?.[1] ?? '';
-  return [...adds.matchAll(/<div ([^>]*)>([^<]*)/g)].map(([, attrs = '', words = '']) => {
-    const attr = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(attrs)?.[1] ?? '';
-    const key = attr('data-i18n');
-    return {
-      id: attr('id'),
-      icon: attr('data-icon'),
-      color: attr('data-color'),
-      label: key ? (EN[key] ?? words) : words,
-      hidden: / hidden(?=[ >]|$)/.test(` ${attrs}`),
-    };
-  });
-};
-
-/** The items the legacy page makes in code, in the order of the code, and where each is put. */
-const madeItems = () =>
-  [
-    ...LEGACY.matchAll(
-      /el\.id = '(\w+)';\s*el\.dataset\.icon = '(\w+)';\s*el\.dataset\.color = '(#\w+)';\s*el\.dataset\.i18n = '([\w.]+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|(menu)\.appendChild\(el\))/g,
-    ),
-  ].map(([block = '', id = '', icon = '', color = '', key = '', after = '']) => ({
-    item: { id, icon, color, label: EN[key] ?? '', hidden: /el\.hidden = true;/.test(block) },
-    after,
-  }));
-
-/** The menu as the legacy page has it after it is built: the markup, then each made item at its place. */
-const legacyMenu = (): Entry[] => {
-  const list = markupItems();
-  for (const { item, after } of madeItems()) {
-    const at = after ? list.findIndex((e) => e.id === after) + 1 : list.length;
-    list.splice(at, 0, item);
-  }
-  return list;
-};
 
 /** A tab as main lists it. */
 const tab = (sid: string, more: Record<string, unknown> = {}) => ({
@@ -217,46 +170,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
 
-  /** What the menu shows: every child, as in `legacyMenu`, with the dynamic ones left out. */
-  const shownOf = (list: readonly Entry[]) => list.map(({ id, hidden }) => [id, hidden] as const);
-
-  it('P28, N2: the items of the "+" menu, their icons, colours and words, in the order of the legacy menu', async () => {
-    const legacy = legacyMenu();
-    // The table read from the legacy code is the one the request was written against.
-    expect(legacy.map((e) => e.id)).toEqual([
-      'addClaude',
-      'addClaudeBypass',
-      'addCredits',
-      'addCodex',
-      'addShell',
-      'addCompanion',
-      'addsSep',
-      'addAgents',
-      'addsAgents',
-      'addsDlgSep',
-      'addAgentsDlg',
-      'addHistory',
-    ]);
-    await open({}, (page) =>
-      Effect.gen(function* () {
-        yield* page.measured();
-        const now = page.kids('adds');
-        expect(now.map(({ id, icon, color, label }) => ({ id, icon, color, label }))).toEqual(
-          legacy.map(({ id, icon, color, label }) => ({ id, icon, color, label })),
-        );
-        // With no key, no agents and no history to turn on: the made items that start hidden stay so; the divider shows
-        // once the agents are read, since "Claude without permission prompts" is always there.
-        expect(shownOf(now)).toEqual(
-          shownOf(legacy).map(([id, hidden]) => [id, id === 'addsSep' ? false : hidden] as const),
-        );
-      }),
-    );
-  });
-
   const plusRecord = recorded('plus-menu');
-  it(`${LEGACY_SIDE}: the recorded "+" menu is the one of its markup and code`, () => {
-    plusRecord.legacy(Object.fromEntries(legacyMenu().map(({ id, ...item }) => [id, item])));
-  });
   it('P28, N2: the recorded items of the "+" menu: order, icons, colours, words, and which start hidden', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {

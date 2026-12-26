@@ -353,7 +353,7 @@ function register(c: Ctx) {
     (c.showTab || require('./project-window').showTab)(p.id, sid);
     return { ok: true };
   });
-  // The button of the Projects window (renderer\projects-page.js) and of the project window's header: a core part behind plugin:call
+  // The button of the Projects window (renderer/next/src/projects/) and of the project window's header: a core part behind plugin:call
   // (docs/main-design.md §8.3); for dashboard:open the bridge checks that the call comes from a program page, by the old channel name.
   // The window's own three commands (own) are checked by fromWindow above.
   (require('./plugin-bridge') as typeof import('./plugin-bridge.ts')).registerCore('dashboard', {

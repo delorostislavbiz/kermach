@@ -21,10 +21,17 @@ const check = (name, cond, extra = '') => {
   lines.push(`${cond ? 'ok  ' : 'FAIL'} ${PHASE}: ${name}${extra ? ` — ${extra}` : ''}`);
   if (!cond) ok = false;
 };
+/**
+ * Exit 3: red, and the program put the import off to the next start (#280). The page did not see the store that `seed` has
+ * found in the files: the mark `kermach.legacy` is missing too, so the page asked for no import (prefs-import.ts), main.log has
+ * no line of one, and window-prefs.json is not written. run-pages.cjs then starts the program again on the same data folder,
+ * as a person would. Any other red is exit 1 and final: a page that saw the store, or an import that was made.
+ */
+let putOff = false;
 const done = () => {
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   fs.writeFileSync(OUT, lines.join('\n') + '\n');
-  app.exit(ok ? 0 : 1);
+  app.exit(ok ? 0 : putOff ? 3 : 1);
 };
 const failed = (e) => {
   lines.push(`error: ${(e && e.stack) || e}`);
@@ -123,8 +130,10 @@ const upgrade = async () => {
   check('the project window opens on the new page, with no switch', !!page, urls.join(', '));
   if (!page) return done();
   await sleep(1000);
-  // Red here and below: the page did not get the store (#280 is such a case), so the import had nothing to take.
+  const log = fs.readFileSync(path.join(DATA, 'logs', 'main.log'), 'utf8').split(/\r?\n/);
+  const said = log.filter((l) => /настройки окна:/.test(l));
   const store = await storeOf(page);
+  putOff = !('kermach.legacy' in store) && said.length === 0 && !fs.existsSync(PREFS_FILE);
   check('the page has the localStorage of 1.2.0, and leaves it there', same(store, STORE), JSON.stringify(store));
   let file = null;
   try {
@@ -137,8 +146,6 @@ const upgrade = async () => {
   );
   const prefs = await page.webContents.executeJavaScript('window.kermach.prefs.get()');
   check('main answers them to the page', same(prefs, PREFS), JSON.stringify(prefs));
-  const log = fs.readFileSync(path.join(DATA, 'logs', 'main.log'), 'utf8').split(/\r?\n/);
-  const said = log.filter((l) => /настройки окна:/.test(l));
   check(
     'main.log: imported once, four keys',
     said.length === 1 && said[0].endsWith('настройки окна: перенесены из localStorage (4 ключей)'),

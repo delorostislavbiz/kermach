@@ -14,6 +14,10 @@ How to read it. "Section N" is a section of this note. "Plan §N" is `docs/plan-
 `docs/migration-05-spikes.md`. A row id (S7, P38, X12, W9, H3, B1) is a row of the inventory. "Q3" is a question of
 section 13. What was not checked in the code is in section 11.
 
+**Since S10 the legacy pages are gone** (D-069, D-070). What this note says of them is how it was while both pages were there:
+the choice of a page (section 4), the way back (3.4), the synchronous reads beside `settings:first` (section 2), the legacy
+side of the checks (section 7), and the equality test of the copied CSS (8.2).
+
 ## Where this note departs from the plan
 
 1. **The setting is not called `ui`.** `ui` is already the interface theme in `settings.json` (`main/settings.ts:83`,
@@ -210,7 +214,7 @@ A unit test reads every `.ts` under `renderer/next/src/` outside `adapter/` and 
 | Tag | `settings:first` |
 | Group | `settings` (answers §3.5: the preferences are read "through the `settings` group and the first read") |
 | Kind | invoke, positional, one argument that may be left out |
-| Payload | `[{ parts?: Array of "look", "dict", "schemes", "version", "tabIcons", "prefs", "pages" }]`: no argument means every part |
+| Payload | `[{ parts?: Array of "look", "dict", "schemes", "version", "tabIcons", "prefs" }]`: no argument means every part |
 | Success | `orError(FirstRead)` |
 | Access | `app` |
 | Refusal | the usual `{ error }` |
@@ -225,7 +229,6 @@ A unit test reads every `.ts` under `renderer/next/src/` outside `adapter/` and 
 | `version` | `Schema.NullOr(Schema.String)` | `settings:version` (`settings.ts:889`) |
 | `tabIcons` | the schema of `tabIcons:list` | `tabIcons:list` (`main/tab-look.ts`) |
 | `prefs` | `Prefs` (section 3.1) | `prefs:get` |
-| `pages` | `{ projects: "legacy" or "next", project: "legacy" or "next" }`: what main chose for each window (section 4) | the switch, the file and the default |
 
 The settings are not in it. `settings:get` stays its own query: its handler sets the window's zoom before it answers
 (`settings.ts:838-842`), so the page computes the terminal font from the zoom already in force (S13, P25).

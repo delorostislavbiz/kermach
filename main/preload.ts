@@ -209,21 +209,13 @@ const bridge = {
     // The folder of new projects and of Inbox (t1286): pickDir is the system picker, with '' meaning cancel; dir writes it, and the answer is the settings or { error }.
     pickDir: (key: string) => invoke('settings:pickDir', key),
     dir: (key: string, value?: Args<'settings:dir'>[1]) => invoke('settings:dir', key, value),
-    // The window theme (t257): { id, kind, window, terminal } or null, meaning no scheme is chosen or the Themes plugin is absent. Synchronous: renderer\theme.js sets the colours before drawing.
-    look: () => sendSync('settings:look'),
-    // The Themes plugin's schemes for the Theme list in Settings (t723): [{ id, name, kind }], synchronous.
-    schemes: () => sendSync('settings:schemes'),
-    // The language dictionary for the window (t258): { lang, dict } or null, synchronous, before drawing. renderer\i18n.js reads it.
-    dict: () => sendSync('settings:dict'),
-    // The version number from package.json (t1264), synchronous: Settings shows it at the bottom.
-    version: () => sendSync('settings:version'),
     // It returns the unsubscribe function (t218): the Browser subscribes at every turning on and unsubscribes at turning off.
     onChanged: (cb: (s: EventArgs<'settings:changed'>[0]) => void) => listen('settings:changed', (_e, s) => cb(s)),
-    // Migration 05: the first read of a new page, one call before its first paint (docs/renderer-design.md §2). The
-    // legacy pages never call it.
+    // Migration 05: the first read of a page, one call before its first paint (docs/renderer-design.md §2): the theme (t257),
+    // the language dictionary (t258), the schemes (t723), the version (t1264), the person's own icons (t2117), the preferences.
     first: (ask?: Args<'settings:first'>[0]) => invoke('settings:first', ask),
   },
-  // Migration 05: the four preferences main keeps (main/window-prefs.ts). The legacy pages never call them.
+  // Migration 05: the four preferences main keeps (main/window-prefs.ts).
   prefs: {
     get: () => invoke('prefs:get'),
     set: (patch: Args<'prefs:set'>[0]) => invoke('prefs:set', patch),
@@ -261,10 +253,9 @@ const bridge = {
     status: () => invoke('codexHook:status'),
     recheck: () => invoke('codexHook:recheck'),
   },
-  // Custom svg tab icons (main\tab-look.js, t2117): list is synchronous [{ id, name, vb, body }]; add(file text, name) gives { id, list } or { error };
+  // Custom svg tab icons (main\tab-look.js, t2117): the list [{ id, name, vb, body }] comes with settings.first; add(file text, name) gives { id, list } or { error };
   // remove(id) gives { list }; onChanged is the list after a change in any window.
   tabIcons: {
-    list: () => sendSync('tabIcons:list'),
     add: (text: string, name?: Args<'tabIcons:add'>[1]) => invoke('tabIcons:add', text, name),
     remove: (id: string) => invoke('tabIcons:remove', id),
     onChanged: (cb: (v: EventArgs<'tabIcons:changed'>[0]) => void) => listen('tabIcons:changed', (_e, v) => cb(v)),

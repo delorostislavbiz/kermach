@@ -10,7 +10,7 @@ import { legacyIcons } from '../../renderer/next/src/shared/globals.ts';
 import { nodesOf, type SvgNode } from '../../renderer/next/src/shared/svg.ts';
 import { STATES } from '../../renderer/next/src/shared/states.ts';
 import { langOf, legacyPage, plain } from './legacy-page.mts';
-import { digest, LEGACY_SIDE, recorded } from './legacy-record.mts';
+import { digest, recorded } from './legacy-record.mts';
 
 const OWN_LIST = [
   { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 10 10', body: '<circle cx="5" cy="5" r="4" fill="#123456"/>' },
@@ -108,7 +108,7 @@ describe('renderer/next: the icons', () => {
 
   // The record: every drawing by its digest, and whole what cleanSvg makes of a foreign file.
   const record = recorded('icons');
-  /** The answers of one side; `s` is the legacy window.Icons or the new module under its names. */
+  /** The answers of one side; `s` is window.Icons of icons.js or the new module under its names. */
   const answers = (s: any) => {
     const ids = s.setOwn(OWN_LIST);
     const drawn = (all: object) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, digest(v)]));
@@ -129,8 +129,8 @@ describe('renderer/next: the icons', () => {
       }),
     };
   };
-  it(`${LEGACY_SIDE}: the recorded icons are those of renderer/icons.js`, () => {
-    record.legacy(answers(legacyPage().Icons));
+  it('the recorded icons are those of renderer/icons.js', () => {
+    record.sameAll(answers(legacyPage().Icons));
   });
   it('S4: the recorded drawings, palette, grid, own icons, and what is left of a foreign file', () => {
     record.sameAll(answers(legacyIcons(AtomRegistry.make())));
@@ -213,7 +213,7 @@ describe('renderer/next: the tile of the window against its record (S4)', () => 
     ['cpu', '#2091F6', 48, `${PNG}broken`],
   ];
   const nameOf = (tile: (typeof TILES)[number]) => tile.filter(Boolean).join(' ').replace(PNG, 'picture ');
-  it(`${LEGACY_SIDE}: the recorded calls on the canvas are those of its tilePNG`, async () => {
+  it('the recorded calls on the canvas are those of tilePNG of icons.js', async () => {
     const old = legacyPage();
     old.Icons.setOwn(OWN_LIST);
     const all: Record<string, unknown> = {};
@@ -223,7 +223,7 @@ describe('renderer/next: the tile of the window against its record (S4)', () => 
       const answer = await old.Icons.tilePNG(...tile);
       all[nameOf(tile)] = { answer, calls: was.calls };
     }
-    record.legacy(all);
+    record.sameAll(all);
   });
   it('S4: the recorded calls on the canvas, for an icon, an own one, a picture and a broken picture', async () => {
     const all: Record<string, unknown> = {};

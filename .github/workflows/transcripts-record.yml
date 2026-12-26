@@ -81,8 +81,8 @@ jobs:
         run: |
           $s = '${{ inputs.sessions }}'
           $out = '${{ runner.temp }}/transcripts-replay'
-          if ($s) { node test/transcripts/replay.cjs --app-root . --session $s --out $out }
-          else { node test/transcripts/replay.cjs --app-root . --out $out }
+          if ($s) { node test/transcripts/replay.cjs --first-driver --app-root . --session $s --out $out }
+          else { node test/transcripts/replay.cjs --first-driver --app-root . --out $out }
 
       # The replay's own transcripts: when it is red, the first difference can be read in full against the baseline.
       - name: The transcripts of the replay

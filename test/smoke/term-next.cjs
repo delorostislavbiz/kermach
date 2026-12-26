@@ -1,5 +1,5 @@
 // The terminals of the new project page in the app (Migration 05 S6, docs/renderer-design.md §5): the attach mark, the
-// terminal stream and the island together, with a live daemon of this run. Started with `--pages=next` as pages-next.cjs,
+// terminal stream and the island together, with a live daemon of this run. Started as pages-next.cjs,
 // on its own data dir and daemon pipe; no window is ever shown.
 // Usage: electron test/smoke/term-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE)
 // A hidden window draws about once a second, so nothing here looks at the picture: the text is read from xterm's buffer.
@@ -1839,6 +1839,6 @@ app.whenReady().then(async () => {
   await done();
 });
 
-process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

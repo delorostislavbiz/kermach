@@ -2,9 +2,9 @@
 // t2059-safe/cursor-probe.js. The same cases run on two providers:
 //   legacy — the functions cut out of daemon/daemon.js as text (what the ported checks do), the reference;
 //   next   — daemon/next/infra/keep-cursor.ts;
-//   page   — renderer/next/src/terminal/keep-cursor.ts, the copy of the window (renderer/terminal.js, X2 of the inventory) for the
-//            new project page. Its `to` is an object only, and it has a platform parameter instead of `process.platform`.
-// A second describe at the end runs the window's own text (renderer/terminal.js, cut out as text) against `page` on the same screens.
+//   page   — renderer/next/src/terminal/keep-cursor.ts, the copy of the project page (X2 of the inventory).
+//            Its `to` is an object only, and it has a platform parameter instead of `process.platform`.
+// A second describe at the end holds `page` to the screens the window's own copy left (test/fixtures/legacy-pages/keep-cursor.json).
 // Fixtures: the recorded ConPTY output of t1154-lostlines.
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
@@ -234,20 +234,9 @@ describe('a failure while resizing does not stop the screen copy (t2059)', () =>
   }
 });
 
-// X2 of the inventory: the window's own copy (renderer/terminal.js, cut out as text, `WIN` given) and the copy of the new page
-// are run on the same screens; the answers are equal: the text of every row, the size, the cursor and the history.
+// X2 of the inventory: the screens that the copy of the legacy window left are the ones of the page: the text of every row, the size, the cursor and the history.
 type Copy = { keepCursor: (term: any, resize: () => void, to?: () => any) => void };
-describe('the window copy of the cursor rules and the page copy give the same screen (X2)', () => {
-  const windowCopy = (win: boolean): Copy => {
-    const src = fs.readFileSync(path.join(ROOT, 'renderer', 'terminal.js'), 'utf8');
-    const pick = (name: string): string => {
-      const a = src.indexOf(`function ${name}(`);
-      if (a < 0) throw new Error(`no function ${name} in renderer/terminal.js`);
-      return src.slice(a, src.indexOf('\n}\n', a) + 2);
-    };
-    const names = ['rowCells', 'keepCursor', 'keepCursorNow', 'keepBottom'];
-    return new Function('WIN', `${names.map(pick).join('\n')}\nreturn { keepCursor };`)(win);
-  };
+describe('the page copy of the cursor rules leaves the recorded screens (X2)', () => {
   const pageCopy = (win: boolean): Copy => makePageKeepCursor(() => {}, win);
   const flush = async (t: any): Promise<void> => {
     // keepCursor writes an empty chunk and, in its callback, the cursor move: the empty writes after it come behind both.
@@ -323,9 +312,9 @@ describe('the window copy of the cursor rules and the page copy give the same sc
     await new Promise<void>((f) => t.write(c[3], f));
     return t;
   };
-  const run = async (make: (win: boolean) => Copy, c: Case) => {
+  const run = async (c: Case) => {
     const t = await fresh(c);
-    make(c[1]).keepCursor(
+    pageCopy(c[1]).keepCursor(
       t,
       () => t.resize(c[4][0], c[4][1]),
       () => ({ cols: c[4][0], rows: c[4][1] }),
@@ -342,20 +331,16 @@ describe('the window copy of the cursor rules and the page copy give the same sc
     t.dispose();
     return out;
   };
-  // The screens of the window's copy. The line with `legacy` goes with the legacy pages (S10), and `windowCopy` with it.
+  // The screens of the window's copy.
   const record = recordedCases('keep-cursor');
   for (const c of cases) {
     it(`${c[0]}: the same screen`, async () => {
-      const old = await run(windowCopy, c);
-      record.legacy(c[0], old);
-      const now = await run(pageCopy, c);
-      record.now(c[0], now);
-      expect(now).toEqual(old);
+      record.now(c[0], await run(c));
     });
   }
   it('the cases are not idle: a bare resize leaves a different screen in some of them', async () => {
     let differs = 0;
-    for (const c of cases) if (JSON.stringify(await bare(c)) !== JSON.stringify(await run(windowCopy, c))) differs++;
+    for (const c of cases) if (JSON.stringify(await bare(c)) !== JSON.stringify(await run(c))) differs++;
     expect(differs).toBeGreaterThanOrEqual(5);
   });
   // The one callback of term.write in the module has its own try/catch (t2059): the window's copy had none.

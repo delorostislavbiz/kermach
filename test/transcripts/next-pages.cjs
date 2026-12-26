@@ -1,7 +1,6 @@
 // kermach-transcript: the second driver (docs/renderer-design.md §7): the same sessions on the new pages, against the same
-// baselines. Here: which pages a run opens (the value of the app's switch `--pages`), the twins of the sessions
-// (test/transcripts/next/), and the fold of the first read (folded.json). Run by replay.cjs; the twins of a CI group are
-// checked by groups.cjs.
+// baselines. Here: the windows of the new pages, the twins of the sessions (test/transcripts/next/), and the fold of the
+// first read (folded.json). Run by replay.cjs; the twins of a CI group are checked by groups.cjs.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -9,32 +8,8 @@ const path = require('path');
 const HERE = __dirname;
 const TWINS = path.join(HERE, 'next');
 
-/**
- * The pages of a run, from the value of replay.cjs `--pages`. It goes to the app as it is (main/pages.ts parseSwitch), and
- * it names both windows: one that is left out would follow the channel's default, which S5 and S8 change.
- * @param {string} value 'legacy', or per window: 'projects:next,project:legacy'
- * @returns {{ value: string, kind: 'legacy' | 'next', isNext: (win: string) => boolean }} `kind` is 'next' when any window
- *   is on its new page; `isNext` takes a window's name in the records
- */
-function pagesOf(value) {
-  /** @type {Record<string, string>} */
-  const kinds = {};
-  if (value === 'legacy' || value === 'next') Object.assign(kinds, { projects: value, project: value });
-  else
-    for (const part of value.split(',')) {
-      const m = /^(projects|project):(legacy|next)$/.exec(part);
-      if (!m || kinds[m[1]]) throw new Error(`--pages=${value}: not understood`);
-      kinds[m[1]] = m[2];
-    }
-  for (const w of ['projects', 'project']) {
-    if (!kinds[w]) throw new Error(`--pages=${value}: the window "${w}" is not named`);
-  }
-  return {
-    value,
-    kind: Object.values(kinds).includes('next') ? 'next' : 'legacy',
-    isNext: (win) => kinds[String(win).startsWith('project:') ? 'project' : String(win)] === 'next',
-  };
-}
+/** Is this window, by its name in the records, a new page: the projects window or a project window. @param {string} win */
+const isNext = (win) => String(win) === 'projects' || String(win).startsWith('project:');
 
 /** The sessions that have a twin: every .cjs of test/transcripts/next/. @param {string} [dir] */
 const twinNames = (dir = TWINS) =>
@@ -44,17 +19,8 @@ const twinNames = (dir = TWINS) =>
     .map((f) => f.slice(0, -'.cjs'.length))
     .sort((a, b) => (a < b ? -1 : 1));
 
-/** The pages of a twin that names none; every twin names both new pages now. */
-const MOST = 'projects:next,project:legacy';
 /**
- * The value of `--pages` a twin runs with, its `pages`: which page of a project window its steps drive.
- * @param {string} name @returns {string}
- */
-const twinPages = (name) => require(path.join(TWINS, `${name}.cjs`)).pages || MOST;
-
-/**
- * What a twin differs in from its session besides the `run` of its steps, which is all it may differ in (§7.2; `pages` says
- * where it runs, not what it does); empty when
+ * What a twin differs in from its session besides the `run` of its steps, which is all it may differ in (§7.2); empty when
  * nothing does. The fixture is the session's own function, not a copy.
  * @param {any} session test/transcripts/sessions/<name>.cjs @param {any} twin test/transcripts/next/<name>.cjs
  * @returns {string[]}
@@ -184,4 +150,4 @@ function fold(base, now, map, isNext) {
   };
 }
 
-module.exports = { pagesOf, twinNames, twinPages, twinProblems, fold, TWINS };
+module.exports = { isNext, twinNames, twinProblems, fold, TWINS };
