@@ -350,7 +350,7 @@ function board(cards: Record<string, Card>) {
       credits.patchHead(jobFile(r.id), { copy, branch: 'none' });
       return String(r.id);
     },
-    run: (job: string, o: object = {}) => credits.run(project, job, { dataDir: data, ...o }),
+    run: (job: string, o: object = {}) => credits.run(project, job, { dataDir: data, turn, ...o }),
     /** What the agents were given. */
     agents: () => lines(path.join(agentDir, 'jobs.jsonl')).map((l) => JSON.parse(l)),
     ran: () => ['ok', 'red'].filter((n) => fs.existsSync(path.join(copy, `ran-${n}`))),
@@ -440,6 +440,28 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     expect([b.ran(), b.agents()]).toEqual([[], []]);
     expect(r).toMatchObject({ status: 'не прошло' });
     expect(r.result).toMatch(/^не проверено: .*&/);
+  });
+
+  it('does not leave the agent the command that stood in the job before', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs', words: 'node test/red.cjs' } });
+    const job = await b.send('t1');
+    await b.allow('t1', 'node test/ok.cjs');
+    for (let i = 0; i < 2; i++) expect(await b.run(job)).toMatchObject({ status: 'прошло' });
+    const allow = ['node test/ok.cjs', 'kermach credits done'];
+    expect(b.agents()).toMatchObject([{ allow }, { allow }]);
+  });
+
+  it('stands in the queue with the others', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' } });
+    await b.allow('t1');
+    const job = await b.send('t1');
+    const other = check('node dummy.cjs span spans.txt a 3000');
+    await expect.poll(() => lines(path.join(dir, 'spans.txt')), { timeout: 10000 }).toEqual(['start a']);
+    const run = b.run(job);
+    await expect.poll(() => b.log(job), { timeout: 10000 }).toContain('проверка ждёт');
+    expect(b.ran()).toEqual([]);
+    await other;
+    expect(await run).toMatchObject({ status: 'прошло' });
   });
 
   it('may name a file that the agent makes; the agent itself may not run it', async () => {
