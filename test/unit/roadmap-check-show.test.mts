@@ -752,6 +752,22 @@ describe('a check on credits', { timeout: 60000 }, () => {
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
   });
 
+  it('a command from the words whose consent was taken back during "Repeat" goes on after a new one', async () => {
+    const { p, c, head } = await onCredits(RED, undefined, { ...WORDS, heavy: true });
+    const flag = path.join(p.project, 'СТОП-НАГРУЗКА.txt');
+    fs.writeFileSync(flag, '');
+    c.says(0);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.state()).going === 'load');
+    await p.handle('checkForget', 't1');
+    fs.rmSync(flag);
+    await until(async () => (await p.snapshot()).cards[0].chk === 'ask');
+    expect([p.status(), (await p.state()).st]).toEqual(['ждёт ответа', 'new']);
+    expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).st).toBe('ok');
+    await until(async () => (await p.snapshot()).cards[0].chk === 'passed');
+    expect([head().status, p.status(), p.runs()]).toEqual(['прошло', 'готово', 0]);
+  });
+
   it('a card made with a command from its words is "checked", and never one without a command', async () => {
     const p = start({ t1: { status: 'в очереди', ...WORDS } });
     const c = copyOf(p, 0);

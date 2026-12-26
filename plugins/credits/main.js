@@ -926,16 +926,17 @@ async function run(dir, id, opt) {
     else {
       const cmd = now.line;
       say(`\n▸ Как проверить: ${cmd}\n`);
+      let at = stamp();
       const ck = await checkRun.run({
         cmd, cwd: copy, turn: opt.turn, heavy: now.heavy, flag: path.join(dir, LOAD_FLAG),
         // It may have waited for hours: the line and the consent are looked at again.
-        may: () => { const v = checkNow(dir, h, opt.dataDir, copy); return v.no || (v.line === cmd ? '' : 'команду проверки изменили, пока она ждала очереди'); },
+        may: () => { at = stamp(); const v = checkNow(dir, h, opt.dataDir, copy); return v.no || (v.line === cmd ? '' : 'команду проверки изменили, пока она ждала очереди'); },
         onWait: (what) => { const m = what === 'load' ? `проверка тяжёлая и ждёт: стоит флаг нагрузки ${LOAD_FLAG}` : 'проверка ждёт: на этом компьютере идёт другая'; say(`${m}\n`); log(m); },
       });
       log(`--- как проверить: ${cmd} (${ck.st}, код ${ck.code}, ${Math.round(ck.ms / 1000)} с)\n${plain(ck.out).trimEnd()}`);
       say(ck.out);
       // The window shows in the card how its command went here too.
-      if (h.card) checkClose.ran(rmData, dir, h.card, cmd, ck, from);
+      if (h.card) checkClose.ran(rmData, dir, h.card, cmd, ck, from, at);
       const last = plain(ck.out).trim().split('\n').pop() || '';
       if (ck.st === 'passed') {
         status = 'прошло'; result = `прошло: проверка прошла (${cmd})`;

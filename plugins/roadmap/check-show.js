@@ -5,6 +5,7 @@
  * mark. It reads what check-close.js keeps and changes nothing there.
  */
 const rule = require('./check-close.js');
+const checkJob = require('./check-job.js');
 const checkRun = require('./check-run.js');
 
 /** A card without a command is marked where the board asks who checks it, or checks others by commands: an old board has neither. @param {any} c @param {boolean} uses */
@@ -23,7 +24,7 @@ function card(dataDir, project, c, v, going, uses) {
   if (going) out.going = going;
   // An answer to another command says nothing of this one.
   else if (shown && v.line && shown.line === v.line) out.result = { st: shown.st, why: shown.why, code: shown.code, out: shown.out, at: shown.at, min: checkRun.LIMIT_MS / 60000 };
-  if (!going && (v.st === 'ok' || v.later) && rule.repeatable(shown, c)) out.again = true;
+  if (!going && (v.st === 'ok' || v.later) && rule.repeatable(shown, c, v.line)) out.again = true;
   if (c.status === 'готово' && r && r.ok && r.ok.by === 'person' && rule.accepted(r, c)) out.person = r.ok.at;
   if (v.st === 'none' && !c.check_run && unchecked(c, uses())) Object.assign(out, { noCheck: true, by: c.check_by, byWhy: c.check_by_why });
   return out;
@@ -32,27 +33,30 @@ function card(dataDir, project, c, v, going, uses) {
 /**
  * The mark of one card: ask (waits for the consent), failed, timeout, start (did not start), passed, person (closed without
  * the check), none (no command); '' means nothing to say.
- * @param {any} c @param {any} r its record @param {any} shown its last answer @param {boolean} uses
+ * @param {any} c @param {any} r its record @param {any} shown its last answer @param {boolean} uses @param {any} [job] its last job on credits
  */
-function markOf(c, r, shown, uses) {
+function markOf(c, r, shown, uses, job) {
   const waits = c.status === 'ждёт ответа';
+  const line = checkJob.lineOf(c, job);
   if (waits && r && r.consent) return 'ask';
-  if (!c.check_run) return unchecked(c, uses && c.status !== 'готово') ? 'none' : '';
+  if (!line) return unchecked(c, uses && c.status !== 'готово') ? 'none' : '';
   if (c.status === 'готово') {
+    // Nobody has seen the card at work here, and it has no check_run: its "done" is not judged.
+    if (!c.check_run && (!r || r.open === undefined)) return checkJob.passedBy(c, shown, job) ? 'passed' : '';
     if (!(r && r.ok && rule.accepted(r, c))) return '';
     return r.ok.by === 'person' ? 'person' : r.ok.by === 'program' ? 'passed' : '';
   }
-  if (!shown || shown.line !== c.check_run || shown.st === 'passed') return '';
+  if (!shown || shown.line !== line || shown.st === 'passed') return '';
   // A question of the agent is not about the check.
   return waits && !shown.asks ? '' : shown.st;
 }
 
-/** Puts the mark on every card of a board that was just read. @param {string} dataDir @param {string} project @param {any[]} cards @param {(id: string) => string} going */
-function marks(dataDir, project, cards, going) {
+/** Puts the mark on every card of a board that was just read. @param {string} dataDir @param {string} project @param {any[]} cards @param {(id: string) => string} going @param {Record<string, any>} jobs the last job on credits of each card */
+function marks(dataDir, project, cards, going, jobs) {
   const s = rule.read(dataDir, project);
   const uses = cards.some((c) => !!c.check_run);
   for (const c of cards) {
-    const m = going(c.id) ? '' : markOf(c, s.cards[c.id], (s.shown || {})[c.id], uses);
+    const m = going(c.id) ? '' : markOf(c, s.cards[c.id], (s.shown || {})[c.id], uses, jobs[c.id]);
     if (m) c.chk = m; else delete c.chk;
   }
 }

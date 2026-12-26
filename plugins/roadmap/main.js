@@ -47,6 +47,7 @@ const checkAllow = require('./check-allow');
 const checkWatch = require('./check-watch');
 const checkClose = require('./check-close');
 const checkShow = require('./check-show');
+const checkJob = require('./check-job');
 const checkPhase = require('./check-phase');
 const checkPhaseWatch = require('./check-phase-watch');
 const tabAsk = require('./tab-ask');
@@ -1596,15 +1597,7 @@ module.exports = (ctx) => {
       fs.writeFileSync(path.join(ownDir(project, GRADES_DIR, 'разборы проверяющего'), name), text);
       return `${GRADES_DIR.split(path.sep).join('/')}/${name}`;
     },
-    jobPassed: (id, job, line) => {
-      const j = credJobs()[id], r0 = runsOf()[id];
-      if (!j || j.id !== job || j.head.decision || (r0 && r0.credits === job && !r0.redo)) return false;
-      // It was written before, and the window was closed before the card got it.
-      if (j.head.status === 'прошло') return !credSeen.has(credKey(j));
-      if (j.head.status !== 'не прошло') return false;
-      credStore().patchHead(j.file, { status: 'прошло', result: oneLine(`прошло: проверка прошла (${line})`, 600), need: '', closed: board.stamp() });
-      return true;
-    },
+    jobPassed: checkJob.passer({ jobs: () => credJobs(), runs: runsOf, seen: (j) => credSeen.has(credKey(j)), patchHead: (file, ch) => credStore().patchHead(file, ch) }),
     jobCarry: () => { creditsSync().catch((e) => ctx.log(`кредиты: ${why(e)}`)); },
   });
   /** All cards of a phase are done and no agent is at work: the check of the whole project goes, and only then the phase is given to acceptance (check-phase-watch.js). */
@@ -6207,7 +6200,8 @@ module.exports = (ctx) => {
       if (n && n.tries > 1 && (n.over || n.model !== String(c.model || '') || n.effort !== String(c.effort || ''))) /** @type {any} */ (c).next = { tries: n.tries, model: n.model, effort: n.effort, ...(n.over ? { over: true } : {}) };
     }
     // The short mark of the check command of each card, for the rows of the lists.
-    checkShow.marks(ctx.dataDir, project, b.cards, cmdChecks.going);
+    const jobs = credJobs();
+    checkShow.marks(ctx.dataDir, project, b.cards, cmdChecks.going, jobs);
     // The compose tab (t568): the window draws above the board the line "composing…" (in Russian) while the tab with this number is alive in the window.
     const cp = composeOf();
     /** @type {any} */ (b).compose = cp ? { sid: cp.sid } : null;
@@ -6286,7 +6280,7 @@ module.exports = (ctx) => {
     /** @type {Record<string, any>} */
     const cj = {};
     const cs = credStore();
-    for (const [cid, j] of Object.entries(credJobs())) cj[cid] = { id: j.id, status: j.head.status, cost: j.head.cost || '', result: j.head.result || '', running: j.head.status === 'идёт' && !!cs && cs.alive(j.head.pid) };
+    for (const [cid, j] of Object.entries(jobs)) cj[cid] = { id: j.id, status: j.head.status, cost: j.head.cost || '', result: j.head.result || '', running: j.head.status === 'идёт' && !!cs && cs.alive(j.head.pid) };
     /** @type {any} */ (b).creditJobs = cj;
     /** @type {any} */ (b).creditsBar = credBar();
     credJobSig = credSigNow();

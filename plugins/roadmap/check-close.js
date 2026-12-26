@@ -237,14 +237,16 @@ const show = (dataDir, project, id, shown) => reshow(dataDir, project, (all) => 
 /** The card is given to the person because of the last answer of its command. @param {string} dataDir @param {string} project @param {string} id */
 const asked = (dataDir, project, id) => reshow(dataDir, project, (all) => { const x = all[id]; if (x && x.st !== 'passed') all[id] = { ...x, asks: true }; });
 
-/** "Repeat" is for a card that waits for the person because of the last answer, not for a question of its agent. The work of a job is only in its copy. @param {Shown | undefined} shown @param {Card} c */
-const repeatable = (shown, c) => !!shown && !!shown.asks && c.status === 'ждёт ответа' && shown.line === c.check_run && (!shown.job || fs.existsSync(shown.root || ''));
+/** "Repeat" is for a card that waits for the person because of the last answer, not for a question of its agent. The work of a job is only in its copy. @param {Shown | undefined} shown @param {Card} c @param {string} [line] the command of the card, if the key check_run does not name it */
+const repeatable = (shown, c, line = c.check_run) => !!shown && !!shown.asks && c.status === 'ждёт ответа' && shown.line === line && (!shown.job || fs.existsSync(shown.root || ''));
 
-/** A run that was made outside of this file: a job on credits. @param {string} dataDir @param {string} project @param {string} id @param {string} line @param {{ st: string, code: number, out: string, why: string }} got what check-run.js has answered; why may be noFile too @param {{ root: string, job: string }} [from] the copy it ran in and the job */
-function ran(dataDir, project, id, line, got, from) {
-  if (got.why === 'refused' || got.why === 'stopped' || (board.oneCard(project, id) || {}).check_run !== line) return;
+/** A run that was made outside of this file: a job on credits. @param {string} dataDir @param {string} project @param {string} id @param {string} line @param {{ st: string, code: number, out: string, why: string }} got what check-run.js has answered; why may be noFile too @param {{ root: string, job: string }} [from] the copy it ran in and the job @param {string} [at] when it has started */
+function ran(dataDir, project, id, line, got, from, at = board.stamp()) {
+  const c = board.oneCard(project, id);
+  // Without check_run the command is the one of the job, from the words of the card.
+  if (got.why === 'refused' || got.why === 'stopped' || !c || (c.check_run ? c.check_run !== line : !from)) return;
   const st = got.st === 'notStarted' ? 'start' : /** @type {Shown['st']} */ (got.st);
-  show(dataDir, project, id, { st, why: st !== 'start' ? got.why === 'noFile' ? 'noFile' : '' : got.why === 'program' ? 'program' : 'lost', line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at: board.stamp(),
+  show(dataDir, project, id, { st, why: st !== 'start' ? got.why === 'noFile' ? 'noFile' : '' : got.why === 'program' ? 'program' : 'lost', line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at,
     ...(from ? { root: from.root, ...(st === 'passed' ? {} : { job: from.job }) } : {}) });
 }
 
@@ -428,7 +430,7 @@ function waiting(v, lang) {
 /**
  * The answer about the work on this card: by the command, or by its last answer if the files are the same. The red ones are
  * counted here; what becomes of the card is for the caller. near: which cards are at work beside this one in the same folder.
- * @param {{ dataDir: string, project: string, card: Card, root?: string, launched?: number, lang?: string, now?: () => Card, near?: () => string[], signal?: AbortSignal,
+ * @param {{ dataDir: string, project: string, card: Card & { words?: boolean }, root?: string, launched?: number, lang?: string, now?: () => Card, near?: () => string[], signal?: AbortSignal,
  *   onRun?: (line: string) => void, onStart?: () => void, onWait?: (what: 'turn' | 'load') => void }} o root: where the files are, if in a copy of the project; now: the card as it is on the disk by then
  * onStart: the wait is over and the command starts.
  * @returns {Promise<Outcome>}
@@ -446,10 +448,10 @@ async function settle(o) {
   }
   unaccept(dataDir, project, card.id);
   // Perhaps no window has seen this card yet: from now on its "done" is for us to judge.
-  if (open === undefined) patch(dataDir, project, card.id, (r) => ({ open: card.check_run, ...r }));
+  if (open === undefined) patch(dataDir, project, card.id, (r) => ({ open: card.words ? '' : card.check_run, ...r }));
   const absent = v.st === 'new' && !!v.later;
   if (v.st !== 'ok' && !absent) return waiting(v, lang);
-  const at = board.stamp();
+  let at = board.stamp();
   const copy = path.resolve(root) === path.resolve(project) ? {} : { root };
   if (absent) show(dataDir, project, card.id, { st: 'failed', why: 'noFile', line: v.line, code: -1, out: '', at, ...copy });
   let code = -1, out = '', same = false, head = say('noFile', lang, { at });
@@ -472,6 +474,7 @@ async function settle(o) {
         may: () => {
           const w = now();
           if (w.st !== 'ok' || w.line !== v.line) return 'moved';
+          at = board.stamp();
           if (o.onStart) o.onStart();
           return '';
         },
@@ -483,7 +486,7 @@ async function settle(o) {
         const text = say(got.why === 'program' ? 'program' : 'lost', lang, { line: short(v.line) });
         return { st: 'wait', why: 'start', text, head: say('waits', lang, { why: text, at }) };
       }
-      r = { st: got.st, code: got.code, out: tail(got.out, OUT_KEEP), at: board.stamp() };
+      r = { st: got.st, code: got.code, out: tail(got.out, OUT_KEEP), at };
       // Files that have changed meanwhile, by a hand or by the check itself: what the answer is about is not known.
       const keep = got.st !== 'timeout' && print && print === await printOf(root);
       patch(dataDir, project, card.id, ({ last: _l, ...rest }) => (keep ? { ...rest, last: { line: v.line, print, st: /** @type {'passed'} */ (r.st), code: r.code, out: r.st === 'passed' ? '' : r.out, at: r.at } } : rest));
@@ -523,8 +526,8 @@ function redText(r, lang) {
 
 /**
  * kermach roadmap close: ok, or what to print and the status the card gets. The window may be closed, so what it must know of
- * a card given to the person is kept here too (stop). keep: the report of the agent goes into the card though it is not done, since after the
- * consent of the person the window goes on without the agent. closed: the person has closed the card, and this time stays.
+ * a card given to the person is kept here too (stop). keep: the report of the agent goes into the card though it is not done, since the agent
+ * stops here, and after the consent of the person or "Repeat" the window goes on without it. closed: the person has closed the card, and this time stays.
  * @param {{ dataDir: string, project: string, root: string, card: Card, launched: number, lang: string, print: (s: string) => void }} o
  * @returns {Promise<{ ok: true, note: string, head: string, by: string, closed?: string } | { ok: false, text: string, head: string, status: string, keep?: boolean }>}
  */
@@ -556,10 +559,10 @@ async function close(o) {
   if (r.st === 'red') {
     const out = r.out ? `\n${say('output', lang)}\n${r.out}` : '';
     if (r.last) stopped(dataDir, project, card.id, question(r, lang), 'red');
-    return { ok: false, text: `${no}${redText(r, lang)}${out}`, head: r.head, status: r.last ? 'ждёт ответа' : card.status === 'готово' ? 'в работе' : '' };
+    return { ok: false, text: `${no}${redText(r, lang)}${out}`, head: r.head, status: r.last ? 'ждёт ответа' : card.status === 'готово' ? 'в работе' : '', keep: r.last };
   }
   stopped(dataDir, project, card.id, question(r, lang), r.why, copy);
-  return { ok: false, text: `${no}${r.text}. ${say('toPerson', lang)}`, head: r.head, status: 'ждёт ответа', keep: r.why === 'consent' };
+  return { ok: false, text: `${no}${r.text}. ${say('toPerson', lang)}`, head: r.head, status: 'ждёт ответа', keep: true };
 }
 /** Close gives the card to the person, and the red checks are counted anew. @param {string} dataDir @param {string} project @param {string} id @param {string} text @param {string} by @param {string} [root] the copy of the project it was called in */
 const stopped = (dataDir, project, id, text, by, root = '') => {

@@ -10,6 +10,7 @@ const path = require('path');
 const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
 const rule = require('./check-close.js');
+const checkJob = require('./check-job.js');
 
 /** How long an agent has to go on before its tab decides the status again is for main.js; here is how long a stop written by close may be ahead of the status. */
 const STOP_MS = 5000;
@@ -116,16 +117,19 @@ function watch(d) {
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
       const from = String(repeats.get(c.id) || (rule.read(dataDir, project).cards[c.id] || {}).root || (rec && rec.copy) || '');
       const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
-      const { job = '', root: jobAt = '' } = rule.shownOf(dataDir, project, c.id) || {};
+      const shown = rule.shownOf(dataDir, project, c.id);
+      const { job = '', root: jobAt = '' } = shown || {};
       if (job && from && from === jobAt && !copy) {
         // The project itself does not have the work of the job: a check there would say nothing of it.
-        const text = rule.say('lost', lang(), { line: c.check_run });
+        const text = rule.say('lost', lang(), { line: checkJob.shownLine(shown, c) });
         await toPerson(c, { st: 'wait', why: 'start', text, head: rule.say('waits', lang(), { why: text, at: board.stamp() }) }, rule.question({ st: 'wait', why: 'start', text, head: '' }, lang()), 'criteria');
         return;
       }
+      /** The card on the board stays as it is: only its work is judged by the command of the job. @param {any} x */
+      const judged = (x) => checkJob.cardIn(dataDir, project, x, copy);
       const r = await rule.settle({
-        dataDir, project, card: c, root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => (copy ? [] : nearOf(c.id)), signal: g.ctl.signal,
-        now: () => d.card(c.id) || { ...c, check_run: '' },
+        dataDir, project, card: judged(c), root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => (copy ? [] : nearOf(c.id)), signal: g.ctl.signal,
+        now: () => { const x = d.card(c.id); return x ? judged(x) : { ...c, check_run: '' }; },
         onRun: (line) => { d.log(`${c.id}: «готово» — запускаю команду проверки: ${line}`); d.changed(); },
         onStart: () => now('run'),
         onWait: (what) => { d.log(`${c.id}: ${rule.say(what, 'ru', { flag: '' }).trim()}`); now(what); },
@@ -173,7 +177,7 @@ function watch(d) {
     again(/** @type {string} */ id) {
       const c = d.stopped() ? null : d.card(id);
       const shown = c ? rule.shownOf(dataDir, project, id) : undefined;
-      if (!c || going.has(id) || !rule.repeatable(shown, c)) return false;
+      if (!c || going.has(id) || !rule.repeatable(shown, c, checkJob.shownLine(shown, c))) return false;
       later.delete(id);
       if (!rule.patch(dataDir, project, id, ({ last: _l, ok: _o, red: _r, near: _n, stop: _s, root: _c, ...x }) => ({ ...x, fails: 0, open: c.check_run, ...(shown && shown.root ? { root: shown.root } : {}) }))) return false;
       try {
@@ -240,7 +244,7 @@ function watch(d) {
       for (const [id, r] of Object.entries(rule.read(dataDir, project, true).cards)) {
         const c = r.consent ? d.card(id) : null;
         if (!c || c.status !== 'ждёт ответа') continue;
-        const v = checkAllow.verdict(dataDir, project, c, r.root || project);
+        const v = checkAllow.verdict(dataDir, project, checkJob.cardIn(dataDir, project, c, r.root || ''), r.root || project);
         if (v.st !== 'ok' && !v.later) continue;
         try { d.writeStatus(id, 'готово', { closed: board.stamp() }); } catch (e) { d.log(`${id}: статус «готово» после утверждения команды не записан: ${/** @type {any} */ (e).message}`); continue; }
         rule.patch(dataDir, project, id, ({ consent: _c, ...x }) => x);

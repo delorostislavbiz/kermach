@@ -626,6 +626,25 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     expect(shown().job).toBeUndefined();
   });
 
+  it('"when" of a check is the start of the command', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' } });
+    const job = await b.send('t1');
+    await b.allow('t1');
+    const go = path.join(b.copy, 'go');
+    fs.writeFileSync(
+      path.join(b.copy, 'test', 'ok.cjs'),
+      `const fs = require('fs'); fs.writeFileSync('ran-ok', ''); while (!fs.existsSync('go')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);`,
+    );
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 26, 10, 0) });
+    stops.push(() => vi.useRealTimers());
+    const end = b.run(job);
+    await vi.waitUntil(() => b.ran().length, { timeout: 20000 });
+    vi.setSystemTime(new Date(2026, 11, 26, 10, 7));
+    fs.writeFileSync(go, '');
+    expect((await end).status).toBe('прошло');
+    expect((await b.state('t1')).result.at).toBe('2026-12-26 10:00');
+  });
+
   it('leaves the result for the window, about the files of the copy', async () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
     cp.execFileSync('git', ['init', '-q'], { cwd: b.copy });
