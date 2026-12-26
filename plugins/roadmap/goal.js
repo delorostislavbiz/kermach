@@ -36,12 +36,17 @@ const CONDITION_KEYS = ['id', 'text', 'by', 'run', 'look', 'state', 'day', 'why'
 /** "- c1: text". The letter may be the Cyrillic one: it looks the same and is typed without a change of the keyboard. */
 const CONDITION_RE = /^(\s*[-*]\s+[cс](\d{1,6})\s*:)([\s\S]*)$/i;
 /**
- * The number of a condition at the start of a line: "c2. text", "• c2: text", "### c2", "1. [x] c2", "condition 2". Any signs may stand
- * before it, not a list of known ones. A number apart from its letter needs a sign after it: "с 2 января" is plain Russian text.
+ * The number of a condition at the start of a line: "c2. text", "• c2: text", "### c2", "condition (2)". Any signs may stand before it.
+ * A number apart from the Latin letter is a number still. After the Cyrillic one, which is also a word, it needs a sign behind it:
+ * "с 2 января" and "с 2 — 5 января" are plain Russian text.
  */
-const START_RE = /^[^\p{L}\p{N}]*(?:(?:\p{N}+|[xх](?=\]))[^\p{L}\p{N}]+)*(?:(?:условие|умова|condition|bedingung)[\s№#]*(?:[cс]\s*)?|[cс](?:[._#№-]\s*)?|[cс]\s+(?=\d+\s*[:.)](?!\d)))(\d+)(?![\p{L}\p{N}])/iu;
-/** An item of a list without the number of a condition: a mark, a dash, "2." or "b)". */
-const ITEM_RE = /^\s*(?:[-*+]\s|-\p{L}|[–—―](?:\s|\p{L})|[•‣⁃∙·]|(?![№°©®™])\p{So}|\(?\p{L}\)\s)|^[^\p{L}\p{N}]*\d+\s*[.):](?!\d)/u;
+const START_RE = /^[^\p{L}\p{N}]*(?:(?:условие|умова|condition|bedingung)[^\p{L}\p{N}]*(?:(?:номер|number|nummer|n[or]?)[^\p{L}\p{N}]*)?(?:[cс][^\p{L}\p{N}]*)?|c[^\p{L}\p{N}:+/\\]*|с(?:[^\p{L}\p{N}\s:+/\\][^\p{L}\p{N}]*)?|с\s+[([«"“„*_]+|с\s+(?=\d+(?:\s*[:.)](?!\d)|\s+\p{Pd}+\s+(?!\d))))(\d+)(?![\p{L}\p{N}])/iu;
+/** What may stand before that number, one at a time: "1.", "[x]", "[in work]", "(a)", "b)". */
+const MARK_RE = /^[^\p{L}\p{N}]*?(?:\p{N}+(?=[^\p{L}\p{N}])|[[({<][^\])}>]{1,30}[\])}>]|\p{L}{1,2}[)\]])/u;
+/** One word before a number with a colon: "v c2: text", "todo: c2: text". Without the colon it is a mention: "see c2". */
+const WORD_RE = /^[^\p{L}\p{N}]*\p{L}+[^\p{L}\p{N}]+[cс](\d+)[^\p{L}\p{N}\s:]*\s*:/iu;
+/** An item of a list without the number of a condition: a mark, a dash, an arrow, "[ ]", "2.", "b)" or "second condition:". */
+const ITEM_RE = /^\s*(?:[-*+]\s|-\p{L}|(?:(?!-)\p{Pd}|[\u2190-\u21FF\u2212\u27F0-\u27FF\u2900-\u297F])(?:\s|\p{L})|[•‣⁃∙·⋅⦁]|[›»]\s|(?![№°©®™])\p{So}|\[.{0,2}\]\s|\d\uFE0F?\u20E3|\(?\p{L}\)\s)|^[^\p{L}\p{N}]*(?:\d+\s*[.):](?!\d)|(?:\p{N}+[^\p{L}\p{N}]+)?(?:\p{L}+\s+)?(?:условие|умова|condition|bedingung)\s*:)/iu;
 /** A table, a quote, a comment, a fence without a pair: never the rest of a text above. */
 const APART_RE = /^\s*(?:\||>|<!--|```)/;
 /** The lock of the writes, a hidden file in the folder of goals. */
@@ -79,10 +84,10 @@ const TEXT = {
   noResult: ['раздел «{v}» пуст', 'розділ «{v}» порожній', 'the section "{v}" is empty', 'der Abschnitt „{v}“ ist leer'],
   noConditions: ['нет ни одного условия в разделе «{v}»', 'немає жодної умови в розділі «{v}»', 'no conditions in the section "{v}"', 'keine Bedingung im Abschnitt „{v}“'],
   loose: [
-    '«{l}» — нужно «- c<номер>: текст», условием эта строка не считается',
-    '«{l}» — потрібно «- c<номер>: текст», умовою цей рядок не вважається',
-    '"{l}" — needs "- c<number>: text", this line is not a condition',
-    '„{l}“ — nötig ist „- c<Nummer>: Text“, diese Zeile zählt nicht als Bedingung'],
+    '«{l}» — нужно «- c<номер>: текст», условием эта строка не считается; если это продолжение, допишите её в строку выше',
+    '«{l}» — потрібно «- c<номер>: текст», умовою цей рядок не вважається; якщо це продовження, допишіть його до рядка вище',
+    '"{l}" — needs "- c<number>: text", this line is not a condition; if it continues the line above, join them',
+    '„{l}“ — nötig ist „- c<Nummer>: Text“, diese Zeile zählt nicht als Bedingung; gehört sie zur Zeile darüber, dort anfügen'],
   inCode: [
     '«{l}» стоит в блоке кода ``` — условием не считается',
     '«{l}» стоїть у блоці коду ``` — умовою не вважається',
@@ -237,8 +242,18 @@ const short = (l) => { const s = l.trim(); return s.length > 60 ? `${s.slice(0, 
 
 /** The width of the indent of a line; a tab is four spaces. @param {string} l */
 const indent = (l) => (/^\s*/.exec(l) || [''])[0].replace(/\t/g, '    ').length;
+/** The digits of the number of a condition at the start of a line, or ''; with `word` also behind one word. @param {string} line @param {boolean} [word] */
+function startOf(line, word = false) {
+  for (let l = line; ;) {
+    const m = START_RE.exec(l) || (word && WORD_RE.exec(l));
+    if (m) return m[1];
+    const mark = MARK_RE.exec(l);
+    if (!mark) return '';
+    l = l.slice(mark[0].length);
+  }
+}
 /** The number of a condition that a line starts with, or 0; one that a condition cannot have is not taken. @param {string} l */
-const numberOf = (l) => { const n = Number((START_RE.exec(l) || [])[1] || 0); return n > LAST ? 0 : n; };
+const numberOf = (l) => { const n = Number(startOf(l, true)); return n > LAST ? 0 : n; };
 /** The number after the last given one. @param {string} letter @param {number} last @param {string} lang */
 function nextId(letter, last, lang) {
   if (last >= LAST) throw refuse('noNumbers', lang, { id: `${letter}${last}` });
@@ -262,7 +277,7 @@ function sectionsOf(p, code) {
     if (!key) continue;
     if (at[key]) { twice = twice || key; continue; }
     let end = i + 1;
-    const inside = (/** @type {string} */ l) => !/^#{1,2}\s/.test(l) || (key === 'conditions' && START_RE.test(l));
+    const inside = (/** @type {string} */ l) => !/^#{1,2}\s/.test(l) || (key === 'conditions' && !!startOf(l));
     while (end < p.lines.length && (code[end] || inside(p.lines[end]))) end++;
     at[key] = { start: i, end };
   }
@@ -280,6 +295,7 @@ function labelOf(line) {
  * The conditions of the section as lines. The text of a condition and what a person looks at go on over the next lines up to an empty line,
  * a label or a line of another kind. A command and a state are one line. Any other line below is not of the field: it is named, and an
  * edit leaves it where it is. A line that looks like the start of a condition is never of the one above, nor are the lines below it.
+ * A second check or state shows such a line too, whatever it looks like: it is the plain line above them.
  * After an empty line there is free text: a label there is not of the condition.
  * @param {any} p @param {boolean[]} code @param {{ start: number, end: number }} s @param {string} lang
  * @returns {{ items: Item[], warn: string[], unread: number }} unread: the lines that may be conditions, without the sub-items of one
@@ -297,12 +313,18 @@ function itemsOf(p, code, s, lang) {
   let nested = Infinity; // the indent of a sub-item of the condition: deeper lines are of the sub-item
   let unread = 0;
   let list = Infinity; // the indent of the list: a deeper item is a sub-item
+  let was = { warn: 0, unread: 0 }; // before the current condition
+  let plain = -1; // the last line of plain text under it, and the labels below that line
+  /** @type {string[]} */
+  let after = [];
+  /** @type {Set<number>} */
+  const heads = new Set(); // plain lines that have a check and a state of their own
   // A line right under a condition stays with it when a new condition is added below.
   const keep = (/** @type {number} */ i) => { if (cur && cur.end === i) cur.end = i + 1; };
   for (let i = s.start + 1; i < s.end; i++) {
     const line = p.lines[i];
     const m = CONDITION_RE.exec(line);
-    const start = START_RE.test(line);
+    const start = heads.has(i) || !!startOf(line, true);
     if (code[i]) { if (m || start) { warn.push(text('inCode', lang, { l: short(line) })); unread++; } part = null; keep(i); continue; }
     if (!line.trim()) { cur = part = null; continue; }
     if (m) {
@@ -312,10 +334,22 @@ function itemsOf(p, code, s, lang) {
       list = indent(line);
       cur = { num: Number(m[2]), start: i, end: i + 1, text: part, check: null, state: null };
       items.push(cur);
+      was = { warn: warn.length, unread };
+      plain = -1;
       continue;
     }
     const l = cur && indent(line) <= nested && labelOf(line);
     if (cur && l) {
+      if (cur[l.key] && plain >= 0 && !after.includes(l.key)) {
+        // The condition is read once more, now up to that line.
+        heads.add(plain);
+        items.pop();
+        warn.length = was.warn;
+        ({ unread } = was);
+        i = cur.start - 1;
+        continue;
+      }
+      after.push(l.key);
       cur.end = i + 1;
       if (cur[l.key]) { warn.push(text('labelTwice', lang, { id: `c${cur.num}`, v: board.say(LABELS[l.key], lang) })); part = null; continue; }
       part = cur[l.key] = { start: i, end: i + 1, vals: [l.rest], below: [] };
@@ -323,15 +357,19 @@ function itemsOf(p, code, s, lang) {
       continue;
     }
     if (start || ITEM_RE.test(line)) {
-      warn.push(text('loose', lang, { l: short(line) }));
+      const sub = cur && !start && indent(line) > indent(p.lines[cur.start]);
+      warn.push(sub && cur ? text('below', lang, { id: `c${cur.num}`, l: short(line) }) : text('loose', lang, { l: short(line) }));
       if (start || indent(line) <= list) unread++;
       part = null;
+      plain = -1;
       // A sub-item is of its condition. Otherwise the lines below belong to this item, not to the condition above it.
-      if (cur && !start && indent(line) > indent(p.lines[cur.start])) { nested = Math.min(nested, indent(line)); keep(i); } else cur = null;
+      if (sub) { nested = Math.min(nested, indent(line)); keep(i); } else cur = null;
       continue;
     }
     if (/^#|^\s+#+\s/.test(line)) { cur = part = null; continue; }
     keep(i);
+    // A line deeper than a sub-item is of the sub-item.
+    if (indent(line) <= nested) { plain = i; after = []; }
     if (!part) continue;
     more = more && !APART_RE.test(line);
     if (more) { part.vals.push(line.trim()); part.end = i + 1; } else part.below.push(line);
@@ -357,7 +395,7 @@ function belowList(p, code, at, items, lang) {
     last = Math.max(last, numberOf(line));
     if (i < at.conditions.end || code[i]) continue;
     if (/^#{1,2}\s/.test(line)) head = line.replace(/^#+\s*/, '');
-    else if (CONDITION_RE.test(line) || (START_RE.test(line) && !items.some((x) => x.num === numberOf(line)))) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
+    else if (CONDITION_RE.test(line) || (startOf(line) && !items.some((x) => x.num === numberOf(line)))) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
   }
   return { warn, last };
 }

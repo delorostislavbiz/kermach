@@ -924,6 +924,18 @@ describe('an edit loses no condition', () => {
     }
   });
 
+  it.each([[[]], [['  - картой', '    Проверка: человек — картой']]])(
+    'a second check with no other line above it is only named, the state is still of the condition: %j',
+    (lines) => {
+      const own = ['- c1: Заказ оплачен', '  Проверка: человек — оформить', ...lines, '  Проверка: человек — ещё раз'];
+      const text = small([...own, '  Состояние: выполнено 2026-12-21 — да']);
+      const r = goal.read(newProject('ru', { 'g1.md': text }).project);
+      expect(r.active.conditions).toMatchObject([{ id: 'c1', look: 'оформить', state: 'выполнено' }]);
+      expect(reasons(r.warnings).join('\n')).toContain('c1: строка «Проверка» стоит дважды, действует первая');
+      expect(goal.counts(r.active)).toMatchObject({ done: 1, unread: 0 });
+    },
+  );
+
   it.each([
     ['ru', 'Проверка: человек', 'если это продолжение, допишите её в строку выше'],
     ['uk', 'Перевірка: людина', 'якщо це продовження, допишіть його до рядка вище'],
@@ -934,6 +946,8 @@ describe('an edit loses no condition', () => {
     (lang, check, said) => {
       const lines = ['- c1: Заказ оплачен', '  — без звонка', `  ${check} — сайт`, '— и почта'];
       const r = goal.read(newProject(lang, { 'g1.md': small(lines) }).project);
+      // The line is of the condition: it is not asked to become one of its own.
+      expect(reasons(r.warnings).find((w) => w.includes('без звонка'))).not.toContain('- c<');
       for (const line of ['— без звонка', '— и почта']) {
         expect(reasons(r.warnings).find((w) => w.includes(line))).toContain(said);
       }
@@ -1788,7 +1802,8 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
 
   it('a condition with a slip in its line is not only called absent: the line is shown', () => {
     const { project } = newProject('ru', { 'g1.md': small([...condition('c1'), '- c2. Чек']) });
-    const line = '- g1.md: «- c2. Чек» — нужно «- c<номер>: текст», условием эта строка не считается\n';
+    const line =
+      '- g1.md: «- c2. Чек» — нужно «- c<номер>: текст», условием эта строка не считается; если это продолжение, допишите её в строку выше\n';
     putCard(project, 't1', 'goal: c1');
     // Nothing is said to be absent: the remarks of the goal are for `kermach roadmap goal`.
     expect(roadmap(project, 'check').out).toBe(NO_ERRORS);
