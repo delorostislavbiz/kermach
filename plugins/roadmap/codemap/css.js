@@ -15,8 +15,8 @@ const CALLS = '';
 
 /** A selector longer than this is cut in the map. */
 const SIG_MAX = 120;
-/** A line longer than this with PACKED_RULES rules or more was written by a program that compresses sheets. */
-const PACKED_LINE = 2000;
+/** A line longer than this with PACKED_RULES rules or more was written by a program that compresses sheets. An animation in one line is shorter. */
+const PACKED_LINE = 1000;
 const PACKED_RULES = 20;
 
 /** Comments, strings, addresses without quotes, escaped characters, letters that are not Latin, and the brackets of an HTML comment. */
@@ -32,14 +32,14 @@ const HEAD_MAX = 2000;
 const JOINS = new Set(['descendant_selector', 'child_selector', 'sibling_selector', 'adjacent_sibling_selector', 'namespace_selector']);
 
 /**
- * The sheet with everything odd covered by plain characters, of the same length: a place in it is the same place in the text.
+ * The sheet with everything odd covered by plain characters, of the same length: a place in it is the same place in the text. Lines of comments stay lines.
  * After it a brace, a semicolon, a comma or a dot is always what it looks like.
  * @param {string} text
  */
 const plain = (text) => text.replace(ODD, (m, /** @type {number} */ at) => {
   const c = m[0];
   if (c === '"' || c === "'") return m.length > 1 ? `"${'x'.repeat(m.length - 2)}"` : ' ';
-  if (c === '/' || c === '<' || c === '-') return ' '.repeat(m.length);
+  if (c === '/' || c === '<' || c === '-') return m.replace(/[^\n]/g, ' ');
   return c === '\ufeff' && at === 0 ? ` ${'a'.repeat(m.length - 1)}` : 'a'.repeat(m.length);
 });
 
@@ -59,8 +59,13 @@ const flat = (s) => s.slice(0, 20 * SIG_MAX).replace(COMMENT, ' ').replace(/\s+/
  */
 function isPacked(p) {
   let packed = 0;
-  for (const line of p.split('\n')) if (line.length > PACKED_LINE && line.split('{').length > PACKED_RULES) packed += line.length;
-  return packed * 2 > p.length;
+  let all = 0;
+  for (const l of p.split('\n')) {
+    const line = l.trim(); // a comment is blank here: it is not text of the sheet
+    all += line.length;
+    if (line.length > PACKED_LINE && line.split('{').length > PACKED_RULES) packed += line.length;
+  }
+  return packed * 2 > all;
 }
 
 /**
@@ -68,8 +73,14 @@ function isPacked(p) {
  * @typedef {{ at: number, name: number, end: number, value: number }} Var at: the name; name: its end; value: where the value starts (0 for @property); end: the end of the value
  */
 
-/** The selectors of `@scope (.card) to (.content)` as a list, of the same length. @param {string} head */
-function scopeOf(head) {
+/**
+ * The selectors of an at-rule, of the same length: `@scope (.card) to (.content)` as a list, and the old writing of nested rules, `@nest .card &`.
+ * Other at-rules have none: a dot there is a number or a name of a layer.
+ * @param {string} head
+ */
+function headOf(head) {
+  if (/^@(?:nest|at-root)\s/i.test(head)) return head.replace(/^@[\w-]+/, (m) => ' '.repeat(m.length));
+  if (!/^@scope\s*\(/i.test(head)) return '';
   const s = head.replace(/^@scope/i, (m) => ' '.repeat(m.length)).replace(/\)\s*to\s*\(/i, (m) => ','.padEnd(m.length));
   const from = s.indexOf('(');
   const to = s.lastIndexOf(')');
@@ -123,7 +134,7 @@ function cut(p) {
       if (head[0] === '@') {
         const prop = /^@property\s+(?=--[\w-])/i.exec(head);
         if (prop) { const at = i + prop[0].length; vars.push({ at, name: at + (/^[\w-]+/.exec(p.slice(at, end)) || [''])[0].length, value: 0, end: at }); }
-        head = /^@scope\s*\(/i.test(head) ? scopeOf(head) : '';
+        head = headOf(head);
       }
       const rule = head.search(NAME) < 0 ? null : { at: i, head, end: p.length };
       if (rule) rules.push(rule);
@@ -161,6 +172,8 @@ function selectorsOf(ps, list) {
  * @param {any} ps the parser from openParser @param {string} text
  */
 function extract(ps, text) {
+  // UTF-16 read as UTF-8: with a byte order mark or without it. The file is named among the ones that could not be read, not taken as an empty one.
+  if (/^(?:\ufffd\ufffd|[^\0]?\0)/.test(text)) throw new Error('not UTF-8');
   const none = { ns: /** @type {string[]} */ ([]), broken: false, calls: /** @type {any[][]} */ ([]), imports: /** @type {string[][]} */ ([]) };
   const p = plain(text);
   if (isPacked(p)) return { symbols: [], ...none, packed: true };
@@ -231,6 +244,8 @@ function extract(ps, text) {
 
 /** Is it a record of a style sheet. @param {{ lang: string }} rec */
 const isSheet = (rec) => rec.lang === 'css';
+/** The same by the path, where the record is not read. @param {string} file */
+const isSheetPath = (file) => /\.css$/i.test(file);
 /** Is a name asked about with the sign of CSS: .btn, #main, --accent. @param {string} asked */
 const isSigned = (asked) => /^(?:[.#]|--)[^\s]/.test(asked);
 
@@ -258,9 +273,9 @@ const REASONS = [['big', 'больше 1 МБ'], ['minified', 'сжатый'], [
 function missing(head, files, fits) {
   const skipped = head && head.skipped || {};
   return [
-    ...REASONS.flatMap(([key, why]) => (Array.isArray(skipped[key]) ? skipped[key] : []).filter((/** @type {any} */ f) => typeof f === 'string' && /\.css$/i.test(f)).map((/** @type {string} */ file) => ({ file, why }))),
+    ...REASONS.flatMap(([key, why]) => (Array.isArray(skipped[key]) ? skipped[key] : []).filter((/** @type {any} */ f) => typeof f === 'string' && isSheetPath(f)).map((/** @type {string} */ file) => ({ file, why }))),
     ...files.filter((r) => isSheet(r) && r.packed).map((r) => ({ file: r.file, why: 'сжатый' })),
   ].filter((x) => fits(x.file)).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 }
 
-module.exports = { QUERY, CALLS, extract, isSheet, isSigned, find, detail, missing };
+module.exports = { QUERY, CALLS, extract, isSheet, isSheetPath, isSigned, find, detail, missing };
