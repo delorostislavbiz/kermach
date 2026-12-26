@@ -8,6 +8,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const checkAllow = require('../roadmap/check-allow');
+const checkRun = require('../roadmap/check-run');
 
 const DIR = path.join('.kermach', 'credits');
 const NAME_RE = /^c(\d{1,6})\.md$/;
@@ -318,8 +320,6 @@ function edit(dir, id, o, allow) {
 // a command gatekeeper hook), then a commit of the copy, then "How to verify" in the copy, then the result passed / failed, the price, and the cN.log journal next to the job.
 // accept merges the copy into the project and deletes it; reject deletes the copy; retry is "Allow and repeat"; diff shows the copy's changes for the panel.
 
-/** How long to wait for "How to verify". */
-const CHECK_MS = 10 * 60 * 1000;
 /**
  * git in the copy allows only these subcommands, right after git: no push, pull, fetch, clone, remote, config (git push from the copy would go
  * to the real remote). It is an allowlist, not a blocklist: "git -c core.sshCommand=... push" and "git -C .." would slip past a blocklist.
@@ -758,27 +758,37 @@ function readOut(c, fn) {
   for (const s of [c.stdout, c.stderr]) if (s) { s.setEncoding('utf8'); s.on('data', fn); }
 }
 
-/** "How to verify" in the copy: through the OS shell, with a time ceiling. @param {string} cmd @param {string} cwd @returns {Promise<{ code: number, out: string }>} */
-function runCheck(cmd, cwd) {
-  const { spawn } = require('child_process');
-  return new Promise((resolve) => {
-    let out = '';
-    let c;
-    try { c = spawn(cmd, { cwd, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: -1, out: String(e) }); return; }
-    readOut(c, (s) => { if (out.length < 200000) out += s; });
-    const t = setTimeout(() => {
-      out += `\n(проверка дольше ${CHECK_MS / 60000} мин — остановлена)`;
-      if (process.platform === 'win32' && c.pid) spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(c.pid)], { windowsHide: true, stdio: 'ignore' });
-      else c.kill();
-    }, CHECK_MS);
-    c.on('error', (e) => { clearTimeout(t); resolve({ code: -1, out: out + String(e) }); });
-    c.on('close', (code) => { clearTimeout(t); resolve({ code: code === null ? -1 : code, out }); });
-  });
+/**
+ * The command that checks the job, as it is now: check_run of its card, else the command of the job itself. A command of a card came
+ * with the board, so it goes only with the consent of the person (check-allow.js); no says why it does not, '' if it does.
+ * later: it is approved, but names a file that is not there yet. A job without a card has the command the person gave it.
+ * @param {string} dir @param {Record<string, string>} h the header @param {string} dataDir @param {string} files the folder with the files of the command
+ * @returns {{ line: string, no: string, later: boolean, heavy: boolean }}
+ */
+function checkNow(dir, h, dataDir, files) {
+  if (!h.card) return { line: h.check || '', no: '', later: false, heavy: false };
+  /** @type {any} */
+  let card = null;
+  try { card = require('../roadmap/board').oneCard(dir, h.card); } catch { /* without the card the command of the job is judged */ }
+  const v = checkAllow.verdict(path.join(dataDir, 'plugins-data', 'roadmap'), dir, checkAllow.ofJob(card || { id: h.card }, h.check), files);
+  const cut = (/** @type {string} */ s) => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
+  const again = `в карте ${h.card}, верните её в очередь и снова отправьте на кредиты`;
+  const no = {
+    none: '',
+    ok: '',
+    new: `команда проверки не утверждена (${cut(v.line)}). Утвердите её ${again}`,
+    changed: v.line ? `команду проверки изменили после отправки карты (стало: ${cut(v.line)}). Утвердите её ${again}`
+      : `команду проверки убрали из карты после отправки (было: ${cut(v.was || '')}). Решите это ${again}`,
+    bad: `такую команду проверки программа не запускает: ${v.why === 'sign' ? `знак ${v.what}` : `${v.why} ${v.what || ''}`.trim()} (${cut(v.line)}). Поправьте её ${again}`,
+    broken: `файл утверждений не читается (${v.what})`,
+  }[v.st];
+  return { line: v.line, no, later: v.st === 'new' && !!v.later, heavy: !!(card && card.check_heavy) };
 }
 
 /**
  * Run an "agent" job. The copy is the job's own (branch kermach/credits-cN); a repeat uses the same copy.
- * The result: rejected commands give "failed: permission X needed" and need; if the agent did not finish, failed; otherwise "How to verify" decides.
+ * The result: rejected commands give "failed: permission X needed" and need; if the agent did not finish, failed; otherwise "How to verify" decides (checkNow,
+ * roadmap/check-run.js). A check that may not run or could not start gives "not checked": the work is not to blame. If it may not run already now, the agent is not started.
  * The price is the sum of the job's runs; each run is a line in the spending journal (<data>/credits/journal.jsonl, the job field) and in cN.log.
  * @param {string} dir the project folder
  * @param {string} id
@@ -815,6 +825,17 @@ async function run(dir, id, opt) {
   const say = opt.out || (() => {});
   const logFile = path.join(root(dir), `${id}.log`);
   const log = (/** @type {string} */ s) => { try { fs.appendFileSync(logFile, s.endsWith('\n') ? s : `${s}\n`); } catch { /* the journal is secondary */ } };
+  const given = h.check;
+  const first = checkNow(dir, h, opt.dataDir, h.copy && fs.existsSync(h.copy) ? h.copy : dir);
+  if (first.no && !first.later) {
+    const result = oneLine(`не проверено: ${first.no}`);
+    const cost = String(Number(h.cost) || 0);
+    patch(j.file, { status: 'не прошло', result, need: '', pid: '', pid_at: '', closed: stamp() });
+    if (redo) { try { redoFinish(j, 'не прошло', result, 0, cost); } catch { /* the result is in the header */ } }
+    log(`${stamp()} агент не запускался: ${result}`);
+    return { id, status: 'не прошло', result, cost, need: [], copy: h.copy || '', session: h.session || '', ...(redo ? { redo: redo.n } : {}) };
+  }
+  if (first.line !== given) { patch(j.file, { check: first.line }); h.check = first.line; }
   const wt = worktree();
   let copy = h.copy;
   let branch = h.branch;
@@ -836,7 +857,9 @@ async function run(dir, id, opt) {
       throw e;
     }
   }
-  const allow = list(h.allow, ';');
+  // The agent gets the command of a card only while it is approved; the list in the job file may still have it.
+  const same = (/** @type {string} */ a, /** @type {string} */ b) => !!b && norm(a) === norm(allowLine([b]));
+  const allow = h.card ? [...(first.line && !first.no ? [first.line] : []), ...list(h.allow, ';').filter((c) => !same(c, given) && !same(c, first.line))] : list(h.allow, ';');
   const crypto = require('crypto');
   // A rework continues the previous conversation: the agent remembers what it did and sees its own changes in the copy.
   const session = redo ? h.session : crypto.randomUUID();
@@ -882,18 +905,33 @@ async function run(dir, id, opt) {
   const need = [...new Set([
     ...(Array.isArray(res.denied) ? res.denied : []).filter((d) => /^(Bash|PowerShell)$/.test(d.tool) && d.command).map((d) => norm(d.command)),
     ...[...String(res.text || '').matchAll(/не хватило разрешения на\s+[«"`]?([^\n»"`]+)/g)].map((m) => norm(m[1]).replace(/[.。]$/, '')),
-  ])].filter(Boolean);
+  ])].filter((c) => c && !(first.no && (same(c, first.line) || c.startsWith(`${norm(first.line)} `))));
   let status = 'не прошло';
   let result;
   if (need.length) result = `не прошло: нужно разрешение ${need.join(' ; ')}`;
   else if (!res.ok) result = `не прошло: агент не закончил (${res.subtype}${res.error ? `: ${res.error}` : ''})`;
   else if (h.check) {
-    say(`\n▸ Как проверить: ${h.check}\n`);
-    const ck = await runCheck(h.check, copy);
-    log(`--- как проверить: ${h.check} (код ${ck.code})\n${plain(ck.out).trimEnd()}`);
-    say(ck.out);
-    const last = plain(ck.out).trim().split('\n').pop() || '';
-    if (ck.code === 0) { status = 'прошло'; result = `прошло: проверка прошла (${h.check})`; } else result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
+    const now = checkNow(dir, h, opt.dataDir, copy);
+    if (now.later) result = `не прошло: в копии нет файла, который называет команда проверки (${now.line})`;
+    else if (now.no) result = `не проверено: ${now.no}`;
+    else {
+      const cmd = now.line;
+      say(`\n▸ Как проверить: ${cmd}\n`);
+      const ck = await checkRun.run({
+        cmd, cwd: copy, heavy: now.heavy, flag: path.join(dir, LOAD_FLAG),
+        // It may have waited for hours: the line and the consent are looked at again.
+        may: () => { const v = checkNow(dir, h, opt.dataDir, copy); return v.no || (v.line === cmd ? '' : 'команду проверки изменили, пока она ждала очереди'); },
+        onWait: (what) => { const m = what === 'load' ? `проверка тяжёлая и ждёт: стоит флаг нагрузки ${LOAD_FLAG}` : 'проверка ждёт: на этом компьютере идёт другая'; say(`${m}\n`); log(m); },
+      });
+      log(`--- как проверить: ${cmd} (${ck.st}, код ${ck.code}, ${Math.round(ck.ms / 1000)} с)\n${plain(ck.out).trimEnd()}`);
+      say(ck.out);
+      const last = plain(ck.out).trim().split('\n').pop() || '';
+      if (ck.st === 'passed') { status = 'прошло'; result = `прошло: проверка прошла (${cmd})`; }
+      else if (ck.st === 'failed') result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
+      else if (ck.st === 'timeout') result = `не прошло: проверка не уложилась в ${checkRun.LIMIT_MS / 60000} мин и остановлена (${cmd})`;
+      else if (ck.why === 'refused') result = `не проверено: ${ck.what}`;
+      else result = `не проверено: команда проверки не запустилась — ${ck.why === 'program' ? 'на компьютере нет нужной программы' : ck.what || ck.why} (${cmd}). Правки агента целы, они в копии`;
+    }
   } else { status = 'прошло'; result = `прошло: проверки нет, агент закончил — ${res.text || ''}`; }
   result = oneLine(result);
   patch(j.file, { status, result, need: need.join(' ; '), cost, pid: '', pid_at: '', closed: stamp() });
@@ -1034,7 +1072,7 @@ function grants(dataDir) {
 // "Use up the remainder": in the last "days" days before the nearest grant expires, queue jobs run one by one while its remainder
 // is above the reserve; before each, the load-flag file (a Russian-named .txt) in the project root is checked. The decision is the pure function plan(): everything is an input, no clock and no disk.
 
-const LOAD_FLAG = 'СТОП-НАГРУЗКА.txt';
+const { LOAD_FLAG } = checkRun;
 const TOPUP_DAYS = 5;
 const TOPUP_RESERVE = 5;
 const JOURNAL = path.join('credits', 'journal.jsonl');
@@ -1685,4 +1723,4 @@ function make(ctx) {
 // The storage is properties of the factory: cli.js and request.js take them as before (require('./main').read and so on).
 module.exports = Object.assign(make, { DIR, KINDS, EFFORTS, STATUS, MODEL, EDITABLE, root, read, scan, scanMemo, add, get, done, edit, guessKind, list, parse,
   cmdAllowed, splitCmd, alive, sameProc, procState, procStateAsync, busyAsync, running, selfStart, run, accept, reject, retry, diff, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
-  journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, runCheck, readOut });
+  journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, readOut });

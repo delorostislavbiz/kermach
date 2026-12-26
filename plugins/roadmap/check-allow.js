@@ -64,9 +64,9 @@ class CheckError extends Error {
 
 /**
  * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string> }} Store
- * @typedef {{ id: string, check_run?: string }} Card
+ * @typedef {{ id: string, check_run?: string, words?: boolean }} Card words: the command is not of the key check_run, see ofJob
  * @typedef {'none' | 'new' | 'ok' | 'changed' | 'bad' | 'broken'} St
- * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string }} Verdict
+ * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean }} Verdict
  */
 
 /** @param {string} project */
@@ -75,6 +75,17 @@ const projectKey = (project) => (POSIX ? path.resolve(project) : path.resolve(pr
 const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${crypto.createHash('sha1').update(projectKey(project)).digest('hex').slice(0, 16)}.json`);
 /** The command of a card; one sign past the limit is enough to see that it is too long. @param {Card} card */
 const lineOf = (card) => String(card.check_run || '').trim().slice(0, LINE_MAX + 1);
+/**
+ * The card as its job on credits checks it: without the key check_run the command is the one of the job, taken from the words of
+ * the card. It came with the board too, so it needs the same consent. @param {Card} card @param {string} [check] the command of the job @returns {Card}
+ */
+const ofJob = (card, check) => (lineOf(card) || !check ? card : { id: card.id, check_run: check, words: true });
+/** The command and what it was when the agent started. Words do not take the place of a command that has been taken out of the card. @param {Store} s @param {Card} card */
+function seen(s, card) {
+  const kept = Object.hasOwn(s.lines, card.id) ? s.lines[card.id] : undefined;
+  const line = card.words && kept ? '' : lineOf(card);
+  return { line, was: kept === undefined || (card.words && !kept) ? line : kept };
+}
 
 /** @param {string} dataDir @param {string} project @returns {Store} */
 function read(dataDir, project) {
@@ -154,9 +165,9 @@ function patternWords(pattern) {
 /**
  * Whether the word is a file of the project, by a path from its folder. The file must be there: a word that is not a file
  * is a script, a package or an image to one program or another.
- * @param {string} project @param {string} word
+ * @param {string} project @param {string} word @param {boolean} [soon] a file that is not there yet will do
  */
-function isFile(project, word) {
+function isFile(project, word, soon = false) {
   const quoted = /^"[^"]+"$/.test(word);
   const name = quoted ? word.slice(1, -1) : word;
   if (!(quoted ? QUOTED : BARE).test(name) || /^[-@~/\\ ]|[/\\ ]$/.test(name)) return false;
@@ -169,19 +180,19 @@ function isFile(project, word) {
     // The links on the way are followed: the file itself must be in the project.
     const rel = path.relative(fs.realpathSync.native(project), fs.realpathSync.native(full));
     return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
-  } catch { return false; }
+  } catch (e) { return soon && /** @type {any} */ (e).code === 'ENOENT'; }
 }
 /** @param {string} word */
 const isName = (word) => NAME.test(word) && /[\p{L}\p{N}]/u.test(word) && !word.split(',').some((n) => n.startsWith('-'));
 
-/** @param {string} project @param {string} id @param {string[]} ws @param {string[]} pattern */
-function fits(project, id, ws, pattern) {
+/** @param {string} project @param {string} id @param {string[]} ws @param {string[]} pattern @param {boolean} [soon] */
+function fits(project, id, ws, pattern, soon) {
   const at = pattern.indexOf(FILES);
   const extra = ws.length - pattern.length;
   if (at < 0 ? extra !== 0 : extra < 0) return false;
   return ws.every((w, i) => {
     const p = at < 0 || i < at ? pattern[i] : i <= at + extra ? FILES : pattern[i - extra];
-    if (p === FILES) return isFile(project, w);
+    if (p === FILES) return isFile(project, w, soon);
     if (p === NAMES) return isName(w);
     return p === CARD ? w === id : w === p;
   });
@@ -241,16 +252,17 @@ function suggest(project, id, ws) {
  * Whether the check command of this card may be run now: only when st is "ok". The card is given as it is on the disk now.
  * none: there is no command; new: it is not approved; changed: it is not the one the agent started with (was);
  * bad: such a command is never run (why, what); broken: the approvals cannot be read (what).
- * @param {string} dataDir @param {string} project @param {Card} card @returns {Verdict}
+ * later: it is new only because a file it names is not there yet.
+ * @param {string} dataDir @param {string} project @param {Card} card @param {string} [root] where its files lie, if in a copy of the project @returns {Verdict}
  */
-function verdict(dataDir, project, card) {
-  const line = lineOf(card);
+function verdict(dataDir, project, card, root = project) {
   /** @type {Store} */
   let s;
   try { s = read(dataDir, project); } catch (e) {
+    const line = lineOf(card);
     return line ? { st: 'broken', line, what: /** @type {CheckError} */ (e).what, pattern: '' } : { st: 'none', line, pattern: '' };
   }
-  const was = Object.hasOwn(s.lines, card.id) ? s.lines[card.id] : line;
+  const { line, was } = seen(s, card);
   const changed = was === line ? null : { st: /** @type {const} */ ('changed'), was };
   if (!line) return { st: 'none', line, pattern: '', ...changed };
   /** @type {string[]} */
@@ -259,9 +271,10 @@ function verdict(dataDir, project, card) {
     const { code, what } = /** @type {CheckError} */ (e);
     return { st: 'bad', line, pattern: '', why: code, what, ...changed };
   }
-  const found = s.allow.find((a) => { try { return fits(project, card.id, ws, patternWords(a.pattern)); } catch { return false; } });
+  const find = (/** @type {boolean} */ soon) => s.allow.find((a) => { try { return fits(root, card.id, ws, patternWords(a.pattern), soon); } catch { return false; } });
+  const found = find(false);
   if (found) return { st: 'ok', line, pattern: found.pattern, ...changed };
-  return { st: 'new', line, pattern: suggest(project, card.id, ws), ...changed };
+  return { st: 'new', line, pattern: suggest(root, card.id, ws), ...(find(true) ? { later: true } : {}), ...changed };
 }
 
 /**
@@ -269,9 +282,9 @@ function verdict(dataDir, project, card) {
  * @param {string} dataDir @param {string} project @param {Card} card @param {{ line: string, pattern: string, at: string }} o
  */
 function approve(dataDir, project, card, o) {
-  const line = lineOf(card);
-  if (o.line !== line) throw new CheckError('moved');
   const s = read(dataDir, project);
+  const { line } = seen(s, card);
+  if (o.line !== line) throw new CheckError('moved');
   if (line) {
     const ws = commandWords(line);
     const p = patternWords(o.pattern);
@@ -282,7 +295,8 @@ function approve(dataDir, project, card, o) {
       s.allow.push({ pattern, at: o.at });
     }
   }
-  if (Object.hasOwn(s.lines, card.id)) s.lines[card.id] = line;
+  // The line kept is the one of the key: the words of a card are not in it.
+  if (Object.hasOwn(s.lines, card.id)) s.lines[card.id] = card.words ? '' : line;
   write(dataDir, project, s);
 }
 
@@ -325,4 +339,4 @@ function remember(dataDir, project, cards) {
   };
 }
 
-module.exports = { verdict, approve, forget, remember, CheckError };
+module.exports = { verdict, ofJob, approve, forget, remember, CheckError };

@@ -27,6 +27,7 @@ if (mode === 'tree') {
   const all = () => fs.readFileSync(file, 'utf8').trim().split('\\n').length === 3;
   const leaves = how === 'broken' ? n === 1 : how !== 'chain' && n > 0;
   setInterval(() => { if (leaves && all()) process.exit(0); }, 20);
+  setTimeout(() => process.exit(9), 60000);
 }
 `;
 /** The runner in a process of its own, as a job on credits is. */
@@ -41,8 +42,8 @@ for (const [f, text] of Object.entries(plan.files)) fs.writeFileSync(f, text);
 fs.writeFileSync(job.out, JSON.stringify({ ok: true, subtype: 'success', cost: 0.01, denied: plan.denied, text: 'done' }));
 `;
 
-/** Every process the tests have started, by the number; all of them must be gone in the end. */
-const pids: number[] = [];
+/** The processes the tests and the program under them have started; all of them must have ended. By the number they cannot be told: Windows gives it to others. */
+const started: import('node:child_process').ChildProcess[] = [];
 const dirs: string[] = [];
 const stops: (() => void)[] = [];
 /** Where the stand-in of the agent lies now. */
@@ -66,7 +67,7 @@ beforeAll(() => {
   vi.spyOn(cp, 'spawn').mockImplementation(((file: string, args: string[], o: object) => {
     const agent = Array.isArray(args) && String(args[0]).endsWith('credits-tab.js');
     const c = agent ? spawn(file, [path.join(agentDir, 'agent.cjs'), ...args.slice(1)], o) : spawn(file, args, o);
-    if (c.pid) pids.push(c.pid);
+    if (c.pid) started.push(c);
     return c;
   }) as any);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-set-'));
@@ -84,7 +85,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const s of stops.splice(0)) s();
-  await gone(pids);
+  const left = () => started.filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.spawnfile);
+  await expect.poll(left, { timeout: 5000 }).toEqual([]);
+  started.length = 0;
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 });
 afterAll(() => vi.restoreAllMocks());

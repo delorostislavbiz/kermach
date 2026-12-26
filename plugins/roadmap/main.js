@@ -1585,8 +1585,11 @@ module.exports = (ctx) => {
   /** What the person does with the check command of a card in the window: only there, a terminal has no way to it. @param {string} id @param {(c: any) => void} [act] */
   const checkOf = (id, act) => {
     try {
-      const c = cardNowOf(id);
-      if (!c) return { error: 'gone' };
+      const card = cardNowOf(id);
+      if (!card) return { error: 'gone' };
+      // A card on credits without check_run: the program runs the command of its job, so the person sees and approves that one.
+      const job = card.check_run ? null : credJobs()[id];
+      const c = checkAllow.ofJob(card, job ? job.head.check : '');
       if (act) act(c);
       return { ...checkAllow.verdict(ctx.dataDir, project, c), folder: project };
     } catch (e) {
