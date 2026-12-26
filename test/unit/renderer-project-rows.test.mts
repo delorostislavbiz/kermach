@@ -385,6 +385,7 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
+  // divergence: D-090
   it('N7: "..." has the lines that the plugins of a person put at the bottom of the left panel (`show`, place `side`)', async () => {
     await panel(ProjectRowCases.N7)((p) =>
       Effect.gen(function* () {
