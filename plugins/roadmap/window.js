@@ -3432,13 +3432,13 @@ function roadmapSetup(host) {
    * @param {'compose' | 'adopt' | 'pickPlan'} [how]
    */
   /**
-   * The reason for an openTask refusal in the window language (t1610): main.js and prompt.js give why { k, v } next to the Russian error. A Russian window and an unknown key use error as it is.
+   * The reason for an openTask refusal in the window language (t1610): main.js and prompt.js give why { k, v } next to the Russian error. An unknown key uses error as it is.
    * @param {any} r the api answer
    */
   const whyOf = (r) => {
     const e = (r && r.error) || '?';
     const w = r && r.why;
-    if (I18n.lang() === 'ru' || !w || !Object.hasOwn(WHY, w.k)) return e;
+    if (!w || !Object.hasOwn(WHY, w.k)) return e;
     return WHY[w.k](w.v && typeof w.v === 'object' ? w.v : {});
   };
   /** The task tab name in a refusal reason (t1818): main.js sends bag (compose, newcard, orch) and the Russian of; an unknown bag uses of as it is. @param {any} v */

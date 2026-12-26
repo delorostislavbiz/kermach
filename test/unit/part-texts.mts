@@ -6,10 +6,13 @@
 // What is read:
 //   - `I18n.t`, `I18n.n` (also `w.I18n.t`) and the wrappers a file makes over them: `const T = (k, en, v) =>
 //     I18n.t(`roadmap.${k}`, en, v)`. The text is every string inside the argument, so a choice of two texts too;
+//   - the tables such a call takes its text from by a key (`EFFORT[e.key]`): the strings of the table's values. The
+//     table is an object literal of the same file; its own keys are not read, they may be words of the data;
 //   - the tables whose rows go into such a call through variables: a key and its text side by side in an array
 //     (`['new', 'nt.new', 'new']`, and `['g', 'zel', 'green']` where the key is built from the word), and a row with the
 //     field `key` (`{ key: 'what', en: 'what to do' }`).
-// A text that comes from main in a variable is not seen here.
+// Not seen here: a text that comes from main in a variable, and the `side.js` of automations and tasks, two window parts
+// that keep their Russian texts in the code (D-093).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'vite-plus';
@@ -85,6 +88,21 @@ export function partTexts(root: string, known: (key: string) => boolean): PartTe
     const add = (key: string, texts: string[], at: Node) =>
       void out.push({ key, texts, file, line: s.slice(0, at.start).split('\n').length });
 
+    /** The object literals of the file, by the name of their variable. */
+    const tables = nodes.filter(
+      (n) => n.type === 'VariableDeclarator' && isNode(n['init']) && n['init'].type === 'ObjectExpression',
+    );
+    /** The rows of the tables the text of a call is taken from: those of `X` for `X[key]` and for `(X)[key]`, a cast. */
+    const tableRows = (text: unknown): Node[] => {
+      const names = [...walk(text)]
+        .filter((x) => x.type === 'MemberExpression')
+        .map(({ object: o }) => nameOf(isNode(o) && o.type === 'ParenthesizedExpression' ? o['expression'] : o));
+      return tables
+        .filter((n) => names.includes(nameOf(n['id'])))
+        .flatMap((n) => (n['init'] as Node)['properties'] as Node[])
+        .filter((p) => p.type === 'Property');
+    };
+
     // The wrappers: a named function that gives its own parameters to the engine. The parameter of the text may go
     // through a variable first (Credits takes its own dictionary before it).
     const prefixes = new Map<string, string>();
@@ -124,7 +142,9 @@ export function partTexts(root: string, known: (key: string) => boolean): PartTe
         const prefix = own ? '' : prefixes.get(nameOf(n['callee']));
         if (prefix === undefined) continue;
         const key = stringOf(args[0]);
-        add(key === undefined ? '' : prefix + key, stringsIn(args[own === 'n' ? 2 : 1]), n);
+        const text = args[own === 'n' ? 2 : 1];
+        add(key === undefined ? '' : prefix + key, stringsIn(text), n);
+        for (const row of tableRows(text)) add('', stringsIn(row['value']), row);
       } else if (n.type === 'ArrayExpression') {
         const row = n['elements'] as unknown[];
         for (const [i, x] of row.entries()) {

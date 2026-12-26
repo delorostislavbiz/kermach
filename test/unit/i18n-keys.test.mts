@@ -144,6 +144,12 @@ describe('the texts of the window parts of the plugins', () => {
     const keys = new Set([...all.filter((x) => x.key && x.texts.length).map((x) => x.key), ...built]);
     expect([...keys].filter((k) => !Object.hasOwn(ru, k))).toEqual([]);
   });
+  it('do not depend on lang() being "ru": under Russian it is an empty string', () => {
+    const asks = partFiles(ROOT).filter((f) =>
+      /\blang\(\)\s*[!=]==?\s*['"]ru['"]/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')),
+    );
+    expect(asks).toEqual([]);
+  });
   it('are found in each kind of call (a probe line of each)', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-part-texts-'));
     try {
@@ -167,12 +173,18 @@ describe('the texts of the window parts of the plugins', () => {
         `${T}const ROWS = [['new', 'key', 'новые']];`,
         T + "const ROWS = [['g', 'go', 'идёт']]; T(`st.${x}`, y);",
         "const ROWS = [{ key: 'what', en: 'что сделать' }];",
+        T + "const NAMES = { go: 'going', no: 'нет' }; T(`st.${x}`, NAMES[x]);",
+        T + "const NAMES = { go: 'идёт' }; T(`st.${x.key}`, NAMES[x.key] || x.word);",
+        T + "const NAMES = { go: 'идёт' }; T(`st.${x}`, /** @type {any} */ (NAMES)[x]);",
       ])
         expect(at(line), line).toBe(1);
       // Words of the data and of the journal are not texts of the window.
       for (const line of [
         "I18n.t('a.key', 'Open'); if (s === 'идёт') host.log(`в фоне: ${s}`);",
         `${T}T('key', 'Open'); api('save', 'готово'); const S = { 'идёт': { key: 'run', en: 'active' } };`,
+        // A table of the data: its words are the keys, or the call does not take its text from it.
+        T + "const NAMES = { 'идёт': 'going' }; T(`st.${x}`, NAMES[x]);",
+        T + "const WORDS = { go: 'идёт' }; T(`st.${WORDS[x]}`, 'going'); save(WORDS[x]);",
       ])
         expect(at(line), line).toBe(0);
     } finally {

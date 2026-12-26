@@ -86,6 +86,35 @@ describe('the dictionary of Credits', () => {
     expect(asked.length).toBe(n);
   });
 
+  it('an answer that comes after the language has changed is not taken', async () => {
+    let lang = '';
+    let changed = () => {};
+    const rows: any[] = [];
+    const answers = new Map<string, (r: unknown) => void>();
+    const onChange = (cb: () => void) => {
+      changed = cb;
+      return () => {};
+    };
+    vi.stubGlobal('document', { createElement: element, head: element(), body: element(), activeElement: null });
+    vi.stubGlobal('window', { I18n: { lang: () => lang, t: (_: string, en: string) => en, onChange } });
+    const stop = creditsSetup({
+      side: { appendChild: (el: any) => rows.push(el), hidden: true },
+      call: async (cmd: string, l: string) =>
+        cmd === 'i18n' ? new Promise((done) => answers.set(l, done)) : { error: 'off' },
+    });
+    const text = () => rows[0].querySelector('.lb').textContent;
+    lang = 'uk';
+    changed();
+    expect([...answers.keys()]).toEqual(['ru', 'uk']);
+    answers.get('uk')?.({ dict: { 'credits.title': 'Кредити' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text()).toBe('Кредити');
+    answers.get('ru')?.({ dict: { 'credits.title': 'Кредиты' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text()).toBe('Кредити');
+    stop();
+  });
+
   it('no dictionary of the language is an answer: the row is seen at once', async () => {
     const { asked, row, stop } = start(0, { dict: null });
     await vi.advanceTimersByTimeAsync(60_000);
