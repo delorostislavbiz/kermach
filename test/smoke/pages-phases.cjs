@@ -34,6 +34,7 @@ const PHASES = [
   { name: 'seed' },
   { name: 'upgrade', after: 'seed' },
   { name: 'sizes' },
+  { name: 'plugin-pages' },
 ];
 
 /**
