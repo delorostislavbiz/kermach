@@ -214,6 +214,19 @@
           "id": "broken",
           "name": "A broken one",
           "error": "no text"
+        },
+        {
+          "id": "files",
+          "name": "The files",
+          "source": "files",
+          "files": "notes/*.md",
+          "model": "haiku",
+          "maxTokens": 500,
+          "effort": "low",
+          "web": true,
+          "fetch": false,
+          "code": false,
+          "instruction": "Look at the file"
         }
       ]
     },
@@ -275,10 +288,31 @@
       "dict": {}
     }
   },
-  "at the start": [],
+  "at the start": [
+    [
+      "credits list"
+    ]
+  ],
   "steps": {
     "it is opened": {
-      "calls": [],
+      "calls": [
+        [
+          "history status"
+        ],
+        [
+          "history list",
+          {
+            "scope": "project",
+            "agent": "all",
+            "offset": 0,
+            "projectId": "<id>",
+            "cwd": "<project>"
+          }
+        ],
+        [
+          "credits list"
+        ]
+      ],
       "shows": {
         "words": [
           "4,20",
@@ -313,6 +347,9 @@
         [
           "credits run",
           "c1"
+        ],
+        [
+          "credits list"
         ],
         [
           "credits log",
@@ -417,6 +454,50 @@
         ]
       }
     },
+    "a timer reads the list and the open log": {
+      "calls": [
+        [
+          "credits list"
+        ],
+        [
+          "credits log",
+          "c2"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00",
+          "the log of a task",
+          "and a line more"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "accept diff redo reject log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ],
+        "asked again in": [
+          3000
+        ]
+      }
+    },
     "c2 is closed": {
       "calls": [],
       "shows": {
@@ -448,11 +529,52 @@
         ]
       }
     },
+    "with no log open a timer reads the list": {
+      "calls": [
+        [
+          "credits list"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "accept diff redo reject log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ],
+        "asked again in": [
+          3000
+        ]
+      }
+    },
     "a running task is stopped": {
       "calls": [
         [
           "credits stop",
           "c2"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -489,6 +611,9 @@
         [
           "credits run",
           "c3"
+        ],
+        [
+          "credits list"
         ],
         [
           "credits log",
@@ -629,6 +754,9 @@
         [
           "credits accept",
           "c4"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -665,6 +793,9 @@
         [
           "credits retry",
           "c5"
+        ],
+        [
+          "credits list"
         ],
         [
           "credits log",
@@ -739,6 +870,9 @@
           "c6"
         ],
         [
+          "credits list"
+        ],
+        [
           "credits log",
           "c6"
         ]
@@ -806,6 +940,46 @@
     },
     "the answer of a task": {
       "calls": [
+        [
+          "credits log",
+          "c7"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00",
+          "the answer of a task"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
+    },
+    "a timer reads the open answer": {
+      "calls": [
+        [
+          "credits list"
+        ],
         [
           "credits log",
           "c7"
@@ -976,6 +1150,9 @@
         [
           "credits reject",
           "c5"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1013,6 +1190,9 @@
           "credits redo",
           "c4",
           "Shorter, please"
+        ],
+        [
+          "credits list"
         ],
         [
           "credits log",
@@ -1115,6 +1295,9 @@
       "calls": [
         [
           "credits runQueue"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1204,6 +1387,9 @@
             "effort": "низкое",
             "check": "npm test"
           }
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1304,6 +1490,9 @@
         [
           "credits topup",
           true
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1340,6 +1529,9 @@
         [
           "credits batchAgents",
           true
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1375,6 +1567,9 @@
       "calls": [
         [
           "credits batchTick"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1510,6 +1705,9 @@
         [
           "credits batchCancel",
           "p1"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1547,6 +1745,9 @@
           "credits batchRetry",
           "p2",
           "errored"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1584,6 +1785,9 @@
           "credits batchRetry",
           "p2",
           "expired"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1621,6 +1825,9 @@
           "credits batchRetry",
           "p3",
           "paused"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1658,6 +1865,9 @@
           "credits batchRetry",
           "p3",
           "truncated"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -1694,6 +1904,9 @@
         [
           "credits batchRemove",
           "p2"
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -2002,6 +2215,50 @@
         "send": []
       }
     },
+    "the other one too": {
+      "calls": [],
+      "shows": {
+        "step": "1",
+        "fields": [
+          "name = News",
+          "source = cards",
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = page"
+        ],
+        "cards": [
+          "t7: true",
+          "t8: true"
+        ],
+        "words": [
+          "0,50"
+        ],
+        "send": []
+      }
+    },
+    "the other one is taken back": {
+      "calls": [],
+      "shows": {
+        "step": "1",
+        "fields": [
+          "name = News",
+          "source = cards",
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = page"
+        ],
+        "cards": [
+          "t7: true",
+          "t8: false"
+        ],
+        "words": [
+          "0,50"
+        ],
+        "send": []
+      }
+    },
     "the third step": {
       "calls": [],
       "shows": {
@@ -2186,6 +2443,9 @@
             "files": "docs/*.md",
             "confirm": "sure-1"
           }
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -2312,6 +2572,9 @@
             "lines": "The first line\nThe second line",
             "confirm": "sure-1"
           }
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -2343,11 +2606,63 @@
         ]
       }
     },
+    "a recipe with files, and the form is hidden": {
+      "calls": [
+        [
+          "credits batchRecipes",
+          "ru"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: true",
+          "batchAgents: true"
+        ],
+        "filled": {
+          "step": "1",
+          "fields": [
+            "name = ",
+            "source = files",
+            "files = notes/*.md"
+          ],
+          "cards": [],
+          "words": [
+            "0,50"
+          ],
+          "send": []
+        }
+      }
+    },
     "the rest is not to be spent": {
       "calls": [
         [
           "credits topup",
           false
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -2384,6 +2699,9 @@
         [
           "credits batchAgents",
           false
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {
@@ -2439,6 +2757,54 @@
           {
             "lang": "ru"
           }
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
+    },
+    "its row shows the open page and reads it": {
+      "calls": [
+        [
+          "history status"
+        ],
+        [
+          "history list",
+          {
+            "scope": "project",
+            "agent": "all",
+            "offset": 0,
+            "projectId": "<id>",
+            "cwd": "<project>"
+          }
+        ],
+        [
+          "credits list"
         ]
       ],
       "shows": {

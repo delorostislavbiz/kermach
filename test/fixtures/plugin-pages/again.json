@@ -1,0 +1,97 @@
+{
+  "answers": {},
+  "steps": {
+    "a document to edit, and Prompts": {
+      "calls": [
+        [
+          "markdown markdown:list"
+        ],
+        [
+          "markdown markdown:resolve",
+          "notes.md"
+        ],
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ],
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          true
+        ],
+        [
+          "prompts context",
+          "agent:reviewer"
+        ],
+        [
+          "prompts list"
+        ],
+        [
+          "markdown markdown:save-tabs",
+          [
+            {
+              "path": "<project>/notes.md",
+              "pos": 1,
+              "view": "edit",
+              "icon": "file",
+              "color": "#E0A458"
+            }
+          ]
+        ]
+      ],
+      "shows": [
+        "md",
+        "prompts"
+      ]
+    },
+    "the window is loaded again": {
+      "calls": [
+        [
+          "credits list"
+        ],
+        [
+          "git multiRuns"
+        ],
+        [
+          "limits get"
+        ],
+        [
+          "markdown markdown:tabs"
+        ],
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ],
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          true
+        ],
+        [
+          "prompts context",
+          "claude"
+        ],
+        [
+          "prompts list"
+        ]
+      ],
+      "shows": [
+        "md",
+        "prompts"
+      ]
+    },
+    "the document of the last time": {
+      "calls": [],
+      "shows": {
+        "view": "edit",
+        "text": "Open the last time"
+      }
+    },
+    "Prompts of the last time": {
+      "calls": [],
+      "shows": [
+        "claude"
+      ]
+    }
+  }
+}

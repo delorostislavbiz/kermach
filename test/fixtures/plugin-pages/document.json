@@ -51,6 +51,10 @@
     "markdown markdown:resolve docs/more.md": {
       "ok": true,
       "path": "<project>/docs/more.md"
+    },
+    "markdown markdown:has": {
+      "ok": true,
+      "has": true
     }
   },
   "at the start": [
@@ -96,6 +100,27 @@
               "color": "#E0A458"
             }
           ]
+        ]
+      ],
+      "shows": {
+        "view": "view",
+        "text": null,
+        "read": "The first text",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": []
+      }
+    },
+    "the same once more: its tab is shown": {
+      "calls": [
+        [
+          "markdown markdown:list"
+        ],
+        [
+          "markdown markdown:resolve",
+          "notes.md"
         ]
       ],
       "shows": {
@@ -233,13 +258,32 @@
         "link": "[word]()"
       }
     },
+    "each button of the text, pressed again": {
+      "calls": [],
+      "shows": {
+        "bold": "word",
+        "italic": "word",
+        "strike": "word",
+        "code": "word",
+        "codeblock": "word",
+        "h1": "word",
+        "h2": "word",
+        "h3": "word",
+        "ul": "word",
+        "ol": "word",
+        "quote": "word",
+        "link": "[word]([]())"
+      }
+    },
     "the keys of the text": {
       "calls": [],
       "shows": {
         "Ctrl+B": "**word**",
         "Ctrl+I": "*word*",
         "Ctrl+K": "[word]()",
-        "Tab": "  "
+        "Tab": "  ",
+        "Shift+Tab": "  word",
+        "Tab in two lines": "  one\n  two"
       }
     },
     "both views, the text of the page follows": {
@@ -422,7 +466,58 @@
         "asks": []
       }
     },
+    "the file is gone from the disk": {
+      "calls": [
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ]
+      ],
+      "shows": {
+        "view": "split",
+        "text": "The last one",
+        "read": "The last one",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": [
+          "keep"
+        ]
+      }
+    },
+    "it is there again": {
+      "calls": [
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ]
+      ],
+      "shows": {
+        "view": "split",
+        "text": "The last one",
+        "read": "The last one",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": []
+      }
+    },
     "closed with a change, and the question is cancelled": {
+      "calls": [],
+      "shows": {
+        "view": "split",
+        "text": "Not saved",
+        "read": "Not saved",
+        "unsaved": {
+          "mark": true,
+          "save": true
+        },
+        "asks": []
+      }
+    },
+    "Escape cancels the question too": {
       "calls": [],
       "shows": {
         "view": "split",
@@ -610,6 +705,27 @@
         "asks": []
       }
     },
+    "Ctrl+S where nothing is typed": {
+      "calls": [
+        [
+          "markdown markdown:save",
+          "<project>/docs/more.md",
+          "Saved from the view",
+          "\r\n",
+          true
+        ]
+      ],
+      "shows": {
+        "view": "view",
+        "text": null,
+        "read": "Saved from the view",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": []
+      }
+    },
     "changed in both views, then only to read": {
       "calls": [],
       "shows": {
@@ -736,6 +852,245 @@
         [
           "markdown markdown:watch",
           "C:/sample/other/letter.md",
+          false
+        ],
+        [
+          "markdown markdown:save-tabs",
+          []
+        ]
+      ],
+      "shows": null
+    },
+    "a new document with the name of one that is there": {
+      "calls": [
+        [
+          "markdown markdown:create",
+          "notes.md"
+        ],
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ],
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          true
+        ],
+        [
+          "markdown markdown:save-tabs",
+          [
+            {
+              "path": "<project>/notes.md",
+              "pos": 1,
+              "view": "view",
+              "icon": "file",
+              "color": "#E0A458"
+            }
+          ]
+        ]
+      ],
+      "shows": {
+        "view": "view",
+        "text": null,
+        "read": "It was there",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": []
+      }
+    },
+    "that one is closed": {
+      "calls": [
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          false
+        ],
+        [
+          "markdown markdown:save-tabs",
+          []
+        ]
+      ],
+      "shows": null
+    },
+    "the arrows in the list of the documents, and Enter": {
+      "calls": [
+        [
+          "markdown markdown:list"
+        ],
+        [
+          "markdown markdown:resolve",
+          "notes.md"
+        ],
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ],
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          true
+        ],
+        [
+          "markdown markdown:save-tabs",
+          [
+            {
+              "path": "<project>/notes.md",
+              "pos": 1,
+              "view": "view",
+              "icon": "file",
+              "color": "#E0A458"
+            }
+          ]
+        ]
+      ],
+      "shows": {
+        "view": "view",
+        "text": null,
+        "read": "It was there",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": [],
+        "chosen": [
+          "notes.md",
+          "docs/more.md",
+          "notes.md"
+        ]
+      }
+    },
+    "the one of the arrows is closed": {
+      "calls": [
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          false
+        ],
+        [
+          "markdown markdown:save-tabs",
+          []
+        ]
+      ],
+      "shows": null
+    },
+    "Escape and \"Cancel\" close the list": {
+      "calls": [
+        [
+          "markdown markdown:list"
+        ],
+        [
+          "markdown markdown:list"
+        ]
+      ],
+      "shows": true
+    },
+    "a plain text: no buttons of the text, and no marks by the keys": {
+      "calls": [
+        [
+          "markdown markdown:list"
+        ],
+        [
+          "markdown markdown:pick"
+        ],
+        [
+          "markdown markdown:read",
+          "C:/sample/other/list.txt"
+        ],
+        [
+          "markdown markdown:watch",
+          "C:/sample/other/list.txt",
+          true
+        ],
+        [
+          "markdown markdown:save-tabs",
+          [
+            {
+              "path": "C:/sample/other/list.txt",
+              "pos": 1,
+              "view": "split",
+              "icon": "file",
+              "color": "#E0A458"
+            }
+          ]
+        ]
+      ],
+      "shows": {
+        "view": "split",
+        "text": "# not a title",
+        "read": "# not a title",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": [],
+        "buttons": 0
+      }
+    },
+    "the plain text is closed": {
+      "calls": [
+        [
+          "markdown markdown:watch",
+          "C:/sample/other/list.txt",
+          false
+        ],
+        [
+          "markdown markdown:save-tabs",
+          []
+        ]
+      ],
+      "shows": null
+    },
+    "a terminal asks for a document, and opens it": {
+      "calls": [
+        [
+          "markdown markdown:has",
+          "notes.md"
+        ],
+        [
+          "markdown markdown:resolve",
+          "notes.md"
+        ],
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ],
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          true
+        ],
+        [
+          "markdown markdown:save-tabs",
+          [
+            {
+              "path": "<project>/notes.md",
+              "pos": 1,
+              "view": "view",
+              "icon": "file",
+              "color": "#E0A458"
+            }
+          ]
+        ]
+      ],
+      "shows": {
+        "view": "view",
+        "text": null,
+        "read": "From a terminal",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": [],
+        "has": true
+      }
+    },
+    "the one of the terminal is closed": {
+      "calls": [
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
           false
         ],
         [

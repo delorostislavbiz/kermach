@@ -273,6 +273,72 @@
         ]
       }
     },
+    "main does not start the agents": {
+      "calls": [
+        [
+          "projects:copy",
+          "<id>"
+        ],
+        [
+          "projects:update",
+          "copy-3",
+          {
+            "name": "project — Codex 1"
+          }
+        ],
+        [
+          "projects:copy",
+          "<id>"
+        ],
+        [
+          "projects:update",
+          "copy-4",
+          {
+            "name": "project — Codex 2"
+          }
+        ],
+        [
+          "git multiStart",
+          {
+            "task": "Make it faster",
+            "items": [
+              {
+                "agent": "codex",
+                "model": "",
+                "label": "Codex 1",
+                "copyId": "copy-3"
+              },
+              {
+                "agent": "codex",
+                "model": "",
+                "label": "Codex 2",
+                "copyId": "copy-4"
+              }
+            ]
+          }
+        ]
+      ],
+      "shows": {
+        "agents": [
+          "codex",
+          "codex"
+        ],
+        "models": [
+          [
+            "one",
+            "two"
+          ],
+          [
+            "one",
+            "two"
+          ]
+        ],
+        "start": true,
+        "words": [
+          "the agent is busy"
+        ]
+      }
+    },
     "the agents start": {
       "calls": [
         [
@@ -319,6 +385,10 @@
         ],
         [
           "git multiRuns"
+        ],
+        [
+          "git multiStatus",
+          "run-1"
         ],
         [
           "git multiFiles",
@@ -389,8 +459,68 @@
         ]
       }
     },
-    "an agent ends its work": {
+    "a timer asks, and nothing is new": {
       "calls": [
+        [
+          "git multiStatus",
+          "run-1"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "open",
+              "remove"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ],
+        "asked again in": [
+          3000
+        ]
+      }
+    },
+    "an agent ends its work, and a timer sees it": {
+      "calls": [
+        [
+          "git multiStatus",
+          "run-1"
+        ],
         [
           "git multiFiles",
           "run-1",
@@ -521,6 +651,10 @@
     "read again": {
       "calls": [
         [
+          "git multiStatus",
+          "run-1"
+        ],
+        [
           "git multiFiles",
           "run-1",
           0
@@ -593,6 +727,10 @@
     "an older run": {
       "calls": [
         [
+          "git multiStatus",
+          "run-0"
+        ],
+        [
           "git multiFiles",
           "run-0",
           0
@@ -664,6 +802,10 @@
     },
     "the last run again": {
       "calls": [
+        [
+          "git multiStatus",
+          "run-1"
+        ],
         [
           "git multiFiles",
           "run-1",
@@ -848,6 +990,10 @@
           "git multiRuns"
         ],
         [
+          "git multiStatus",
+          "run-1"
+        ],
+        [
           "git multiFiles",
           "run-1",
           0
@@ -929,6 +1075,10 @@
           true
         ],
         [
+          "git multiStatus",
+          "run-1"
+        ],
+        [
           "git multiFiles",
           "run-1",
           0
@@ -989,6 +1139,10 @@
     },
     "closed, and \"+\" shows it again": {
       "calls": [
+        [
+          "git multiStatus",
+          "run-1"
+        ],
         [
           "git multiFiles",
           "run-1",
@@ -1060,6 +1214,10 @@
       ],
       "shows": null
     },
+    "no timer asks for it any more": {
+      "calls": [],
+      "shows": []
+    },
     "the form is cancelled": {
       "calls": [
         [
@@ -1067,6 +1225,22 @@
         ]
       ],
       "shows": null
+    },
+    "Escape closes the form": {
+      "calls": [
+        [
+          "git multiInfo"
+        ]
+      ],
+      "shows": true
+    },
+    "a press beside the form closes it": {
+      "calls": [
+        [
+          "git multiInfo"
+        ]
+      ],
+      "shows": true
     }
   }
 }

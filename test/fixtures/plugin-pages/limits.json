@@ -106,7 +106,11 @@
     "limits timerSet": null,
     "limits continueCancel": null
   },
-  "at the start": [],
+  "at the start": [
+    [
+      "limits get"
+    ]
+  ],
   "steps": {
     "the row": {
       "calls": [],
@@ -121,6 +125,53 @@
         "beside": [
           "settings",
           "messages"
+        ]
+      }
+    },
+    "a timer reads the limits": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ],
+        "asked again in": [
+          30000
+        ]
+      }
+    },
+    "and once more": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "asked again in": [
+          30000
         ]
       }
     },
@@ -147,7 +198,11 @@
       }
     },
     "the window opens": {
-      "calls": [],
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
       "shows": {
         "row": [
           "claude",
@@ -778,7 +833,11 @@
       }
     },
     "the number of the messages opens the window": {
-      "calls": [],
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
       "shows": {
         "row": [
           "claude",
@@ -847,7 +906,11 @@
       }
     },
     "the number of the timers opens the window": {
-      "calls": [],
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
       "shows": {
         "row": [
           "claude",
@@ -1233,6 +1296,9 @@
     "Escape keeps the text of a timer": {
       "calls": [
         [
+          "limits get"
+        ],
+        [
           "limits timerSet",
           {
             "sid": "one",
@@ -1269,6 +1335,9 @@
     "Escape keeps the minutes of a timer": {
       "calls": [
         [
+          "limits get"
+        ],
+        [
           "limits timerSet",
           {
             "sid": "one",
@@ -1294,7 +1363,11 @@
       }
     },
     "a press beside the window closes it": {
-      "calls": [],
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
       "shows": {
         "row": [
           "claude",

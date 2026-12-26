@@ -236,6 +236,19 @@
     "its row reads all anew": {
       "calls": [
         [
+          "history status"
+        ],
+        [
+          "history list",
+          {
+            "scope": "project",
+            "agent": "all",
+            "offset": 0,
+            "projectId": "<id>",
+            "cwd": "<project>"
+          }
+        ],
+        [
           "prompts list"
         ],
         [

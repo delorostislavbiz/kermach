@@ -259,6 +259,19 @@
     "the menu of a conversation opens it": {
       "calls": [
         [
+          "history status"
+        ],
+        [
+          "history list",
+          {
+            "scope": "project",
+            "agent": "all",
+            "offset": 0,
+            "projectId": "<id>",
+            "cwd": "<project>"
+          }
+        ],
+        [
           "history handoffInfo",
           {
             "agent": "codex",
@@ -289,6 +302,46 @@
     },
     "it is cancelled": {
       "calls": [],
+      "shows": null
+    },
+    "Escape closes it": {
+      "calls": [
+        [
+          "history handoffOf",
+          {
+            "sid": "<sid>",
+            "kind": "claude",
+            "runs": ""
+          }
+        ],
+        [
+          "history handoffInfo",
+          {
+            "agent": "claude",
+            "id": "talk-1"
+          }
+        ]
+      ],
+      "shows": null
+    },
+    "a press beside it closes it": {
+      "calls": [
+        [
+          "history handoffOf",
+          {
+            "sid": "<sid>",
+            "kind": "claude",
+            "runs": ""
+          }
+        ],
+        [
+          "history handoffInfo",
+          {
+            "agent": "claude",
+            "id": "talk-1"
+          }
+        ]
+      ],
       "shows": null
     }
   }
