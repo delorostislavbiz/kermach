@@ -7,8 +7,11 @@
 //   "steps"     by the name of a step: `calls`, each call of the step in its order with its arguments, and `shows`, what is
 //               to be found on the screen after it
 // A step here says how it is done, its file says what came of it. A page may be drawn anew: the selectors of its steps change
-// then, and the calls do not. A file calls a button by what it does, in the order of the lists here: its place, its words, its
-// id, class and data-act are only in this file.
+// then, and the calls do not. No selector, class or word of a button is in the files: the buttons of a copy, of a task, of a
+// batch and beside the limits are there by what they do. These values of the page itself are there, and a new page keeps them
+// or its records change: the views and the text buttons of a document (data-v, data-t, data-a), the forms, the check boxes and
+// the names of the fields of Credits (data-form, data-act, name), and the keys of what is listed (data-k, data-key, data-sid,
+// data-path, data-id, data-pack, data-card, data-step).
 // Red, in what the steps do: a call that is missing, one more, or with other arguments; a command with no answer in the files;
 // a button that is not on the screen, is off or is covered; a step without a record, a record without a step, an answer that
 // nobody asked for; a tab of the daemon or a program of an agent that a page started.
