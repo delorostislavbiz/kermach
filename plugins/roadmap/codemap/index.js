@@ -652,8 +652,9 @@ const breathe = () => new Promise((res) => setImmediate(res));
  * 6: the import { A } from line is not a read of A (t971). 7 adds Python and PHP constants and their reads (t1677, d275).
  * 8 adds Rust. 9: Rust functions of impl dyn Trait and of types without a name (a slice, a tuple) are methods.
  * 10: Rust calls inside $( … )* and after &mut in a macro, a Rust function by value outside the arguments of a call.
- * 11: Rust calls in attributes and on types of the language, `use` lines of inner modules and of functions, variants under #[cfg]. */
-const EXTRACT = 11;
+ * 11: Rust calls in attributes and on types of the language, `use` lines of inner modules and of functions, variants under #[cfg].
+ * 12: Rust names given by `use … as` in the text of a macro and to a module of the same folder, #[key = f], <f32 as Make>::new(). */
+const EXTRACT = 12;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.

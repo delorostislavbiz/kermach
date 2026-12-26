@@ -176,6 +176,8 @@ function index(map) {
     const own = /** @type {any} */ (files.get(s.file));
     const names = new Set([s.name]);
     if (own && !parentOf(s)) for (const [outer, local] of own.aliases) if (local === s.name) names.add(outer);
+    // Rust: use a::deep as low, and the call is low(). A method has no other names.
+    if (own?.rec.lang === 'rs' && s.kind !== 'method') for (const n of rustLinks.calledAs(s.name)) names.add(n);
     for (const [file, f] of files) {
       for (const row of f.rec.calls || []) {
         if (!names.has(row[0])) continue;

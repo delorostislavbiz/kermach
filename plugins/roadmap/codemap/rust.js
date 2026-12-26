@@ -7,6 +7,8 @@
 // or "!" for a macro. Names brought by `use` are written with their full path, so links.js does not need the `use` lines of the caller.
 // The rule for what is not sure: such a link is "maybe". It is neither exact nor left out, or a function in use would look like one nobody calls.
 // So of two `use` of one name under different #[cfg] both are taken, and a call in the text of an attribute has "?" at the end of its row.
+// A call through such a `use`, or through a `pub use` of another file, is written with the name it has there; with `as` that is not the name of
+// the declaration, so the linker keeps both ways: what a new name stands for (meanings) and under what names a declaration is called (calledAs).
 // Not looked at: #[path], Cargo.toml, names in strings (#[serde(default = "f")]), declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
 'use strict';
 const path = require('path');
@@ -46,6 +48,7 @@ const CALLS = `
 (type_cast_expression value: [(identifier) (scoped_identifier) (generic_function)] @ref)
 (match_arm value: [(identifier) (scoped_identifier) (generic_function)] @ref)
 (return_expression [(identifier) (scoped_identifier) (generic_function)] @ref)
+(attribute value: [(identifier) (scoped_identifier) (generic_function)] @ref)
 (block [(identifier) (scoped_identifier) (generic_function)] @ref)
 ((identifier) @const (#match? @const "^[A-Z][A-Z0-9_]*$"))
 `;
@@ -58,9 +61,12 @@ const PRELUDE = new Set(['Some', 'None', 'Ok', 'Err', 'Option', 'Result', 'Vec',
 const STD_MACROS = new Set(('println print eprintln eprint format format_args write writeln vec panic assert assert_eq assert_ne debug_assert debug_assert_eq '
   + 'debug_assert_ne matches todo unimplemented unreachable dbg cfg concat env option_env file line column include include_str include_bytes module_path stringify '
   + 'compile_error thread_local').split(' '));
-/** Attributes of the language: the words in their brackets are never calls, as in #[cfg(any(unix, windows))]. */
+/**
+ * Attributes of the language: the words in their brackets are never calls, as in #[cfg(any(unix, windows))].
+ * test and bench are not here: those of the language have no brackets, so with brackets they are of another crate.
+ */
 const STD_ATTRS = new Set(('cfg derive allow warn deny forbid expect doc inline repr must_use deprecated link link_name link_section export_name no_mangle unsafe used target_feature '
-  + 'instruction_set track_caller cold ignore test bench should_panic macro_use macro_export path recursion_limit type_length_limit feature non_exhaustive proc_macro_derive '
+  + 'instruction_set track_caller cold ignore should_panic macro_use macro_export path recursion_limit type_length_limit feature non_exhaustive proc_macro_derive '
   + 'diagnostic rustfmt clippy').split(' '));
 /** Methods that values of the standard library have too: the only `push` of the project is not surely the one of x.push(), so such a link is "maybe". */
 const STD_METHODS = new Set(('new default from into try_from try_into clone eq ne cmp partial_cmp hash fmt drop deref deref_mut borrow borrow_mut as_ref as_mut '
@@ -76,12 +82,16 @@ const STD_METHODS = new Set(('new default from into try_from try_into clone eq n
 
 /** What nearly every type of the language has itself: String::new() is not of a trait of the project that has new() too. */
 const STD_MAKERS = new Set(['new', 'default', 'from', 'try_from']);
+/** Does this type of the language have such a function itself. Numbers, str, Option and Result have no new(). @param {string} type @param {string} name */
+const makes = (type, name) => STD_MAKERS.has(name) && !(name === 'new' && /^(?:\p{Ll}|Option$|Result$)/u.test(type));
 
 /** Kinds of types: a method and an associated function belong to them. */
 const TYPES = new Set(['struct', 'union', 'enum', 'trait', 'type']);
 /** What a call without a receiver may lead to: a function or a tuple struct. */
 const BARE = new Set(['function', 'struct', 'union']);
 const VARS = new Set(['const', 'variable']);
+/** What may be used without a receiver, by the kind of the row. @param {Sym} s @param {string} kind */
+const isFree = (s, kind) => BARE.has(s.kind) || (kind === 'r' && VARS.has(s.kind)) || (kind === 'n' && s.kind === 'type');
 /** A longer receiver before a dot becomes "?", as in the other languages. A path says exactly whose name it is, so it may be longer. */
 const RECV_MAX = 40;
 const PATH_MAX = 200;
@@ -125,6 +135,14 @@ function partsOf(n) {
     case 'tuple_type': return n.namedChildCount === 1 && !n.children.some((/** @type {any} */ c) => c.type === ',') ? partsOf(n.namedChild(0)) : null;
     default: return null;
   }
+}
+
+/** The path by the trait of <f32 as Make>::new: Make::new; null for other paths. @param {any} n @returns {string[] | null} */
+function traitPathOf(n) {
+  const holder = n.type === 'scoped_identifier' ? n.childForFieldName('path') : null;
+  const type = holder?.type === 'bracketed_type' ? holder.namedChild(0) : null;
+  const trait = type?.type === 'qualified_type' ? partsOf(type.childForFieldName('alias')) : null;
+  return trait && [...trait, plain(n.childForFieldName('name').text)];
 }
 
 /** A longer text of a type without a name is cut in a full name. */
@@ -294,7 +312,8 @@ function boundIn(tree) {
  * The links of one file, as linksOf of index.js gives them. imports are the names of the `use` lines: other files get them through these (pub use),
  * and what a `*` or two variants of a `use` bring is looked for over the whole map. A row: [local name, path, name there, where, how], where is the full name
  * of the module or function with the line ('' is the file), how has 's' for one of several variants under #[cfg], 'c' for a name that is there only
- * under #[cfg], so the same name behind a `*` counts too, and 'u' for a path whose first part has variants itself.
+ * under #[cfg], so the same name behind a `*` counts too, and 'u' for a path whose first part has variants itself. The path is empty for use unix as imp.
+ * aliases are the names given by `use … as` in the text of a macro, [new name, name]: where such a `use` leads is not known.
  * @param {any[]} matches @param {Map<string, any>} defs @param {(n: any) => string} keyOf
  * @returns {{ aliases: string[][], calls: any[][], imports: string[][] }}
  */
@@ -308,11 +327,17 @@ function linksOf(matches, defs, keyOf) {
   /** A whole module brought by `use` may have any name. */
   let starred = uses.some((u) => u.local === '*' && !ofStd(u));
   const brought = new Set(uses.map((u) => u.local));
+  /** @type {Map<string, string[]>} */
+  const aliases = new Map();
   // cfg_if! { … use a::f; … }: the grammar does not read these lines, so what they bring is known only by name.
   for (const n of by.macro) {
     const t = n.text;
     if (!t.includes('use ')) continue;
-    for (const [, line] of t.matchAll(/\buse\s+([^;"]*);/g)) { if (line.includes('*')) starred = true; for (const w of line.match(/[\p{L}_][\p{L}\p{N}_]*/gu) || []) brought.add(w); }
+    for (const [, line] of t.matchAll(/\buse\s+([^;"]*);/g)) {
+      if (line.includes('*')) starred = true;
+      for (const w of line.match(/[\p{L}_][\p{L}\p{N}_]*/gu) || []) brought.add(w);
+      for (const [, name, local] of line.matchAll(/([\p{L}_][\p{L}\p{N}_]*)\s+as\s+(?:r#)?([\p{L}_][\p{L}\p{N}_]*)/gu)) if (local !== '_' && name !== 'self') aliases.set(`${local} ${name}`, [local, name]);
+    }
   }
   /** @type {any[][]} */
   const calls = [];
@@ -475,18 +500,26 @@ function linksOf(matches, defs, keyOf) {
     const recv = got.length > 1 ? `${got.slice(0, -1).join('::')}::` : '';
     put(name, line, inId, recv.length > PATH_MAX ? '?' : recv, kind, unsure);
   };
+  /** <String as Make>::new(): String has its own new(), so the trait says whose it is. @param {any} n @param {number} line @param {string} inId @param {string} kind */
+  const putTrait = (n, line, inId, kind) => {
+    const parts = traitPathOf(n);
+    const type = parts && full(partsOf(n) || [], n);
+    if (parts && type && (STD.has(type[0]) || PRELUDE.has(type[0])) && makes(type[type.length - 2], type[type.length - 1])) putPath(parts, n, line, inId, kind, true);
+  };
   /** @param {string[] | null} parts @param {any} at @param {number} line @param {string} inId @param {boolean} [unsure] */
   const putMacro = (parts, at, line, inId, unsure = false) => {
     if (!parts || (parts.length === 1 && STD_MACROS.has(parts[0]) && !own.has(parts[0]))) return;
     const got = full(parts, at);
     if (got && !STD.has(got[0])) put(got[got.length - 1], line, inId, '!', '', unsure);
   };
+  /** @param {string} name the attribute: case, case::one */
+  const isStdAttr = (name) => STD_ATTRS.has(name.split('::')[0]);
   /**
    * The brackets of an attribute: #[case(f())], #[arg(value_parser = f)]. Only the macro of the attribute knows what its words mean, so the links are "maybe".
    * @param {string} name the attribute: case, case::one @param {any} tree @param {string} inId
    */
   const putAttr = (name, tree, inId) => {
-    if (name !== 'cfg_attr') { if (!STD_ATTRS.has(name.split('::')[0])) putTokens(tree, inId, true); return; }
+    if (name !== 'cfg_attr') { if (!isStdAttr(name)) putTokens(tree, inId, true); return; }
     // cfg_attr(condition, attribute, attribute(…)): the condition is over at the first comma.
     /** @type {any[]} */
     const c = tree.children;
@@ -532,8 +565,12 @@ function linksOf(matches, defs, keyOf) {
           // #[case(f())], #![…]; cfg!(any(unix, windows)) has the same words as #[cfg(…)].
           const isAttr = opens(i, '[') && (text[i - 1] === '#' || (text[i - 1] === '!' && text[i - 2] === '#'));
           if (isAttr) {
-            const k = c[i].children.findIndex(isGroup);
-            if (k > 1) putAttr(c[i].children.slice(1, k).map((/** @type {any} */ x) => x.text).join(''), c[i].child(k), inId);
+            /** @type {any[]} */
+            const inner = c[i].children;
+            const k = inner.findIndex((x) => isGroup(x) || x.text === '=');
+            const word = inner.slice(1, Math.max(k, 1)).map((x) => x.text).join('');
+            // #[key = f]: all of it is looked through, a name before the sign is not a value.
+            if (word && isGroup(inner[k])) putAttr(word, inner[k], inId); else if (word && !isStdAttr(word)) putTokens(c[i], inId, true);
           } else if (text[i - 1] !== '!' || text[i - 2] !== 'cfg') todo.push(c[i]);
           continue;
         }
@@ -603,12 +640,18 @@ function linksOf(matches, defs, keyOf) {
       const name = f.childForFieldName('name');
       const parts = partsOf(f);
       // <[T]>::f() and the like: only the name is known.
-      if (parts) putPath(parts, f, name.startPosition.row + 1, holderOf(n), '');
+      if (parts) { putPath(parts, f, name.startPosition.row + 1, holderOf(n), ''); putTrait(f, name.startPosition.row + 1, holderOf(n), ''); }
       else put(plain(name.text), name.startPosition.row + 1, holderOf(n), '?', '');
     }
   }
   for (const n of by.new) { const t = n.childForFieldName('name'); if (t) putPath(partsOf(t), t, t.startPosition.row + 1, holderOf(n), 'n'); }
-  for (const n of by.ref) putPath(partsOf(n), n, n.startPosition.row + 1, holderOf(n), 'r');
+  for (const n of by.ref) {
+    // #[key = f]: what the word means there only the macro of the attribute knows.
+    const inAttr = n.parent?.type === 'attribute';
+    if (inAttr && isStdAttr(n.parent.namedChild(0)?.text.replace(/\s/g, '') || '')) continue;
+    putPath(partsOf(n), n, n.startPosition.row + 1, holderOf(n), 'r', inAttr);
+    putTrait(n, n.startPosition.row + 1, holderOf(n), 'r');
+  }
   for (const n of by.macro) {
     const m = n.childForFieldName('macro');
     const inId = holderOf(n);
@@ -626,7 +669,7 @@ function linksOf(matches, defs, keyOf) {
     if (p.type === 'scoped_identifier') {
       // Only the end of a path is read: in A::b::C these are neither A nor b. A call and a value are already found by their own kind.
       if (p.childForFieldName('name')?.startIndex !== n.startIndex) continue;
-      if (/^(?:use_|scoped_|call_|generic_f|macro_inv|arguments$|field_init)/.test(p.parent?.type || '')) continue;
+      if (/^(?:use_|scoped_|call_|generic_f|macro_inv|arguments$|field_init|attribute$)/.test(p.parent?.type || '')) continue;
       putPath(partsOf(p), p, line, holderOf(n), 'r');
       continue;
     }
@@ -655,12 +698,12 @@ function linksOf(matches, defs, keyOf) {
     if (!got || (STD.has(got[0]) && (!how || u.local === '*'))) continue;
     const start = brings(got[0], u.node, [u])?.one === null ? 'u' : '';
     if (u.local === '*') putImport(['*', got.join('::'), '*', where, how + start]);
-    else if (got.length > 1) putImport([u.local, got.slice(0, -1).join('::'), got[got.length - 1], where, how + start]);
+    else putImport([u.local, got.slice(0, -1).join('::'), got[got.length - 1], where, how + start]);
     if (u.local !== '*' || u.scope.type === 'block') continue;
     // A declaration under #[cfg] next to a `*`: where the condition does not hold, the name may come from there.
     for (const name of conditionalIn(u.scope).keys()) putImport([name, ['self', ...modulesOf(u.node)].join('::'), name, where, 'c']);
   }
-  return { aliases: [], calls, imports: [...imports.values()] };
+  return { aliases: [...aliases.values()], calls, imports: [...imports.values()] };
 }
 
 /** The last part of a full name: 'Board' for 'tests.Board'. @param {string} q */
@@ -670,6 +713,7 @@ const last = (q) => q.slice(q.lastIndexOf('.') + 1);
  * Whom a call leads to, over the whole map: resolve of links.js for .rs files, and byPath for a name asked with its module.
  * @typedef {import('./links').Sym} Sym
  * @typedef {{ file: string, inner: string[] }} Mod a file and the inline modules in it
+ * calledAs: the other names a declaration with this name is called by.
  * @param {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym> }>} files all files of the map @param {Map<string, Sym[]>} byName
  * @param {(s: Sym) => string} parentOf @param {string} project the project folder: its name is most often the name of its crate
  */
@@ -678,6 +722,22 @@ function linker(files, byName, parentOf, project) {
   /** The Rust declarations with a name. @param {string} name */
   const named = (name) => (byName.get(name) || []).filter((s) => isRust(s.file));
   const { join, dirname: up, basename } = path.posix;
+
+  /** use a::deep as low, in all files: low → deep, and back. @type {Map<string, Set<string>>} */
+  const meant = new Map();
+  /** @type {Map<string, Set<string>>} */
+  const renamed = new Map();
+  for (const { rec } of files.values()) {
+    if (rec.lang !== 'rs') continue;
+    for (const [local, name] of [...(rec.imports || []).map((/** @type {string[]} */ r) => [r[0], r[2]]), ...(rec.aliases || [])]) {
+      if (local === name) continue;
+      for (const [m, from, to] of /** @type {[Map<string, Set<string>>, string, string][]} */ ([[meant, local, name], [renamed, name, local]])) { const s = m.get(from); if (s) s.add(to); else m.set(from, new Set([to])); }
+    }
+  }
+  /** All names behind this one, a chain of new names to its end; without the name itself. @param {Map<string, Set<string>>} by @param {string} name @returns {string[]} */
+  const chain = (by, name) => { const got = new Set([name]); for (const n of got) for (const x of by.get(n) || []) got.add(x); got.delete(name); return [...got]; };
+  const meanings = (/** @type {string} */ name) => chain(meant, name);
+  const calledAs = (/** @type {string} */ name) => chain(renamed, name);
 
   /** @type {Map<string, Map<string, Sym[]>>} file → full name → declarations */
   const fullNames = new Map();
@@ -771,7 +831,7 @@ function linker(files, byName, parentOf, project) {
     return got || (inner.length ? walk({ file, inner: [] }, parts) : null);
   }
   /** Two answers of which either may be right. @param {Found | null} a @param {Found | null} b @returns {Found | null} */
-  const joined = (a, b) => (a && b ? { to: [...new Set([...a.to, ...b.to])], type: a.type || b.type, foreign: a.foreign && b.foreign, maybe: a.maybe || b.maybe, lost: a.lost || b.lost, open: b.open } : a || b);
+  const joined = (a, b) => (a && b ? { to: [...new Set([...a.to, ...b.to])], type: a.type || b.type, foreign: a.foreign && b.foreign, maybe: a.maybe || b.maybe, lost: [...a.lost, ...b.lost], open: b.open } : a || b);
   /** The declarations a type name means where s is written; empty when it is not known: a type parameter, a type made by a macro, an alias. @param {Sym} s @param {string} type */
   const typesAt = (s, type) => (reach(s.file, parentOf(s), [type])?.to || []).filter((t) => TYPES.has(t.kind) && t.kind !== 'type');
   /** Methods and constants in the impl blocks of all types with this name. @param {string} type @param {string} name */
@@ -803,27 +863,32 @@ function linker(files, byName, parentOf, project) {
 
   /**
    * What is at the end of a path. type: the path came to a type, and to are its members; foreign: see ownMembers; maybe: there are variants, and not all of them
-   * are in the map or lead to one place; lost: the path of a variant is of this project and led nowhere, so the name alone counts too;
+   * are in the map or lead to one place; lost: the paths of variants that led nowhere, so what is at their end counts by name;
    * open: the name is there only under #[cfg], so an outer scope may have it too.
-   * @typedef {{ to: Sym[], type?: string, foreign?: boolean, maybe?: boolean, lost?: boolean, open?: boolean }} Found
+   * @typedef {{ to: Sym[], type?: string, foreign?: boolean, maybe?: boolean, lost: string[][], open?: boolean }} Found
    */
   /** Answers already found: the same path is asked by many calls. @type {Map<string, Found | null>} */
   const walked = new Map();
+  /** The searches that go on now: one that comes to itself is a circle and not a path that leads nowhere. */
+  const going = new Set();
   /** The searches inside one another, and the modules looked through by all of them. */
   let depth = 0, steps = 0;
+  const askOf = (/** @type {Mod} */ m, /** @type {string[]} */ asked, /** @type {boolean} */ ready, /** @type {number} */ names, /** @type {number} */ hops) => `${m.file}\0${m.inner.join('.')}\0${asked.join('.')}\0${ready}\0${names}\0${hops}`;
   /**
    * The declarations at the end of a path, seen from a module.
    * The near places are looked at first; modules with `*` and other crates only when nothing nearer has the name.
    * @param {Mod} start @param {string[]} asked @param {boolean} [ready] see opened of a step @param {number} [names] see tail of a step @param {number} [hops] see hops of a step @returns {Found | null}
    */
   function walk(start, asked, ready = false, names = Infinity, hops = 0) {
-    const ask = `${start.file}\0${start.inner.join('.')}\0${asked.join('.')}\0${ready}\0${names}\0${hops}`;
+    const ask = askOf(start, asked, ready, names, hops);
     let got = walked.get(ask);
     // The empty answer is written first: the search asks for types itself, and a circle must end.
     if (got !== undefined) return got;
     walked.set(ask, null);
+    going.add(ask);
     if (!depth++) steps = 0;
     got = search(start, asked, ready, names, hops);
+    going.delete(ask);
     // A part of an answer that was cut short is not kept.
     if (--depth && steps >= STEPS_MAX) walked.delete(ask); else walked.set(ask, got);
     return got;
@@ -848,7 +913,9 @@ function linker(files, byName, parentOf, project) {
     const seen = new Set();
     /** @type {Set<Sym>} */
     const to = new Set();
-    let found = false, type = '', own = false, foreign = false, maybe = false, lost = false, open = false, closed = false, deep = false;
+    let found = false, type = '', own = false, foreign = false, maybe = false, open = false, closed = false, deep = false;
+    /** @type {string[][]} */
+    const lost = [];
     /** The start of the path itself is there only under #[cfg]. */
     let outer = false;
     let tail = names;
@@ -874,7 +941,7 @@ function linker(files, byName, parentOf, project) {
       const key = `${m.file}\0${m.inner.join('.')}\0${parts.join('.')}\0${opened}\0${tail}\0${hops}`;
       if (first === undefined || parts.length > PARTS_MAX || seen.has(key)) continue;
       // What is not looked through may have the name too.
-      if (++steps > STEPS_MAX) { maybe = lost = true; break; }
+      if (++steps > STEPS_MAX) { maybe = true; lost.push(asked); break; }
       seen.add(key);
       if (first === 'crate') { go(near, rootsOf(m.file).map((file) => ({ file, inner: [] })), rest); continue; }
       // linksOf writes self as the file itself, with the inline modules after it, and super as the module above the file.
@@ -916,7 +983,7 @@ function linker(files, byName, parentOf, project) {
         const base = { file: m.file, inner: innerOf(m.file, where) };
         const mods = base.inner.length === m.inner.length ? [m] : [m, base];
         for (const [local, from, name, , how = ''] of importsOf(m.file, where)) {
-          const path = from.split('::');
+          const path = from ? from.split('::') : [];
           const raw = how.includes('u');
           if (local === '*') {
             // One variant may have the name at once and the other behind one more `*`.
@@ -933,14 +1000,16 @@ function linker(files, byName, parentOf, project) {
           if (!/[sc]/.test(how)) { go(near, raw ? mods : [base], path, !raw); continue; }
           // A variant is looked for by itself: that another one is found does not end its search.
           if (how.includes('s')) maybe = true; else { open = true; if (m === start) outer = true; }
-          const got = (raw ? mods : [base]).reduce((/** @type {Found | null} */ a, x) => joined(a, walk(x, path, !raw, tail, hops)), null);
-          if (!got) { if (['crate', 'self', 'super'].includes(path[0])) lost = true; continue; }
+          const places = raw ? mods : [base];
+          if (places.some((x) => going.has(askOf(x, path, !raw, tail, hops)))) continue;
+          const got = places.reduce((/** @type {Found | null} */ a, x) => joined(a, walk(x, path, !raw, tail, hops)), null);
+          if (!got) { lost.push(path); continue; }
           for (const s of got.to) to.add(s);
           if (got.foreign) foreign = true; else if (got.to.length) own = true;
           found = true;
           type ||= got.type || '';
           maybe ||= !!got.maybe;
-          lost ||= !!got.lost;
+          lost.push(...got.lost);
         }
       }
       // A function has no crates of its own: its module is asked after it.
@@ -975,6 +1044,38 @@ function linker(files, byName, parentOf, project) {
   }
 
   /**
+   * Whom a path may lead to by the names at its end, when the map does not have the way there; all of it is "maybe", but for a method of a type with one name.
+   * @param {string[]} parts @param {string} kind the kind of the row @returns {import('./links').Hit | null}
+   */
+  function guess(parts, kind) {
+    const name = parts[parts.length - 1];
+    const type = parts[parts.length - 2];
+    const byValue = kind === 'r';
+    const hit = (/** @type {Sym[]} */ found, /** @type {string} */ how, maybe = true) => { const to = [...new Set(found)]; return to.length ? { to, maybe: maybe || to.length > 1, how } : null; };
+    const alone = () => [name, ...meanings(name)].flatMap(named).filter((s) => isFree(s, kind));
+    if (type === undefined) return hit(alone(), 'name');
+    // $t::f() in a macro: what $t is, a type or a module, only those who call the macro know.
+    if (type.startsWith('$')) return hit([...alone(), ...named(name).filter((s) => s.kind === 'method')], 'name');
+    const std = STD.has(parts[0]);
+    if (std && !isTypeName(type)) return null;
+    if (std || (parts.length === 2 && PRELUDE.has(type))) {
+      // A type of the language: it has functions of its own, which the map does not know, so f32::max() is only "maybe" the one of the project.
+      const by = membersOf(type, name).filter((s) => (s.kind === 'method' || byValue) && !typesAt(s, type).length);
+      return by.length || !makes(type, name) ? hit([...by, ...ofTraits(name, byValue)], by.length ? 'class' : 'name') : null;
+    }
+    if (!isCapital(type)) return hit(alone(), 'name');
+    // The path did not come to the type: a macro made it, its crate is named otherwise than the folder, or it is a namesake from a foreign crate.
+    const names = [type, ...meanings(type)];
+    const known = names.flatMap(named).filter((s) => TYPES.has(s.kind));
+    const others = known.map((s) => (s.kind === 'type' && aliased(s) || []).pop()).filter((t) => typeof t === 'string');
+    const by = [...new Set([...names, ...others])].flatMap((t) => membersOf(t, name)).filter((s) => s.kind === 'method' || byValue);
+    if (by.length) return hit(by, 'class', parts.length > 2 || names.length > 1 || others.length > 0);
+    return known.length ? hit(ofTraits(name, byValue), 'name') : null;
+  }
+  /** What the variants that led nowhere may be. @param {Found | null} got @param {string} kind @returns {Sym[]} */
+  const lostOf = (got, kind) => (got?.lost || []).flatMap((path) => guess(path, kind)?.to || []);
+
+  /**
    * @param {string} file @param {any[]} row a call of the map: name, line, declaration around, receiver, kind
    * @returns {import('./links').Hit | null}
    */
@@ -982,15 +1083,20 @@ function linker(files, byName, parentOf, project) {
     const [name, , inId, recv = '', kind = '', unsure = ''] = row;
     const f = files.get(file);
     const all = named(name);
-    if (!f || !all.length) return null;
+    if (!f || !(all.length || meant.has(name))) return null;
     const hit = (/** @type {Sym[]} */ to, /** @type {string} */ how, maybe = false) => (to.length ? { to, maybe: maybe || !!unsure || to.length > 1, how } : null);
+    const guessed = (/** @type {string[]} */ parts) => { const r = guess(parts, kind); return r && { ...r, maybe: r.maybe || !!unsure }; };
+    /** There are variants that are not all found. @param {Found | null} got */
+    const doubted = (got) => !!got && (!!got.maybe || got.lost.length > 0);
     if (recv === '!') {
       const macros = all.filter((s) => s.kind === 'macro');
       const here = macros.filter((s) => s.file === file);
-      return hit(here.length ? here : macros, 'name');
+      // A macro is called without its path, so of use log_unix as log_it only the names are known.
+      const others = here.length && !(f.rec.imports || []).some((/** @type {string[]} */ r) => r[0] === name) ? [] : meanings(name).flatMap(named).filter((s) => s.kind === 'macro');
+      return hit([...(here.length ? here : macros), ...others], 'name', others.length > 0);
     }
     const byValue = kind === 'r';
-    const free = (/** @type {Sym} */ s) => BARE.has(s.kind) || (byValue && VARS.has(s.kind)) || (kind === 'n' && s.kind === 'type');
+    const free = (/** @type {Sym} */ s) => isFree(s, kind);
     const caller = f.byId.get(inId);
     const cq = caller ? caller.q : '';
 
@@ -1001,10 +1107,12 @@ function linker(files, byName, parentOf, project) {
         return s.name === name && free(s) && p && (cq === p || cq.startsWith(`${p}.`)) && at(file, p).some((x) => !TYPES.has(x.kind));
       });
       const deep = Math.max(0, ...local.map((s) => parentOf(s).length));
-      if (local.length) return hit(local.filter((s) => parentOf(s).length === deep), 'file');
+      const nearest = local.filter((s) => parentOf(s).length === deep);
+      // Next to a `use` of the same name in that function or module they are two variants, reach() finds both.
+      if (nearest.length && !importsOf(file, parentOf(nearest[0])).some((r) => r[0] === name)) return hit(nearest, 'file');
       const got = reach(file, cq, [name]);
-      const to = [...new Set([...(got?.to || []), ...(got?.lost ? all : [])])].filter(free);
-      return to.length ? hit(to, to[0].file === file ? 'file' : 'import', got?.maybe) : hit(all.filter(free), 'name', true);
+      const to = [...new Set([...(got?.to || []), ...lostOf(got, kind)])].filter(free);
+      return to.length ? hit(to, to[0].file === file ? 'file' : 'import', doubted(got)) : guessed([name]);
     }
 
     /** By value it may be a constant of a type or a trait too: T::LIMIT. */
@@ -1012,29 +1120,11 @@ function linker(files, byName, parentOf, project) {
     if (recv.endsWith('::')) {
       const parts = recv.slice(0, -2).split('::');
       const type = parts[parts.length - 1];
-      const std = STD.has(parts[0]);
-      const got = std ? null : reach(file, cq, [...parts, name]);
-      const byName = !got?.lost ? [] : isTypeName(type) ? membersOf(type, name) : all.filter(free);
-      const to = [...new Set([...(got?.to || []), ...byName])].filter((s) => s.kind === 'method' || free(s));
+      const got = STD.has(parts[0]) ? null : reach(file, cq, [...parts, name]);
+      const to = [...new Set([...(got?.to || []), ...lostOf(got, kind)])].filter((s) => s.kind === 'method' || free(s));
       if (got?.foreign) return hit([...new Set([...to, ...ofTraits(name, byValue)])], 'name', true);
-      if (to.length) return hit(to, got?.type ? 'class' : 'import', got?.maybe);
-      // $t::f() in a macro: what $t is, a type or a module, only those who call the macro know.
-      if (type.startsWith('$')) return hit(all.filter((s) => free(s) || s.kind === 'method'), 'name', true);
-      if (!got?.type && (std || (parts.length === 1 && PRELUDE.has(type)))) {
-        // A type of the language: it has functions of its own, which the map does not know, so f32::max() is only "maybe" the one of the project.
-        const by = membersOf(type, name).filter((s) => (s.kind === 'method' || byValue) && !typesAt(s, type).length);
-        return by.length || !STD_MAKERS.has(name) ? hit([...new Set([...by, ...ofTraits(name, byValue)])], by.length ? 'class' : 'name', true) : null;
-      }
-      if (!isCapital(type)) return hit(all.filter(free), 'name', true);
-      if (!got?.type) {
-        // The path did not come to the type: a macro made it, its crate is named otherwise than the folder, or it is a namesake from a foreign crate.
-        const known = named(type).filter((s) => TYPES.has(s.kind));
-        const others = known.map((s) => (s.kind === 'type' && aliased(s) || []).pop()).filter((t) => typeof t === 'string');
-        const by = [...new Set([type, ...others])].flatMap((t) => membersOf(t, name)).filter((s) => s.kind === 'method' || byValue);
-        if (by.length) return hit(by, 'class', parts.length > 1 || others.length > 0);
-        if (!known.length) return null;
-      }
-      return hit(ofTraits(name, byValue), 'name', true);
+      if (to.length) return hit(to, got?.type ? 'class' : 'import', doubted(got));
+      return got?.type && isCapital(type) ? hit(ofTraits(name, byValue), 'name', true) : guessed([...parts, name]);
     }
     let maybe = STD_METHODS.has(name);
     if (recv === 'self' && caller) {
@@ -1047,7 +1137,7 @@ function linker(files, byName, parentOf, project) {
     }
     return hit(members, 'name', maybe);
   }
-  return { resolve, byPath };
+  return { resolve, byPath, calledAs };
 }
 
 module.exports = { QUERY, CALLS, kindOf, implOf, linksOf, linker };
