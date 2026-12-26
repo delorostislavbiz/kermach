@@ -1,0 +1,312 @@
+// `kermach roadmap` from a copy of the project (dist/bin/kermach.cjs): with KERMACH_BOARD, which the core gives the tab
+// of a card, the board is the one of the project. A card closed in the copy is done in the project, its proof is there
+// too, and the board file of the copy is not touched. Without KERMACH_BOARD and outside of a copy all is as before.
+// The repositories are temporary and real. The build is made before the tests (`pnpm run build`).
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vite-plus/test';
+
+const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const board = require('../../plugins/roadmap/board.js');
+const CLI = path.join(import.meta.dirname, '..', '..', 'dist', 'bin', 'kermach.cjs');
+
+const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-roadmap-copy-')));
+afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+fs.writeFileSync(
+  path.join(work, 'gitconfig'),
+  '[user]\n\tname = t\n\temail = t@t\n[core]\n\tautocrlf = false\n[init]\n\tdefaultBranch = main\n',
+);
+process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
+worktree.useText((_key, text) => text);
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe', windowsHide: true });
+const put = (dir: string, name: string, text = `${name}\n`) => {
+  fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+  fs.writeFileSync(path.join(dir, name), text);
+  return path.join(dir, name);
+};
+const read = (dir: string, name: string) => {
+  try {
+    return fs.readFileSync(path.join(dir, name), 'utf8');
+  } catch {
+    return null;
+  }
+};
+const CARD = '.kermach/roadmap/t1.md';
+const PROOF = '.kermach/proofs/t1/out.txt';
+/** What the agent leaves for close: the proof and the list of what it shows. */
+function prove(dir: string, text = `${PROOF}\n`, name = PROOF) {
+  put(dir, '.kermach/proofs/t1/checklist.md', `- сделано — ${name}\n`);
+  return put(dir, name, text);
+}
+const boardOf = (project: string) => path.join(project, '.kermach', 'roadmap');
+
+let count = 0;
+/** A project with a card t1. The board is under git, or ignored, or its card is not committed yet. */
+function newProject(how: 'under git' | 'ignored' | 'not committed' = 'under git'): string {
+  const dir = path.join(work, `p${++count}`);
+  put(dir, 'src/a.js', 'module.exports = 0;\n');
+  put(dir, 'spikes/old.txt');
+  if (how === 'ignored') put(dir, '.gitignore', '.kermach/\n');
+  put(dir, '.kermach/roadmap/passport.md', '# Паспорт проекта\n\n## Зачем\n\nПроба.\n');
+  put(dir, '.kermach/proofs/t1/before.txt');
+  git(dir, 'init', '-q');
+  const card = () => board.create(dir, 'card', { title: 'Первая', what: 'Сделать.', files: '`src/a.js`' });
+  if (how !== 'not committed') card();
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'one');
+  if (how === 'not committed') card();
+  return dir;
+}
+async function newCopy(project: string, opt: { name?: string; fromHead?: boolean } = {}) {
+  const r = await worktree.create(project, { name: 't1', ...opt });
+  if ('error' in r) throw new Error(String(r.error));
+  return { ...r, name: opt.name || 't1' };
+}
+
+/** The environment of a tab: its own pipe and data folder, nothing of the tab that runs the tests. */
+function env(more: Record<string, string>): NodeJS.ProcessEnv {
+  const e = guard.scrub(process.env);
+  for (const k of Object.keys(e)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete e[k];
+  delete e.ELECTRON_RUN_AS_NODE;
+  return guard.childOptions({
+    ...e,
+    KERMACH_PIPE: guard.mintPipe('test'),
+    KERMACH_DATA: path.join(work, 'data'),
+    APPDATA: path.join(work, 'appdata'),
+    ...more,
+  });
+}
+type Env = Record<string, string>;
+function kermach(cwd: string, vars: Env, ...args: string[]) {
+  const r = spawnSync(process.execPath, [CLI, 'roadmap', ...args], {
+    cwd,
+    env: env(vars),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60000,
+  });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+const tab = (project: string): Env => ({ KERMACH_CARD: 't1', KERMACH_BOARD: boardOf(project) });
+const close = (cwd: string, vars: Env, proof = PROOF, done = 'Сделал.') =>
+  kermach(cwd, vars, 'close', 't1', '--done', done, '--proof', proof, '--tested', 'настоящая');
+const card = (dir: string) => board.oneCard(dir, 't1');
+
+describe('a card closed from a copy', { timeout: 120000 }, () => {
+  for (const how of ['under git', 'ignored', 'not committed'] as const)
+    it(`is done in the project, with its proof: the board is ${how}`, async () => {
+      const project = newProject(how);
+      const copy = await newCopy(project, { fromHead: true });
+      const before = read(copy.path, CARD);
+      const file = prove(copy.path, 'all passed\n');
+      const when = new Date(Date.now() + 60000);
+      fs.utimesSync(file, when, when);
+      const r = close(copy.path, tab(project));
+      expect(r.err).toBe('');
+      expect(r.code).toBe(0);
+      expect(card(project)).toMatchObject({ status: 'готово' });
+      expect(card(project).fields.proof).toBe(PROOF);
+      expect(read(project, PROOF)).toBe('all passed\n');
+      // The time of the proof is the time of the work, not of the copying.
+      expect(Math.abs(fs.statSync(path.join(project, PROOF)).mtimeMs - when.getTime())).toBeLessThan(2000);
+      // The board of the copy is not written, and none is made there.
+      expect(read(copy.path, CARD)).toBe(before);
+    });
+
+  for (const fromHead of [true, false])
+    it(`the merge after it goes through: a copy ${fromHead ? 'from the last commit' : 'with the edits of the person'}`, async () => {
+      const project = newProject();
+      board.update(project, 't1', { status: 'в работе' });
+      const copy = await newCopy(project, { fromHead });
+      put(copy.path, 'src/a.js', 'module.exports = 1;\n');
+      prove(copy.path);
+      expect(close(copy.path, tab(project)).code).toBe(0);
+      expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+      const merged = await worktree.mergeCopy(project, copy);
+      expect(merged).not.toHaveProperty('error');
+      expect(merged).toHaveProperty('commit');
+      expect(read(project, 'src/a.js')).toBe('module.exports = 1;\n');
+      expect(card(project)).toMatchObject({ status: 'готово' });
+      expect(read(project, PROOF)).toBe(`${PROOF}\n`);
+    });
+
+  it('also from a folder inside of the copy, and by the absolute path of the proof', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    const file = prove(copy.path);
+    put(copy.path, 'src/a.js', 'one\ntwo\n');
+    const code = path.join(copy.path, 'src', 'a.js');
+    const r = close(path.join(copy.path, 'src'), tab(project), `вывод: ${file}`, `Правка — ${code}:2`);
+    expect(r.err).toBe('');
+    // The copy goes away one day: the card names the files as they are in the project.
+    expect(card(project).fields.proof).toBe(`вывод: ${PROOF}`);
+    expect(card(project).fields.done).toBe('Правка — src/a.js:2');
+    expect(read(project, PROOF)).not.toBe(null);
+  });
+
+  it('a proof in another folder of the copy goes to the proofs of the card, the code does not', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    prove(copy.path, 'a shot\n', 'spikes/t1/shot.txt');
+    put(copy.path, 'src/a.js', 'edited\n');
+    const r = close(copy.path, tab(project), 'spikes/t1/shot.txt; src/a.js; spikes/old.txt');
+    expect(r.err).toBe('');
+    // Close looks for a path in the folder of the proofs too, so the words of the card stay true.
+    expect(read(project, '.kermach/proofs/t1/spikes/t1/shot.txt')).toBe('a shot\n');
+    expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/src'))).toBe(false);
+    // Under git and not changed since the copy was made: the project has it.
+    expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/spikes/old.txt'))).toBe(false);
+    expect(read(project, 'src/a.js')).toBe('module.exports = 0;\n');
+  });
+
+  it('the newer of two proofs stays, and an old one of the project is not touched', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    prove(copy.path, 'of the copy\n');
+    const mine = put(copy.path, '.kermach/proofs/t1/deep/b.txt', 'of the copy\n');
+    const theirs = put(project, '.kermach/proofs/t1/deep/b.txt', 'of the project, later\n');
+    const old = put(project, PROOF, 'of the project, earlier\n');
+    const at = (file: string, minutes: number) => {
+      const when = new Date(Date.now() + minutes * 60000);
+      fs.utimesSync(file, when, when);
+    };
+    at(old, -60);
+    at(mine, 1);
+    at(theirs, 60);
+    fs.writeFileSync(path.join(project, '.kermach/proofs/t1/before.txt'), 'changed by the person\n');
+    expect(close(copy.path, tab(project)).code).toBe(0);
+    expect(read(project, PROOF)).toBe('of the copy\n');
+    expect(read(project, '.kermach/proofs/t1/deep/b.txt')).toBe('of the project, later\n');
+    expect(read(project, '.kermach/proofs/t1/before.txt')).toBe('changed by the person\n');
+  });
+
+  it('a link among the proofs is not followed', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    prove(copy.path);
+    const foreign = path.join(work, `foreign${++count}`);
+    put(foreign, 'secret.txt');
+    fs.symlinkSync(foreign, path.join(copy.path, '.kermach/proofs/t1/link'), 'junction');
+    expect(close(copy.path, tab(project)).code).toBe(0);
+    expect(read(project, PROOF)).not.toBe(null);
+    expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/link'))).toBe(false);
+  });
+
+  it('the proof did not get to the project: the card is not closed', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    prove(copy.path);
+    fs.rmSync(path.join(project, '.kermach/proofs'), { recursive: true });
+    put(project, '.kermach/proofs', 'a file in the place of the folder\n');
+    const r = close(copy.path, tab(project));
+    expect(r.code).toBe(4);
+    expect(r.err).toContain('карта не закрыта');
+    expect(card(project).status).not.toBe('готово');
+  });
+
+  it('the checks are the ones of the copy: no proof, an old one', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    for (const proof of [PROOF, '.kermach/proofs/t1/before.txt'])
+      expect(close(copy.path, tab(project), proof).code).toBe(4);
+    expect(card(project).status).not.toBe('готово');
+  });
+
+  it('a project that is itself a linked working folder: its board, not that of the main folder', async () => {
+    const main = newProject();
+    const project = path.join(work, `linked${++count}`);
+    git(main, 'worktree', 'add', '-q', '-b', `b${count}`, project);
+    const copy = await newCopy(project, { name: 'c1' });
+    prove(copy.path);
+    expect(close(copy.path, tab(project)).err).toBe('');
+    expect(card(project)).toMatchObject({ status: 'готово' });
+    expect(card(main).status).not.toBe('готово');
+    expect(read(main, PROOF)).toBe(null);
+  });
+});
+
+describe('the other commands from a copy', { timeout: 120000 }, () => {
+  it('read and write the board of the project', async () => {
+    const project = newProject('ignored');
+    const copy = await newCopy(project);
+    // There is no board in this copy at all.
+    expect(fs.existsSync(boardOf(copy.path))).toBe(false);
+    expect(kermach(copy.path, tab(project), 'status').out).toContain('Первая');
+    const r = kermach(copy.path, tab(project), 'new', 'd', 'Нашёл ошибку', '--type', 'заметка');
+    expect(r.err).toBe('');
+    expect(read(project, '.kermach/roadmap/d1.md')).toContain('Нашёл ошибку');
+    expect(fs.existsSync(path.join(copy.path, '.kermach'))).toBe(false);
+  });
+
+  it('a file named from the root of the copy is the one of the copy', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    put(project, 'done.txt', 'Слова проекта.\n');
+    put(copy.path, 'done.txt', 'Слова копии.\n');
+    prove(copy.path);
+    const args = ['close', 't1', '--done-file', 'done.txt', '--proof', PROOF, '--tested', 'настоящая'];
+    expect(kermach(path.join(copy.path, 'src'), tab(project), ...args).err).toBe('');
+    expect(card(project).fields.done).toBe('Слова копии.');
+  });
+});
+
+describe('as before', { timeout: 120000 }, () => {
+  it('without KERMACH_BOARD: both boards get the card, the proof stays in the copy', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    const file = prove(copy.path);
+    const r = close(copy.path, { KERMACH_CARD: 't1' }, file);
+    expect(r.err).toBe('');
+    for (const dir of [project, copy.path]) {
+      expect(card(dir)).toMatchObject({ status: 'готово' });
+      expect(card(dir).fields.proof).toBe(file);
+    }
+    expect(read(project, PROOF)).toBe(null);
+  });
+
+  it('in the project itself, with KERMACH_BOARD', () => {
+    const project = newProject();
+    const file = prove(project);
+    expect(close(project, tab(project), file).err).toBe('');
+    expect(card(project)).toMatchObject({ status: 'готово' });
+    expect(card(project).fields.proof).toBe(file);
+  });
+
+  it('a board inside of the project, another project, a copy of another project: KERMACH_BOARD does not decide', async () => {
+    const project = newProject();
+    const other = newProject();
+    const copy = await newCopy(other);
+    const inner = path.join(project, 'inner');
+    put(inner, '.kermach/roadmap/passport.md', '# Паспорт проекта\n');
+    for (const [dir, file] of [
+      [inner, 'd1.md'],
+      [other, 'd1.md'],
+      [copy.path, 'd1.md'],
+    ] as const) {
+      const r = kermach(dir, tab(project), 'new', 'd', 'Запись', '--type', 'заметка');
+      expect(r.err, dir).toBe('');
+      expect(fs.existsSync(path.join(boardOf(dir), file)), dir).toBe(true);
+    }
+    expect(fs.existsSync(path.join(boardOf(project), 'd1.md'))).toBe(false);
+  });
+
+  it('a board that is not there: a refusal in the copy, not a card done only there', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    prove(copy.path);
+    const before = read(copy.path, CARD);
+    const r = close(copy.path, tab(path.join(work, 'gone')));
+    expect(r.code).toBe(3);
+    expect(r.err).toContain('KERMACH_BOARD');
+    expect(read(copy.path, CARD)).toBe(before);
+    expect(card(project).status).not.toBe('готово');
+  });
+});
