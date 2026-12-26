@@ -98,7 +98,7 @@ write(
 );
 fs.writeFileSync(
   path.join(String(process.env.KERMACH_DATA), 'settings.json'),
-  JSON.stringify({ lang: 'en', ui: 'studio', appearance: 'dark', projectsBase: at('new') }),
+  JSON.stringify({ lang: 'en', ui: 'termius', appearance: 'dark', projectsBase: at('new') }),
 );
 
 const { app, BrowserWindow, ipcMain, dialog } = electron;
@@ -128,13 +128,12 @@ const PAGE = '/renderer/dist/projects.html';
 const LOOKS = [
   { ui: 'kermach', appearance: 'light' },
   { ui: 'termius', appearance: 'dark' },
-  { ui: 'studio', appearance: 'light' },
 ];
 
 const run = async () => {
   try {
     const first = await until(
-      () => wins().find((w) => /\/dist\/project\.html$/.test(w.webContents.getURL().split(/[?#]/)[0])),
+      () => wins().find((w) => w.webContents.getURL().split(/[?#]/)[0].endsWith('/dist/project.html')),
       200,
     );
     check('the project window is open', !!first);
@@ -411,7 +410,7 @@ const run = async () => {
       search: await js(`document.getElementById('q').value`),
     });
 
-    // What is drawn, in three looks. Nothing is agreed to: main must be asked for nothing but the variants of a new project.
+    // What is drawn, in two looks. Nothing is agreed to: main must be asked for nothing but the variants of a new project.
     for (const look of LOOKS) {
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       await need(
@@ -446,12 +445,10 @@ const run = async () => {
         await paint(`${at}, ${name}, ${words.replace('…', '')}`, '.dlg');
         await escape();
       }
-      if (look.ui !== 'studio') {
-        await press('#addMenu');
-        await need('the menu "+ Project"', has('.dlg-menu .item'));
-        await paint(`${at}, menu + Project`, '.dlg-menu');
-        await choose('New project');
-      } else await press('#newProj');
+      await press('#addMenu');
+      await need('the menu "+ Project"', has('.dlg-menu .item'));
+      await paint(`${at}, menu + Project`, '.dlg-menu');
+      await choose('New project');
       await need('the dialog "New project"', has('.dlg.np'));
       await paint(`${at}, new project`, '.dlg');
       await escape();
@@ -708,7 +705,7 @@ const run = async () => {
     await sleep(200);
     hold('settings: closed by Esc', { focus: await focus(), asked: asked() });
 
-    check(`${Object.keys(seen).length} steps are made`, Object.keys(seen).length > 50);
+    check(`${Object.keys(seen).length} steps are made`, Object.keys(seen).length > 45);
     const wanted = Object.keys(record.states());
     check(
       `every step of the record is made (${wanted.length})`,

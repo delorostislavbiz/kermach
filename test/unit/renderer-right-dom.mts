@@ -22,6 +22,15 @@ const classes = () => {
   };
 };
 
+/** A row in #sideFoot: of a plugin of the program, or a line of a person's plugin (plugins/own.ts), which has no id. */
+type SideRow = {
+  readonly id: string;
+  hidden: boolean;
+  textContent: string;
+  readonly dataset: Record<string, string>;
+  readonly click: () => void;
+};
+
 export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]>) => {
   const observers: Array<{ target: unknown; run: () => void }> = [];
   vi.stubGlobal(
@@ -61,10 +70,11 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     },
     getBoundingClientRect: rect,
   };
-  const sideRows = rows.map(([id, text]) => ({
+  const sideRows = rows.map(([id, text]): SideRow => ({
     id,
     hidden: false,
     textContent: text,
+    dataset: {},
     click: () => {
       pressed.push(id);
       // A row that is not of a panel (Tasks, a plugin with its own window) opens nothing here.
@@ -189,6 +199,21 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     /** The "History" row draws its icon again. */
     rowsChanged: () => changed(sideFoot),
     fontsLoaded: () => fonts.dispatchEvent(new Event('loadingdone')),
+    /** A person's plugin puts a line at the bottom of the left panel, with its text; '' takes it away (own.ts `show`). */
+    line: (plugin: string, key: string, text: string) => {
+      const at = sideRows.findIndex((r) => r.dataset['plugin'] === plugin && r.dataset['key'] === key);
+      if (!text) sideRows.splice(at, 1);
+      else if (at >= 0) sideRows[at]!.textContent = text;
+      else
+        sideRows.push({
+          id: '',
+          hidden: false,
+          textContent: text,
+          dataset: { plugin, key },
+          click: () => void pressed.push(`${plugin} ${key}`),
+        });
+      changed(sideFoot);
+    },
     look: (ui: string) => {
       html.dataset['ui'] = ui;
       changed(html);

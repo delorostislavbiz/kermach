@@ -54,7 +54,7 @@ export const FULL: List = {
   collapsed: ['g2'],
 };
 /** A theme of the older list: only the name of the look matters to the page. */
-export const OLD: LookValue = { id: 'glass', kind: 'light', ui: 'glass', window: {}, terminal: {}, vars: {} };
+export const OLD: LookValue = { id: 'old', kind: 'light', ui: 'old', window: {}, terminal: {}, vars: {} };
 
 /** The projects page over the fake bridge, as main answers it. */
 export const pageOf = (list: List, look: LookValue = null, handlers: Record<string, FakeHandler> = {}) => {

@@ -14,7 +14,6 @@ import {
   HOOK,
   KEY_SET,
   PLUGINS,
-  SCHEMES,
   SETTINGS,
   TG_GROUP,
   TG_SET,
@@ -55,17 +54,17 @@ export const settingsPage = (
   return Layer.effectDiscard(read).pipe(Layer.provideMerge(pageLayer(fake.layer)));
 };
 /** What the window gives a section. */
-export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), schemes: SCHEMES, enters: 0, came: 2 };
+export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), enters: 0, came: 2 };
 
 export const SettingsWindowCases = Case.make(SettingsWindow, {
   opened: { props: {}, layer: settingsPage() },
 });
 export const LookCases = Case.make(LookSection, {
   kermach: { props: SECTION, layer: settingsPage() },
-  scheme: { props: SECTION, layer: settingsPage({ ui: 'termius', theme: 'night', plugins: { themes: true } }) },
-  glassWithoutFrame: {
+  termius: { props: SECTION, layer: settingsPage({ ui: 'termius' }) },
+  lightWithoutFrame: {
     props: SECTION,
-    layer: settingsPage({ ui: 'glass', appearance: 'light', plugins: { frame: false } }),
+    layer: settingsPage({ ui: 'kermach', appearance: 'light', plugins: { frame: false } }),
   },
 });
 export const GeneralCases = Case.make(GeneralSection, {

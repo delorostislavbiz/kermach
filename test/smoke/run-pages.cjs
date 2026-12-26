@@ -102,7 +102,9 @@ const runs = PHASES.map((name) => {
 /**
  * The starts a phase may take. Two things are started again. Exit 3 (pages-next.cjs): the phase failed and main.log says
  * the snapshot of t1409 was not taken in 3 s, so the program itself puts the carry-over off to the next start on the same
- * data folder. A window measured to draw nothing (stuck.cjs, frozenStart; #216, #230): a start on a new data folder. Any
+ * data folder. The same exit of `upgrade` (upgrade-1.2.cjs, docs/answers-05-s10.md §2.10): the page did not see the store
+ * (#280), so the program put the import of the preferences off to the next start on the same data folder.
+ * A window measured to draw nothing (stuck.cjs, frozenStart; #216, #230): a start on a new data folder. Any
  * other failure is final at once; a snapshot that is never taken and a window that never draws stay a failure.
  */
 const STARTS = 3;
@@ -282,9 +284,11 @@ const start = (run, phase, title, n = 1) => {
     console.log(`FAIL ${wrong}\n`);
   }
   if (status === NO_SNAPSHOT && n < STARTS) {
-    console.log(
-      `the localStorage snapshot was not taken in 3 s: start ${n + 1} of ${STARTS} on the same data folder\n`,
-    );
+    const why =
+      phase === 'upgrade'
+        ? 'the page did not see the localStorage, the import is put off'
+        : 'the localStorage snapshot was not taken in 3 s';
+    console.log(`${why}: start ${n + 1} of ${STARTS} on the same data folder\n`);
     return start(run, phase, title, n + 1);
   }
   if (status !== 0 && frozenStart(text) && n < STARTS) {

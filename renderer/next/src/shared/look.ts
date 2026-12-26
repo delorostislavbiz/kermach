@@ -1,6 +1,6 @@
 // The look of a new page (docs/renderer-inventory.md S1: t257, t506, t651, t1582), ported from renderer/theme.js: the
-// colours of the theme as CSS variables on <html>, `data-ui` (the interface theme: kermach, termius, studio, deck, glass),
-// `data-mode` (light or dark), `color-scheme`. `null` is Termius Dark without a scheme: theme.css gives the colours.
+// colours of the theme as CSS variables on <html>, `data-ui` (the interface theme: kermach or termius),
+// `data-mode` (light or dark), `color-scheme`. `null` is Termius Dark: the style sheets give the colours.
 // test/unit/renderer-look.test.mts runs both files on every look of main and compares <html>.
 // Who applies it and when: shell.ts. A component reads it through `Look` in `reads`.
 import { Atom } from 'effect/reactivity';
@@ -66,7 +66,7 @@ const FALLBACK: Readonly<Record<string, string>> = { menu: 'input', viewBack: 'i
 export const NEED = '#ECA855';
 const rgb = (hex: string): string => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
 
-/** The interface theme: kermach, termius, studio, deck, glass (macOS). A scheme without `ui` is termius. */
+/** The interface theme: kermach (Light and Dark) or termius (Termius Dark). */
 export const uiOf = (look: LookValue): string => (look && look.ui) || 'termius';
 export const modeOf = (look: LookValue): 'light' | 'dark' =>
   look && look.ui && look.kind === 'light' ? 'light' : 'dark';

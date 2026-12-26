@@ -511,7 +511,7 @@ const steps = async (p, d) => {
     afterDivider(back2.items) === 'addBrowser' && left.join() === shell,
     JSON.stringify({ back2, left }),
   );
-  // The button of the strip is drawn by the looks Kermach and Termius only: its size, and its place beside "+" and "Layout".
+  // The button of the strip: its size, and its place beside "+" and "Layout".
   const place = () =>
     js(`(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
@@ -545,7 +545,6 @@ const steps = async (p, d) => {
     !!button && byButton.length === 2,
     JSON.stringify({ button, byButton }),
   );
-  await js("window.kermach.settings.set({ ui: 'studio' }).then(() => 0)");
   // B2. A click with the mouse on an address in a terminal: the menu asks where, and "in the browser of the program" opens
   // a site tab. The address is the first line of the screen.
   const linked = await d.tab('links', 'shell', {

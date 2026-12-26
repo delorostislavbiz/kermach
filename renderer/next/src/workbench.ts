@@ -11,7 +11,6 @@ const fake = makeFake({
   'settings:first': () => ({
     look: null,
     dict: null,
-    schemes: [],
     version: '0.0.0-workbench',
     tabIcons: [],
   }),

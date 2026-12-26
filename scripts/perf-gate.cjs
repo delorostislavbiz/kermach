@@ -6,11 +6,10 @@
 //                                  [--baseline <perf-baseline.cjs>] [--from <block>]
 //   node scripts/perf-gate.cjs sum --dir <folder>
 //
-// A block is `perf-baseline.cjs --app <side> --rounds 3 --out <file>`: one warm-up start, then cold, warm, tabs × 3. Main's
-// side also gets `--pages legacy` (docs/answers-05-fcp.md §3). It selects the legacy pages in a build that has them; a build
-// from S10 on has the new pages only and the switch does nothing there (D-069), so main is then measured on the new pages.
-// Which point such a build is compared with is a question to the owners. No side gets --show: the windows stay hidden, as
-// measured since 16.12.
+// A block is `perf-baseline.cjs --app <side> --rounds 3 --out <file> --show`: one warm-up start, then cold, warm, tabs × 3.
+// Since S10 each build is measured on its own pages and shows its windows: a window that is not shown has no first paint
+// (docs/answers-05-s10.md §2.2, §3.2). The next start is to be compared with 1.3.0, and its limit belongs to the plan after
+// 05: until that plan names them, the sides and the +3 % below are those of the gate of 1.2.0.
 // Sitting 1 is v111, v120, main three times; sitting 2 is the reverse order three times: nine rows of a kind a side a
 // sitting, 18 pooled. Sitting 0 is one throwaway block a side, never counted by `sum`. There is no third sitting.
 // --baseline names the perf-baseline.cjs to run (default: the one beside this file); the Electron is the one its
@@ -19,7 +18,8 @@
 // the mean of the last 60 s is under 15 % and AvailableMBytes is over 9000. A wait of 15 minutes ends the run (exit 4)
 // with the processes that load the machine; `--from <block>` goes on from that block.
 // The verdict of `sum` is printed first: main against 1.2.0, within +3 % on every gate row, the two sittings pooled, 18 values
-// a side (docs/answers-05-gate.md §2). Exit 0 when the gate passes, 1 when it does not. The tables follow, then the comparison
+// a side (docs/answers-05-gate.md §2); and main's window empty for no more than 100 ms (fp_ms − window_ms, the median of each
+// kind of start, docs/answers-05-s10.md §3.2). Exit 0 when the gate passes, 1 when it does not. The tables follow, then the comparison
 // with 1.1.1 and with the laptop: a report, it changes neither the verdict nor the exit code.
 // Into <folder>/s<sitting>/: NN-<side>.jsonl (the rows), NN-<side>.log (the output of the block), quiet.jsonl (one line
 // a block), samples.jsonl (every sample of the waits). An existing block file is never overwritten.
@@ -59,11 +59,8 @@ function order(sitting) {
   return Array.from({ length: BLOCKS }, () => turn).flat();
 }
 
-/**
- * What perf-baseline.cjs gets on a side, besides --app, --rounds and --out (docs/answers-05-fcp.md §3): never --show, as
- * measured since 16.12; main alone gets --pages legacy, and 1.1.1 and 1.2.0 know no --pages.
- */
-const sideArgs = (side) => (side === 'main' ? ['--pages', 'legacy'] : []);
+/** What perf-baseline.cjs gets on a side, besides --app, --rounds and --out: every side shows its windows. */
+const sideArgs = (_side) => ['--show'];
 
 const blockName = (i, side) => `${String(i + 1).padStart(2, '0')}-${side}`;
 
@@ -210,6 +207,8 @@ const GATE_PAIR = 'main/v120';
 const GATE_LIMIT = 3;
 const PER_SIDE = 18;
 const EPS = 1e-9;
+// How long the window of the new build may stand empty, ms: a person saw such a window (docs/answers-05-s10.md §3.2).
+const EMPTY_LIMIT = 100;
 // The report of 1.1.1, the rule of the gate until 16.12.2026: 1.2.0 against 1.1.1 on the laptop (docs/migration-04-measure.md,
 // «The quiet re-measure before v1.2.0»), in percent. The machine counted when none of its three rows was more than 3 points
 // below, and the limit was +10 %.
@@ -232,6 +231,15 @@ function compared(rows) {
   });
 }
 
+/** For each kind of start, how long the window of a side stood empty: from the window to its first paint, ms. Pure. */
+const emptyTimes = (rows, side) =>
+  Object.keys(KIND).map((kind) => {
+    const v = rows
+      .filter((r) => r.side === side && r.kind === kind && Number.isFinite(r.fp_ms) && Number.isFinite(r.window_ms))
+      .map((r) => r.fp_ms - r.window_ms);
+    return { title: KIND[kind], v, m: v.length ? median(v) : NaN };
+  });
+
 /** The verdict of the three builds on their pooled rows ({side, kind, ...}). Pure: it prints nothing. */
 function buildsVerdict(rows) {
   const gate = compared(rows).filter((r) => r.gate);
@@ -239,11 +247,18 @@ function buildsVerdict(rows) {
     r.v.main.length >= PER_SIDE && r.v.v120.length >= PER_SIDE && Number.isFinite(r.change[GATE_PAIR]);
   const short = gate.filter((r) => !enough(r));
   const over = gate.filter((r) => enough(r) && !(r.change[GATE_PAIR] <= GATE_LIMIT + EPS));
-  const passes = !short.length && !over.length;
+  const empty = emptyTimes(rows, 'main');
+  const unpainted = empty.filter((g) => g.v.length < PER_SIDE);
+  const long = empty.filter((g) => g.v.length >= PER_SIDE && !(g.m <= EMPTY_LIMIT + EPS));
+  const passes = !short.length && !over.length && !unpainted.length && !long.length;
   const lines = ['## Verdict: main vs 1.2.0, pooled', ''];
   for (const r of gate)
     lines.push(
       `${short.includes(r) ? '??  ' : over.includes(r) ? 'OVER' : 'ok  '} ${r.title}: ${pct(r.change[GATE_PAIR])}`,
+    );
+  for (const g of empty)
+    lines.push(
+      `${unpainted.includes(g) ? '??  ' : long.includes(g) ? 'OVER' : 'ok  '} the window of main is empty, ${g.title}: ${g.v.length ? num(g.m) : '?'} ms, limit ${EMPTY_LIMIT}`,
     );
   lines.push('');
   if (passes) lines.push(`the gate PASSES: main is within +${GATE_LIMIT} % of 1.2.0 on every gate row`);
@@ -256,6 +271,14 @@ function buildsVerdict(rows) {
     if (short.length)
       why.push(
         `NOT ENOUGH values (${PER_SIDE} a side): ${short.map((r) => `${r.title} ${r.v.v120.length}/${r.v.main.length}`).join('; ')}`,
+      );
+    if (long.length)
+      why.push(
+        `the window of main is EMPTY for over ${EMPTY_LIMIT} ms: ${long.map((g) => `${g.title} ${num(g.m)}`).join('; ')}`,
+      );
+    if (unpainted.length)
+      why.push(
+        `NOT ENOUGH first paints of main (${PER_SIDE}): ${unpainted.map((g) => `${g.title} ${g.v.length}`).join('; ')}`,
       );
     lines.push(`the gate does NOT pass: ${why.join('. ')}`);
   }
@@ -299,6 +322,17 @@ function sum() {
       console.log(`look at sitting ${r.sitting} ${r.block} round ${r.round} ${r.kind}: ${JSON.stringify(r)}`);
   console.log('## Pooled\n');
   const pooled = table(all);
+  // Only main is held to the limit: the older builds are printed beside it.
+  console.log(`| From the window to its first paint | ${SIDES.map((s) => NAMES[s]).join(' | ')} |`);
+  console.log(`|---|${'---|'.repeat(SIDES.length)}`);
+  const empty = SIDES.map((s) => emptyTimes(all, s));
+  Object.values(KIND).forEach((title, i) => {
+    const cells = empty.map(({ [i]: g }) =>
+      g.v.length ? `${num(g.m)} [${num(Math.min(...g.v))}..${num(Math.max(...g.v))}]` : 'none',
+    );
+    console.log(`| the window is empty, ${title}, ms | ${cells.join(' | ')} |`);
+  });
+  console.log('');
   for (const sitting of [1, 2]) {
     console.log(`## Sitting ${sitting}\n`);
     table(all.filter((r) => r.sitting === sitting));

@@ -48,14 +48,37 @@ describe('renderer build (Migration 05 S4)', () => {
       'plugin-worker.js',
       'theme.css',
       'theme.js',
-      'ui-deck.css',
-      'ui-glass.css',
       'ui-kermach-project.css',
       'ui-kermach-projects.css',
       'ui-kermach.css',
-      'ui-studio.css',
       'ui.css',
     ]);
+    // No scheme and no font of a theme that is gone (D-090): the font of the terminal is the only one.
+    expect(fs.readdirSync(path.join(app, 'fonts'))).toEqual(['JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf']);
+    expect(fs.readdirSync(path.join(app, 'plugins')).sort()).toEqual([
+      'automations',
+      'browser',
+      'credits',
+      'dashboard',
+      'files',
+      'frame',
+      'git',
+      'history',
+      'limits',
+      'markdown',
+      'prompts',
+      'roadmap',
+      'stream',
+      'tasks',
+      'translate',
+    ]);
+    // Nor a rule of them in the sheets, the pages and the plugins, which have styles in their code too.
+    for (const dir of ['renderer', 'plugins'])
+      for (const file of listFiles(path.join(app, dir)).filter((f) => /\.(css|html|js)$/.test(f)))
+        expect(fs.readFileSync(path.join(app, dir, file), 'utf8'), `${dir}/${file}`).not.toMatch(
+          /data-ui[~|^$*]?=\W{0,2}(studio|deck|glass)/,
+        );
+    expect(fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'), 'utf8')).not.toContain('plugins/themes');
   });
 
   it('the staged renderer/ passes the Build check: CSP, no sources, no devtools (build/renderer-check.cjs)', () => {

@@ -10,6 +10,9 @@ ok   app memory, warm, working set, MB: +0.0 %
 ok   app memory, warm, private, MB: +0.0 %
 ok   app memory, three tabs, working set, MB: +0.0 %
 ok   app memory, three tabs, private, MB: +0.0 %
+ok   the window of main is empty, cold: 20 ms, limit 100
+ok   the window of main is empty, warm: 20 ms, limit 100
+ok   the window of main is empty, three tabs: 20 ms, limit 100
 
 the gate PASSES: main is within +3 % of 1.2.0 on every gate row
 
@@ -35,6 +38,12 @@ the gate PASSES: main is within +3 % of 1.2.0 on every gate row
 | first line of JavaScript, three tabs, ms | no | 500 [500..500] | 500 [500..500] | 500 [500..500] | +0.0 % | +0.0 % | +0.0 % |
 
 values a median: 18..18
+
+| From the window to its first paint | 1.1.1 | 1.2.0 | main |
+|---|---|---|---|
+| the window is empty, cold, ms | 20 [20..20] | 20 [20..20] | 20 [20..20] |
+| the window is empty, warm, ms | 20 [20..20] | 20 [20..20] | 20 [20..20] |
+| the window is empty, three tabs, ms | 20 [20..20] | 20 [20..20] | 20 [20..20] |
 
 ## Sitting 1
 
