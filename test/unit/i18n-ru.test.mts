@@ -21,18 +21,24 @@ const DIR = path.join(ROOT, 'plugins', 'translate');
 const en: Record<string, string | string[]> = read(path.join(DIR, 'en.json'));
 const ru: Record<string, string | string[]> = read(path.join(DIR, 'ru.json'));
 const CYR = /[А-Яа-яЁёІіЇїЄєҐґ]/;
-/** Russian texts with no Cyrillic letter in them: names that Russian writes as they are. */
+/** Russian texts with no Cyrillic letter in them: names that Russian writes as they are, and rows of {fields} alone. */
 const NO_CYRILLIC = [
   'dialogs.codexHook',
   'dialogs.secTg',
   'dialogs.uiTermius',
+  'git.multiCopyName',
+  'history.groupCount',
   'icons.wifi',
   'layout.grid4',
   'layout.one2',
+  'limits.console',
+  'limits.note',
   'page.kbdClose',
   'page.rtGit',
   'page.shell',
   'projects.menuGit',
+  'roadmap.pl.de',
+  'roadmap.pl.en',
 ];
 const holes = (s: string | string[]) =>
   (Array.isArray(s) ? s : [s]).map((x) =>
@@ -69,7 +75,10 @@ describe('plugins/credits/i18n.ru.json', () => {
     const [mine, english] = [at('ru'), at('en')];
     expect(Object.keys(mine).sort()).toEqual(Object.keys(english).sort());
     const bad = Object.entries(mine).filter(
-      ([k, v]) => !CYR.test(v) || JSON.stringify(holes(v)) !== JSON.stringify(holes(english[k] ?? '')),
+      // credits.actFail is «{id}: {e}» in every language.
+      ([k, v]) =>
+        (!CYR.test(v) && k !== 'credits.actFail') ||
+        JSON.stringify(holes(v)) !== JSON.stringify(holes(english[k] ?? '')),
     );
     expect(bad).toEqual([]);
   });

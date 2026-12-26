@@ -148,8 +148,10 @@ export function partTexts(root: string, known: (key: string) => boolean): PartTe
 
 /** The names of the languages, each in its own language: the English dictionary has them so too. */
 const LANGUAGE_NAMES = new Set(['roadmap.pl.ru', 'roadmap.pl.uk']);
+/** The file of the load flag: its name is Russian in every language. */
+const FLAG_FILE = 'СТОП-НАГРУЗКА.txt';
 /** The texts that are not English: those with a Cyrillic letter. */
 export const notEnglish = (all: readonly PartText[]): string[] =>
   all
-    .filter((x) => !LANGUAGE_NAMES.has(x.key) && x.texts.some((t) => CYR.test(t)))
+    .filter((x) => !LANGUAGE_NAMES.has(x.key) && x.texts.some((t) => CYR.test(t.replaceAll(FLAG_FILE, ''))))
     .map((x) => `${x.file}:${x.line} ${x.key} «${x.texts.join('|')}»`);

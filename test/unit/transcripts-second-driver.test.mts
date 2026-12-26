@@ -456,7 +456,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
     for (const d of mine) expect(d.add.files, d.step).toEqual({ ...files[d.step], 'window-prefs.json': prefs });
   });
-  it('agents has the files of D-036 in every step, and differs by D-036, D-037 and the event of D-047', () => {
+  it('agents has the files of D-036 in every step, and differs by D-036, D-037, D-093 and the event of D-047', () => {
     const files = filesOf('agents');
     const mine = entriesOf('agents');
     const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
@@ -472,6 +472,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
         ...['settings:first', 'prefs:get', 'prefs:import', 'prefs:changed', carried].map((c) => `D-036 open ${c}`),
         'D-037 open settings:dict',
         ...['claude', 'codex'].map((step) => `D-047 ${step} term:attached`),
+        'D-093 open plugin:call',
       ].sort(),
     );
   });
@@ -495,7 +496,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
       expect(d.add.files, d.step).toEqual({ ...was, ...added, 'legacy-storage.done': ['<time>'] });
     }
   });
-  it('plugins differs by D-036, D-037, D-057 and D-058, by nothing else', () => {
+  it('plugins differs by D-036, D-037, D-057, D-058 and D-093, by nothing else', () => {
     const mine = entriesOf('plugins');
     const files: Record<string, any> = {};
     /** The commands of the two plugins in the baseline: each made one `list`. */
@@ -537,6 +538,8 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
         'D-037 0 27 settings:dict',
         'D-037 1 1 settings:dict',
         'D-058 0 browser-off term:sleepState',
+        // The dictionary of Credits; switched on, it is refused once.
+        ...['open', 'credits-on', 'credits-on'].map((step) => `D-093 0 ${step} plugin:call`),
       ].sort(),
     );
     const first = mine.filter((d: any) => d.add?.ch === 'settings:first');
@@ -555,7 +558,7 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
       'D-037 open settings:dict',
     ]);
   });
-  it('projects-window differs by D-034, D-036 and D-037, by nothing else', () => {
+  it('projects-window differs by D-034, D-036, D-037 and D-093, by nothing else', () => {
     const files = filesOf('projects-window');
     const mine = entriesOf('projects-window');
     // From `create`, the first project window, the files have window-prefs.json.
@@ -592,10 +595,12 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
         'D-037 open projects settings:dict',
         'D-037 create project:<p3> settings:dict',
         'D-037 copy project:<p4> settings:dict',
+        'D-093 create project:<p3> plugin:call',
+        'D-093 copy project:<p4> plugin:call',
       ].sort(),
     );
   });
-  it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
+  it('project-three-tabs differs by D-036, D-037, D-093 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')
       .filter((d: any) => d.add?.k !== 'files')
       .map((d: any) => [d.id, d.step ?? d.steps.join(), d.add ? (d.add.ch ?? d.add.lines.join()) : d.ch].join(' '));
@@ -606,8 +611,18 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
         ...['settings:first', 'prefs:get', carried].map((c) => `D-036 reopen ${c}`),
         'D-037 open,reopen settings:dict',
         ...['tab-1', 'tab-2', 'tab-3', 'show', 'reopen', 'reopen'].map((step) => `D-047 ${step} term:attached`),
+        ...['open', 'reopen'].map((step) => `D-093 ${step} plugin:call`),
       ].sort(),
     );
+  });
+  it('D-093 is the call for the dictionary of Credits, with its file for the answer, and a refusal when just switched on', () => {
+    const calls = req('../transcripts/divergences.json').filter((d: any) => d.id === 'D-093' && d.add);
+    for (const { add, step } of calls) {
+      expect([add.ch, add.args]).toEqual(['plugin:call', ['credits', 'i18n', ['ru']]]);
+      if (add.answer.error) expect([step, add.answer]).toEqual(['credits-on', { error: 'плагин credits выключен' }]);
+      else expect(add.answer).toEqual({ dict: { $file: 'plugins/credits/i18n.ru.json' } });
+    }
+    expect(calls.filter((d: any) => d.add.answer.error)).toHaveLength(1);
   });
 });
 

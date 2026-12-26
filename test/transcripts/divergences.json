@@ -28580,5 +28580,238 @@
     "launch": 1,
     "step": "open",
     "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-093",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.tplBuilt",
+      "keys": {
+        "roadmap.tplKind": "Шаблон виду роботи"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.pl.cap",
+      "keys": {
+        "roadmap.pl.de": "Deutsch"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.pl.done",
+      "keys": {
+        "roadmap.pl.en": "English"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "agents",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "plugins",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "plugins",
+    "launch": 0,
+    "step": "credits-on",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "error": "плагин credits выключен"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "plugins",
+    "launch": 0,
+    "step": "credits-on",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "project-three-tabs",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "project-three-tabs",
+    "launch": 1,
+    "step": "reopen",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p4>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
   }
 ]

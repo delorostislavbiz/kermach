@@ -4,7 +4,7 @@
 // Dialogs, `onSettings` and `change`, is the loader's (plugins/loader.ts), and RightResize, KermachTermTabs and
 // KermachTermClose are the project window's (project/right-mount.ts, project/cli.ts). test/unit/renderer-globals.test.mts compares the answers with the legacy files.
 import type { AtomRegistry } from 'effect/reactivity';
-import { fill, formOf, langAtom, translator, type LangValue, type Vars } from './i18n.ts';
+import { langAtom, translator, type Forms, type Vars } from './i18n.ts';
 import {
   acceptOwn,
   BUILTIN,
@@ -51,40 +51,22 @@ const subscribers = () => {
 };
 
 /**
- * window.I18n. Under Russian it is the legacy one: no dictionary, `lang()` is '', the text is the one of the call, the
- * forms by the Russian rule. The plugins carry their Russian texts in the calls until S10, and some ask `lang()` for ''.
+ * window.I18n: the texts of the pages' own translator, for the window parts of the plugins. Their texts are English in the
+ * code, so Russian is a dictionary like the others, and no dictionary is English (D-093). `lang()` is still '' for Russian:
+ * the parts hand it to main, where '' is the Russian of a new board and of the scene.
  */
 export const legacyI18n = (registry: Registry) => {
-  const now = (): NonNullable<LangValue> | null => {
-    const v = registry.get(langAtom);
-    return v && v.lang !== 'ru' ? v : null;
-  };
-  const entry = (key: string) => {
-    const cur = now();
-    return cur && Object.hasOwn(cur.dict, key) ? cur.dict[key] : undefined;
-  };
-  const code = (): string => now()?.lang ?? '';
+  const now = () => translator(registry.get(langAtom));
   const { tell, onChange } = subscribers();
-  let was = now();
-  registry.subscribe(langAtom, () => {
-    const next = now();
-    if (next === was) return;
-    was = next;
-    tell();
-  });
+  registry.subscribe(langAtom, tell);
   return {
-    t: (key: string, text: string, vars?: Vars): string => {
-      const v = entry(key);
-      return fill(typeof v === 'string' ? v : text, vars);
+    t: (key: string, text: string, vars?: Vars): string => now().t(key, text, vars),
+    n: (key: string, count: number, forms: Forms, vars?: Vars): string => now().n(key, count, forms, vars),
+    form: (count: number) => now().form(count),
+    lang: (): string => {
+      const { lang } = now();
+      return lang === 'ru' ? '' : lang;
     },
-    n: (key: string, count: number, forms: readonly string[], vars?: Vars): string => {
-      const v = entry(key);
-      const own = Array.isArray(v);
-      const list: readonly string[] = own ? v : forms;
-      return fill(list[formOf(count, own ? code() : 'ru')] ?? '', { n: count, ...vars });
-    },
-    form: (count: number) => formOf(count, code() || 'ru'),
-    lang: code,
     onChange,
   };
 };

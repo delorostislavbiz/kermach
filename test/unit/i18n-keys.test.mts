@@ -135,12 +135,13 @@ describe('the texts of the window parts of the plugins', () => {
     expect(notEnglish(all)).toEqual([]);
   });
   it('have a Russian text for every key, the keys built at run time too', () => {
+    // Not the keys whose text comes from main in a variable (`roadmap.part.rules`): it is of the language of the board.
     const built = ['st', 'ph', 'health', 'f', 'hint', 'pass', 'eff', 'human', 'kind'].flatMap((g) => {
       const keys = Object.keys(en).filter((k) => k.startsWith(`roadmap.${g}.`));
       expect(keys.length, g).toBeGreaterThan(1);
       return keys;
     });
-    const keys = new Set([...all.map((x) => x.key).filter(Boolean), ...built]);
+    const keys = new Set([...all.filter((x) => x.key && x.texts.length).map((x) => x.key), ...built]);
     expect([...keys].filter((k) => !Object.hasOwn(ru, k))).toEqual([]);
   });
   it('are found in each kind of call (a probe line of each)', () => {

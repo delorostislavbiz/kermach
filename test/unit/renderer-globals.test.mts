@@ -139,18 +139,29 @@ describe('renderer/next: the page surface of the plugins against its record', ()
       art: projects.flatMap((p) => [[], ['#FF8C00', 30], ['red']].map((a) => Icons.projectArt(p, ...a))),
     };
   };
+  /** The cases of the record that both sides answer alike, and those of I18n, where they part (divergence: D-093). */
+  const BOTH = ['Theme, no theme', 'Theme', 'Icons'];
+  const hold = (all: Record<string, unknown>, i18n: string): void => {
+    const mine = LANGS.map((lang) => `${i18n} ${lang}`);
+    expect(Object.keys(all)).toEqual([...mine, ...BOTH]);
+    for (const [key, now] of Object.entries(all)) record.same(key, now);
+  };
+  it('the record has the cases of both and no other', () => {
+    const i18n = ['I18n', 'I18n of an own window'].flatMap((name) => LANGS.map((lang) => `${name} ${lang}`));
+    expect(record.keys()).toEqual([...i18n, ...BOTH]);
+  });
   it('the record is what i18n.js, theme.js and icons.js answer', () => {
     const old = legacyPage();
     const all: Record<string, unknown> = {};
     for (const lang of LANGS) {
       old.set({ dict: lang === '' || lang === 'ru' ? null : { lang, dict } });
-      all[`I18n ${lang}`] = words(old.I18n);
+      all[`I18n of an own window ${lang}`] = words(old.I18n);
     }
     all['Theme, no theme'] = look(old.Theme);
     old.set({ look: LOOK });
     all['Theme'] = look(old.Theme);
     all['Icons'] = icons(old.Icons);
-    record.sameAll(all);
+    hold(all, 'I18n of an own window');
   });
   it('§6.3: I18n, Theme and Icons answer the plugins as recorded', () => {
     const registry = AtomRegistry.make();
@@ -163,6 +174,6 @@ describe('renderer/next: the page surface of the plugins against its record', ()
     registry.set(lookAtom, LOOK);
     all['Theme'] = look(legacyTheme(registry));
     all['Icons'] = icons(legacyIcons(registry));
-    record.sameAll(all);
+    hold(all, 'I18n');
   });
 });

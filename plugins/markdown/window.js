@@ -28,7 +28,7 @@
   const TXT = /\.txt$/i;
   const VIEWS = /** @type {const} */ (['view', 'edit', 'split']);
   /** The view caption, on every show: the language changes on the fly (t287). @param {'view' | 'edit' | 'split'} v */
-  const viewTitle = (v) => (v === 'edit' ? I18n.t('md.pravka', 'Правка') : v === 'split' ? I18n.t('md.ryadom', 'Рядом') : I18n.t('md.prosmotr', 'Просмотр'));
+  const viewTitle = (v) => (v === 'edit' ? I18n.t('md.pravka', 'Edit') : v === 'split' ? I18n.t('md.ryadom', 'Side by side') : I18n.t('md.prosmotr', 'Preview'));
   /** The bounds of the visible view size, px, as for the "Terminal font" (main\settings.js). */
   const FONT_MIN = 10;
   const FONT_MAX = 28;
@@ -129,8 +129,8 @@
       markedP = new Promise((resolve, reject) => {
         const s = document.createElement('script');
         s.src = new URL('marked.umd.js', base).href;
-        s.onload = () => (w.marked && w.marked.parse ? resolve(w.marked) : reject(new Error(I18n.t('md.markedNePoyavilsya', 'marked не появился'))));
-        s.onerror = () => reject(new Error(I18n.t('md.markedUmdJsNe', 'marked.umd.js не загрузился')));
+        s.onload = () => (w.marked && w.marked.parse ? resolve(w.marked) : reject(new Error(I18n.t('md.markedNePoyavilsya', 'marked did not appear'))));
+        s.onerror = () => reject(new Error(I18n.t('md.markedUmdJsNe', 'marked.umd.js did not load')));
         document.head.appendChild(s);
       });
       markedP.catch(() => { markedP = null; });
@@ -170,9 +170,9 @@
     return new Promise((resolve) => {
       const back = document.createElement('div');
       back.className = 'dlg-back';
-      back.innerHTML = `<div class="dlg" tabindex="-1" style="width:440px"><div class="dlg-title"><div class="t">${I18n.t('md.dokumentIzmenen', 'Документ изменён')}</div></div><div class="dlg-body">
-        <div class="msg"><div>${I18n.t('md.sohranitIzmeneniyaV', 'Сохранить изменения в «{name}»?', { name: esc(name) })}</div><div class="muted">${I18n.t('md.esliNeSohranitPravki', 'Если не сохранить, правки пропадут.')}</div></div>
-        <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="danger drop">${I18n.t('md.neSohranyat', 'Не сохранять')}</button><button class="ok save">${I18n.t('common.save', 'Сохранить')}</button></div></div></div>`;
+      back.innerHTML = `<div class="dlg" tabindex="-1" style="width:440px"><div class="dlg-title"><div class="t">${I18n.t('md.dokumentIzmenen', 'Document changed')}</div></div><div class="dlg-body">
+        <div class="msg"><div>${I18n.t('md.sohranitIzmeneniyaV', 'Save changes to “{name}”?', { name: esc(name) })}</div><div class="muted">${I18n.t('md.esliNeSohranitPravki', 'If you don’t save, your edits will be lost.')}</div></div>
+        <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Cancel')}</button><button class="danger drop">${I18n.t('md.neSohranyat', 'Don’t save')}</button><button class="ok save">${I18n.t('common.save', 'Save')}</button></div></div></div>`;
       document.body.appendChild(back);
       const done = (/** @type {'save' | 'drop' | 'cancel'} */ v) => { back.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
       const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('cancel'); } };
@@ -219,16 +219,16 @@
    * @param {unknown} target @returns {Promise<{ ok: boolean, error?: string }>}
    */
   w.KermachMarkdownOff = async (target) => {
-    if (typeof target !== 'string') return { ok: false, error: I18n.t('md.nePut', 'не путь') };
+    if (typeof target !== 'string') return { ok: false, error: I18n.t('md.nePut', 'not a path') };
     // The file does not exist or the path is outside the project folder (t1209, d161): there is nothing to offer to open. { ok: false } means the caller opens it "as before",
     // and the main process will state the reason ("no such file", "outside the project folder") as a message in the terminal, not a dialog about the editor.
     const has = core ? await core.caps.links.has(target).catch(() => null) : null;
     if (has && !has.has) return { ok: false };
-    const sys = POSIX ? I18n.t('md.otkrytProgrammoyMac', 'Открыть программой по умолчанию') : I18n.t('md.otkrytProgrammoyWindows', 'Открыть программой Windows');
+    const sys = POSIX ? I18n.t('md.otkrytProgrammoyMac', 'Open with default app') : I18n.t('md.otkrytProgrammoyWindows', 'Open with Windows app');
     // The focus before the dialog (the terminal) is returned after "Cancel" and "Open with program": otherwise keyboard typing goes nowhere.
     const back = /** @type {HTMLElement | null} */ (document.activeElement);
-    const pick = await modal(I18n.t('md.redaktorVyklyuchen', 'Встроенный редактор выключен'), 560, `<div class="msg"><div>${I18n.t('md.redaktorVyklyuchenText', 'Файл «{name}» можно открыть вкладкой во встроенном редакторе. Сейчас редактор выключен в «Настройках».', { name: esc(baseOf(target.replace(/(?::\d+){1,2}$/, ''))) })}</div></div>
-      <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="sys">${esc(sys)}</button><button class="ok on">${I18n.t('md.vklyuchitRedaktor', 'Включить редактор')}</button></div>`, (dlg, done) => {
+    const pick = await modal(I18n.t('md.redaktorVyklyuchen', 'Built-in editor is off'), 560, `<div class="msg"><div>${I18n.t('md.redaktorVyklyuchenText', 'The file “{name}” can open as a tab in the built-in editor. The editor is turned off in Settings now.', { name: esc(baseOf(target.replace(/(?::\d+){1,2}$/, ''))) })}</div></div>
+      <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Cancel')}</button><button class="sys">${esc(sys)}</button><button class="ok on">${I18n.t('md.vklyuchitRedaktor', 'Turn on editor')}</button></div>`, (dlg, done) => {
       /** @type {HTMLElement} */ (dlg.querySelector('.sys')).onclick = () => done(/** @type {any} */ ('sys'));
       const on = /** @type {HTMLElement} */ (dlg.querySelector('.on'));
       on.onclick = () => done(/** @type {any} */ ('on'));
@@ -244,9 +244,9 @@
     for (let i = 0; i < 60 && typeof w.KermachMarkdownOpen !== 'function'; i++) await new Promise((r) => setTimeout(r, 50));
     // The editor was chosen, so we no longer open with the system program even if it failed (the plugin did not start, the file is over 8 MB, not UTF-8): the reason goes in a dialog, and the answer is { ok: true }.
     const r = typeof w.KermachMarkdownOpen === 'function' ? await w.KermachMarkdownOpen(target).catch((/** @type {any} */ e) => ({ ok: false, error: String(e && e.message || e) }))
-      : { ok: false, error: I18n.t('md.neVklyuchilsya', 'редактор не включился') };
+      : { ok: false, error: I18n.t('md.neVklyuchilsya', 'the editor did not turn on') };
     if (!r || !r.ok) {
-      await modal(I18n.t('md.neOtkrylosZag', 'Не открылось'), 460, `<div class="msg"><div>${esc((r && r.error) || I18n.t('md.netOtveta', 'нет ответа'))}</div></div><div class="btns"><button class="cancel ok">${I18n.t('common.close', 'Закрыть')}</button></div>`, () => {});
+      await modal(I18n.t('md.neOtkrylosZag', 'Did not open'), 460, `<div class="msg"><div>${esc((r && r.error) || I18n.t('md.netOtveta', 'no response'))}</div></div><div class="btns"><button class="cancel ok">${I18n.t('common.close', 'Close')}</button></div>`, () => {});
       if (back && back.isConnected && typeof back.focus === 'function') back.focus();
     }
     return { ok: true };
@@ -335,7 +335,7 @@
     /** The tab and state caption. @param {Doc} d */
     function paint(d) {
       pages.setTab(d.sid, { title: `${d.dirty ? '● ' : ''}${nameOf(d)}`, url: relOf(d.path) });
-      d.stat.textContent = d.gone ? I18n.t('md.faylaNetNaDiske', 'файла нет на диске') : d.dirty ? I18n.t('md.neSohraneno', 'не сохранено') : I18n.t('md.sohraneno', 'сохранено');
+      d.stat.textContent = d.gone ? I18n.t('md.faylaNetNaDiske', 'file not on disk') : d.dirty ? I18n.t('md.neSohraneno', 'not saved') : I18n.t('md.sohraneno', 'saved');
       d.stat.classList.toggle('dirty', d.dirty || d.gone);
       d.save.disabled = !d.dirty;
     }
@@ -344,10 +344,10 @@
     function label(d) {
       for (const b of d.pane.querySelectorAll('.mdseg button')) b.textContent = viewTitle(/** @type {any} */ (/** @type {HTMLElement} */ (b).dataset.v));
       const z = /** @type {NodeListOf<HTMLElement>} */ (d.pane.querySelectorAll('.mdsize button'));
-      z[0].title = I18n.t('md.melche', 'Мельче');
-      z[1].title = I18n.t('md.kakVNastroykah', 'Как в настройках');
-      z[2].title = I18n.t('md.krupnee', 'Крупнее');
-      d.save.textContent = I18n.t('common.save', 'Сохранить');
+      z[0].title = I18n.t('md.melche', 'Smaller');
+      z[1].title = I18n.t('md.kakVNastroykah', 'As in settings');
+      z[2].title = I18n.t('md.krupnee', 'Larger');
+      d.save.textContent = I18n.t('common.save', 'Save');
       const all = /** @type {any[]} */ (tools().filter(Boolean));
       for (const b of /** @type {NodeListOf<HTMLElement>} */ (d.pane.querySelectorAll('.mdtools button'))) {
         const t = all.find((x) => x[0] === b.dataset.t);
@@ -357,8 +357,8 @@
 
     /** The "+" menu items. They are called after a language change too: a repeated addButton with the same id changes the label in place (t287, t304). */
     function addButtons() {
-      pages.addButton('addMarkdownNew', I18n.t('md.novyyDokumentMd', 'Новый документ .md'), newDoc, { icon: 'file', color: COLOR });
-      pages.addButton('addMarkdownOpen', I18n.t('md.otkrytMd2', 'Открыть .md…'), openMenu, { icon: 'folder', color: COLOR });
+      pages.addButton('addMarkdownNew', I18n.t('md.novyyDokumentMd', 'New .md document'), newDoc, { icon: 'file', color: COLOR });
+      pages.addButton('addMarkdownOpen', I18n.t('md.otkrytMd2', 'Open .md…'), openMenu, { icon: 'folder', color: COLOR });
     }
 
     /** The view: parsing, cleaning, and images by a relative path go through the bridge. @param {Doc} d */
@@ -376,7 +376,7 @@
         const marked = await loadMarked();
         html = marked.parse(d.text, { gfm: true, async: false });
       } catch (e) {
-        if (rid === d.rid) d.pv.textContent = I18n.t('md.prosmotrNedostupen', 'Просмотр недоступен: {v1}', { v1: e instanceof Error ? e.message : e });
+        if (rid === d.rid) d.pv.textContent = I18n.t('md.prosmotrNedostupen', 'Preview unavailable: {v1}', { v1: e instanceof Error ? e.message : e });
         return;
       }
       if (rid !== d.rid || dead) return;
@@ -398,11 +398,11 @@
 
     /** The markup panel buttons: [code, label, tooltip, label style]; null is a separator. The list is in the current language (t287). */
     const tools = () => [
-      ['bold', I18n.t('md.zh', 'Ж'), I18n.t('md.zhirnyyTekstCtrlB', 'Жирный: **текст** (Ctrl+B)'), 'font-weight:700'], ['italic', I18n.t('md.k', 'К'), I18n.t('md.kursivTekstCtrlI', 'Курсив: *текст* (Ctrl+I)'), 'font-style:italic'],
-      ['strike', I18n.t('md.abv', 'абв'), I18n.t('md.zacherknutyyTekst', 'Зачёркнутый: ~~текст~~'), 'text-decoration:line-through'], ['code', I18n.t('md.kod', 'Код'), I18n.t('md.kodVStrokeTekst', 'Код в строке: `текст`')], ['codeblock', I18n.t('md.blok', 'Блок'), I18n.t('md.blokKodaNaOtdelnyh', 'Блок кода: ``` на отдельных строках')],
-      null, ['h1', 'H1', I18n.t('md.zagolovok1UrovnyaV', 'Заголовок 1 уровня: # в начале строки')], ['h2', 'H2', I18n.t('md.zagolovok2UrovnyaV', 'Заголовок 2 уровня: ## в начале строки')], ['h3', 'H3', I18n.t('md.zagolovok3UrovnyaV', 'Заголовок 3 уровня: ### в начале строки')],
-      null, ['ul', '•', I18n.t('md.markirovannyySpisokVNachale', 'Маркированный список: - в начале строк')], ['ol', '1.', I18n.t('md.numerovannyySpisok12', 'Нумерованный список: 1. 2. 3.')], ['quote', '>', I18n.t('md.citataVNachaleStrok', 'Цитата: > в начале строк')],
-      null, ['link', I18n.t('md.ssylka', 'Ссылка'), I18n.t('md.ssylkaTekstAdresCtrl', 'Ссылка: [текст](адрес) (Ctrl+K)')],
+      ['bold', I18n.t('md.zh', 'B'), I18n.t('md.zhirnyyTekstCtrlB', 'Bold: **text** (Ctrl+B)'), 'font-weight:700'], ['italic', I18n.t('md.k', 'I'), I18n.t('md.kursivTekstCtrlI', 'Italic: *text* (Ctrl+I)'), 'font-style:italic'],
+      ['strike', I18n.t('md.abv', 'abc'), I18n.t('md.zacherknutyyTekst', 'Strikethrough: ~~text~~'), 'text-decoration:line-through'], ['code', I18n.t('md.kod', 'Code'), I18n.t('md.kodVStrokeTekst', 'Inline code: `text`')], ['codeblock', I18n.t('md.blok', 'Block'), I18n.t('md.blokKodaNaOtdelnyh', 'Code block: ``` on separate lines')],
+      null, ['h1', 'H1', I18n.t('md.zagolovok1UrovnyaV', 'Heading 1: # at the start of a line')], ['h2', 'H2', I18n.t('md.zagolovok2UrovnyaV', 'Heading 2: ## at the start of a line')], ['h3', 'H3', I18n.t('md.zagolovok3UrovnyaV', 'Heading 3: ### at the start of a line')],
+      null, ['ul', '•', I18n.t('md.markirovannyySpisokVNachale', 'Bulleted list: - at the start of lines')], ['ol', '1.', I18n.t('md.numerovannyySpisok12', 'Numbered list: 1. 2. 3.')], ['quote', '>', I18n.t('md.citataVNachaleStrok', 'Quote: > at the start of lines')],
+      null, ['link', I18n.t('md.ssylka', 'Link'), I18n.t('md.ssylkaTekstAdresCtrl', 'Link: [text](address) (Ctrl+K)')],
     ];
     const INLINE = { bold: '**', italic: '*', strike: '~~', code: '`' };
     const WORD = /[\p{L}\p{N}_]/u;
@@ -536,7 +536,7 @@
       let r;
       try { r = await mdb.save(d.path, sent, d.eol, d.bom); } finally { if (d.sending === sent) d.sending = undefined; }
       if (!r || !r.ok) {
-        showNote(d, I18n.t('md.neSohranilos', 'Не сохранилось: {v1}', { v1: (r && r.error) || I18n.t('md.netOtveta', 'нет ответа') }), false);
+        showNote(d, I18n.t('md.neSohranilos', 'Not saved: {v1}', { v1: (r && r.error) || I18n.t('md.netOtveta', 'no response') }), false);
         return false;
       }
       d.disk = sent;
@@ -550,7 +550,7 @@
     /** @param {Doc} d @param {string} text @param {boolean} choose the buttons "load from disk / keep mine" */
     function showNote(d, text, choose) {
       d.note.hidden = false;
-      d.note.innerHTML = `<span>${esc(text)}</span>${choose ? `<button data-a="load">${I18n.t('md.zagruzitSDiska', 'Загрузить с диска')}</button><button data-a="keep">${I18n.t('md.ostavitMoi', 'Оставить мои')}</button>` : `<button data-a="keep">${I18n.t('md.ponyatno', 'Понятно')}</button>`}`;
+      d.note.innerHTML = `<span>${esc(text)}</span>${choose ? `<button data-a="load">${I18n.t('md.zagruzitSDiska', 'Reload from disk')}</button><button data-a="keep">${I18n.t('md.ostavitMoi', 'Keep mine')}</button>` : `<button data-a="keep">${I18n.t('md.ponyatno', 'OK')}</button>`}`;
     }
     const hideNote = (/** @type {Doc} */ d) => { d.note.hidden = true; d.note.textContent = ''; };
 
@@ -578,7 +578,7 @@
       if (!r || !r.ok) {
         d.gone = true;
         paint(d);
-        showNote(d, I18n.t('md.faylNedostupenNaDiske', 'Файл недоступен на диске: {v1}', { v1: (r && r.error) || I18n.t('md.netOtveta', 'нет ответа') }), false);
+        showNote(d, I18n.t('md.faylNedostupenNaDiske', 'File unavailable on disk: {v1}', { v1: (r && r.error) || I18n.t('md.netOtveta', 'no response') }), false);
         return;
       }
       // Our write has no answer yet while the watcher already sees it on disk: it is our own edit, not a foreign one (t1575).
@@ -589,7 +589,7 @@
       d.eol = r.eol;
       d.bom = r.bom;
       d.pending = r;
-      showNote(d, I18n.t('md.faylIzmenenNaDiske', 'Файл изменён на диске, а в документе есть несохранённые правки.'), true);
+      showNote(d, I18n.t('md.faylIzmenenNaDiske', 'The file changed on disk, and the document has unsaved edits.'), true);
       d.dirty = d.text !== d.disk;
       paint(d);
     }
@@ -599,8 +599,8 @@
       const had = docs.find((x) => keyOf(x.path) === keyOf(o.path));
       if (had) { if (o.select) pages.show(had.sid); return { ok: true, sid: had.sid }; }
       const r = o.read || await mdb.read(o.path);
-      if (dead) return { ok: false, error: I18n.t('md.plaginVyklyuchen', 'плагин выключен') };
-      if (!r || !r.ok) return { ok: false, error: I18n.t('md.neOtkrylsya', 'не открылся: {path} — {v2}', { path: o.path, v2: (r && r.error) || I18n.t('md.netOtveta', 'нет ответа') }) };
+      if (dead) return { ok: false, error: I18n.t('md.plaginVyklyuchen', 'plugin is off') };
+      if (!r || !r.ok) return { ok: false, error: I18n.t('md.neOtkrylsya', 'did not open: {path} — {v2}', { path: o.path, v2: (r && r.error) || I18n.t('md.netOtveta', 'no response') }) };
       const again = docs.find((x) => keyOf(x.path) === keyOf(o.path));
       if (again) { if (o.select) pages.show(again.sid); return { ok: true, sid: again.sid }; }
       const sid = `md:${crypto.randomUUID()}`;
@@ -723,25 +723,25 @@
       let rel = href.split(/[?#]/)[0];
       try { rel = decodeURIComponent(rel); } catch {}
       const abs = isAbsPath(rel) ? rel : joinRel(dirOf(d.path), POSIX ? rel : rel.replace(/\\/g, '/'));
-      if (DOC.test(abs) || TXT.test(abs)) openPath(abs, true).then((r) => { if (!r.ok) showNote(d, r.error || I18n.t('md.neOtkrylos', 'не открылось'), false); });
+      if (DOC.test(abs) || TXT.test(abs)) openPath(abs, true).then((r) => { if (!r.ok) showNote(d, r.error || I18n.t('md.neOtkrylos', 'did not open'), false); });
       else host.caps.links.open(abs, 'markdown').then((/** @type {any} */ r) => { if (r && r.error) showNote(d, r.error, false); });
     }
 
     /** A path or address from the terminal, menu or picker window becomes a tab. @param {string} target @param {boolean} select @returns {Promise<{ ok: boolean, error?: string, sid?: string }>} */
     async function openPath(target, select) {
       const r = await mdb.resolve(target);
-      if (!r || !r.ok) return { ok: false, error: (r && r.error) || I18n.t('md.netOtveta', 'нет ответа') };
+      if (!r || !r.ok) return { ok: false, error: (r && r.error) || I18n.t('md.netOtveta', 'no response') };
       return openDoc({ path: r.path, select });
     }
 
     // From the terminal (terminal.js). The answer is a promise { ok, error? }; the function does not exist while the plugin is off.
-    w.KermachMarkdownOpen = (/** @type {unknown} */ target) => (typeof target === 'string' ? openPath(target, true) : Promise.resolve({ ok: false, error: I18n.t('md.nePut', 'не путь') }));
+    w.KermachMarkdownOpen = (/** @type {unknown} */ target) => (typeof target === 'string' ? openPath(target, true) : Promise.resolve({ ok: false, error: I18n.t('md.nePut', 'not a path') }));
 
     /** "New .md document": a name, possibly with a subfolder; an existing one is not overwritten. */
     async function newDoc() {
-      const name = await modal(I18n.t('md.novyyDokumentMd', 'Новый документ .md'), 420, `<div class="msg"><div class="muted">${I18n.t('md.imyaOtPapki', 'Имя от папки проекта, можно с подпапкой: заметки{sep}план.md. Расширение .md допишется само.', { sep: POSIX ? '/' : '\\' })}</div></div>
-        <input class="field" spellcheck="false" maxlength="200" placeholder="${I18n.t('md.imyaMd', 'имя.md')}">
-        <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="ok" disabled>${I18n.t('md.sozdat', 'Создать')}</button></div>`, (dlg, done) => {
+      const name = await modal(I18n.t('md.novyyDokumentMd', 'New .md document'), 420, `<div class="msg"><div class="muted">${I18n.t('md.imyaOtPapki', 'Name relative to the project folder, a subfolder is allowed: notes{sep}plan.md. The .md extension is added automatically.', { sep: POSIX ? '/' : '\\' })}</div></div>
+        <input class="field" spellcheck="false" maxlength="200" placeholder="${I18n.t('md.imyaMd', 'name.md')}">
+        <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Cancel')}</button><button class="ok" disabled>${I18n.t('md.sozdat', 'Create')}</button></div>`, (dlg, done) => {
         const input = /** @type {HTMLInputElement} */ (dlg.querySelector('.field'));
         const ok = /** @type {HTMLButtonElement} */ (dlg.querySelector('.ok'));
         input.addEventListener('input', () => { ok.disabled = !input.value.trim(); });
@@ -752,7 +752,7 @@
       });
       if (!name) return;
       const r = await mdb.create(name);
-      if (!r || !r.ok) { await modal(I18n.t('md.neSozdalos', 'Не создалось'), 420, `<div class="msg"><div>${esc((r && r.error) || I18n.t('md.netOtveta', 'нет ответа'))}</div></div><div class="btns"><button class="cancel ok">${I18n.t('common.close', 'Закрыть')}</button></div>`, () => {}); return; }
+      if (!r || !r.ok) { await modal(I18n.t('md.neSozdalos', 'Not created'), 420, `<div class="msg"><div>${esc((r && r.error) || I18n.t('md.netOtveta', 'no response'))}</div></div><div class="btns"><button class="cancel ok">${I18n.t('common.close', 'Close')}</button></div>`, () => {}); return; }
       const o = await openDoc({ path: r.path, select: true, view: r.existed ? 'view' : 'edit' });
       if (!o.ok) host.log(o.error || 'документ не открылся');
     }
@@ -761,8 +761,8 @@
     async function openMenu() {
       const lr = await mdb.list();
       const files = lr && lr.ok ? /** @type {string[]} */ (lr.files) : [];
-      const picked = await modal(I18n.t('md.otkrytMd', 'Открыть .md'), 480, `<input class="field" spellcheck="false" placeholder="${I18n.t('md.naytiPoImeni', 'Найти по имени')}"><div class="mdlist"></div>
-        <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="ok pick">${I18n.t('md.vybratFayl', 'Выбрать файл…')}</button></div>`, (dlg, done) => {
+      const picked = await modal(I18n.t('md.otkrytMd', 'Open .md'), 480, `<input class="field" spellcheck="false" placeholder="${I18n.t('md.naytiPoImeni', 'Find by name')}"><div class="mdlist"></div>
+        <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Cancel')}</button><button class="ok pick">${I18n.t('md.vybratFayl', 'Choose file…')}</button></div>`, (dlg, done) => {
         const input = /** @type {HTMLInputElement} */ (dlg.querySelector('.field'));
         const list = /** @type {HTMLElement} */ (dlg.querySelector('.mdlist'));
         let on = 0;
@@ -774,7 +774,7 @@
           if (on >= shown.length) on = Math.max(0, shown.length - 1);
           const keep = list.scrollTop;
           list.innerHTML = shown.length ? shown.map((f, i) => `<div class="mdli${i === on ? ' on' : ''}" data-i="${i}" title="${esc(f)}">${esc(f)}</div>`).join('')
-            : `<div class="mdnone">${files.length ? I18n.t('md.nichegoNeNaydeno', 'Ничего не найдено') : (lr && lr.error) || I18n.t('md.vPapkeProektaNet', 'В папке проекта нет файлов .md')}</div>`;
+            : `<div class="mdnone">${files.length ? I18n.t('md.nichegoNeNaydeno', 'Nothing found') : (lr && lr.error) || I18n.t('md.vPapkeProektaNet', 'No .md files in the project folder')}</div>`;
           list.scrollTop = keep;
           const cur = /** @type {HTMLElement | null} */ (list.querySelector('.mdli.on'));
           if (cur) cur.scrollIntoView({ block: 'nearest' });
