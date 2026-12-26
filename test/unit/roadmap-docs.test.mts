@@ -395,12 +395,132 @@ describe('kermach docs find', { timeout: 60000 }, () => {
     expect(ok(project, 'find', 'photo')).toContain('photo.png');
   });
 
+  const OTHER: Record<Lang, string> = {
+    ru: 'не в UTF-8: 1',
+    uk: 'не в UTF-8: 1',
+    en: 'not in UTF-8: 1',
+    de: 'nicht in UTF-8: 1',
+  };
+  it.each(LANGS)('%s: a file in another encoding is named as not read by its content', (lang) => {
+    const { project, put } = newProject({ 'utf.md': '\uFEFFдоставка zebra\n' }, lang);
+    // "доставка" as Windows-1251 writes it.
+    const bytes = [0xe4, 0xee, 0xf1, 0xf2, 0xe0, 0xe2, 0xea, 0xe0];
+    put('old.txt', Buffer.concat([Buffer.from(bytes), Buffer.from(' zebra\n')]));
+    ok(project, 'add', 'utf.md');
+    expect(ok(project, 'find', 'zebra')).not.toContain('UTF-8');
+    ok(project, 'add', 'old.txt');
+    const russian = ok(project, 'find', 'доставка');
+    expect(russian).not.toContain('old.txt');
+    expect(russian).toContain(OTHER[lang]);
+    // Latin letters and digits are the same bytes there: they are still found.
+    const latin = ok(project, 'find', 'zebra');
+    expect(latin).toContain('old.txt');
+    expect(latin).toContain(OTHER[lang]);
+  });
+
   it('names no more than ten and says how many there are', () => {
     const { project } = newProject(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`n${i}.md`, 'zebra'])));
     for (let i = 0; i < 12; i++) ok(project, 'add', `n${i}.md`);
     const out = ok(project, 'find', 'zebra');
     expect(out.match(/n\d+\.md/g)).toHaveLength(10);
     expect(out).toContain('показано 10 из 12');
+  });
+});
+
+describe('a key is not the value of the key before it', { timeout: 60000 }, () => {
+  it.each([
+    ['--kind', ['--link', 't1']],
+    ['--kind', ['--date']],
+    ['--date', ['--kind', 'note']],
+    ['--link', ['--kind']],
+  ])('add: %s does not take %j', (flag, next) => {
+    const { project, raw } = newProject({ 'a.md': 'a', '.kermach/roadmap/t1.md': 'x' });
+    const r = docs(project, 'add', 'a.md', flag, ...next);
+    expect([r.status, r.out]).toEqual([1, '']);
+    expect(r.err).toContain(`${flag}: нужно значение`);
+    expect(raw()).toBe('');
+  });
+});
+
+describe('the list is not a document of itself', { timeout: 60000 }, () => {
+  const ITSELF: Record<Lang, string> = {
+    ru: 'это сам список документов',
+    uk: 'це сам список документів',
+    en: 'this is the list of documents itself',
+    de: 'das ist die Dokumentenliste selbst',
+  };
+  it.each(LANGS)('%s: add refuses the file of the list under any of its names', (lang) => {
+    const { project, raw } = newProject({ 'a.md': 'a' }, lang);
+    ok(project, 'add', 'a.md');
+    const before = raw();
+    fs.symlinkSync(path.join(project, '.kermach'), path.join(project, 'link'), 'junction');
+    for (const [cwd, name] of [
+      [project, '.kermach/documents.jsonl'],
+      [path.join(project, '.kermach'), 'documents.jsonl'],
+      [project, path.join(project, '.kermach', 'documents.jsonl')],
+      [project, 'link/documents.jsonl'],
+      ...(process.platform === 'win32' ? [[project, '.KERMACH\\Documents.JSONL']] : []),
+    ]) {
+      const r = docs(cwd, 'add', name, '--kind', 'note');
+      expect([r.status, r.out], name).toEqual([1, '']);
+      expect(r.err, name).toContain(ITSELF[lang]);
+    }
+    expect(raw()).toBe(before);
+  });
+
+  it('another file of this name is a document', () => {
+    const { project } = newProject({ 'a.md': 'a', 'data/documents.jsonl': '{}\n' });
+    ok(project, 'add', 'a.md');
+    expect(ok(project, 'add', 'data/documents.jsonl')).toContain('добавлен');
+  });
+});
+
+describe('the limit of the list and a .kermach folder that leads out', { timeout: 60000 }, () => {
+  const LIMIT = 1024 * 1024;
+  /** A list of exactly this many bytes: one record with a long key of a person. */
+  const sized = (bytes: number) => {
+    const line = (pad: string) => `${JSON.stringify({ path: 'a.md', note: pad })}\n`;
+    return line('x'.repeat(bytes - Buffer.byteLength(line(''))));
+  };
+
+  it('a list of 1 MB is read, a larger one is neither read nor written', () => {
+    const { project, put, raw } = newProject({ 'a.md': 'a', 'b.md': 'b' });
+    put('.kermach/documents.jsonl', sized(LIMIT));
+    expect(ok(project, 'list')).toContain('a.md');
+    put('.kermach/documents.jsonl', sized(LIMIT + 1));
+    for (const args of [['list'], ['find', 'a.md'], ['add', 'b.md'], ['old', 'a.md']]) {
+      const r = docs(project, ...args);
+      expect([r.status, r.out], args.join(' ')).toEqual([4, '']);
+      expect(r.err, args.join(' ')).toContain('больше 1024 КБ');
+    }
+    expect(raw() === sized(LIMIT + 1)).toBe(true);
+  });
+
+  it('a record that would take the list over 1 MB is not written', () => {
+    const { project, put, raw } = newProject({ 'a.md': 'a', 'b.md': 'b' });
+    const left = sized(LIMIT - 20);
+    put('.kermach/documents.jsonl', left);
+    const r = docs(project, 'add', 'b.md');
+    expect([r.status, r.out]).toEqual([4, '']);
+    expect(r.err).toContain('не записано');
+    expect(raw() === left).toBe(true);
+  });
+
+  it('a list behind a .kermach folder that leads out is not read and not changed', () => {
+    const { project } = newProject({ 'a.md': 'a' });
+    const away = path.join(work, `far${count}`);
+    fs.renameSync(path.join(project, '.kermach'), away);
+    const list = path.join(away, 'documents.jsonl');
+    const left = `${JSON.stringify({ path: 'a.md', kind: 'zebra' })}\n`;
+    fs.writeFileSync(list, left);
+    fs.symlinkSync(away, path.join(project, '.kermach'), 'junction');
+    for (const args of [['list'], ['find', 'zebra'], ['add', 'a.md', '--kind', 'note'], ['old', 'a.md']]) {
+      const r = docs(project, ...args);
+      expect([r.status, r.out], args.join(' ')).toEqual([4, '']);
+      expect(r.err, args.join(' ')).toContain('.kermach ведёт за пределы проекта');
+    }
+    expect(fs.readFileSync(list, 'utf8')).toBe(left);
+    expect(fs.readdirSync(away).sort()).toEqual(['documents.jsonl', 'roadmap']);
   });
 });
 

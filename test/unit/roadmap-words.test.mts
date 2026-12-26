@@ -471,6 +471,10 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     ['--check-by', ['--check-heavy']],
     ['--files', ['--check-heavy']],
     ['--files', ['-h']],
+    ['--why', ['--check', 'look']],
+    ['--check', ['--why', 'so']],
+    ['--text', ['--check', 'look']],
+    ['--why', ['--check-heavy']],
   ])('roadmap new: %s does not take the next flag for its value: %j', (flag, next) => {
     const { project, folder } = newBoard('en', {});
     const before = fs.readdirSync(folder);
@@ -478,6 +482,30 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     expect([r.status, r.stdout]).toEqual([1, '']);
     expect(r.stderr).toContain(`после ${flag} нужно значение`);
     expect(fs.readdirSync(folder)).toEqual(before);
+  });
+
+  it('roadmap new d: a key is not taken for the value of a field of a record', () => {
+    const { project, folder } = newBoard('en', {});
+    const before = fs.readdirSync(folder);
+    for (const flag of ['--error', '--how', '--agent', '--type', '--stack', '--text']) {
+      const r = roadmap(project, 'new', 'd', 'New', flag, '--global');
+      expect([r.status, r.stdout], flag).toEqual([1, '']);
+      expect(r.stderr, flag).toContain(`после ${flag} нужно значение`);
+    }
+    expect(fs.readdirSync(folder)).toEqual(before);
+  });
+
+  it('a value that only begins like a key is a value still', () => {
+    const { project, folder } = newBoard('en', {});
+    const args = ['--text', '- a list item', '--why', '--force does not work', '--check', '-h'];
+    const r = roadmap(project, 'new', 't', 'New', ...args);
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    const made = fs
+      .readdirSync(folder)
+      .filter((n) => /^t\d+\.md$/.test(n))
+      .map((n) => fs.readFileSync(path.join(folder, n), 'utf8'))
+      .join('');
+    for (const value of ['- a list item', '--force does not work', '-h']) expect(made).toContain(value);
   });
 
   it.each([

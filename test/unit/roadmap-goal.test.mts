@@ -1563,6 +1563,61 @@ const LINKS: Record<Lang, Record<Said, string>> = {
   },
 };
 
+describe('a folder in the place of the file of a goal', () => {
+  const FOLDER: Record<Lang, string> = {
+    ru: 'это папка, а не файл цели',
+    uk: 'це папка, а не файл цілі',
+    en: 'this is a folder, not the file of a goal',
+    de: 'das ist ein Ordner, keine Zieldatei',
+  };
+  it.each(LANGS)('%s: it is called a folder, not a wrong name', (lang) => {
+    const { project, folder } = newProject(lang, { 'g2.md': SHOP.replace('id: g1', 'id: g2') });
+    fs.mkdirSync(path.join(folder, 'g1.md'));
+    expect(reasons(goal.read(project).errors)).toEqual([`g1.md: ${FOLDER[lang]}`]);
+    expect(() => goal.update(project, 'g1', { title: 'x' })).toThrow(`g1.md: ${FOLDER[lang]}`);
+  });
+
+  it('a folder with another name is a wrong name still', () => {
+    const { project, folder } = newProject('ru', { 'g2.md': SHOP.replace('id: g1', 'id: g2') });
+    fs.mkdirSync(path.join(folder, 'old'));
+    expect(reasons(goal.read(project).errors)).toEqual(['old: неверное имя: допустимы только g<N>.md']);
+  });
+});
+
+describe('a label in bold in the file of a goal', () => {
+  const bold = (lang: Lang, form: (label: string) => string, item: string): string => {
+    const w = (word: string) => WORDS[word][lang];
+    return small([
+      '- c1: Works',
+      `  ${item}${form(w('Проверка'))} ${w('программа')} — npm test`,
+      `  ${item}${form(w('Состояние'))} ${w('открыто')}`,
+    ]);
+  };
+  const FORMS: [string, (label: string) => string, string][] = [
+    ['**Label:**', (l) => `**${l}:**`, ''],
+    ['**Label**:', (l) => `**${l}**:`, ''],
+    ['__Label:__', (l) => `__${l}:__`, ''],
+    ['an item of a list', (l) => `**${l}:**`, '- '],
+  ];
+  it.each(LANGS.flatMap((lang) => FORMS.map((f) => [lang, ...f] as const)))(
+    '%s, %s: is read, and an edit keeps it',
+    (lang, _name, form, item) => {
+      const text = bold(lang, form, item);
+      const { project, file } = newProject('ru', { 'g1.md': text });
+      const r = goal.read(project);
+      expect(r.warnings).toEqual([]);
+      expect(r.active.conditions).toEqual([
+        { id: 'c1', text: 'Works', by: 'программа', run: 'npm test', look: '', state: 'открыто', day: '', why: '' },
+      ]);
+      goal.update(project, 'g1', { conditions: [{ id: 'c1', state: 'выполнено', day: '2026-12-26', why: 'seen' }] });
+      const label = `  ${item}${form(WORDS['Состояние'][lang])}`;
+      const want = text.replace(`${label} ${WORDS['открыто'][lang]}`, `${label} выполнено 2026-12-26 — seen`);
+      expect(file('g1.md')).toBe(want);
+      expect(goal.read(project).active.conditions[0].state).toBe('выполнено');
+    },
+  );
+});
+
 describe('the conditions a card names', () => {
   it.each([
     ['c1, c3', ['c1', 'c3']],
@@ -1823,14 +1878,25 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     const line =
       '- g1.md: «- c2. Чек» — нужно «- c<номер>: текст», условием эта строка не считается; если это продолжение, допишите её в строку выше\n';
     putCard(project, 't1', 'goal: c1');
-    // Nothing is said to be absent: the remarks of the goal are for `kermach roadmap goal`.
-    expect(roadmap(project, 'check').out).toBe(NO_ERRORS);
+    // No card names what is absent: the line is shown all the same, and it is no error.
+    const alone = roadmap(project, 'check');
+    expect([alone.status, alone.out]).toEqual([0, `${NO_ERRORS}\n${LINKS.ru.notes}\n${line}`]);
     putCard(project, 't2', 'goal: c2');
     putCard(project, 't3', 'goal: c2');
     const r = roadmap(project, 'check');
     expect(r.out).toContain('- t2: goal: c2 — такого условия в цели g1 нет\n');
     expect(r.out.split(line)).toHaveLength(2);
     expect(r.status).toBe(4);
+  });
+
+  it.each(LANGS)('%s: the remarks of the goal are shown when no card names an absent condition', (lang) => {
+    const { project } = newProject(lang, { 'g1.md': small([...condition('c1'), '- c2. Check']) });
+    putPhase(project, 'f1');
+    putCard(project, 't1', 'phase: f1', 'goal: c1');
+    for (const args of [['check'], ['check', 'f1']]) {
+      const { out } = roadmap(project, ...args);
+      expect(out, args.join(' ')).toContain(`\n\n${LINKS[lang].notes}\n- g1.md: «- c2. Check» — `);
+    }
   });
 
   it('a slip is shown beside a done card too, and only from the file of the goal in force', () => {
