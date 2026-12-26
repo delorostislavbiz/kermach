@@ -174,7 +174,7 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
     [`${PROJECT}/page.css`]: '2px 4px 2px 4px 4px 8px 4px 8px 4px 6px 4px 4px 8px',
     'renderer/next/src/projects/page.css': '4px 4px 4px 3px 4px 4px 4px 4px 2px 3px 6px 6px',
     [`${SHARED}/css/dialogs.css`]:
-      '8px 4px 2px 4px 4px 3px 4px 4px 7px 13px 4px 4px 4px 6px 8px 10px 4px 4px 4px 6px 4px 14px 15px 8px 10px 8px 12px 8px 8px 10px 6px',
+      '8px 4px 2px 4px 4px 3px 4px 4px 7px 8px 13px 4px 4px 4px 6px 8px 10px 4px 4px 4px 6px 4px 14px 15px 8px 10px 8px 12px 8px 8px 10px 6px',
     [`${SHARED}/css/new-project.css`]: '8px 7px 4px',
     [`${SHARED}/settings/section.ts`]: '6px',
     'renderer/next/src/terminal/image-card.ts': '6px 3px',
