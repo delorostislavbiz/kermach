@@ -706,8 +706,8 @@ describe('kermach code top', { timeout: 120000 }, () => {
         return performance.now() - t;
       }),
     );
-  /** How many times longer the calls of a name with many declarations may take than as many calls of a name with one or two. It is 1 to 3 now, and was 80 and more. */
-  const LONGER = 20;
+  /** How many times longer the calls of a name with many declarations may take than as many calls of a name with one or two. It is 1 to 3 now, and was dozens. */
+  const LONGER = 10;
 
   it('a class with one name in many files: the time is not that of the calls times the classes', () => {
     const project = (same: number) =>

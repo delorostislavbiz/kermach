@@ -248,9 +248,11 @@ function index(map) {
       const imp = f.imports.get(name);
       if (imp) {
         const at = target(file, imp, lang);
-        // Python: a module by its bare name is not the function of the same name in it.
-        if (!at || (lang === 'py' && at.mod && at.name === '*')) return null;
-        if (at.mod) { const r = one(fit(inModule(at.mod, at.name, name)), 'import'); if (r) return r; }
+        if (!at) return null;
+        // Python: from app import center found the module app/center.py, and a module is not called. So the name is another one, that app takes with a `*`,
+        // and a `*` is not in the map: whose it is, is not known, and it is looked for by name.
+        const isModule = lang === 'py' && at.name === '*' && imp[1] !== '*';
+        if (at.mod && !isModule) { const r = one(fit(inModule(at.mod, at.name, name)), 'import'); if (r) return r; }
       }
       // PHP: functions are global, and if there is one with this name, it is that. JS and Python: the name could come from anywhere (a parameter, a window global): only "maybe".
       if (pool.bareIn.has(file) && pool.free.file !== file) pool.free = { file, list: pool.bare.filter((s) => s.file !== file) };
@@ -368,26 +370,34 @@ function index(map) {
   /**
    * What the rest of the code refers to most: files and declarations by the number of other files that do it, then by the number of places (lines).
    * Files go before places: 300 calls from one neighbor say less than one call from each of 40 files. Calls inside the own file do not count.
-   * A place stands by its strongest links, the weaker ones never add to them: 0) exact ones; 1) by name only (isByName), without a receiver or with a class;
+   * A place stands by its strongest links, the weaker ones never add to them and are told beside (more, named): 0) exact ones; 1) by name only (isByName), without a receiver or with a class;
    * 2) by name only, a method of something unknown, x.f(), or a declaration of the tests called from outside them: the program does not call its tests,
    * so it is a stub of something foreign. All but the exact ones are `maybe`. callers() may call a link by name exact, it is not here.
    * A link that fits many declarations by name raises none of them, it is only counted (several). All calls are looked at once:
    * callers() for each declaration would take the product of the calls and the declarations of a name.
-   * @typedef {{ files: number, places: number, maybe: boolean, level: number }} Used
+   * @typedef {{ files: number, places: number, maybe: boolean, level: number, more: number, named: number }} Used more: other files that refer to the place
+   * by weaker links only; named: those of them that do it by links of level 1
    * @param {(file: string) => boolean} [inDir] the files asked about: of the others only `several` is left out, the lists are whole
    * @returns {{ files: (Used & { file: string })[], symbols: (Used & { s: Sym })[], several: number }} the most used first
    */
   function top(inDir = () => true) {
-    /** @typedef {{ files: number, places: number, last: string, lines: Set<number> }} Count last: the file counted now, lines: those of it */
-    /** @template K @param {Map<K, Count>} by @param {K} key @param {string} from @param {number} line */
-    const add = (by, key, from, line) => {
+    /**
+     * files and places are by the strength of the links; a file counts once, by its strongest link.
+     * @typedef {{ files: number[], places: number[], last: string, best: number, lines: Set<number> }} Count last: the file counted now, best and lines: of it
+     */
+    /** @template K @param {Map<K, Count>} by @param {K} key @param {string} from @param {number} level @param {number} line */
+    const add = (by, key, from, level, line) => {
       let c = by.get(key);
-      if (!c) by.set(key, (c = { files: 0, places: 0, last: '', lines: new Set() }));
-      if (c.last !== from) { c.files++; c.last = from; c.lines = new Set(); }
-      if (!c.lines.has(line)) { c.lines.add(line); c.places++; }
+      if (!c) by.set(key, (c = { files: [0, 0, 0], places: [0, 0, 0], last: '', best: 0, lines: new Set() }));
+      if (c.last !== from) { c.files[level]++; c.last = from; c.best = level; c.lines = new Set(); }
+      else if (level < c.best) { c.files[c.best]--; c.files[level]++; c.best = level; }
+      const at = line * 3 + level;
+      if (!c.lines.has(at)) { c.lines.add(at); c.places[level]++; }
     };
-    /** By the strength of the links: files and declarations. @type {{ files: Map<string, Count>, symbols: Map<Sym, Count> }[]} */
-    const levels = [0, 1, 2].map(() => ({ files: new Map(), symbols: new Map() }));
+    /** @type {Map<string, Count>} */
+    const usedFiles = new Map();
+    /** @type {Map<Sym, Count>} */
+    const usedSyms = new Map();
     /**
      * Two items of a list are enough to tell whether there is one, and whether there is another besides the file of the call. A list may have thousands of them
      * and is shared by the calls (Pool), so it is looked through once. Weak: some lists are made for one file or one call.
@@ -417,26 +427,29 @@ function index(map) {
         const unknown = r.how === 'name' && !!row[3] && row[3] !== '!';
         const level = !byName ? 0 : unknown || (isTest(to[0].file) && !isTest(from)) ? 2 : 1;
         const others = to.filter((s) => s.file !== from);
-        for (const s of others) if (!VARS.has(s.kind)) add(levels[level || Number(r.maybe)].symbols, s, from, row[1]);
+        for (const s of others) if (!VARS.has(s.kind)) add(usedSyms, s, from, level || Number(r.maybe), row[1]);
         // Two variants of a function in one file: which of them is called is not known, the file is. In Rust a link may be "maybe" for other reasons too.
         const sure = !r.maybe || (f.rec.lang !== 'rs' && to.length > 1 && to.every((s) => s.file === to[0].file));
-        for (const file of new Set(others.map((s) => s.file))) add(levels[level || Number(!sure)].files, file, from, row[1]);
+        for (const file of new Set(others.map((s) => s.file))) add(usedFiles, file, from, level || Number(!sure), row[1]);
       }
       // A file of types or of values taken as module.NAME has no calls, only imports; an import has no line in the map.
       for (const imp of f.imports.values()) {
         const at = target(from, imp, f.rec.lang);
         // Rust: use a::b may bring a module that is written in the file of a, and `use a::*` says nothing of the names.
         const file = at && (f.rec.lang !== 'rs' || declares(at.mod, at.name)) ? at.mod : '';
-        if (file && file !== from && levels[0].files.get(file)?.last !== from) add(levels[0].files, file, from, 0);
+        const c = usedFiles.get(file);
+        if (file && file !== from && !(c && c.last === from && c.best === 0)) add(usedFiles, file, from, 0, 0);
       }
     }
-    /** @template K @param {Map<K, Count>[]} by @param {(key: K) => string} name */
-    const sorted = (by, name) => by.flatMap((counts, k) => [...counts].filter(([key]) => !by.slice(0, k).some((stronger) => stronger.has(key)))
-      .map(([key, { files, places }]) => ({ key, name: name(key), files, places, maybe: k > 0, level: k }))
-      .sort((a, b) => b.files - a.files || b.places - a.places || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+    /** @template K @param {Map<K, Count>} by @param {(key: K) => string} name */
+    const sorted = (by, name) => [...by].map(([key, { files, places }]) => {
+      const level = files.findIndex((n) => n > 0);
+      const named = level ? 0 : files[1];
+      return { key, name: name(key), files: files[level], places: places[level], maybe: level > 0, level, more: named + (level < 2 ? files[2] : 0), named };
+    }).sort((a, b) => a.level - b.level || b.files - a.files || b.places - a.places || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return {
-      files: sorted(levels.map((l) => l.files), (file) => file).map(({ key, name, ...used }) => ({ file: name, ...used })),
-      symbols: sorted(levels.map((l) => l.symbols), (s) => `${s.file}:${String(s.start).padStart(7, '0')}`).map(({ key, name, ...used }) => ({ s: key, ...used })),
+      files: sorted(usedFiles, (file) => file).map(({ key, name, ...used }) => ({ file: name, ...used })),
+      symbols: sorted(usedSyms, (s) => `${s.file}:${String(s.start).padStart(7, '0')}`).map(({ key, name, ...used }) => ({ s: key, ...used })),
       several,
     };
   }

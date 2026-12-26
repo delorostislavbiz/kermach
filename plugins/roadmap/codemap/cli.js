@@ -52,15 +52,19 @@ const HELP = `kermach code — поиск по карте кода проект�
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
 У top «из файлов N» — сколько других файлов обращается к месту, «мест M» — сколько в них таких строк; обращения внутри своего
-файла не считаются. Места с точными связями идут первыми. Ниже, с пометкой «возможно», — те, у которых связи только по имени;
+файла не считаются. Места с точными связями идут первыми, и числа у них только точные. «Ещё из файлов K возможно» — столько других
+файлов обращается к тому же месту только по имени; место от этого выше не встаёт. Ниже, с пометкой «возможно», — те, у которых связи только по имени;
 сюда входит и x.f(), когда метод f в проекте один: такой же метод бывает у языка и у чужих библиотек. В PHP импортов в карте нет,
-поэтому там «возможно» стоит у всех; если к таким местам обращается больше файлов, чем к первому точному, они названы над списком.
+поэтому там «возможно» стоит у всех. Если вместе со связями по имени к месту обращается больше файлов, чем к первому в списке,
+оно названо над списком: «(40)» — все 40 по имени, «(1 и ещё 40)» — из одного файла точно и ещё из 40 по имени.
 Последними идут методы неизвестных объектов и то, что объявлено только в тестах: это бывают заглушки чужих функций. Папку
 с заглушками, которая называется иначе, top от программы не отличит — её можно убрать командой skip.
 Каких обращений top не видит: подключение файла без имён (require в PHP, import './x', import('./x')), export … from,
 from x import * в Python, импорт через псевдоним пути (@/lib/db), пакет Python не в корне проекта (src/app), а в Rust — модуль
 целиком (use a::b, где b — модуль), use a::* и типы по полному пути без use. Файл, к которому обращаются только так, в список
-не попадёт. Функцию, взятую под другим именем ({ f as g }, import g from './f'), top засчитает только её файлу. Макрос Rust
+не попадёт. Функцию, взятую под другим именем ({ f as g }, import g from './f'), top засчитает только её файлу. Функция
+в обёртке (const f = memo(…)) для карты — переменная: среди функций её нет, её файл в списке есть. Чужая библиотека, которая лежит
+среди своего кода (assets/jquery-3.6.0.js), считается своим кодом и может стоять первой. Макрос Rust
 с путём (log::info!) в карте записан без пути, поэтому считается своим, если в проекте есть макрос с таким именем.
 Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
 (M — сколько разных строк нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N»;
@@ -174,11 +178,11 @@ function fit(notes, places, closing = []) {
 function usedPlaces(got, inDir, short) {
   /**
    * A long path loses its beginning, so the line, the name and the counts stay, and rows of one file stay different.
-   * @param {string} file @param {string} rest what follows the path @param {{ files: number, places: number, maybe: boolean }} x @returns {Row}
+   * @param {string} file @param {string} rest what follows the path @param {{ files: number, places: number, maybe: boolean, more: number }} x @returns {Row}
    */
   const row = (file, rest, x) => {
     const tail = clip(rest, 120);
-    return { text: `  ${brief(file, LINE_CHARS - 60 - tail.length)}${tail}${short ? '' : ` — из файлов ${x.files}, мест ${x.places}`}${x.maybe ? ' возможно' : ''}`, file, maybe: x.maybe };
+    return { text: `  ${brief(file, LINE_CHARS - 90 - tail.length)}${tail}${short ? '' : ` — из файлов ${x.files}, мест ${x.places}`}${x.maybe ? ' возможно' : ''}${x.more && !short ? `, ещё из файлов ${x.more} возможно` : ''}`, file, maybe: x.maybe };
   };
   /** Two declarations on one line are one row of --short. @param {string} name @param {Row[]} list @returns {Place} */
   const place = (name, list) => { const rows = [...new Map(list.map((r) => [r.text, r])).values()]; return { head: `== ${name} — всего ${rows.length}`, file: '', rows }; };
@@ -189,14 +193,17 @@ function usedPlaces(got, inDir, short) {
 }
 
 /**
- * Places known by name only that more files refer to than to the first exact one: they stand below the exact ones and may not fit into the answer,
- * and in a project of PHP with a few scripts all of its own code is there. Stubs of the tests and methods of something unknown (level 2) are not named.
- * @template {{ files: number, maybe: boolean, level: number }} T
+ * Places that more files refer to than to the first of the list, an exact one, when the links by name are counted for both: such a place stands below
+ * by its exact links or has none, and may not fit into the answer. In a project of PHP with a few scripts all of its own code is there, and so is a function of pages that one test requires.
+ * Stubs of the tests and methods of something unknown (level 2) are not named.
+ * @template {{ files: number, maybe: boolean, level: number, named: number }} T
  * @param {T[]} list in the order of top @param {(x: T) => string} name
  */
 function louder(list, name) {
   if (!list.length || list[0].maybe) return '';
-  return list.filter((x) => x.level === 1 && x.files > list[0].files).slice(0, 3).map((x) => `${name(x)} (${x.files})`).join(', ');
+  const all = (/** @type {T} */ x) => x.files + x.named;
+  return list.filter((x) => (x.level === 1 || x.named) && all(x) > all(list[0])).sort((a, b) => all(b) - all(a)).slice(0, 3)
+    .map((x) => `${name(x)} (${x.files}${x.named ? ` и ещё ${x.named}` : ''})`).join(', ');
 }
 
 /** The counter line of an answer. @param {number} shown @param {number} total */
@@ -719,10 +726,11 @@ function main(argv) {
     // Exact rows go first, so with enough of them there is no other row in the answer.
     const rows = places.flatMap((p) => p.rows);
     if (rows.some((r) => r.maybe) && rows.filter((r) => !r.maybe).length < MAX_ROWS) about.push('«возможно» — связь только по имени: такие места идут после точных');
-    const files = louder(got.files.filter((x) => inDir(x.file)), (x) => brief(x.file, 55));
-    const symbols = louder(got.symbols.filter((x) => inDir(x.s.file)), (x) => `${brief(x.s.file, 40)}:${x.s.start} ${brief(x.s.q, 25)}`);
-    if (files) about.push(`только по имени, зато из большего числа файлов, чем первый в списке: ${files}`);
-    if (symbols) about.push(`то же у функций: ${symbols}`);
+    else if (places.some((p) => p.rows.slice(0, MAX_ROWS).some((r) => / возможно$/.test(r.text)))) about.push('«возможно» — связь только по имени: на порядок списка она не влияет');
+    const files = louder(got.files.filter((x) => inDir(x.file)), (x) => brief(x.file, 50));
+    const symbols = louder(got.symbols.filter((x) => inDir(x.s.file)), (x) => `${brief(x.s.file, 30)}:${x.s.start} ${brief(x.s.q, 22)}`);
+    if (files) about.push(`по имени, зато из большего числа файлов, чем первый файл в списке: ${files}`);
+    if (symbols) about.push(`по имени, зато из большего числа файлов, чем первая функция в списке: ${symbols}`);
     if (several) about.push(`не посчитаны вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}`);
   } else {
     const links = require('./links.js');
