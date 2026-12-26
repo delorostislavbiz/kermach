@@ -50,7 +50,11 @@ const until = async (what: () => unknown, ms = 15000) => {
 const open: { stop: () => void; dir: string }[] = [];
 const dirs: string[] = [];
 // The checker agent comes after the check; here it is a program that does not exist, so no real agent is started.
-beforeEach(() => void vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe')));
+beforeEach(() => {
+  vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+  // Two starts of it that fail stop the checker for the whole process: the next test begins anew.
+  Object.assign((globalThis as any).__kermachGraderHealth ?? {}, { limit: null, last: null, broken: null });
+});
 afterEach(async () => {
   for (const o of open.splice(0)) {
     o.stop();
