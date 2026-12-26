@@ -72,7 +72,7 @@ export async function drawn(answer: unknown): Promise<Record<string, string>> {
       const found = [...html.matchAll(/<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>([^<]*)</gs)];
       expect(found).not.toEqual([]);
       return found;
-    });
+    }, 20000);
     return Object.fromEntries(rows.map((m) => [m[1], m[2]]));
   } finally {
     stop();

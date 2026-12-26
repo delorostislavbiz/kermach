@@ -21,6 +21,8 @@ const rule = require('../../plugins/roadmap/check-close.js');
 const checkShow = require('../../plugins/roadmap/check-show.js');
 
 const LINE = 'node check.cjs';
+/** A queue of its own: other files of tests and the program of this computer run checks at the same time. */
+const QUEUE = `kermach-check-${process.pid}-show`;
 /** A command of a program that no computer has. */
 const GONE = 'kermach-no-such-program check';
 /** Writes down its run outside of the project and ends as the file `code` there says: the files of the project stay the same. */
@@ -47,6 +49,10 @@ const dirs: string[] = [];
 beforeEach(() => {
   // The checker agent comes after the check; here it is a program that does not exist, so no real agent is started.
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+  // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
+  for (const [k, ms] of Object.entries({ CRED_POLL: 300, TELL_RETRY: 500, LOAD_POLL: 500, CLOSE: 1500 }))
+    vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
+  vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
   Object.assign((globalThis as any).__kermachGraderHealth ?? {}, { limit: null, last: null, broken: null });
 });
 afterEach(async () => {
@@ -162,6 +168,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
             ...env,
             KERMACH_PIPE: guard.mintPipe('test'),
             KERMACH_DATA: path.join(dir, 'data'),
+            KERMACH_CHECK_QUEUE: QUEUE,
             APPDATA: path.join(dir, 'appdata'),
             KERMACH_CARD: id,
           }),
@@ -629,11 +636,13 @@ describe('the mark in the row', () => {
     }
   });
 
-  it('is drawn by the window itself', async () => {
-    const p = start();
+  it('is drawn by the window itself', { timeout: 60000 }, async () => {
+    // A red answer that is kept already: how the command goes is not the matter here.
+    const p = start({ t1: { status: 'ждёт ответа' } });
+    rule.ran(p.data, p.project, 't1', LINE, { st: 'failed', code: 1, out: '', why: '' });
+    rule.asked(p.data, p.project, 't1');
     await p.open();
-    p.edit();
-    await until(async () => rowOf(await p.snapshot(), 't1')?.act === 'open');
+    expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ act: 'open', chk: 'failed' });
     expect((await windowRows(await p.snapshot())).t1).toContain('не прошла');
   });
 

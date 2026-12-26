@@ -23,7 +23,7 @@ const LOAD_FLAG = 'СТОП-НАГРУЗКА.txt';
 const POLL_MS = 5000;
 /** The end of the output is kept: what went wrong stands there. */
 const OUT_MAX = 200000;
-/** The place in the queue, one for all windows, jobs and channels of the program. */
+/** The place in the queue, one for all windows, jobs and channels of the program. KERMACH_CHECK_QUEUE names another one: tests do not wait for the checks of others. */
 const TURN = 'kermach-check-turn';
 /** The place a check has, for the checks it starts itself: they would wait for it forever. */
 const TURN_ENV = 'KERMACH_CHECK_TURN';
@@ -393,13 +393,13 @@ const none = (why, what = '') => ({ st: 'notStarted', code: -1, out: '', why, wh
  * @param {Opt} o @returns {Promise<Result>}
  */
 async function run(o) {
-  const name = o.turn || TURN;
+  const name = o.turn || process.env.KERMACH_CHECK_QUEUE || TURN;
   const said = new Set();
   const waits = (/** @type {'turn' | 'load'} */ what) => { if (said.has(what)) return; said.add(what); if (o.onWait) o.onWait(what); };
   const held = () => !!o.heavy && [o.flag].flat().some((f) => !!f && fs.existsSync(f));
   try {
     for (;;) {
-      while (held()) { waits('load'); await sleep(o.pollMs || POLL_MS, o.signal); }
+      while (held()) { waits('load'); await sleep(o.pollMs || Number(process.env.KERMACH_LOAD_POLL_MS) || POLL_MS, o.signal); }
       const free = process.env[TURN_ENV] === name ? null : await place(name, () => waits('turn'), o.signal);
       try {
         if (held()) continue;

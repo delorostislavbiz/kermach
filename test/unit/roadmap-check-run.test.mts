@@ -403,6 +403,19 @@ describe('the queue of checks', { timeout: 40000 }, () => {
     apart(3);
   });
 
+  it('has the name the environment gives, so that files of tests do not wait for each other', async () => {
+    const a = check('node dummy.cjs span spans.txt a 600');
+    vi.stubEnv('KERMACH_CHECK_QUEUE', turn);
+    try {
+      const waits: string[] = [];
+      const b = check('node dummy.cjs span spans.txt b 100', { turn: undefined, onWait: (w: string) => waits.push(w) });
+      expect([(await a).st, (await b).st, waits]).toEqual(['passed', 'passed', ['turn']]);
+      apart(2);
+    } finally {
+      vi.stubEnv('KERMACH_CHECK_QUEUE', undefined);
+    }
+  });
+
   it('keeps the order inside a process', async () => {
     await Promise.all(['a', 'b', 'c'].map((n) => check(`node dummy.cjs span spans.txt ${n} 200`)));
     expect(apart(3)).toEqual(['a', 'b', 'c']);

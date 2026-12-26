@@ -19,6 +19,8 @@ const rule = require('../../plugins/roadmap/check-close.js');
 const checkRun = require('../../plugins/roadmap/check-run.js');
 
 const LINE = 'node check.cjs';
+/** A queue of its own: other files of tests and the program of this computer run checks at the same time. */
+const QUEUE = `kermach-check-${process.pid}-close`;
 const PHASE = '---\nid: f1\nstatus: идёт\n---\n# Phase\nЦель: a phase.\nПризнаки готовности:\n- [ ] one\n';
 /** Writes down its run outside of the project, waits while the file `hold` is there and ends as the file `code` says. */
 const CHECK = `const fs = require('fs');
@@ -52,6 +54,10 @@ const dirs: string[] = [];
 // The checker agent comes after the check; here it is a program that does not exist, so no real agent is started.
 beforeEach(() => {
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+  // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
+  for (const [k, ms] of Object.entries({ CRED_POLL: 300, TELL_RETRY: 500, LOAD_POLL: 500, CLOSE: 1500 }))
+    vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
+  vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
   // Two starts of it that fail stop the checker for the whole process: the next test begins anew.
   Object.assign((globalThis as any).__kermachGraderHealth ?? {}, { limit: null, last: null, broken: null });
 });
@@ -220,6 +226,7 @@ function start(
             ...env,
             KERMACH_PIPE: guard.mintPipe('test'),
             KERMACH_DATA: path.join(dir, 'data'),
+            KERMACH_CHECK_QUEUE: QUEUE,
             APPDATA: path.join(dir, 'appdata'),
             ...(card ? { KERMACH_CARD: card } : {}),
           }),
@@ -1103,7 +1110,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     p.edit();
     await until(() => p.runs() === 1);
     await p.handle('board');
-    await rest(11500);
+    await rest(4000);
     expect(p.sent.filter((x) => x.type === 'runClose')).toEqual([]);
   });
 

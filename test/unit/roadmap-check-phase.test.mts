@@ -19,6 +19,8 @@ const allow = require('../../plugins/roadmap/check-allow.js');
 const checkRun = require('../../plugins/roadmap/check-run.js');
 
 const LINE = 'node check.cjs';
+/** A queue of its own: other files of tests and the program of this computer run checks at the same time. */
+const QUEUE = `kermach-check-${process.pid}-phase`;
 const FLAG = 'СТОП-НАГРУЗКА.txt';
 /** Writes down its run outside of the project, waits while the file `hold` is there and ends as the file `code` says. */
 const CHECK = `const fs = require('fs');
@@ -49,6 +51,10 @@ const open: { stop: () => void; dir: string }[] = [];
 const dirs: string[] = [];
 beforeEach(() => {
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+  // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
+  for (const [k, ms] of Object.entries({ CRED_POLL: 300, TELL_RETRY: 500, LOAD_POLL: 500, CLOSE: 1500 }))
+    vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
+  vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
   vi.stubEnv('T1419_RETRY_MS', '300');
   // The process remembers over all projects that the checker agent cannot start: not from one test to the next.
   const health = (globalThis as any).__kermachGraderHealth;
@@ -226,6 +232,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
             ...env,
             KERMACH_PIPE: pipe,
             KERMACH_DATA: path.join(dir, 'data'),
+            KERMACH_CHECK_QUEUE: QUEUE,
             APPDATA: path.join(dir, 'appdata'),
             ...(card ? { KERMACH_CARD: card } : {}),
           }),
@@ -409,8 +416,8 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs(), 'the load flag is there').toBe(0);
     p.put('в работе', 't2');
     p.load(false);
-    // The flag is looked at every five seconds.
-    await rest(7000);
+    // Longer than the program takes to look at the flag again.
+    await rest(2500);
     expect(p.runs(), 'an agent is at work').toBe(0);
     p.put('готово', 't2');
     await until(() => p.head('check_result', 'f2'), 8000);

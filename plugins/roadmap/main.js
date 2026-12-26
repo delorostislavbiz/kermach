@@ -60,7 +60,7 @@ const i18n = (() => { try { return require('../../dist/main/i18n'); } catch { re
 /** @param {string} k @param {string} ru @param {Record<string, any>} vars */
 const tr = (k, ru, vars) => (i18n ? i18n.t(k, ru, vars) : ru.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? String(vars[n]) : m)));
 /** A message into the source tab (t1126): we wait until the person erases the typed text, no longer than that, then a notification. The pause before Enter is like Orca after a paste. */
-const TELL_RETRY_MS = 3000;
+const TELL_RETRY_MS = Number(process.env.KERMACH_TELL_RETRY_MS) || 3000;
 const TELL_WAIT_MS = 10 * 60 * 1000;
 /** t1999: the daemon gave no tab list: a journal line no more often than this term while the failure lasts. */
 const TERMS_FAIL_LOG_MS = 60 * 1000;
@@ -471,7 +471,7 @@ const MAX_RUNS_TOP = 8;
 /** How many cards in one "by one agent" batch (t703): beyond that context compaction gets in the agent way. */
 const ONE_MAX = 5;
 /** A hidden tab of a "done" card (t1060): a pause before closing: the agent finishes the turn; if it works or waits for an answer, we do not close until it finishes (t1078). */
-const CLOSE_MS = 10000;
+const CLOSE_MS = Number(process.env.KERMACH_CLOSE_MS) || 10000;
 /** t1713: a ready hidden tab in waiting with no question on the screen (a stuck state): close after this long. A question on the screen is never closed. */
 const WAIT_SILENT_MS = 10 * 60000;
 /**
@@ -591,7 +591,7 @@ const GRADES_DIR = path.join('.kermach', 'grades');
 const WAVE_END = ['done', 'fail', 'closed', 'off'];
 /** The load flag in the project folder (t1639) and how often to look whether it was removed: one request to one file. */
 const LOAD_FLAG = 'СТОП-НАГРУЗКА.txt';
-const LOAD_POLL_MS = 5000;
+const LOAD_POLL_MS = Number(process.env.KERMACH_LOAD_POLL_MS) || 5000;
 /** The folder of interrupted waves (t1422): its own .gitignore: .kermach is under git, the wave file does not go into commits. */
 const WAVES_DIR = path.join('.kermach', 'waves');
 /** An interrupted wave older than a day is not continued (D9): in that time cards could be cancelled, edited, done by hand. */
@@ -6144,10 +6144,10 @@ module.exports = (ctx) => {
    */
   const credMemo = (() => { const cs = credStore(); return cs && cs.scanMemo ? cs.scanMemo() : null; })();
   const credSigAsync = async () => { const cs = credStore(); if (!cs || !credMemo) return ''; try { return credSigOf(cs, await cs.scan(project, credMemo)); } catch { return ''; } };
-  /** A check without an open panel: once per CRED_POLL_MS while there are card tasks. @type {NodeJS.Timeout | null} */
+  /** A check without an open panel: once per CRED_POLL_MS while there are card tasks (KERMACH_CRED_POLL_MS is for tests). @type {NodeJS.Timeout | null} */
   let credTimer = null;
   let credPolled = '';
-  const CRED_POLL_MS = 15000;
+  const CRED_POLL_MS = Number(process.env.KERMACH_CRED_POLL_MS) || 15000;
   const credPollOn = () => {
     if (credTimer || stopped) return;
     credTimer = setInterval(() => {
