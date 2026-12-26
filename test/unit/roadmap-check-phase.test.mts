@@ -42,7 +42,8 @@ const phaseFile = (id: string, status = 'идёт') =>
   `---\nid: ${id}\nstatus: ${status}\n---\n# Phase ${id}\nЦель: a phase.\nПризнаки готовности:\n- [ ] one\n`;
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-const until = async (what: () => unknown, ms = 15000) => {
+/** Waits for what a process of its own brings about: how long that takes says nothing of the program. */
+const until = async (what: () => unknown, ms = 30000) => {
   for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (what()) return true;
   return !!what();
 };
@@ -288,7 +289,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     const p = start({ t1: {} }, { git: true });
     await p.open();
     p.put('готово');
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.runs(), 'the command was run').toBe(1);
     expect(p.head('check_result')).toMatch(/^не прошла, код 1 — \d{4}-\d\d-\d\d \d\d:\d\d$/);
     expect(await p.said()).toMatchObject({ st: 'failed', code: 1, out: 'total 1180, expected 1200' });
@@ -306,7 +307,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     const p = start({ t1: {} }, { code: 0 });
     await p.open();
     p.put('готово');
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.head('check_result')).toMatch(/^прошла — \d{4}-/);
     await rest(1000);
     expect(await p.said()).toMatchObject({ st: 'passed' });
@@ -330,7 +331,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect([r.code, p.runs()], r.out).toEqual([4, 0]);
     expect(r.out).toContain('t2');
     p.put('ждёт ответа', 't2');
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.runs()).toBe(1);
     expect(await p.report()).toBeTruthy();
   });
@@ -346,7 +347,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs(), 'the tab is at work').toBe(0);
     p.tabs[0].state = 'done';
     await p.handle('sync');
-    await until(() => p.runs() === 1, 8000);
+    await until(() => p.runs() === 1);
     expect(p.runs()).toBe(1);
   });
 
@@ -362,7 +363,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs(), 'the checker is at work').toBe(0);
     expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t1'] });
     p.judge(false);
-    await until(() => p.head('check_result'), 10000);
+    await until(() => p.head('check_result'));
     expect(p.head('checked', 't1')).toMatch(/^выполнено/);
     expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
   });
@@ -377,7 +378,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.put('готово', 't1');
     p.put('готово', 't2');
     await p.handle('sync');
-    await until(() => p.head('check_result'), 15000);
+    await until(() => p.head('check_result'));
     expect(p.head('checked', 't1') + p.head('checked', 't2')).toContain('не проверена');
     expect([p.runs(), p.head('check_result').slice(0, 6)], p.log.slice(-12).join('\n')).toEqual([1, 'прошла']);
   });
@@ -391,7 +392,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs(), 'the checker is at work').toBe(0);
     expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t1'] });
     p.judge(false);
-    await until(() => p.head('check_result'), 10000);
+    await until(() => p.head('check_result'));
     expect(p.head('checked', 't1')).toMatch(/^выполнено/);
     expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
   });
@@ -400,7 +401,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     const p = start({ t1: {} }, { code: 0, checker: true });
     await p.open();
     p.put('готово');
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.runs()).toBe(1);
   });
 
@@ -420,7 +421,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     await rest(2500);
     expect(p.runs(), 'an agent is at work').toBe(0);
     p.put('готово', 't2');
-    await until(() => p.head('check_result', 'f2'), 8000);
+    await until(() => p.head('check_result', 'f2'));
     expect(p.runs()).toBe(1);
   });
 
@@ -442,7 +443,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.notes.join('\n')).not.toContain('f1');
     p.code(0);
     p.put('ждёт ответа', 't2');
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect(p.runs()).toBe(2);
   });
@@ -454,7 +455,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
       { code: 0, phases: { f1: 'идёт', f2: 'идёт', f3: 'готова' } },
     );
     await p.open();
-    await until(() => p.head('check_result') && p.head('check_result', 'f2'), 8000);
+    await until(() => p.head('check_result') && p.head('check_result', 'f2'));
     await rest(800);
     expect([p.runs(), p.head('check_result', 'f3')]).toEqual([1, '']);
     expect(p.head('check_result', 'f2')).toMatch(/^прошла/);
@@ -464,7 +465,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     const p = start();
     await p.open();
     p.put('готово');
-    await until(() => p.notes.some((x) => x.includes('f1')), 8000);
+    await until(() => p.notes.some((x) => x.includes('f1')));
     // The program writes into the file of the phase, and somebody into another card.
     p.add('t7', { status: 'в очереди', phase: '' });
     await rest(1500);
@@ -492,10 +493,10 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   it('the button of the window makes it again', async () => {
     const p = start(red);
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     p.code(0);
     expect((await p.handle('phaseCheck', 'f1')).error).toBeUndefined();
-    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    await until(() => p.head('check_result').startsWith('прошла'));
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect(await p.report()).toBeTruthy();
   });
@@ -503,12 +504,12 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   it('a new card in the phase: the check goes when it is done', async () => {
     const p = start(red);
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     p.add('t9', {});
     await rest(800);
     p.code(0);
     p.put('готово', 't9');
-    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    await until(() => p.head('check_result').startsWith('прошла'));
     expect(p.runs()).toBe(2);
     expect(p.head('check_result')).toMatch(/^прошла/);
   });
@@ -516,7 +517,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   it('the person may accept without the check, and it is said', async () => {
     const p = start(red);
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     const r = await p.accept('f1', '--without-check');
     expect([r.code, p.runs()], r.out).toEqual([0, 1]);
     expect(r.out).toContain(STEPS);
@@ -524,7 +525,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect((await p.handle('accept', 'f1', { without: true })).text).toContain('Общая проверка проекта не пройдена');
     expect(await p.said()).toMatchObject({ st: 'failed', skipped: true });
     p.put('готова', 'f1');
-    await until(() => p.head('check_result').startsWith('принято'), 8000);
+    await until(() => p.head('check_result').startsWith('принято'));
     expect(p.head('check_result')).toMatch(/^принято без общей проверки — \d{4}-/);
     expect(p.status('f1')).toBe('готова');
   });
@@ -532,7 +533,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   it.each(['t1', 't1,t2', 'compose'])('an agent (%s) may not accept without the check', async (card) => {
     const p = start(red);
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     const r = await p.acceptFrom(card, 'f1', '--without-check');
     expect(r.code, r.out).toBe(5);
     expect(r.out).not.toContain(STEPS);
@@ -546,14 +547,14 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   it('the word of the person is about this end of the phase: a card taken back asks for the check again', async () => {
     const p = start(red);
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect((await p.accept('f1', '--without-check')).code).toBe(0);
     expect(await p.report()).toBeTruthy();
     p.put('в работе');
     await rest(800);
     p.put('готово');
-    await until(() => p.runs() === 2, 8000);
-    await until(() => p.notes.filter((x) => x.includes('f1')).length === 2, 8000);
+    await until(() => p.runs() === 2);
+    await until(() => p.notes.filter((x) => x.includes('f1')).length === 2);
     expect((await p.handle('accept', 'f1')).text).toBeUndefined();
     expect(await p.report()).toBeUndefined();
     expect((await p.accept()).code).toBe(4);
@@ -566,7 +567,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     p.put('в работе');
     p.put('готово');
     await p.open();
-    await until(() => p.runs() === 2, 8000);
+    await until(() => p.runs() === 2);
     await rest(500);
     expect((await p.handle('accept', 'f1')).text).toBeUndefined();
     expect(await p.report()).toBeUndefined();
@@ -576,14 +577,14 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     const p = start({ ...red, t2: { phase: 'f2' } }, { phases: { f1: 'идёт', f2: 'идёт' } });
     p.put('ждёт ответа', 't2');
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     p.hold(true);
     p.put('готово', 't2');
-    await until(() => p.runs() === 2, 8000);
+    await until(() => p.runs() === 2);
     await p.handle('phaseCheck', 'f1');
     await rest(300);
     p.hold(false);
-    await until(() => p.runs() === 3, 8000);
+    await until(() => p.runs() === 3);
     expect(p.runs()).toBe(3);
   });
 });
@@ -605,7 +606,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
   it('code 1: the window, the result of the phase and the command are shut', async () => {
     const p = start(red);
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     await shut(p);
   });
 
@@ -618,7 +619,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
       return late;
     });
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(run).toHaveBeenCalledTimes(1);
     expect(p.head('check_result')).toMatch(/^не уложилась в 10 мин/);
     expect(await p.said()).toMatchObject({ st: 'timeout' });
@@ -629,7 +630,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     const line = 'kermach-no-such-program check';
     const p = start(red, { line, allowed: line });
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.head('check_result')).toMatch(/^не проверено/);
     expect(await p.said()).toMatchObject({ st: 'start' });
     await shut(p);
@@ -648,7 +649,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     const r = await p.accept();
     expect(p.runs(), r.out).toBe(0);
     await p.open();
-    await until(() => p.head('check_result', 't1'), 8000);
+    await until(() => p.head('check_result', 't1'));
     expect(p.head('check_result', 't1')).toMatch(/^не прошла/);
     await rest(1000);
     expect(p.runs()).toBe(0);
@@ -659,14 +660,14 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     const p = start({ ...red, t2: { phase: 'f2' } }, { code: 0, git: true, phases: { f1: 'идёт', f2: 'идёт' } });
     p.put('ждёт ответа', 't2');
     await p.open();
-    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    await until(() => p.head('check_result').startsWith('прошла'));
     expect(await p.report()).toBeTruthy();
     fs.writeFileSync(path.join(p.project, 't2.txt'), 'broken\n');
     p.code(1);
     p.put('готово', 't2');
-    await until(() => p.head('check_result', 'f2'), 8000);
+    await until(() => p.head('check_result', 'f2'));
     expect(p.head('check_result')).toMatch(/^не прошла, код 1/);
-    await until(() => p.notes.some((x) => /f1, f2.*не прошла/.test(x)), 8000);
+    await until(() => p.notes.some((x) => /f1, f2.*не прошла/.test(x)));
     expect(p.notes.join('\n')).toMatch(/f1, f2.*не прошла/);
     await shut(p);
     // The cause is removed: one check opens both.
@@ -674,7 +675,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     p.code(0);
     fs.writeFileSync(path.join(p.project, 't2.txt'), 'mended\n');
     await p.handle('phaseCheck', 'f2');
-    await until(() => p.head('check_result', 'f2').startsWith('прошла'), 8000);
+    await until(() => p.head('check_result', 'f2').startsWith('прошла'));
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect(p.runs()).toBe(n + 1);
     expect(await p.report()).toBeTruthy();
@@ -684,13 +685,13 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     const p = start({ ...red, t2: { phase: 'f2' } }, { code: 0, phases: { f1: 'идёт', f2: 'идёт' } });
     p.put('ждёт ответа', 't2');
     await p.open();
-    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    await until(() => p.head('check_result').startsWith('прошла'));
     vi.spyOn(checkRun, 'run').mockImplementation(async (o: any) => {
       expect(await o.may()).toBe('');
       return { st: 'notStarted', code: 1, out: '', why: 'program' };
     });
     p.put('готово', 't2');
-    await until(() => p.head('check_result', 'f2'), 8000);
+    await until(() => p.head('check_result', 'f2'));
     expect(p.head('check_result', 'f2')).toMatch(/^не проверено/);
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect(await p.report()).toBeTruthy();
@@ -721,7 +722,7 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     fs.rmSync(path.join(p.project, '.kermach'), { recursive: true, force: true });
     allow.approve(p.data, c.at, { id: 't0', check_run: LINE }, { line: LINE, pattern: LINE, at: '2020-01-01 09:00' });
     await p.open(c.at);
-    await until(() => c.head(), 8000);
+    await until(() => c.head());
     expect((await p.handle('accept', 'f1')).text, 'the window').toBeUndefined();
     const r = await p.cli(['accept', 'f1'], { cwd: c.at });
     expect([r.code, p.runs()], r.out).toEqual([4, 1]);
@@ -870,7 +871,7 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     const p = start({ t1: {} }, { code: 0, approved: false });
     await p.open();
     p.put('готово');
-    await until(() => p.notes.some((x) => x.includes('f1')), 8000);
+    await until(() => p.notes.some((x) => x.includes('f1')));
     expect(p.notes.join('\n')).toContain(LINE);
     expect(await p.said()).toMatchObject({ st: 'ask' });
     const r = await p.accept();
@@ -884,7 +885,7 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     expect(p.notes.filter((x) => x.includes('f1'))).toHaveLength(1);
     expect((await p.handle('checkState', 'passport')).st).toBe('new');
     expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.runs()).toBe(1);
     expect(p.head('check_result')).toMatch(/^прошла/);
   });
@@ -916,7 +917,7 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     await p.open();
     if (made) {
       p.put('готово');
-      await until(() => p.head('check_result'), 8000);
+      await until(() => p.head('check_result'));
       p.passport('');
     } else {
       expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');

@@ -44,7 +44,8 @@ const cardFile = (id: string, c: Card) =>
   `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: ${c.kind ?? 'сделать'}\nagent: claude\nmodel: sonnet\ndepends: [${c.depends ?? ''}]\nhuman: без человека\n${c.created === '' ? '' : `created: ${c.created ?? '2020-01-01 09:00'}\n`}${c.head ?? ''}${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${c.files ?? `${id}.txt`}\`.\nКак проверить: ${c.check ?? 'the command'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-const until = async (what: () => unknown, ms = 15000) => {
+/** Waits for what a process of its own brings about: how long that takes says nothing of the program. */
+const until = async (what: () => unknown, ms = 30000) => {
   for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (what()) return true;
   return !!what();
 };
@@ -284,7 +285,7 @@ describe('"done" and the check command of the card', { timeout: 60000 }, () => {
     it('a red check does not leave the card done', async () => {
       const p = start(cards);
       await done(p);
-      await until(() => p.runs() > 0 && p.status() !== 'готово', 8000);
+      await until(() => p.runs() > 0 && p.status() !== 'готово');
       expect(p.status(), 'the card is left done').not.toBe('готово');
       expect(p.runs(), 'the command was run').toBe(1);
       expect(p.head('check_result')).toMatch(/^не прошла, код 1 — \d{4}-\d\d-\d\d \d\d:\d\d$/);
@@ -292,7 +293,7 @@ describe('"done" and the check command of the card', { timeout: 60000 }, () => {
     it('a green check leaves it done and is not made twice', async () => {
       const p = start(cards, { code: 0 });
       await done(p);
-      await until(() => p.head('check_result'), 8000);
+      await until(() => p.head('check_result'));
       await rest(700);
       expect(p.status()).toBe('готово');
       expect(p.runs()).toBe(1);
@@ -340,7 +341,7 @@ describe('what the agent hears', { timeout: 60000 }, () => {
     await p.open();
     await p.launch();
     p.edit();
-    await until(() => p.status() === 'в работе', 10000);
+    await until(() => p.status() === 'в работе');
     expect(p.status()).toBe('в работе');
     const said = p.typed.map((x) => x.text).join('');
     expect(said).toContain('total 1180, expected 1200');
@@ -434,7 +435,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     const p = start();
     await p.open();
     p.edit('t1', '\ncheck_result: прошла — 2026-12-26 10:00');
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
     expect(p.head('check_result')).toMatch(/^не прошла/);
   });
@@ -450,7 +451,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     // The window sees the card without its command before "done" comes.
     await rest(1000);
     p.edit();
-    await until(() => p.status() === 'ждёт ответа', 8000);
+    await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
     expect(p.runs()).toBe(0);
     expect((await p.close()).code).toBe(4);
@@ -466,7 +467,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
     await rest(800);
     await done(p);
-    await until(() => p.status() === 'ждёт ответа', 8000);
+    await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
     expect(p.head('check_result')).toMatch(/^не проверено: команду проверки убрали из карты, была: node check\.cjs/);
     expect(p.log.join('\n')).not.toContain('команда проверки прошла');
@@ -517,12 +518,12 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     const p = start({ t1: {} }, { code: 0, approved: false });
     await p.open();
     p.edit();
-    await until(() => p.status() === 'ждёт ответа', 8000);
+    await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
     expect(p.runs()).toBe(0);
     const v = await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
     expect(v.st).toBe('ok');
-    await until(() => p.runs() === 1 && p.status() === 'готово' && p.head('check_result').startsWith('прошла'), 8000);
+    await until(() => p.runs() === 1 && p.status() === 'готово' && p.head('check_result').startsWith('прошла'));
     expect(p.status()).toBe('готово');
     expect(p.runs()).toBe(1);
   });
@@ -571,7 +572,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await rest(1500);
     p.code(1);
     p.edit('t1', ' (2)');
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
 
@@ -581,7 +582,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     fs.writeFileSync(p.file('t2'), cardFile('t2', {}));
     await rest(1500);
     p.edit('t2');
-    await until(() => p.status('t2') !== 'готово', 8000);
+    await until(() => p.status('t2') !== 'готово');
     expect(p.status('t2')).not.toBe('готово');
   });
 
@@ -591,7 +592,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     p.shut();
     p.edit();
     await p.open();
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
 
@@ -611,7 +612,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     if (w.error) w = await p.handle('waveForce', 'f1');
     expect(w.error).toBeUndefined();
     p.edit('t1');
-    await until(() => p.status('t1') !== 'готово', 8000);
+    await until(() => p.status('t1') !== 'готово');
     await rest(500);
     expect(p.status('t2')).toBe('в очереди');
     expect(p.tabs).toEqual([]);
@@ -625,7 +626,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await rest(1500);
     expect(p.status()).toBe('ждёт ответа');
     p.edit();
-    await until(() => p.runs() === 4, 8000);
+    await until(() => p.runs() === 4);
     expect(p.runs(), 'the person has answered, and the card is checked again').toBe(4);
   });
 
@@ -642,7 +643,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
           .replace(/^closed: .*\n/m, '')
           .replace(/^status: .*$/m, `status: готово\nclosed: ${closed}`),
       );
-      await until(() => p.status() !== 'готово', 8000);
+      await until(() => p.status() !== 'готово');
       expect(p.status()).toBe(want);
       await rest(300);
     }
@@ -713,7 +714,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     });
     p.shut();
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
   });
@@ -724,7 +725,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.launch('t1');
     await p.launch('t2');
     p.edit('t1');
-    await until(() => p.runs() === 1, 8000);
+    await until(() => p.runs() === 1);
     await rest(500);
     expect(p.runs()).toBe(1);
     expect(p.typed).toEqual([]);
@@ -732,7 +733,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect((await p.handle('accept', 'f1')).text).toContain('t1 [идёт команда проверки]');
     p.code(0);
     p.edit('t2');
-    await until(() => p.runs() >= 2 && p.head('check_result').startsWith('прошла'), 10000);
+    await until(() => p.runs() >= 2 && p.head('check_result').startsWith('прошла'));
     expect(p.status('t1')).toBe('готово');
     expect(p.head('check_result')).toMatch(/^прошла/);
   });
@@ -761,7 +762,7 @@ describe('red checks in a row', { timeout: 60000 }, () => {
     for (const want of ['в работе', 'в работе', 'ждёт ответа']) {
       p.work(want + p.runs());
       p.put('готово');
-      await until(() => p.status() !== 'готово', 8000);
+      await until(() => p.status() !== 'готово');
       expect(p.status()).toBe(want);
       await rest(300);
     }
@@ -777,7 +778,7 @@ describe('red checks in a row', { timeout: 60000 }, () => {
     await p.close();
     await rest(300);
     p.put('готово');
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.kept().fails).toBe(2);
   });
 
@@ -788,13 +789,13 @@ describe('red checks in a row', { timeout: 60000 }, () => {
     p.daemon.lost = true;
     p.edit();
     // Without git the files have no print, so the second window runs the command again.
-    await until(() => p.kept().fails === 1, 8000);
+    await until(() => p.kept().fails === 1);
     await rest(300);
     expect(p.status()).toBe('готово');
     p.shut();
     p.daemon.lost = false;
     await p.open();
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).toBe('в работе');
     expect(p.runs()).toBe(2);
     expect(p.said()).toContain('раз 1 из 3');
@@ -822,7 +823,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     expect((await p.cli(['solo', 'f1'])).out).not.toContain('Все карты фазы готовы: предложи');
     expect((await p.cli(['accept', 'f1'])).out).toContain('карт готово 0 из 1');
     await p.open();
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
 
@@ -846,7 +847,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     p.put('готово');
     expect((await p.cli(['status'])).out).toContain('0/2 готово');
     await p.open();
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
 
@@ -873,7 +874,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     await rest(1000);
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 0]);
     expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).st).toBe('ok');
-    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    await until(() => p.head('check_result').startsWith('прошла'));
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect([p.status(), p.runs()]).toEqual(['готово', 1]);
     expect(p.head('closed')).toMatch(/^\d{4}-/);
@@ -889,7 +890,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     await rest(500);
     expect([p.status('t1'), p.status('t2')]).toEqual(['ждёт ответа', 'ждёт ответа']);
     await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
-    await until(() => ['t1', 't2'].every((id) => p.head('check_result', id).startsWith('прошла')), 10000);
+    await until(() => ['t1', 't2'].every((id) => p.head('check_result', id).startsWith('прошла')));
     expect([p.status('t1'), p.status('t2')]).toEqual(['готово', 'готово']);
   });
 
@@ -901,7 +902,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     expect((await p.close('t1', 't1', copy)).code).toBe(4);
     await rest(500);
     await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
-    await until(() => p.head('check_result').startsWith('прошла') || p.runs() > 0, 10000);
+    await until(() => p.head('check_result').startsWith('прошла') || p.runs() > 0);
     await rest(500);
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect(p.status()).toBe('готово');
@@ -954,7 +955,7 @@ describe('the word of the person', { timeout: 60000 }, () => {
     p.put('в работе');
     await rest(1000);
     p.put('готово');
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
     expect(p.runs()).toBe(1);
   });
@@ -998,12 +999,12 @@ describe('why the check is red', { timeout: 60000 }, () => {
     expect(out).not.toMatch(/код -?\d/);
     await rest(300);
     p.edit();
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     expect(p.said()).toContain('нет файла, который называет команда');
     expect(p.said()).not.toMatch(/код -?\d/);
     await rest(300);
     p.edit();
-    await until(() => p.status() === 'ждёт ответа', 8000);
+    await until(() => p.status() === 'ждёт ответа');
     expect(p.log.join('\n')).toMatch(/ждёт ответа: .*3 раза подряд \(.*нет файла, который называет команда/);
   });
 
@@ -1014,7 +1015,7 @@ describe('why the check is red', { timeout: 60000 }, () => {
     await p.launch();
     for (const want of ['в работе', 'в работе', 'ждёт ответа']) {
       p.edit();
-      await until(() => p.status() !== 'готово', 8000);
+      await until(() => p.status() !== 'готово');
       expect(p.status()).toBe(want);
       await rest(300);
     }
@@ -1063,7 +1064,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await rest(1000);
     expect(p.log.filter((l) => l.includes(CHECKER))).toEqual([]);
     p.hold(false);
-    await until(() => p.log.some((l) => l.includes(CHECKER)), 8000);
+    await until(() => p.log.some((l) => l.includes(CHECKER)));
     const at = (s: string) => p.log.findIndex((l) => l.includes(s));
     expect(at(CHECKER)).toBeGreaterThan(at('команда проверки прошла'));
     expect(at('команда проверки прошла')).toBeGreaterThan(-1);
@@ -1081,7 +1082,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await rest(1000);
     expect(p.tabs).toEqual([]);
     p.hold(false);
-    await until(() => p.tabs.length === 1, 10000);
+    await until(() => p.tabs.length === 1);
     expect(p.tabs).toHaveLength(1);
   });
 
@@ -1131,13 +1132,13 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     expect(text).toContain('готовых карт в фазе нет');
     expect(text).not.toContain('все карты готовы, ждёт приёмки');
     p.hold(false);
-    await until(() => p.status() !== 'готово', 8000);
+    await until(() => p.status() !== 'готово');
     await rest(1000);
     expect(fs.existsSync(report), 'after a red check').toBe(false);
     p.code(0);
     p.work('corrected');
     p.edit();
-    await until(() => fs.existsSync(report), 10000);
+    await until(() => fs.existsSync(report));
     expect(fs.existsSync(report), 'after a green one').toBe(true);
     expect((await p.handle('accept', 'f1')).text).toContain('Вид проверки, готовых карт');
   });
@@ -1180,7 +1181,7 @@ describe('what is run, where and when', { timeout: 60000 }, () => {
     });
     p.shut();
     await p.open();
-    await until(() => p.head('check_result'), 8000);
+    await until(() => p.head('check_result'));
     expect(p.head('check_result')).toMatch(/^не прошла, код 1/);
     expect(p.status()).not.toBe('готово');
   });
@@ -1191,11 +1192,11 @@ describe('what is run, where and when', { timeout: 60000 }, () => {
     await p.open();
     fs.writeFileSync(flag, '');
     p.edit();
-    await until(() => p.log.some((l) => l.includes('проверка тяжёлая и ждёт')), 8000);
+    await until(() => p.log.some((l) => l.includes('проверка тяжёлая и ждёт')));
     await rest(500);
     expect(p.runs()).toBe(0);
     fs.rmSync(flag);
-    await until(() => p.head('check_result'), 12000);
+    await until(() => p.head('check_result'));
     expect([p.runs(), p.status()]).toEqual([1, 'готово']);
   });
 
