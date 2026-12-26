@@ -380,7 +380,8 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
           const got = code(both, ...args);
           // The code of lib does not declare this name and the styles of lib do: the answer says so, nothing else in it changes.
           if (args.join(' ') === 'find close --in lib') {
-            const hint = 'в стилях (CSS) в папке lib есть .close — спросите со знаком: kermach code find ".close"';
+            const hint =
+              'в стилях (CSS) в папке lib есть .close (lib/look.css:2) — спросите со знаком: kermach code find ".close"';
             expect(got.lines).toContain(hint);
             expect(body(got).replace(`${hint}\n`, '').replace('«close» в коде нет', '«close» нет')).toBe(body(want));
           } else expect(body(got), args.join(' ')).toBe(body(want));
@@ -401,21 +402,130 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
     expect(a.status, a.out).toBe(6);
     expect(a.out).toContain('в папке css объявления «main» в коде нет (вне неё: 1)');
     expect(a.lines).toContain(
-      'в стилях (CSS) в папке css есть .main, #main — спросите со знаком: kermach code find ".main"',
+      'в стилях (CSS) в папке css есть .main (css/app.css:1) — спросите со знаком: kermach code find ".main"; ещё #main (css/app.css:2)',
     );
     expect(code(r, 'find', 'gap', '--in', 'css').out).toContain(
-      'есть --gap — спросите со знаком: kermach code find -- "--gap"',
+      'есть --gap (css/app.css:3) — спросите со знаком: kermach code find -- "--gap"',
     );
     // The folder has lines of code with the name.
     const b = code(r, 'find', 'main', '--in', 'both');
     expect(b.status, b.out).toBe(0);
     expect(b.out).toContain('объявления «main» в коде в папке both нет (вне неё: 1)');
-    expect(b.out).toContain('в стилях (CSS) в папке both есть .main — спросите');
+    expect(b.out).toContain('в стилях (CSS) в папке both есть .main (both/b.css:1) — спросите');
     expect(styles(b)).toEqual([]);
     // Nothing to add: no such class there, or the name is answered.
     for (const args of [['alone', '--in', 'css'], ['main'], ['main', '--in', 'js'], ['.main', '--in', 'js']]) {
       expect(code(r, 'find', ...args).out, args.join(' ')).not.toContain('спросите со знаком');
     }
+  });
+
+  // Names that the code has and the map does not keep: parameters, local variables, fields, a function given as an argument, an export by a pattern.
+  const LOCAL = {
+    'src/local.js': `each(function ready() { return 1; });
+function run(done, opts) {
+  let muted = opts.bg;
+  return done(muted);
+}
+export const { theme } = settings;
+${Array.from({ length: 20 }, (_, i) => `use(need, ${i});\n`).join('')}`,
+    'lib/local.py': 'class Page:\n    def __init__(self):\n        self.pane = sorted([], key=lambda row: row)\n',
+    'lib/local.rs': 'struct Size { width: u8 }\nfn paint() {\n    let shade = |tone: u8| tone;\n    shade(1);\n}\n',
+  };
+  const LOCAL_NAMES = [
+    'ready',
+    'done',
+    'opts',
+    'muted',
+    'bg',
+    'theme',
+    'need',
+    'pane',
+    'row',
+    'width',
+    'shade',
+    'tone',
+  ];
+
+  it('a name that the code has and does not declare: the same answer as without styles, and one line about them', async () => {
+    const signed = LOCAL_NAMES.map((n, i) => `${['.', '#', '--'][i % 3]}${n}`);
+    const sheet = signed.map((n) => (n.startsWith('--') ? `.x { ${n}: 1 }\n` : `${n} { top: 0 }\n`)).join('');
+    // Many rules of one class: they do not take the room of the code.
+    const many = '.need { top: 0 }\n'.repeat(30);
+    const bare = await mapped('local', LOCAL);
+    const r = await mapped('local-styles', { ...LOCAL, 'src/look.css': `${sheet}${many}` });
+    for (const [i, name] of LOCAL_NAMES.entries()) {
+      const css = signed[i]!;
+      const as = `kermach code find ${css.startsWith('--') ? '-- ' : ''}"${css}"`;
+      for (const cmd of ['find', 'callers', 'calls']) {
+        for (const more of [[], ['--short'], ['--count'], ['--in', 'src'], ['--in', 'lib']]) {
+          const args = [cmd, name, ...more];
+          const want = code(bare, ...args);
+          const got = code(r, ...args);
+          const inside = cmd === 'find' && more[1] === 'src';
+          // The code of the folder does not have the name and its styles do: they are the answer.
+          if (inside && want.status === 6) {
+            expect(got.out, args.join(' ')).toContain(`src/look.css:${i + 1} css-`);
+            continue;
+          }
+          const hints = got.lines.filter((l) => l.startsWith('в стилях (CSS)'));
+          expect(hints, args.join(' ')).toHaveLength(1);
+          expect(hints[0]).toBe(
+            `в стилях (CSS)${inside ? ' в папке src' : ''} есть ${css} (src/look.css:${i + 1}) — спросите со знаком: ${as}`,
+          );
+          const rest = body(got)
+            .replace(`${hints[0]}\n`, '')
+            .replace(`объявления «${name}» в коде нет`, `объявления «${name}» в карте нет`);
+          expect(rest, args.join(' ')).toBe(body(want));
+          expect(got.status, args.join(' ')).toBe(want.status);
+        }
+      }
+    }
+    expect(code(r, 'find', 'need').out).toContain('показано 15 из 20');
+    // The command of that line does find the class.
+    expect(styles(code(r, 'find', '.ready'))).toEqual(['src/look.css:1 .ready']);
+  }, 240000);
+
+  it('a name that neither the code nor a style sheet declares: the lines of the code are as without styles', async () => {
+    const bare = await mapped('local-2', LOCAL);
+    const r = await mapped('local-2-styles', { ...LOCAL, 'src/look.css': '.other { top: 0 }\n' });
+    for (const name of LOCAL_NAMES) {
+      for (const cmd of ['find', 'callers', 'calls']) {
+        expect(body(code(r, cmd, name)), `${cmd} ${name}`).toBe(body(code(bare, cmd, name)));
+      }
+    }
+  });
+
+  it('a name that only styles have is answered by its rules without the sign too', async () => {
+    const r = await mapped('only-styles', {
+      ...LOCAL,
+      'src/look.css': '.lonely { top: 0 }\n',
+      'lib/look.css': '.x {}\n',
+    });
+    expect(styles(code(r, 'find', 'lonely'))).toEqual(['src/look.css:1 .lonely']);
+    const no = code(r, 'find', 'lonely', '--in', 'lib');
+    expect(no.status, no.out).toBe(6);
+    expect(no.out).toContain('в стилях (CSS) есть .lonely (src/look.css:1) — спросите со знаком');
+  });
+
+  it('a folder with nothing but styles has no calls, and the answer says so', async () => {
+    const r = await mapped('css-folder', { ...JS, 'css/app.css': '.btn { top: 0 }\n' });
+    for (const args of [['callers', 'open'], ['calls', 'open'], ['top']]) {
+      const a = code(r, ...args, '--in', 'css');
+      expect(a.status, a.out).toBe(6);
+      expect(a.out, args.join(' ')).toContain('в папке css нет файлов кода, только стили (CSS)');
+    }
+    expect(code(r, 'callers', '.btn', '--in', 'css').out).toContain('это имя из CSS');
+  });
+
+  it('a copy of a folder is proposed as before, whatever styles the two folders have', async () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 12; i++) for (const d of ['src', 'other']) files[`${d}/f${i}.js`] = `function f${i}() {}\n`;
+    const bare = code(await mapped('copy', files), 'find', 'f1');
+    expect(bare.out).toContain('похоже на пробы, копии или сборки: src (файлов 12, как в other)');
+    for (let i = 0; i < 14; i++) for (const d of ['src', 'other']) files[`${d}/s${i}.css`] = `.${d}-${i} { top: 0 }\n`;
+    const r = await mapped('copy-styles', files);
+    expect(body(code(r, 'find', 'f1'))).toBe(body(bare));
+    expect(code(r, 'skip').out).toContain('src — файлов 12, из них 12 такие же, как в other');
   });
 
   it('top does not count styles', () => {
@@ -448,9 +558,6 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
     expect(styles(a)).toEqual(['src/look.css:4 .panel']);
     expect(a.out).toContain("src/a.js:8  open(document.querySelector('.panel'));");
     expect(a.out).toContain("src/a.js:9  const hidden = '.panel';");
-    const b = code(both, 'find', 'hidden');
-    expect(styles(b)).toEqual(['src/look.css:4 .hidden']);
-    expect(b.out).toContain("src/a.js:9  const hidden = '.panel';");
     // With its sign a name of the code is a name of CSS.
     expect(styles(code(both, 'find', '.open'))).toEqual(['src/look.css:1 .open']);
     expect(code(both, 'find', '.open').out).not.toContain('function');
@@ -474,13 +581,17 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
 
   it('callers and calls do not say "nobody" of a class: the map does not know who uses it', () => {
     for (const cmd of ['callers', 'calls']) {
-      for (const name of ['.panel', 'panel', '#close']) {
+      for (const name of ['.panel', '#close']) {
         const a = code(both, cmd, name);
         expect(a.status, a.out).toBe(6);
         expect(a.out).not.toContain('никто не вызывает');
         expect(a.out).toContain('это имя из CSS');
         expect(a.out).toContain('kermach code find');
       }
+      const b = code(both, cmd, 'panel');
+      expect(b.status, b.out).toBe(6);
+      expect(b.out).not.toContain('никто не вызывает');
+      expect(b.out).toContain('есть .panel (src/look.css:4) — спросите со знаком: kermach code find ".panel"');
     }
   });
 });
@@ -644,6 +755,32 @@ describe('kermach code, style sheets that are not taken', { timeout: 120000 }, (
     expect(left(a)).toEqual([
       'стили не в карте кода (ищите там grep): bare.css (не удалось разобрать), be.css (не удалось разобрать), le.css (не удалось разобрать)',
     ]);
+  });
+
+  it('a sheet in an old encoding: a lost name is not made up, the file is named, the other names are found', async () => {
+    const r = await mapped('cp1251', { 'a.css': '.a { color: red }\n' });
+    /** Cyrillic letters in windows-1251, the rest is ASCII. */
+    const old = (text: string) =>
+      Buffer.from(Array.from(text, (c) => (c >= 'А' && c <= 'я' ? c.charCodeAt(0) - 0x410 + 0xc0 : c.charCodeAt(0))));
+    fs.writeFileSync(path.join(r, 'names.css'), old('.кноп{}\n.btn .кноп, .card { --цвет: 1; --gap: 2 }\n#низ {}\n'));
+    // Only a comment and a string are not read: no name is lost. A name with an escaped zero is written so by its author.
+    fs.writeFileSync(path.join(r, 'talk.css'), old('/* кнопка */\n.talk::after { content: "да" }\n.zero\\0 {}\n'));
+    cm.writeMap(mapFile(r), await cm.build(r));
+    const names = (file: string) =>
+      cm
+        .readMap(mapFile(r))
+        .files.find((f: any) => f.file === file)
+        .symbols.map((s: any) => s.name)
+        .sort();
+    expect(names('names.css')).toEqual(['--gap', '.btn', '.card']);
+    expect(names('talk.css')).toEqual(['.talk', '.zero\ufffd']);
+    const LOST = 'стили не в карте кода (ищите там grep): names.css (не в UTF-8, часть имён не прочитана)';
+    const a = code(r, 'find', '.кноп');
+    expect(a.status, a.out).toBe(6);
+    expect(left(a)).toEqual([LOST]);
+    const b = code(r, 'find', '.card');
+    expect(styles(b)).toEqual(['names.css:2 .card']);
+    expect(left(b)).toEqual([LOST]);
   });
 
   it('Sass and Less are still named as languages that are not read', async () => {
