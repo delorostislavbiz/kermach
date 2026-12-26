@@ -5,7 +5,7 @@ Kermach — сторонній код і його ліцензії
 Пакети @xterm для демона і node-pty ставляться через npm і мають власні файли LICENSE.
 @xterm/xterm і @xterm/addon-webgl — усередині renderer/dist (термінал на сторінці проєкту); текст ліцензії нижче.
 web-tree-sitter і граматики tree-sitter для карти коду — plugins/roadmap/codemap/vendor/LICENSE-*.
-Effect — усередині dist/daemon-next.cjs (демон на Effect); текст ліцензії — в кінці цього файла.
+Effect — усередині dist/daemon-next.cjs, dist/effect-main.cjs, dist/contract-main.cjs і renderer/dist; текст ліцензії — в кінці цього файла.
 
 ==============================================================================
 Orca — частину коду і способів роботи Kermach узято з Orca (https://github.com/stablyai/orca). Ліцензія MIT:
@@ -158,7 +158,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Effect 4.2.1 (https://github.com/Effect-TS/effect) — бібліотека, вбудована у файл dist/daemon-next.cjs.
+Effect 4.2.2 (https://github.com/Effect-TS/effect) — бібліотека, вбудована у файли dist/daemon-next.cjs, dist/effect-main.cjs, dist/contract-main.cjs і renderer/dist.
 
 MIT License
 
