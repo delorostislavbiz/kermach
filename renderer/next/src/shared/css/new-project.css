@@ -8,7 +8,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   background: var(--hover);
   cursor: default;
 }
@@ -19,7 +19,7 @@
 .dlg.np .tl .ti {
   width: 30px;
   height: 30px;
-  border-radius: 7px;
+  border-radius: var(--corner, 7px);
   display: grid;
   place-items: center;
   flex: none;
@@ -61,7 +61,7 @@
   display: grid;
   place-items: center;
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: var(--hover);
   cursor: default;
 }

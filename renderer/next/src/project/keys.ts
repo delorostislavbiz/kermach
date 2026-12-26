@@ -161,7 +161,7 @@ export const switcher = <M>(h: Html.H<M>, own: Own, walk: Walk | null, panes: re
       background: 'var(--menu,#1E2030)',
       color: 'var(--text,#E6E8F0)',
       border: '1px solid var(--line,#33364A)',
-      borderRadius: '8px',
+      borderRadius: 'var(--corner, 8px)',
       boxShadow: '0 8px 28px rgba(0,0,0,.35)',
       pointerEvents: 'none',
     })
@@ -181,7 +181,7 @@ export const switcher = <M>(h: Html.H<M>, own: Own, walk: Walk | null, panes: re
               gap: '8px',
               height: '28px',
               padding: '0 10px',
-              borderRadius: '5px',
+              borderRadius: 'var(--corner, 5px)',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',

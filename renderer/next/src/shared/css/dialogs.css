@@ -17,7 +17,7 @@
   max-height: calc(100vh - 32px);
   background: var(--bg);
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -82,14 +82,14 @@
   gap: 10px;
   height: 44px;
   padding: 0 10px 0 6px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: var(--hover);
   margin-top: -2px;
 }
 .dlg .prev .strip {
   width: 3px;
   height: 28px;
-  border-radius: 2px;
+  border-radius: var(--corner, 2px);
   flex-shrink: 0;
 }
 .dlg .prev .text {
@@ -127,7 +127,7 @@
 .dlg .sw {
   width: 26px;
   height: 26px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -148,7 +148,7 @@
   gap: 6px;
   padding: 0 10px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -161,7 +161,7 @@
 .dlg .own i {
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: var(--corner, 3px);
   display: none;
   align-items: center;
   justify-content: center;
@@ -194,7 +194,7 @@
   padding: 0 8px;
   background: var(--hover);
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
 }
 .dlg .find:focus-within {
   border-color: rgba(var(--muted-rgb), 0.4);
@@ -227,7 +227,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   outline-offset: -1px;
 }
 .dlg .g:hover,
@@ -257,7 +257,7 @@
   display: none;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: var(--corner, 7px);
   background: var(--hover);
   cursor: pointer;
 }
@@ -268,7 +268,7 @@
   height: 26px;
   padding: 0 10px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: 13px;
+  border-radius: var(--corner, 13px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -305,7 +305,7 @@
   font-size: 13px;
   background: var(--hover);
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
 }
 .dlg .field:focus {
   border-color: rgba(var(--muted-rgb), 0.4);
@@ -332,7 +332,7 @@
   height: 30px;
   padding: 0 16px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: none;
   color: var(--text);
   font:
@@ -381,7 +381,7 @@
 .dlg .stepper input {
   height: 30px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: none;
   color: var(--text);
   font:
@@ -460,7 +460,7 @@
   height: 30px;
   padding: 0 14px;
   border: 1px solid rgba(var(--danger-rgb), 0.55);
-  border-radius: 6px;
+  border-radius: var(--corner, 6px);
   background: none;
   color: var(--danger);
   font:
@@ -501,7 +501,7 @@
   height: 34px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--muted);
   text-align: left;
@@ -554,7 +554,7 @@
   padding: 12px 14px;
   background: var(--card, var(--hover));
   border: 1px solid var(--line, rgba(var(--muted-rgb), 0.14));
-  border-radius: 10px;
+  border-radius: var(--corner, 10px);
 }
 .dlg .set-pane > .frm {
   display: flex;
@@ -650,7 +650,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
 .dlg .agt .chk.cur {
   outline: 1px solid var(--accent);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
 }
 /* Хук Codex (t797): итог проверки у самого Codex и кнопка «Проверить снова». */
 .dlg .cxh .st {
@@ -664,7 +664,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   height: 30px;
   padding: 0 14px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: none;
   color: var(--text);
   font:
@@ -750,7 +750,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   flex: 1;
   min-width: 0;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: var(--hover);
   color: var(--text);
   font:
@@ -784,7 +784,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   padding: 4px;
   background: var(--hover);
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 6px;
+  border-radius: var(--corner, 6px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   color: var(--text);
   font:
@@ -798,7 +798,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   align-items: center;
   gap: 10px;
   padding: 0 12px 0 10px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   white-space: nowrap;
 }
 .dlg-menu .item:hover {
@@ -864,7 +864,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
      The dialog itself sets the colour --c: the chosen one in "Colour and icon", the one of the terminal in "Rename"; a tint is the share --tint-a of it. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg {
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
+  border-radius: var(--corner, 14px);
   box-shadow: var(--shadow-pop);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.ci {
@@ -885,7 +885,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .t {
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .x {
   width: 30px;
   height: 30px;
-  border-radius: 15px;
+  border-radius: var(--corner, 15px);
   color: var(--muted);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .x:hover {
@@ -899,7 +899,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .pic {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   background: color-mix(in srgb, var(--c) calc(var(--tint-a, 0.18) * 100%), transparent);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-body {
@@ -923,7 +923,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev {
   margin-top: 0;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--corner, 10px);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev .strip {
   order: 2;
@@ -937,7 +937,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev .pic {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   background: color-mix(in srgb, var(--c) calc(var(--tint-a, 0.18) * 100% + 4%), transparent);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .prev .n {
@@ -975,7 +975,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own {
   height: 24px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--corner, 12px);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own.on {
   border-color: var(--text);
@@ -1000,7 +1000,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find {
   padding: 0 10px;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find:focus-within {
   border-color: var(--accent);
@@ -1016,7 +1016,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .grid {
   align-content: start;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .g {
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   transition:
     background 0.15s,
     transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
@@ -1074,7 +1074,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu {
   flex-direction: column;
   background: var(--menu);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--corner, 10px);
   box-shadow: var(--shadow-pop);
   font-family: var(--font-ui);
   font-size: 12px;
@@ -1083,7 +1083,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item {
   height: 28px;
   gap: 8px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--corner, 6px);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item > svg {
   flex-shrink: 0;

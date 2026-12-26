@@ -33,7 +33,7 @@ html[data-ui] button { font-family: var(--font-ui); }
 html[data-ui] :where(.xterm, .xterm *) { font-family: inherit; }
 html[data-ui] body { -webkit-font-smoothing: antialiased; }
 html[data-ui] ::-webkit-scrollbar { width: 10px; height: 10px; }
-html[data-ui] ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb), .28); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+html[data-ui] ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb), .28); border-radius: var(--corner, 10px); border: 3px solid transparent; background-clip: content-box; }
 html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 
 /* Раздел «Проекты» левой панели (t2073, project-page.js): заголовок сворачивает раздел, строка — плитка, имя, точка состояния, число вкладок (t2084; номеров 1…9 нет, клавиши остались).
@@ -59,18 +59,18 @@ html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 #sideProj.h-full { flex: 1 1000 auto; }
 #side:has(#sideProj.h-full) #list { flex: 0 0 72px; height: 72px; }
 #sideProj .grip { flex-shrink: 0; height: 7px; margin-top: -2px; display: flex; align-items: center; justify-content: center; cursor: row-resize; }
-#sideProj .grip i { width: 28px; height: 3px; border-radius: 2px; background: var(--muted, #8D91A5); opacity: .35; }
+#sideProj .grip i { width: 28px; height: 3px; border-radius: var(--corner, 2px); background: var(--muted, #8D91A5); opacity: .35; }
 #sideProj .grip:hover i, #sideProj.drag .grip i { opacity: .8; }
 #sideProj.drag { user-select: none; }
 #sideProj .cap .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
 #sideProj .cap .w { flex-shrink: 0; color: var(--warn, #F2A93B); font-weight: 600; text-transform: none; }
-#sideProj .cap .more { flex-shrink: 0; width: 20px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 14px; line-height: 1; }
+#sideProj .cap .more { flex-shrink: 0; width: 20px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); font-size: 14px; line-height: 1; }
 #sideProj .cap .more:hover { background: var(--selected, rgba(141,145,165,.16)); color: var(--text, inherit); }
 #sideProj .prow:not(.open):not(.on) { opacity: .75; }
-#sideProj .prow { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+#sideProj .prow { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--corner, 6px); cursor: pointer; font-size: 12.5px; }
 #sideProj .prow:hover { background: var(--selected, rgba(141,145,165,.12)); }
 #sideProj .prow.on { background: var(--selected, rgba(141,145,165,.16)); cursor: default; font-weight: 600; }
-#sideProj .prow .tile { position: relative; width: 20px; height: 20px; border-radius: 5px; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+#sideProj .prow .tile { position: relative; width: 20px; height: 20px; border-radius: var(--corner, 5px); overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 #sideProj .prow .tile i { position: absolute; inset: 0; background: var(--pc); opacity: var(--tint-a, .18); }
 #sideProj .prow .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sideProj .prow:not(.open):not(.on) .n { color: var(--muted); }
