@@ -1828,6 +1828,7 @@ export {
   writtenBy,
   knownTo,
   settingsIn,
+  snapshotsOf,
   isGit,
   create,
   remove,

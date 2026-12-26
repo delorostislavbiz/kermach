@@ -116,10 +116,8 @@ async function agentBase(project, branch) {
   const first = await git(['rev-list', '--first-parent', '--reverse', `${fork}..${branch}`], project);
   const S = first.code === 0 ? (first.out.split('\n')[0] || '').trim() : '';
   if (!S) return { base: fork };
-  const info = await git(['log', '-1', '--format=%P%n%ae%n%s', S], project);
-  const [par = '', mail = '', subj = ''] = info.out.split('\n');
-  const snap = info.code === 0 && par.trim() === fork && mail.trim() === 'copy@kermach.local' && subj.startsWith('Kermach: несохранённые правки проекта перед копией');
-  return { base: snap ? S : fork };
+  const found = await worktree.snapshotsOf(project, ['-1', S]);
+  return { base: !('error' in found) && found.get(S) === fork ? S : fork };
 }
 
 /**
