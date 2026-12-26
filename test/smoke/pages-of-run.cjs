@@ -7,7 +7,7 @@
 /** main/pages.ts DEFAULTS: whether the window is on its new page without the switch. */
 const DEFAULTS = {
   next: { projects: true, project: true },
-  stable: { projects: false, project: false },
+  stable: { projects: true, project: true },
 };
 
 /** The kinds the switch names, or null when it is not a switch. @param {string} value */

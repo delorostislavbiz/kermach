@@ -17,7 +17,8 @@
 //   node test/transcripts/replay.cjs --record --app-root <tree> [--session a,b] [--force]
 //       records the baselines on <tree> (the tag v1.1.1) and writes their sha256 into main/SHA256SUMS. An existing
 //       baseline is not recorded again without --force: recording again removes the oracle (§7.6), a session that has to
-//       change gets a new name. The launches get no --pages.
+//       change gets a new name. The launches get --pages=legacy too: both channels open the new pages by default, and a
+//       tree older than the switch ignores it.
 //
 // What the baseline may differ in, besides the normalizations:
 //   test/transcripts/moved.json — the rename map of S5: [{ "from": "<ch>", "kind": "invoke|send|sync|event",
@@ -589,7 +590,7 @@ async function main() {
         appRoot: o.appRoot,
         keep: o.keep,
         log: (s) => log(`  ${name}: ${s}`),
-        pages: o.record ? '' : o.pages.value,
+        pages: o.pages.value,
         twin,
         start,
       });

@@ -3,9 +3,9 @@
 // Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2|back,
 // SMOKE_PAGES: the value of the app's switch --pages, for the new pages; without it the app gets no switch)
 // Phase 1: windows load, daemon starts, a shell tab is created and answers. Phase 2 (second start, same data dir):
-// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down. Phase back (channel next, no
-// switch): settings.json has `"pages": { "project": "legacy" }`, the way back of a person who starts the app by its
-// shortcut: the project window is on its legacy page, the Projects window still on the default of the channel.
+// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down. Phase back (no switch):
+// settings.json has the key `pages` with "legacy" for the windows that SMOKE_BACK names, the way back of a person who
+// starts the app by its shortcut: those windows are on their legacy pages, the others on the default of the channel.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -31,8 +31,8 @@ const PHASE = process.env.SMOKE_PHASE || '1';
 const PAGES = process.env.SMOKE_PAGES || '';
 // Whether each window of this run is on its new page: the switch, or else the default of the channel (pages-of-run.cjs).
 const NEW = require('./pages-of-run.cjs').nextPages(PAGES, process.env.KERMACH_CHANNEL);
-// Phase back: the setting that run.cjs has written names the project window alone.
-if (PHASE === 'back') NEW.project = false;
+// Phase back: the windows that the setting run.cjs has written takes back to their legacy pages.
+if (PHASE === 'back') for (const w of String(process.env.SMOKE_BACK).split(',')) NEW[w] = false;
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,

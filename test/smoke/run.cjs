@@ -1,5 +1,6 @@
-// Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID. In channel next
-// without --pages there is a third one, `back`: the setting that brings the legacy project page back.
+// Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID. Without --pages
+// there is a third one, `back`: the setting that brings the legacy pages back (in channel stable both of them, in channel
+// next the project page alone).
 // Usage: node test/smoke/run.cjs [--pages=next|legacy|projects:<kind>,project:<kind>] [--channel=next|stable]   (the pages:
 // the same checks on the new pages, the twins of docs/renderer-design.md §7.4. The channel: the app in that channel;
 // without it, stable)
@@ -50,20 +51,27 @@ if (channel) env.KERMACH_CHANNEL = channel;
 if (pages) env.SMOKE_PAGES = pages;
 else delete env.SMOKE_PAGES;
 
+// The key `pages` that the start `back` writes: one window in channel next, so that "the other one stays" is held too.
+const BACK = channel === 'next' ? { project: 'legacy' } : { projects: 'legacy', project: 'legacy' };
 let failed = false;
-for (const phase of channel === 'next' && !pages ? ['1', '2', 'back'] : ['1', '2']) {
+for (const phase of pages ? ['1', '2'] : ['1', '2', 'back']) {
   // The way back without the switch (main/pages.ts): the key goes into the settings.json of this data dir, as a person
   // writes it, while the app is closed. Start 1 has no such key: both windows are on the default of the channel.
   if (phase === 'back') {
     const file = path.join(data, 'settings.json');
     const had = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
     if ('pages' in had) throw new Error('settings.json of the run has the key pages before the start `back`');
-    fs.writeFileSync(file, JSON.stringify({ ...had, pages: { project: 'legacy' } }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ ...had, pages: BACK }, null, 2));
   }
   const out = path.join(base, `phase${phase}.txt`);
   const r = spawnSync(electron, [path.join(__dirname, 'app-smoke.cjs')], {
     cwd: ROOT,
-    env: { ...env, SMOKE_PHASE: phase, SMOKE_OUT: out },
+    env: {
+      ...env,
+      SMOKE_PHASE: phase,
+      SMOKE_OUT: out,
+      ...(phase === 'back' ? { SMOKE_BACK: Object.keys(BACK).join() } : {}),
+    },
     stdio: 'ignore',
     timeout: 120000,
     windowsHide: true,

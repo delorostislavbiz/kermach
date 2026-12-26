@@ -26,12 +26,12 @@ const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 const LEGS = [
   // 367 s in CI run 51260287381 (23.12.2026), with the two starts `order` of parts-next.cjs
   [
-    'node test/smoke/run.cjs',
+    'node test/smoke/run.cjs --pages=legacy',
     'node test/smoke/run-update.cjs',
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-first-picture.cjs',
     'node test/smoke/run-fallback-font.cjs',
-    'node test/smoke/run-plugins-pre04.cjs',
+    'node test/smoke/run-plugins-pre04.cjs --pages=legacy',
     `SMOKE_ONLY=next,mixed,after,look,dialogs,step,empty,rename,error,order ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
@@ -43,10 +43,10 @@ const LEGS = [
   // 176 s in CI run 51138504614 (22.12.2026), and the two starts of browser-agent.cjs (about 100 s on a laptop: not timed in
   // CI yet)
   [`SMOKE_ONLY=settings,side,term,agent ${PAGES}`],
-  // Both new pages: 182 s in CI run 51123934926 (22.12.2026): run.cjs 148, the two starts of live-next.cjs 20 and the two of
+  // Both new pages (run.cjs without the switch: the default, then the way back by settings.json): 182 s in CI run 51123934926 (22.12.2026): run.cjs 148, the two starts of live-next.cjs 20 and the two of
   // user-plugin.cjs 14. The run of plugins-pre04 came after it: not timed yet.
   [
-    'node test/smoke/run.cjs --pages=projects:next,project:next',
+    'node test/smoke/run.cjs',
     'node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next',
     `SMOKE_ONLY=live,own,views,marks ${PAGES}`,
   ],

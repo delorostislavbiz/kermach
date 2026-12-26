@@ -52,7 +52,9 @@ const env = {
 };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.Path;
-const launch = () => spawn(ELECTRON, ['--lang=ru', path.join(HERE, 'launch.js')], { cwd: ROOT, env, stdio: 'ignore' });
+// The switch --pages of the run (ported.cjs) goes on to the app.
+const PAGES = process.argv.filter((a) => a.startsWith('--pages='));
+const launch = () => spawn(ELECTRON, ['--lang=ru', path.join(HERE, 'launch.js'), ...PAGES], { cwd: ROOT, env, stdio: 'ignore' });
 
 async function cleanup() {
   try {

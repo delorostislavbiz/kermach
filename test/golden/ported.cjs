@@ -16,7 +16,8 @@ const guard = require('../guard.cjs');
 const { idOf, argsOf } = require('./ported-args.cjs');
 /**
  * name, runtime, entry, needs ('ru'), screen ('wide'), pages (the app's switch `--pages`). One line per entry point; a
- * check may have several. The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
+ * check may have several. A check that opens the app names its pages: 'legacy' is the check as it was written, on the
+ * pages that are the way back since the flip of channel stable (S9). The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
  * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5). The twins
  * with 'projects:next,project:next' (S7) drive the new project page too: their selectors come from _lib/projects-row.js.
  */
@@ -27,17 +28,17 @@ const CHECKS = [
   ['t1210-hooks', 'node', 'probe.js'],
   ['t82-clear', 'node', 'check.js'],
   ['t1013-race', 'node', 'run.js'],
-  ['t1216-launch', 'node', 'quit.js', 'ru'],
+  ['t1216-launch', 'node', 'quit.js', 'ru', '', 'legacy'],
   ['t1216-launch', 'node', 'pdaemon.js'],
   ['t1316-legacy', 'node', 'check.js'],
-  ['t1315-moved', 'node', 'run-ui.js', 'ru'],
+  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'legacy'],
   ['t1464-redraw', 'node', 'probe.js'],
   ['t2152-field-mark', 'node', 'unit.js'],
   ['t141-own', 'electron-node', 'probe-own.js'],
   ['t1181-resize', 'node', 'gate.js'],
   // 'wide': on a GitHub runner the window is narrower, the top rule of the input field with the conversation name wraps
   // to a second row and the check cannot find the field (run 46745621187). Runs locally only.
-  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide'],
+  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'legacy'],
   // The twins of the two window checks that click a row of the Projects window (S5 PR 8): the same scenes, the window on its new page,
   // the project window on the old one. The row is found by its testid (_lib/projects-row.js), which only the new page has.
   ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:legacy'],

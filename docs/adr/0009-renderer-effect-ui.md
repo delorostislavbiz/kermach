@@ -1,8 +1,9 @@
 # ADR 0009 — The renderer: Effect UI, one adapter, a setting per window, and the workbench
 
-Status: **Accepted by the owners, 24.12.2026** (proposed 23.12.2026), in Migration 05 (the step S11 of `docs/plan-migration-05.md` §5). The decisions recorded
-here are the owners' answers of the files named below. In channel `next` both windows are on the new pages; stable is on
-the legacy pages, which are still in the tree. Details: `docs/plan-migration-05.md` (the plan),
+Status: **Accepted by the owners, 24.12.2026** (proposed 23.12.2026), in Migration 05 (the step S11 of
+`docs/plan-migration-05.md` §5). The decisions recorded here are the owners' answers of the files named below. In both
+channels both windows are on the new pages; the legacy pages are still in the tree, as the way back. Details:
+`docs/plan-migration-05.md` (the plan),
 `docs/renderer-design.md` (the design), `docs/answers-05-*.md`, `docs/migration-05-report.md`.
 
 ## Context

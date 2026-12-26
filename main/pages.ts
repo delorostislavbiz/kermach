@@ -1,5 +1,5 @@
 // Which page each window loads (Migration 05, docs/renderer-design.md §4): the legacy page, or the new one that Vite
-// builds into renderer/dist/ (renderer/next/). The two windows flip in different releases, so the choice is per window.
+// builds into renderer/dist/ (renderer/next/). The choice is per window: each can be taken back on its own.
 // The order: the switch `--pages` of this launch, then `pages` in settings.json, then the default of the channel.
 // No environment variable selects the page (docs/plan-migration-05.md §1 (4)): the environment reaches every tab and
 // agent.
@@ -13,15 +13,16 @@ export const WINDOWS: readonly PageWindow[] = ['projects', 'project'];
 const KINDS: readonly PageKind[] = ['legacy', 'next'];
 
 /**
- * The default of each channel, changed by the steps that flip a window (docs/renderer-design.md §4.2). In channel next both
- * windows are on `next`: the projects window since the end of S5 (docs/answers-05-pages-ab.md §3.1), the project window
- * since the close of S8, with no speed gate (docs/answers-05-s9.md §3.1). Stable flips in S9, each window after one
- * measurement on the build that ships: a row more than 50 % worse than the legacy page stops the flip, and one from
- * +10 % to +50 % is written down, not fixed (§3.2, §3.3).
+ * The default of each channel, changed by the steps that flip a window (docs/renderer-design.md §4.2). In channel next the
+ * projects window is on `next` since the end of S5 (docs/answers-05-pages-ab.md §3.1), the project window since the close
+ * of S8, with no speed gate (docs/answers-05-s9.md §3.1). Stable flips in S9, both windows in one release, after one
+ * measurement for each window on the build that ships: a row more than 50 % worse than the legacy page stops the flip,
+ * and one from +10 % to +50 % is written down, not fixed (§3.2, §3.3). The legacy pages stay until S10: `--pages=legacy`
+ * or the key `pages` of settings.json bring them back.
  */
 export const DEFAULTS: { readonly next: Pages; readonly stable: Pages } = {
   next: { projects: 'next', project: 'next' },
-  stable: { projects: 'legacy', project: 'legacy' },
+  stable: { projects: 'next', project: 'next' },
 };
 
 /** The page of each window inside renderer/, as the scheme serves it (main/app-scheme.ts pageUrl). */

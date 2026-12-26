@@ -134,8 +134,8 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 
 ## 6. Renderer
 
-This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which stable loads and which are still in
-the tree. Channel `next` loads the new pages of section 16.
+This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which are still in the tree as the way
+back (`--pages=legacy`, or the key `pages` of `settings.json`). Both channels load the new pages of section 16.
 
 - No framework. Each page is an IIFE that reads `window.kermach`, builds DOM with
   `createElement`/`innerHTML` template strings (manual `esc()` escaping) and `onclick`/`addEventListener`.
@@ -431,9 +431,10 @@ lines. The build output is `renderer/dist/`, ignored by git.
 | `plugins/` | the host of the plugins |
 
 **Which page a window loads** (`main/pages.ts`). The choice is per window: the switch `--pages` of the launch, then `pages`
-in `settings.json`, then the default of the channel. No environment variable selects it. Today:
+in `settings.json`, then the default of the channel. No environment variable selects it. The defaults are the same in
+channel `next` and in stable:
 
-| Window | Channel `next` | Stable |
+| Window | Channel `next` and stable | The way back, until S10 |
 |---|---|---|
 | projects | new (`dist/projects.html`) | legacy (`projects.html`) |
 | project | new (`dist/project.html`) | legacy (`index.html`) |
