@@ -22,7 +22,7 @@ const same = (a, b) => fs.realpathSync.native(a).toLowerCase() === fs.realpathSy
 if (!same(app.getPath('temp'), TEMP) || !same(os.tmpdir(), TEMP))
   throw new Error('browser-agent: the temporary folder is not the one of this run');
 // The words are read in Russian: a runner of CI has an English system.
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio', lang: 'ru' }));
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ lang: 'ru' }));
 // A second site: another address of this computer, and still no name.
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE 127.0.0.2');
 

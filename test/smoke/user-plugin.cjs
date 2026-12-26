@@ -79,7 +79,7 @@ fs.writeFileSync(
   path.join(DATA, 'settings.json'),
   JSON.stringify({
     lang: 'ru',
-    ui: 'studio',
+    ui: 'termius',
     // The colours are recorded: they must not follow the system's own setting.
     appearance: 'dark',
     plugins: Object.fromEntries(IDS.map((id) => [id, id !== 'own-late'])),
@@ -238,7 +238,7 @@ const run = async () => {
   await until(async () => (await js("document.getElementById('bottom').textContent")).includes('event 43'));
   check('own-broken: is not on', !!(await journal('own-broken', 'не включён')));
   check('own-silent: is not started', !!(await journal('own-silent', 'kermachPlugin')));
-  await look('studio');
+  await look('started');
 
   // What the code of the plugin reached.
   const said = journalOf('own-probe').find((l) => l.includes('reach ')) || '{}';
@@ -257,10 +257,10 @@ const run = async () => {
     JSON.stringify(open.length ? open : Object.keys(reach).length),
   );
   check('nobody asked the server for a module', !visits.length, visits.join());
-  const all = JSON.stringify(seen['studio']);
+  const all = JSON.stringify(seen['started']);
   check(
     'a text with tags is a text: no element of it is on the page, and nothing of it ran',
-    seen['studio'].foreign === 0 && !seen['studio'].title && all.includes('&lt;b id='),
+    seen['started'].foreign === 0 && !seen['started'].title && all.includes('&lt;b id='),
   );
 
   // The plugin that is off: its code is not even asked for.

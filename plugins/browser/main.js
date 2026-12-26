@@ -721,7 +721,7 @@ function register(c, of) {
   cmd('browser:edit-open', (/** @type {any} */ e) => {
     const w = editorOf(e, 'browser:edit-open');
     if (!w) return sender.refused();
-    // The scheme of the Themes plugin (t264): editor.js applies its colours as variables; null means the plugin is missing or off, and the window uses its own colours.
+    // The look of the theme (t264): editor.js applies its colours as variables; null is Termius Dark, and the window uses the colours of the style sheets.
     return { image: w.image, width: w.width, height: w.height, scale: w.scale, look: settings.look() };
   });
   cmd('browser:edit-done', (/** @type {any} */ e, bytes) => {

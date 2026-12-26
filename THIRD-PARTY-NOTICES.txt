@@ -1,7 +1,7 @@
 Kermach — сторонній код і його ліцензії
 
 Що саме взято з Orca і в яких файлах — main/THIRD-PARTY-orca.txt.
-Бібліотека marked — plugins/markdown/LICENSE-marked.txt. Кольорові теми — plugins/themes/CREDITS.md.
+Бібліотека marked — plugins/markdown/LICENSE-marked.txt.
 Пакети @xterm і node-pty ставляться через npm і мають власні файли LICENSE.
 web-tree-sitter і граматики tree-sitter для карти коду — plugins/roadmap/codemap/vendor/LICENSE-*.
 Effect — усередині dist/daemon-next.cjs (демон на Effect); текст ліцензії — в кінці цього файла.

@@ -57,7 +57,7 @@ function twinProblems(session, twin) {
 const FOLDED = '<folded>';
 
 /**
- * The fold of the first read (§7.3): the legacy page reads its look, dictionary, icons, schemes and version by sync calls,
+ * The fold of the first read (§7.3): the legacy page reads its look, dictionary, icons and version by sync calls,
  * the new page by fields of `settings:first`. In a window on its new page the baseline's read is compared with the same
  * field answered in the same step: the value exactly, the repeats of one value in a row as one.
  *   - The field of the run becomes a read of the baseline's channel, and its place in `settings:first` says `<folded>`.

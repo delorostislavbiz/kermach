@@ -15,7 +15,7 @@ type Ask = NonNullable<PayloadOf<'settings:first'>[0]>;
 /** What each page asks of the first read: the projects page leaves the preferences out. */
 const ASK: { readonly [P in Page]: Ask | undefined } = {
   Project: undefined,
-  Projects: { parts: ['look', 'dict', 'schemes', 'version', 'tabIcons'] },
+  Projects: { parts: ['look', 'dict', 'version', 'tabIcons'] },
 };
 
 /**

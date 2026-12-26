@@ -779,7 +779,7 @@ function open(c: Ctx, opt: { show?: boolean } = {}): BrowserWindow {
     title: i18n.t('projects.kermachProekty', 'Kermach — Projects'),
     webPreferences: { preload: TARGETS.preload, contextIsolation: true, sandbox: true },
   });
-  // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
+  // macOS only (main/settings.ts dress).
   settings.dress(win);
   // macOS (t222-B): the window has no menu of its own, and there is one menu for the whole program (main.js).
   if (process.platform !== 'darwin') win.setMenu(null);

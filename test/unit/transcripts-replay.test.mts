@@ -265,6 +265,18 @@ describe('replay: new keys of a dictionary (D-039)', () => {
     expect(on({ insert: { ...div.insert, keys: {} } })).toThrow(/an insert without/);
     expect(on({ win: undefined })).toThrow(/an insert without/);
   });
+  it('a key that is gone is red without its entry and green with it, and nothing else may differ (D-090)', () => {
+    const { insert: _i, ...at } = div;
+    const gone = { ...at, id: 'D-090', remove: { field: 'dict', keys: ['a'] } };
+    expect(diff(base, now({ b: '2' }))).not.toBeNull();
+    expect(diff(base, now({ b: '2' }), MOVED, [gone])).toBeNull();
+    for (const words of [{ a: '1', b: '2' }, { b: '3' }, {}] as Record<string, string>[])
+      expect(diff(base, now(words), MOVED, [gone]), JSON.stringify(words)).not.toBeNull();
+    const on = (d: object) => () => adjusted('s', base, MOVED, [{ ...gone, ...d }]);
+    expect(on({ launch: 1 })).toThrow(/removes nothing/);
+    expect(on({ remove: { field: 'dict', keys: ['x'] } })).toThrow(/the baseline has not/);
+    expect(on({ remove: { field: 'dict', keys: [] } })).toThrow(/a remove without/);
+  });
 });
 
 describe('replay: added records (D-025)', () => {
@@ -385,6 +397,24 @@ describe('replay: a dropped command of a plugin and its `list` (D-057)', () => {
     const held = [launch(0), step('a'), plugin('roadmap', 'sync'), ...list(1, [{ sid: 'x' }]), step('b')];
     expect(() => adjusted('s', held, [], [DROP])).toThrow(/fewer "list"/);
     expect(() => adjusted('s', base, [], [{ ...DROP, lists: 0 }])).toThrow(/"lists"/);
+  });
+});
+
+describe('replay: a drop of one journal line of a page', () => {
+  const said = (line: string) => ({ k: 'ipc', win: 'project:<p1>', ch: 'term:log', kind: 'send', args: [line] });
+  const base = [launch(0), step('a'), said('one'), said('two'), step('b')];
+  const now = [launch(0), step('a'), said('two'), step('b')];
+  const DROP = { id: 'D-090', session: 's', launch: 0, step: 'a', win: 'project:<p1>', drop: 'term:log', line: 'one' };
+  it('takes away that line and no other', () => {
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, [], [DROP])).toBeNull();
+    expect(diff(base, [launch(0), step('a'), step('b')], [], [DROP])).not.toBeNull();
+  });
+  it('is refused without the line, with a line nobody wrote, and with a line of another channel', () => {
+    const { line: _l, ...all } = DROP;
+    expect(() => adjusted('s', base, [], [all])).toThrow(/a drop of term:log without "line"/);
+    expect(() => adjusted('s', base, [], [{ ...DROP, line: 'on' }])).toThrow(/takes away nothing/);
+    expect(() => adjusted('s', base, [], [{ ...DROP, drop: 'auto:look' }])).toThrow(/of another channel/);
   });
 });
 

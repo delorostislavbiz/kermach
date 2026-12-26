@@ -250,6 +250,20 @@ const varsOf = (sheet: string, selector: string): Record<string, string> => {
   );
 };
 
+/** The colours a sheet writes itself, in its variables and its rules, whatever the selectors and the sizes are. */
+const written = (sheet: string): string[] =>
+  plainCss(fs.readFileSync(path.join(ROOT, 'renderer', sheet), 'utf8'))
+    .split('}')
+    .flatMap(
+      (rule) =>
+        rule
+          .split('{')
+          .slice(1)
+          .join('{')
+          .match(/#[\da-f]{3,8}\b|(?:rgb|hsl)a?\([^()]*\)/gi) ?? [],
+    )
+    .sort((a, b) => (a < b ? -1 : 1));
+
 describe('the colours of the three themes', () => {
   // The record was written by the program that still had the other themes.
   const record = JSON.parse(
@@ -273,6 +287,7 @@ describe('the colours of the three themes', () => {
         background,
       };
     }
+    now['the sheets'] = Object.fromEntries(Object.keys(record['the sheets'] as object).map((f) => [f, written(f)]));
     expect(now).toEqual(record);
   });
 });

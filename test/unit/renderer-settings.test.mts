@@ -15,7 +15,6 @@ import {
   AGENTS,
   HOOK,
   PLUGINS,
-  SCHEMES,
   SETTINGS,
   VIEWS as OWN_VIEWS,
   mainOf,
@@ -165,7 +164,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       }),
     );
     // Once each: what the legacy window asks when it opens.
-    expect(sent('settings:first')).toEqual([[{ parts: ['schemes', 'version'] }]]);
+    expect(sent('settings:first')).toEqual([[{ parts: ['version'] }]]);
     expect(sent('plugins:list')).toEqual([[]]);
     expect(sent('settings:set')).toEqual([]);
   });
@@ -193,7 +192,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       { uiZoom: 100, termFont: 17, mdShift: 0, sound: true, notify: true, copySelect: true },
     ]);
   });
-  it('opens when the schemes or the plugins cannot be read', async () => {
+  it('opens when the version or the plugins cannot be read', async () => {
     const no = () => Promise.reject(new Error('no'));
     await settings(
       (p) =>
@@ -214,35 +213,14 @@ describe('renderer/next: "Settings", "Appearance" (S16)', () => {
   const font = Locator.testId(TESTID.settingsFont);
 
   it('an item of the list "Theme" and the settings, there and back', () => {
-    const ids = SCHEMES.map((x) => x.id);
-    const items = [
-      'kermach:system',
-      'kermach:light',
-      'kermach:dark',
-      'termius',
-      'scheme:night',
-      'studio:light',
-      'studio:dark',
-      'deck:light',
-      'deck:dark',
-      'glass:light',
-      'glass:dark',
-    ];
-    for (const item of items) {
-      const next = { ...SETTINGS, theme: 'paper', ...themePatch(item) } as SettingsValue;
-      expect(themeItem(next, ids, true, false), item).toBe(item);
-    }
-    expect(themePatch('scheme:night')).toEqual({ ui: 'termius', theme: 'night', plugins: { themes: true } });
-    expect(themePatch('termius')).toEqual({ ui: 'termius', theme: '' });
+    for (const item of ['kermach:system', 'kermach:light', 'kermach:dark', 'termius'])
+      expect(themeItem({ ...SETTINGS, ...themePatch(item) } as SettingsValue), item).toBe(item);
+    // Only the fields of the theme: the choice between Light and Dark stays while Termius Dark is on.
+    expect(themePatch('termius')).toEqual({ ui: 'termius' });
     expect(themePatch('kermach:system')).toEqual({ ui: 'kermach', appearance: 'system' });
-    const of = (more: Partial<SettingsValue>, on = true, dark = false) =>
-      themeItem({ ...SETTINGS, ...more }, ids, on, dark);
-    // "Match system" of an older theme shows the look the system has now.
-    expect(of({ ui: 'studio' })).toBe('studio:light');
-    expect(of({ ui: 'deck' }, true, true)).toBe('deck:dark');
-    // A scheme that is gone, or whose plugin is off, is Termius Dark.
-    expect(of({ ui: 'termius', theme: 'gone' })).toBe('termius');
-    expect(of({ ui: 'termius', theme: 'night' }, false)).toBe('termius');
+    const of = (more: Partial<SettingsValue>) => themeItem({ ...SETTINGS, ...more });
+    expect(of({ ui: 'termius', appearance: 'light' })).toBe('termius');
+    expect(of({ ui: 'kermach', appearance: '' })).toBe('kermach:system');
     expect(of({ ui: '' })).toBe('termius');
   });
   it('the list has the three themes and "Match system", nothing else; a choice goes in one call', async () => {
@@ -450,11 +428,10 @@ describe('renderer/next: "Settings", "Plugins" (S18)', () => {
   const plugin = (id: string) => at(TESTID.settingsPluginSwitch, 'data-plugin', id);
   const main = (id: string) => at(TESTID.settingsPluginMain, 'data-plugin', id);
 
-  it('a switch for each but "Themes", "Browser" last; its own default without a word of the settings', async () => {
+  it('a switch for each, "Browser" last; its own default without a word of the settings', async () => {
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(PLUGINS.length);
-        yield* p.expect(plugin('themes')).toBeAbsent();
+        yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(PLUGINS.length + 1);
         yield* p.expect(plugin('browser')).toBeChecked();
         yield* p.expect(plugin('git')).toBeChecked();
         yield* p.expect(plugin('stream')).toBeChecked(false);

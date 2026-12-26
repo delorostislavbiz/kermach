@@ -680,9 +680,9 @@ describe('renderer/next: the rows of the project window, played from their cases
         // The settings: the font of the terminals.
         yield* changed({}, 21);
         expect(yield* font).toBe(21);
-        // The scheme: the state word and the cross of the tab.
+        // The theme: the state word and the cross of the tab.
         yield* changed({
-          look: { id: 'x', kind: 'dark', ui: 'studio', window: { warn: '#ff0000', muted: '#00ff00' }, terminal: null },
+          look: { id: 'x', kind: 'dark', ui: 'old', window: { warn: '#ff0000', muted: '#00ff00' }, terminal: null },
         });
         expect(tree(row)).toContain('#ff0000');
         expect(tree(row)).toContain('#00ff00');
