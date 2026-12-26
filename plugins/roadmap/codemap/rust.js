@@ -509,6 +509,32 @@ function linksOf(matches, defs, keyOf) {
   };
   const brings = (/** @type {string} */ name, /** @type {any} */ at, /** @type {Use[]} */ opened, kind = '') => bringsFrom(name, scopeOf(at), opened, kind);
 
+  /** The full name of the module or function a scope belongs to; null for a block of something else. @param {any} scope @returns {string | null} */
+  const placeOf = (scope) => {
+    if (scope.type === 'source_file') return '';
+    const d = above(scope, (p) => defs.get(keyOf(p)));
+    return d && (scope.type === 'block' ? d.kind === 'function' || d.kind === 'method' : d.kind === 'module') ? d.q : null;
+  };
+  /** The functions with a declaration in them, by the name of the declaration. @type {Map<string, string[]>} */
+  const holders = new Map();
+  for (const d of defs.values()) if (d.q !== d.name) holders.set(d.name, [...(holders.get(d.name) || []), d.q.slice(0, -d.name.length - 1)]);
+  const blockUses = uses.filter((u) => u.scope.type === 'block');
+  /**
+   * May a name of another block of the same function be taken for this one: the map knows only the function of a `use` line and of a declaration, not the block.
+   * @param {string} name @param {any} at
+   */
+  const isAstray = (name, at) => {
+    const others = blockUses.filter((u) => u.local === name || isOpenStar(u));
+    if (!others.length && !holders.has(name)) return false;
+    let s = scopeOf(at);
+    for (; s?.type === 'block'; s = scopeOf(s)) if (declaredIn(s).has(name) || usesIn(s).some((u) => u.local === name || isOpenStar(u))) return false;
+    // A module inside a function has no path from the file.
+    if (!s || placeOf(s) !== modulesOf(at).join('.')) return false;
+    const q = above(at, (p) => defs.get(keyOf(p)))?.q || '';
+    const isAround = (/** @type {string | null} */ place) => !!place && place !== placeOf(s) && (q === place || q.startsWith(`${place}.`));
+    return others.some((u) => isAround(placeOf(u.scope))) || (holders.get(name) || []).some(isAround);
+  };
+
   /** Does the start of the path of a `use` mean something else at a place than at the `use` itself. @param {string} first @param {any} at @param {Use} u */
   const isOther = (first, at, u) => {
     for (let s = scopeOf(at); s && keyOf(s) !== keyOf(u.scope); s = scopeOf(s)) {
@@ -538,11 +564,11 @@ function linksOf(matches, defs, keyOf) {
     if (first === 'crate' || first === '') return parts;
     if (isParam(first, at)) return null;
     const one = brings(first, at, opened, parts.length > 1 ? 't' : kind)?.one;
-    if (!one) return parts;
-    const path = full([...one.parts, ...rest], one.node, [...opened, one], kind);
-    // The path starts where the `use` is written: use a::f outside, and use crate::b as a next to the call.
+    const path = one ? full([...one.parts, ...rest], one.node, [...opened, one], kind) : parts;
     if (!path || /^(?:crate|self|super|)$/.test(path[0]) || STD.has(path[0]) || (PRELUDE.has(path[0]) && !own.has(path[0]))) return path;
-    return one.scope.type !== 'block' && isOther(path[0], at, one) ? ['self', ...modulesOf(one.node), ...path] : path;
+    // The path starts where the `use` is written: use a::f outside, and use crate::b as a next to the call.
+    const from = one ? one.node : at;
+    return (one && one.scope.type !== 'block' && isOther(path[0], at, one)) || isAstray(path[0], at) ? ['self', ...modulesOf(from), ...path] : path;
   }
 
   /** The id of the declaration around a node. @param {any} at @returns {string} */
@@ -765,12 +791,6 @@ function linksOf(matches, defs, keyOf) {
   /** @type {Map<string, string[]>} */
   const imports = new Map();
   const putImport = (/** @type {string[]} */ row) => { while (row[row.length - 1] === '') row.pop(); imports.set(row.join('\0'), row); };
-  /** The full name of the module or function a scope belongs to; null for a block of something else. @param {any} scope @returns {string | null} */
-  const placeOf = (scope) => {
-    if (scope.type === 'source_file') return '';
-    const d = above(scope, (p) => defs.get(keyOf(p)));
-    return d && (scope.type === 'block' ? d.kind === 'function' || d.kind === 'method' : d.kind === 'module') ? d.q : null;
-  };
   for (const u of uses) {
     const where = placeOf(u.scope);
     if (where === null) continue;
@@ -917,7 +937,7 @@ function linker(files, byName, parentOf, project) {
       const here = walk({ file, inner: where }, parts);
       got = joined(got, here);
       if (got && !got.open) return doubt(got);
-      blind ||= !here && rows.some((r) => (r[0] === parts[0] && !!r[4]) || (r[0] === '*' && !isCapital(last(r[1].replace(/::/g, '.'))) && !isKnown({ file, inner }, r[1].split('::')[0])));
+      blind ||= rows.some((r) => (!here && r[0] === parts[0] && !!r[4]) || (r[0] === '*' && !isCapital(last(r[1].replace(/::/g, '.'))) && !isKnown({ file, inner }, r[1].split('::')[0])));
     }
     got = doubt(joined(got, walk({ file, inner }, parts)));
     if (got || !inner.length) return got;
