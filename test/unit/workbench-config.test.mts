@@ -174,12 +174,12 @@ describe('the look of the workbench: the sheets of the built pages', () => {
     const files = dev.legacyFiles();
     const R = path.join(ROOT, 'renderer');
     const imports = [...fs.readFileSync(path.join(R, 'ui.css'), 'utf8').matchAll(/@import\s+url\('([^']+)'\)/g)];
-    expect(imports.length).toBeGreaterThan(3);
+    expect(imports.length).toBeGreaterThan(2);
     const fonts = [
       ...fs.readFileSync(path.join(R, 'ui.css'), 'utf8').matchAll(/url\('\.\.\/fonts\/([^']+)'\)/g),
       ...read('src/project/page.css').matchAll(/url\('\.\.\/\.\.\/fonts\/([^']+)'\)/g),
     ].map((m) => m[1] as string);
-    expect(fonts.length).toBeGreaterThan(3);
+    expect(fonts).toHaveLength(1);
     const want: Record<string, string> = {
       '/theme.css': path.join(R, 'theme.css'),
       '/ui.css': path.join(R, 'ui.css'),

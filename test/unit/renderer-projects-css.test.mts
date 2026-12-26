@@ -16,18 +16,10 @@ describe('the styles of the new projects page', () => {
     expect(at.toSorted((a, b) => a - b)).toEqual(at);
   });
 
-  it('the three rules of ui-studio.css for a child of <body> are repeated for the list, two levels down', () => {
-    const found = (css: string, at: string) =>
-      rules(css)
-        .split('}')
-        .filter((r) => r.includes(at) && r.includes('#list{'))
-        .map((r) => r.slice(r.indexOf('{') + 1));
-    const themes = found(read('renderer/ui-studio.css'), 'body>#list');
-    expect(themes).toHaveLength(2);
-    expect(found(read('renderer/next/projects.html'), 'div>#list')).toEqual(themes);
-    // A new rule of this form in any sheet would not reach the new page either.
+  it('no sheet asks for the list as a child of <body>: on the new page it stands two levels down', () => {
+    // A rule of this form in any sheet would not reach the page.
     const sheets = fs.readdirSync(path.join(ROOT, 'renderer')).filter((f) => f.endsWith('.css'));
     const asking = sheets.flatMap((f) => rules(read(`renderer/${f}`)).match(/body(?:[.:][\w-]+)*>[^{]*/g) ?? []);
-    expect(asking.toSorted()).toEqual(['body>#empty', 'body>#list', 'body>#list']);
+    expect(asking.toSorted()).toEqual([]);
   });
 });

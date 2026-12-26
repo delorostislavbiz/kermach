@@ -194,6 +194,7 @@ once a later launch sees the mark, about 150 runs red first). It keeps the cut-o
 ### 3.8 The look: Kermach's own CSS
 
 - **Today's CSS and theme variables stay:** `theme.css`, the `ui-*.css` skins, the `themes` plugin and user themes.
+  *Replaced on 26.12.2026 by D-090: three themes, no schemes; `ui-studio.css`, `ui-deck.css` and `ui-glass.css` are gone.*
 - **No Tailwind.**
 - **`effect/ui/kit` components may be used,** styled by Kermach's CSS.
 - **`effectcn` is read** for how the kit is used, and nothing is copied from it.

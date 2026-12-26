@@ -137,7 +137,7 @@ export const TESTID = {
   projectsSettings: 'projects.settings',
   projectsMore: 'projects.more',
   projectsStopAll: 'projects.stop-all',
-  /** "+ Project" of the looks Kermach and Termius Dark, and the two buttons of the other themes. */
+  /** "+ Project" of the looks Kermach and Termius Dark, and the two buttons of the themes that went (D-090). */
   projectsAddMenu: 'projects.add-menu',
   projectsNewProject: 'projects.new-project',
   projectsAdd: 'projects.add',

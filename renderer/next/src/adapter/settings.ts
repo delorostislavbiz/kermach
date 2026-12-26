@@ -17,7 +17,7 @@ import {
 const settings = { group: SettingsUi, client: SettingsClient } as const;
 const plugins = { group: PluginsUi, client: PluginsClient } as const;
 
-/** Parts of the first read that the page did not keep from its start: the colour schemes. */
+/** A part of the first read that the page did not keep from its start: the version of the program. */
 export class SettingsParts extends UiRpc.CommandService<SettingsParts>()('kermach/SettingsParts', {
   ...settings,
   tag: 'settings:first',

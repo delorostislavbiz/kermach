@@ -259,6 +259,7 @@ The design note (S2) may change the folders, but not the rules of §2.2–§2.10
 
 - **The CSS:** today's CSS files and theme variables (`theme.css`, `ui.css`, `ui-kermach*.css`, `ui-deck.css`,
   `ui-glass.css`, `ui-studio.css`), the `themes` plugin's schemes and user themes.
+  D-090 replaces this from 1.4.0 on: three themes, no schemes, and `ui-kermach*.css` are the only sheets of a look.
   - The new pages link the same files.
   - A rule is changed only for a D-entry.
 - **No Tailwind.** `effect/ui/kit` components may be used, styled by these files.
