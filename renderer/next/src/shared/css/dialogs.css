@@ -53,6 +53,7 @@
   .dlg .field { height: 32px; padding: 0 10px; font-size: 13px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.18); border-radius: 4px; }
   .dlg .field:focus { border-color: rgba(var(--muted-rgb),.4); }
   .dlg .msg { display: flex; flex-direction: column; gap: 6px; line-height: 18px; }
+  .dlg.q .msg { overflow-y: auto; overflow-wrap: anywhere; } /* A long list of files: the text scrolls, the buttons stay. */
   .dlg .msg .muted { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; white-space: pre-line; }
   .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
   .dlg .btns button { height: 30px; padding: 0 16px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 4px; background: none; color: var(--text); font: 13px 'Segoe UI', system-ui, sans-serif; outline-offset: 2px; }
