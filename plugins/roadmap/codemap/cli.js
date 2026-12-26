@@ -5,7 +5,7 @@
 // The answer is lines "file:lines kind name", from exact to "maybe". If a file changed after the map was built, there is a mark: lines may have shifted.
 // "By meaning" (meaning) is not connected yet (decision 14.10, the decisions record "semantics postponed"): it searches by words and says so openly.
 // The map leaves out third-party folders and the folders of .kermach\codemap.json (skip.js): every answer names them, and skip and keep change the list.
-// Classes, ids and variables of CSS (css.js) are answered apart: a name declared in the code is answered by the code alone.
+// Classes, ids and variables of CSS (css.js) are answered apart: a name without the sign of CSS that the code has, declared or not, is answered by the code.
 // Code of a language without a parser is not in the map either: every answer says how many such files there are, by extension.
 // As in Orca: it has a built-in ripgrep (text search), no declaration map and no command for an agent, so there is nothing to compare with.
 'use strict';
@@ -52,8 +52,9 @@ const HELP = `kermach code — поиск по карте кода проект�
   --           дальше только слова запроса: kermach code find -- --no-daemon
 
 Имена из CSS: виды css-class, css-id и css-var, после имени — селектор или значение. Первыми идут правила самого имени, потом те, где оно
-вместе с другими (.card .btn), последними — где оно только упомянуто (.btn .icon). Без знака (btn) тоже найдётся, но если так названо
-и что-то в коде, ответит только код: пишите со знаком. Кто пользуется классом, карта не знает: ищите grep. Анимаций (@keyframes) и шрифтов
+вместе с другими (.card .btn), последними — где оно только упомянуто (.btn .icon). Без знака (btn) тоже найдётся, но сначала отвечает код:
+если имя в нём объявлено, ответ только о коде, если оно просто встречается — строки кода, а о стилях одна строка в конце. Нужны
+стили — пишите со знаком. Кто пользуется классом, карта не знает: ищите grep. Анимаций (@keyframes) и шрифтов
 среди объявлений нет, find покажет строки с ними. Стили, которые в карту не вошли, названы в конце ответа.
 
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
@@ -560,7 +561,9 @@ function sorted(map, root) {
     // A folder added to the list after the map was built is left out of these counts at once, like its files.
     other: other.filter(([dir]) => !listed(dir)),
     sheets: css.missing(map.head, files, (f) => !listed(f)),
-    list, files, back: fresh(back).filter(some), propose: () => skips.candidates(files, list.keep),
+    list, files, back: fresh(back).filter(some),
+    // A copy is told by the code: two folders with the same code may each have styles of their own.
+    propose: () => skips.candidates(files.filter((r) => !css.isSheet(r)), list.keep),
     // A folder of the list is named even without code: a person put it there. An empty folder of third-party packages is nobody's decision.
     left: { list: fresh(left.list), vendor: fresh(left.vendor).filter(some), built: left.built },
   };
@@ -598,6 +601,18 @@ function skipList(s, head) {
 
 /** The command that finds a name of CSS: # starts a comment in a shell, a dash is taken for a key. @param {string} name */
 const findAs = (name) => `kermach code find ${name.startsWith('-') ? '-- ' : ''}"${name}"`;
+
+/**
+ * One line about a name that style sheets declare too, for an answer about the code: the place and how to ask for the rest; '' when there is nothing to say.
+ * The command stands before the other signs of the name: a long line is cut at the end.
+ * @param {any[]} rules from css.find, the closest first @param {string} here the folder they are in
+ */
+function besides(rules, here) {
+  if (!rules.length) return '';
+  const names = [...new Set(rules.map((s) => s.name))];
+  const [first, ...more] = names.map((name) => { const s = rules.find((x) => x.name === name); return { name: clip(name, 60), at: `${brief(s.file)}:${s.start}` }; });
+  return clip(`в стилях (CSS)${here} есть ${first.name} (${first.at}) — спросите со знаком: ${findAs(first.name)}${more.length ? `; ещё ${more.map((x) => `${x.name} (${x.at})`).join(', ')}` : ''}`);
+}
 
 /** The line for a map of a version that did not write down what it left out. */
 const OLD = 'карту собрала прежняя версия Kermach: папки чужих библиотек и файлы других языков в неё не вошли, а какие — не записано, ищите в них grep. Kermach обновит карту сам, пока открыто окно проекта';
@@ -733,7 +748,7 @@ function main(argv) {
   let ofCode = '';
   /** What an empty list means, when there is one. */
   let empty = '';
-  /** Callers and calls of a name that only style sheets have: the map cannot tell. */
+  /** Callers and calls of a name with the sign of CSS: the map cannot tell. */
   let styled = false;
   /** Calls that top could not count: each fits several declarations. */
   let several = 0;
@@ -785,38 +800,44 @@ function main(argv) {
     const named = ix.find(q);
     // For callers the folder is about the places of the calls, for find and calls about the declarations themselves.
     const syms = cmd === 'callers' ? named : named.filter((s) => inDir(s.file));
-    // A name of the code is answered by the code alone. With the sign of CSS both are meant: #open is also a private method of JS.
-    const rules = named.length && !css.isSigned(q) ? [] : css.find(map.files, q);
+    // With the sign of CSS a name is asked about in both: #open is also a private method of JS. Without it the code goes first: the map does not keep
+    // parameters, fields and variables inside functions, so a name that is not declared is looked for in the lines of the code before the rules.
+    const signed = css.isSigned(q);
+    const rules = css.find(map.files, q);
     const styles = cmd === 'find' ? rules.filter((s) => inDir(s.file)) : [];
-    // The code has the name outside the folder, and styles inside it: the answer is still about the code, but it says how to ask for them.
-    const signed = cmd === 'find' && !syms.length && !styles.length && !css.isSigned(q) ? [...new Set(css.find(inSheets, q).map((s) => s.name))] : [];
-    if (signed.length) {
-      ofCode = ' в коде';
-      closing.unshift(clip(`в стилях (CSS)${here} есть ${signed.map((n) => clip(n, 60)).join(', ')} — спросите со знаком: ${findAs(clip(signed[0], 60))}`));
+    const lines = cmd === 'find' && !syms.length ? byText({ files: inCode }, root, q, signed && styles.length > 0) : [];
+    /** The rules are the answer, or a part of it. */
+    const byRules = styles.length > 0 && (signed || (!named.length && !lines.length));
+    if (!signed && !byRules && !syms.length) {
+      // A name declared in the code outside the folder: only the styles of this folder have to do with the question.
+      const hint = besides(styles.length || named.length ? styles : rules, styles.length ? here : '');
+      if (hint) { ofCode = ' в коде'; closing.unshift(hint); }
     }
-    styled = cmd !== 'find' && !named.length && rules.length > 0;
-    outside = named.length - syms.length + (cmd === 'find' ? rules.length - styles.length : 0);
+    styled = signed && cmd !== 'find' && !named.length && rules.length > 0;
+    outside = named.length - syms.length + (signed && cmd === 'find' ? rules.length - styles.length : 0);
     declared = cmd === 'callers' && syms.length > 0;
     const several = named.length > 1;
     /** Lines with the name, not its declarations. @param {any} x */
     const quote = (x) => (keys.short ? `${x.file}:${x.line}` : `${x.file}:${x.line}  ${x.text}`);
-    if (styles.length) {
+    if (byRules) {
       const rule = (/** @type {any} */ s) => { const more = keys.short ? '' : css.detail(s); return `${spot(s)}${more ? ` — ${more}` : ''}`; };
       // What the code has of this name: its own declarations or the lines where it stands.
       const code = syms.length ? rowsOf(syms, spot, (s) => s.file)
-        : rowsOf(byText({ files: inCode }, root, q, css.isSigned(q)), quote, (x) => x.file).map((r) => ({ ...r, maybe: css.isSigned(q) }));
+        : rowsOf(lines, quote, (x) => x.file).map((r) => ({ ...r, maybe: true }));
       const own = rowsOf(styles, rule, (s) => s.file);
       places.push({ head: code.length ? `== объявлено в стилях (CSS) — всего ${own.length}` : '', file: '', rows: own });
       if (code.length) places.push({ head: `== ${syms.length ? 'объявлено в коде' : 'строки с этим именем в коде'} — всего ${code.length}`, file: '', rows: code });
     } else if (cmd === 'find' && syms.length) show(syms, spot, (s) => s.file);
     else if (cmd === 'find') {
-      let list = byText({ files: inCode }, root, q);
-      // Lines of style sheets are for a name that the code does not declare: animations, fonts, values.
-      const more = named.length ? [] : byText({ files: inSheets }, root, q, true);
+      let list = lines;
+      // Lines of style sheets are for a name that is declared nowhere: animations, fonts, values.
+      const more = named.length || styles.length ? [] : byText({ files: inSheets }, root, q, true);
+      /** What the map keeps of CSS is said when the lines are from there: an answer about the code is the same as without styles. */
+      const kept = lines.length ? '' : ', а из CSS — классы, идентификаторы и переменные';
       if (!list.length) list = more;
       else if (more.length) closing.unshift(clip(`в стилях (CSS) строк с этим именем ${more.length}, первая: ${brief(more[0].file, 150)}:${more[0].line}`));
       if (list.length) {
-        const no = outside ? `${ofCode}${here} нет (вне неё: ${outside})` : ` в карте нет (карта хранит функции, классы, методы и переменные верхнего уровня${inSheets.length ? ', а из CSS — классы, идентификаторы и переменные' : ''})`;
+        const no = outside ? `${ofCode}${here} нет (вне неё: ${outside})` : `${ofCode || ' в карте'} нет (карта хранит функции, классы, методы и переменные верхнего уровня${kept})`;
         notes.push(`объявления «${asked}»${no} — строки с этим именем${here}, где объявляют, первыми:`);
         show(list, quote, (x) => x.file);
       }
@@ -850,16 +871,18 @@ function main(argv) {
     if (empty) about.push(several && places.length ? `«всего 0» — ${empty}` : `  ${empty}`);
   }
   const tally = (/** @type {number} */ total) => `показано 0 из ${total} (только счёт)`;
-  const noFiles = !!dir && !inMap.length;
+  /** The files the command looks at: there are no calls in style sheets. */
+  const looked = cmd === 'callers' || cmd === 'calls' || cmd === 'top' ? inCode : inMap;
+  const noFiles = !!dir && !looked.length;
   if (noFiles || (!places.length && !declared)) {
     const whole = outOf.find((x) => under(dir, x.dir));
     const none = noFiles && whole ? `папка ${shownDir} не входит в карту кода: ${sort.left.vendor.includes(whole) ? 'это чужие библиотеки' : 'она в списке .kermach/codemap.json'}`
-      : noFiles ? `в папке ${shownDir} нет файлов из карты кода — ищите grep по файлам`
       : styled ? `«${asked}» — это имя из CSS: где объявлено — ${findAs(asked)}; кто им пользуется, карта не знает — ищите grep по файлам`
+      : noFiles ? `в папке ${shownDir} нет файлов ${inMap.length ? 'кода, только стили (CSS)' : 'из карты кода'} — ищите grep по файлам`
       : several ? `${dir ? `к папке ${shownDir}` : 'из одного файла в другой'} точных обращений нет, но есть вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}. К какому из них — по карте не видно`
-      : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.length})`
+      : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.filter((/** @type {any} */ r) => !css.isSheet(r)).length})`
       : outside ? `в папке ${shownDir} объявления «${asked}»${ofCode} нет (вне неё: ${outside}) — уберите --in или назовите другую папку`
-      : `ничего не нашлось по «${asked}»${here} в карте (${inMap.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
+      : `ничего не нашлось по «${asked}»${here} в карте (${looked.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
     process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
     process.exit(6);
   }

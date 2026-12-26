@@ -168,7 +168,7 @@ function selectorsOf(ps, list) {
 
 /**
  * The declarations of one sheet, in the form of index.js extract. start is the line of the name itself, end the last line of its rule. A rule that has the name
- * twice gives it once. w is how close the rule is: none is a rule of this name alone, 1 is about it with something else (.card .btn, .btn:hover), 2 only mentions it (.btn .icon, :not(.btn)).
+ * twice gives it once. broken: a name is not in UTF-8, so it is lost, and the sheet is named in the answers. w is how close the rule is: none is a rule of this name alone, 1 is about it with something else (.card .btn, .btn:hover), 2 only mentions it (.btn .icon, :not(.btn)).
  * @param {any} ps the parser from openParser @param {string} text
  */
 function extract(ps, text) {
@@ -191,6 +191,9 @@ function extract(ps, text) {
   };
   /** @type {{ id: string, kind: string, name: string, q: string, start: number, end: number, sig: string, w?: number }[]} */
   const symbols = [];
+  /** A name with letters that could not be read: in an old encoding all of them look the same. */
+  let broken = false;
+  const lost = (/** @type {string} */ raw) => { const yes = raw.includes('\ufffd'); if (yes) broken = true; return yes; };
   /** @param {string} kind @param {string} name @param {number} at @param {number} end @param {string} sig @param {number} [w] */
   const add = (kind, name, at, end, sig, w) => {
     const start = lineOf(at);
@@ -224,6 +227,7 @@ function extract(ps, text) {
       while (ends[one] < m.index) one++;
       const from = one ? ends[one - 1] + 1 : 0;
       const raw = text.slice(r.at + m.index, r.at + m.index + m[0].length);
+      if (lost(raw)) continue;
       const name = m[0][0] + unescape(raw.slice(1));
       const alone = r.head.slice(from, ends[one]).trim() === m[0];
       const w = alone ? 0 : placed[k] >= 0 && about.get(placed[k] + m.index) === false ? 2 : 1;
@@ -233,13 +237,14 @@ function extract(ps, text) {
     for (const [name, b] of best) add(name[0] === '#' ? 'css-id' : 'css-class', name, b.at, r.end, b.sig, b.w);
   });
   for (const v of vars) {
+    if (lost(text.slice(v.at, v.name))) continue;
     const name = `--${unescape(text.slice(v.at + 2, v.name))}`;
     const end = v.value + p.slice(v.value, v.end).trimEnd().length;
     const value = v.value ? flat(text.slice(v.value, end)) : '';
     add('css-var', name, v.at, v.value ? end - 1 : v.end, v.value ? `${name}${value ? `: ${value}` : ''}` : `@property ${name}`);
   }
   symbols.sort((a, b) => a.start - b.start || b.end - a.end);
-  return { symbols, ...none };
+  return { symbols, ...none, broken };
 }
 
 /** Is it a record of a style sheet. @param {{ lang: string }} rec */
@@ -266,7 +271,7 @@ const detail = (s) => (s.sig === s.name ? '' : s.sig.startsWith(`${s.name}: `) ?
 /** Why a sheet is not in the map, by the list of the map header it stands in. @type {[string, string][]} */
 const REASONS = [['big', 'больше 1 МБ'], ['minified', 'сжатый'], ['links', 'ссылка'], ['failed', 'не удалось разобрать']];
 /**
- * Style sheets that the map does not have, with the reason: an answer names them, or a class of such a sheet would look like one that is declared nowhere.
+ * Style sheets that the map does not have, or has without some of their names, with the reason: an answer names them, or a class of such a sheet would look like one that is declared nowhere.
  * The header may come from another version or from a foreign repository.
  * @param {any} head the map header @param {any[]} files map files @param {(file: string) => boolean} fits @returns {{ file: string, why: string }[]}
  */
@@ -275,6 +280,7 @@ function missing(head, files, fits) {
   return [
     ...REASONS.flatMap(([key, why]) => (Array.isArray(skipped[key]) ? skipped[key] : []).filter((/** @type {any} */ f) => typeof f === 'string' && isSheetPath(f)).map((/** @type {string} */ file) => ({ file, why }))),
     ...files.filter((r) => isSheet(r) && r.packed).map((r) => ({ file: r.file, why: 'сжатый' })),
+    ...files.filter((r) => isSheet(r) && r.broken).map((r) => ({ file: r.file, why: 'не в UTF-8, часть имён не прочитана' })),
   ].filter((x) => fits(x.file)).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 }
 
