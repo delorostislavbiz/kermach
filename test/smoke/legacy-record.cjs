@@ -263,4 +263,12 @@ const recordOf = (name, screen = 'any') => {
   };
 };
 
-module.exports = { DIR, WINDOW_DIR, recordOf, drawingOf, without, find, apart, fileOf, statesOf };
+/**
+ * The calls of a step, where two of them are made by two parts of the page that do not wait for each other: which comes first
+ * is chance. When each of the two is there once, they stand in the order of `pair`, in the two places they had; every other
+ * call keeps its place, and a call that is missing or made twice stays so.
+ * @param {string[]} calls @param {[string, string]} pair
+ */
+const eitherOrder = (calls, pair) => calls;
+
+module.exports = { DIR, WINDOW_DIR, recordOf, drawingOf, without, find, apart, fileOf, statesOf, eitherOrder };

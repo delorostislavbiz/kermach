@@ -9,6 +9,7 @@ import {
   apart,
   DIR,
   drawingOf,
+  eitherOrder,
   fileOf,
   find,
   recordOf,
@@ -101,6 +102,22 @@ describe('the records of the legacy pages for the smoke checks', () => {
     expect(now(3, { attrs: 'd=M1 1' })).not.toBe('');
     expect(apart(had, drawingOf(PAINTED.slice(0, 4)))).toContain('nothing');
     expect(apart(had, [...had].reverse())).not.toBe('');
+  });
+
+  it('two calls that do not wait for each other may come in either order; a missing, second or other call is still seen', () => {
+    const pair: [string, string] = ['close []', 'list []'];
+    const recorded = ['close []', 'list []', 'link []'];
+    expect(eitherOrder(recorded, pair)).toEqual(recorded);
+    expect(eitherOrder(['list []', 'close []', 'link []'], pair)).toEqual(recorded);
+    for (const calls of [
+      ['list []', 'link []'],
+      ['close []', 'link []'],
+      ['list []', 'close []', 'list []', 'link []'],
+      ['link []', 'list []', 'close []'],
+      ['list []', 'link []', 'close []'],
+      ['list [1]', 'close []', 'link []'],
+    ])
+      expect(eitherOrder(calls, pair), calls.join()).not.toEqual(recorded);
   });
 
   it('a record that is missing, a state and a screen it has not, and other facts are red', () => {

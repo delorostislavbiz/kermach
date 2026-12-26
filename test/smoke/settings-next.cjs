@@ -11,7 +11,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { recordOf, drawingOf } = require('./legacy-record.cjs');
+const { recordOf, drawingOf, eitherOrder } = require('./legacy-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -588,9 +588,14 @@ const run = async () => {
         check(`${step.name}: then asks for the sleep`, calls.at(-1) === SLEEP, calls.join(' | '));
     });
     // The record of the legacy window: of a step what is painted and what it asked, of a look what is painted. On opening the
-    // sections ask for what they show each by itself: these questions are held in any order, those of every later step in the order.
+    // sections ask for what they show each by itself: these questions are held in any order, those of every later step in the order. But for one pair:
+    // "Settings" gives way to the agents, the bottom that goes cancels the update, and the agents that come ask for their list.
     const record = recordOf('settings');
-    const asked = (i) => callsOf(i).filter((c) => c !== SLEEP);
+    const asked = (i) =>
+      eitherOrder(
+        callsOf(i).filter((c) => c !== SLEEP),
+        ['update:cancel []', 'agents:list []'],
+      );
     const now = Object.fromEntries([
       ...steps.map((x, i) => [x.name, { draw: drawingOf(x.painted), facts: i ? asked(i) : asked(i).sort() }]),
       ...Object.entries(looks).map(([name, painted]) => [name, { draw: drawingOf(painted) }]),
