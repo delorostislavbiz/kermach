@@ -627,6 +627,29 @@ describe('a check on credits', { timeout: 60000 }, () => {
     expect(rowOf(await p.snapshot(), 't1').chk).toBe('failed');
   });
 
+  it('"Repeat" goes in the copy even if the board was looked at as it had been before it', async () => {
+    const { p, c, head } = await onCredits(RED);
+    c.says(0);
+    const before = board.read(p.project);
+    expect(before.cards[0].status).toBe('ждёт ответа');
+    const asked = p.handle('checkAgain', 't1');
+    rule.look(p.data, p.project, before, () => false);
+    expect((await asked).error).toBeUndefined();
+    await until(async () => p.runs() > 0 || (await p.snapshot()).cards[0].chk === 'passed');
+    expect([head().status, p.status(), p.runs()]).toEqual(['прошло', 'готово', 0]);
+  });
+
+  it('a copy that goes away after "Repeat" is not replaced by the project', async () => {
+    const { p, c, head } = await onCredits(RED);
+    const asked = p.handle('checkAgain', 't1');
+    fs.rmSync(c.copy, { recursive: true, force: true, maxRetries: 5 });
+    expect((await asked).error).toBeUndefined();
+    await until(() => p.status() === 'ждёт ответа');
+    await rest(600);
+    expect([head().status, p.status(), p.runs()]).toEqual(['не прошло', 'ждёт ответа', 0]);
+    expect(!!(await p.state()).again).toBe(false);
+  });
+
   it('is not repeated when the copy with the work is gone', async () => {
     const { p, c } = await onCredits(RED);
     fs.rmSync(c.copy, { recursive: true, force: true, maxRetries: 5 });

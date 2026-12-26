@@ -32,6 +32,8 @@ function watch(d) {
   const { dataDir, project } = d;
   /** The checks that go now, with the "done" each is about; st: what the window says of it. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load' }>} */
   const going = new Map();
+  /** The copy of the project a repeated check goes in, until it is judged: a board read before the repeat takes it out of the record (look). @type {Map<string, string>} */
+  const repeats = new Map();
   /** After a failure of the program itself: not before this time. @type {Map<string, number>} */
   const later = new Map();
   /** Cards that stood closed by the person at the last look: an agent still at work may write its own "done" over it. @type {Set<string>} */
@@ -112,7 +114,7 @@ function watch(d) {
     try {
       const rec = d.runs()[c.id] || d.solos()[c.id];
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
-      const from = String((rule.read(dataDir, project).cards[c.id] || {}).root || (rec && rec.copy) || '');
+      const from = String(repeats.get(c.id) || (rule.read(dataDir, project).cards[c.id] || {}).root || (rec && rec.copy) || '');
       const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
       const { job = '', root: jobAt = '' } = rule.shownOf(dataDir, project, c.id) || {};
       if (job && from && from === jobAt && !copy) {
@@ -153,6 +155,7 @@ function watch(d) {
       d.log(`${c.id}: команда проверки: ${/** @type {any} */ (e).message}`);
     } finally {
       if (pause && !g.ctl.signal.aborted) { later.set(c.id, Date.now() + d.retryMs); void rest(d.retryMs).then(() => { if (!d.stopped()) d.sync(); }); }
+      if (!pause || g.ctl.signal.aborted) repeats.delete(c.id);
       going.delete(c.id);
       if (!d.stopped()) { d.changed(); d.sync(); }
     }
@@ -178,6 +181,7 @@ function watch(d) {
         const cur = d.runs()[id];
         if (cur) d.patchRuns({ [id]: { ...cur, ...w.own } });
       } catch (e) { d.log(`${id}: статус «готово» для повтора проверки не записан: ${/** @type {any} */ (e).message}`); return false; }
+      if (shown && shown.root) repeats.set(id, shown.root); else repeats.delete(id);
       d.log(`${id}: человек велел повторить команду проверки`);
       d.sync();
       return true;

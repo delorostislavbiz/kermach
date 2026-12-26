@@ -108,7 +108,7 @@ function roadmapView(kit) {
     const hint = `${tip(c, st().wItems.get(c.id))}${mk && !marked ? `\n${mk.text}` : ''}`;
     return `<div class="card grow-row ${group}${st().sel.ids.has(c.id) ? ' sel' : ''}" data-id="${esc(c.id)}" title="${esc(hint)}"><span class="num">${esc(c.id)}</span>`
       + `<span class="tt"><span class="tn">${esc(c.title || c.id)}</span>${c.askScreen && r.why === 'question' ? `<span class="qs">${esc(c.askScreen)}</span>` : ''}</span>`
-      + `${untold}${crBadge(c)}<span class="by">${esc(by)}</span>${beside}<span class="why2${marked ? ` ck-${mk.tone}` : bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
+      + `${untold}${crBadge(c)}${beside}<span class="by">${esc(by)}</span><span class="why2${marked ? ` ck-${mk.tone}` : bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
   };
   /** The groups of a phase. @param {any} f @param {any} g @param {Map<string, any>} byId */
   const groups = (f, g, byId) => {
