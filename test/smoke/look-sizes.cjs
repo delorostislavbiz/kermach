@@ -10,7 +10,8 @@
 //   - A number of the page that the styles do not say is red. A share of the room stands in a table as the styles say it:
 //     "240px minmax(0px, 1fr)", "calc(100% - 28px)", "calc(100vw - 32px)". Its own numbers are held, what the page makes of it is not.
 //   - What the styles say in units of the text moves in another font, and that is red.
-//   - An element that the page squeezes when the text grows is held to what the styles say.
+//   - An element that the page squeezes in its own font is red; one that it squeezes only when the text grows is held to
+//     what the styles say.
 //   - `font-size` and `font-weight` are held in the own font only, `box-shadow` as any other number.
 // The scale and the size of the page are set here, so the screen of the computer does not matter either. The looks have pages of
 // two sizes: a number that the page counted from its own size is not the same in both.
@@ -334,8 +335,6 @@ const corners = async (wc, look, table, screen) => {
 
 /** The screens that were measured, `table, screen, look`. */
 const measured = new Set();
-/** The sizes that the page squeezes when the text grows: of these only what the styles give is held. */
-const squeezed = new Set();
 /** Holds the page to the rows of a screen in this look. Every number that differs has a line of its own. */
 const sizes = async (wc, look, table, screen) => {
   const where = `${table}, ${screen}, ${look}`;
@@ -360,9 +359,7 @@ const sizes = async (wc, look, table, screen) => {
     if (moved) return `follows the text: ${want}, then ${moved}`;
     // A share of the room: the page makes a number of it that is nobody's.
     if (/%|fr\b|auto|calc|repeat/.test(want) || page[0] === want) return '';
-    if (page.every((x) => x === page[0])) return `is ${page[0]} on the page, the styles say ${want}`;
-    squeezed.add(`${where}: ${selector} { ${name} } is ${page.join(', then ')}, not ${want}`);
-    return '';
+    return `is ${page[0]} on the page, the styles say ${want}`;
   };
   let n = 0;
   /** What differs, a line for each. */
@@ -576,10 +573,12 @@ const steps = async (p, d) => {
     for (const [id, screen] of [
       ['rename', 'Rename'],
       ['look', 'Color and icon'],
+      ['ctx', 'The context window'],
     ]) {
       await tabMenu();
       await choose(id);
       await shown('.dlg');
+      if (id === 'ctx') await press('.dlg.ctx .seg > [data-v="own"]');
       await at('dialogs', screen);
       escape();
       await gone('.dlg');
@@ -605,6 +604,18 @@ const steps = async (p, d) => {
     await at('dialogs', 'New project', projects);
     escape(projects);
     await gone('.dlg', projects);
+    for (const [id, screen] of [
+      ['look', 'Color and icon of a project'],
+      ['remove', 'A question'],
+    ]) {
+      await projects.executeJavaScript(`document.querySelector('#list [data-id]').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 200 }))`);
+      await choose(id, projects);
+      await shown('.dlg', projects);
+      await at('dialogs', screen, projects);
+      escape(projects);
+      await gone('.dlg', projects);
+    }
 
     // ---- Settings ----
     await press('#hdrSet');
@@ -715,7 +726,6 @@ const steps = async (p, d) => {
   const spare = Object.keys(ANSWERS).filter((k) => !given.has(k));
   check('every made up answer was asked for', !spare.length, spare.join(', '));
   info(`${measured.size} screens in ${LOOKS.length} looks`);
-  for (const line of squeezed) info(`held to the styles only, the text squeezes it: ${line}`);
 };
 
 run(steps);

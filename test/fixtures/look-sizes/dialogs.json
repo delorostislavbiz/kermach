@@ -76,6 +76,14 @@
     ".dlg .btns button": { "border-width": "1px" }
   },
   "Color and icon": {
+    ".dlg.ci > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
+    ".dlg.ci .btns > .cancel": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
     ".dlg.ci": {
       "width": "560px",
       "border-radius": { "new": "0px", "was": "14px" },
@@ -166,6 +174,7 @@
     ".dlg .ci-own-add": { "border-width": "1px" }
   },
   "Agents": {
+    ".dlg > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
     ".dlg": {
       "width": "520px",
       "border-radius": { "new": "0px", "was": "14px" },
@@ -275,6 +284,7 @@
     ".gitdlg textarea": { "border-width": "1px" }
   },
   "New project": {
+    ".dlg.np > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
     ".dlg.np": {
       "width": "640px",
       "border-radius": { "new": "0px", "was": "14px" },
@@ -337,5 +347,126 @@
     ".dlg.np .chk input": { "margin": "0px" },
     ".dlg.np .tl": { "border-width": "1px" },
     ":is(.k-field, .dlg .field)": { "border-width": "1px" }
+  },
+  "The context window": {
+    ".dlg.ctx": { "width": "560px", "border-radius": { "new": "0px", "was": "14px" }, "border-width": "1px" },
+    ".dlg.ctx > .dlg-title": { "height": "48px", "padding": "0px 8px 0px 20px", "gap": "10px" },
+    ".dlg.ctx > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
+    ".dlg.ctx > .dlg-title > .x": {
+      "width": "30px",
+      "height": "30px",
+      "border-radius": { "new": "0px", "was": "15px" }
+    },
+    ".dlg.ctx > .dlg-body": { "padding": "0px 20px 20px", "gap": "18px" },
+    ".dlg.ctx .btns": { "padding": "0px", "gap": "8px" },
+    ".dlg.ctx .seg": { "border-width": "1px", "border-radius": { "new": "0px", "was": "8px" }, "gap": "0px" },
+    ".dlg.ctx .seg > button": {
+      "height": "28px",
+      "min-width": "52px",
+      "padding": "0px 12px",
+      "font-size": "12px",
+      "border-radius": { "new": "0px", "was": "6px" }
+    },
+    ".dlg.ctx .seg > button.on": { "font-weight": "600" },
+    ".dlg.ctx .ctx-own": { "gap": "8px", "margin": "10px 0px 0px" },
+    ".dlg.ctx .ctx-own > .field": {
+      "height": "30px",
+      "padding": "0px 10px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px",
+      "width": "110px"
+    },
+    ".dlg.ctx .btns > .cancel": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
+    ".dlg.ctx .btns > .restart": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
+    ".dlg.ctx .btns > .ok": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px",
+      "font-weight": "600"
+    }
+  },
+  "Color and icon of a project": {
+    ".dlg.ci": { "width": "560px", "border-radius": { "new": "0px", "was": "14px" }, "border-width": "1px" },
+    ".dlg.ci > .dlg-title": { "height": "48px", "padding": "0px 8px 0px 20px", "gap": "10px" },
+    ".dlg.ci > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
+    ".dlg.ci > .dlg-title > .x": {
+      "width": "30px",
+      "height": "30px",
+      "border-radius": { "new": "0px", "was": "15px" }
+    },
+    ".dlg.ci > .dlg-body": { "padding": "0px 20px 20px", "gap": "18px" },
+    ".dlg.ci .btns": { "padding": "0px", "gap": "8px" },
+    ".dlg.ci .ci-name": {
+      "height": "30px",
+      "padding": "0px 10px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
+    ".dlg.ci .ci-upload": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
+    ".dlg.ci .btns > .cancel": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
+    ".dlg.ci .btns > .ok": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px",
+      "font-weight": "600"
+    }
+  },
+  "A question": {
+    ".dlg.q": { "width": "460px", "border-radius": { "new": "0px", "was": "14px" }, "border-width": "1px" },
+    ".dlg.q > .dlg-title": { "height": "48px", "padding": "0px 8px 0px 20px", "gap": "10px" },
+    ".dlg.q > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
+    ".dlg.q > .dlg-title > .x": {
+      "width": "30px",
+      "height": "30px",
+      "border-radius": { "new": "0px", "was": "15px" }
+    },
+    ".dlg.q > .dlg-body": { "padding": "0px 20px 20px", "gap": "14px" },
+    ".dlg.q .btns": { "padding": "0px", "gap": "8px" },
+    ".dlg.q .msg": { "gap": "6px" },
+    ".dlg.q .btns > .cancel": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px"
+    },
+    ".dlg.q .btns > .yes": {
+      "height": "30px",
+      "padding": "0px 12px",
+      "border-radius": { "new": "0px", "was": "8px" },
+      "border-width": "1px",
+      "font-size": "12px",
+      "font-weight": "600"
+    }
   }
 }

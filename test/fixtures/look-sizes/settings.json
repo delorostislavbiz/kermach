@@ -1,5 +1,6 @@
 {
   "look": {
+    ".dlg.set > .dlg-title > .t": { "font-size": "14px", "font-weight": "700" },
     ".dlg.set": {
       "width": "780px",
       "height": "640px",
