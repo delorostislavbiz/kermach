@@ -576,7 +576,7 @@ async function remove(
  * @param {string} dir @returns {Promise<string[] | null>}
  */
 async function leftovers(dir: string): Promise<string[] | null> {
-  const lines = await statusOf(dir, '--ignored');
+  const lines = await statusOf(dir, ['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored']);
   if (!lines) return null;
   const main = await projectOf(dir);
   // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create).
@@ -638,15 +638,17 @@ async function mainOf(dir: string): Promise<string | null> {
  * @param {string} copy @returns {Promise<string | null>}
  */
 async function projectOf(copy: string): Promise<string | null> {
-  const main = await mainOf(copy);
+  const common = async (d: string) => {
+    const r = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], d);
+    return r.code === 0 ? r.out.trim() : '';
+  };
+  const gitDir = await common(copy);
+  const main = path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
   const root = path.dirname(path.resolve(copy));
-  if (!root.endsWith(COPIES)) return main;
-  const beside = root.slice(0, -COPIES.length);
-  if (!isGit(beside)) return main;
-  const [a, b] = await Promise.all(
-    [copy, beside].map((d) => git(['rev-parse', '--path-format=absolute', '--git-common-dir'], d)),
-  );
-  return a!.code === 0 && b!.code === 0 && samePath(a!.out.trim(), b!.out.trim()) ? beside : main;
+  const beside = root.endsWith(COPIES) ? root.slice(0, -COPIES.length) : '';
+  if (!gitDir || !beside || !isGit(beside) || (main && samePath(main, beside))) return main;
+  const other = await common(beside);
+  return other && samePath(other, gitDir) ? beside : main;
 }
 
 /** @param {string} a @param {string} b */
@@ -732,9 +734,14 @@ async function untouched(copy: string): Promise<Set<string>> {
   return same;
 }
 
-/** git status as lines "XY path"; null if git did not answer. With -z: otherwise git puts a name with a space in quotes. @param {string} dir @param {string[]} args */
-async function statusOf(dir: string, ...args: string[]): Promise<string[] | null> {
-  const st = await git(['status', '--porcelain', '-z', ...args], dir);
+/**
+ * git status as lines "XY path"; null if git did not answer. git puts a name with a space in quotes, then it is asked again with -z.
+ * @param {string} dir @param {string[]} args
+ */
+async function statusOf(dir: string, args: string[]): Promise<string[] | null> {
+  let st = await git(args, dir);
+  if (st.code === 0 && !st.out.includes('"')) return st.out.split('\n').filter(Boolean);
+  if (st.code === 0) st = await git([...args, '-z'], dir);
   if (st.code !== 0) return null;
   const recs = zList(st.out);
   const lines: string[] = [];
@@ -987,7 +994,7 @@ async function copies(
     const p = path.resolve(wt[1]!);
     const missing = !fs.existsSync(p);
     const ahead = await git(['rev-list', '--count', `HEAD..${br[1]}`], main);
-    const st = missing ? null : await statusOf(p);
+    const st = missing ? null : await statusOf(p, ['status', '--porcelain']);
     res.push({
       name: path.basename(p),
       path: p,

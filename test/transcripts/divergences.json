@@ -4224,6 +4224,60 @@
     }
   },
   {
+    "id": "D-091",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "add": {
+      "k": "files",
+      "root": "<project1>",
+      "files": {
+        ".git/COMMIT_EDITMSG": ["first", ""],
+        ".git/config": [
+          "[core]",
+          "\trepositoryformatversion = 0",
+          "\tfilemode = false",
+          "\tbare = false",
+          "\tlogallrefupdates = true",
+          "\tsymlinks = false",
+          "\tignorecase = true",
+          ""
+        ],
+        ".git/HEAD": ["ref: refs/heads/main", ""],
+        ".git/index": "<git index>",
+        ".git/logs/HEAD": [
+          "0000000000000000000000000000000000000000 <sha1> transcript <transcript@example.invalid> <time> +0000\tcommit (initial): first",
+          ""
+        ],
+        ".git/logs/refs/heads/kermach/alpha-1127-1200": [
+          "0000000000000000000000000000000000000000 <sha1> unknown <runneradmin@runnervm97w80.(none)> <time> +0000\tbranch: Created from HEAD",
+          ""
+        ],
+        ".git/logs/refs/heads/main": [
+          "0000000000000000000000000000000000000000 <sha1> transcript <transcript@example.invalid> <time> +0000\tcommit (initial): first",
+          ""
+        ],
+        ".git/objects/b5/f49c19a3be9bcc62bcf3a93dd6fa04a6c90f80": "<git object>",
+        ".git/objects/<sha1>": "<git object>",
+        ".git/objects/cd/c043ab903d727c32236977b5a5698aa8bc77a3": "<git object>",
+        ".git/refs/heads/kermach/alpha-1127-1200": ["<sha1>", ""],
+        ".git/refs/heads/main": ["<sha1>", ""],
+        ".git/worktrees/alpha-1127-1200/commondir": ["../..", ""],
+        ".git/worktrees/alpha-1127-1200/gitdir": ["<project1>-копии/alpha-1127-1200/.git", ""],
+        ".git/worktrees/alpha-1127-1200/HEAD": ["ref: refs/heads/kermach/alpha-1127-1200", ""],
+        ".git/worktrees/alpha-1127-1200/index": "<git index>",
+        ".git/worktrees/alpha-1127-1200/kermach-settings.json": {},
+        ".git/worktrees/alpha-1127-1200/logs/HEAD": [
+          "0000000000000000000000000000000000000000 <sha1> unknown <runneradmin@runnervm97w80.(none)> 1795780800 +0000",
+          "<sha1> <sha1> unknown <runneradmin@runnervm97w80.(none)> <time> +0000\treset: moving to HEAD",
+          ""
+        ],
+        ".git/worktrees/alpha-1127-1200/ORIG_HEAD": ["<sha1>", ""],
+        "README.md": ["# alpha", ""]
+      }
+    }
+  },
+  {
     "id": "D-034",
     "session": "start",
     "launch": 0,
