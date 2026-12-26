@@ -253,6 +253,24 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
       expect(css).toContain(
         `img[style*="border-radius:${radius}"] { border-radius: var(--corner, ${radius}) !important; }`,
       );
+    // The rule finds a picture by the text of its attribute, to the letter: with one space more in the code it is round again.
+    const found = [...css.matchAll(/img\[style\*="([^"]+)"\]/g)].map((m) => m[1]!);
+    for (const file of [
+      `${SHARED}/globals.ts`,
+      `${SHARED}/icons.ts`,
+      'renderer/icons.js',
+      `${SHARED}/agent-logos-data.ts`,
+    ]) {
+      const pictures = found.flatMap((text) =>
+        read(file)
+          .split(text)
+          .slice(1)
+          .map(() => text),
+      );
+      expect(pictures, `${file}: the pictures that the rules find`).toEqual(
+        PLAIN[file]!.map((radius) => `border-radius:${radius}`),
+      );
+    }
   });
 
   it('--corner is set in one line, and the radii of the themes read it', () => {

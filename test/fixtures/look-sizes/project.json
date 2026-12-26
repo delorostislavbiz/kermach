@@ -333,5 +333,9 @@
   "the card of a picture": {
     ".img-card": { "padding": "4px", "border-width": "1px", "border-radius": { "studio": "6px", "deck": "6px", "new": "0px", "was": "6px" } },
     ".img-card > img": { "max-width": "360px", "max-height": "240px", "border-radius": { "studio": "3px", "deck": "3px", "new": "0px", "was": "3px" } }
+  },
+  "a project with a picture": {
+    "#sideIcon > img": { "border-radius": { "new": "0px", "was": "22%" } },
+    "#sideProjList > .prow > .tile > img": { "border-radius": { "studio": "22%", "deck": "22%", "new": "0px", "was": "22%" } }
   }
 }

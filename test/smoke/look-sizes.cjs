@@ -503,7 +503,8 @@ const steps = async (p, d) => {
   };
 
   await steady(p.wc);
-  ANSWERS['history history:waits'].counts[String(new URL(p.wc.getURL()).searchParams.get('id'))] = 3;
+  const own = String(new URL(p.wc.getURL()).searchParams.get('id'));
+  ANSWERS['history history:waits'].counts[own] = 3;
   await windowOf('projects', 'renderer/dist/projects.html', 'window.kermach.projects.window()');
   const call = (id, ...args) => `window.kermach.plugin.call(${[id, ...args].map((x) => JSON.stringify(x)).join()})`;
   await windowOf('dashboard', 'plugins/dashboard/', call('dashboard', 'dashboard:open'));
@@ -525,6 +526,15 @@ const steps = async (p, d) => {
   const KIND = '#ECA855';
   const colored = (color) =>
     js(`window.kermach.term.update(${JSON.stringify(sid)}, ${JSON.stringify({ color })}).then(() => true)`);
+  /** The project gets a picture; an empty one takes it away. */
+  const pictured = async (image) => {
+    const said = await projects.executeJavaScript(
+      `window.kermach.projects.update(${JSON.stringify(own)}, ${JSON.stringify({ image })})`,
+    );
+    if (!said?.ok) check(`${look}: the picture of the project is set: ${JSON.stringify(said)}`, false);
+    // The projects at the left are read again at an event of the daemon or of a window: this is its signal.
+    p.wc.send('projects:railChanged');
+  };
 
   for (const ui of LOOKS) {
     await wear(ui);
@@ -566,6 +576,20 @@ const steps = async (p, d) => {
     await press('#layoutBtn');
     await choose('k:one');
     await gone('#panes > .lgrip.v');
+
+    // ---- a picture of the project instead of its icon: it has a corner of its own ----
+    await pictured(PICTURE);
+    await shown('#sideProjList .tile > img');
+    await at('project', 'a project with a picture');
+    await shown('#list [data-id] img', projects);
+    await at('projects', 'the list with a picture', projects);
+    await press('[data-testid="projects.view-tiles"]', projects);
+    await shown('#list .tile img', projects);
+    await at('projects', 'the tiles with a picture', projects);
+    await press('[data-testid="projects.view-list"]', projects);
+    await pictured('');
+    await gone('#sideProjList .tile > img');
+    await gone('#list [data-id] img', projects);
 
     // ---- the dialogs ----
     const tabMenu = () =>

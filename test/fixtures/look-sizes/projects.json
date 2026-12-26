@@ -220,5 +220,11 @@
     "#list .tiles": {
       "grid-template-columns": { "studio": "repeat(auto-fill, minmax(196px, 1fr))", "deck": "repeat(auto-fill, minmax(190px, 1fr))", "new": "repeat(auto-fill, minmax(200px, 1fr))" }
     }
+  },
+  "the list with a picture": {
+    "#list .row > .pic > img": { "border-radius": { "studio": "22%", "deck": "22%", "new": "0px", "was": "22%" } }
+  },
+  "the tiles with a picture": {
+    "#list .tiles > .tile img": { "border-radius": { "studio": "22%", "deck": "22%", "new": "0px", "was": "22%" } }
   }
 }
