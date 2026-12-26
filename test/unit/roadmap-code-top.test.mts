@@ -340,9 +340,10 @@ describe('kermach code top', { timeout: 120000 }, () => {
         'b.php': '<?php\nDb::open();\n',
       }),
     );
+    // PHP has no imports in the map, so whose function it is is known by its name only.
     expect(php.functions.rows).toEqual([
-      'inc/db.php:3 method Db.open — из файлов 2, мест 2',
-      'inc/tools.php:2 function site_name — из файлов 1, мест 1',
+      'inc/db.php:3 method Db.open — из файлов 2, мест 2 возможно',
+      'inc/tools.php:2 function site_name — из файлов 1, мест 1 возможно',
       'inc/db.php:4 method Db.odd — из файлов 1, мест 1 возможно',
     ]);
 
@@ -357,6 +358,269 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(python.functions.rows[0]).toBe('app/core.py:2-3 function center — из файлов 2, мест 2');
   });
 
+  /** 12 files that use the center, and other files: with three exact helpers there, a center that lost its exact links is not among the first three. */
+  const around = (ext: string, text: string, others: Files): Files => ({
+    ...others,
+    ...Object.fromEntries(Array.from({ length: USERS }, (_, i) => [`app/u${i}.${ext}`, text])),
+  });
+  const pyHelpers: Files = {
+    'app/h0.py': 'def h0(): pass\n',
+    'app/h1.py': 'def h1(): pass\n',
+    'app/h2.py': 'def h2(): pass\n',
+    'app/main.py': 'from .h0 import h0\nfrom .h1 import h1\nfrom .h2 import h2\nh0()\nh1()\nh2()\n',
+  };
+  const tsHelpers: Files = {
+    'app/h0.ts': 'export function h0() {}\n',
+    'app/h1.ts': 'export function h1() {}\n',
+    'app/h2.ts': 'export function h2() {}\n',
+    'app/main.ts':
+      "import { h0 } from './h0';\nimport { h1 } from './h1';\nimport { h2 } from './h2';\nh0();\nh1();\nh2();\n",
+  };
+
+  it('Python: a module taken from its package is the file itself, and not the __init__.py', async () => {
+    const core = { 'app/core.py': 'def get(x):\n    return x\n', 'app/other.py': 'def get(x):\n    return x\n' };
+    const init = { 'app/__init__.py': '' };
+    for (const [name, text, more] of [
+      ['py-dot', 'from . import core\ncore.get(1)\n', init],
+      ['py-name', 'from app import core\ncore.get(1)\n', init],
+      ['py-as', 'from app import core as c\nc.get(1)\n', init],
+      ['py-no-init', 'from app import core\ncore.get(1)\n', {}],
+      ['py-circle', 'from . import core\ncore.get(1)\n', { 'app/__init__.py': 'from . import core\n' }],
+      // The package hands on a name of its module.
+      ['py-again', 'from app import get\nget(1)\n', { 'app/__init__.py': 'from .core import get\n' }],
+    ] as [string, string, Files][]) {
+      const a = top(await mapped(name, around('py', text, { ...pyHelpers, ...core, ...more })));
+      expect(a.files.rows[0], name).toMatch(/^app\/core\.py — из файлов 1[23], мест 1[23]$/);
+      expect(a.functions.rows[0], name).toBe('app/core.py:1-2 function get — из файлов 12, мест 12');
+      expect(a.files.rows.join('\n'), name).not.toMatch(/__init__|other/);
+    }
+    // A name declared in the package itself is not the module beside it.
+    const def = 'def core(x):\n    return x\n';
+    const own = top(
+      await mapped(
+        'py-own',
+        around('py', 'from app import core\ncore(1)\n', { 'app/__init__.py': def, 'app/core.py': def }),
+      ),
+    );
+    expect(own.functions.rows).toEqual(['app/__init__.py:1-2 function core — из файлов 12, мест 12']);
+    expect(own.files.rows).toEqual(['app/__init__.py — из файлов 12, мест 12']);
+  });
+
+  it('two modules that hand a name to each other: the answer comes', async () => {
+    const a = top(
+      await mapped('hands', {
+        'app/a.py': 'from .b import x\n',
+        'app/b.py': 'from .a import x\n',
+        'app/c.py': 'from .a import x\nx()\n',
+      }),
+    );
+    expect(a.functions.rows).toEqual([]);
+    expect(a.files.rows).not.toEqual([]);
+  });
+
+  it('TypeScript: an import by the name of the built file leads to the source', async () => {
+    const fn = 'export function get(x: number) { return x; }\n';
+    for (const [ext, spec, user] of [
+      ['ts', './core.js', 'ts'],
+      ['tsx', './core.js', 'tsx'],
+      ['tsx', './core.jsx', 'tsx'],
+      ['mts', './core.mjs', 'mts'],
+      ['cts', './core.cjs', 'cts'],
+      ['mts', './core', 'ts'],
+    ]) {
+      const text = `import { get } from '${spec}';\nget(1);\n`;
+      const files = around(user, text, { ...tsHelpers, [`app/core.${ext}`]: fn, 'app/other.ts': fn });
+      const a = top(await mapped(`ts-${ext}-${spec.slice(2)}`, files));
+      expect(a.files.rows[0], `${ext} ${spec}`).toBe(`app/core.${ext} — из файлов 12, мест 12`);
+      expect(a.functions.rows[0]).toBe(`app/core.${ext}:1 function get — из файлов 12, мест 12`);
+      expect(a.out).not.toContain('app/other.ts');
+    }
+    // Both files are there: TypeScript takes the source, a script takes the file it names.
+    const both = { 'app/core.ts': fn, 'app/core.js': 'export function get(x) { return x; }\n' };
+    const text = "import { get } from './core.js';\nget(1);\n";
+    for (const ext of ['ts', 'js'])
+      expect(top(await mapped(`both-${ext}`, around(ext, text, both))).files.rows).toEqual([
+        `app/core.${ext} — из файлов 12, мест 12`,
+      ]);
+  });
+
+  it('PHP: stubs of foreign functions and classes in the tests do not push the center out', async () => {
+    const names = ['add_action', 'esc_html', 'get_option', 'wp_die'];
+    const stubs = `<?php\n${names.map((n) => `function ${n}() {}\n`).join('')}class WP_Query {\n  public static function log() {}\n}\n`;
+    const text = `<?php\ncenter(1);\n${names.map((n) => `${n}(1);\n${n}(2);\n`).join('')}new WP_Query();\nnew WP_Query(2);\nWP_Query::log();\nWP_Query::log(2);\n`;
+    const center = { 'app/core.php': '<?php\nfunction center($x) { return $x; }\n' };
+    const a = top(await mapped('php-stubs', around('php', text, { ...center, 'tests/bootstrap.php': stubs })));
+    // No import says whose function it is, so all of it is "maybe"; what only the tests declare goes last.
+    expect(a.files.rows).toEqual([
+      'app/core.php — из файлов 12, мест 12 возможно',
+      'tests/bootstrap.php — из файлов 12, мест 144 возможно',
+    ]);
+    expect(a.functions.rows[0]).toBe('app/core.php:2 function center — из файлов 12, мест 12 возможно');
+    expect(a.functions.rows).toHaveLength(7);
+    for (const r of a.functions.rows) expect(r).toMatch(/ возможно$/);
+
+    // A stub of the center itself in the tests: the program does not call it, so the call still fits one declaration.
+    const more = { ...center, 'tests/bootstrap.php': `${stubs}function center($x) {}\n` };
+    expect(top(await mapped('php-twin', around('php', text, more))).functions.rows[0]).toBe(
+      'app/core.php:2 function center — из файлов 12, мест 12 возможно',
+    );
+  });
+
+  it('PHP beside scripts with exact links: the center stands below them, and the answer names it above the list', async () => {
+    const files = around('php', '<?php\ncenter(1);\nesc_html(1);\n', {
+      'app/core.php': '<?php\nfunction center($x) { return $x; }\n',
+      'tests/bootstrap.php': '<?php\nfunction esc_html($x) { return $x; }\n',
+      ...tsHelpers,
+    });
+    const a = top(await mapped('php-mixed', files));
+    expect(a.functions.rows[0]).toBe('app/h0.ts:1 function h0 — из файлов 1, мест 1');
+    const above = a.lines.slice(
+      0,
+      a.lines.findIndex((l) => l.startsWith('== ')),
+    );
+    expect(above).toContain('только по имени, зато из большего числа файлов, чем первый в списке: app/core.php (12)');
+    expect(above).toContain('то же у функций: app/core.php:2 center (12)');
+    expect(top(root).out).not.toContain('только по имени, зато');
+  });
+
+  it('Rust: a macro is the one of the project without a `use` and with a `use` of the project', async () => {
+    const lib =
+      'macro_rules! note { () => {} }\nmacro_rules! mark { () => {} }\npub(crate) use mark;\nmod a;\nmod b;\n';
+    const a = top(
+      await mapped('rust-macros', {
+        'Cargo.toml': '',
+        'src/lib.rs': lib,
+        'src/a.rs': 'pub fn a() { note!(); }\n',
+        'src/b.rs': 'use crate::mark;\npub fn b() { note!(); mark!(); }\n',
+        'tests/stub.rs': 'macro_rules! info { () => {} }\n',
+        'src/c.rs': 'pub fn c() { info!(); }\n',
+      }),
+    );
+    expect(a.functions.rows).toEqual([
+      'src/lib.rs:1 macro note — из файлов 2, мест 2',
+      'src/lib.rs:2 macro mark — из файлов 1, мест 1',
+      'tests/stub.rs:1 macro info — из файлов 1, мест 1 возможно',
+    ]);
+  });
+
+  it('PHP: a function called by its name goes before a method of something unknown', async () => {
+    const a = top(
+      await mapped(
+        'php-method',
+        around('php', '<?php\ncenter(1);\n$x->get(1);\n$x->get(2);\n', {
+          'app/core.php': '<?php\nfunction center($x) { return $x; }\n',
+          'app/box.php': '<?php\nclass Box {\n  public function get() {}\n}\n',
+        }),
+      ),
+    );
+    expect(a.functions.rows).toEqual([
+      'app/core.php:2 function center — из файлов 12, мест 12 возможно',
+      'app/box.php:3 method Box.get — из файлов 12, мест 24 возможно',
+    ]);
+  });
+
+  it('Rust: a macro and a type of a foreign crate are not the namesakes in the project', async () => {
+    const names = ['info', 'debug', 'warn', 'trace'];
+    const users = Array.from({ length: USERS }, (_, i) => `mod u${i};\n`).join('');
+    const calls = names.map((n) => `  ${n}!("a");\n  ${n}!("b");\n`).join('');
+    const uses = 'use tracing::{info, debug, warn, trace};\nuse reqwest::Client;\nuse crate::core::center;\n';
+    const files = around('rs', `${uses}pub fn w() {\n  center();\n${calls}  Client::new();\n  Client::new();\n}\n`, {
+      'Cargo.toml': '',
+      'app/lib.rs': `mod core;\nmod fake;\n${users}`,
+      'app/core.rs': 'pub fn center() {}\n',
+      'app/fake.rs': `${names.map((n) => `macro_rules! ${n} { () => {} }\n`).join('')}pub struct Client;\nimpl Client {\n  pub fn new() {}\n}\n`,
+    });
+    const a = top(await mapped('rust-foreign', files));
+    expect(a.files.rows).toEqual([
+      'app/core.rs — из файлов 12, мест 12',
+      'app/fake.rs — из файлов 12, мест 120 возможно',
+    ]);
+    expect(a.functions.rows[0]).toBe('app/core.rs:1 function center — из файлов 12, мест 12');
+    expect(a.functions.rows).toHaveLength(6);
+    for (const r of a.functions.rows.slice(1)) expect(r).toMatch(/ возможно$/);
+  });
+
+  it('Rust: a file of types counts by the use lines', async () => {
+    const a = top(
+      await mapped('rust-types', {
+        'Cargo.toml': '',
+        'src/lib.rs': 'mod types;\nmod small;\nmod again;\nmod a;\nmod b;\nmod c;\n',
+        'src/types.rs': 'pub struct Card { pub id: u32 }\npub enum Kind { A, B }\n',
+        // The name is handed on: use crate::Kind is still the file of types.
+        'src/c.rs': 'use crate::again::Kind;\npub fn w() -> Kind { Kind::A }\n',
+        'src/again.rs': 'pub use crate::types::Kind;\n',
+        'src/small.rs': 'pub fn small() {}\n',
+        'src/a.rs': 'use crate::types::{Card, Kind};\npub fn w(c: &Card) -> Kind { crate::small::small(); Kind::A }\n',
+        'src/b.rs': 'use super::types::Kind;\nuse serde::Deserialize;\npub fn w() -> Kind { Kind::A }\n',
+      }),
+    );
+    expect(a.files.rows).toEqual(['src/types.rs — из файлов 4, мест 4', 'src/small.rs — из файлов 1, мест 1']);
+  });
+
+  it('a class with one name in several files: no file is raised, and in its own file it is that one', async () => {
+    const box = 'class Box {\n  static open() {}\n}\n';
+    const root = await mapped('boxes', {
+      'one/box.js': box,
+      'two/box.js': `${box}Box.open();\n`,
+      'user.js': 'Box.open();\nBox.open();\n',
+      'core.js': 'export function center() {}\n',
+      'main.js': "import { center } from './core';\ncenter();\n",
+    });
+    const a = top(root);
+    expect(a.functions.rows).toEqual(['core.js:1 function center — из файлов 1, мест 1']);
+    expect(a.out).toMatch(/сразу к нескольким объявлениям: 2$/m);
+    const ix = links.index(cm.readMap(mapFile(root)));
+    const own = ix.resolve('two/box.js', ['open', 4, '', 'Box']);
+    expect(own.to.map((s: any) => s.file)).toEqual(['two/box.js']);
+  });
+
+  it('a class with one name in a thousand files: the time is not that of the calls times the classes', () => {
+    const files = Array.from({ length: 2000 }, (_, i) => {
+      const k = i < 1000 ? 'Box' : `K${i}`;
+      return {
+        file: `src/f${i}.js`,
+        lang: 'js',
+        imports: [],
+        symbols: [
+          { id: `a${i}`, kind: 'class', name: k, q: k, start: 1, end: 9, sig: '' },
+          { id: `b${i}`, kind: 'method', name: 'run', q: `${k}.run`, start: 2, end: 3, sig: '' },
+        ],
+        calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10, '', 'Box']),
+      };
+    });
+    const ix = links.index({ head: {}, files });
+    const t = performance.now();
+    const got = ix.top(() => false);
+    // Under a second; it was tens of seconds.
+    expect(performance.now() - t).toBeLessThan(8000);
+    expect(got.several).toBe(0);
+    expect(ix.top().several).toBe(50000);
+    expect(got.symbols).toEqual([]);
+  });
+
+  it('a function with one name inside a function of a thousand files: the calls do not keep a list each', () => {
+    const files = Array.from({ length: 2500 }, (_, i) => ({
+      file: `src/f${i}.js`,
+      lang: 'js',
+      imports: [],
+      symbols: [
+        { id: `a${i}`, kind: 'function', name: `o${i}`, q: `o${i}`, start: 1, end: 9, sig: '' },
+        { id: `b${i}`, kind: 'function', name: 'run', q: `o${i}.run`, start: 2, end: 3, sig: '' },
+      ],
+      calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10]),
+    }));
+    const ix = links.index({ head: {}, files });
+    const t = performance.now();
+    expect(ix.top().several).toBe(125000);
+    // A quarter of a second; with a list for each call it is several, and gigabytes of memory when they are kept.
+    expect(performance.now() - t).toBeLessThan(3000);
+  });
+
+  it('the help says which references are not in the map', () => {
+    const { out } = code(root, '--help');
+    for (const x of ['require', "import './x'", 'export … from', 'import *', '@/']) expect(out).toContain(x);
+  });
+
   it('every call fits several declarations: the answer does not say that nobody calls', async () => {
     const js = 'function show(x) { return x; }\n';
     const php = '<?php\nfunction show($x) {}\n';
@@ -368,8 +632,10 @@ describe('kermach code top', { timeout: 120000 }, () => {
         'none/b.php': '<?php\nfunction hide() {}\n',
         'c.php': '<?php\nshow(1);\nshow(2);\n',
       },
+      // The same called from a test.
+      { 'one/b.js': js, 'two/b.js': js, 'none/b.js': 'function hide() {}\n', 'tests/c.js': 'show(1);\nshow(2);\n' },
     ] as Files[]) {
-      const own = await mapped(`twins-${Object.keys(files)[0].split('.')[1]}`, files);
+      const own = await mapped(`twins-${Object.keys(files)[0].replace(/\W/g, '-')}`, files);
       // Calls are counted for the folder asked about: nothing in `none` can be what they mean.
       expect(code(own, 'top', '--in', 'none').out).toContain('к папке none другие файлы не обращаются');
       for (const args of [[], ['--count'], ['--in', 'one']]) {
