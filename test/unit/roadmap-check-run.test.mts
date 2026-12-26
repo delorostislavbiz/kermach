@@ -192,6 +192,7 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
       1,
     ],
     ['with its first key right after it', 'cmd/c "echo red& exit 1"', 1],
+    ['with a sign the runner does not read', '%SystemRoot%\\System32\\cm^d.exe /c "echo red& exit 3"', 3],
     ['in brackets', '(%SystemRoot%\\System32\\cmd.exe /c "echo red& exit 1")', 1],
   ])('is "failed" when the program is there, however its path is written: %s', async (_name, cmd, code) => {
     expect(await check(cmd)).toMatchObject({ st: 'failed', code });
