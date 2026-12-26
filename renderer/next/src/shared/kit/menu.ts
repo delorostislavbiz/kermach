@@ -24,6 +24,20 @@ const lost = (doc: Document): boolean =>
   !doc.activeElement || doc.activeElement === doc.body || !!doc.activeElement.closest('.dlg-menu-back, .dlg-back');
 
 /**
+ * The repeats of a key that is still down when the menu goes are for nobody: they would go on into the terminal, or answer
+ * the dialog that the item opens. The next press ends it.
+ */
+const dropRepeats = (doc: Document): void => {
+  const win = doc.defaultView;
+  const key = (ev: KeyboardEvent): void => {
+    if (!ev.repeat) return void win?.removeEventListener('keydown', key, { capture: true });
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  win?.addEventListener('keydown', key, { capture: true });
+};
+
+/**
  * What the kit leaves to the page. The focus goes back to what had it before the menu, when no menu and no dialog is open
  * any more (D-051, D-053), and only if nobody has taken it since. A key the menu took stays in it: Enter closes the menu
  * before the page hears the press, and a shortcut of the page would take it for its own.
@@ -47,6 +61,7 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
           };
           // After this update: an item of the menu may open a dialog in it, and that one is waited for too.
           queueMicrotask(() => whenFree(doc, back));
+          dropRepeats(doc);
         }),
     ),
   ),
@@ -72,6 +87,16 @@ export const KitMenu = Html.component({
   view: (h) => {
     const { x, y, items } = h.props;
     const { look, own } = h.reads;
+    // The kit tells the items apart by their values, so a second item with the same id needs another one: a plugin may give
+    // no ids, and they are all '' then.
+    const ids = new Map<string, string>();
+    const values = items.map((it) => {
+      if (it === '-' || 'head' in it) return '';
+      let value = it.id;
+      while (ids.has(value)) value += "'";
+      ids.set(value, it.id);
+      return value;
+    });
     return Menu(h, {
       props: {
         open: true,
@@ -79,12 +104,12 @@ export const KitMenu = Html.component({
         openMethod: 'mouse',
         // The layer over the window is the backdrop.
         topLayer: false,
-        items: items.flatMap((it) =>
-          it === '-' || 'head' in it ? [] : [{ value: it.id, label: it.label, disabled: it.disabled }],
+        items: items.flatMap((it, i) =>
+          it === '-' || 'head' in it ? [] : [{ value: values[i] ?? it.id, label: it.label, disabled: it.disabled }],
         ),
       },
       onEmit: (event) => {
-        if (event._tag === 'Picked') return KitMenuMessage.Chose({ id: event.value });
+        if (event._tag === 'Picked') return KitMenuMessage.Chose({ id: ids.get(event.value) ?? event.value });
         // Tab, or the focus taken from outside. The others are answered already: a choice by `Picked`, Esc by `Surface`,
         // a press outside by the backdrop.
         return event._tag === 'RequestedClose' && event.reason === 'focus-out' ? KitMenuMessage.Left() : undefined;
@@ -94,10 +119,11 @@ export const KitMenu = Html.component({
           if (it === '-') return separator(h.div.key(`-${i}`).class('sep'));
           if ('head' in it) return h.div.key(`-${i}`).class('ghead').children(it.head);
           const color = it.danger ? tone(look, 'dangerHover', '#F46E70') : tone(look, 'muted', '#8D91A5');
+          const value = values[i] ?? it.id;
           return item({
-            value: it.id,
+            value,
             element: h.div
-              .key(it.id)
+              .key(value)
               .class('item', it.danger && 'danger', it.disabled && 'off')
               .attrs({ 'data-testid': TESTID.menuItem, 'data-id': it.id })
               .attr('data-kbd', it.kbd || undefined)

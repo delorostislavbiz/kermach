@@ -91,10 +91,7 @@ describe('renderer/next: the menu on the kit', () => {
     expect(await answers((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([{ id: null }]);
   });
   it('the markup the themes, the pages and the plugins find it by is that of the menu of the program', async () => {
-    const LOOKED_AT = [
-      ...['class', 'title', 'data-testid', 'data-id', 'data-kbd', 'aria-disabled', 'width', 'stroke'],
-      ...['data-own', 'viewBox'],
-    ];
+    const LOOKED_AT = 'class title data-testid data-id data-kbd aria-disabled width stroke data-own viewBox'.split(' ');
     const drawn = (which: 'kit' | 'old') =>
       page(
         Effect.gen(function* () {

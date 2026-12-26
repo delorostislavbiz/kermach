@@ -371,6 +371,13 @@ const run = async () => {
       [await answers(), await focus(), await got(), await area('keys')],
       [[chose('open')], 'term', ['keyup Enter'], before],
     );
+    await open();
+    await held('Escape');
+    same(
+      'Esc held down: the same',
+      [await answers(), await focus(), await got(), await area('keys')],
+      [[ESC], 'term', ['keyup Escape'], before],
+    );
     await key('Enter');
     same('… and the next Enter is for the terminal', await got(), [
       'keydown Enter',
