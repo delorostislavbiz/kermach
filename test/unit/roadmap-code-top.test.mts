@@ -587,6 +587,18 @@ describe('kermach code top', { timeout: 120000 }, () => {
     ]);
     expect(a.files.rows[1]).toBe('src/box.js — из файлов 1, мест 1, ещё из файлов 5 возможно');
     expect(a.out).not.toContain('зато из большего');
+
+    // A place without exact links: a function called by its name, and a call of x.show() that may be of it.
+    const b = top(
+      await mapped('by-name-both', {
+        'js/tools.js': 'function show(x) { return x; }\n',
+        ...Object.fromEntries(Array.from({ length: 2 }, (_, i) => [`js/p${i}.js`, 'show(1);\n'])),
+        ...Object.fromEntries(Array.from({ length: 3 }, (_, i) => [`js/x${i}.js`, 'x.show(1);\n'])),
+      }),
+    );
+    expect(b.functions.rows).toEqual([
+      'js/tools.js:1 function show — из файлов 2, мест 2 возможно, ещё из файлов 3 возможно',
+    ]);
   });
 
   it('the line above the list says by itself what it is about, with functions alone too', async () => {
