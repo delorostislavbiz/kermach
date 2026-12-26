@@ -178,6 +178,8 @@ describe('renderer/next: the list of the projects window', () => {
   it('W3: the table: the states in their columns, who runs, what is hidden (t2164)', async () => {
     await open({ 'projects:list': () => FULL }, (page) =>
       Effect.sync(() => {
+        // The column of the folders is there only when there is room, so its word is in no record of the smoke checks.
+        expect(['nc', 'p'].map((c) => page.text(Locator.className(c))[0])).toEqual(['Project', 'Folder']);
         expect(page.text(Locator.className('hw'))).toEqual(['Waiting', 'Working', 'Done', 'Background', 'Agents']);
         expect(classes(page.all(Locator.testId('projects.row')))).toEqual([
           'row trow need',

@@ -745,12 +745,13 @@ const frameProbe = async (w) => {
     root.classList.remove('mac');
     return { left, own };
   })()`);
-  // Three buttons of 12 px with 8 px between them, from the place that main gives them (trafficLightPosition).
-  const BUTTONS = 14 + 3 * 12 + 2 * 8;
+  // Three buttons of 12 px with 8 px between them, from the place that main gives them on macOS: only its text says it here.
+  const text = fs.readFileSync(path.join(ROOT, 'main', 'project-window.ts'), 'utf8');
+  const from = Number(/trafficLightPosition: \{ x: (\d+)/.exec(text)?.[1] ?? NaN);
   check(
     'on macOS the title leaves room for the three buttons of the system and has none of its own',
-    parseFloat(mac.left) >= BUTTONS && mac.own === 'none',
-    JSON.stringify(mac),
+    parseFloat(mac.left) >= from + 3 * 12 + 2 * 8 && mac.own === 'none',
+    `the buttons are from ${from}, ${JSON.stringify(mac)}`,
   );
 
   const lay = (id) => choose(w, () => press(w, '#layoutBtn'), id);

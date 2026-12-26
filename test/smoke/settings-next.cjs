@@ -165,6 +165,18 @@ const sideOf = (w) => {
       wc.sendInputEvent({ type, x: Math.round(at[0]), y: Math.round(at[1]), button: 'left', clickCount: 1 });
     await until(`the press comes to the page: ${sel}`, `${HEARD} > ${was}`);
   };
+  /** Turns the wheel over a part, at its left edge, where there is no field, until the part is at its end or two seconds are over. */
+  const wheelDown = async (sel) => {
+    const el = `document.querySelector(${JSON.stringify(sel)})`;
+    const [x, y] = await js(
+      `(() => { const r = ${el}.getBoundingClientRect(); return [Math.round(r.x + 3), Math.round(r.y + r.height / 2)]; })()`,
+    );
+    for (let i = 0; i < 40; i++) {
+      if (await js(`${el}.scrollTop + ${el}.clientHeight >= ${el}.scrollHeight - 1`)) return;
+      wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -400, canScroll: true });
+      await sleep(50);
+    }
+  };
   const type = async (sel, text) => {
     await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'nearest' });
       el.focus(); el.select(); })()`);
@@ -204,7 +216,7 @@ const sideOf = (w) => {
     await sleep(100);
     fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
   };
-  return { js, read, calls, settle, key, press, type, choose, open, shot, until };
+  return { js, read, calls, settle, key, press, wheelDown, type, choose, open, shot, until };
 };
 
 const nav = (p) => `.set-nav button[data-p="${p}"]`;
@@ -497,7 +509,10 @@ const look = async (s) => {
   }
   return out;
 };
-/** In windows this high each section is scrolled to its end: what of it is out of sight, and whether it had to be scrolled. */
+/**
+ * In windows this high each section is scrolled to its end with the wheel of the mouse, as a person does: what of it is still out
+ * of sight, and which sections the wheel moved. A page that is scrolled from its code moves even when a person cannot scroll it.
+ */
 const low = async (s) => {
   const out = [];
   const higher = [];
@@ -506,18 +521,18 @@ const low = async (s) => {
     for (const p of PANES) {
       await s.press(nav(p));
       await s.settle();
+      await s.wheelDown('.set-main');
       const got = await s.js(`(() => {
         const main = document.querySelector('.set-main');
-        main.scrollTop = main.scrollHeight;
         const bottom = (el) => el.getBoundingClientRect().bottom;
         const rows = [...document.querySelectorAll('.set-pane:not([hidden]) *')].filter((x) => x.getClientRects().length);
         const { x, y, width, height } = document.querySelector('.dlg .cancel.ok').getBoundingClientRect();
         const wrong = [];
         if (!rows.length || Math.max(...rows.map(bottom)) > bottom(main) + 1) wrong.push('the last row');
         if (!document.elementFromPoint(x + width / 2, y + height / 2)?.matches('.cancel.ok')) wrong.push('"Close"');
-        return { wrong, scrolls: main.scrollHeight > main.clientHeight };
+        return { wrong, scrolled: main.scrollTop > 0 };
       })()`);
-      if (got.scrolls) higher.push(`${height}, ${p}`);
+      if (got.scrolled) higher.push(`${height}, ${p}`);
       out.push(...got.wrong.map((x) => `${height} points high, ${p}: ${x}`));
     }
   }
@@ -611,7 +626,11 @@ const run = async () => {
     const typed = ['.acmd pass show', '.gam 7', '.tdup 25'].map((x) => `${x} cursor true asked true`).join('; ');
     check('the window is left with the cursor in a field: the field keeps its text', fields === typed, fields);
     // "Plugins" is higher than its place at 700 points already: the list scrolls, the buttons under it stay.
-    check('a section that is higher than its place scrolls', higher.includes(`${HEIGHT}, plg`), higher.join('; '));
+    check(
+      'the wheel scrolls a section that is higher than its place',
+      higher.includes(`${HEIGHT}, plg`),
+      higher.join('; '),
+    );
     check('the last row of each section and "Close" can be reached in a low window', !out.length, out.join('; '));
     check('no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 600));
     check('the window was never visible', !w.isVisible());

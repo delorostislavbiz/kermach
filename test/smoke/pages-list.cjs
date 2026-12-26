@@ -380,6 +380,8 @@ const sides = async ({ w, js, size, dress, type, settle, hold, shot, read, write
       const sized = await size(width);
       if (!sized.ok) check(of('sized'), false, sized.extra);
       await start();
+      // A press on a section leaves the focus where it is, and the steps before this look end in other places: both looks
+      // begin in the search, so one record holds both.
       await js(`document.getElementById('q').focus()`);
       const other = look !== LOOKS[0];
       for (const sec of other ? ['wait', 'g:g3'] : ['wait', 'run', 'pin', 'g:g1', 'g:g3', 'g:_none']) {
