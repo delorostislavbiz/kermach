@@ -691,6 +691,76 @@ describe('the removal of a copy that was prepared', { timeout: 120000 }, () => {
     expect(await worktree.remove(copy.path, { made: MADE })).toMatchObject({ removed: true, branchDeleted: false });
     expect(git(project, 'show', `${copy.branch}:src/t1.js`)).toBe('1\n');
   });
+
+  // Git does not collapse such a file into its folder: the folder is not ignored as a whole, the file is by its own line.
+  const INSIDE: [string, string, string, string[]][] = [
+    ['a settings file in node_modules', '.env\n', 'node_modules/a/.env', []],
+    ['a map in a folder the caller names', '*.map\n', 'build/x.map', ['build']],
+    ['a log deep in node_modules of a package', '*.log\n', 'packages/a/node_modules/b/c/run.log', []],
+  ];
+  for (const [say, ignore, file, made] of INSIDE)
+    it(`${say}, ignored by a line of its own, is no work`, async () => {
+      const copy = await newCopy(newProject({ '.gitignore': ignore, 'packages/a/a.js': '1\n' }));
+      // With a file beside it that no line ignores, else git names the whole folder.
+      put(copy.path, { [file]: 'of the preparation\n', [`${path.posix.dirname(file)}/index.js`]: '1\n' });
+      expect(await worktree.remove(copy.path, { made })).toMatchObject({ removed: true, branchDeleted: true });
+      expect(fs.existsSync(copy.path)).toBe(false);
+    });
+
+  const KEPT: [string, Files, Files, string][] = [
+    ['in a folder with a name that ends in node_modules', {}, { 'my_node_modules/a/.env': ENV }, 'my_node_modules/'],
+    ['in a named folder that has files under git', { 'build/pack.js': '1\n' }, { 'build/x.map': '1\n' }, 'build/x.map'],
+    ['beside a folder of the preparation', {}, { 'notes.log': '1\n' }, 'notes.log'],
+  ];
+  for (const [say, committed, files, name] of KEPT)
+    it(`an ignored file ${say} still stops it, and only that is named`, async () => {
+      const copy = await newCopy(newProject({ '.gitignore': '.env\n*.map\n*.log\n', ...committed }));
+      prepare(copy.path);
+      put(copy.path, { 'node_modules/ms/.env': '1\n', ...files });
+      const r = await worktree.remove(copy.path, { made: ['build'] });
+      const dirty = ('dirty' in r && r.dirty) || [];
+      expect(dirty.filter((l) => !l.endsWith(':')).map((l) => l.trim())).toEqual([name]);
+      for (const [f, text] of Object.entries(files)) expect(read(copy.path, f)).toBe(text);
+    });
+});
+
+describe('the questions to git when a copy is removed', { timeout: 120000 }, () => {
+  // Git answers with the real path of the repository. The folder of the project may be spelled another way: through a
+  // link, or with a short 8.3 name in it. That is one folder, so no more is asked about it.
+  for (const how of ['as git spells it', 'through a link'] as const)
+    it(`an ordinary removal asks the same, with the folder of the project ${how}`, async () => {
+      let project = fs.realpathSync.native(newProject({ '.gitignore': '.env\n' }, { '.env': ENV }));
+      const name = path.basename(project);
+      if (how === 'through a link') {
+        fs.symlinkSync(project, `${project}-link`, 'junction');
+        project = `${project}-link`;
+      }
+      const copy = await newCopy(project);
+      const asked = vi.spyOn(require('../../dist/main/processes.js').processes(), 'execFile');
+      try {
+        expect(await worktree.leftovers(copy.path)).toEqual([]);
+        expect(await worktree.remove(copy.path)).toMatchObject({ removed: true, branchDeleted: true });
+        const said = asked.mock.calls.map((call) => {
+          const [, args, options] = call as unknown as [string, string[], { cwd: string }];
+          const where = path.basename(options.cwd);
+          return `${where === copy.name ? 'copy' : where}: ${args.join(' ')}`;
+        });
+        const status = 'copy: -c core.quotePath=false status --porcelain --ignored';
+        const common = 'copy: rev-parse --path-format=absolute --git-common-dir';
+        expect(said).toEqual([
+          status,
+          common,
+          common,
+          status,
+          common,
+          'copy: rev-parse --abbrev-ref HEAD',
+          `${name}: worktree prune`,
+          `${name}: branch -d ${copy.branch}`,
+        ]);
+      } finally {
+        asked.mockRestore();
+      }
+    });
 });
 
 describe('the removal of a copy with commits that no branch has', { timeout: 120000 }, () => {
