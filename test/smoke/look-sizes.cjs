@@ -135,6 +135,7 @@ electron.ipcMain.handle = (channel, answer) =>
 const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./browser-common.cjs');
 const menusInside = require('./menu-inside.cjs');
 const { ROUND, rounded } = require('./corners.cjs');
+const { emit } = require('../../dist/main/ipc/adapter');
 
 // The agents are found in the PATH: stand-ins, never the real ones. One more than Claude and Codex, which are built in: only
 // such an agent has a tick in the dialog "Agents", a switch in Settings and a place in the group of agents of the menu "+".
@@ -500,6 +501,9 @@ const steps = async (p, d) => {
     p.wc.send('projects:railChanged');
   };
 
+  /** "Tasks" reads its projects again when a file of a task changes: this is that event, given by the check. */
+  const tasksAgain = () => emit(tasks, 'plugin:event', { id: 'tasks', event: 'changed' });
+
   for (const ui of LOOKS) {
     await wear(ui);
 
@@ -547,6 +551,9 @@ const steps = async (p, d) => {
     await at('project', 'a project with a picture');
     await shown('#list [data-id] img', projects);
     await at('projects', 'the list with a picture', projects);
+    // "Tasks" may read the projects at any moment, also in this one: here it always does.
+    tasksAgain();
+    await shown('.nav > img', tasks);
     await press('[data-testid="projects.view-tiles"]', projects);
     await shown('#list .tile img', projects);
     await at('projects', 'the tiles with a picture', projects);
@@ -554,6 +561,8 @@ const steps = async (p, d) => {
     await pictured('');
     await gone('#sideProjList .tile > img');
     await gone('#list [data-id] img', projects);
+    tasksAgain();
+    await gone('.nav > img', tasks);
 
     // ---- the dialogs ----
     const tabMenu = () =>
