@@ -521,12 +521,12 @@ const steps = async (p, d) => {
     await js(`window.kermach.settings.set({ ui: '${ui}' }).then(() => 0)`);
     await until(() => js(`document.documentElement.dataset.ui === '${ui}'`));
     const button = await until(() => p.middle('#tbBrowser'), 20);
-    const where = button && (await settled(place, (x) => x.size[0] === 30));
+    const where = button && (await settled(place, (x) => x.size[0] === 26));
     seen(`the button in the look ${ui}`, where);
     check(
       `B12: in the look ${ui} the button "Browser" stands at the right of the strip, right before "Layout"`,
       !!where &&
-        where.size.join() === '30,30' &&
+        where.size.join() === '26,26' &&
         where.freeBefore > 40 &&
         where.toLayout >= 0 &&
         where.toLayout <= 8 &&
