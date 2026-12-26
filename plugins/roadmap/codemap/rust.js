@@ -932,8 +932,8 @@ function linker(files, byName, parentOf, project) {
     for (let n = names.length; n > inner.length; n--) {
       const where = names.slice(0, n);
       const rows = importsOf(file, where.join('.'));
-      // struct Board inside a function, and Board::new() there.
-      if (!rows.length && !at(file, [...where, parts[0]].join('.')).some((s) => TYPES.has(s.kind) || (parts.length > 1 && s.kind === 'module'))) continue;
+      // struct Board inside a function, and Board::new() there; a function there, looked for from another one with a `*`.
+      if (!rows.length && !at(file, [...where, parts[0]].join('.')).some((s) => TYPES.has(s.kind) || parts.length === 1 || s.kind === 'module')) continue;
       const here = walk({ file, inner: where }, parts);
       got = joined(got, here);
       if (got && !got.open) return doubt(got);
@@ -1230,8 +1230,10 @@ function linker(files, byName, parentOf, project) {
       });
       const deep = Math.max(0, ...local.map((s) => parentOf(s).length));
       const nearest = local.filter((s) => parentOf(s).length === deep);
-      // Next to a `use` of the same name in that function or module they are two variants, reach() finds both.
-      if (nearest.length && !importsOf(file, parentOf(nearest[0])).some((r) => r[0] === name)) return hit(nearest, 'file');
+      // Next to a `use` of the same name in that function or module they are two variants, reach() finds both. A `*` of a function in between is nearer.
+      let others = nearest.length > 0 && importsOf(file, parentOf(nearest[0])).some((r) => r[0] === name);
+      for (let q = cq; nearest.length && !others && q.length > deep; q = q.slice(0, Math.max(0, q.lastIndexOf('.')))) others = importsOf(file, q).some((r) => r[0] === name || r[0] === '*');
+      if (nearest.length && !others) return hit(nearest, 'file');
       const got = reach(file, cq, [name]);
       const to = [...new Set([...(got?.to || []), ...lostOf(got, kind)])].filter(free);
       return to.length ? hit(to, to[0].file === file ? 'file' : 'import', doubted(got)) : guessed([name]);
