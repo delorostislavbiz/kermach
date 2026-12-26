@@ -402,6 +402,43 @@ describe('the menu of a project (m05 S5, W11)', () => {
     );
   });
 
+  it('a new copy where git sees settings files: they are named first, and the copy opens on the word of the person', async () => {
+    const made = project('a2');
+    let there = false;
+    const handlers: Handlers = {
+      ...GIT,
+      'projects:list': () => listOf(there ? [project('a'), made] : [project('a')]),
+      'projects:copy': () => {
+        there = true;
+        return { ok: true, project: made, copied: 2, seen: '.env, config/.env' };
+      },
+      'projects:open': () => ({ ok: true }),
+    };
+    for (const yes of [true, false])
+      await open(handlers, (page) =>
+        Effect.gen(function* () {
+          const opened = () => asked(page).filter(([what]) => what === 'open');
+          yield* rightClick(page, 'a');
+          yield* choose(page, 'copy');
+          page.fake.fire('projects:changed');
+          yield* page.wait(300);
+          expect(question(page)).toEqual([
+            'The copy is made',
+            'git in the copy sees .env, config/.envDo not add them to git: put them into .gitignore and commit .gitignore, or the copy will not be merged.',
+            'Open the copy',
+          ]);
+          expect(opened()).toEqual([]);
+          yield* page.click(yes ? 'dialog.ok' : 'dialog.cancel');
+          yield* page.wait(300);
+          expect(opened()).toEqual(yes ? [['open', 'a2']] : []);
+          expect([page.all(Locator.testId('dialog.root')), page.text(Locator.testId('projects.error'))]).toEqual([
+            [],
+            [''],
+          ]);
+        }),
+      );
+  });
+
   it('the history is asked about, and the question says what happens to the project’s own git (t1171)', async () => {
     const ask = async (git: boolean) => {
       let seen: readonly string[] = [];

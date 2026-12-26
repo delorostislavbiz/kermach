@@ -21,7 +21,7 @@ afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }))
 // Git's settings of the machine (a global .gitignore, autocrlf, signing) must not decide here.
 fs.writeFileSync(
   path.join(work, 'gitconfig'),
-  '[user]\n\tname = t\n\temail = t@t\n[core]\n\tautocrlf = false\n[init]\n\tdefaultBranch = main\n',
+  '[user]\n\tname = t\n\temail = t@t\n[core]\n\tautocrlf = false\n[init]\n\tdefaultBranch = main\n\ttemplateDir =\n',
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
@@ -65,11 +65,21 @@ const commit = (dir: string, message: string) => {
 const leaked = (dir: string, ...refs: string[]) => git(dir, 'log', '-p', '-m', ...refs).includes(PASSWORD);
 
 let count = 0;
+/** The repositories newProject has made, by their committed files: a copy of a folder is much faster than four runs of git. */
+const samples = new Map<string, string>();
 function newProject(committed: Files = {}, files: Files = {}) {
+  const all = { 'src/a.js': 'module.exports = 0;\n', ...committed };
+  const key = JSON.stringify(all);
+  let sample = samples.get(key);
+  if (!sample) {
+    sample = path.join(work, `sample${samples.size}`);
+    put(sample, all);
+    git(sample, 'init', '-q');
+    commit(sample, 'first');
+    samples.set(key, sample);
+  }
   const dir = path.join(work, `p${++count}`);
-  put(dir, { 'src/a.js': 'module.exports = 0;\n', ...committed });
-  git(dir, 'init', '-q');
-  commit(dir, 'first');
+  fs.cpSync(sample, dir, { recursive: true });
   put(dir, files);
   return dir;
 }
@@ -241,11 +251,12 @@ const CASES: Case[] = [
   },
 ];
 
-describe('a settings file outside git and a copy of the project', { timeout: 120000 }, () => {
+// The tests go side by side (concurrent): most of their time git is at work.
+describe.concurrent('a settings file outside git and a copy of the project', { timeout: 120000 }, () => {
   for (const c of CASES) {
     it(`${c.say}: ${c.refused ? 'the merge is refused' : 'merged without the file'}`, async () => {
       const project = newProject(c.committed, c.files);
-      if (c.exclude) fs.writeFileSync(path.join(project, '.git', 'info', 'exclude'), c.exclude);
+      if (c.exclude) put(project, { '.git/info/exclude': c.exclude });
       if (c.say.includes('index of the project')) git(project, 'add', '.env');
       const env = Object.keys(c.files).find((f) => f.endsWith('.env')) as string;
 
@@ -337,6 +348,33 @@ describe('a settings file outside git and a copy of the project', { timeout: 120
     expect(await worktree.remove(copy.path)).toMatchObject({ dirty: ['?? .env'] });
   });
 
+  it('the project has lost a file that was brought: the removal of the copy stops and names it', async () => {
+    const files = ['.env', 'config/.env', 'build/deep/.env'];
+    const project = newProject({}, Object.fromEntries(files.map((f) => [f, ENV])));
+    const copy = await newCopy(project);
+    for (const f of files) {
+      // An empty file in the place of it is a loss too.
+      if (f === '.env') put(project, { [f]: '' });
+      else fs.rmSync(path.join(project, f));
+      // Also in a folder that the preparation of the copy made.
+      for (const opt of [{}, { made: ['build'] }]) {
+        const r = await worktree.remove(copy.path, opt);
+        const said = ('dirty' in r && r.dirty) || [];
+        expect(said.join('\n').match(/[\w/]*\.env/g), f).toEqual([f]);
+      }
+      expect(read(copy.path, f), f).toBe(ENV);
+      put(project, { [f]: 'KEY=another\n' });
+    }
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+  });
+
+  it('... with force it is the word of a person', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    fs.rmSync(path.join(project, '.env'));
+    expect(await worktree.remove(copy.path, { force: true })).toMatchObject({ removed: true });
+  });
+
   it('the project lost the file after the copy was made: the copy still knows it', async () => {
     const project = newProject({ '.gitignore': 'secrets.json\n' }, { 'secrets.json': ENV });
     const copy = await newCopy(project);
@@ -369,23 +407,6 @@ describe('a settings file outside git and a copy of the project', { timeout: 120
     expect(read(project, '.npmrc')).toBe('a=1\n');
   });
 
-  it('the list cannot be written: no file is brought, and new says so', async () => {
-    const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
-    const write = fs.writeFileSync;
-    const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation((file, ...rest) => {
-      if (String(file).endsWith('kermach-settings.json')) throw new Error('no space');
-      return write(file, ...rest);
-    });
-    try {
-      const r = await worktree.create(project, { name: 'c1' });
-      if ('error' in r) throw new Error(r.error);
-      expect(r).toMatchObject({ copied: [], skipped: ['.env'] });
-      expect(read(r.path, '.env')).toBe(null);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
   it('a file too large to be compared is refused', async () => {
     const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
     const copy = await newCopy(project);
@@ -411,7 +432,27 @@ describe('a settings file outside git and a copy of the project', { timeout: 120
   });
 });
 
-describe('the folder of the copy was removed by hand', { timeout: 120000 }, () => {
+// Alone, not side by side with the others: it puts its own function in the place of one of the disk.
+describe('the list of the files that were brought', { timeout: 120000 }, () => {
+  it('the list cannot be written: no file is brought, and new says so', async () => {
+    const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
+    const write = fs.writeFileSync;
+    const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation((file, ...rest) => {
+      if (String(file).endsWith('kermach-settings.json')) throw new Error('no space');
+      return write(file, ...rest);
+    });
+    try {
+      const r = await worktree.create(project, { name: 'c1' });
+      if ('error' in r) throw new Error(r.error);
+      expect(r).toMatchObject({ copied: [], skipped: ['.env'] });
+      expect(read(r.path, '.env')).toBe(null);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe.concurrent('the folder of the copy was removed by hand', { timeout: 120000 }, () => {
   /** The agent recorded the file, maybe under another name; then the file is gone from the project, and the folder of the copy too. */
   async function gone(project: string, from: string, to = from) {
     const copy = await newCopy(project);
@@ -466,7 +507,7 @@ describe('the folder of the copy was removed by hand', { timeout: 120000 }, () =
   });
 });
 
-describe('a file of the person under another name', { timeout: 120000 }, () => {
+describe.concurrent('a file of the person under another name', { timeout: 120000 }, () => {
   const LONG = `${ENV}PORT=3000\nNODE_ENV=development\nMAIL_HOST=mail.example.test\n`;
   const copied = (copy: string, to: string) => fs.copyFileSync(path.join(copy, '.env'), path.join(copy, to));
   type How = 'edits' | 'alone' | 'committed' | 'taken out';
@@ -534,19 +575,48 @@ describe('a file of the person under another name', { timeout: 120000 }, () => {
     expect(leaked(project, '--all')).toBe(false);
   });
 
-  it('the same password beside a comment, in quotes, or in an address with another end', async () => {
+  it('... and an edit of the text: the list knows the values, also when the project has no such file any more', async () => {
+    for (const [now, folder] of [
+      ['KEY=another\n', true],
+      [null, true],
+      [null, false],
+    ] as const) {
+      const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
+      const copy = await newCopy(project);
+      fs.rmSync(path.join(copy.path, '.env'));
+      put(copy.path, { '.env.local': `${ENV}PORT=1\n` });
+      commit(copy.path, 'agent');
+      if (now) put(project, { '.env': now });
+      else fs.rmSync(path.join(project, '.env'));
+      if (!folder) fs.rmSync(copy.path, { recursive: true, force: true, maxRetries: 5 });
+      const r = await worktree.mergeCopy(project, copy);
+      expect(r, `${now}, ${folder}`).toMatchObject({ error: expect.stringContaining('.env.local') });
+      expect(leaked(project, 'HEAD')).toBe(false);
+    }
+  });
+
+  it('the list has the marks of the values, not the values', async () => {
+    const copy = await newCopy(newProject({ '.gitignore': '.env\n' }, { '.env': ENV }));
+    const list = read(git(copy.path, 'rev-parse', '--absolute-git-dir').trim(), 'kermach-settings.json') || '';
+    expect(Object.keys(JSON.parse(list))).toEqual(['.env']);
+    expect(list).not.toContain(PASSWORD);
+  });
+
+  it('the same password beside a comment, in quotes, in an address with another end, or in a file of another kind', async () => {
     const url = (end: string) => `DATABASE_URL=postgres://app:${PASSWORD}@localhost:5432/${end}\n`;
-    for (const [person, agent] of [
+    for (const [person, agent, from = '.env'] of [
       [`KEY=${PASSWORD} # prod\n`, ENV],
       [ENV, `KEY="${PASSWORD}" # tests\n`],
       [`KEY='${PASSWORD}'\n`, `KEY=${PASSWORD}\t# tests\n`],
       [url('dev'), url('test')],
       [url('dev'), ENV],
-    ] as const) {
-      const project = newProject({ '.gitignore': '.env\n' }, { '.env': person });
+      [`machine api.example.test login app password ${PASSWORD}\n`, ENV, '.netrc'],
+      [`{"db":{"user":"app","password":"${PASSWORD}"}}`, ENV, 'secrets.json'],
+    ]) {
+      const project = newProject({ '.gitignore': `${from}\n` }, { [from]: person! });
       const copy = await newCopy(project);
-      put(copy.path, { '.env.test': agent });
-      expect(await take(project, copy), agent).toContain('.env.test');
+      put(copy.path, { '.env.test': agent! });
+      expect(await take(project, copy), person).toContain('.env.test');
       expect(leaked(project, '--all')).toBe(false);
     }
   });
@@ -565,6 +635,30 @@ describe('a file of the person under another name', { timeout: 120000 }, () => {
       `https://app:${PASSWORD}@example.test/v1`,
     ])
       expect(values(secret), secret).toContain(secret);
+  });
+
+  it('.netrc and JSON on one line: the passwords, not the names beside them', () => {
+    const values = (text: string) => [...marksOf(text)].filter((m) => !m.startsWith('sha256:'));
+    const login = 'machine api.example.test login deploy-bot';
+    expect(values(`${login} password ${PASSWORD}`)).toEqual([PASSWORD]);
+    expect(values(`${login}\n\tpassword "${PASSWORD}"\n`)).toEqual([PASSWORD]);
+    expect(values(`machine api.example.test\n  login deploy-bot\n  account ${PASSWORD}\n`)).toEqual([PASSWORD]);
+    expect(values(`password = ${PASSWORD}`)).toEqual([PASSWORD]);
+
+    const odd = `a"\\${PASSWORD}`;
+    const json = JSON.stringify({
+      client_id: 'short',
+      nested: [{ auth_token: odd }],
+      api_number: 1234567890,
+      port: 80,
+    });
+    expect(values(json)).toEqual(expect.arrayContaining([odd, '1234567890']));
+    for (const name of ['client_id', 'auth_token', 'api_number']) expect(values(json)).not.toContain(name);
+    // Several pairs on a line of a longer file, and a private key inside of a value.
+    expect(values(`{\n  "user": "app", "password": "${PASSWORD}"\n}`)).toContain(PASSWORD);
+    const pem = `-----BEGIN KEY-----\n${PASSWORD}\n-----END KEY-----\n`;
+    expect(values(JSON.stringify({ private_key: pem }))).toContain(PASSWORD);
+    expect(values('{"registry":"https://registry.example.test/","mode":"production"}')).toEqual([]);
   });
 
   it('an address both files have does not stop a new file of the agent', async () => {
@@ -603,7 +697,7 @@ describe('a file of the person under another name', { timeout: 120000 }, () => {
   });
 });
 
-describe('a new settings file of the agent is its work', { timeout: 120000 }, () => {
+describe.concurrent('a new settings file of the agent is its work', { timeout: 120000 }, () => {
   const NEW = { '.env.development': 'PORT=1\n' };
   it('a copy of a project without settings files, and of one with them', async () => {
     for (const files of [{}, { '.env': ENV }] as Files[]) {
@@ -654,7 +748,7 @@ describe('a new settings file of the agent is its work', { timeout: 120000 }, ()
   });
 });
 
-describe('the names of the folders and the place of the project', { timeout: 120000 }, () => {
+describe.concurrent('the names of the folders and the place of the project', { timeout: 120000 }, () => {
   for (const env of ['config/.env', 'my conf/.env', 'настройки/.env', 'my conf/deep/.env']) {
     it(`${env}: a copy that is only made has no edits and goes away without a question`, async () => {
       const project = newProject({}, { [env]: ENV });
@@ -712,11 +806,13 @@ describe('the names of the folders and the place of the project', { timeout: 120
   });
 });
 
-describe('a copy made by an earlier version: no list of the files', { timeout: 120000 }, () => {
+describe.concurrent('a copy made by an earlier version: no list of the files', { timeout: 120000 }, () => {
   /** As 1.3.0 did it: a snapshot of everything git sees, then the ignored settings files. */
   function oldCopy(project: string, ...copied: string[]): Copy {
-    const index = path.join(work, `index-${count}`);
-    const env = { ...process.env, GIT_INDEX_FILE: index };
+    const index = `${project}-index`;
+    // The snapshot is known by who wrote it.
+    const who = { GIT_AUTHOR_EMAIL: 'copy@kermach.local', GIT_COMMITTER_EMAIL: 'copy@kermach.local' };
+    const env = { ...process.env, ...who, GIT_INDEX_FILE: index };
     const run = (...args: string[]) =>
       execFileSync('git', args, { cwd: project, env, encoding: 'utf8', stdio: 'pipe', windowsHide: true }).trim();
     run('read-tree', 'HEAD');
@@ -751,6 +847,40 @@ describe('a copy made by an earlier version: no list of the files', { timeout: 1
     }
   });
 
+  it('a settings file of its snapshot is the file of the person, also when the project has it no more', async () => {
+    const ways: [string, (copy: string) => void][] = [
+      ['server.key', () => {}],
+      ['secrets.json', (copy) => void git(copy, 'rm', '-q', 'secrets.json')],
+      // The agent takes the later commits of the project into the copy.
+      ['conf/server.pem', (copy) => void git(copy, 'merge', '-q', '-m', 'merge', 'main')],
+      ['.npmrc', (copy) => void git(copy, 'rebase', '-q', 'main')],
+    ];
+    for (const [name, agent] of ways) {
+      const project = newProject({}, { [name]: ENV });
+      const copy = oldCopy(project);
+      fs.rmSync(path.join(project, name));
+      put(project, { 'src/b.js': 'module.exports = 2;\n' });
+      commit(project, 'later');
+      agent(copy.path);
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      const before = [state(project), state(copy.path)];
+      expect(await take(project, copy), name).toContain(name);
+      expect(leaked(project, 'HEAD'), name).toBe(false);
+      expect([state(project), state(copy.path)], name).toEqual(before);
+      commit(copy.path, 'agent');
+      expect(await worktree.mergeCopy(project, copy), name).toMatchObject({ error: expect.stringContaining(name) });
+    }
+  });
+
+  it('... until the person puts it under git', async () => {
+    const project = newProject({}, { '.npmrc': 'engine-strict=true\n' });
+    const copy = oldCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toContain('.npmrc');
+    commit(project, 'npmrc');
+    expect(await take(project, copy)).toBe('');
+  });
+
   it('a new .env.development is refused by name and stays: nobody can say whose it is', async () => {
     const project = newProject();
     const copy = oldCopy(project);
@@ -765,7 +895,7 @@ describe('a copy made by an earlier version: no list of the files', { timeout: 1
   });
 });
 
-describe('what is not a settings file outside git goes as before', { timeout: 120000 }, () => {
+describe.concurrent('what is not a settings file outside git goes as before', { timeout: 120000 }, () => {
   it('.npmrc under git, with an edit of the person', async () => {
     const project = newProject({ '.npmrc': 'a=1\n' }, { '.npmrc': 'a=2\n' });
     const copy = await newCopy(project);
@@ -806,7 +936,7 @@ describe('what is not a settings file outside git goes as before', { timeout: 12
   });
 });
 
-describe('a job on credits', { timeout: 120000 }, () => {
+describe.concurrent('a job on credits', { timeout: 120000 }, () => {
   it('a run after «Reject» takes a name with a number', async () => {
     const project = newProject();
     // What «Reject» leaves: a branch that is not merged.
@@ -844,7 +974,7 @@ describe('a job on credits', { timeout: 120000 }, () => {
   });
 });
 
-describe('kermach copy', { timeout: 120000 }, () => {
+describe.concurrent('kermach copy', { timeout: 120000 }, () => {
   const run = (cwd: string, ...args: string[]) => {
     const env = guard.scrub(process.env);
     for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
