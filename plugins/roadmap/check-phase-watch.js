@@ -31,6 +31,9 @@ function watch(d) {
   let more = false;
   const lang = () => board.boardLang(project);
   const verdict = () => rule.verdictOf(dataDir, project);
+  /** Asked for every phase of a board: the approvals are read once for it. @type {WeakMap<any, import('./check-allow.js').Verdict>} */
+  const seen = new WeakMap();
+  const verdictFor = (/** @type {any} */ b) => { let v = seen.get(b); if (!v) { v = verdict(); seen.set(b, v); } return v; };
   const wake = (/** @type {number} */ ms) => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { timer = null; if (!d.stopped()) d.sync(); }, ms);
@@ -100,12 +103,12 @@ function watch(d) {
     },
     /** The phase is over, but its check has not passed: it is not given to acceptance. The word of the person is above the check. @param {any} b @param {any} f */
     shut(b, f) {
-      const w = rule.viewOf(dataDir, project, b, f, d.held);
+      const w = rule.viewOf(dataDir, project, b, f, d.held, verdictFor(b));
       return !!w && w.st !== 'passed' && !rule.isSkipped(dataDir, project, b, f);
     },
     /** What the window shows of the phases that are over. @param {any} b @returns {Record<string, any>} */
     view(b) {
-      const v = verdict();
+      const v = verdictFor(b);
       /** @type {Record<string, any>} */
       const out = {};
       if (v.st === 'none') return out;
@@ -128,11 +131,11 @@ function watch(d) {
     /** The line for the facts of acceptance; '' if there is nothing to check. @param {any} b @param {string} id */
     fact(b, id) {
       const f = b.phases.find((/** @type {any} */ x) => x.id === id);
-      const w = f ? rule.viewOf(dataDir, project, b, f, d.held) : null;
+      const w = f ? rule.viewOf(dataDir, project, b, f, d.held, verdictFor(b)) : null;
       return w ? rule.factOf(w, lang(), busy) : '';
     },
-    /** The person wants the check once more. @param {string} id */
-    check(id) { if (!going) { again = id; later = 0; } d.sync(); },
+    /** The person wants the check once more; while another one goes, after it. @param {string} id */
+    check(id) { again = id; later = 0; if (going) more = true; d.sync(); },
     stop() { if (timer) clearTimeout(timer); timer = null; if (going) going.ctl.abort(); },
   };
 }

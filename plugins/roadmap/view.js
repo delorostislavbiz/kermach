@@ -28,8 +28,14 @@ const LEFT = new Set(['done', 'fail', 'closed', 'off']);
 /** The board has read the word of the key in any of its languages. */
 const draft = (/** @type {any} */ c) => !!c.draft;
 
-/** A phase is done as the window counts it: with signs when all are checked, without them by the status in the file. @param {any} f */
-const phaseDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
+/**
+ * A phase is done as the window counts it (phDone): with signs when all are checked and the check of the whole project, if there is one, has passed;
+ * without them by the status in the file. @param {any} f @param {any} b
+ */
+const phaseDone = (f, b) => {
+  const check = b.phaseChecks && b.phaseChecks[f.id];
+  return f.criteria && f.criteria.length ? !!f.ready && !(check && check.st !== 'passed') : f.status === 'готова';
+};
 
 /** A job on credits that still holds its card; one whose runner has died does not. @param {any} j */
 const held = (j) => !!j && (j.status === 'в очереди' || (j.status === 'идёт' && j.running !== false));
@@ -148,8 +154,8 @@ function build(b, opt) {
   const inbox = groups(b.inbox || []);
   // The current phase: where somebody works or has asked; then the first that is on; then the first that is not done; then the last.
   const busy = (/** @type {any} */ f) => phases[f.id].work.length || phases[f.id].wait.some((r) => r.why === 'question');
-  const cur = b.phases.find(busy) || b.phases.find((/** @type {any} */ f) => f.status === 'идёт' && !phaseDone(f))
-    || b.phases.find((/** @type {any} */ f) => !phaseDone(f)) || b.phases.at(-1);
+  const cur = b.phases.find(busy) || b.phases.find((/** @type {any} */ f) => f.status === 'идёт' && !phaseDone(f, b))
+    || b.phases.find((/** @type {any} */ f) => !phaseDone(f, b)) || b.phases.at(-1);
   return { phases, inbox, current: cur ? cur.id : '', totals };
 }
 

@@ -342,7 +342,8 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        В паспорте есть check_all — сначала общая проверка проекта, до 10 минут: не прошла,
                                        не утверждена человеком или работают агенты — код 4 и причина, без инструкции
   kermach roadmap accept fN --without-check
-                                       то же без общей проверки: только если так решил человек
+                                       то же без общей проверки: только если так решил человек.
+                                       Из вкладки агента карты — отказ, код 5
   kermach roadmap human [--all]        что проверить человеку: открытые части строк «Не проверено человеком» из файлов фаз,
                                        по всем фазам. --all — и закрытые, с отметкой. Только главная и сопутствующая:
                                        из вкладки агента карты — отказ, код 5
@@ -1121,6 +1122,12 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
         'roadmap accept: нужен один номер фазы, например kermach roadmap accept f1. Справка — kermach roadmap --help',
         1,
       );
+    // As with human and answer: a batch of cards and the builder are refused too.
+    if (without && ENV('CARD'))
+      die(
+        'roadmap accept --without-check: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Принять фазу без общей проверки может только человек: в окне «Роадмап» или через главную сессию',
+        5,
+      );
     return { accept: rest[1], without };
   }
   // t1328: status [fN] — a short summary of the board: by phase, cards waiting for an answer, in progress, review findings.
@@ -1534,7 +1541,7 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => l.startsWith('Вопрос'));
+    .find((l) => /^Вопрос/.test(l));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1798,7 +1805,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
+  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -1943,7 +1950,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || ch.trim().startsWith('нужна доработка');
+  const back = round > 1 || /^нужна доработка/.test(ch.trim());
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2198,7 +2205,7 @@ async function roadmap(o: any) {
         print: (s: string) => process.stderr.write(`kermach: ${clean(s)}\n`),
       });
       if (r.view && r.view.st !== 'passed' && !o.without) {
-        process.stderr.write(`${clean(phase.refusal(r.view, o.accept, lang, r.busy, r.same))}\n`);
+        process.stderr.write(`${clean(phase.refusal(r.view, o.accept, lang, { ...r, agent: !!ENV('CARD') }))}\n`);
         process.exitCode = 4;
         return;
       }
@@ -2685,7 +2692,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
+  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);

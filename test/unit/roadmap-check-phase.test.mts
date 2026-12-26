@@ -509,6 +509,19 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect((await p.accept()).code).toBe(4);
   });
 
+  it('the same while the window was closed', async () => {
+    const p = start(red);
+    expect((await p.accept()).code).toBe(4);
+    expect((await p.accept('f1', '--without-check')).code).toBe(0);
+    p.put('в работе');
+    p.put('готово');
+    await p.open();
+    await until(() => p.runs() === 2, 8000);
+    await rest(500);
+    expect((await p.handle('accept', 'f1')).text).toBeUndefined();
+    expect(await p.report()).toBeUndefined();
+  });
+
   it('the button is not lost while the check of another phase goes on', async () => {
     const p = start({ ...red, t2: { phase: 'f2' } }, { phases: { f1: 'идёт', f2: 'идёт' } });
     p.put('ждёт ответа', 't2');
@@ -539,7 +552,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     expect(r.out).not.toContain(STEPS);
   };
 
-  it('code 1', async () => {
+  it('code 1: the window, the result of the phase and the command are shut', async () => {
     const p = start(red);
     await p.open();
     await until(() => p.head('check_result'), 8000);
@@ -579,7 +592,12 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     fs.writeFileSync(path.join(p.root, 't1.md'), p.text('t1').replace('\nkind: ', `\ncheck_run: ${own}\nkind: `));
     allow.approve(p.data, p.project, { id: 't1', check_run: own }, { line: own, pattern: own, at: '2020-01-01 09:00' });
     await p.open();
+    // Nobody has judged this "done": the window is closed.
+    p.shut();
     p.put('готово');
+    const r = await p.accept();
+    expect(p.runs(), r.out).toBe(0);
+    await p.open();
     await until(() => p.head('check_result', 't1'), 8000);
     expect(p.head('check_result', 't1')).toMatch(/^не прошла/);
     await rest(1000);

@@ -6933,6 +6933,8 @@ module.exports = (ctx) => {
         const id = String(args[0] || ''), o = args[1] && typeof args[1] === 'object' ? args[1] : {};
         return checkOf(id, (c) => {
           checkAllow.approve(ctx.dataDir, project, c, { line: String(o.line ?? ''), pattern: String(o.pattern ?? ''), at: board.stamp() });
+          // The command of the passport has no launch of its own to be kept from.
+          if (id === checkPhase.ID) checkAllow.remember(ctx.dataDir, project, [c]);
           ctx.log(`${id}: команда проверки утверждена человеком: ${String(o.pattern ?? '').slice(0, 500)}`);
           cmdChecks.consented();
         });
