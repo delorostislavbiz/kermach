@@ -263,8 +263,9 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(a.files.total).toBe(60);
     expect(a.functions.total).toBe(60);
     expect(a.files.rows.length + a.functions.rows.length).toBe(15);
-    expect(a.out).not.toContain('возможно');
-    for (const r of [...a.files.rows, ...a.functions.rows]) expect(r).toMatch(/ — из файлов \d+, мест \d+$/);
+    // The files a….js call by require('…').f(): whose f it is, the map does not tell, so they are by name, beside the exact b….js.
+    for (const r of [...a.files.rows, ...a.functions.rows])
+      expect(r).toMatch(/ — из файлов (\d+), мест \1, ещё из файлов \1 возможно$/);
     expect(a.out).toMatch(/^показано 15 из 120, сначала те, к которым обращаются чаще/m);
   });
 
@@ -406,6 +407,46 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(own.files.rows).toEqual(['app/__init__.py — из файлов 12, мест 12']);
   });
 
+  it('Python: a function named as a module of its package is still called', async () => {
+    const def = 'def center(x):\n    return x\n';
+    const text = 'from app import center\ncenter(1)\n';
+    // A `*` is not in the map, so a name that came with it is known by name only.
+    for (const [name, at, files] of [
+      ['star', 'app/center.py', { 'app/__init__.py': 'from .center import *\n', 'app/center.py': def }],
+      [
+        'star-beside',
+        'app/impl.py',
+        { 'app/__init__.py': 'from .impl import *\n', 'app/impl.py': def, 'app/center.py': 'LIMIT = 1\n' },
+      ],
+      [
+        'star-twice',
+        'app/center.py',
+        { 'app/__init__.py': 'from . import center\nfrom .center import *\n', 'app/center.py': def },
+      ],
+    ] as [string, string, Files][]) {
+      const root = await mapped(`py-${name}`, {
+        ...pyHelpers,
+        ...files,
+        ...Object.fromEntries(Array.from({ length: USERS }, (_, i) => [`cli/u${i}.py`, text])),
+      });
+      const calls = code(root, 'callers', 'center');
+      expect(calls.status, name + calls.err).toBe(0);
+      expect(calls.lines[0], name).toBe('cli/u0.py:2 (вне функций) возможно');
+      expect(calls.out, name).toMatch(/^показано 12 из 12$/m);
+      const a = top(root);
+      expect(a.functions.rows, name).toContain(`${at}:1-2 function center — из файлов 12, мест 12 возможно`);
+      expect(a.out, name).toContain(`чем первая функция в списке: ${at}:1 center (12)`);
+    }
+    // The module is imported as a whole, and the function comes over it.
+    const own = await mapped('py-over', {
+      'center.py': def,
+      'a.py': 'import center\nfrom center import *\ncenter(1)\n',
+      'b.py': 'from center import center\ncenter(1)\n',
+    });
+    expect(code(own, 'callers', 'center').lines.slice(0, 2)).toEqual(['a.py:3 (вне функций)', 'b.py:2 (вне функций)']);
+    expect(top(own).functions.rows).toEqual(['center.py:1-2 function center — из файлов 2, мест 2']);
+  });
+
   it('two modules that hand a name to each other: the answer comes', async () => {
     const a = top(
       await mapped('hands', {
@@ -478,9 +519,91 @@ describe('kermach code top', { timeout: 120000 }, () => {
       0,
       a.lines.findIndex((l) => l.startsWith('== ')),
     );
-    expect(above).toContain('только по имени, зато из большего числа файлов, чем первый в списке: app/core.php (12)');
-    expect(above).toContain('то же у функций: app/core.php:2 center (12)');
-    expect(top(root).out).not.toContain('только по имени, зато');
+    expect(above).toContain('по имени, зато из большего числа файлов, чем первый файл в списке: app/core.php (12)');
+    expect(above).toContain(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: app/core.php:2 center (12)',
+    );
+    expect(top(root).out).not.toContain('зато из большего');
+  });
+
+  it('one exact link does not hide the links by name: the row and the line above the list have them', async () => {
+    const shared: Files = {
+      'js/tools.js': "function show(x) { return x; }\nif (typeof module !== 'undefined') module.exports = { show };\n",
+      'test/tools.test.js': "const { show } = require('../js/tools');\nshow(1);\n",
+      ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`js/p${i}.js`, 'show(1);\nshow(2);\n'])),
+    };
+    const pair: Files = {
+      'src/pair.js': 'function pair(x) { return x; }\nmodule.exports = { pair };\n',
+      'src/a.js': "const { pair } = require('./pair');\npair(1);\n",
+      'src/b.js': "const { pair } = require('./pair');\npair(1);\n",
+    };
+    const root = await mapped('shared', { ...shared, ...pair });
+    const a = top(root);
+    // Exact links still decide the order, and the counts are not added up.
+    expect(a.files.rows).toEqual([
+      'src/pair.js — из файлов 2, мест 2',
+      'js/tools.js — из файлов 1, мест 1, ещё из файлов 40 возможно',
+    ]);
+    expect(a.functions.rows).toEqual([
+      'src/pair.js:1 function pair — из файлов 2, мест 2',
+      'js/tools.js:1 function show — из файлов 1, мест 1, ещё из файлов 40 возможно',
+    ]);
+    const above = a.lines.slice(
+      0,
+      a.lines.findIndex((l) => l.startsWith('== ')),
+    );
+    expect(above).toContain('«возможно» — связь только по имени: на порядок списка она не влияет');
+    expect(above).toContain(
+      'по имени, зато из большего числа файлов, чем первый файл в списке: js/tools.js (1 и ещё 40)',
+    );
+    expect(above).toContain(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: js/tools.js:1 show (1 и ещё 40)',
+    );
+    expect(top(root, '--short').functions.rows).toEqual(['src/pair.js:1', 'js/tools.js:1']);
+    // The first of the list is not named above it: its row says the same.
+    const alone = top(await mapped('shared-alone', shared));
+    expect(alone.functions.rows).toEqual([
+      'js/tools.js:1 function show — из файлов 1, мест 1, ещё из файлов 40 возможно',
+    ]);
+    expect(alone.out).not.toContain('зато из большего');
+  });
+
+  it('a file with links of both kinds counts once, and a method of something unknown is only in the row', async () => {
+    const a = top(
+      await mapped('both-kinds', {
+        'src/box.js': 'class Box {\n  static open() {}\n}\nmodule.exports = { Box };\n',
+        'src/pair.js': 'function pair(x) { return x; }\nmodule.exports = { pair };\n',
+        'src/a.js': "const { pair } = require('./pair');\npair(1);\n",
+        'src/b.js': "const { pair } = require('./pair');\npair(1);\n",
+        // The link by name comes before the exact one.
+        'src/c.js': "function go(x) {\n  x.open();\n}\nconst { Box } = require('./box');\nBox.open();\n",
+        ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`src/d${i}.js`, 'x.open();\n'])),
+      }),
+    );
+    expect(a.functions.rows).toEqual([
+      'src/pair.js:1 function pair — из файлов 2, мест 2',
+      'src/box.js:1-3 class Box — из файлов 1, мест 1',
+      'src/box.js:2 method Box.open — из файлов 1, мест 1, ещё из файлов 5 возможно',
+    ]);
+    expect(a.files.rows[1]).toBe('src/box.js — из файлов 1, мест 1, ещё из файлов 5 возможно');
+    expect(a.out).not.toContain('зато из большего');
+  });
+
+  it('the line above the list says by itself what it is about, with functions alone too', async () => {
+    const card = "import type { Card } from './types';\nexport let c: Card;\n";
+    const a = top(
+      await mapped('functions-alone', {
+        ...tsHelpers,
+        'src/types.ts': 'export interface Card { id: string }\n',
+        ...Object.fromEntries(Array.from({ length: USERS }, (_, i) => [`src/t${i}.ts`, card])),
+        'p/tools.js': 'function show(x) { return x; }\n',
+        ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`p/u${i}.js`, 'show(1);\n'])),
+      }),
+    );
+    expect(a.out).not.toContain('чем первый файл');
+    expect(a.lines).toContain(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: p/tools.js:1 show (5)',
+    );
   });
 
   it('Rust: a macro is the one of the project without a `use` and with a `use` of the project', async () => {
@@ -574,51 +697,74 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(own.to.map((s: any) => s.file)).toEqual(['two/box.js']);
   });
 
-  it('a class with one name in a thousand files: the time is not that of the calls times the classes', () => {
-    const files = Array.from({ length: 2000 }, (_, i) => {
-      const k = i < 1000 ? 'Box' : `K${i}`;
-      return {
+  /** The best time of three runs. Two such times are compared with each other, so a slow or a busy computer changes both. */
+  const best = (run: () => unknown) =>
+    Math.min(
+      ...[1, 2, 3].map(() => {
+        const t = performance.now();
+        run();
+        return performance.now() - t;
+      }),
+    );
+  /** How many times longer the calls of a name with many declarations may take than as many calls of a name with one or two. It is 1 to 3 now, and was 80 and more. */
+  const LONGER = 20;
+
+  it('a class with one name in many files: the time is not that of the calls times the classes', () => {
+    const project = (same: number) =>
+      Array.from({ length: 1000 }, (_, i) => {
+        const k = i < same ? 'Box' : `K${i}`;
+        const run = i < same ? 'run' : `run${i}`;
+        return {
+          file: `src/f${i}.js`,
+          lang: 'js',
+          imports: [],
+          symbols: [
+            { id: `a${i}`, kind: 'class', name: k, q: k, start: 1, end: 9, sig: '' },
+            { id: `b${i}`, kind: 'method', name: run, q: `${k}.${run}`, start: 2, end: 3, sig: '' },
+          ],
+          calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10, '', 'Box']),
+        };
+      });
+    const [ix, one] = [500, 1].map((same) => links.index({ head: {}, files: project(same) }));
+    const base = best(() => one.top(() => false));
+    expect(best(() => ix.top(() => false)) / base).toBeLessThan(LONGER);
+    const got = ix.top(() => false);
+    expect(got.several).toBe(0);
+    expect(ix.top().several).toBe(25000);
+    expect(got.symbols).toEqual([]);
+  });
+
+  it('a function with one name inside a function of many files: the calls do not keep a list each', () => {
+    const project = (same: number) =>
+      Array.from({ length: 1500 }, (_, i) => ({
         file: `src/f${i}.js`,
         lang: 'js',
         imports: [],
         symbols: [
-          { id: `a${i}`, kind: 'class', name: k, q: k, start: 1, end: 9, sig: '' },
-          { id: `b${i}`, kind: 'method', name: 'run', q: `${k}.run`, start: 2, end: 3, sig: '' },
+          { id: `a${i}`, kind: 'function', name: `o${i}`, q: `o${i}`, start: 1, end: 9, sig: '' },
+          {
+            id: `b${i}`,
+            kind: 'function',
+            name: i < same ? 'run' : `run${i}`,
+            q: `o${i}.run`,
+            start: 2,
+            end: 3,
+            sig: '',
+          },
         ],
-        calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10, '', 'Box']),
-      };
-    });
-    const ix = links.index({ head: {}, files });
-    const t = performance.now();
-    const got = ix.top(() => false);
-    // Under a second; it was tens of seconds.
-    expect(performance.now() - t).toBeLessThan(8000);
-    expect(got.several).toBe(0);
-    expect(ix.top().several).toBe(50000);
-    expect(got.symbols).toEqual([]);
-  });
-
-  it('a function with one name inside a function of a thousand files: the calls do not keep a list each', () => {
-    const files = Array.from({ length: 2500 }, (_, i) => ({
-      file: `src/f${i}.js`,
-      lang: 'js',
-      imports: [],
-      symbols: [
-        { id: `a${i}`, kind: 'function', name: `o${i}`, q: `o${i}`, start: 1, end: 9, sig: '' },
-        { id: `b${i}`, kind: 'function', name: 'run', q: `o${i}.run`, start: 2, end: 3, sig: '' },
-      ],
-      calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10]),
-    }));
-    const ix = links.index({ head: {}, files });
-    const t = performance.now();
-    expect(ix.top().several).toBe(125000);
-    // A quarter of a second; with a list for each call it is several, and gigabytes of memory when they are kept.
-    expect(performance.now() - t).toBeLessThan(3000);
+        calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10]),
+      }));
+    const [ix, two] = [1500, 2].map((same) => links.index({ head: {}, files: project(same) }));
+    expect(ix.top().several).toBe(75000);
+    // With a list for each call it is far longer, and gigabytes of memory when they are kept.
+    const base = best(() => two.top());
+    expect(best(() => ix.top()) / base).toBeLessThan(LONGER);
   });
 
   it('the help says which references are not in the map', () => {
     const { out } = code(root, '--help');
-    for (const x of ['require', "import './x'", 'export … from', 'import *', '@/']) expect(out).toContain(x);
+    for (const x of ['require', "import './x'", 'export … from', 'import *', '@/', 'const f = memo(…)', 'jquery'])
+      expect(out).toContain(x);
   });
 
   it('every call fits several declarations: the answer does not say that nobody calls', async () => {
