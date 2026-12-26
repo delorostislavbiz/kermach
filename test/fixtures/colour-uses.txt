@@ -752,6 +752,7 @@ html,body { background: var(--bg); color: var(--text) }
 .dlg .g:hover,.dlg .g.on { background: var(--hover) }
 .dlg .g.on { outline: var(--c) }
 .dlg .ci-own .del { background: var(--hover) }
+.dlg.ci:has(.ci-name) .btns { background: var(--bg); box-shadow: var(--bg) var(--bg) }
 .dlg .ci-own-add { border: rgba(var(--muted-rgb),0.25); background: transparent; color: inherit }
 .dlg .ci-own-add:hover { background: var(--hover) }
 .dlg .none { color: var(--muted) }
