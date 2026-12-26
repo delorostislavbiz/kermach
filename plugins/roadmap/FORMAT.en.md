@@ -531,6 +531,32 @@ A person changes the goal and drops conditions. The program does not watch over 
 A card names its conditions with the key `goal`. Each goal numbers its conditions from `c1`, and the key does not name the goal. So the check takes a done card as one of the goal in whose time it was closed (`closed`, without it `created`). When the dates do not show it, the card does not cover a condition of the active goal; if the condition has no other cards, the check names both the condition and that card. A done card of the active goal with a number that the goal does not have is a remark, not an error; the numbers of cards of earlier goals are not compared. A card that is not "done" is taken as one of the active goal: after a change of the goal, look through the keys of such cards.
 To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4. No board but a folder of goals — the goal is read all the same; neither a board nor a folder of goals — code 3. In a project inside another project the nearest one counts: the current folder or the first one above that has a board or a folder of goals.
 
+## List of documents — `.kermach\documents.jsonl`
+
+Reports, reviews and other files of the project that must be found without remembering where they lie. The program keeps only the list: it does not change, move or delete the documents. No list — everything works as before.
+
+One record is one line of JSON. The list is only appended to; for each file the last record about it counts. The program carries your own keys of a record into the next one.
+
+| Key | What it is | Values |
+|---|---|---|
+| `path` | the file from the project folder, with `/`; required | `docs/report.md` |
+| `kind` | the kind, in any words | `report`, `review` |
+| `date` | the date of the document | `2026-10-14`; without `--date` the day of the last change of the file when it was added |
+| `link` | what it is linked to: cards, phases, conditions of the goal | `["t12", "f3", "c1"]` |
+| `old` | outdated | `true`, `false` |
+
+```
+{"path":"docs/report.md","kind":"report","date":"2026-10-14","link":["t12","c1"],"old":false}
+```
+
+- `kermach docs add path [--kind kind] [--link t12,c1] [--date YYYY-MM-DD]` — add a document or change its record: only what is named changes, an empty `--kind` or `--link` clears the field. The numbers of a card, a phase and a condition must exist.
+- `kermach docs list` — all documents, the outdated ones last.
+- `kermach docs find "words"` — a search by words in the file name and in the text, up to 10. Words are compared as in `kermach roadmap find`. A file that is not text or is larger than 1 MB is looked for by its name only, and that is said.
+- `kermach docs old path` — mark as outdated, `--off` — take the mark away.
+
+A document is a file inside the project. A path that leads out of the project, by itself or through a link, is not taken; a line of the list with such a path is not read. A file that is gone leaves its record, marked "no file". A line that is not read stays in the file, with a remark about it. A list larger than 1 MB is not read, and the program does not write one.
+The project is the first folder from the current one upward that has `.kermach`; no board is needed.
+
 ## Board language — `lang:` in the passport (t1429)
 
 Statuses, kinds, field labels and passport sections may be written in one of four languages: `ru`, `uk`, `en`, `de`.

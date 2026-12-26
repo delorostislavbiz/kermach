@@ -27,7 +27,7 @@ function newProject(files: Record<string, string> = {}, lang: Lang = 'ru') {
   const roadmap = path.join(project, '.kermach', 'roadmap');
   fs.mkdirSync(roadmap, { recursive: true });
   if (lang !== 'ru') fs.writeFileSync(path.join(roadmap, 'passport.md'), `---\nlang: ${lang}\n---\n`);
-  const put = (name: string, text: string | Buffer) => {
+  const put = (name: string, text: string | Uint8Array) => {
     fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true });
     fs.writeFileSync(path.join(project, name), text);
   };
@@ -309,6 +309,10 @@ describe('gone and outdated documents', { timeout: 60000 }, () => {
     expect(ok(project, 'find', 'courier')).toContain('не нашлось');
     expect(ok(project, 'old', 'docs/a.md')).toContain('устарел');
     expect(ok(project, 'list')).toContain('docs/a.md  (устарел; файла нет)');
+    // The path as the list prints it works from a folder of the project too.
+    const sub = path.join(project, 'sub');
+    fs.mkdirSync(sub);
+    expect(ok(sub, 'old', 'docs/a.md', '--off')).toContain('docs/a.md  (файла нет)');
   });
 
   it('old marks a document, --off takes the mark away, and add keeps it', () => {
@@ -337,7 +341,7 @@ describe('the list as a person or git may leave it', { timeout: 60000 }, () => {
   it('a bad line is named and passed by, and no line is lost or glued to the next one', () => {
     const { project, put, raw } = newProject({ 'a.md': 'a', 'b.md': 'b', 'c.md': 'c' });
     const left =
-      '﻿{"path":"a.md","kind":"one"}\r\n<<<<<<< HEAD\r\n\r\n{"path":"b.md","link":"t1"}\r\n{"path":"b.md","old":"no"}\r\n{"path":"b.md","date":"soon"}\r\n{"path":"b.md","kind":"two"}';
+      '\uFEFF{"path":"a.md","kind":"one"}\r\n<<<<<<< HEAD\r\n\r\n{"path":"b.md","link":"t1"}\r\n{"path":"b.md","old":"no"}\r\n{"path":"b.md","date":"soon"}\r\n{"path":"b.md","kind":"two"}';
     put('.kermach/documents.jsonl', left);
     const list = ok(project, 'list');
     expect(list).toContain('a.md  [one]');
@@ -363,7 +367,7 @@ describe('kermach docs find', { timeout: 60000 }, () => {
       'b.md': 'Доставка пересчитывается при смене города.\n',
       'c.md': 'корзина\n',
     });
-    put('wide.txt', Buffer.from('﻿доставка морем\n', 'utf16le'));
+    put('wide.txt', Buffer.from('\uFEFFдоставка морем\n', 'utf16le'));
     for (const name of ['reports/delivery.md', 'b.md', 'c.md', 'wide.txt']) ok(project, 'add', name);
     expect(ok(project, 'find', 'delivery')).toContain('reports/delivery.md');
     // Another form of the word, and the text of a file in UTF-16.
@@ -426,11 +430,8 @@ for (let i = 0; i < ${COUNT}; i++) {
 `,
       );
       return new Promise<string>((resolve, reject) => {
-        execFile(
-          process.execPath,
-          [script],
-          { env: named(), windowsHide: true, timeout: 90000 },
-          (e, _out, err) => (e ? reject(new Error(err || e.message)) : resolve(err)),
+        execFile(process.execPath, [script], { env: named(), windowsHide: true, timeout: 90000 }, (e, _out, err) =>
+          e ? reject(new Error(err || e.message)) : resolve(err),
         );
       });
     };
@@ -445,11 +446,12 @@ for (let i = 0; i < ${COUNT}; i++) {
       `docs.add(project, 'a' + i + '.md', {}, project);`,
       `docs.add(project, 'b' + i + '.md', {}, project);`,
     ]);
+    const byName = (a: string, z: string) => a.localeCompare(z);
     expect(
       records()
         .map((r) => r.path)
-        .sort(),
-    ).toEqual([...names('a'), ...names('b')].sort());
+        .sort(byName),
+    ).toEqual([...names('a'), ...names('b')].sort(byName));
   });
 
   it('change the same documents: neither change is lost', async () => {
@@ -460,7 +462,7 @@ for (let i = 0; i < ${COUNT}; i++) {
       `docs.add(project, 'a' + i + '.md', { kind: 'note' }, project);`,
       `docs.mark(project, 'a' + i + '.md', false, project);`,
     ]);
-    const all = require('../../plugins/roadmap/docs.js').read(project).docs;
+    const all = [...require('../../plugins/roadmap/docs.js').read(project).docs.values()];
     expect(all.filter((d: { kind: string; old: boolean }) => d.kind === 'note' && d.old)).toHaveLength(COUNT);
   });
 

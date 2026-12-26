@@ -710,7 +710,7 @@ function parse(argv: string[]): Record<string, any> {
   if (argv[0] === 'sessions') return { sessions: sessionsArgs(argv.slice(1)) };
   if (argv[0] !== 'browser')
     die(
-      `нет такой команды: ${argv[0]}. Есть тринадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch и kermach auto (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help)`,
+      `нет такой команды: ${argv[0]}. Есть четырнадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch, kermach auto и kermach docs (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help, kermach docs --help)`,
       1,
     );
   const rest = argv.slice(1);
@@ -3686,6 +3686,9 @@ async function main() {
     return require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).main(
       process.argv.slice(3),
     );
+  // kermach docs keeps the list of the project's documents in .kermach\documents.jsonl, without a window; parsing and help are in plugins\roadmap\docs.js.
+  if (process.argv[2] === 'docs')
+    return require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'docs.js')).main(process.argv.slice(3));
   // t1157: kermach tasks handles the project's tasks in the files of .kermach\tasks, without a window; parsing and help are in plugins\tasks\cli.js.
   if (process.argv[2] === 'tasks')
     return require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).main(process.argv.slice(3));
@@ -3755,7 +3758,7 @@ async function main() {
   // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs and path.
   if ('help' in o) {
     process.stdout.write(
-      `${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}` : HELP}\n`,
+      `${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'docs.js')).HELP}` : HELP}\n`,
     );
     return;
   }

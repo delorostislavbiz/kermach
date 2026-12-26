@@ -531,6 +531,32 @@ Das Ziel ändert und Bedingungen streicht der Mensch. Das Programm überwacht da
 Eine Karte nennt ihre Bedingungen mit dem Schlüssel `goal`. Jedes Ziel nummeriert ab `c1`, und der Schlüssel nennt das Ziel nicht. Darum rechnet die Prüfung eine fertige Karte zu dem Ziel, in dessen Zeit sie geschlossen wurde (`closed`, ohne ihn `created`). Zeigen die Daten das nicht, deckt die Karte keine Bedingung des aktiven Ziels; hat die Bedingung keine anderen Karten, nennt die Prüfung die Bedingung und diese Karte. Eine fertige Karte des aktiven Ziels mit einer Nummer, die das Ziel nicht hat, ist ein Hinweis, kein Fehler; die Nummern von Karten früherer Ziele werden nicht verglichen. Eine Karte, die nicht „fertig“ ist, zählt zum aktiven Ziel: nach einem Zielwechsel die Schlüssel solcher Karten prüfen.
 Das Ziel ansehen — `kermach roadmap goal`, ein anderes — `kermach roadmap goal g1`. Der Befehl liest nur, auch ein Kartenagent darf ihn aufrufen. Kein Ziel — der Befehl sagt es, Code 0; zwei aktive Ziele oder eine nicht gelesene Datei — Code 4. Kein Board, aber ein Ordner der Ziele — das Ziel wird trotzdem gelesen; weder Board noch Ordner der Ziele — Code 3. Liegt ein Projekt in einem anderen, gilt das nächste: der aktuelle Ordner oder der erste darüber, der ein Board oder einen Ordner der Ziele hat.
 
+## Liste der Dokumente — `.kermach\documents.jsonl`
+
+Berichte, Auswertungen und andere Dateien des Projekts, die man finden muss, ohne sich zu merken, wo sie liegen. Das Programm führt nur die Liste: die Dokumente selbst ändert, verschiebt und löscht es nicht. Keine Liste — alles läuft wie bisher.
+
+Ein Eintrag ist eine Zeile JSON. An die Liste wird nur angehängt; für jede Datei gilt der letzte Eintrag über sie. Eigene Schlüssel eines Eintrags übernimmt das Programm in den nächsten.
+
+| Schlüssel | Was es ist | Werte |
+|---|---|---|
+| `path` | die Datei vom Projektordner aus, mit `/`; Pflicht | `docs/report.md` |
+| `kind` | die Art, in beliebigen Worten | `Bericht`, `Auswertung` |
+| `date` | das Datum des Dokuments | `2026-10-14`; ohne `--date` der Tag der letzten Änderung der Datei beim Hinzufügen |
+| `link` | womit es verbunden ist: Karten, Phasen, Bedingungen des Ziels | `["t12", "f3", "c1"]` |
+| `old` | veraltet | `true`, `false` |
+
+```
+{"path":"docs/report.md","kind":"Bericht","date":"2026-10-14","link":["t12","c1"],"old":false}
+```
+
+- `kermach docs add Pfad [--kind Art] [--link t12,c1] [--date JJJJ-MM-TT]` — ein Dokument hinzufügen oder seinen Eintrag ändern: nur das Genannte ändert sich, ein leeres `--kind` oder `--link` leert das Feld. Die Nummern von Karte, Phase und Bedingung müssen existieren.
+- `kermach docs list` — alle Dokumente, die veralteten am Ende.
+- `kermach docs find "Wörter"` — Suche nach Wörtern im Dateinamen und im Text, bis zu 10. Wörter werden wie bei `kermach roadmap find` verglichen. Eine Datei, die kein Text oder größer als 1 MB ist, wird nur nach dem Namen gesucht, und das wird gesagt.
+- `kermach docs old Pfad` — als veraltet markieren, `--off` — die Markierung entfernen.
+
+Ein Dokument ist eine Datei im Projekt. Ein Pfad, der selbst oder über eine Verknüpfung aus dem Projekt hinausführt, wird nicht angenommen; eine Zeile der Liste mit einem solchen Pfad wird nicht gelesen. Fehlt die Datei, bleibt der Eintrag mit dem Vermerk „Datei fehlt“. Eine Zeile, die nicht gelesen wird, bleibt in der Datei, mit einem Hinweis dazu. Eine Liste über 1 MB wird nicht gelesen, und das Programm schreibt keine solche.
+Das Projekt ist der erste Ordner vom aktuellen aufwärts, der `.kermach` hat; ein Board ist nicht nötig.
+
 ## Board-Sprache — `lang:` im Steckbrief (t1429)
 
 Status, Arten, Feldbeschriftungen und Abschnitte des Steckbriefs kann man in einer von vier Sprachen schreiben: `ru`, `uk`, `en`, `de`.
