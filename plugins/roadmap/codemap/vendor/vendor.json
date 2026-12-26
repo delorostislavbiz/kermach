@@ -1,10 +1,10 @@
 {
   "about": "Разборщик карты кода (t838): web-tree-sitter и грамматики tree-sitter, файлы из npm-пакетов без изменений. Лицензии MIT — файлы LICENSE-<пакет> рядом.",
   "update": [
-    "В пустой папке вне src: npm install --ignore-scripts web-tree-sitter@<версия> tree-sitter-javascript@<версия> tree-sitter-typescript@<версия> tree-sitter-php@<версия> tree-sitter-python@<версия> tree-sitter-rust@<версия>.",
+    "В пустой папке вне src: npm install --ignore-scripts web-tree-sitter@<версия> tree-sitter-javascript@<версия> tree-sitter-typescript@<версия> tree-sitter-php@<версия> tree-sitter-python@<версия> tree-sitter-rust@<версия> tree-sitter-css@<версия>.",
     "Скопировать сюда файлы по полю from каждой записи, LICENSE пакета — как LICENSE-<пакет>.",
     "Поправить в этом файле version, tarball, integrity (из package-lock.json) и sha256 каждого файла.",
-    "Прогнать проверку карты кода: она сверяет sha256 и разбирает образцы всех шести языков. Запросы к грамматикам (QUERY в codemap) могут сломаться при смене версии грамматики."
+    "Прогнать проверку карты кода: она сверяет sha256 и разбирает образцы всех семи языков. Запросы к грамматикам (QUERY в codemap) могут сломаться при смене версии грамматики."
   ],
   "packages": {
     "web-tree-sitter": {
@@ -41,6 +41,12 @@
       "version": "0.24.0",
       "tarball": "https://registry.npmjs.org/tree-sitter-rust/-/tree-sitter-rust-0.24.0.tgz",
       "integrity": "sha512-NWemUDf629Tfc90Y0Z55zuwPCAHkLxWnMf2RznYu4iBkkrQl2o/CHGB7Cr52TyN5F1DAx8FmUnDtCy9iUkXZEQ==",
+      "license": "MIT"
+    },
+    "tree-sitter-css": {
+      "version": "0.25.0",
+      "tarball": "https://registry.npmjs.org/tree-sitter-css/-/tree-sitter-css-0.25.0.tgz",
+      "integrity": "sha512-FRc9R8ePrwJiUhZsuZ/wcFQ3K8Z+9yCgDrrUjuYswGWlN89UvcB9vslTUGZElQWGwhS8sUw3/r2n4lpb2sxT4Q==",
       "license": "MIT"
     }
   },
@@ -102,6 +108,13 @@
       "sha256": "f65f354215611fd94ad34134b3427eb3d58cbb745df7b6509ba722184db73d57"
     },
     {
+      "file": "tree-sitter-css.wasm",
+      "package": "tree-sitter-css",
+      "version": "0.25.0",
+      "from": "tree-sitter-css/tree-sitter-css.wasm",
+      "sha256": "8a23977fe271357cce6f254ef88c9bebf3854602d8046605aef6a45c02135c59"
+    },
+    {
       "file": "LICENSE-web-tree-sitter",
       "package": "web-tree-sitter",
       "version": "0.27.1",
@@ -142,6 +155,13 @@
       "version": "0.24.0",
       "from": "tree-sitter-rust/LICENSE",
       "sha256": "31d5b6f4243d5c7c6e1c4ebbbb9f6407bd1457a08bcc4f706521710341acba36"
+    },
+    {
+      "file": "LICENSE-tree-sitter-css",
+      "package": "tree-sitter-css",
+      "version": "0.25.0",
+      "from": "tree-sitter-css/LICENSE",
+      "sha256": "c5cfb43042b6b72045f4ba997834d0a7786d2793d91680868b5815b39f14fc78"
     }
   ]
 }

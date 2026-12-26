@@ -9,9 +9,11 @@
 // a free function cannot be called as x.f() without an import, but a built-in method with the same name (JSON.parse, list.find) can.
 // A function passed as a value (list.map(cb)) is a link of the kind "by value", only when the candidate is exact: otherwise it is almost always a variable.
 // In Rust it is shown as "maybe" too: its variables are left out before (rust.js), and two candidates there are a declaration for two systems.
+// Style sheets are left out: a class is not called, and an import of a sheet leads to no code. Their names are found by css.js.
 // As in Orca: there are no call links there (a search for "callers", "callHierarchy" in ref\orca-out\main finds nothing), so there is nothing to compare with.
 const path = require('path');
 const rust = require('./rust');
+const css = require('./css');
 
 /** Extensions that require and import add when written without one. */
 const JS_EXT = ['', '.js', '.ts', '.mjs', '.cjs', '.jsx', '.tsx', '.mts', '.cts', '/index.js', '/index.ts', '/index.mjs', '/index.cjs', '/index.jsx', '/index.tsx', '/index.mts', '/index.cts'];
@@ -43,15 +45,16 @@ const isOuter = (s) => !parentOf(s) || /^(?:module\.)?exports$/.test(parentOf(s)
  * @param {{ head: any, files: any[] }} map
  */
 function index(map) {
+  const code = map.files.filter((rec) => !css.isSheet(rec));
   /** name → declarations. A Map, not an object: the name "constructor" is already taken on an object. @type {Map<string, Sym[]>} */
   const byName = new Map();
   /** file → language family: a JS function cannot be called from PHP, so name candidates come only from the same family. @type {Map<string, string>} */
-  const family = new Map(map.files.map((rec) => [rec.file, FAMILY[rec.lang] || rec.lang]));
+  const family = new Map(code.map((rec) => [rec.file, FAMILY[rec.lang] || rec.lang]));
   /** @type {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym>, imports: Map<string, string[]>, aliases: Map<string, string> }>} */
   const files = new Map();
   /** Outer names from an export under another name (t968): stopping in { stopping: stopping_ }; a call by them is not dropped at once. */
   const outerNames = new Set();
-  for (const rec of map.files) {
+  for (const rec of code) {
     const syms = rec.symbols.map((/** @type {any} */ s) => ({ file: rec.file, ...s }));
     for (const s of syms) { const l = byName.get(s.name); if (l) l.push(s); else byName.set(s.name, [s]); }
     for (const x of rec.aliases || []) outerNames.add(x[0]);

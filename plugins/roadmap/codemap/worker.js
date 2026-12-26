@@ -19,7 +19,6 @@ const { entriesOrHang, within, hungError, HUNG } = require('../../../dist/main/p
 const PERIOD_MS = Number(process.env.T840_PERIOD_MS) || 3000;
 /** How many previous round times to wait before the next: a 100 ms round means the next one is not earlier than 2 s. Checks set it lower, like the period. */
 const PERIOD_X = Number(process.env.T840_PERIOD_X) || 20;
-const MINIFIED = /\.min\.(?:js|mjs|cjs)$/i;
 // The first build lock (t877): one copy of the program builds the map of a folder, the others wait for its map. The lock is alive while its modification time is fresh:
 // the holder touches the file every LOCK_BEAT_MS. If the copy was killed, the time stands still, and after LOCK_STALE_MS the lock counts as abandoned and is removed.
 const LOCK_STALE_MS = Number(process.env.T877_LOCK_STALE_MS) || 15000;
@@ -111,7 +110,7 @@ async function skipNow(root, r) {
  * @returns {Promise<{ rec?: any, skip?: 'big' | 'minified' | 'links' | 'failed' }>}
  */
 async function recordOf(root, rel, prev) {
-  if (MINIFIED.test(rel)) return { skip: 'minified' };
+  if (cm.MINIFIED.test(rel)) return { skip: 'minified' };
   const full = path.join(root, rel);
   let st;
   // A read deadline (t870): if it hangs, the round is cut off with an error marked hung (refresh → plan), instead of holding the shared queue of all folders.
@@ -420,6 +419,9 @@ async function refresh(root, r, full) {
     files.push(x.rec);
   }
   for (const rel of byFile.keys()) if (!want.has(rel)) changed++;
+  // Answers name the style sheets that are not taken, so one that comes or goes alone is written down too.
+  const names = (/** @type {any} */ s) => JSON.stringify(['big', 'minified', 'links', 'failed'].map((k) => [...(s[k] || [])].sort()));
+  if (!changed && names(skipped) !== names(sk)) changed = 1;
   // The folders left out and the files without a parser are counted in the header: they changed, so the map is written even when its files are the same.
   // A map of an older version has no such notes at all: it gets them even if there is nothing to count, or answers would go on saying that it is not known.
   if (!changed && (!map.head.leftOut || JSON.stringify(leftOut) !== JSON.stringify(was) || JSON.stringify(other) !== JSON.stringify(map.head.other))) changed = 1;

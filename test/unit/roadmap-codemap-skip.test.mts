@@ -828,7 +828,7 @@ describe('files of a language without a parser', { timeout: 120000 }, () => {
 
   it('many languages: one line within its limit, the rest is summed up', async () => {
     const exts =
-      'pyi go java kt scala groovy clj c h cc cpp cxx hpp hh m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml elm zig nim cr pas f90 asm sol sh bash zsh ps1 bat cmd sql vue svelte astro html css scss sass less'.split(
+      'pyi go java kt scala groovy clj c h cc cpp cxx hpp hh m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml elm zig nim cr pas f90 asm sol sh bash zsh ps1 bat cmd sql vue svelte astro html scss sass less'.split(
         ' ',
       );
     const all: Record<string, string> = { ...PROJECT };

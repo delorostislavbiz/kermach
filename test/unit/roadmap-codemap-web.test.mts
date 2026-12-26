@@ -87,7 +87,7 @@ const SAMPLE = `@charset "utf-8";
   --brand: #ff0044; /*> --brand */
   --empty:; /*> --empty */
   --blank: ; /*> --blank */
-  --object: { a: b; .fake: 1 }; /*> --object */
+  --object: { a: b; --fake: 1; .fake { c: d } }; /*> --object */
   --list: [1, 2]; /*> --list */
   --sum: calc(1px + var(--used-only)); /*> --sum */
   --text: "} .fake { --fake: 1"; /*> --text */
@@ -371,7 +371,11 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
   it('a name of the code is answered by the code alone, letter for letter as without styles', () => {
     for (const name of ['open', 'close', 'toggle', 'main', 'render', 'LIMIT', 'title', 'body', 'go']) {
       for (const cmd of ['find', 'callers', 'calls']) {
-        for (const more of [[], ['--short'], ['--count'], ['--in', 'src'], ['--in', 'lib']]) {
+        // Every key for a name or two of each language, the rest as they are: each answer is a process of its own.
+        const keys = ['open', 'close', 'render', 'title', 'body'].includes(name)
+          ? [[], ['--short'], ['--count'], ['--in', 'src'], ['--in', 'lib']]
+          : [[]];
+        for (const more of keys) {
           const args = [cmd, name, ...more];
           const want = code(plain, ...args);
           const got = code(both, ...args);
@@ -568,6 +572,28 @@ describe('kermach code, style sheets that are not taken', { timeout: 120000 }, (
         () => styles(code(r, 'find', '.r7')).length === 1 && styles(code(r, 'find', '.huge')).length === 1,
       );
       expect(left(code(r, 'find', '.first'))).toEqual(['стили не в карте кода (ищите там grep): kit.min.css (сжатый)']);
+    } finally {
+      vi.unstubAllEnvs();
+      await host.stop();
+    }
+  });
+
+  it('a compressed file that comes alone is named, though no record of the map changes', async () => {
+    const r = await mapped('alone', { 'a.css': '.first { color: red }\n' });
+    vi.stubEnv('T840_PERIOD_MS', '50');
+    vi.stubEnv('T840_PERIOD_X', '1');
+    const host = require(path.join(CODEMAP, 'host.js'));
+    try {
+      const next = () => new Promise<any>((res) => host.watch(r, mapFile(r), res));
+      expect(await next()).toMatchObject({ type: 'map', how: 'read', changed: 0 });
+      expect(left(code(r, 'find', '.first'))).toEqual([]);
+      write(r, { 'more.min.css': '.more{}\n' });
+      const end = Date.now() + 20000;
+      while (!left(code(r, 'find', '.first')).length && Date.now() < end)
+        await new Promise((res) => setTimeout(res, 50));
+      expect(left(code(r, 'find', '.first'))).toEqual([
+        'стили не в карте кода (ищите там grep): more.min.css (сжатый)',
+      ]);
     } finally {
       vi.unstubAllEnvs();
       await host.stop();
