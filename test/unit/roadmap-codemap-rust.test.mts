@@ -1842,6 +1842,49 @@ mod tests {
 `,
     ],
     [
+      'a star in a function of an inner module is nearer than a function of the module',
+      `mod tests {
+    fn f() {}
+    struct K;
+    impl K {
+        fn m() {
+            { use crate::b::*; f(); } //= b
+            f(); //= own
+        }
+    }
+    fn t() {
+        use crate::b::*;
+        f(); //= b
+    }
+    fn u() {
+        use gone::*;
+        f(); //= own?
+    }
+    fn v() {
+        use crate::a::Board::*;
+        f(); //= own
+    }
+    fn w() { f(); } //= own
+}
+`,
+    ],
+    [
+      'a star in a function inside a function is nearer than a function of the outer one',
+      `fn x() {
+    fn f() {}
+    fn y() {
+        use b::*;
+        f(); //= b
+    }
+    fn z() {
+        use gone::*;
+        f(); //= own?
+    }
+    f(); //= own
+}
+`,
+    ],
+    [
       'a block gives its own meaning to the start of a path, and it is not seen after the block',
       `use a::f;
 fn x() {
