@@ -794,7 +794,8 @@ function checkNow(dir, h, dataDir, files) {
  * @param {string} id
  * opt.redo (t1560) is a rework: the remarks from the waiting block "## Rework N" (redoAdd), the same claude conversation (--resume session)
  * in the same copy; the result and the price are appended to the block. If there is no copy or conversation, refuse: a rework never makes a new copy.
- * @param {{ dataDir: string, out?: (s: string) => void, redo?: boolean }} opt dataDir is the Kermach data folder (the API key, the spending journal); out is the feed into the terminal
+ * @param {{ dataDir: string, out?: (s: string) => void, redo?: boolean, turn?: string }} opt dataDir is the Kermach data folder (the API key, the spending journal); out is the feed into the terminal;
+ * turn is another place in the queue of checks, for tests
  * @returns {Promise<{ id: string, status: string, result: string, cost: string, need: string[], copy: string, session: string, redo?: number }>}
  */
 async function run(dir, id, opt) {
@@ -835,7 +836,10 @@ async function run(dir, id, opt) {
     log(`${stamp()} агент не запускался: ${result}`);
     return { id, status: 'не прошло', result, cost, need: [], copy: h.copy || '', session: h.session || '', ...(redo ? { redo: redo.n } : {}) };
   }
-  if (first.line !== given) { patch(j.file, { check: first.line }); h.check = first.line; }
+  // The command of a card is not in the list of the job: the agent gets it below, only while it is approved.
+  const same = (/** @type {string} */ a, /** @type {string} */ b) => !!b && norm(a) === norm(allowLine([b]));
+  const listed = list(h.allow, ';').filter((c) => !h.card || (!same(c, given) && !same(c, first.line)));
+  if (first.line !== given) { patch(j.file, { check: first.line, allow: `[${allowLine(listed)}]` }); h.check = first.line; }
   const wt = worktree();
   let copy = h.copy;
   let branch = h.branch;
@@ -857,9 +861,7 @@ async function run(dir, id, opt) {
       throw e;
     }
   }
-  // The agent gets the command of a card only while it is approved; the list in the job file may still have it.
-  const same = (/** @type {string} */ a, /** @type {string} */ b) => !!b && norm(a) === norm(allowLine([b]));
-  const allow = h.card ? [...(first.line && !first.no ? [first.line] : []), ...list(h.allow, ';').filter((c) => !same(c, given) && !same(c, first.line))] : list(h.allow, ';');
+  const allow = h.card && first.line && !first.no ? [first.line, ...listed] : listed;
   const crypto = require('crypto');
   // A rework continues the previous conversation: the agent remembers what it did and sees its own changes in the copy.
   const session = redo ? h.session : crypto.randomUUID();
@@ -918,7 +920,7 @@ async function run(dir, id, opt) {
       const cmd = now.line;
       say(`\n▸ Как проверить: ${cmd}\n`);
       const ck = await checkRun.run({
-        cmd, cwd: copy, heavy: now.heavy, flag: path.join(dir, LOAD_FLAG),
+        cmd, cwd: copy, turn: opt.turn, heavy: now.heavy, flag: path.join(dir, LOAD_FLAG),
         // It may have waited for hours: the line and the consent are looked at again.
         may: () => { const v = checkNow(dir, h, opt.dataDir, copy); return v.no || (v.line === cmd ? '' : 'команду проверки изменили, пока она ждала очереди'); },
         onWait: (what) => { const m = what === 'load' ? `проверка тяжёлая и ждёт: стоит флаг нагрузки ${LOAD_FLAG}` : 'проверка ждёт: на этом компьютере идёт другая'; say(`${m}\n`); log(m); },
