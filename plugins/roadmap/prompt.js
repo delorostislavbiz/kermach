@@ -794,7 +794,7 @@ const ORIENT_LIMIT = 5;
 /**
  * If the project is larger, the landmark is not built: byWords reads the text of every map file in the main process, and the window stands still meanwhile.
  * The t957 measure (spikes\t957-orient-speed): 400 files, median 170 ms, worst 292; 500, worst 389; 1500, median 703 ms.
- * Style sheets do not count: byWords skips them before it reads a file, and there are no places of the landmark in them.
+ * Style sheets and pages do not count: byWords skips them before it reads a file, and there are no places of the landmark in them.
  * The threshold keeps the worst case under 300 ms. A search in a worker would make build() asynchronous for all callers: not worth it for a landmark.
  */
 const ORIENT_MAX_FILES = 400;
@@ -1045,8 +1045,8 @@ function mapLite(file, st) {
   if (!now || !now.ready) return null;
   const { head } = now.ready;
   if (!head) return { head: null, count: 0, entries: () => [] };
-  const { isSheetPath } = require('./codemap/css.js');
-  const ix = now.ready.ix.filter((/** @type {{ file: string }} */ x) => !isSheetPath(x.file));
+  const { isWebPath } = require('./codemap/html.js');
+  const ix = now.ready.ix.filter((/** @type {{ file: string }} */ x) => !isWebPath(x.file));
   const ready = now.ready;
   return {
     head,
@@ -1109,8 +1109,8 @@ function orient(project, card, lang = '') {
   // The pointer is ready, the files are no more than the threshold: we take lines by it, without reading the whole map again (t1823).
   const map = lite ? (lite.head ? { head: lite.head, files: lite.entries(() => true) } : null) : cm.readMap(mapFile);
   if (!map) return '';
-  const { isSheetPath } = require('./codemap/css.js');
-  map.files = map.files.filter((/** @type {{ file: string }} */ x) => !isSheetPath(x.file));
+  const { isWebPath } = require('./codemap/html.js');
+  map.files = map.files.filter((/** @type {{ file: string }} */ x) => !isWebPath(x.file));
   const { byWords, weakOf } = require('./codemap/cli.js');
   // First the files from the "Files" field (t954): a person named them, it is more exact than words. The best place of each, even below the threshold, if at least one title word matches.
   // The field path is as for the records of part 5 (paths); it fits whole, as a tail ("src/main/x.js" ↔ "main/x.js") or as a name without a folder.

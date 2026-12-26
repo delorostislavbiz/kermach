@@ -5,7 +5,7 @@
 // The answer is lines "file:lines kind name", from exact to "maybe". If a file changed after the map was built, there is a mark: lines may have shifted.
 // "By meaning" (meaning) is not connected yet (decision 14.10, the decisions record "semantics postponed"): it searches by words and says so openly.
 // The map leaves out third-party folders and the folders of .kermach\codemap.json (skip.js): every answer names them, and skip and keep change the list.
-// Classes, ids and variables of CSS (css.js) are answered apart: a name without the sign of CSS that the code has, declared or not, is answered by the code.
+// Classes, ids and variables of CSS (css.js) and their places in HTML (html.js) are answered apart: a name without the sign of CSS that the code has, declared or not, is answered by the code.
 // Code of a language without a parser is not in the map either: every answer says how many such files there are, by extension.
 // As in Orca: it has a built-in ripgrep (text search), no declaration map and no command for an agent, so there is nothing to compare with.
 'use strict';
@@ -27,7 +27,8 @@ const HELP = `kermach code — поиск по карте кода проект�
 Карта — .kermach\\codemap\\map.jsonl в папке проекта; ищется от текущей папки вверх. Её строит Kermach сам, пока открыто окно проекта.
 
   kermach code find ИМЯ          где объявлено: функция, класс, метод (Session.setState или setState), переменная верхнего уровня (DEFAULTS)
-                                 или имя из CSS: класс (.btn), идентификатор ("#main" — в кавычках), переменная (find -- --gap)
+                                 или имя из CSS: класс (.btn), идентификатор ("#main" — в кавычках), переменная (find -- --gap);
+                                 у класса и идентификатора — ещё и места в HTML, где он стоит
   kermach code callers ИМЯ       кто вызывает; «значением» — функцию передали значением (list.map(cb)) или у переменной берут значение (DEFAULTS.x)
   kermach code calls ИМЯ         что вызывает само объявление (только код проекта)
   kermach code top               важные места: файлы и функции, к которым чаще всего обращаются другие файлы; с этого удобно
@@ -53,9 +54,13 @@ const HELP = `kermach code — поиск по карте кода проект�
 
 Имена из CSS: виды css-class, css-id и css-var, после имени — селектор или значение. Первыми идут правила самого имени, потом те, где оно
 вместе с другими (.card .btn), последними — где оно только упомянуто (.btn .icon). Без знака (btn) тоже найдётся, но сначала отвечает код:
-если имя в нём объявлено, ответ только о коде, если оно просто встречается — строки кода, а о стилях одна строка в конце. Нужны
-стили — пишите со знаком. Кто пользуется классом, карта не знает: ищите grep. Анимаций (@keyframes) и шрифтов
-среди объявлений нет, find покажет строки с ними. Стили, которые в карту не вошли, названы в конце ответа.
+если имя в нём объявлено, ответ только о коде, если оно просто встречается — строки кода, а о стилях и HTML одна строка в конце. Нужны
+стили — пишите со знаком. Анимаций (@keyframes) и шрифтов среди объявлений нет, find покажет строки с ними.
+Места в HTML: виды html-class и html-id, после имени — тег. Правила из <style> внутри страницы — такие же css-class, как в файле .css.
+Классы, которые собирает скрипт во время работы, карта не видит: classList.add('btn'), innerHTML, :class и [ngClass]. Не видит и HTML
+внутри PHP, JSX, Vue и других файлов, и имена, склеенные шаблоном (btn-{{ size }}). Поэтому «в HTML не найдено» — не ответ «класс
+не нужен»: сначала поищите его grep, без точки. Скрипты внутри страниц карта не разбирает: функций и вызовов из них в ответах нет.
+Стили и страницы, которые вошли в карту не целиком или не вошли, названы в конце ответа.
 
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
@@ -215,8 +220,8 @@ function louder(list, name) {
     .map((x) => `${name(x)} (${x.files}${x.named ? ` и ещё ${x.named}` : ''})`).join(', ');
 }
 
-/** The counter line of an answer. @param {number} shown @param {number} total */
-const counter = (shown, total) => `показано ${shown} из ${total}${shown < total ? ': уточните имя (Класс.метод) или добавьте слово' : ''}`;
+/** The counter line of an answer. @param {number} shown @param {number} total @param {boolean} [pages] places in HTML are among them: a name of a class cannot be made more exact, a folder can */
+const counter = (shown, total, pages = false) => `показано ${shown} из ${total}${shown < total ? (pages ? ': остальные — по папкам: --in ПАПКА' : ': уточните имя (Класс.метод) или добавьте слово') : ''}`;
 
 /** @param {string} msg @param {number} code @returns {never} */
 function die(msg, code) {
@@ -346,9 +351,9 @@ function linesOf(file) {
   return got;
 }
 
-/** @param {{ files: any[] }} map @param {string} root @param {string} q @param {boolean} [sheets] look into style sheets, and only into them; otherwise they are left out */
-function byWords(map, root, q, sheets = false) {
-  const css = require('./css.js');
+/** @param {{ files: any[] }} map @param {string} root @param {string} q @param {boolean} [web] look into style sheets and pages, and only into them; otherwise they are left out */
+function byWords(map, root, q, web = false) {
+  const html = require('./html.js');
   const words = wordsOf(q);
   // A code word matches whole, by name boundaries (token does not find blockTokens); a Russian stem matches at the start of a word.
   const res = words.map((w) => new RegExp(/^[а-яё]/.test(w) ? `(?<![а-яё])${w}` : `(?<![\\w$])${w.replace(/[$.]/g, '\\$&')}(?![\\w$])`, 'i'));
@@ -358,7 +363,7 @@ function byWords(map, root, q, sheets = false) {
   const seen = new Set();
   if (!words.length) return { words, hits, missing: [] };
   for (const rec of map.files) {
-    if (css.isSheet(rec) !== sheets || rec.packed) continue;
+    if (html.isWeb(rec) !== web || rec.packed) continue;
     /** @type {string[] | null} */
     let lines = null;
     const got0 = linesOf(path.join(root, rec.file)); // no file: only names
@@ -489,14 +494,22 @@ function folders(head, list, tail = '') {
   return clip(`${head}${names.slice(0, n).map((x) => x.text).join(', ')}${rest.length ? ` и ещё папок ${rest.length} (${count(sum(rest))})` : ''}${tail}`);
 }
 
-/** The style sheets that are not in the map in one line; '' when there are none. @param {{ file: string, why: string }[]} list */
-function leftSheets(list) {
+/** The style sheets or the pages that are not in the map, or not whole, in one line; '' when there are none. @param {{ file: string, why: string }[]} list @param {string} [head] */
+function leftFiles(list, head = 'стили не в карте кода (ищите там grep): ') {
   if (!list.length) return '';
-  const head = 'стили не в карте кода (ищите там grep): ';
   const names = list.map((x) => `${brief(x.file)} (${x.why})`);
   let n = 0;
   for (let used = head.length + 25; n < names.length && (used += names[n].length + 2) <= LINE_CHARS; ) n++;
   return clip(`${head}${names.slice(0, n).join(', ')}${n < names.length ? ` и ещё файлов ${names.length - n}` : ''}`);
+}
+
+/** How the line about pages begins. */
+const PAGES_LEFT = 'HTML не в карте кода или не целиком (ищите там grep): ';
+
+/** The line about pages with scripts inside: the map has neither their functions nor their calls; '' when there are none. @param {any[]} files map files */
+function inlined(files) {
+  const names = files.filter((r) => r.scripts).map((r) => brief(r.file));
+  return names.length ? `скрипты внутри HTML (файлов ${names.length}: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ' и другие' : ''}) карта не разбирает — функции и вызовы в них ищите grep` : '';
 }
 
 /** The files of languages without a parser in one line, by extension, the most first; '' when there are none. @param {import('./index').Unparsed[]} rows */
@@ -548,6 +561,7 @@ function sorted(map, root) {
   const skip = list.broken ? skips.leftOf(map.head).list.map(([d]) => d) : list.skip;
   const { isCode, otherOf } = require('./index.js');
   const css = require('./css.js');
+  const html = require('./html.js');
   const other = otherOf(map.head);
   const { files, left, back } = skips.apply(map, skip, other);
   const listed = skips.finder(skip);
@@ -561,9 +575,10 @@ function sorted(map, root) {
     // A folder added to the list after the map was built is left out of these counts at once, like its files.
     other: other.filter(([dir]) => !listed(dir)),
     sheets: css.missing(map.head, files, (f) => !listed(f)),
+    pages: html.missing(map.head, files, (f) => !listed(f)),
     list, files, back: fresh(back).filter(some),
-    // A copy is told by the code: two folders with the same code may each have styles of their own.
-    propose: () => skips.candidates(files.filter((r) => !css.isSheet(r)), list.keep),
+    // A copy is told by the code: two folders with the same code may each have styles and pages of their own.
+    propose: () => skips.candidates(files.filter((r) => !html.isWeb(r)), list.keep),
     // A folder of the list is named even without code: a person put it there. An empty folder of third-party packages is nobody's decision.
     left: { list: fresh(left.list), vendor: fresh(left.vendor).filter(some), built: left.built },
   };
@@ -585,17 +600,21 @@ function skipList(s, head) {
     { head: 'отдельные файлы не в карте:', file: '', rows: single },
   ].filter((p) => p.rows.length);
   const other = unparsed(s.other);
-  const sheets = leftSheets(s.sheets);
+  const sheets = leftFiles(s.sheets);
+  const pages = leftFiles(s.pages, PAGES_LEFT);
+  const scripts = inlined(s.files);
   const closing = [
     ...(s.list.error ? [clip(s.list.error)] : []),
     ...(sheets ? [sheets] : []),
+    ...(pages ? [pages] : []),
+    ...(scripts ? [clip(scripts)] : []),
     ...(other ? [other] : []),
     ...(s.old ? [OLD] : []),
     ...(s.back.length ? [waiting(s.back)] : []),
     ...(s.list.keep.length ? [clip(`оставлены в поиске, их программа не предлагает: ${s.list.keep.map((d) => brief(d)).join(', ')}`)] : []),
     'не брать в карту — kermach code skip ПАПКА; вернуть или оставить в поиске — kermach code keep ПАПКА',
   ];
-  const { lines, shown, total } = fit(places.length || s.old ? [] : [`${other ? '' : 'в карте весь код проекта: '}лишних папок программа не видит`], places, closing);
+  const { lines, shown, total } = fit(places.length || s.old ? [] : [`${other || scripts ? '' : 'в карте весь код проекта: '}лишних папок программа не видит`], places, closing);
   process.stdout.write(`${[...lines, `показано ${shown} из ${total}${shown < total ? ', сначала самые большие' : ''}`, ...closing].join('\n')}\n`);
 }
 
@@ -603,15 +622,32 @@ function skipList(s, head) {
 const findAs = (name) => `kermach code find ${name.startsWith('-') ? '-- ' : ''}"${name}"`;
 
 /**
- * One line about a name that style sheets declare too, for an answer about the code: the place and how to ask for the rest; '' when there is nothing to say.
+ * One line about a name that style sheets and pages have too, for an answer about the code: the place and how to ask for the rest; '' when there is nothing to say.
  * The command stands before the other signs of the name: a long line is cut at the end.
- * @param {any[]} rules from css.find, the closest first @param {string} here the folder they are in
+ * @param {any[]} rules from css.find, the closest first, then the places from html.find @param {string} here the folder they are in
  */
 function besides(rules, here) {
   if (!rules.length) return '';
   const names = [...new Set(rules.map((s) => s.name))];
   const [first, ...more] = names.map((name) => { const s = rules.find((x) => x.name === name); return { name: clip(name, 60), at: `${brief(s.file)}:${s.start}` }; });
-  return clip(`в стилях (CSS)${here} есть ${first.name} (${first.at}) — спросите со знаком: ${findAs(first.name)}${more.length ? `; ещё ${more.map((x) => `${x.name} (${x.at})`).join(', ')}` : ''}`);
+  return clip(`в ${require('./html.js').kinds(rules.map((s) => s.file))}${here} есть ${first.name} (${first.at}) — спросите со знаком: ${findAs(first.name)}${more.length ? `; ещё ${more.map((x) => `${x.name} (${x.at})`).join(', ')}` : ''}`);
+}
+
+/**
+ * What is missing in an answer about a class or an id that has only its rules or only its places in HTML. It never says that a name is not used:
+ * the map does not see what scripts and templates put.
+ * @param {string} asked @param {{ rules: any[], uses: any[], styles: any[], stands: any[] }} got everything of the name, and the part in the folder of --in @param {string} dir
+ */
+function halves(asked, { rules, uses, styles, stands }, dir) {
+  const first = (/** @type {any[]} */ l) => `${brief(l[0].file, 100)}:${l[0].start}`;
+  const bare = require('./css.js').unescape(asked).replace(/^[.#]/, '').replace(/["`$\\]/g, '.');
+  /** @type {string[]} */
+  const out = [];
+  if (!uses.length) out.push(`в HTML «${asked}» не найдено, но это не ответ «не нужно»: имя может ставить скрипт, шаблон, PHP или JSX — проверьте grep "${bare}"`);
+  else if (!stands.length && styles.length) out.push(`в HTML вне папки ${dir}: мест ${uses.length}, первое ${first(uses)}`);
+  if (stands.length && !rules.length) out.push(`правила CSS для «${asked}» в карте нет: оно может быть в Sass, Less, в стилях не из карты или на другом сайте`);
+  else if (stands.length && !styles.length) out.push(`правила CSS вне папки ${dir}: ${rules.length}, первое ${first(rules)}`);
+  return out.map((l) => clip(l));
 }
 
 /** The line for a map of a version that did not write down what it left out. */
@@ -690,6 +726,7 @@ function main(argv) {
   if (!where.file) die(`карты кода нет: ни в ${process.cwd()}, ни выше нет .kermach\\codemap\\map.jsonl. Карту строит Kermach, пока открыто окно проекта с папкой .kermach. Пока — ищите grep по файлам.`, 3);
   const cm = require('./index.js');
   const css = require('./css.js');
+  const html = require('./html.js');
   const map = cm.readMap(where.file);
   if (!map) die(`карта ${where.file} старой версии или недостроена — Kermach пересоберёт её сам, пока открыто окно проекта. Пока — ищите grep по файлам.`, 3);
   const root = where.project || map.head.root;
@@ -703,8 +740,9 @@ function main(argv) {
   const inDir = (file) => fold(file).startsWith(prefix);
   /** @type {any[]} */
   const inMap = map.files.filter((/** @type {any} */ r) => inDir(r.file));
-  const inCode = inMap.filter((r) => !css.isSheet(r));
-  const inSheets = inMap.filter((r) => css.isSheet(r) && !r.packed);
+  const inCode = inMap.filter((r) => !html.isWeb(r));
+  /** Style sheets and pages. */
+  const inWeb = inMap.filter((r) => html.isWeb(r) && !r.packed);
   const shownDir = clip(dir, 100);
   const here = dir ? ` в папке ${shownDir}` : '';
   /** The folder of --in is inside a folder left out, or the other way round. @param {string} d */
@@ -716,11 +754,16 @@ function main(argv) {
   const other = unparsed(dir ? sort.other.filter(([d]) => under(d, dir)) : sort.other);
   // A project of very many folders has its counts summed into parent folders: a folder inside such a sum has no number of its own.
   const unsure = dir ? uncounted(dir, sort.other.filter(([d, , , below]) => below && (!d || (under(dir, d) && fold(d) !== fold(dir))))) : '';
-  const sheets = leftSheets(sort.sheets.filter((x) => inDir(x.file)));
+  const sheets = leftFiles(sort.sheets.filter((x) => inDir(x.file)));
+  const pages = leftFiles(sort.pages.filter((x) => inDir(x.file)), PAGES_LEFT);
+  // The words look into the text of pages, and a name with the sign of CSS is not one of a function.
+  const scripts = cmd === 'words' || cmd === 'meaning' || (q && css.isSigned(q)) ? '' : inlined(inMap);
   /** Lines after the counter: what the search did not look into. */
   const closing = [
     ...(outOf.length ? [folders('не в карте кода (ищите там grep): ', outOf)] : []),
     ...(sheets ? [sheets] : []),
+    ...(pages ? [pages] : []),
+    ...(scripts ? [clip(scripts)] : []),
     ...(other ? [other] : []),
     ...(unsure ? [unsure] : []),
     ...(sort.old ? [OLD] : []),
@@ -743,8 +786,11 @@ function main(argv) {
   const asked = clip(q, 100);
   /** How many declarations of the name are outside the folder, and whether one inside was answered about. */
   let outside = 0;
+  /** The same in words, when some of it stands in HTML. */
+  let away = '';
+  let inPages = false;
   let declared = false;
-  /** ' в коде' when only the code of the folder has no such name, and its styles do. */
+  /** ' в коде' when only the code of the folder has no such name, and its styles or pages do. */
   let ofCode = '';
   /** What an empty list means, when there is one. */
   let empty = '';
@@ -766,12 +812,12 @@ function main(argv) {
     const enough = (/** @type {any} */ h) => h.n >= need && inDir(h.file);
     let found = hits.filter(enough);
     let missing = lost;
-    // Places in the code are the answer, as without style sheets; the ones in CSS are one line, or the whole answer when the code has none.
-    if (inSheets.length) {
+    // Places in the code are the answer, as without style sheets and pages; the ones there are one line, or the whole answer when the code has none.
+    if (inWeb.length) {
       const own = byWords(map, root, q, true);
       const styles = own.hits.filter(enough);
       if (!found.length) { found = styles; missing = own.missing; }
-      else if (styles.length) closing.unshift(clip(`в стилях (CSS) мест по этим словам ${styles.length}, первые: ${styles.slice(0, 3).map((h) => `${brief(h.file)}:${h.s.name ? h.s.start : h.at}${h.s.name ? ` ${clip(h.s.name, 40)}` : ''}`).join(', ')}`));
+      else if (styles.length) closing.unshift(clip(`в ${html.kinds(styles.map((h) => h.file))} мест по этим словам ${styles.length}, первые: ${styles.slice(0, 3).map((h) => `${brief(h.file)}:${h.s.name ? h.s.start : h.at}${h.s.name ? ` ${clip(h.s.name, 40)}` : ''}`).join(', ')}`));
     }
     const weak = cmd === 'meaning' && found.length > 0 && weakOf(words, missing, found);
     ask(found, weak);
@@ -805,39 +851,60 @@ function main(argv) {
     const signed = css.isSigned(q);
     const rules = css.find(map.files, q);
     const styles = cmd === 'find' ? rules.filter((s) => inDir(s.file)) : [];
-    const lines = cmd === 'find' && !syms.length ? byText({ files: inCode }, root, q, signed && styles.length > 0) : [];
-    /** The rules are the answer, or a part of it. */
-    const byRules = styles.length > 0 && (signed || (!named.length && !lines.length));
-    if (!signed && !byRules && !syms.length) {
-      // A name declared in the code outside the folder: only the styles of this folder have to do with the question.
-      const hint = besides(styles.length || named.length ? styles : rules, styles.length ? here : '');
+    const uses = html.find(map.files, q);
+    const stands = cmd === 'find' ? uses.filter((s) => inDir(s.file)) : [];
+    const web = [...styles, ...stands];
+    const lines = cmd === 'find' && !syms.length ? byText({ files: inCode }, root, q, signed && web.length > 0) : [];
+    /** The rules and the places in HTML are the answer, or a part of it. */
+    const byWeb = web.length > 0 && (signed || (!named.length && !lines.length));
+    if (!signed && !byWeb && !syms.length) {
+      // A name declared in the code outside the folder: only the styles and pages of this folder have to do with the question.
+      const hint = besides(web.length || named.length ? web : [...rules, ...uses], web.length ? here : '');
       if (hint) { ofCode = ' в коде'; closing.unshift(hint); }
     }
-    styled = signed && cmd !== 'find' && !named.length && rules.length > 0;
-    outside = named.length - syms.length + (signed && cmd === 'find' ? rules.length - styles.length : 0);
+    const paged = map.files.some(html.isPage);
+    /** A variable has no places in HTML. */
+    const ofPages = signed ? /^[.#]/.test(q) : byWeb && web.some((s) => /^[.#]/.test(s.name));
+    if (cmd === 'find' && paged && ofPages && !syms.length) closing.unshift(...halves(asked, { rules, uses, styles, stands }, shownDir));
+    styled = signed && cmd !== 'find' && !named.length && rules.length + uses.length > 0;
+    outside = named.length - syms.length + (signed && cmd === 'find' ? rules.length + uses.length - web.length : 0);
+    if (signed && uses.length > stands.length) away = [rules.length > styles.length ? `правил CSS ${rules.length - styles.length}` : '', `мест в HTML ${uses.length - stands.length}`].filter(Boolean).join(', ');
     declared = cmd === 'callers' && syms.length > 0;
     const several = named.length > 1;
     /** Lines with the name, not its declarations. @param {any} x */
     const quote = (x) => (keys.short ? `${x.file}:${x.line}` : `${x.file}:${x.line}  ${x.text}`);
-    if (byRules) {
+    if (byWeb) {
+      inPages = stands.length > 0;
       const rule = (/** @type {any} */ s) => { const more = keys.short ? '' : css.detail(s); return `${spot(s)}${more ? ` — ${more}` : ''}`; };
       // What the code has of this name: its own declarations or the lines where it stands.
       const code = syms.length ? rowsOf(syms, spot, (s) => s.file)
         : rowsOf(lines, quote, (x) => x.file).map((r) => ({ ...r, maybe: true }));
       const own = rowsOf(styles, rule, (s) => s.file);
-      places.push({ head: code.length ? `== объявлено в стилях (CSS) — всего ${own.length}` : '', file: '', rows: own });
-      if (code.length) places.push({ head: `== ${syms.length ? 'объявлено в коде' : 'строки с этим именем в коде'} — всего ${code.length}`, file: '', rows: code });
+      // Of many places only the first ones are shown, so only their lines are read.
+      const shown = stands.length + own.length > MAX_ROWS ? html.spread(stands) : stands;
+      const tag = (/** @type {any} */ s, /** @type {number} */ i) => {
+        const got = keys.short || i >= MAX_ROWS ? null : linesOf(path.join(root, s.file));
+        const text = got ? html.excerpt(got.lines[s.start - 1] || '', s.name) : '';
+        return { file: s.file, text: `${spot(s)}${text ? ` — ${text}` : ''}` };
+      };
+      const inHtml = rowsOf(shown.map(tag), (x) => x.text, (x) => x.file);
+      const groups = [
+        { head: `== объявлено в стилях (CSS) — всего ${own.length}`, file: '', rows: own },
+        { head: `== стоит в HTML — всего ${inHtml.length}, файлов ${new Set(stands.map((s) => s.file)).size}`, file: '', rows: inHtml },
+        { head: `== ${syms.length ? 'объявлено в коде' : 'строки с этим именем в коде'} — всего ${code.length}`, file: '', rows: code },
+      ].filter((g) => g.rows.length);
+      places.push(...groups.map((g) => ({ ...g, head: groups.length > 1 ? g.head : '' })));
     } else if (cmd === 'find' && syms.length) show(syms, spot, (s) => s.file);
     else if (cmd === 'find') {
       let list = lines;
-      // Lines of style sheets are for a name that is declared nowhere: animations, fonts, values.
-      const more = named.length || styles.length ? [] : byText({ files: inSheets }, root, q, true);
+      // Lines of style sheets and pages are for a name that is declared nowhere: animations, fonts, values, functions of scripts inside pages.
+      const more = named.length || web.length ? [] : byText({ files: inWeb }, root, q, true);
       /** What the map keeps of CSS is said when the lines are from there: an answer about the code is the same as without styles. */
-      const kept = lines.length ? '' : ', а из CSS — классы, идентификаторы и переменные';
+      const kept = lines.length ? '' : `, а из CSS — классы, идентификаторы и переменные${paged ? ', из HTML — классы и идентификаторы' : ''}`;
       if (!list.length) list = more;
-      else if (more.length) closing.unshift(clip(`в стилях (CSS) строк с этим именем ${more.length}, первая: ${brief(more[0].file, 150)}:${more[0].line}`));
+      else if (more.length) closing.unshift(clip(`в ${html.kinds(more.map((x) => x.file))} строк с этим именем ${more.length}, первая: ${brief(more[0].file, 150)}:${more[0].line}`));
       if (list.length) {
-        const no = outside ? `${ofCode}${here} нет (вне неё: ${outside})` : `${ofCode || ' в карте'} нет (карта хранит функции, классы, методы и переменные верхнего уровня${kept})`;
+        const no = outside ? `${ofCode}${here} нет (вне неё: ${away || outside})` : `${ofCode || ' в карте'} нет (карта хранит функции, классы, методы и переменные верхнего уровня${kept})`;
         notes.push(`объявления «${asked}»${no} — строки с этим именем${here}, где объявляют, первыми:`);
         show(list, quote, (x) => x.file);
       }
@@ -871,17 +938,17 @@ function main(argv) {
     if (empty) about.push(several && places.length ? `«всего 0» — ${empty}` : `  ${empty}`);
   }
   const tally = (/** @type {number} */ total) => `показано 0 из ${total} (только счёт)`;
-  /** The files the command looks at: there are no calls in style sheets. */
+  /** The files the command looks at: there are no calls in style sheets, and the ones in pages are not read. */
   const looked = cmd === 'callers' || cmd === 'calls' || cmd === 'top' ? inCode : inMap;
   const noFiles = !!dir && !looked.length;
   if (noFiles || (!places.length && !declared)) {
     const whole = outOf.find((x) => under(dir, x.dir));
     const none = noFiles && whole ? `папка ${shownDir} не входит в карту кода: ${sort.left.vendor.includes(whole) ? 'это чужие библиотеки' : 'она в списке .kermach/codemap.json'}`
-      : styled ? `«${asked}» — это имя из CSS: где объявлено — ${findAs(asked)}; кто им пользуется, карта не знает — ищите grep по файлам`
-      : noFiles ? `в папке ${shownDir} нет файлов ${inMap.length ? 'кода, только стили (CSS)' : 'из карты кода'} — ищите grep по файлам`
+      : styled ? `«${asked}» — это имя из CSS: где объявлено${map.files.some(html.isPage) ? ' и где стоит в HTML' : ''} — ${findAs(asked)}; какой скрипт им пользуется, карта не знает — ищите grep по файлам`
+      : noFiles ? `в папке ${shownDir} нет файлов ${inMap.length ? `кода, только ${html.kinds(inMap.map((r) => r.file)).replace('стилях', 'стили')}` : 'из карты кода'} — ищите grep по файлам`
       : several ? `${dir ? `к папке ${shownDir}` : 'из одного файла в другой'} точных обращений нет, но есть вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}. К какому из них — по карте не видно`
-      : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.filter((/** @type {any} */ r) => !css.isSheet(r)).length})`
-      : outside ? `в папке ${shownDir} объявления «${asked}»${ofCode} нет (вне неё: ${outside}) — уберите --in или назовите другую папку`
+      : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.filter((/** @type {any} */ r) => !html.isWeb(r)).length})`
+      : outside ? `в папке ${shownDir} ${away ? '' : 'объявления '}«${asked}»${ofCode} нет (вне неё: ${away || outside}) — уберите --in или назовите другую папку`
       : `ничего не нашлось по «${asked}»${here} в карте (${looked.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
     process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
     process.exit(6);
@@ -892,7 +959,7 @@ function main(argv) {
     return;
   }
   const { lines: out, shown, total, files } = fit([...notes, ...about], places, closing);
-  out.push(cmd === 'top' ? `показано ${shown} из ${total}${shown < total ? `, сначала те, к которым обращаются чаще${dir ? '' : '; одна папка — --in ПАПКА'}` : ''}` : counter(shown, total), ...closing);
+  out.push(cmd === 'top' ? `показано ${shown} из ${total}${shown < total ? `, сначала те, к которым обращаются чаще${dir ? '' : '; одна папка — --in ПАПКА'}` : ''}` : counter(shown, total, inPages), ...closing);
   const moved = changed(map, root, files.filter(Boolean));
   if (moved.length) out.push(clip(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`));
   out.push(`карта от ${String(map.head.built).slice(0, 16).replace('T', ' ')} UTC, ${Math.round(performance.now() - t0)} мс`);

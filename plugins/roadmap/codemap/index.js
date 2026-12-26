@@ -17,6 +17,8 @@ const skips = require('./skip');
 const rust = require('./rust');
 /** CSS has neither functions nor calls: its names are found apart. */
 const css = require('./css');
+/** HTML has the places of those names. */
+const html = require('./html');
 
 /** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;
@@ -147,8 +149,8 @@ const SIG_MAX = 120;
 const RENAME_TRIES = 8;
 
 /** Extension → map language; language → grammar file. */
-const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py', '.rs': 'rs', '.css': 'css' };
-const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm', rs: 'tree-sitter-rust.wasm', css: 'tree-sitter-css.wasm' };
+const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py', '.rs': 'rs', '.css': 'css', '.html': 'html', '.htm': 'html' };
+const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm', rs: 'tree-sitter-rust.wasm', css: 'tree-sitter-css.wasm', html: 'tree-sitter-html.wasm' };
 /** Extensions of code the map may have no parser for; data, texts and pictures are not here. A language that gets a parser leaves by itself. */
 const OTHER_CODE = new Set(('go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas asm sol '
   + 'proto thrift graphql gql prisma pyi pyw pyx pxd ipynb phtml inc twig jsp cshtml razor erb ejs hbs gradle cmake mk tf hcl nix gd coffee tcl awk d v sv vhd vhdl '
@@ -209,6 +211,7 @@ const QUERY = {
 QUERY.tsx = QUERY.ts;
 QUERY.rs = rust.QUERY;
 QUERY.css = css.QUERY;
+QUERY.html = html.QUERY;
 
 // Links (t839, I10): call sites. @callee is the name being called, @recv is what it is called on (a in a.b()), the kind is the node capture name:
 // @call is a call, @new is new X(), @ref is a function passed as a value (list.map(cb), { cb: f }, x.onclick = f): it will be called later.
@@ -247,6 +250,7 @@ const CALLS = {
 `,
   rs: rust.CALLS,
   css: css.CALLS,
+  html: html.CALLS,
 };
 /** The link kind in the map: a call has no mark, n is new, r is passed as a value. */
 const LINK = { call: '', new: 'n', ref: 'r' };
@@ -339,6 +343,8 @@ async function openParser(o = {}) {
     grammars: Object.fromEntries(Object.entries(GRAMMAR).map(([l, f]) => [l, ver(f)])),
     /** The grammar loads at the first file of its language. @param {string} l */
     async ready(l) {
+      // A page has style sheets inside.
+      if (l === 'html') await this.ready('css');
       if (parsers[l]) return;
       langs[l] = await Language.load(path.join(vendor, GRAMMAR[l]));
       parsers[l] = new Parser(); parsers[l].setLanguage(langs[l]);
@@ -365,10 +371,11 @@ const keyOf = (n) => `${n.startIndex}:${n.endIndex}:${n.type}`;
  * @param {any} ps the parser from openParser
  * @param {string} lang
  * @param {string} text
- * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][], packed?: boolean }}
+ * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][], packed?: boolean, uses?: any[][], scripts?: boolean, tight?: boolean }}
  */
 function extract(ps, lang, text) {
   if (lang === 'css') return css.extract(ps, text);
+  if (lang === 'html') return html.extract(ps, text);
   const r = ps.parse(lang, text);
   try {
     /** @type {Map<string, { id: string, kind: string, name: string, node: any, q: string, start: number, end: number, sig: string }>} */
@@ -635,11 +642,13 @@ function aliasesOf(root, top) {
   return out;
 }
 
-/** The file record fields that extract gives beyond declarations: ns, broken, links (t839), export under another name (t968). Shared by build and the polling round (worker.js). @param {any} rec @param {any} x */
+/** The file record fields that extract gives beyond declarations: ns, broken, links (t839), export under another name (t968), places in a page (html.js). Shared by build and the polling round (worker.js). @param {any} rec @param {any} x */
 function fill(rec, x) {
   if (x.ns.length) Object.assign(rec, { ns: x.ns });
   if (x.broken) Object.assign(rec, { broken: true });
   if (x.packed) Object.assign(rec, { packed: true });
+  if (x.uses && x.uses.length) Object.assign(rec, { uses: x.uses });
+  for (const k of ['scripts', 'tight']) if (x[k]) Object.assign(rec, { [k]: true });
   if (x.calls.length) Object.assign(rec, { calls: x.calls });
   if (x.imports.length) Object.assign(rec, { imports: x.imports });
   if (x.aliases && x.aliases.length) Object.assign(rec, { aliases: x.aliases });
@@ -661,8 +670,8 @@ const breathe = () => new Promise((res) => setImmediate(res));
  * 11: Rust calls in attributes and on types of the language, `use` lines of inner modules and of functions, variants under #[cfg].
  * 12: Rust names given by `use … as` in the text of a macro and to a module of the same folder, #[key = f], <f32 as Make>::new().
  * 13: a Rust name is looked for scope by scope, an inner module does not see the names of its file; Rust functions by value in brackets, closures and comparisons.
- * 14 adds CSS. */
-const EXTRACT = 14;
+ * 14 adds CSS. 15 adds HTML. */
+const EXTRACT = 15;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.

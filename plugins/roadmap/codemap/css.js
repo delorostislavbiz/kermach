@@ -1,11 +1,11 @@
 // @ts-check
-// CSS in the code map: where classes, ids and variables are declared. A name is kept with its sign (.btn, #main, --accent), so it is never taken
+// CSS in the code map: where classes, ids and variables are declared; where they stand in HTML is found by html.js, which also reads <style> by this file. A name is kept with its sign (.btn, #main, --accent), so it is never taken
 // for a name of the code, and links.js does not see style sheets at all.
 // The grammar alone is not enough. On ordinary sheets it loses what stands after a value with braces (--x: { … }), an empty value, a filter of old browsers
 // or a condition of @container, does not know letters that are not Latin, and takes a brace inside a string for a rule. So the sheet is cut into
 // statements here (cut), and the grammar reads what it is good at: selectors, one by one. It says whether a rule is about the class or only mentions it.
 // A selector that it does not understand still gives its names.
-// Not looked at: who uses a class (HTML, scripts), names inside [class~="btn"], Sass and Less.
+// Not looked at: which script uses a class, names inside [class~="btn"], Sass and Less.
 'use strict';
 
 /** Selectors of the rules; selectorsOf looks into the nodes itself. */
@@ -166,6 +166,19 @@ function selectorsOf(ps, list) {
   return out;
 }
 
+/** What gives the line of a place in a text, from one. @param {string} text */
+function liner(text) {
+  /** Where the lines start. */
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return Object.assign((/** @type {number} */ at) => {
+    let a = 0;
+    let b = starts.length;
+    while (b - a > 1) { const m = (a + b) >> 1; if (starts[m] <= at) a = m; else b = m; }
+    return a + 1;
+  }, { starts });
+}
+
 /**
  * The declarations of one sheet, in the form of index.js extract. start is the line of the name itself, end the last line of its rule. A rule that has the name
  * twice gives it once. broken: a name is not in UTF-8, so it is lost, and the sheet is named in the answers. w is how close the rule is: none is a rule of this name alone, 1 is about it with something else (.card .btn, .btn:hover), 2 only mentions it (.btn .icon, :not(.btn)).
@@ -179,16 +192,7 @@ function extract(ps, text) {
   if (isPacked(p)) return { symbols: [], ...none, packed: true };
   const { rules, vars } = cut(p);
 
-  /** Where the lines start. */
-  const starts = [0];
-  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
-  /** The line of a place, from one. @param {number} at */
-  const lineOf = (at) => {
-    let a = 0;
-    let b = starts.length;
-    while (b - a > 1) { const m = (a + b) >> 1; if (starts[m] <= at) a = m; else b = m; }
-    return a + 1;
-  };
+  const lineOf = liner(text);
   /** @type {{ id: string, kind: string, name: string, q: string, start: number, end: number, sig: string, w?: number }[]} */
   const symbols = [];
   /** A name with letters that could not be read: in an old encoding all of them look the same. */
@@ -197,7 +201,7 @@ function extract(ps, text) {
   /** @param {string} kind @param {string} name @param {number} at @param {number} end @param {string} sig @param {number} [w] */
   const add = (kind, name, at, end, sig, w) => {
     const start = lineOf(at);
-    symbols.push({ id: `${start}:${at - starts[start - 1] + 1}`, kind, name, q: name, start, end: Math.max(start, lineOf(end)), sig: sig.slice(0, SIG_MAX), ...(w ? { w } : {}) });
+    symbols.push({ id: `${start}:${at - lineOf.starts[start - 1] + 1}`, kind, name, q: name, start, end: Math.max(start, lineOf(end)), sig: sig.slice(0, SIG_MAX), ...(w ? { w } : {}) });
   };
 
   // One rule on a line, with nothing in it: an error in one selector does not reach the next. & is the rule around, for the grammar it is an element.
@@ -255,33 +259,40 @@ const isSheetPath = (file) => /\.css$/i.test(file);
 const isSigned = (asked) => /^(?:[.#]|--)[^\s]/.test(asked);
 
 /**
- * Declarations by name: with its sign or without it, also as a sheet writes it (md\:flex). The rules of the name itself are first.
+ * Declarations by name: with its sign or without it, also as a sheet writes it (md\:flex). The rules of the name itself are first. A page has them in its <style>.
  * @param {any[]} files map files @param {string} asked @returns {(import('./links').Sym & { w?: number })[]}
  */
 function find(files, asked) {
   const name = unescape(asked);
   const names = new Set(isSigned(name) ? [name] : [`.${name}`, `#${name}`, `--${name}`]);
-  return files.filter(isSheet).flatMap((rec) => rec.symbols.filter((/** @type {any} */ s) => names.has(s.name)).map((/** @type {any} */ s) => ({ file: rec.file, ...s })))
+  return files.filter((rec) => isSheet(rec) || rec.lang === 'html').flatMap((rec) => rec.symbols.filter((/** @type {any} */ s) => names.has(s.name)).map((/** @type {any} */ s) => ({ file: rec.file, ...s })))
     .sort((a, b) => (a.w || 0) - (b.w || 0));
 }
 
 /** What an answer line says of a declaration besides its name: the selector, the value; '' when that is the name itself. @param {{ name: string, sig: string }} s */
 const detail = (s) => (s.sig === s.name ? '' : s.sig.startsWith(`${s.name}: `) ? s.sig.slice(s.name.length + 2) : s.sig);
 
-/** Why a sheet is not in the map, by the list of the map header it stands in. @type {[string, string][]} */
+/** Why a file is not in the map, by the list of the map header it stands in. @type {[string, string][]} */
 const REASONS = [['big', 'больше 1 МБ'], ['minified', 'сжатый'], ['links', 'ссылка'], ['failed', 'не удалось разобрать']];
 /**
- * Style sheets that the map does not have, or has without some of their names, with the reason: an answer names them, or a class of such a sheet would look like one that is declared nowhere.
+ * Files of one kind that the map does not have, or has without some of their names, with the reason.
  * The header may come from another version or from a foreign repository.
- * @param {any} head the map header @param {any[]} files map files @param {(file: string) => boolean} fits @returns {{ file: string, why: string }[]}
+ * @param {any} head the map header @param {any[]} files map files of this kind @param {(file: string) => boolean} fits @param {(file: string) => boolean} ofKind @returns {{ file: string, why: string }[]}
  */
-function missing(head, files, fits) {
+function absent(head, files, fits, ofKind) {
   const skipped = head && head.skipped || {};
   return [
-    ...REASONS.flatMap(([key, why]) => (Array.isArray(skipped[key]) ? skipped[key] : []).filter((/** @type {any} */ f) => typeof f === 'string' && isSheetPath(f)).map((/** @type {string} */ file) => ({ file, why }))),
-    ...files.filter((r) => isSheet(r) && r.packed).map((r) => ({ file: r.file, why: 'сжатый' })),
-    ...files.filter((r) => isSheet(r) && r.broken).map((r) => ({ file: r.file, why: 'не в UTF-8, часть имён не прочитана' })),
+    ...REASONS.flatMap(([key, why]) => (Array.isArray(skipped[key]) ? skipped[key] : []).filter((/** @type {any} */ f) => typeof f === 'string' && ofKind(f)).map((/** @type {string} */ file) => ({ file, why }))),
+    ...files.filter((r) => r.packed).map((r) => ({ file: r.file, why: 'сжатый' })),
+    ...files.filter((r) => r.tight).map((r) => ({ file: r.file, why: 'сжатый <style>' })),
+    ...files.filter((r) => r.broken).map((r) => ({ file: r.file, why: 'не в UTF-8, часть имён не прочитана' })),
   ].filter((x) => fits(x.file)).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 }
 
-module.exports = { QUERY, CALLS, extract, isSheet, isSheetPath, isSigned, find, detail, missing };
+/**
+ * Style sheets that the map does not have, or not whole: an answer names them, or a class of such a sheet would look like one that is declared nowhere.
+ * @param {any} head the map header @param {any[]} files map files @param {(file: string) => boolean} fits
+ */
+const missing = (head, files, fits) => absent(head, files.filter(isSheet), fits, isSheetPath);
+
+module.exports = { QUERY, CALLS, extract, liner, unescape, isSheet, isSheetPath, isSigned, find, detail, absent, missing };

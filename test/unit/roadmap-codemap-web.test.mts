@@ -641,6 +641,7 @@ const PAGE = `<!DOCTYPE html>
 <template><b class="in-template"></b></template><noscript><b class="in-noscript"></b></noscript> <!--> .in-template .in-noscript -->
 <svg><g id="layer"><path class="line"/></g></svg><my-tag class="own" :class="{ fake: 1 }" [class.fake]="x"> <!--> #layer .line .own -->
 a < b <b class="less"> </nothing> <!--> .less -->
+<script>if(1<a&&a<b)go()</script><b class="after-script"></b><script></script><i id="next"></i> <!--> .after-script #next -->
 </body>
 </html>
 `;
@@ -720,7 +721,7 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
     expect(got.rules).toEqual(['1 .one', '1 .two', '5 --gap', '5 .four', '5 .three']);
     expect(got.uses).toEqual(['7 .one']);
     const ids = got.rec.symbols.map((s: any) => s.id);
-    expect(ids.slice(0, 2)).toEqual(['1:14', '1:34']);
+    expect(ids.slice(0, 2)).toEqual(['1:34', '1:14']);
     const r = path.join(work, 'style');
     const a = code(r, 'find', '.one');
     expect(styles(a)).toEqual(['a.html:1 .one']);
@@ -808,6 +809,8 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
       ['broken quotes', () => `<b alt="a "b" c" title='x class="d" \n`],
       ['small styles', (i: number) => `<style>.s${i} { top: 0 }</style>\n`],
       ['comments that are not closed', () => '<!-- <b class="a">\n'],
+      ['fields that are not closed', () => '<textarea><b class="a">\n'],
+      ['signs "less" alone', () => 'a < b <b < class="a"\n'],
     ] as const) {
       const text = (n: number) => Array.from({ length: n }, (_, i) => one(i)).join('');
       took(text(200));
@@ -823,7 +826,8 @@ describe('kermach code, what an answer says of a name of CSS and HTML', { timeou
   beforeAll(async () => {
     root = await mapped('said', {
       'css/app.css': '.both { top: 0 }\n.ruled { top: 0 }\n#ruled-id { top: 0 }\n.far { top: 0 }\n',
-      'pages/a.html': '<b class="both bare">\n<b id="bare-id">\n<b class="far">\n<b class="far">\n',
+      'pages/a.html':
+        '<b class="both bare">\n<b id="bare-id">\n<b class="far">\n<b class="far">\n<style>#inside { top: 0 }</style>',
       'js/a.js': "function go() {\n  el.classList.add('ruled');\n  return '.both';\n}\n",
     });
   }, 120000);
@@ -886,7 +890,7 @@ describe('kermach code, what an answer says of a name of CSS and HTML', { timeou
 
   it('callers and calls send to find, where the places in HTML are', () => {
     for (const cmd of ['callers', 'calls']) {
-      for (const asked of ['.both', '.bare', '#bare-id', '.ruled']) {
+      for (const asked of ['.both', '.bare', '#bare-id', '.ruled', '#inside']) {
         const a = code(root, cmd, asked);
         expect(a.status, a.out).toBe(6);
         expect(a.out).toContain(`где объявлено и где стоит в HTML — kermach code find "${asked}"`);
@@ -901,7 +905,7 @@ describe('kermach code, what an answer says of a name of CSS and HTML', { timeou
     const a = code(await mapped('said-many', files), 'find', '.row');
     expect(a.out).toContain('== стоит в HTML — всего 200, файлов 5');
     expect(new Set(stands(a).map((x) => x.split(':')[0])).size).toBe(5);
-    expect(a.out).toContain('показано 15 из 201');
+    expect(a.lines).toContain('показано 15 из 201: остальные — по папкам: --in ПАПКА');
   });
 
   it('the help says what is not seen in HTML', () => {
@@ -1025,7 +1029,7 @@ describe('kermach code, the other languages beside HTML', { timeout: 120000 }, (
   it('words: the places in the code stay as they are, the ones in HTML are said in one line', () => {
     const got = code(both, 'words', 'open');
     const note = got.lines.filter((l) => l.startsWith('в HTML'));
-    expect(note).toEqual(['в HTML мест по этим словам 2, первые: lib/look.html:3, src/look.html:1']);
+    expect(note).toEqual(['в HTML мест по этим словам 2, первые: src/look.html:1, lib/look.html:3']);
     expect(body(got).replace(`${note[0]}\n`, '')).toBe(body(code(plain, 'words', 'open')));
   });
 
