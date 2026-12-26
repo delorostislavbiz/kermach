@@ -143,6 +143,10 @@ function stageApp(version: string): void {
   for (const f of ['pnpm-lock.yaml', 'pnpm-workspace.yaml']) fs.rmSync(path.join(APP, f), { force: true });
   if (fs.existsSync(path.join(APP, 'node_modules', 'electron')))
     fail('electron (a dev dependency) got into the staged node_modules');
+  // The build of the pages takes these into renderer/dist/: the packages themselves are not shipped (docs/answers-05-s10.md §2.5).
+  for (const d of ['xterm', 'addon-fit', 'addon-webgl'])
+    if (fs.existsSync(path.join(APP, 'node_modules', '@xterm', d)))
+      fail(`@xterm/${d} (a dev dependency) got into the staged node_modules`);
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'verify-layout.cjs'), APP], { stdio: 'inherit' });
   say(`app staged: ${APP}`);
 }
