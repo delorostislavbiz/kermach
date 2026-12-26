@@ -145,21 +145,21 @@ function filesSetup(host) {
   let ntimer = null;
 
   const api = (/** @type {string} */ cmd, /** @type {any[]} */ ...a) => host.call(cmd, ...a).catch((/** @type {any} */ e) => ({ error: 'call', why: String((e && e.message) || e) }));
-  const revealWord = () => (POSIX ? I18n.t('files.revealMac', 'Показать в Finder') : I18n.t('files.reveal', 'Показать в Проводнике'));
+  const revealWord = () => (POSIX ? I18n.t('files.revealMac', 'Show in Finder') : I18n.t('files.reveal', 'Show in Explorer'));
 
   /** A refusal answer from the main part becomes a readable line. @param {any} r */
   const errText = (r) => {
     const p = r.path || '';
-    if (r.error === 'outside') return I18n.t('files.outside', 'Вне папки проекта: {path}', { path: p });
-    if (r.error === 'noFile') return I18n.t('files.noFile', 'Нет такого файла или папки: {path}', { path: p });
-    if (r.error === 'failed') return I18n.t('files.failed', 'Не открылся: {path} — {why}', { path: p, why: r.why || '' });
+    if (r.error === 'outside') return I18n.t('files.outside', 'Outside the project folder: {path}', { path: p });
+    if (r.error === 'noFile') return I18n.t('files.noFile', 'No such file or folder: {path}', { path: p });
+    if (r.error === 'failed') return I18n.t('files.failed', 'Could not open: {path} — {why}', { path: p, why: r.why || '' });
     // A retry will not help while the previous read has not returned (t1195, d190): say so, instead of "try again".
-    if (r.error === 'searchFailed' && r.why === 'stuck') return I18n.t('files.searchStuck', 'Папка не отвечает — поиск не начат, пока она не ответит');
-    if (r.error === 'searchFailed' && r.why === 'time') return I18n.t('files.searchLate', 'Поиск остановлен: чтение файла не вернулось');
-    if (r.error === 'searchFailed') return I18n.t('files.searchFailed', 'Поиск не удался — попробуйте ещё раз');
-    if (r.error === 'noProject') return I18n.t('files.noProject', 'У окна нет папки проекта');
-    if (r.error === 'noRoot') return I18n.t('files.noRoot', 'Папки проекта нет: {path}', { path: p });
-    return I18n.t('files.err', 'Не получилось: {why}', { why: r.why || r.error });
+    if (r.error === 'searchFailed' && r.why === 'stuck') return I18n.t('files.searchStuck', 'Folder not responding — search not started until it answers');
+    if (r.error === 'searchFailed' && r.why === 'time') return I18n.t('files.searchLate', 'Search stopped: reading a file did not return');
+    if (r.error === 'searchFailed') return I18n.t('files.searchFailed', 'Search failed — please try again');
+    if (r.error === 'noProject') return I18n.t('files.noProject', 'This window has no project folder');
+    if (r.error === 'noRoot') return I18n.t('files.noRoot', 'Project folder not found: {path}', { path: p });
+    return I18n.t('files.err', 'Failed: {why}', { why: r.why || r.error });
   };
   /** A message at the bottom of the panel for a few seconds. @param {string} text */
   const note = (text) => {
@@ -170,15 +170,15 @@ function filesSetup(host) {
   };
 
   const labels = () => {
-    /** @type {HTMLElement} */ (row.lastElementChild).textContent = I18n.t('files.name', 'Файлы');
-    row.title = I18n.t('files.sideTitle', 'Файлы проекта: дерево папки и поиск');
+    /** @type {HTMLElement} */ (row.lastElementChild).textContent = I18n.t('files.name', 'Files');
+    row.title = I18n.t('files.sideTitle', 'Project files: folder tree and search');
     $('.fh .t').textContent = host.project.name || base(host.project.path);
     $('.fh .t').title = host.project.path;
-    $('[data-act="refresh"]').title = I18n.t('files.refresh', 'Обновить');
-    $('[data-act="close"]').title = I18n.t('files.close', 'Закрыть панель');
-    input.placeholder = frameOn() ? I18n.t('files.searchShort', 'Имя файла…') : I18n.t('files.searchPh', 'Поиск по имени файла');
-    moreEl.title = I18n.t('page.more', 'Ещё');
-    /** @type {HTMLElement} */ ($('.fs label span')).textContent = I18n.t('files.inText', 'искать в тексте');
+    $('[data-act="refresh"]').title = I18n.t('files.refresh', 'Refresh');
+    $('[data-act="close"]').title = I18n.t('files.close', 'Close panel');
+    input.placeholder = frameOn() ? I18n.t('files.searchShort', 'File name…') : I18n.t('files.searchPh', 'Search by file name');
+    moreEl.title = I18n.t('page.more', 'More');
+    /** @type {HTMLElement} */ ($('.fs label span')).textContent = I18n.t('files.inText', 'search in text');
   };
   // The class on is for the interface themes (renderer\ui-*.css, t506): themes use it to draw an open panel their own way.
   const paintRow = () => { row.classList.toggle('on', open); row.style.background = open ? 'var(--hover)' : ''; row.style.color = open ? 'var(--text)' : 'var(--muted)'; };
@@ -188,7 +188,7 @@ function filesSetup(host) {
   /** A "what to do" button next to the "empty" or "error" phrase; visible only under the new frame. @param {string} act @param {string} text @param {string} [rel] */
   const factBtn = (act, text, rel = '') => `<button type="button" class="fact" data-fact="${act}" data-rel="${esc(rel)}">${esc(text)}</button>`;
   /** What to do about an error: "Refresh"; for a folder outside the project, a hung folder and a hung search (d190) a retry will not help, so only the phrase. @param {any} r */
-  const errBtn = (r, rel = '') => (r.error === 'outside' || r.error === 'noProject' || r.error === 'stuck' || r.why === 'stuck' ? '' : factBtn('refresh', I18n.t('files.refresh', 'Обновить'), rel));
+  const errBtn = (r, rel = '') => (r.error === 'outside' || r.error === 'noProject' || r.error === 'stuck' || r.why === 'stuck' ? '' : factBtn('refresh', I18n.t('files.refresh', 'Refresh'), rel));
   const paintCtx = () => {
     for (const el of panel.querySelectorAll('.frow.ctx')) el.classList.remove('ctx');
     if (!ctx) return;
@@ -217,16 +217,16 @@ function filesSetup(host) {
       const k = kids.get(rel);
       const pad = 10 + depth * 14;
       const at = `style="--d:${depth};padding-left:${pad + 16}px"`;
-      if (!k) { html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.loading', 'Читаю…'))}</div>`); return; }
+      if (!k) { html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.loading', 'Reading…'))}</div>`); return; }
       if (k.error) { html.push(`<div class="fstat" ${at}>${esc(errText(k))}${errBtn(k, rel)}</div>`); return; }
-      if (!k.items.length) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.empty', 'Папка пуста'))}${factBtn('reveal', revealWord(), rel)}</div>`);
+      if (!k.items.length) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.empty', 'Folder is empty'))}${factBtn('reveal', revealWord(), rel)}</div>`);
       for (const it of k.items) {
         const r = rel ? rel + SEP + it.name : it.name;
         const on = it.dir && opened.has(r);
         html.push(`<div draggable="true" class="frow" data-rel="${esc(r)}" data-dir="${it.dir ? 1 : 0}"${on ? ' data-open="1"' : ''} style="--d:${depth};padding-left:${it.dir ? pad : pad + 16}px">${it.dir ? chevron(on) : ''}${ICON(it.dir ? I_FOLDER : I_FILE)}<span class="n">${esc(it.name)}</span></div>`);
         if (on) add(r, depth + 1);
       }
-      if (k.more) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.more', '… и ещё {n}', { n: k.more }))}</div>`);
+      if (k.more) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.more', '… and {n} more', { n: k.more }))}</div>`);
     };
     add('', 0);
     // If it is the same as what is drawn (a refresh on window focus and by the button), the rows are not recreated, so hover and text selection are not lost.
@@ -260,15 +260,15 @@ function filesSetup(host) {
     }
     const r = await api('open', rel);
     if (r && r.error) note(errText(r));
-    else if (r && r.program) note(POSIX ? I18n.t('files.programMac', 'Программы и скрипты не запускаются — файл показан в Finder: {name}', { name: base(rel) })
-      : I18n.t('files.program', 'Программы и скрипты не запускаются — файл показан в Проводнике: {name}', { name: base(rel) }));
+    else if (r && r.program) note(POSIX ? I18n.t('files.programMac', 'Programs and scripts are not run — the file is shown in Finder: {name}', { name: base(rel) })
+      : I18n.t('files.program', 'Programs and scripts are not run — the file is shown in Explorer: {name}', { name: base(rel) }));
   };
   /** @param {string} rel */
   const reveal = async (rel) => { const r = await api('reveal', rel); if (r && r.error) note(errText(r)); };
   /** A new terminal tab in this window with the working folder rel. Nothing is added to "Projects". @param {string} rel */
   const terminalIn = async (rel) => {
     const r = await host.openTab({ kind: 'shell', cwd: rel, title: rel ? base(rel) : undefined });
-    if (r && r.error) note(I18n.t('files.err', 'Не получилось: {why}', { why: r.error }));
+    if (r && r.error) note(I18n.t('files.err', 'Failed: {why}', { why: r.error }));
   };
   /** Expand a folder and all above it, and show it in the tree. @param {string} rel */
   const reach = async (rel) => {
@@ -292,8 +292,8 @@ function filesSetup(host) {
   /** The right-click menu: for a folder, terminal and Explorer; for a file, open and Explorer. @param {string} rel @param {boolean} dir @param {MouseEvent} ev @param {HTMLElement | null} [el] the row that was clicked */
   const menu = async (rel, dir, ev, el) => {
     if (!D || typeof D.menu !== 'function') return;
-    const items = dir ? [{ id: 'term', label: I18n.t('files.openTerm', 'Открыть в терминале'), icon: 'terminal' }, { id: 'reveal', label: revealWord(), icon: 'folder' }]
-      : [{ id: 'open', label: I18n.t('files.open', 'Открыть'), icon: 'file' }, { id: 'reveal', label: revealWord(), icon: 'folder' }];
+    const items = dir ? [{ id: 'term', label: I18n.t('files.openTerm', 'Open in terminal'), icon: 'terminal' }, { id: 'reveal', label: revealWord(), icon: 'folder' }]
+      : [{ id: 'open', label: I18n.t('files.open', 'Open'), icon: 'file' }, { id: 'reveal', label: revealWord(), icon: 'folder' }];
     const box = el && /** @type {HTMLElement | null} */ (el.closest('.ftree, .fres'));
     const mine = el && box ? { box, rel, i: [...box.querySelectorAll('.frow')].indexOf(el) } : null;
     const done = D.menu(ev.clientX, ev.clientY, items);
@@ -366,21 +366,21 @@ function filesSetup(host) {
     for (const it of found.items) {
       const d = dirOf(it.rel);
       const head = `${ICON(it.dir ? I_FOLDER : I_FILE)}<span class="n">${esc(base(it.rel))}</span>${d ? `<span class="sub">${esc(d)}</span>` : ''}`;
-      if (it.line) html.push(`<div draggable="true" class="frow hit" data-rel="${esc(it.rel)}" data-dir="0" style="padding-left:14px">${head}<span class="line">${esc(I18n.t('files.line', 'строка {n}', { n: it.line }))}: ${mark(it.text || '', found.q || '')}</span></div>`);
+      if (it.line) html.push(`<div draggable="true" class="frow hit" data-rel="${esc(it.rel)}" data-dir="0" style="padding-left:14px">${head}<span class="line">${esc(I18n.t('files.line', 'line {n}', { n: it.line }))}: ${mark(it.text || '', found.q || '')}</span></div>`);
       else html.push(`<div draggable="true" class="frow" data-rel="${esc(it.rel)}" data-dir="${it.dir ? 1 : 0}" style="padding-left:14px">${head}</div>`);
     }
     const n = found.items.length;
-    const parts = [!n ? I18n.t('files.nothing', 'Ничего не найдено') : found.more ? I18n.t('files.foundMore', 'Показаны первые {n}', { n }) : I18n.t('files.found', 'Найдено: {n}', { n })];
-    if (found.text) parts.push(I18n.t('files.scanned', 'просмотрено файлов: {n}, {s} с', { n: found.files, s: (found.ms / 1000).toFixed(1) }));
+    const parts = [!n ? I18n.t('files.nothing', 'Nothing found') : found.more ? I18n.t('files.foundMore', 'Showing the first {n}', { n }) : I18n.t('files.found', 'Found: {n}', { n })];
+    if (found.text) parts.push(I18n.t('files.scanned', 'files scanned: {n}, {s} s', { n: found.files, s: (found.ms / 1000).toFixed(1) }));
     // Read limits (t454, tree.LIMITS): the folder walk or the text read was stopped, so not everything was searched.
     if (found.cut) {
-      if (found.cutWhy === 'hung') parts.push(I18n.t('files.cutHung', 'папка не ответила — просмотрены не все файлы'));
-      else if (found.cutWhy === 'git') parts.push(I18n.t('files.cutGit', 'git не успел ответить — список собран обходом и может быть неполным'));
-      else parts.push(I18n.t('files.cut', 'папка большая — просмотрены не все файлы'));
+      if (found.cutWhy === 'hung') parts.push(I18n.t('files.cutHung', 'folder did not respond — not all files were scanned'));
+      else if (found.cutWhy === 'git') parts.push(I18n.t('files.cutGit', 'git was too slow — the list was built by walking the folder and may be incomplete'));
+      else parts.push(I18n.t('files.cut', 'large folder — not all files were scanned'));
     }
-    if (found.textCut) parts.push(I18n.t('files.textCut', 'прочитано {n} МБ — дальше не искал', { n: Math.round(found.read / 1048576) }));
+    if (found.textCut) parts.push(I18n.t('files.textCut', 'read {n} MB — stopped searching there', { n: Math.round(found.read / 1048576) }));
     statEl.textContent = parts.join(' · ');
-    if (!n) html.push(emptyHtml(statEl.textContent, factBtn('clear', I18n.t('files.clearSearch', 'Очистить поиск'))));
+    if (!n) html.push(emptyHtml(statEl.textContent, factBtn('clear', I18n.t('files.clearSearch', 'Clear search'))));
     resEl.innerHTML = html.join('');
     statEl.classList.toggle('dup', !n);
     paintCtx();
@@ -394,7 +394,7 @@ function filesSetup(host) {
     const text = inText.checked;
     showSearch(true);
     statEl.classList.remove('dup');
-    statEl.textContent = I18n.t('files.searching', 'Ищу…');
+    statEl.textContent = I18n.t('files.searching', 'Searching…');
     stimer = setTimeout(async () => {
       const r = await api('search', q, { text });
       if (stopped || my !== sgen || !r || r.cancelled) return;
@@ -429,7 +429,7 @@ function filesSetup(host) {
     if (!D || typeof D.menu !== 'function') return;
     const r = moreEl.getBoundingClientRect();
     moreEl.classList.add('open');
-    const pick = await D.menu(r.left, r.bottom + 4, [{ id: 'refresh', label: I18n.t('files.refresh', 'Обновить'), icon: 'refresh' }]);
+    const pick = await D.menu(r.left, r.bottom + 4, [{ id: 'refresh', label: I18n.t('files.refresh', 'Refresh'), icon: 'refresh' }]);
     moreEl.classList.remove('open');
     if (pick === 'refresh') refresh();
   });

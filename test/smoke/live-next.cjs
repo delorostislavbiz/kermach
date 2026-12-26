@@ -535,11 +535,11 @@ const refused = async () => {
       const h = document.querySelector('#panes > .pane.on[data-sid="${agent}"] > .phead');
       return h ? { h: h.offsetHeight, name: h.querySelector('b').textContent, state: [...h.querySelectorAll('span')].map((x) => x.textContent).join(' ') } : null;
     })()`);
-  // As the plugins ask for a word: the Russian one is given with its key.
+  // As the plugins ask for a word: the text of the code is given with its key.
   const word = (key, text) => js(`window.I18n.t(${JSON.stringify(key)}, ${JSON.stringify(text)})`);
   const none = await settled(head, (h) => !!h && h.h > 0);
-  const working = `· ${await word('states.rabotaet', 'работает')}`;
-  const lost = `· ${await word('states.netSvyazi', 'нет связи')}`;
+  const working = `· ${await word('states.rabotaet', 'working')}`;
+  const lost = `· ${await word('states.netSvyazi', 'no connection')}`;
   await d.c.request('write', { sid: agent, data: '\r' });
   const busy = await settled(head, (h) => h?.state === working);
   p.wc.send('term:lost');

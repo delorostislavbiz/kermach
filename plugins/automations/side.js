@@ -24,8 +24,8 @@ function autoSetup(host) {
   let last = { n: 0, unseen: false };
   const draw = () => {
     row.innerHTML = `${ICON}<span></span>${last.unseen ? '<span class="dot" style="width:6px;height:6px;border-radius:3px;background:var(--accent);margin-left:auto"></span>' : ''}`;
-    /** @type {HTMLElement} */ (row.children[1]).textContent = `${I18n.t('auto.name', 'Автоматизации')} · ${last.n}`;
-    row.title = last.foreign ? I18n.t('auto.sideForeign', 'В папке проекта есть автоматизации, которые на этом компьютере выключены') : I18n.t('auto.sideTitle', 'Автоматизации проекта: задания для агента по расписанию');
+    /** @type {HTMLElement} */ (row.children[1]).textContent = `${I18n.t('auto.name', 'Automations')} · ${last.n}`;
+    row.title = last.foreign ? I18n.t('auto.sideForeign', 'The project folder has automations that are off on this computer') : I18n.t('auto.sideTitle', 'Project automations: scheduled tasks for the agent');
   };
   const refresh = () => host.call('auto:summary', host.project.path || '').then((/** @type {any} */ s) => { if (stopped || !s || s.error) return; last = s; draw(); },
     (/** @type {any} */ e) => host.log(`сводка не получена: ${e && e.message}`));

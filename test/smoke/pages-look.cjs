@@ -173,7 +173,7 @@ const run = async () => {
 
     // What the plugins see, the same as on the legacy page of 1.3.0.
     const facade = await js(
-      `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'из вызова'), color: Theme.color('bg'), mode: Theme.mode(), svg: Icons.svg('folder') } : null`,
+      `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'of the call'), color: Theme.color('bg'), mode: Theme.mode(), svg: Icons.svg('folder') } : null`,
     );
     check(
       'projects.html: window.I18n, Theme and Icons answer',
@@ -209,11 +209,11 @@ const run = async () => {
       now.title,
     );
     const after = await js(
-      `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'из вызова'), seen: window.__seen } : null`,
+      `window.I18n ? { lang: I18n.lang(), t: I18n.t('${TITLE}', 'of the call'), seen: window.__seen } : null`,
     );
     check(
-      'projects.html: under Russian window.I18n is the legacy one: an empty lang, the text of the call',
-      !!after && after.lang === '' && after.t === 'из вызова' && after.seen.i18n === 1 && after.seen.theme === 1,
+      'projects.html: under Russian window.I18n has an empty lang and the text of the Russian dictionary',
+      !!after && after.lang === '' && after.t === ru[TITLE] && after.seen.i18n === 1 && after.seen.theme === 1,
       JSON.stringify(after),
     );
     // A change that touches neither: nobody is told.

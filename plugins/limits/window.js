@@ -15,7 +15,7 @@
 const LIMITS_STALE_MS = 15 * 60 * 1000;
 const LIMITS_POLL_MS = 30 * 1000;
 const LIMITS_COLOR = { normal: '#C9D0DC', warn: '#ECA855', bad: '#F24E50' };
-const LIMITS_MONTHS = () => [I18n.t('limits.yanv', 'янв'), I18n.t('limits.fev', 'фев'), I18n.t('limits.mar', 'мар'), I18n.t('limits.apr', 'апр'), I18n.t('limits.maya', 'мая'), I18n.t('limits.iyun', 'июн'), I18n.t('limits.iyul', 'июл'), I18n.t('limits.avg', 'авг'), I18n.t('limits.sen', 'сен'), I18n.t('limits.okt', 'окт'), I18n.t('limits.noya', 'ноя'), I18n.t('limits.dek', 'дек')];
+const LIMITS_MONTHS = () => [I18n.t('limits.yanv', 'Jan'), I18n.t('limits.fev', 'Feb'), I18n.t('limits.mar', 'Mar'), I18n.t('limits.apr', 'Apr'), I18n.t('limits.maya', 'May'), I18n.t('limits.iyun', 'Jun'), I18n.t('limits.iyul', 'Jul'), I18n.t('limits.avg', 'Aug'), I18n.t('limits.sen', 'Sep'), I18n.t('limits.okt', 'Oct'), I18n.t('limits.noya', 'Nov'), I18n.t('limits.dek', 'Dec')];
 
 /** How much is used, whole percents 0-100. @param {{ used_percentage: number }} w */
 const limitsUsed = (w) => Math.max(0, Math.min(100, Math.round(w.used_percentage)));
@@ -34,11 +34,11 @@ const limitsColor = (used) => {
 /** The time to reset: "2 h 14 min", "45 min", "3 d 4 h", "less than a minute". @param {number} ms */
 function limitsIn(ms) {
   const m = Math.floor(ms / 60000);
-  if (m < 1) return I18n.t('limits.mensheMinuty', 'меньше минуты');
-  if (m < 60) return I18n.t('limits.min', '{m} мин', { m: m });
+  if (m < 1) return I18n.t('limits.mensheMinuty', 'less than a minute');
+  if (m < 60) return I18n.t('limits.min', '{m} min', { m: m });
   const h = Math.floor(m / 60);
-  if (h >= 24) return h % 24 ? I18n.t('limits.dCh', '{v1} д {v2} ч', { v1: Math.floor(h / 24), v2: h % 24 }) : I18n.t('limits.d', '{v1} д', { v1: Math.floor(h / 24) });
-  return m % 60 ? I18n.t('limits.chMin', '{h} ч {v2} мин', { h: h, v2: m % 60 }) : I18n.t('limits.ch', '{h} ч', { h: h });
+  if (h >= 24) return h % 24 ? I18n.t('limits.dCh', '{v1} d {v2} h', { v1: Math.floor(h / 24), v2: h % 24 }) : I18n.t('limits.d', '{v1} d', { v1: Math.floor(h / 24) });
+  return m % 60 ? I18n.t('limits.chMin', '{h} h {v2} min', { h: h, v2: m % 60 }) : I18n.t('limits.ch', '{h} h', { h: h });
 }
 
 /** The clock time: today is "14:20", another day is "3 Oct 14:20". @param {number} ts @param {number} now */
@@ -74,8 +74,8 @@ function limitsParts(data, now) {
   /** @param {LimitsWindow | undefined} w */
   const live = (w) => (w && !(w.resets_at && w.resets_at * 1000 <= now) ? w : null);
   /** @param {LimitsWindow | undefined} w */
-  const resetText = (w) => (!w || !w.resets_at ? I18n.t('limits.vremyaSbrosaNeizvestno', 'время сброса неизвестно')
-    : I18n.t('limits.v', '{v1} в {v2}', { v1: w.resets_at * 1000 <= now ? I18n.t('limits.sbrosByl', 'сброс был') : I18n.t('limits.sbros', 'сброс'), v2: limitsClock(w.resets_at * 1000, now) }));
+  const resetText = (w) => (!w || !w.resets_at ? I18n.t('limits.vremyaSbrosaNeizvestno', 'reset time unknown')
+    : I18n.t('limits.v', '{v1} at {v2}', { v1: w.resets_at * 1000 <= now ? I18n.t('limits.sbrosByl', 'was reset') : I18n.t('limits.sbros', 'resets'), v2: limitsClock(w.resets_at * 1000, now) }));
   // t1734: other agents (main\agent-limits) come after Claude and Codex, looking the same as Codex. The main part returns only agents
   // with a live tab in the project; the key is the provider id ('grok'), and the caption is label.
   const agents = (data && /** @type {any} */ (data).agents) || {};
@@ -90,63 +90,63 @@ function limitsParts(data, now) {
     const mon = rl && rl.month;
     const day = agent ? rl && rl.one_day : null;
     if (!five && !week && !mon && !day) {
-      out.push({ key, label, used: null, tail: '', title: (d && d.message && reasonText(key, d)) || I18n.t('limits.dannyhOLimitahNet', '{label}: данных о лимитах нет', { label: label }) });
+      out.push({ key, label, used: null, tail: '', title: (d && d.message && reasonText(key, d)) || I18n.t('limits.dannyhOLimitahNet', '{label}: no limits data', { label: label }) });
       continue;
     }
     const old = !(d.status === 'ok' && typeof d.ts === 'number' && now - d.ts <= LIMITS_STALE_MS);
-    const at = typeof d.ts === 'number' ? I18n.t('limits.na', ' (на {v1})', { v1: limitsClock(d.ts, now) }) : I18n.t('limits.vremyaNeizvestno', ' (время неизвестно)');
+    const at = typeof d.ts === 'number' ? I18n.t('limits.na', ' (as of {v1})', { v1: limitsClock(d.ts, now) }) : I18n.t('limits.vremyaNeizvestno', ' (time unknown)');
     const stale = old ? at : '';
-    const why = old && d.status !== 'ok' && d.message ? I18n.t('limits.posledniyOprosNeUdalsya', '\nпоследний опрос не удался: {message}', { message: agent ? reasonText(key, d) : d.message }) : '';
+    const why = old && d.status !== 'ok' && d.message ? I18n.t('limits.posledniyOprosNeUdalsya', '\nlast poll failed: {message}', { message: agent ? reasonText(key, d) : d.message }) : '';
     const f = live(five);
     const w = live(week);
     const m = live(mon);
     /** The reset has passed and there are no new numbers: "reset was at 12:40". @param {LimitsWindow | undefined} win */
     const gone = (win) => (win && win.resets_at && win.resets_at * 1000 <= now
-      ? I18n.t('limits.sbrosBylV', 'сброс был в {v1}', { v1: limitsClock(win.resets_at * 1000, now) }) : '');
+      ? I18n.t('limits.sbrosBylV', 'was reset at {v1}', { v1: limitsClock(win.resets_at * 1000, now) }) : '');
     // Where new numbers will come from. Claude writes them after a model answer: in an app tab, the status line wrapper (t42),
     // in a separate terminal, the user's status line (t410). Codex is polled every 5 minutes (t43).
     const where = key === 'claude'
-      ? I18n.t('limits.otkudaClaude', '\nновые цифры придут после следующего ответа Claude')
-      : !agent ? I18n.t('limits.otkudaCodex', '\nновые цифры придут при следующем опросе Codex')
-        : I18n.t('limits.otkudaAgent', '\nновые цифры придут при следующем опросе {label}', { label: label });
+      ? I18n.t('limits.otkudaClaude', '\nnew figures will come after Claude\'s next reply')
+      : !agent ? I18n.t('limits.otkudaCodex', '\nnew figures will come with the next Codex poll')
+        : I18n.t('limits.otkudaAgent', '\nnew figures will come with the next {label} poll', { label: label });
     const titleOf = (/** @type {string} */ name, /** @type {LimitsWindow | undefined} */ win) =>
-      `${label}, ${name}: ${!win ? I18n.t('limits.netDannyh', 'нет данных')
-        : gone(win) ? I18n.t('limits.doSbrosa', '{v1}, до него израсходовано {v2} %', { v1: gone(win), v2: Math.round(win.used_percentage) })
-          : I18n.t('limits.izrashodovano', 'израсходовано {v1} %, {v2}', { v1: Math.round(win.used_percentage), v2: resetText(win) })}` +
-      (typeof d.ts === 'number' ? I18n.t('limits.cifryNa', '\nцифры на {v1}', { v1: limitsClock(d.ts, now) }) : '') + why;
+      `${label}, ${name}: ${!win ? I18n.t('limits.netDannyh', 'no data')
+        : gone(win) ? I18n.t('limits.doSbrosa', '{v1}, {v2} % used before it', { v1: gone(win), v2: Math.round(win.used_percentage) })
+          : I18n.t('limits.izrashodovano', '{v1} % used, {v2}', { v1: Math.round(win.used_percentage), v2: resetText(win) })}` +
+      (typeof d.ts === 'number' ? I18n.t('limits.cifryNa', '\nfigures as of {v1}', { v1: limitsClock(d.ts, now) }) : '') + why;
     if (key === 'claude') {
       out.push({ key: 'claude', label, used: f ? limitsUsed(f) : null, note: gone(five),
-        tail: (f && f.resets_at ? I18n.t('limits.sbrosCherez', ' · сброс через {v1}', { v1: limitsIn(f.resets_at * 1000 - now) }) : '')
-          + (gone(five) ? I18n.t('limits.cifryPosleOtveta', ' · цифры после ответа Claude') : stale),
-        title: titleOf(I18n.t('limits.5Chasov', '5 часов'), five) + (old || gone(five) ? where : '') });
-      out.push({ key: 'claude-week', label: I18n.t('limits.nedelya', 'Неделя'), used: w ? limitsUsed(w) : null, note: gone(week), tail: stale,
-        title: titleOf(I18n.t('limits.nedelya2', 'неделя'), week) + (old || gone(week) ? where : '') });
+        tail: (f && f.resets_at ? I18n.t('limits.sbrosCherez', ' · resets in {v1}', { v1: limitsIn(f.resets_at * 1000 - now) }) : '')
+          + (gone(five) ? I18n.t('limits.cifryPosleOtveta', ' · figures after Claude replies') : stale),
+        title: titleOf(I18n.t('limits.5Chasov', '5 hours'), five) + (old || gone(five) ? where : '') });
+      out.push({ key: 'claude-week', label: I18n.t('limits.nedelya', 'Week'), used: w ? limitsUsed(w) : null, note: gone(week), tail: stale,
+        title: titleOf(I18n.t('limits.nedelya2', 'week'), week) + (old || gone(week) ? where : '') });
     } else if (agent && day && !five && !week && !mon) {
       // t1735: an agent with a daily window (Gemini has daily quotas of the main model): the daily percentage is the main number.
       const dd = live(day);
       out.push({ key, label, used: dd ? limitsUsed(dd) : null, note: gone(day),
-        tail: (dd ? I18n.t('limits.zaSutki', ' за сутки') + (dd.resets_at ? I18n.t('limits.sbrosCherez', ' · сброс через {v1}', { v1: limitsIn(dd.resets_at * 1000 - now) }) : '') : '') + stale,
-        title: titleOf(I18n.t('limits.sutki', 'сутки'), day) + (old || gone(day) ? where : '') });
+        tail: (dd ? I18n.t('limits.zaSutki', ' today') + (dd.resets_at ? I18n.t('limits.sbrosCherez', ' · resets in {v1}', { v1: limitsIn(dd.resets_at * 1000 - now) }) : '') : '') + stale,
+        title: titleOf(I18n.t('limits.sutki', 'day'), day) + (old || gone(day) ? where : '') });
     } else if (agent && !five && !mon) {
       // An agent with a single weekly window (Grok has a shared weekly pool): the weekly percentage is the main number, and there is no 5-hour window.
       out.push({ key, label, used: w ? limitsUsed(w) : null, note: gone(week),
-        tail: (w ? I18n.t('limits.zaNedelyu', ' за неделю') + (w.resets_at ? I18n.t('limits.sbrosCherez', ' · сброс через {v1}', { v1: limitsIn(w.resets_at * 1000 - now) }) : '') : '') + stale,
-        title: titleOf(I18n.t('limits.nedelya2', 'неделя'), week) + (old || gone(week) ? where : '') });
+        tail: (w ? I18n.t('limits.zaNedelyu', ' this week') + (w.resets_at ? I18n.t('limits.sbrosCherez', ' · resets in {v1}', { v1: limitsIn(w.resets_at * 1000 - now) }) : '') : '') + stale,
+        title: titleOf(I18n.t('limits.nedelya2', 'week'), week) + (old || gone(week) ? where : '') });
     } else {
       out.push({ key, label, used: f ? limitsUsed(f) : m && !five ? limitsUsed(m) : null, note: gone(five) || (!five ? gone(mon) : ''),
-        tail: (m && !five ? I18n.t('limits.mesyac', ' · 30 дней') : '') + (w ? I18n.t('limits.nedelya3', ' · неделя {v1} %', { v1: limitsUsed(w) })
-          : gone(week) ? I18n.t('limits.nedelyaNote', ' · неделя: {v1}', { v1: gone(week) }) : week ? I18n.t('limits.nedelyaNetDannyh', ' · неделя: нет данных') : '') + stale,
-        title: `${titleOf(I18n.t('limits.5Chasov', '5 часов'), five)}\n${titleOf(I18n.t('limits.nedelya2', 'неделя'), week)}` + (mon ? `\n${titleOf(I18n.t('limits.30Dney', '30 дней'), mon)}` : '') + (gone(five) || gone(week) || gone(mon) ? where : '') });
+        tail: (m && !five ? I18n.t('limits.mesyac', ' · 30 days') : '') + (w ? I18n.t('limits.nedelya3', ' · week {v1} %', { v1: limitsUsed(w) })
+          : gone(week) ? I18n.t('limits.nedelyaNote', ' · week: {v1}', { v1: gone(week) }) : week ? I18n.t('limits.nedelyaNetDannyh', ' · week: no data') : '') + stale,
+        title: `${titleOf(I18n.t('limits.5Chasov', '5 hours'), five)}\n${titleOf(I18n.t('limits.nedelya2', 'week'), week)}` + (mon ? `\n${titleOf(I18n.t('limits.30Dney', '30 days'), mon)}` : '') + (gone(five) || gone(week) || gone(mon) ? where : '') });
     }
   }
   // API credits (t1358): the sum from Claude's answers across tabs on credits for the month, not the Anthropic balance. Without a key there is no credits field either.
   const cr = data && /** @type {any} */ (data).credits;
   if (cr && typeof cr.month === 'number') {
-    out.push({ key: 'credits', label: I18n.t('limits.credits', 'Кредиты'), used: null,
-      note: I18n.t('limits.creditsMonth', 'за месяц потрачено {v1} во вкладках Kermach', { v1: limitsUsd(cr.month) }),
+    out.push({ key: 'credits', label: I18n.t('limits.credits', 'Credits'), used: null,
+      note: I18n.t('limits.creditsMonth', 'spent {v1} this month in Kermach tabs', { v1: limitsUsd(cr.month) }),
       // t1521: the remainder of the nearest grant is the same calculation as the "Credits" panel's.
-      tail: cr.nearest && typeof cr.nearest.left === 'number' ? I18n.t('limits.creditsLeft', 'осталось {v1} до {v2}', { v1: limitsUsd(cr.nearest.left), v2: String(cr.nearest.expires || '').slice(5).split('-').reverse().join('.') }) : '',
-      title: I18n.t('limits.creditsTitle', 'Сумма цен ходов вкладок «Claude Agent · кредиты» с {v1}: {v2} ходов. Это не баланс Anthropic — остаток и расход других программ видны в Console', { v1: limitsClock(cr.from, now), v2: cr.turns }) });
+      tail: cr.nearest && typeof cr.nearest.left === 'number' ? I18n.t('limits.creditsLeft', '{v1} left until {v2}', { v1: limitsUsd(cr.nearest.left), v2: String(cr.nearest.expires || '').slice(5).split('-').reverse().join('.') }) : '',
+      title: I18n.t('limits.creditsTitle', 'Sum of turn prices in «Claude Agent · credits» tabs since {v1}: {v2} turns. This is not the Anthropic balance — the balance and spending of other programs are in Console', { v1: limitsClock(cr.from, now), v2: cr.turns }) });
   }
   return out;
 }
@@ -158,7 +158,7 @@ const limitsUsd = (n) => `$${(n >= 0.1 || n === 0 ? n.toFixed(2) : n.toFixed(3))
 
 /** The piece text without color, for a check and the journal. @param {LimitsPart} p */
 const limitsText = (p) => (p.used === null && p.note ? I18n.t('limits.note', '{label}: {note}{tail}', { label: p.label, note: p.note, tail: p.tail })
-  : p.used === null ? I18n.t('limits.netDannyh2', '{label}: нет данных{tail}', { label: p.label, tail: p.tail }) : I18n.t('limits.ispolzovano', '{label}: использовано {used} %{tail}', { label: p.label, used: p.used, tail: p.tail }));
+  : p.used === null ? I18n.t('limits.netDannyh2', '{label}: no data{tail}', { label: p.label, tail: p.tail }) : I18n.t('limits.ispolzovano', '{label}: {used} % used{tail}', { label: p.label, used: p.used, tail: p.tail }));
 
 /** @param {any} host */
 function limitsSetup(host) {
@@ -177,14 +177,14 @@ function limitsSetup(host) {
   /** @type {{ ov: HTMLElement, close: () => void, draw: () => void } | null} */
   let dlg = null;
   /** @param {any} c */
-  const caseText = (c) => (c.at ? I18n.t('limits.continueCase', '{tab}: сообщение в {time}', { tab: c.title, time: limitsClock(c.at, Date.now()) })
-    : I18n.t('limits.continueNoTime', '{tab}: лимит, время сброса неизвестно, сообщение само не уйдёт', { tab: c.title }));
+  const caseText = (c) => (c.at ? I18n.t('limits.continueCase', '{tab}: message at {time}', { tab: c.title, time: limitsClock(c.at, Date.now()) })
+    : I18n.t('limits.continueNoTime', '{tab}: limit reached, reset time unknown, no message will be sent automatically', { tab: c.title }));
   /** @param {any} c */
   const cancelBtn = (c) => {
     const b = document.createElement('button');
     b.className = 'lcancel';
     b.dataset.key = c.key;
-    b.textContent = I18n.t('limits.continueCancel', 'Отменить');
+    b.textContent = I18n.t('limits.continueCancel', 'Cancel');
     b.style.cssText = 'margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer';
     b.onclick = (ev) => { ev.stopPropagation(); host.call('continueCancel', c.key).then(setCont).catch(() => {}); };
     return b;
@@ -260,10 +260,10 @@ function limitsSetup(host) {
       sel.dataset.sid = t.sid;
       sel.className = 'lctab-on';
       sel.style.cssText = 'background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;padding:3px 4px';
-      for (const [v, k, ru] of [['', 'limits.continueTabCommon', 'Как общая'], ['on', 'limits.continueTabOn', 'Вкл'], ['off', 'limits.continueTabOff', 'Выкл']]) {
+      for (const [v, k, en] of [['', 'limits.continueTabCommon', 'Same as common'], ['on', 'limits.continueTabOn', 'On'], ['off', 'limits.continueTabOff', 'Off']]) {
         const o = document.createElement('option');
         o.value = v;
-        o.textContent = I18n.t(k, ru);
+        o.textContent = I18n.t(k, en);
         sel.appendChild(o);
       }
       sel.value = t.on === true ? 'on' : t.on === false ? 'off' : '';
@@ -329,15 +329,15 @@ function limitsSetup(host) {
       /** @param {any} x a tab from view().tabs @param {string} def the default timer text */
       const fillTimer = (x, def) => {
         const tm = x.timer || { on: false, min: 60, text: '' };
-        tOnT.textContent = I18n.t('limits.timerOn', 'Таймер: каждые');
-        tHT.textContent = I18n.t('limits.timerHours', 'ч');
-        tMT.textContent = I18n.t('limits.timerMinutes', 'мин');
+        tOnT.textContent = I18n.t('limits.timerOn', 'Timer: every');
+        tHT.textContent = I18n.t('limits.timerHours', 'h');
+        tMT.textContent = I18n.t('limits.timerMinutes', 'min');
         tT.placeholder = def;
         tOn.checked = !!tm.on;
         if (document.activeElement !== tH) tH.value = String(Math.floor(tm.min / 60));
         if (document.activeElement !== tM) tM.value = String(tm.min % 60);
         if (document.activeElement !== tT) { tT.value = tm.text || ''; tT.dataset.saved = tT.value; }
-        tNext.textContent = tm.on && tm.next ? I18n.t('limits.timerNext', 'следующее в {time}', { time: limitsClock(tm.next, Date.now()) }) : '';
+        tNext.textContent = tm.on && tm.next ? I18n.t('limits.timerNext', 'next at {time}', { time: limitsClock(tm.next, Date.now()) }) : '';
       };
       return { sel, ti, saveTab, tT, saveTimer, fillTimer };
     };
@@ -345,24 +345,24 @@ function limitsSetup(host) {
     const rows = new Map();
     const draw = () => {
       const c = (data && data.continue) || {};
-      h.textContent = I18n.t('limits.continueDialog', 'Продолжать после сброса лимита');
-      p.textContent = I18n.t('limits.continueHint', 'Агент упёрся в лимит подписки — через 15 секунд после сброса программа сама напишет ему это сообщение, один раз. Работает во вкладках Claude и Codex, пока окно проекта открыто. Ничего не отправит, если агент работает, ждёт ответа или в поле ввода есть текст.');
+      h.textContent = I18n.t('limits.continueDialog', 'Continue after the limit resets');
+      p.textContent = I18n.t('limits.continueHint', 'When an agent hits the subscription limit, the program sends it this message once, 15 seconds after the reset. Works in Claude and Codex tabs while the project window is open. Nothing is sent if the agent is working, waiting for an answer, or there is text in the input field.');
       self.hidden = !c.claudeSelf;
-      self.textContent = I18n.t('limits.continueClaudeSelf', 'Claude продолжит сам: в его настройках включено продолжение после лимита. Программа пишет только во вкладки Codex.');
-      onText.textContent = I18n.t('limits.continueOnLabel', 'Включить');
-      tl.textContent = I18n.t('limits.continueTextLabel', 'Текст сообщения');
-      close.textContent = I18n.t('limits.continueClose', 'Закрыть');
+      self.textContent = I18n.t('limits.continueClaudeSelf', 'Claude will continue on its own: continuing after the limit is turned on in its settings. The program writes only to Codex tabs.');
+      onText.textContent = I18n.t('limits.continueOnLabel', 'Turn on');
+      tl.textContent = I18n.t('limits.continueTextLabel', 'Message text');
+      close.textContent = I18n.t('limits.continueClose', 'Close');
       on.checked = !!c.on;
       if (document.activeElement !== inp) inp.value = c.text || '';
       inp.placeholder = c.defaultText || '';
       list.textContent = '';
-      th.textContent = I18n.t('limits.continueTabsTitle', 'Вкладки');
-      tp.textContent = I18n.t('limits.continueTabsHint', 'У каждой вкладки можно задать своё: включить, выключить или оставить как общая. Пустой текст — общий текст сверху.');
+      th.textContent = I18n.t('limits.continueTabsTitle', 'Tabs');
+      tp.textContent = I18n.t('limits.continueTabsHint', 'Each tab can have its own setting: on, off, or same as the common one. Empty text means the common text above.');
       const tabs = Array.isArray(c.tabs) ? c.tabs : [];
       th.hidden = tp.hidden = !tabs.length;
       const common = (c.text || '') || c.defaultText || '';
       // The rows are recreated only when the tab set changes: otherwise the answer to typing in one row would reset the focus and the typed text.
-      const sig = tabs.map((/** @type {any} */ t) => `${t.sid}|${t.title}|${I18n.t('limits.continueTabCommon', 'Как общая')}`).join(',');
+      const sig = tabs.map((/** @type {any} */ t) => `${t.sid}|${t.title}|${I18n.t('limits.continueTabCommon', 'Same as common')}`).join(',');
       if (sig !== tabsDrawn) {
         for (const r of rows.values()) { if (r.ti.value !== r.ti.dataset.saved) r.saveTab(); if (r.tT.value !== r.tT.dataset.saved) r.saveTimer(); }
         tabsDrawn = sig;
@@ -378,7 +378,7 @@ function limitsSetup(host) {
       }
       for (const t of tabs) { const r = rows.get(t.sid); if (r) r.fillTimer(t, c.timerDefault || ''); }
       tw.hidden = !tabs.length;
-      tw.textContent = I18n.t('limits.timerWarn', 'Таймер пишет агенту свой текст через заданный период, не чаще раза в 5 минут. Каждое сообщение тратит лимит подписки. Работает, пока окно проекта открыто; пропускает раз, если агент работает, ждёт ответа, в поле есть текст, вкладка спит или стоит флаг нагрузки.');
+      tw.textContent = I18n.t('limits.timerWarn', 'The timer sends the agent its text after the set period, at most once every 5 minutes. Every message uses your subscription limit. Works while the project window is open; skips a turn if the agent is working, waiting for an answer, the input field has text, the tab is asleep or the load flag is set.');
       for (const x of c.cases || []) {
         const row = document.createElement('div');
         row.append(caseText(x));
@@ -422,9 +422,9 @@ function limitsSetup(host) {
     const b = document.createElement('button');
     b.id = 'limitsContinueOpen';
     b.style.cssText = 'padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted';
-    b.textContent = c.on ? I18n.t('limits.continueOn', 'Продолжать после сброса: вкл')
-      : c.onTabs > 0 ? I18n.t('limits.continueSome', 'Продолжать после сброса: вкл во вкладках: {n}', { n: c.onTabs }) : I18n.t('limits.continueOff', 'Продолжать после сброса: выкл');
-    b.title = I18n.t('limits.continueDialog', 'Продолжать после сброса лимита');
+    b.textContent = c.on ? I18n.t('limits.continueOn', 'Continue after reset: on')
+      : c.onTabs > 0 ? I18n.t('limits.continueSome', 'Continue after reset: on in tabs: {n}', { n: c.onTabs }) : I18n.t('limits.continueOff', 'Continue after reset: off');
+    b.title = I18n.t('limits.continueDialog', 'Continue after the limit resets');
     b.onclick = openDlg;
     cbar.appendChild(b);
     // t1881: how many tabs have the timer on; a press opens the same settings window.
@@ -432,15 +432,15 @@ function limitsSetup(host) {
       const tb = document.createElement('button');
       tb.id = 'limitsTimerBar';
       tb.style.cssText = b.style.cssText;
-      tb.textContent = I18n.t('limits.timerBar', 'Таймер во вкладках: {n}', { n: c.timerTabs });
+      tb.textContent = I18n.t('limits.timerBar', 'Timer in tabs: {n}', { n: c.timerTabs });
       tb.onclick = openDlg;
       cbar.appendChild(tb);
     }
     if ((c.on || c.onTabs > 0) && c.claudeSelf) {
       const s = document.createElement('span');
       s.id = 'limitsContinueClaudeSelfBar';
-      s.title = I18n.t('limits.continueClaudeSelf', 'Claude продолжит сам: в его настройках включено продолжение после лимита. Программа пишет только во вкладки Codex.');
-      s.textContent = I18n.t('limits.continueClaudeSelfShort', 'Claude продолжит сам');
+      s.title = I18n.t('limits.continueClaudeSelf', 'Claude will continue on its own: continuing after the limit is turned on in its settings. The program writes only to Codex tabs.');
+      s.textContent = I18n.t('limits.continueClaudeSelfShort', 'Claude will continue on its own');
       cbar.appendChild(s);
     }
     // t1880: the main part no longer returns the cases of turned-off tabs, so there is no check of the shared switch.
@@ -450,7 +450,7 @@ function limitsSetup(host) {
       const many = document.createElement('button');
       many.id = 'limitsContinueMany';
       many.style.cssText = b.style.cssText;
-      many.textContent = I18n.t('limits.continueMany', 'Вкладок ждут сброса: {n}', { n: list.length });
+      many.textContent = I18n.t('limits.continueMany', 'Tabs waiting for reset: {n}', { n: list.length });
       many.onclick = openDlg;
       cbar.appendChild(many);
     } else for (const x of list) {
@@ -483,7 +483,7 @@ function limitsSetup(host) {
         // As in the mockup: the plain bar is --ok, and the yellow and red ones are the same as the number's.
         fill.style.background = p.used < 60 ? 'var(--ok, #41D68A)' : limitsColor(p.used);
         bar.appendChild(fill);
-        s.append(bar,I18n.t('limits.ispolzovano2', '{label}: использовано ', { label: p.label }), v, p.tail);
+        s.append(bar,I18n.t('limits.ispolzovano2', '{label}: used ', { label: p.label }), v, p.tail);
       }
       // The link to the Console (t1358): the credit balance is there, which the app does not know. It opens the system browser, like a link from the terminal.
       if (p.key === 'credits') {

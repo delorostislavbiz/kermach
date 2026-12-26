@@ -3322,6 +3322,7 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
 
 1. **Answered (15.12): (a), split in two.**
    - The plugins' window parts that run in the app's pages: in S10, with the new pages' i18n.
+     Done after the removal, as a request of its own (`docs/answers-05-s10.md` §2.6): the row D-093 of the register.
    - The plugins' own windows (`page.js`, `side.js`, `editor.js` of automations, tasks, dashboard and the snapshot
      editor): after 05, with those windows (plan §8).
    - The journal line that S3 changed in `main/i18n.ts` («тексты по-русски» → «тексты из кода») is D-035.
