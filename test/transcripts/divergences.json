@@ -4248,6 +4248,39 @@
     "ch": "settings:dict",
     "insert": {
       "field": "dict",
+      "after": "projects.copyName",
+      "keys": {
+        "projects.copyMade": "Копію створено",
+        "projects.copySeen": "git у копії бачить {files}",
+        "projects.copySeenNote": "У git не додавайте: внесіть до .gitignore і закомітьте .gitignore, інакше копію не вдасться влити.",
+        "projects.copyOpen": "Відкрити копію"
+      }
+    }
+  },
+  {
+    "id": "D-091",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "projects.leftSession",
+      "keys": {
+        "projects.leftLast": "У проєкті цих файлів налаштувань уже немає, останні — в копії. Скопіюйте їх у проєкт: {files}"
+      }
+    }
+  },
+  {
+    "id": "D-091",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
       "after": "worktree.err25",
       "keys": {
         "worktree.err26": "git у копії бачить файли налаштувань, яких у git проєкту немає: {list}. Вони не мають потрапити в історію проєкту, тому нічого не змінено. Додайте їх до .gitignore у копії й закомітьте .gitignore. Якщо паролів у файлі немає і він потрібен у git, закомітьте його в проєкті",

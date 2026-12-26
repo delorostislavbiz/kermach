@@ -872,6 +872,15 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
     }
   });
 
+  it('the project has lost a file of its snapshot: the removal of the copy leaves the branch, and the file is in it', async () => {
+    const project = newProject({}, { '.env': ENV, 'conf/server.key': PASSWORD });
+    const copy = oldCopy(project);
+    for (const f of ['.env', 'conf/server.key']) fs.rmSync(path.join(project, f));
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true, branchDeleted: false });
+    expect(git(project, 'show', `${copy.branch}:.env`)).toBe(ENV);
+    expect(git(project, 'show', `${copy.branch}:conf/server.key`)).toBe(PASSWORD);
+  });
+
   it('... until the person puts it under git', async () => {
     const project = newProject({}, { '.npmrc': 'engine-strict=true\n' });
     const copy = oldCopy(project);

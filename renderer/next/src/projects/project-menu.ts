@@ -35,6 +35,8 @@ const Stage = Schema.TaggedUnion({
   Bypass: {},
   History: { git: Schema.Boolean },
   RemoveCopy: {},
+  /** The copy `id` is made, and git sees settings files in it. */
+  Seen: { id: Schema.String, files: Schema.String },
   /** The copy has unsaved files. */
   Dirty: { files: Schema.Array(Schema.String) },
   /** `who` will go on working. */
@@ -50,7 +52,7 @@ const ProjectMenuMessage = UiSchema.TaggedEnum({
   Named: { name: Schema.NullOr(Schema.String) },
   Looked: { look: LookChoice },
   Answered: { yes: Schema.Boolean },
-  Copied: { id: Schema.String },
+  Copied: { id: Schema.String, seen: Schema.optionalKey(Schema.String) },
   Moved: { key: Schema.String },
   FoundDirty: { files: Schema.Array(Schema.String) },
   Failed: { text: Schema.String },
@@ -210,7 +212,10 @@ const ProjectMenuView = Html.component({
           case 'copy':
             return waiting.run(
               P.ProjectCopy.make({ payload: [p.id] }).pipe(
-                Command.match({ ...finished, onSuccess: ({ project }) => Msg.Copied({ id: project.id }) }),
+                Command.match({
+                  ...finished,
+                  onSuccess: ({ project, seen }) => Msg.Copied({ id: project.id, ...(seen && { seen }) }),
+                }),
               ),
             );
           case 'history':
@@ -255,12 +260,15 @@ const ProjectMenuView = Html.component({
                 History: () =>
                   waiting.run(P.ProjectEnableHistory.make({ payload: [p.id] }).pipe(Command.match(finished))),
                 RemoveCopy: () => waiting.run(removeCopy(p.id, false)),
+                Seen: ({ id }) => $.emit(Say.Copied({ id }), Say.Closed()),
                 Dirty: () => waiting.run(removeCopy(p.id, true)),
                 Remove: () => waiting.run(P.ProjectRemove.make({ payload: [p.id] }).pipe(Command.match(finished))),
               },
               () => $.model,
             ),
-      Copied: ({ id }) => $.emit(Say.Copied({ id }), Say.Closed()),
+      // As `kermach copy new` says it: the person reads about the files first, then the copy opens.
+      Copied: ({ id, seen }) =>
+        seen ? show(Stage.cases.Seen.make({ id, files: seen })) : $.emit(Say.Copied({ id }), Say.Closed()),
       Moved: ({ key }) => $.emit(...(p.pinned ? [] : [Say.Moved({ key })]), Say.Closed()),
       FoundDirty: ({ files }) => show(Stage.cases.Dirty.make({ files })),
       Failed: ({ text }) => $.emit(Say.Failed({ text }), Say.Closed()),
@@ -352,6 +360,20 @@ const ProjectMenuView = Html.component({
             ),
             ok: t('projects.removeCopyOk', 'Delete'),
             danger: true,
+          },
+          onEmit: answered,
+        }),
+      Seen: ({ files }) =>
+        Confirm(h, {
+          key: 'seen',
+          props: {
+            title: t('projects.copyMade', 'The copy is made'),
+            text: t('projects.copySeen', 'git in the copy sees {files}', { files }),
+            note: t(
+              'projects.copySeenNote',
+              'Do not add them to git: put them into .gitignore and commit .gitignore, or the copy will not be merged.',
+            ),
+            ok: t('projects.copyOpen', 'Open the copy'),
           },
           onEmit: answered,
         }),

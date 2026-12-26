@@ -1156,6 +1156,14 @@
       const r = await t.projects.copy(p.id);
       if (r.error) return showError(r.error);
       await refresh();
+      // git sees settings files in the copy (as `kermach copy new` says it): the person reads about it first, then the copy opens.
+      const go = !r.seen || await D.confirm({
+        title: I18n.t('projects.copyMade', 'Копия создана'),
+        text: I18n.t('projects.copySeen', 'git в копии видит {files}', { files: r.seen }),
+        note: I18n.t('projects.copySeenNote', 'В git не добавляйте: внесите в .gitignore и закоммитьте .gitignore, иначе копия не вольётся.'),
+        ok: I18n.t('projects.copyOpen', 'Открыть копию'),
+      });
+      if (!go) return;
       t.projects.open(r.project.id);
     } else if (pick === 'history') {
       // The confirmation dialog per the spec, item (b), step 2; for a project with its own git it says that the branch and commits do not change (answer 1a).

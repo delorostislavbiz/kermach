@@ -10,26 +10,85 @@ const ADDRESS = /^https?:\/\/[^\s/@?#]+(\/([^\s/@?#]{0,7}|[a-z._-]{8,}))*$/;
 const IN_ADDRESS = /^[a-z][\w+.-]*:\/\/[^\s/:@]*:([^\s/@]+)@/i;
 /** A shorter value (a port, true) is common to files that have nothing else in common. */
 const MIN_VALUE = 8;
+/** A list keeps the marks of no more values of one file: a settings file has tens of them, a large *.local.json is not about passwords. */
+const MAX_LISTED = 2000;
+
+/** The first and the last line of a key: all the keys of a kind have them. */
+const HEADING = /^-----[^-]+-----$/;
 
 const plain = (text: string) => text.replaceAll('\r', '').trim();
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** The mark of a whole text; the ends of the lines do not matter. */
-export const wholeMark = (text: string) => `sha256:${createHash('sha256').update(plain(text)).digest('hex')}`;
+export const wholeMark = (text: string) => `sha256:${sha256(plain(text))}`;
 
-/** The marks of a settings file: KEY=value, "key": "value" and lines without a key (a private key). An empty file has none. */
+/** A line of .netrc: machine … login … password …, all on one line or each on its own. */
+const NETRC = /^(machine|default|login|password|account)(\s+[^\s=:]|$)/;
+/** The values of a line of .netrc. The names of the server and of the user are no secret. */
+const netrcValues = (line: string) =>
+  [...line.matchAll(/(?:^|\s)(?:password|account)\s+(?:"((?:[^"\\]|\\.)*)"|(\S+))/g)].map((m) => m[1] ?? m[2]!);
+
+/** The values of a line with JSON: the strings that are not the name of a field, and what is written without quotes. */
+function jsonValues(line: string): string[] {
+  const values: string[] = [];
+  const bare = line.replace(/"((?:[^"\\]|\\.)*)"(\s*:)?/g, (all, said: string, name?: string) => {
+    if (name) return ':';
+    try {
+      values.push(...String(JSON.parse(all)).split('\n'));
+    } catch {
+      values.push(said);
+    }
+    return ' ';
+  });
+  return [...values, ...bare.split(/[\s:,{}[\]]+/)];
+}
+
+/** The marks of a settings file: KEY=value, "key": "value", JSON on one line, .netrc and lines without a key (a private key). An empty file has none. */
 export function marksOf(text: string): Set<string> {
   const marks = new Set<string>();
   if (!plain(text)) return marks;
   marks.add(wholeMark(text));
+  /** A value, and what the line has after the first quote of it, when that is more. */
+  const add = (said: string, more = '') => {
+    const value = said.trim();
+    if (COMMON.test(value) || ADDRESS.test(value) || HEADING.test(value)) return;
+    for (const v of [value, more, IN_ADDRESS.exec(value)?.[1] || '']) if (v.length >= MIN_VALUE) marks.add(v);
+  };
   for (const raw of plain(text).split('\n')) {
     const line = raw.trim();
     if (!line || /^(#|;|\/\/\s|-----)/.test(line)) continue;
+    if (NETRC.test(line)) {
+      for (const v of netrcValues(line)) add(v);
+      continue;
+    }
     const said = line.replace(/[,;]$/, '').replace(/^(export\s+)?["']?[\w.-]+["']?\s*[=:]\s*/, '');
+    // The whole line, or KEY={"password":"…"}, also in quotes of the shell.
+    const json = said.replace(/^(['`])(.*)\1$/, '$2');
+    if (/^[{[].*[}\]]$/.test(json)) {
+      for (const v of jsonValues(json)) add(v);
+      continue;
+    }
+    // JSON on several lines: there may be more than one field on a line, and a private key with \n in it.
+    if (/^"[^"]*"\s*:|"\s*,\s*"/.test(line)) for (const v of jsonValues(line)) add(v);
     // With what follows it on the line, and without: a comment is not a part of the value, but a password may have a # in it.
-    const value = (/^(["'`])(.*?)\1/.exec(said)?.[2] ?? said.replace(/\s+#.*$/, '')).trim();
-    if (COMMON.test(value) || ADDRESS.test(value)) continue;
-    for (const v of [value, said.replace(/^["'`]|["'`]$/g, ''), IN_ADDRESS.exec(value)?.[1] || ''])
-      if (v.length >= MIN_VALUE) marks.add(v);
+    add(/^(["'`])(.*?)\1/.exec(said)?.[2] ?? said.replace(/\s+#.*$/, ''), said.replace(/^["'`]|["'`]$/g, ''));
   }
   return marks;
+}
+
+/** The mark of a value for a list on the disk: a password is not written there, and equal ones of two files do not look equal. */
+const valueMark = (whole: string, value: string) => sha256(`${whole}\n${value}`);
+
+/** What a list keeps of a file: the mark of its whole text first, then those of its values. */
+export function listed(text: string): string[] {
+  const whole = wholeMark(text);
+  const values = [...marksOf(text)].slice(1, MAX_LISTED + 1);
+  return [whole, ...values.map((v) => valueMark(whole, v))];
+}
+
+/** Tells whether a mark of marksOf is one of the file with this record of a list. @param {string[]} record listed */
+export function inListed(record: string[]): (mark: string) => boolean {
+  const [whole = '', ...values] = record;
+  const all = new Set(values);
+  return (mark) => mark === whole || (all.size > 0 && all.has(valueMark(whole, mark)));
 }

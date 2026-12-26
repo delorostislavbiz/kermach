@@ -377,7 +377,9 @@ function register(c: Ctx) {
       projects.save(c.dataDir, d);
       c.log(`копия проекта ${src.path}: ${r.path}, ветка ${r.branch}, скопировано файлов вне git: ${r.copied.length}`);
       changed();
-      return { ok: true, project: added.project, copied: r.copied.length };
+      // seen: the settings files git sees in the copy, in words; the page says of them what `kermach copy new` says.
+      const seen = r.exposed.length ? { seen: worktree.someOf(r.exposed) } : {};
+      return { ok: true, project: added.project, copied: r.copied.length, ...seen };
     } finally {
       copying.delete(src.id);
     }

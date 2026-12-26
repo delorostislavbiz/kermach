@@ -68,7 +68,19 @@ export const projects = RpcGroup.make(
   ),
   invokeN('projects:remove', [Id], orError(Ok)),
   invokeN('projects:canCopy', [Id], orError(Schema.Boolean), { refusal: false }),
-  invokeN('projects:copy', [Id], orError(Schema.Struct({ ok: Schema.Boolean, copied: Num, project: Project }))),
+  invokeN(
+    'projects:copy',
+    [Id],
+    orError(
+      Schema.Struct({
+        ok: Schema.Boolean,
+        copied: Num,
+        project: Project,
+        // The settings files git sees in the new copy, in words; not there when git sees none.
+        seen: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
   invokeN('projects:isCopy', [Id], orError(Schema.Boolean), { refusal: false }),
   invokeN(
     'projects:removeCopy',
