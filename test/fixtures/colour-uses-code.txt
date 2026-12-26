@@ -511,27 +511,33 @@ limitsColor | color(text, warn, danger)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | background: transparent
 limitsSetup | cssText | color: inherit
+limitsSetup | cssText | var(--corner, 4px)
 limitsSetup | cssText | background: var(--overlay)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | background: var(--menu)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | box-shadow: rgba(0,0,0,.35)
+limitsSetup | cssText | var(--corner, 10px)
 limitsSetup | cssText | color: var(--muted)
 limitsSetup | cssText | background: var(--input)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | border: var(--line)
+limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | background: var(--raised)
+limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | color: var(--muted)
 limitsSetup | cssText | color: var(--warn, var(--text))
 limitsSetup | cssText | background: var(--input)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | border: var(--line)
+limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | color: var(--muted)
 limitsSetup | cssText | background: var(--input)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | border: var(--line)
+limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | border: 0
 limitsSetup | cssText | background: transparent
 limitsSetup | cssText | color: inherit
@@ -1163,7 +1169,9 @@ HeaderNoDeps | style | background: color
 switcher | background | var(--menu,#1E2030)
 switcher | color | var(--text,#E6E8F0)
 switcher | border | var(--line,#33364A)
+switcher | borderRadius | var(--corner, 8px)
 switcher | boxShadow | rgba(0,0,0,.35)
+switcher | borderRadius | var(--corner, 5px)
 switcher | background | var(--accent,#2091F6)
 switcher | color | var(--on-accent,#fff)
 switcher | color | #fff
@@ -1440,6 +1448,7 @@ SELECT | border: var(--line, rgba(141,145,165,.14))
 SELECT | background: var(--hover)
 SELECT | color: var(--text)
 SELECT | outline: 0
+SELECT | var(--corner, 6px)
 
 ## renderer/next/src/shared/sign.ts
 sign | stroke | currentColor
@@ -1467,6 +1476,8 @@ openImageCard | cssText | box-shadow: rgba(0,0,0,.45)
 openImageCard | cssText | background: $(th?.background)
 openImageCard | cssText | border: 1px solid $(th?.brightBlack)
 openImageCard | cssText | color: $(th?.foreground)
+openImageCard | cssText | var(--corner, 6px)
+openImageCard | cssText | var(--corner, 3px)
 
 ## renderer/next/src/terminal/options.ts
 THEME | background | #11142A
