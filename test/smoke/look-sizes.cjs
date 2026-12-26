@@ -39,6 +39,9 @@ for (const [name, dir] of Object.entries({
   process.env[name] = dir;
 }
 for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS']) delete process.env[name];
+// The page of prompts shows the instructions an agent gets. The home has a file of its own, so every machine has one to show.
+fs.mkdirSync(path.join(HOME, '.claude'), { recursive: true });
+fs.writeFileSync(path.join(HOME, '.claude', 'CLAUDE.md'), 'Write short answers.\n');
 
 const AT = '2026-12-10T10:00:00.000Z';
 const automation = (id, name, more = {}) => ({
@@ -134,8 +137,8 @@ const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./bro
 const menusInside = require('./menu-inside.cjs');
 const { ROUND, rounded } = require('./corners.cjs');
 
-// The agents are found in the PATH: stand-ins, never the real ones. One more than Claude and Codex, which have items of
-// their own: the menu "+" has its group of agents then, on a computer with no agent at all too.
+// The agents are found in the PATH: stand-ins, never the real ones. One more than Claude and Codex, which are built in: only
+// such an agent has a tick in the dialog "Agents", a switch in Settings and a place in the group of agents of the menu "+".
 const BIN = path.join(DATA, 'bin');
 fs.mkdirSync(BIN, { recursive: true });
 for (const n of ['claude', 'codex', 'grok']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
