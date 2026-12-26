@@ -555,6 +555,12 @@ describe('a goal is created', () => {
     },
   );
 
+  it('the capital letter in the name of another goal is not the reason: this one is absent', () => {
+    const { project } = newProject('ru', { 'G2.md': SHOP.replace('id: g1', 'id: g2') });
+    expect(() => goal.update(project, 'g1', { title: 'x' })).toThrow('цели g1 нет');
+    expect(() => goal.update(project, 'g2', { title: 'x' })).toThrow('Файл цели g2 не прочитан: G2.md');
+  });
+
   it.each([
     ['no title', { ...DATA, title: ' ' }],
     ['a title of two lines', { ...DATA, title: 'a\nb' }],
@@ -722,6 +728,29 @@ describe('an edit loses no condition', () => {
     'Умова №2. Чек',
     'Condition 2: Receipt',
     'Bedingung c2 – Beleg',
+    '[v] c2: Чек',
+    '- [v] c2: Чек',
+    '- [да] c2: Чек',
+    '- [в работе] c2 — Чек',
+    'а) c2: Чек',
+    '(б) c2. Чек',
+    '1. а) c2 Чек',
+    'v c2: Чек',
+    'TODO: c2: Чек',
+    'Условие (2): Чек',
+    'Условие «c2»: Чек',
+    'Условие (c2): Чек',
+    'Условие-2: Чек',
+    'Условие: 2. Чек',
+    'Условие номер 2: Чек',
+    'Condition no. 2: Receipt',
+    'Bedingung Nr. 2: Beleg',
+    'c 2 — Чек',
+    'c 2 - Чек',
+    'c 2 Чек',
+    'c (2) Чек',
+    'с 2 — Чек',
+    'с(2) Чек',
   ];
   // The same without a number that can be taken.
   const ITEMS = [
@@ -739,6 +768,20 @@ describe('an edit loses no condition', () => {
     '№2. Чек',
     'б) Чек',
     'c1234567: Чек',
+    '→ Чек',
+    '⇒ Чек',
+    '− Чек',
+    '‐ Чек',
+    '‑ Чек',
+    '⋅ Чек',
+    '» Чек',
+    '✔️ Чек',
+    '1️⃣ Чек',
+    '[v] Чек',
+    '[ ] Чек',
+    'Условие: Чек',
+    'Второе условие: Чек',
+    '2-е условие: Чек',
   ];
   it.each([...STARTS.map((l) => [l, 'c3'] as const), ...ITEMS.map((l) => [l, 'c2'] as const)])(
     '"%s" is never the rest of a condition above: it is named, it stays, and its state is its own',
@@ -773,6 +816,48 @@ describe('an edit loses no condition', () => {
     },
   );
 
+  it('no way to write the number makes the line the rest of a condition above', SLOW, () => {
+    const marks = [
+      '',
+      '- ',
+      '• ',
+      '1. ',
+      '> ',
+      'а) ',
+      '(a) ',
+      '[ ] ',
+      '[v] ',
+      '- [v] ',
+      '- [да] ',
+      '- [в работе] ',
+      '- (готово) ',
+    ];
+    const words = [
+      'Условие 2',
+      'Условие (2)',
+      'Условие «c2»',
+      'Условие-2',
+      'Условие № c2',
+      'Умова «2»',
+      'Condition no. 2',
+    ];
+    const numbers = ['c2', 'с2', 'c 2', 'c-2', '(c2)', '«c2»', '**c2**', 'c(2)', ...words];
+    const tails = [': Чек', '. Чек', ') Чек', ' — Чек', ' - Чек', ' Чек'];
+    const all = marks.flatMap((m) => numbers.flatMap((n) => tails.map((t) => m + n + t)));
+    const { project, folder, file } = newProject('ru', { 'g1.md': SHOP });
+    const wrong = all.filter((line) => {
+      // This one is a condition.
+      if (/^- [cс]2: /.test(line)) return false;
+      const second = [line, '  Проверка: человек', '  Состояние: выполнено 2026-12-21 — да'];
+      fs.writeFileSync(path.join(folder, 'g1.md'), small(['- c1: Заказ оплачен', ...second]));
+      const { done, unread } = goal.counts(goal.read(project).active);
+      const now = goal.update(project, 'g1', { conditions: [EDITS.text, EDITS['a new condition']] });
+      const kept = file('g1.md').includes(`\n${second.join('\n')}\n`);
+      return done !== 0 || unread !== 1 || !kept || now.conditions.at(-1).id !== 'c3';
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it.each([
     'новому покупателю',
     'с 2 января по 5 марта',
@@ -789,6 +874,20 @@ describe('an edit loses no condition', () => {
     '--bail',
     '-5 градусов',
     'условие договора',
+    'условия 2 договоров',
+    'см. c2',
+    '(см. c2)',
+    'как в c2',
+    'т. е. c2',
+    'с 2 — 5 января',
+    'с 2 часов ночи',
+    'C++ 17',
+    '< 2 секунд',
+    '≈ 5 минут',
+    '± 2 дня',
+    '−5 градусов',
+    '№ 5 в списке',
+    '[Оплатить] нажимается',
   ])('"%s" is still the rest of a condition and of what a person looks at', (line) => {
     const lines = ['- c1: Понятно', `  ${line}`, '  Проверка: человек — смотреть', `  ${line}`, '  Состояние: открыто'];
     const r = goal.read(newProject('ru', { 'g1.md': small(lines) }).project);
@@ -797,6 +896,49 @@ describe('an edit loses no condition', () => {
     ]);
     expect(r.warnings).toEqual([]);
   });
+
+  it.each([
+    ['', 'Ещё чек'],
+    ['  ', 'Ещё чек'],
+    ['  ', '2 — чек'],
+  ])('a second check under a condition is of the line above it, whatever that line is: "%s%s"', (pad, line) => {
+    const second = [
+      pad + line,
+      '  Проверка: человек — открыть почту',
+      '  Состояние: выполнено 2026-12-21 — чек пришёл',
+    ];
+    const own = ['- c1: Заказ оплачен', '  Проверка: человек — оформить', '  заказ'];
+    for (const mine of [own, [own[0], '  Проверка: программа — npm test'], [...own, '  Состояние: открыто']]) {
+      const text = small([...mine, ...second]);
+      const { project, folder, file } = newProject('ru', { 'g1.md': text });
+      const r = goal.read(project);
+      expect(r.active.conditions).toMatchObject([{ id: 'c1', text: 'Заказ оплачен', state: 'открыто', why: '' }]);
+      if (mine.length > 2) expect(r.active.conditions[0].look).toBe('оформить заказ');
+      expect(goal.counts(r.active)).toMatchObject({ done: 0, of: 1, unread: 1 });
+      expect(reasons(r.warnings).join('\n')).toContain(`«${line}» — нужно`);
+      for (const [name, edit] of Object.entries(EDITS)) {
+        fs.writeFileSync(path.join(folder, 'g1.md'), text);
+        goal.update(project, 'g1', { conditions: [edit] });
+        expect(file('g1.md'), name).toContain(`\n${second.join('\n')}\n`);
+      }
+    }
+  });
+
+  it.each([
+    ['ru', 'Проверка: человек', 'если это продолжение, допишите её в строку выше'],
+    ['uk', 'Перевірка: людина', 'якщо це продовження, допишіть його до рядка вище'],
+    ['en', 'Check: human', 'if it continues the line above, join them'],
+    ['de', 'Prüfung: Mensch', 'gehört sie zur Zeile darüber, dort anfügen'],
+  ] as const)(
+    '%s: the remark about a wrapped line with a dash says how to go on with the text',
+    (lang, check, said) => {
+      const lines = ['- c1: Заказ оплачен', '  — без звонка', `  ${check} — сайт`, '— и почта'];
+      const r = goal.read(newProject(lang, { 'g1.md': small(lines) }).project);
+      for (const line of ['— без звонка', '— и почта']) {
+        expect(reasons(r.warnings).find((w) => w.includes(line))).toContain(said);
+      }
+    },
+  );
 
   it.each([
     ['in a code block', ['```', 'c2. Чек', '```'], '«c2. Чек» стоит в блоке кода'],
