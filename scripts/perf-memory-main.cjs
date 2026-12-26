@@ -248,7 +248,9 @@ async function cycle(client) {
     note(`floods ${floods}, opened ${opened}, ${sid} at the limit: ${JSON.stringify((await text()).slice(-600))}`);
     const from = Date.now();
     const late = await until(async () => (await text()).includes('FLOOD-END'), 90000);
-    note(`late: ${late ? `ended after ${Date.now() - from} ms more` : 'never in 90 s'}: ${JSON.stringify((await text()).slice(-600))}`);
+    note(
+      `late: ${late ? `ended after ${Date.now() - from} ms more` : 'never in 90 s'}: ${JSON.stringify((await text()).slice(-600))}`,
+    );
     throw new Error('the output of a tab did not end');
   }
   floods++;
