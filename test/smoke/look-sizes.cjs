@@ -130,6 +130,7 @@ electron.ipcMain.handle = (channel, answer) =>
   });
 
 const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./browser-common.cjs');
+const menusInside = require('./menu-inside.cjs');
 
 // The agents are found in the PATH: stand-ins, never the real ones.
 const BIN = path.join(DATA, 'bin');
@@ -606,6 +607,18 @@ const steps = async (p, d) => {
     await press('#toBack', automations);
     await shown('[data-open]', automations);
   }
+
+  // The last step: it leaves the pages small and in German.
+  await menusInside({
+    check,
+    until,
+    wear,
+    set: (settings) => js(`window.kermach.settings.set(${JSON.stringify(settings)}).then(() => true)`),
+    menus: [
+      { name: 'the menu of a tab', wc: p.wc, of: row, id: 'rename', word: 'common.rename' },
+      { name: 'the menu of a project', wc: projects, of: '#list [data-id]', id: 'look', word: 'projects.cvetIZnachok' },
+    ],
+  });
 
   const lost = [];
   for (const [table, screens] of Object.entries(TABLES))

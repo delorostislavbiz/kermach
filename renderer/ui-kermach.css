@@ -21,7 +21,7 @@ html[data-ui="termius"]:not([data-theme]) {
 /* Размеры текста макета (t652, README «Типографика»): 11 подписи и пути, 11.5 описания, 12.5 вкладки и кнопки, 13 основной, 13.5 имена проектов, 15 заголовок окошка, 17 заголовок раздела. */
 html:is([data-ui="kermach"], [data-ui="termius"]) {
   --fs-cap: 11px; --fs-desc: 11.5px; --fs-btn: 12.5px; --fs-base: 13px; --fs-name: 13.5px; --fs-title: 15px; --fs-head: 17px;
-  /* The shadow of what lies over a window: only a menu and a dialog have one. */
+  /* The shadow of a menu and of a dialog. The list of the tabs in the background (#bgList) has one of its own. */
   --shadow-pop: 0 4px 16px rgba(0,0,0,.14);
   --ease-in: cubic-bezier(.2,.8,.2,1); --ease-spring: cubic-bezier(.3,1.5,.5,1);
 }
