@@ -436,16 +436,11 @@ function git(args, cwd, env) {
 }
 const WHO = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'credits@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'credits@kermach.local' };
 
-/** Commit everything in the copy; false if there is nothing to commit. @param {string} copy @param {string} msg */
+/** Commit everything in the copy but the settings files of the project (worktree.saveCopy); false if there is nothing to commit. @param {string} copy @param {string} msg */
 async function commitCopy(copy, msg) {
-  const st = await git(['status', '--porcelain'], copy);
-  if (st.code !== 0) throw new Error(`git status в копии: ${st.err.trim()}`);
-  if (!st.out.trim()) return false;
-  const a = await git(['add', '-A'], copy);
-  if (a.code !== 0) throw new Error(`git add в копии: ${a.err.trim().split('\n').pop()}`);
-  const c = await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', msg], copy, WHO);
-  if (c.code !== 0) throw new Error(`git commit в копии: ${(c.err || c.out).trim().split('\n').pop()}`);
-  return true;
+  const r = await worktree().saveCopy(copy, msg, { who: WHO, noVerify: true });
+  if ('error' in r) throw new Error(`копия: ${r.error}`);
+  return r.saved;
 }
 
 /** Whether the process is alive. @param {string} pid */

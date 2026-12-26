@@ -3202,6 +3202,8 @@
  "worktree.err23": "git not found — Git is not installed or not in PATH. Install Git (git-scm.com) and reopen the terminal",
  "worktree.err24": "git exited with code {code}",
  "worktree.err25": "git did not finish within {s} s",
+ "worktree.err26": "git in the copy sees settings files of the project: {list}. They must not get into the project history, so nothing changed. Add them to .gitignore in the copy and commit .gitignore. If a file has no passwords and belongs in git, commit it in the project",
+ "worktree.err27": "the commits of the copy have settings files of the project: {list}. The merge would bring them into the project history, so nothing changed. Add them to .gitignore in the project and commit .gitignore, then make a new copy (kermach copy new) and move the agent's changes into it without these files",
  "auto.ans.skippedEvent": "Skipped: {why}. A run on an event is not caught up later.",
  "auto.chk.chainLoop": "the chain closes into a loop: {path}. The automation would start itself — remove one of the \"Run after\" links",
  "auto.chk.events": "events is an object: { \"on\": [\"commit\"], \"after\": [\"a-1234abcd\"], \"perHour\": 6 }",
