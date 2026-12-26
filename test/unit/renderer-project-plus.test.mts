@@ -14,6 +14,7 @@ import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { ROOT } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 const LEGACY = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
@@ -248,6 +249,24 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(shownOf(now)).toEqual(
           shownOf(legacy).map(([id, hidden]) => [id, id === 'addsSep' ? false : hidden] as const),
         );
+      }),
+    );
+  });
+
+  const plusRecord = recorded('plus-menu');
+  it(`${LEGACY_SIDE}: the recorded "+" menu is the one of its markup and code`, () => {
+    plusRecord.legacy(Object.fromEntries(legacyMenu().map(({ id, ...item }) => [id, item])));
+  });
+  it('P28, N2: the recorded items of the "+" menu: order, icons, colours, words, and which start hidden', async () => {
+    await open({}, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const now = page.kids('adds').map(({ id, icon, color, label, hidden }) => {
+          // Shown at once: "Claude without permission prompts" is always below the divider.
+          if (id === 'addsSep') expect(hidden).toBe(false);
+          return [id, { icon, color, label, hidden: id === 'addsSep' || hidden }] as const;
+        });
+        plusRecord.sameAll(Object.fromEntries(now));
       }),
     );
   });

@@ -10,6 +10,7 @@ import { zoomKeys, type ZoomKey } from '../../renderer/next/src/shared/zoom-keys
 import { FONT, termFontPatch, zoomPatch, type SettingsValue } from '../../renderer/next/src/shared/settings.ts';
 import { SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { legacyPage, ROOT } from './legacy-page.mts';
+import { recordedCases } from './legacy-record.mts';
 import { both, newSide, type Press, type Scene } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
@@ -53,6 +54,39 @@ const KEYS: readonly Press[] = [
   { key: 'c', code: 'KeyI' },
 ];
 
+// The answers of the legacy page. The lines with `legacy` go with the legacy pages (S10), and the comparisons with `old` too.
+const record = recordedCases('terminal-keys');
+/** The name of a set of modifiers. */
+const nameOf = (m: Press) =>
+  [m.ctrlKey && 'Ctrl', m.metaKey && 'Meta', m.altKey && 'Alt', m.shiftKey && 'Shift'].filter(Boolean).join('+') || '-';
+/** Things grouped by their answer: the answer, then who gives it. The biggest group is "the rest". */
+const byAnswer = (given: readonly (readonly [who: string, answer: string])[]): Record<string, string> => {
+  const groups = new Map<string, string[]>();
+  for (const [who, answer] of given) groups.set(answer, [...(groups.get(answer) ?? []), who]);
+  const most = Math.max(...[...groups.values()].map((who) => who.length));
+  const rest = [...groups].find(([, who]) => who.length === most)?.[0];
+  return Object.fromEntries([...groups].map(([a, who]) => [a, a === rest ? `the rest, ${most}` : who.join(' ')]));
+};
+const HOW = [
+  ['', {}],
+  [' held', { repeat: true }],
+  [' up', { type: 'keyup' }],
+] as const;
+/** The journal of one key with every modifier: what each press did, then what came after them all. */
+const pressed = (lines: readonly string[]) => {
+  const presses = MODIFIERS.flatMap((mods) => HOW.map(([how]) => `${nameOf(mods)}${how}`));
+  const given: [string, string][] = [];
+  let did: string[] = [];
+  for (const line of lines) {
+    did.push(line);
+    if (!line.startsWith('key ')) continue;
+    given.push([presses[given.length] ?? 'one more', did.join('; ')]);
+    did = [];
+  }
+  const later = byAnswer(did.map((line, i) => [`${i + 1}`, line]));
+  return { presses: given.length, ...byAnswer(given), ...(did.length ? { later } : {}) };
+};
+
 describe('the keys inside a terminal (X4)', () => {
   for (const platform of ['Win32', 'MacIntel'] as const)
     for (const selected of ['', 'picked'])
@@ -60,9 +94,11 @@ describe('the keys inside a terminal (X4)', () => {
         for (const key of KEYS) {
           const scene: Scene = { platform, selected, clip: { text: 'from the clipboard' } };
           const { old, now } = await both(scene, ({ key: press }) => {
-            for (const mods of MODIFIERS)
-              for (const more of [{}, { repeat: true }, { type: 'keyup' }]) press({ ...key, ...mods, ...more });
+            for (const mods of MODIFIERS) for (const [, more] of HOW) press({ ...key, ...mods, ...more });
           });
+          const name = `${platform}, ${key.key} (${key.code}), selection «${selected}»`;
+          record.legacy(name, pressed(old));
+          record.now(name, pressed(now));
           expect(now, `${platform} ${JSON.stringify(key)} «${selected}»`).toEqual(old);
           expect(now.length).toBeGreaterThanOrEqual(48);
         }
@@ -185,16 +221,23 @@ describe('Ctrl with plus, minus and 0 in the project window (S14)', () => {
             zoomKeys(platform === 'MacIntel').pipe(Stream.runForEach((key) => Effect.sync(() => said.push(key)))),
           );
           await new Promise((r) => setTimeout(r, 0));
+          const heardOld: [string, string][] = [];
+          const heardNow: [string, string][] = [];
           for (const code of CODES)
             for (const mods of MODIFIERS) {
               const was = eventOf(code, mods);
               oldWindow.dispatchEvent(was.ev);
               const is = eventOf(code, mods);
               window.dispatchEvent(is.ev);
-              expect(is.calls, `${platform} ${code} ${JSON.stringify(mods)}`).toEqual(was.calls);
+              heardOld.push([`${nameOf(mods)}+${code}`, was.calls.join(' ')]);
+              heardNow.push([`${nameOf(mods)}+${code}`, is.calls.join(' ')]);
             }
           await new Promise((r) => setTimeout(r, 0));
           const patches = said.map(({ dir, terminal }) => (terminal ? termFontPatch(cur, dir) : zoomPatch(cur, dir)));
+          const name = `zoom: ${platform}, ${inTerm ? 'in a terminal' : 'elsewhere'}, font ${termFont}, zoom ${uiZoom}`;
+          record.legacy(name, { keys: byAnswer(heardOld), patches: oldPatches });
+          record.now(name, { keys: byAnswer(heardNow), patches });
+          expect(heardNow, platform).toEqual(heardOld);
           expect(patches).toEqual(oldPatches);
           expect(patches.length).toBe(12);
           // A page of a plugin in the area of the tabs is not a terminal.

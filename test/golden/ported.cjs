@@ -16,7 +16,7 @@ const guard = require('../guard.cjs');
 const { idOf, argsOf } = require('./ported-args.cjs');
 /**
  * name, runtime, entry, needs ('ru'), screen ('wide'), pages (the app's switch `--pages`). One line per entry point; a
- * check may have several. A check that opens the app names its pages: 'legacy' is the check as it was written, on the
+ * check may have several. A check that drives the pages of the app names them: 'legacy' is the check as it was written, on the
  * pages that are the way back since the flip of channel stable (S9). The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
  * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5). The twins
  * with 'projects:next,project:next' (S7) drive the new project page too: their selectors come from _lib/projects-row.js.
@@ -28,7 +28,8 @@ const CHECKS = [
   ['t1210-hooks', 'node', 'probe.js'],
   ['t82-clear', 'node', 'check.js'],
   ['t1013-race', 'node', 'run.js'],
-  ['t1216-launch', 'node', 'quit.js', 'ru', '', 'legacy'],
+  // No pages: it reads the title of the window only, so it runs on the pages the app opens by default.
+  ['t1216-launch', 'node', 'quit.js', 'ru'],
   ['t1216-launch', 'node', 'pdaemon.js'],
   ['t1316-legacy', 'node', 'check.js'],
   ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'legacy'],

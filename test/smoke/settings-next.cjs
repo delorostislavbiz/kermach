@@ -5,6 +5,8 @@
 // not started: no daemon, no settings, no data of it.
 // Nothing of the legacy window is hidden any more (PR 13 took the last lines out of LATER and LATER_CALLS): every section and
 // the bottom of the window are compared.
+// Both sides are held to the record of the legacy window too (legacy-record.cjs, settings.json, S10): the legacy side goes with the
+// legacy pages, the record stays.
 // Usage: electron test/smoke/settings-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
 // SMOKE_SHOTS, by hand: a folder for the pairs of pictures)
 'use strict';
@@ -13,6 +15,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { RECORDING, recordOf, drawingOf } = require('./legacy-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -97,7 +100,7 @@ const PAINTED = `(() => {
   const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
     'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
     'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
-    'overflow', 'cursor', 'visibility', 'transform', 'appearance', '-webkit-app-region'];
+    'overflow', 'cursor', 'visibility', 'fill', 'stroke', 'transform', 'appearance', '-webkit-app-region'];
   // Compared on their own, or the hooks of one of the two sides (data-bad, data-ids: what the legacy code keeps there).
   const OWN = ['class', 'style', 'title', 'hidden', 'value', 'data-testid', 'data-id', 'data-plugin', 'data-z', 'data-w', 'data-bad', 'data-ids'];
   for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
@@ -591,12 +594,11 @@ const run = async () => {
   let side = 'old';
   try {
     const real = data();
-    const style = /<style>([\s\S]*?)<\/style>/.exec(
-      fs.readFileSync(path.join(ROOT, 'renderer', 'projects.html'), 'utf8'),
-    );
+    // The sheet of the page of today: with it the legacy window is as recorded with the <style> of projects.html.
+    const sheet = fs.readFileSync(path.join(ROOT, 'renderer', 'next', 'src', 'projects', 'page.css'), 'utf8');
     const made = {
       'data.js': { type: 'text/javascript', body: `window.probe = { data: ${JSON.stringify(real)} };` },
-      'projects-style.css': { type: 'text/css', body: style ? style[1] : '' },
+      'projects-style.css': { type: 'text/css', body: sheet },
     };
     protocol.handle('probe', serve(made));
     const w = new BrowserWindow({
@@ -646,6 +648,31 @@ const run = async () => {
       if (but(b).startsWith('settings:set') && !but(b).startsWith(TELEGRAM))
         check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
     });
+    // The record of the legacy window: of a step what is painted and what it asked, of a look what is painted.
+    const record = recordOf('settings');
+    const lasting = (side) => {
+      const { steps, views: looks } = got[side];
+      const asked = (i) => steps[i].calls.slice(i ? steps[i - 1].calls.length : 0).filter((c) => c !== SLEEP);
+      return Object.fromEntries([
+        ...steps.map((x, i) => [x.name, { draw: drawingOf(x.painted), facts: i ? asked(i) : asked(i).sort() }]),
+        ...Object.entries(looks).map(([name, painted]) => [name, { draw: drawingOf(painted) }]),
+      ]);
+    };
+    if (RECORDING) {
+      for (const [name, it] of Object.entries(lasting('old'))) record.make(name, it);
+      record.save();
+    }
+    const wanted = Object.keys(record.states());
+    for (const [who, now] of [
+      ['the legacy window', lasting('old')],
+      ['the new window', lasting('new')],
+    ]) {
+      for (const [name, it] of Object.entries(now)) {
+        const bad = record.differs(name, it);
+        check(`${name}: ${who} is as recorded`, !bad, bad);
+      }
+      check(`${who}: every state of the record is held (${wanted.length})`, Object.keys(now).join() === wanted.join());
+    }
     // The steps are not empty: the new window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
     const said = (name, cls, text) =>
       got.new.steps.find((x) => x.name === name)?.painted.some((e) => e.name.includes(cls) && e.text.includes(text));

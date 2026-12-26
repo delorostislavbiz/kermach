@@ -2,8 +2,8 @@
 // on its own data dir and daemon pipe, on a project without tabs; no window is ever shown.
 // Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
 // the page writes an error in its console, and the check of the console must fail)
-// Checked: the ids of the page are those of the markup of renderer/index.html and of the items of the menu "+" that
-// renderer/project-page.js makes, in their order; the style sheets lay the frame out as on the legacy page (the menu "+"
+// Checked: the ids of the page are those of the legacy page as recorded (test/fixtures/legacy-pages/project-ids.json), the items
+// of the menu "+" among them, in their order; the style sheets lay the frame out as on the legacy page (the menu "+"
 // is not seen, the title has its height, the terminals have a place); the title has the name of the project; the icon of
 // the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
 // with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
@@ -87,33 +87,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
 /**
- * The ids of the markup of the legacy page, in the order of the document: its <body> before the scripts; and the items of
- * the menu "+" that renderer/project-page.js makes as it starts, each where it puts it (after an item, or at the end).
+ * The ids of the legacy page in the order of the document, as recorded: those of the markup of renderer/index.html and those that
+ * renderer/project-page.js makes as it starts. test/unit/renderer-project-page.test.mts holds the record to both while they are
+ * there, and the new page to the record.
  */
 const legacyIds = () => {
-  const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
-  const from = html.indexOf('<body>');
-  const body = html.slice(from, html.indexOf('<script', from)).replace(/<!--[\s\S]*?-->/g, '');
-  const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-  const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
-  const made = [...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g)];
-  for (const [, id, after] of made) ids.splice(ids.indexOf(after || 'addAgentsDlg') + 1, 0, id);
-  // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
-  const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1]);
-  ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
-  // And "in background: N" after "Layout", its list at the end of the body (P23, `paintBg`).
-  if (!legacy.includes("$('layoutBtn').after(bgBtn);") || !legacy.includes('document.body.append(bgList);'))
-    throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the check knows');
-  ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
-  ids.push('bgList');
-  // And the section "Projects" before "Settings" of the panel (P7, `box.id = 'sideProj'`), with the ids of its markup.
-  const rail =
-    /box\.id = 'sideProj';\n\s*box\.innerHTML = ([^;]+);\n\s*\$\('side'\)\.insertBefore\(box, \$\('sideSet'\)\);/.exec(
-      legacy.replace(/\r\n/g, '\n'),
-    );
-  if (!rail) throw new Error('renderer/project-page.js does not put #sideProj where the check knows');
-  ids.splice(ids.indexOf('sideSet'), 0, 'sideProj', ...[...rail[1].matchAll(/id="(\w+)"/g)].map((m) => m[1]));
-  return { ids, made: made.map((m) => m[1]), nav };
+  const file = path.join(ROOT, 'test', 'fixtures', 'legacy-pages', 'project-ids.json');
+  /** @type {string[]} */
+  const ids = JSON.parse(fs.readFileSync(file, 'utf8')).ids;
+  const from = (/** @type {RegExp} */ of) => ids.filter((id) => of.test(id));
+  return { ids, made: from(/^add(ClaudeBypass|Credits|Companion|History)$/), nav: from(/^hdr(?!Cmd$|Nav$)/) };
 };
 /** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
 const pluginItems = () => {
@@ -707,18 +690,14 @@ const run = async () => {
     check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
     if (!s || !s.ready) return done();
     const { ids: want, made, nav: sections } = legacyIds();
+    check('the record has the ids of the frame', want.length > 40 && want.includes('sideFoot'), `${want.length}`);
     check(
-      'renderer/index.html has the ids of the frame',
-      want.length > 40 && want.includes('sideFoot'),
-      `${want.length}`,
-    );
-    check(
-      'renderer/project-page.js makes the four items of the menu "+" the check knows',
+      'the record has the four items of the menu "+" that the legacy page made, in their order',
       made.join() === 'addClaudeBypass,addCredits,addCompanion,addHistory',
       made.join(),
     );
     check(
-      'renderer/project-page.js makes the five sections of the header the check knows',
+      'the record has the five sections of the header, in their order',
       sections.join() === 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet',
       sections.join(),
     );
@@ -739,7 +718,7 @@ const run = async () => {
     const missing = want.filter((id) => !ids.includes(id));
     const extra = ids.filter((id) => !want.includes(id));
     check(
-      'the ids of the page are those of renderer/index.html, in its order',
+      'the ids of the page are the recorded ones of the legacy page, in their order',
       JSON.stringify(ids) === JSON.stringify(want),
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );

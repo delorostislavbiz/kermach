@@ -30,6 +30,7 @@ import {
   type State,
   type TabInfo,
 } from '../../renderer/next/src/project/layout.ts';
+import { LEGACY_SIDE, recorded, recordedRuns } from './legacy-record.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -181,6 +182,65 @@ describe('P34: the geometry of the layouts against renderer/layout.js', () => {
     expect(dragged('cols3', [0.3, 0.6], 0, 0.8)).toEqual([0.45, 0.6]);
     expect(dragged('cols3', [0.3, 0.6], 1, 0.1)).toEqual([0.3, 0.45]);
     expect(dragged('grid4', [0.5, 0.5], 1, 0.7)).toEqual([0.5, 0.7]);
+  });
+});
+
+// The same answers as data. `side` is renderer/layout.js or the new module under its names.
+describe('P34: the geometry of the layouts against its record', () => {
+  const record = recorded('layout-geometry');
+  type Rect = { x: number; y: number; w: number; h: number };
+  type Side = {
+    COUNT: Readonly<Record<string, number>>;
+    FR: Readonly<Record<string, readonly number[]>>;
+    cleanFr: (kind: string, fr: unknown) => readonly number[];
+    rects: (kind: string, fr: number[]) => readonly Rect[];
+    lines: (kind: string, fr: number[]) => readonly unknown[];
+    partAt: (kind: string, fr: number[], fx: number, fy: number) => number;
+    clamp: (kind: string, fr: number[], i: number, v: number) => number;
+    place: (r: Rect, pad: number) => unknown;
+  };
+  const X = [-0.1, 0, 0.1, 0.2, 0.33, 0.45, 0.5, 0.6, 0.75, 0.9, 1, 1.1];
+  const V = [-1, 0, 0.1, 0.15, 0.3, 0.5, 0.6, 0.7, 0.85, 0.9, 2, 0.123456];
+  const answers = (side: Side): Record<string, unknown> => {
+    const out: Record<string, unknown> = { COUNT: side.COUNT, FR: side.FR };
+    for (const kind of KINDS) {
+      out[`${kind}: cleanFr`] = FRACTIONS.map((fr) => side.cleanFr(kind, fr));
+      for (const given of [undefined, [0.2, 0.7], [0.4, 0.45]]) {
+        const fr = [...side.cleanFr(kind, given)];
+        const parts = side.rects(kind, fr);
+        out[`${kind} ${JSON.stringify(fr)}${given ? '' : ', the default'}`] = {
+          rects: parts,
+          lines: side.lines(kind, fr),
+          // The part under a point: a row for each height of X, a column for each width.
+          partAt: X.map((fy) => X.map((fx) => side.partAt(kind, fr, fx, fy)).join(' ')),
+          clamp: [0, 1].map((i) => V.map((v) => side.clamp(kind, fr, i, v))),
+          style: [0, 16].map((pad) => parts.map((r) => side.place(r, pad))),
+        };
+      }
+    }
+    return out;
+  };
+  it(`${LEGACY_SIDE}: the recorded geometry is that of renderer/layout.js`, () => {
+    const place = (r: Rect, pad: number) => {
+      const el = { style: {} };
+      OLD.put(el, r, pad);
+      return el.style;
+    };
+    record.legacy(answers({ ...OLD, place }));
+  });
+  it('P34: the recorded fractions, rectangles, dividers, part under a point, limits and styles', () => {
+    record.sameAll(answers({ COUNT, FR, cleanFr, rects, lines, partAt, clamp, place: placeOf }));
+  });
+  it('P34: the place of a divider as a style', () => {
+    const styles = ['cols2', 'cols3', 'one2', 'grid4'].map((kind) => lines(kind, [0.4, 0.6]).map((l) => lineAt(l)));
+    const down = (left: string) => ({ left, top: '0%', height: '100%' });
+    const across = (left: string, width: string) => ({ left, top: '60%', width });
+    expect(styles).toEqual([
+      [down('40%')],
+      [down('40%'), down('60%')],
+      [down('40%'), across('40%', '60%')],
+      [down('40%'), across('0%', '100%')],
+    ]);
   });
 });
 
@@ -346,13 +406,34 @@ function model(sids: readonly string[], saved: unknown, listedAlready: boolean) 
   };
 }
 
-/** Both on the same steps: equal after each. */
+/** The states of a page over the steps, for the record: with the tabs each step placed and the lines it logged. */
+const states = (page: Legacy, steps: readonly Step[]) => {
+  let logged = 0;
+  const state = (placed: readonly string[]) => {
+    const seen = page.seen();
+    const out = { ...seen, log: seen.log.slice(logged), placed };
+    logged = seen.log.length;
+    return out;
+  };
+  const start = state([]);
+  // A close with no layout is the plain page (request 3): not asked of this model.
+  return [start, steps, steps.map((s) => state(s[0] === 'close' && !page.seen().lay ? [] : page.run(s)))] as const;
+};
+const runs = recordedRuns('layout-runs');
+
+/** The new page on the steps gives the recorded states; and, until S10, both pages on the same steps are equal after each. */
 function same(
   steps: readonly Step[],
   sids: readonly string[] = ['a', 'b', 'c', 'd', 'e'],
   saved: unknown = null,
   listedAlready = true,
+  drawn = '',
 ): void {
+  const key = drawn || runs.key();
+  // What runs the legacy page goes with it (S10): this line, and all below `runs.now`.
+  runs.legacy(key, states(legacy(sids, saved, listedAlready), steps), !!drawn);
+  runs.now(key, states(model(sids, saved, listedAlready), steps), !!drawn);
+
   const old = legacy(sids, saved, listedAlready);
   const now = model(sids, saved, listedAlready);
   expect(now.seen(), 'at the start').toEqual(old.seen());
@@ -367,29 +448,37 @@ function same(
   });
 }
 
-/** Steps drawn from a fixed seed, so a red run can be read again. */
-function drawn(seed: number, n: number): Step[] {
+/**
+ * Steps drawn from a fixed seed, so a red run can be read again. `kind` is the layout at the start: a click falls only on a
+ * part that is there.
+ */
+function drawn(seed: number, n: number, kind = 'one'): Step[] {
   let x = seed;
+  let parts = COUNT[kind] as number;
   const rnd = (k: number) => {
     x = (x * 1103515245 + 12345) % 2147483648;
-    return x % k;
+    // The low bits of such a generator hardly change: the high ones are drawn, as in renderer-project-list-legacy.test.mts.
+    return Math.floor(x / 65536) % k;
   };
   const sid = () => (TABS[rnd(TABS.length)] as Tab).sid;
   const kinds = ['one', 'cols2', 'cols3', 'one2', 'grid4'];
   const out: Step[] = [];
   for (let i = 0; i < n; i++) {
     const r = rnd(24);
-    if (r < 5) out.push(['layout', kinds[rnd(5)] as string]);
-    else if (r < 7)
-      out.push([
-        'layout',
-        kinds[1 + rnd(4)] as string,
-        [0.3 + rnd(40) / 100, 0.4 + rnd(40) / 100],
-        ['terminal', 'claude', '', 'codex'].slice(rnd(2)),
-      ]);
-    else if (r < 12) out.push(['show', sid(), rnd(3) === 0]);
+    if (r < 7) {
+      const to = r < 5 ? (kinds[rnd(5)] as string) : (kinds[1 + rnd(4)] as string);
+      parts = COUNT[to] as number;
+      if (r < 5) out.push(['layout', to]);
+      else
+        out.push([
+          'layout',
+          to,
+          [0.3 + rnd(40) / 100, 0.4 + rnd(40) / 100],
+          ['terminal', 'claude', '', 'codex'].slice(rnd(2)),
+        ]);
+    } else if (r < 12) out.push(['show', sid(), rnd(3) === 0]);
     else if (r < 15) out.push(['close', sid()]);
-    else if (r < 19) out.push(['part', rnd(4)]);
+    else if (r < 19) out.push(['part', rnd(parts)]);
     else if (r < 22) out.push(['drop', sid(), rnd(4)]);
     else out.push(['restore']);
   }
@@ -569,7 +658,7 @@ describe('the layouts of the new page against the legacy page', () => {
   it('P34, P35: a thousand steps drawn from a seed give the same layout, parts, focus and file on both pages', () => {
     for (const seed of [1, 2, 3, 4, 5, 6])
       same(
-        drawn(seed, 200),
+        drawn(seed, 200, seed % 2 ? 'one2' : 'one'),
         ALL,
         seed % 2
           ? {
@@ -581,6 +670,9 @@ describe('the layouts of the new page against the legacy page', () => {
             }
           : null,
         seed % 3 !== 0,
+        `seed ${seed}`,
       );
+    // Forty steps to be read.
+    same(drawn(7, 40), ALL);
   });
 });

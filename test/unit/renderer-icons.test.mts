@@ -6,9 +6,11 @@ import { AtomRegistry } from 'effect/reactivity';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import * as I from '../../renderer/next/src/shared/icons.ts';
+import { legacyIcons } from '../../renderer/next/src/shared/globals.ts';
 import { nodesOf, type SvgNode } from '../../renderer/next/src/shared/svg.ts';
 import { STATES } from '../../renderer/next/src/shared/states.ts';
 import { langOf, legacyPage, plain } from './legacy-page.mts';
+import { digest, LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 const OWN_LIST = [
   { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 10 10', body: '<circle cx="5" cy="5" r="4" fill="#123456"/>' },
@@ -66,10 +68,10 @@ describe('renderer/next: the icons', () => {
       ] as const)
         expect(I.iconText(own, name, { color, size, width }), name).toBe(old.svg(name, color, size, width));
   });
-  it('S4: cleanSvg gives the same answer, the hostile files too', () => {
-    const old = legacyPage().Icons;
+  /** The files a person may choose, the hostile ones too. */
+  const svgFiles = (): unknown[] => {
     const svg = (body: string, root = 'viewBox="0 0 24 24"') => `<svg ${root}>${body}</svg>`;
-    const files: unknown[] = [
+    return [
       svg('<path d="M1 1h2"/>'),
       svg('<path d="M1 1h2"/>', 'width="10" height="20" fill="none" stroke="currentColor" stroke-width="2"'),
       svg('<path d="M1 1h2"/>', 'viewBox="0,0,0,24"'),
@@ -91,12 +93,47 @@ describe('renderer/next: the icons', () => {
       svg(`<path d="${'M1 1'.repeat(3000)}"/>`),
       'x'.repeat(I.MAX_OWN_FILE + 1),
     ];
-    for (const f of files) expect(I.cleanSvg(f), String(f).slice(0, 80)).toEqual(plain(old.cleanSvg(f)));
+  };
+  it('S4: cleanSvg gives the same answer, the hostile files too', () => {
+    const old = legacyPage().Icons;
+    for (const f of svgFiles()) expect(I.cleanSvg(f), String(f).slice(0, 80)).toEqual(plain(old.cleanSvg(f)));
   });
+  const pictures = [PNG, 'data:image/svg+xml;base64,AAAA', 'http://x/a.png', `${PNG}"`, 1, null, undefined];
+  pictures.push(PNG + 'A'.repeat(3e5));
   it('S4: a picture: only a raster data: URL of a sensible size', () => {
     const old = legacyPage().Icons;
-    const all = [PNG, 'data:image/svg+xml;base64,AAAA', 'http://x/a.png', `${PNG}"`, 1, null, undefined];
-    for (const s of [...all, PNG + 'A'.repeat(3e5)]) expect(I.isImage(s)).toBe(old.isImage(s));
+    for (const s of pictures) expect(I.isImage(s)).toBe(old.isImage(s));
+    expect(pictures.map((s) => I.isImage(s))).toEqual([true, false, false, false, false, false, false, false]);
+  });
+
+  // The record: every drawing by its digest, and whole what cleanSvg makes of a foreign file.
+  const record = recorded('icons');
+  /** The answers of one side; `s` is the legacy window.Icons or the new module under its names. */
+  const answers = (s: any) => {
+    const ids = s.setOwn(OWN_LIST);
+    const drawn = (all: object) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, digest(v)]));
+    const texts = (color?: string, size?: number, width?: number) =>
+      [...Object.keys(s.ICONS), ...ids].map((name) => s.svg(name, color, size, width));
+    return {
+      limits: [s.MAX_OWN, s.MAX_OWN_FILE, s.DEFAULT_COLOR],
+      palette: s.PALETTE,
+      grid: s.GRID,
+      drawings: drawn(s.ICONS),
+      services: drawn(s.SVC),
+      own: ids.map((id: string) => [id, s.ownOf(id)]),
+      'cpu and no icon': [s.svg('cpu', '#FF8C00', 18, 1.75), s.svg('cpu', 'red', 24, 2.2), s.svg('no-such', 'red', 9)],
+      'every icon': [digest(texts()), digest(texts('#FF8C00', 18, 1.75)), digest(texts('red', 24, 2.2))],
+      cleanSvg: svgFiles().map((f) => {
+        const got = s.cleanSvg(f);
+        return JSON.stringify(got).length > 1000 ? digest(got) : got;
+      }),
+    };
+  };
+  it(`${LEGACY_SIDE}: the recorded icons are those of renderer/icons.js`, () => {
+    record.legacy(answers(legacyPage().Icons));
+  });
+  it('S4: the recorded drawings, palette, grid, own icons, and what is left of a foreign file', () => {
+    record.sameAll(answers(legacyIcons(AtomRegistry.make())));
   });
 });
 
@@ -163,6 +200,45 @@ describe('renderer/next: the tile of the window (S4, tilePNG)', () => {
       expect(now.calls, `${name} ${color} ${size} ${image}`).toEqual(plain(was.calls));
       expect(now.calls.length).toBeGreaterThan(5);
     }
+  });
+});
+
+describe('renderer/next: the tile of the window against its record (S4)', () => {
+  const record = recorded('icon-tiles');
+  const TILES: readonly (readonly [string, string, number?, string?])[] = [
+    ['cpu', '#2091F6'],
+    ['my-0bac85e62bad', '#123456', 32],
+    ['no such icon', '#20A98C', 16],
+    ['cpu', '#2091F6', 256, PNG],
+    ['cpu', '#2091F6', 48, `${PNG}broken`],
+  ];
+  const nameOf = (tile: (typeof TILES)[number]) => tile.filter(Boolean).join(' ').replace(PNG, 'picture ');
+  it(`${LEGACY_SIDE}: the recorded calls on the canvas are those of its tilePNG`, async () => {
+    const old = legacyPage();
+    old.Icons.setOwn(OWN_LIST);
+    const all: Record<string, unknown> = {};
+    for (const tile of TILES) {
+      const was = drawing();
+      Object.assign(old.globals, { document: was.document, Image: was.Image });
+      const answer = await old.Icons.tilePNG(...tile);
+      all[nameOf(tile)] = { answer, calls: was.calls };
+    }
+    record.legacy(all);
+  });
+  it('S4: the recorded calls on the canvas, for an icon, an own one, a picture and a broken picture', async () => {
+    const all: Record<string, unknown> = {};
+    for (const tile of TILES) {
+      const now = drawing();
+      vi.stubGlobal('document', now.document);
+      vi.stubGlobal('Image', now.Image);
+      try {
+        const answer = await I.tilePNG(I.acceptOwn(OWN_LIST), ...tile);
+        all[nameOf(tile)] = { answer, calls: now.calls };
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+    record.sameAll(all);
   });
 });
 

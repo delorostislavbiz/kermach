@@ -11,6 +11,7 @@ import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
 import { startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { ROOT } from './legacy-page.mts';
+import { LEGACY_SIDE } from './legacy-record.mts';
 
 const LEGACY = fs.readFileSync(path.join(ROOT, 'renderer/project-page.js'), 'utf8');
 const URL = 'kermach-app://app/plugins/browser/window.js';
@@ -30,6 +31,29 @@ const legacyMembers = () => {
   const pageApi = [...api.matchAll(/^ {4}(\w+): /gm)].map((m) => m[1] ?? '');
   return own.flatMap(([spread, name]) => (spread && name === 'pageApi' ? pageApi : [name]));
 };
+
+/** The same members by name: what plugins/browser/window.js may take from the page. */
+const MEMBERS = [
+  'addButton',
+  'addTab',
+  'agents',
+  'agentTarget',
+  'call',
+  'caps',
+  'icons',
+  'isActive',
+  'log',
+  'newAgent',
+  'on',
+  'onChange',
+  'pastePath',
+  'pasteText',
+  'removeButton',
+  'removeTab',
+  'setTab',
+  'show',
+  'tabKey',
+];
 
 type Script = {
   src: string;
@@ -202,6 +226,15 @@ describe("renderer/next: the browser's window part, request 16б of S7", () => {
     // The same settings again do not start it twice.
     w.settings({ plugins: { browser: true } });
     expect(w.hosts).toHaveLength(1);
+  });
+
+  it(`${LEGACY_SIDE}: the members of its host of the browser are the ones named here`, () => {
+    expect(sorted(legacyMembers())).toEqual(MEMBERS);
+  });
+  it('§6.4: KermachBrowser gets each of the 19 members the browser is written against', () => {
+    const w = world({ settings: { plugins: {} } });
+    w.load();
+    expect(sorted(Object.keys(w.hosts[0]!))).toEqual(MEMBERS);
   });
 
   it('t188: with "Browser" off in the settings KermachBrowser does not run, so it opens no site tab even for a moment', async () => {

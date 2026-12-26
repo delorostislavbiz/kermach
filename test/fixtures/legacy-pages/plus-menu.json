@@ -1,0 +1,14 @@
+{
+"addClaude": {"icon":"bot","color":"#2091F6","label":"Claude","hidden":false},
+"addClaudeBypass": {"icon":"bolt","color":"#2091F6","label":"Claude without permission prompts","hidden":false},
+"addCredits": {"icon":"bot","color":"#20A98C","label":"Claude Agent · credits","hidden":true},
+"addCodex": {"icon":"cpu","color":"#9B7BEA","label":"Codex","hidden":false},
+"addShell": {"icon":"terminal","color":"#8D91A5","label":"Terminal","hidden":false},
+"addCompanion": {"icon":"message","color":"#9B7BEA","label":"Companion session…","hidden":true},
+"addsSep": {"icon":"","color":"","label":"","hidden":true},
+"addAgents": {"icon":"bot","color":"#2091F6","label":"Agents","hidden":true},
+"addsAgents": {"icon":"","color":"","label":"","hidden":true},
+"addsDlgSep": {"icon":"","color":"","label":"","hidden":false},
+"addAgentsDlg": {"icon":"gear","color":"","label":"Agents…","hidden":false},
+"addHistory": {"icon":"clock","color":"#8E8E93","label":"Turn on change history","hidden":true}
+}

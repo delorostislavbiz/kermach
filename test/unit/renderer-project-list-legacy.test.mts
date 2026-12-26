@@ -45,6 +45,7 @@ import {
   strip,
   type Tabs,
 } from '../../renderer/next/src/project/tabs.ts';
+import { recordedRuns } from './legacy-record.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -370,8 +371,30 @@ function model(saved: unknown) {
   };
 }
 
-/** Both on the same steps: equal after each. */
+/** The states of a page over the steps, for the record. Main lists the tabs in the order the page gave it. */
+const states = async (page: { run: (s: Step) => unknown; seen: () => Seen }, steps: readonly Step[]) => {
+  const start = page.seen();
+  const out: Seen[] = [];
+  let order: readonly string[] = [];
+  for (const step of steps) {
+    await page.run(step[0] === 'list' ? ['list', inOrder(step[1], order)] : step);
+    out.push(page.seen());
+    order = out.at(-1)?.order ?? order;
+  }
+  return [start, steps, out] as const;
+};
+const runs = recordedRuns('list-runs');
+
+/**
+ * The new page on the steps gives the recorded states; and, until S10, both pages on the same steps are equal after each.
+ * `name`: a drawn run. The answer is the last state.
+ */
 async function same(steps: readonly Step[], saved: unknown = null, name = ''): Promise<Seen> {
+  const key = name || runs.key();
+  // What runs the legacy page goes with it (S10): this line, and all below `runs.now` (then the answer is its last state).
+  runs.legacy(key, await states(await legacy(saved), steps), !!name);
+  runs.now(key, await states(model(saved), steps), !!name);
+
   const old = await legacy(saved);
   const now = model(saved);
   let order: readonly string[] = [];
@@ -379,7 +402,7 @@ async function same(steps: readonly Step[], saved: unknown = null, name = ''): P
     const s: Step = step[0] === 'list' ? ['list', inOrder(step[1], order)] : step;
     await old.run(s);
     now.run(s);
-    expect(now.seen(), `${name}after step ${n + 1}: ${JSON.stringify(s)}`).toEqual(old.seen());
+    expect(now.seen(), `${name} after step ${n + 1}: ${JSON.stringify(s)}`).toEqual(old.seen());
     order = old.seen().order ?? order;
   }
   return old.seen();
@@ -735,7 +758,9 @@ describe('a new list on the new page against the legacy page', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const steps = drawn(seed, 60);
       if (seed % 3 === 0) steps.unshift(['page', 'P', seed % 5]);
-      await same(steps, seed % 2 ? null : file(seed), `seed ${seed}, `);
+      await same(steps, seed % 2 ? null : file(seed), `seed ${seed}`);
     }
+    // Thirty steps to be read, of a run with a layout of the file.
+    await same(drawn(2, 30), file(2));
   });
 });

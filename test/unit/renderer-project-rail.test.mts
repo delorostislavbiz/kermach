@@ -22,6 +22,7 @@ import { ProjectMessage } from '../../renderer/next/src/project/frame.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { cleanRail } from '../../main/window-prefs.ts';
 import { langOf, legacyPage, ROOT } from './legacy-page.mts';
+import { drawingLines, recordedCases } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
@@ -190,6 +191,15 @@ function legacyMenu(rail: Record<string, string>) {
   return JSON.parse(JSON.stringify(items));
 }
 
+// Each drawing and the menu as the legacy page made them. The lines with `legacy` go with the legacy pages (S10).
+const record = recordedCases('rail-drawings');
+/** The new section is the recorded one; and, until S10, the legacy page draws the same. */
+const same = (key: string, now: readonly unknown[], old: readonly unknown[]): void => {
+  record.legacy(key, drawingLines(old));
+  record.now(key, drawingLines(now));
+  expect(now).toEqual(old);
+};
+
 const DEFAULT_RAIL = { show: 'all', height: 'half', px: 0, order: 'wait', back: 'half' };
 
 type Page = {
@@ -285,7 +295,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
         yield* TestHost.settle;
         const box = page.root.all(Locator.attr('id', 'sideProj'))[0] as TestHost.TestElement | undefined;
-        expect(box && plain([hostTree(box)])).toEqual(legacyRail(FIVE, 'p1'));
+        same('five projects', box ? plain([hostTree(box)]) : [], legacyRail(FIVE, 'p1'));
         const list = page.root.all(Locator.attr('id', 'sideProjList'))[0] as TestHost.TestElement | undefined;
         expect(list?.children.map((n) => (n as TestHost.TestElement).attrs['data-id'])).toEqual([
           'p2',
@@ -302,7 +312,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     const rail = { show: 'pinned', height: 'px', px: 180, order: 'list', back: 'full' };
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.sync(() => {
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', rail));
+        same('pinned only, as in the list, 180 px', page.drawn(), legacyRail(FIVE, 'p1', rail));
         // The pinned ones, the window's own project and the one that waits, in the order of the list of projects.
         expect(rows(page)).toEqual(['p2', 'p5', 'p1']);
       }),
@@ -313,6 +323,8 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.click(page.byId('sideProjMore'));
+        record.legacy('the menu', legacyMenu(DEFAULT_RAIL));
+        record.now('the menu', page.menu());
         expect(page.menu()).toEqual(legacyMenu(DEFAULT_RAIL));
         // A click on "..." does not fold the section.
         expect(page.args('prefs:set')).toEqual([]);
@@ -330,13 +342,13 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.gen(function* () {
         yield* page.click(page.byId('sideProjCap'));
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', { ...rail, height: 'cap', back: 'full' }));
+        same('folded by a click', page.drawn(), legacyRail(FIVE, 'p1', { ...rail, height: 'cap', back: 'full' }));
         yield* page.click(page.byId('sideProjCap'));
         expect(page.args('prefs:set')).toEqual([
           [{ rail: { ...rail, height: 'cap', back: 'full' } }],
           [{ rail: { ...rail, height: 'full', back: 'full' } }],
         ]);
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', { ...rail, back: 'full' }));
+        same('opened again by a click', page.drawn(), legacyRail(FIVE, 'p1', { ...rail, back: 'full' }));
       }),
     );
   });
@@ -377,12 +389,12 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         page.fake.fire('projects:railChanged');
         yield* page.wait();
         expect(page.args('projects:rail').length).toBe(asked + 1);
-        expect(page.drawn()).toEqual(legacyRail(answer, 'p1'));
+        same('two projects', page.drawn(), legacyRail(answer, 'p1'));
         answer = FIVE;
         page.fake.fire('win:focus');
         yield* page.wait();
         expect(page.args('projects:rail').length).toBe(asked + 2);
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1'));
+        same('five projects again', page.drawn(), legacyRail(FIVE, 'p1'));
       }),
     );
   });
@@ -392,7 +404,11 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.sync(() => {
         expect(rail.height).toBe('cap');
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', null, { 'kermach.railOff': '1' }));
+        same(
+          'folded by the import of kermach.railOff',
+          page.drawn(),
+          legacyRail(FIVE, 'p1', null, { 'kermach.railOff': '1' }),
+        );
       }),
     );
   });
@@ -403,7 +419,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         const rail = { ...DEFAULT_RAIL, order: 'list', height: 'cap' };
         page.fake.fire('prefs:changed', { imported: true, sideOff: {}, grpOff: {}, rail });
         yield* page.wait();
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', rail));
+        same('folded, as in the list, by prefs:changed', page.drawn(), legacyRail(FIVE, 'p1', rail));
         expect(page.args('prefs:set')).toEqual([]);
       }),
     );
@@ -423,7 +439,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         yield* page.wait();
         const rail = { ...DEFAULT_RAIL, height: 'px', px: 164 };
         expect(page.args('prefs:set')).toEqual([[{ rail }]]);
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', rail));
+        same('a height of its own, 164 px', page.drawn(), legacyRail(FIVE, 'p1', rail));
       }),
     );
   });

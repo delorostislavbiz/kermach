@@ -1,0 +1,17 @@
+{
+"a long line, narrower (t451)": {"cols":20,"rows":10,"cx":12,"cy":2,"base":0,"view":0,"type":"normal","text":[" $ aaaaaaaaaaaaaaaaaa","~aaaaaaaaaaaaaaaaaaaa","~aaaaaaaaaaaa"," "," "," "," "," "," "," "]},
+"a long line, narrower, on Windows": {"cols":20,"rows":10,"cx":12,"cy":2,"base":0,"view":0,"type":"normal","text":[" $ aaaaaaaaaaaaaaaaaa","~aaaaaaaaaaaaaaaaaaaa","~aaaaaaaaaaaa"," "," "," "," "," "," "," "]},
+"a long line, wider": {"cols":40,"rows":10,"cx":7,"cy":1,"base":0,"view":0,"type":"normal","text":[" > bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","~bbbbbbb"," "," "," "," "," "," "," "," "]},
+"a wide character at the wrap (rowCells)": {"cols":14,"rows":6,"cx":9,"cy":1,"base":0,"view":0,"type":"normal","text":[" abcdefghi界 cu","~rsor here"," "," "," "," "]},
+"the alternate screen is only resized": {"cols":30,"rows":10,"cx":6,"cy":4,"base":0,"view":0,"type":"alternate","text":[" line 1"," line 2"," line 3"," line 4"," line 5"," "," "," "," "," "]},
+"origin mode is only resized": {"cols":30,"rows":10,"cx":6,"cy":4,"base":0,"view":0,"type":"normal","text":[" line 1"," line 2"," line 3"," line 4"," line 5"," "," "," "," "," "]},
+"a height change on Windows, the cursor above the status line (keepBottom, t1181)": {"cols":40,"rows":6,"cx":4,"cy":0,"base":4,"view":4,"type":"normal","text":[" line 1"," line 2"," here 3"," line 4"," line 5"," line 6"," line 7"," line 8"," "," "]},
+"a height change on Windows, growing": {"cols":40,"rows":10,"cx":4,"cy":5,"base":2,"view":2,"type":"normal","text":[" line 1"," line 2"," line 3"," line 4"," line 5"," line 6"," line 7"," here 8"," line 9"," line 10"," line 11"," line 12"]},
+"a height change on Windows, nothing under the cursor": {"cols":40,"rows":6,"cx":6,"cy":2,"base":0,"view":0,"type":"normal","text":[" line 1"," line 2"," line 3"," "," "," "]},
+"a height change off Windows": {"cols":40,"rows":6,"cx":4,"cy":2,"base":0,"view":0,"type":"normal","text":[" line 1"," line 2"," here 3"," line 4"," line 5"," line 6"]},
+"a width change on Windows, rows under the cursor (t1851)": {"cols":20,"rows":10,"cx":19,"cy":2,"base":0,"view":0,"type":"normal","text":[" line 1"," line 2"," xxxxxxxxxxxxxxxxxxxx"," line 4"," line 5"," line 6"," line 7"," line 8"," "," "]},
+"a width change on Windows, a wrapped row on the screen (t1851)": {"cols":20,"rows":10,"cx":2,"cy":0,"base":0,"view":0,"type":"normal","text":[" yyyyyyyyyyyyyyyyyyyy"," yyyyyyyyyyyyyyyyyyyy"," line 1"," line 2"," line 3"," line 4"," "," "," "," "]},
+"a width and a height change on Windows (t1851)": {"cols":20,"rows":7,"cx":19,"cy":1,"base":2,"view":2,"type":"normal","text":[" line 1"," line 2"," xxxxxxxxxxxxxxxxxxxx"," line 4"," line 5"," line 6"," line 7"," line 8"," "]},
+"a wider window on Windows, history above (t1851)": {"cols":30,"rows":6,"cx":4,"cy":1,"base":9,"view":9,"type":"normal","text":[" line 1"," line 2"," line 3"," line 4"," line 5"," line 6"," line 7"," line 8"," line 9"," line 10"," here 11"," line 12"," line 13"," line 14"," line 15"]},
+"a wider window on Windows, nothing under the cursor": {"cols":30,"rows":6,"cx":6,"cy":2,"base":0,"view":0,"type":"normal","text":[" line 1"," line 2"," line 3"," "," "," "]}
+}

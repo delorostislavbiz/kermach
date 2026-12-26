@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { docExists, findImages, linkFinder, oscAt, pathExists } from '../../renderer/next/src/terminal/links.ts';
+import { recordedCases } from './legacy-record.mts';
 
 const require = createRequire(import.meta.url);
 const { Terminal } = require('@xterm/headless');
@@ -54,6 +55,19 @@ const screen = async (cols: number, rows: number, text: string) => {
   t.unicode.activeVersion = '11';
   await new Promise<void>((f) => t.write(text, f));
   return t;
+};
+
+// What terminal.js found. The lines with `legacy` go with the legacy pages (S10), and the comparisons with `old` too.
+const record = recordedCases('terminal-links');
+/** What `find` gives in every row: each link once, with the rows it is found from. */
+const foundIn = (rows: number, find: (y: number) => readonly unknown[]): unknown[] => {
+  const seen = new Map<string, string[]>();
+  for (let y = 1; y <= rows; y++)
+    find(y).forEach((link, i) => {
+      const text = JSON.stringify(link);
+      seen.set(text, [...(seen.get(text) ?? []), i ? `${y}, number ${i + 1}` : `${y}`]);
+    });
+  return [...seen].map(([link, from]) => [JSON.parse(link), `from row ${from.join('; ')}`]);
 };
 
 const LONG = `https://example.com/${'path/'.repeat(80)}end`;
@@ -105,6 +119,16 @@ describe('finding links in a screen row (X8)', () => {
         const old = oldFinders(mac ? 'MacIntel' : 'Win32');
         const find = linkFinder(mac);
         const t = await screen(cols, 40, text);
+        const all = (links: Old['findLinks'], images: Old['findImages']) => ({
+          'as they are': foundIn(40, (y) => links(t, y, false, false)),
+          'with bare names': foundIn(40, (y) => links(t, y, true, false)),
+          'with folders': foundIn(40, (y) => links(t, y, false, true)),
+          'with bare names and folders': foundIn(40, (y) => links(t, y, true, true)),
+          pictures: foundIn(40, (y) => images(t, y)),
+        });
+        const key = `${name} (${mac ? 'macOS' : 'Windows'})`;
+        record.legacy(key, all(old.findLinks, old.findImages));
+        record.now(key, all(find, findImages));
         for (const [bareOk, dirOk] of [
           [false, false],
           [true, false],
@@ -182,6 +206,13 @@ describe('the OSC 8 address in a cell (X8, t1203, t1232)', () => {
   it('X8: the address of every cell equals terminal.js: http(s) only, an empty string elsewhere and outside the screen', async () => {
     const t = await screen(60, 6, TEXT);
     const old = oldOscAt(t);
+    const cells = (read: (c: { x: number; y: number }) => string) =>
+      every(t).flatMap((c) => (read(c) ? [`${c.x},${c.y} ${read(c)}`] : []));
+    record.legacy('OSC 8, the cells with an address', cells(old));
+    record.now(
+      'OSC 8, the cells with an address',
+      cells((c) => oscAt(t, c)),
+    );
     const found = new Set<string>();
     for (const c of every(t)) {
       const got = oscAt(t, c);
@@ -280,11 +311,52 @@ describe('the cache of "does this path exist" (X8, 3 s)', () => {
       const a = await script(oldMake, answer);
       vi.setSystemTime(5_000_000);
       const b = await script(newMake, answer);
+      // The 205 names that fill the cache are left out: their limit has a test of its own below.
+      const short = (got: unknown[], calls: string[]) => ({
+        answers: got.filter((g: any) => !g[1].startsWith('dir/')),
+        questions: calls.filter((c) => !c.startsWith('p dir/')),
+      });
+      record.legacy(name, short(a, oldCalls));
+      record.now(name, short(b, newCalls));
       expect(b).toEqual(a);
       expect(newCalls).toEqual(oldCalls);
       expect(oldCalls.length).toBeGreaterThan(200);
     });
   }
+  /** The caches of the new page; the names that reach main go into `asked`. */
+  const caches = {
+    path: (asked: string[]) => pathExists(() => (name) => (asked.push(name), { has: true })),
+    document: (asked: string[]) => docExists(() => (name) => (asked.push(name), true)),
+  };
+  for (const [kind, make] of Object.entries(caches)) {
+    it(`X8: the answer about a ${kind} is kept 3 s from the question, not from its last use`, async () => {
+      const asked: string[] = [];
+      const exists = make(asked);
+      expect(await exists('a')).toBe(true);
+      vi.advanceTimersByTime(2000);
+      await exists('a');
+      vi.advanceTimersByTime(999);
+      await exists('a');
+      expect(asked).toEqual(['a']);
+      vi.advanceTimersByTime(1);
+      expect(await exists('a')).toBe(true);
+      expect(asked).toEqual(['a', 'a']);
+    });
+    it(`X8: more than 200 names of a ${kind} are thrown away together by the next one; 201 are all kept`, async () => {
+      const asked: string[] = [];
+      const exists = make(asked);
+      for (let i = 0; i < 201; i++) await exists(`n${i}`);
+      for (let i = 0; i < 201; i++) await exists(`n${i}`);
+      expect(asked).toHaveLength(201);
+      await exists('one more');
+      expect(asked).toHaveLength(202);
+      await exists('n0');
+      await exists('n200');
+      await exists('one more');
+      expect(asked.slice(202)).toEqual(['n0', 'n200']);
+    });
+  }
+
   it('X8: with no function to ask, the answer is "no" and nothing is asked', async () => {
     const old = oldExists({});
     const p = pathExists(() => undefined);

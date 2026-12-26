@@ -52,6 +52,8 @@ const PHASES = [
   { name: 'marks-new' },
   { name: 'parts-old' },
   { name: 'parts-new' },
+  { name: 'seed' },
+  { name: 'upgrade', after: 'seed' },
 ];
 
 /**

@@ -5,6 +5,7 @@ import { legacyI18n, legacyIcons, legacyTheme } from '../../renderer/next/src/sh
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { lookAtom } from '../../renderer/next/src/shared/look.ts';
 import { LOOKS, langOf, legacyPage, plain } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 const FORMS = ['{n} вкладка', '{n} вкладки', '{n} вкладок'];
 const FORM_KEY = Object.entries(langOf('uk').dict).find(([, v]) => Array.isArray(v))?.[0] as string;
@@ -75,5 +76,70 @@ describe('renderer/next: the page surface of the plugins', () => {
       for (const a of [[], ['#FF8C00', 30], ['red']] as [string?, number?][])
         expect(now.projectArt(p, ...a)).toBe(old.projectArt(p, ...a));
     expect(now.svg('cpu')).toBe(old.svg('cpu'));
+  });
+});
+
+// The same surface against the record of the legacy one. The dictionary and the look are the test's own, so that a
+// translation or a theme can change without the record.
+describe('renderer/next: the page surface of the plugins against its record', () => {
+  const record = recorded('page-globals');
+  const dict = { a: 'слово {n} и {x}', f: ['{n} одна', '{n} две', '{n} много'], list: ['x'] };
+  const LANGS = ['', 'ru', 'uk', 'en', 'de'];
+  const LOOK = {
+    id: 'x',
+    ui: 'deck',
+    kind: 'light',
+    window: { bg: '#010203', muted: '#040506' },
+    terminal: { foreground: '#070809' },
+    vars: {},
+  } as any;
+  const words = (I18n: any) => ({
+    lang: I18n.lang(),
+    texts: ['a', 'f', 'no.such', 'toString'].map((k) => I18n.t(k, 'из {n} вызова {x}', { n: 1 })),
+    forms: [0, 1, 2, 5, 11, 21, 22, 1.5, -1].map((n) => [
+      I18n.form(n),
+      I18n.n('f', n, FORMS, { name: 'A' }),
+      I18n.n('no.such', n, FORMS),
+    ]),
+  });
+  const look = (Theme: any) => ({
+    ...Object.fromEntries(['terminal', 'ui', 'mode', 'id'].map((k) => [k, Theme[k]()])),
+    colors: ['bg', 'muted', 'ok', 'no-such'].map((c) => Theme.color(c)),
+  });
+  const icons = (Icons: any) => {
+    const own = [{ id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4" fill="red"/>' }];
+    const projects = [{ icon: 'cpu' }, { icon: 'a"b', image: 'data:image/png;base64,AAAA' }, { icon: own[0]!.id }];
+    return {
+      names: Object.keys(Icons).toSorted(),
+      accepted: Icons.setOwn(own),
+      own: Icons.ownList(),
+      art: projects.flatMap((p) => [[], ['#FF8C00', 30], ['red']].map((a) => Icons.projectArt(p, ...a))),
+    };
+  };
+  it(`${LEGACY_SIDE}: the record is what window.I18n, Theme and Icons answered`, () => {
+    const old = legacyPage();
+    const all: Record<string, unknown> = {};
+    for (const lang of LANGS) {
+      old.set({ dict: lang === '' || lang === 'ru' ? null : { lang, dict } });
+      all[`I18n ${lang}`] = words(old.I18n);
+    }
+    all['Theme, no theme'] = look(old.Theme);
+    old.set({ look: LOOK });
+    all['Theme'] = look(old.Theme);
+    all['Icons'] = icons(old.Icons);
+    record.legacy(all);
+  });
+  it('§6.3: I18n, Theme and Icons answer the plugins as recorded', () => {
+    const registry = AtomRegistry.make();
+    const all: Record<string, unknown> = {};
+    for (const lang of LANGS) {
+      registry.set(langAtom, lang === '' ? null : { lang, dict });
+      all[`I18n ${lang}`] = words(legacyI18n(registry));
+    }
+    all['Theme, no theme'] = look(legacyTheme(registry));
+    registry.set(lookAtom, LOOK);
+    all['Theme'] = look(legacyTheme(registry));
+    all['Icons'] = icons(legacyIcons(registry));
+    record.sameAll(all);
   });
 });

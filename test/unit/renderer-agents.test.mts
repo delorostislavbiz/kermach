@@ -8,6 +8,7 @@ import { AGENT_LOGOS } from '../../renderer/next/src/shared/agent-logos-data.ts'
 import { agentId, byKind, logoOf } from '../../renderer/next/src/shared/agents.ts';
 import { nodesOf, type SvgNode } from '../../renderer/next/src/shared/svg.ts';
 import { ROOT, plain } from './legacy-page.mts';
+import { digest, LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 const context: Record<string, any> = vm.createContext({});
 context.window = context;
@@ -23,6 +24,15 @@ describe('the marks of the agents', () => {
       legacy.order.map((id) => [id, legacy.by[id]?.title, legacy.by[id]?.html]),
     );
     expect(Object.keys(legacy.by).toSorted()).toEqual(legacy.order.toSorted());
+  });
+
+  // The order of the marks is the order of the agents in the program. A drawing is kept by its digest.
+  const record = recorded('agent-marks');
+  it(`${LEGACY_SIDE}: the recorded marks are those of renderer/agent-logos.js`, () => {
+    record.legacy({ marks: legacy.order.map((id) => [id, legacy.by[id]!.title, digest(legacy.by[id]!.html)]) });
+  });
+  it('are the recorded ones: the agents, their order, names and drawings', () => {
+    record.sameAll({ marks: AGENT_LOGOS.map(([id, l]) => [id, l.title, digest(l.markup)]) });
   });
 
   it('lose nothing on the way to the view', () => {

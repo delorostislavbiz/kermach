@@ -404,32 +404,20 @@ describe('second driver: the twins', () => {
 });
 
 describe('second driver: the pages of a twin', () => {
-  it('a twin that drives the new project page says so; the others open the legacy one', () => {
-    expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual({
-      agents: 'projects:next,project:next',
-      'crooked-ipc': 'projects:next,project:next',
-      plugins: 'projects:next,project:next',
-      'project-three-tabs': 'projects:next,project:next',
-      'projects-window': 'projects:next,project:legacy',
-      settings: 'projects:next,project:legacy',
-      start: 'projects:next,project:legacy',
-    });
+  it('every twin runs with both new pages', () => {
+    expect(Object.fromEntries(twinNames().map((name: string) => [name, twinPages(name)]))).toEqual(
+      Object.fromEntries(twinNames().map((name: string) => [name, 'projects:next,project:next'])),
+    );
   });
   it('a run on other pages than the twin drives is refused, and without --session it takes the twins of its pages', () => {
-    expect(twinsOfRun('projects:next,project:legacy')).toEqual(['start', 'settings', 'projects-window']);
-    expect(twinsOfRun('projects:next,project:next')).toEqual([
-      'project-three-tabs',
-      'agents',
-      'plugins',
-      'crooked-ipc',
-    ]);
+    expect(twinsOfRun('projects:next,project:next')).toEqual(SESSIONS);
     expect(twinsOfRun('projects:next,project:next', ['project-three-tabs'])).toEqual(['project-three-tabs']);
     expect(() => twinsOfRun('projects:next,project:legacy', ['project-three-tabs'])).toThrow(
       /the twin project-three-tabs runs on --pages=projects:next,project:next/,
     );
-    expect(() => twinsOfRun('projects:next,project:next', ['projects-window'])).toThrow(/runs on --pages=/);
-    expect(() => twinsOfRun('projects:next,project:next', ['schedule'])).toThrow(/no twin of schedule/);
-    expect(() => twinsOfRun('projects:legacy,project:next')).toThrow(/no twin to run/);
+    expect(() => twinsOfRun('projects:next,project:next', ['no-such'])).toThrow(/no twin of no-such/);
+    for (const pages of ['projects:legacy,project:next', 'projects:next,project:legacy'])
+      expect(() => twinsOfRun(pages), pages).toThrow(/no twin to run/);
   });
 });
 
@@ -441,6 +429,8 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     start: ['open', 'quit'],
     'projects-window': ['open', 'add-folder-1', 'add-folder-2'],
     settings: req('../transcripts/sessions/settings.cjs').launches[0].steps.map((s: any) => s.name),
+    // No project window opens, so nothing carries over in the baseline.
+    schedule: req('../transcripts/sessions/schedule.cjs').launches[0].steps.map((s: any) => s.name),
     // The legacy project page carries over at its start as well.
     'project-three-tabs': [],
     agents: [],
@@ -578,6 +568,59 @@ describe('second driver: the entries of the twins (divergences.json)', () => {
     );
     const first = mine.filter((d: any) => d.add?.ch === 'settings:first');
     expect(new Set(first.map((d: any) => d.id))).toEqual(new Set(['D-036']));
+  });
+  it('schedule differs by D-034, D-036 and D-037 at its start, by nothing else', () => {
+    // The files are compared with the baseline above: the calls to the Task Scheduler in them are those of 1.1.1.
+    const said = entriesOf('schedule')
+      .filter((d: any) => d.add?.k !== 'files')
+      .map((d: any) => [d.id, d.step, d.add ? (d.add.ch ?? d.add.lines.length) : d.ch].join(' '));
+    expect(said.sort()).toEqual([
+      'D-034 open 2',
+      'D-034 open storage:legacy',
+      'D-034 open storage:legacy-done',
+      'D-036 open settings:first',
+      'D-037 open settings:dict',
+    ]);
+  });
+  it('projects-window differs by D-034, D-036 and D-037, by nothing else', () => {
+    const files = filesOf('projects-window');
+    const mine = entriesOf('projects-window');
+    // From `create`, the first project window, the files have window-prefs.json.
+    const steps = Object.keys(files);
+    const prefs = { v: 1, imported: true, sideOff: {}, grpOff: {} };
+    const written = mine.filter((d: any) => d.id === 'D-036' && d.add?.k === 'files');
+    expect(written.map((d: any) => d.step)).toEqual(steps.slice(steps.indexOf('create')));
+    for (const d of written) expect(d.add.files, d.step).toEqual({ ...files[d.step], 'window-prefs.json': prefs });
+    const said = mine
+      .filter((d: any) => d.add?.k !== 'files')
+      .map((d: any) =>
+        [d.id, d.step, d.add?.win ?? d.win ?? '-', d.add?.ch ?? d.add?.lines.join() ?? d.ch ?? d.drop ?? d.unlog].join(
+          ' ',
+        ),
+      );
+    const said034 = ['снято ключей 0', 'применён, метка записана'].map((s) => `[<pid>] перенос localStorage: ${s}`);
+    expect(said.sort()).toEqual(
+      [
+        ...['storage:legacy', 'storage:legacy-done'].flatMap((c) => [
+          `D-034 open projects ${c}`,
+          `D-034 create project:<p3> ${c}`,
+        ]),
+        `D-034 open - ${said034.join()}`,
+        ...['снято ключей 1', 'применён, метка записана'].map(
+          (s) => `D-034 create - [<pid>] перенос localStorage: ${s}`,
+        ),
+        'D-036 open projects settings:first',
+        ...['settings:first', 'prefs:get', 'prefs:import', 'prefs:changed'].map(
+          (c) => `D-036 create project:<p3> ${c}`,
+        ),
+        'D-036 create projects prefs:changed',
+        'D-036 create - [<pid>] настройки окна: перенесены из localStorage (0 ключей)',
+        ...['settings:first', 'prefs:get'].map((c) => `D-036 copy project:<p4> ${c}`),
+        'D-037 open projects settings:dict',
+        'D-037 create project:<p3> settings:dict',
+        'D-037 copy project:<p4> settings:dict',
+      ].sort(),
+    );
   });
   it('project-three-tabs differs by D-036, D-037 and the event of D-047, by nothing else', () => {
     const said = entriesOf('project-three-tabs')

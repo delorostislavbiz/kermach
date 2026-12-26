@@ -1,0 +1,10 @@
+{
+"links": ["open","has"],
+"settings": ["get","set","onChanged"],
+"clipboard": ["write"],
+"projects": ["list","open","copy","removeCopy","update"],
+"tabs": ["closeSilently"],
+"agents": ["list"],
+"project": ["info","onChanged"],
+"window": ["onBlur","onFocus"]
+}

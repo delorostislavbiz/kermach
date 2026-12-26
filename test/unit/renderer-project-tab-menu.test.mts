@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import { ctxShort, type MenuTab, type MenuWhere, tabMenuItems } from '../../renderer/next/src/project/tab-menu.ts';
 import { langOf, legacyPage, plain, ROOT } from './legacy-page.mts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
 /** The text of renderer/project-page.js from `from` up to (not with) `to`, the first one after it. */
@@ -84,6 +85,8 @@ const TABS: readonly (readonly [name: string, tab: MenuTab, where?: Partial<Menu
   ['a page tab without a look', tab('p', { kind: 'page', page: { look: false } })],
   ['a live Claude, "Roadmap" on', tab('c', { kind: 'claude' }), { roadmap: true }],
   ['the main tab, "Roadmap" on', tab('c', { kind: 'claude' }), { roadmap: true, main: 'c' }],
+  ['a live Codex, "Roadmap" on', tab('x', { kind: 'codex' }), { roadmap: true }],
+  ['a live Grok, "Roadmap" on', tab('g', { kind: 'agent:grok' }), { roadmap: true }],
   ['a shell, "Roadmap" on', tab('s'), { roadmap: true }],
   ['an exited Codex, "Roadmap" on', tab('x', { kind: 'codex', alive: false }), { roadmap: true }],
   ['a live Claude, "History" on', tab('c', { kind: 'claude' }), { history: true }],
@@ -103,8 +106,46 @@ describe('renderer/next: the menu of a tab (P17) against the legacy tabMenu', ()
     expect(plain(tabMenuItems(t, one, where))).toEqual(items);
   });
 
+  const record = recorded('tab-menu');
+  it(`${LEGACY_SIDE}: the recorded menus are those of its tabMenu`, async () => {
+    const all: Record<string, unknown> = {};
+    for (const [name, one, more] of TABS) all[name] = (await legacy(one, { ...WIN, ...more }))[0];
+    record.legacy(all);
+  });
+  it('P17: the recorded menu for every kind of tab', () => {
+    record.sameAll(
+      Object.fromEntries(TABS.map(([name, one, more]) => [name, tabMenuItems(t, one, { ...WIN, ...more })])),
+    );
+  });
+
   it('the short form of the window of the context: 400K, 1M, and rounded thousands', async () => {
     const [, short] = await legacy(tab('c'), WIN);
     expect([ctxShort(t, '400000'), ctxShort(t, '1000000'), ctxShort(t, 250000)]).toEqual(short);
+  });
+
+  /** Tokens, and their short form in English and in Russian: whole millions, else thousands, rounded. */
+  const SHORT: readonly (readonly [tokens: string | number, en: string, ru: string])[] = [
+    ['400000', '400K', '400 тыс.'],
+    ['1000000', '1M', '1 млн'],
+    [2000000, '2M', '2 млн'],
+    [250000, '250K', '250 тыс.'],
+    [1500000, '1500K', '1500 тыс.'],
+    [199500, '200K', '200 тыс.'],
+    [199499, '199K', '199 тыс.'],
+  ];
+  it.each(SHORT)('P17: a context window of %s tokens is %s in short, in Russian %s', (tokens, en, ru) => {
+    expect([ctxShort(t, tokens), ctxShort(translator(langOf('ru')).t, tokens)]).toEqual([en, ru]);
+  });
+  it(`${LEGACY_SIDE}: the short forms are those of its ctxShort`, () => {
+    for (const [lang, at] of [
+      ['en', 1],
+      ['ru', 2],
+    ] as const) {
+      const old = legacyPage();
+      old.set({ dict: langOf(lang) });
+      const context = vm.createContext({ I18n: old.I18n });
+      const short = vm.runInContext(`${cut('  const ctxShort = ', '\n')}\nctxShort;`, context);
+      expect(SHORT.map(([tokens]) => short(tokens))).toEqual(SHORT.map((row) => row[at]));
+    }
   });
 });

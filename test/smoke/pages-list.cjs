@@ -9,6 +9,9 @@
 // SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each state)
 // The search is compared too (S5 PR 8): its field in the bar, and the states with a query, a project chosen by the arrows
 // (in the table and in the tiles), and nothing found.
+// Both pages are held to the record of the legacy one too (legacy-record.cjs, S10): list.json, side.json, and header.json for what
+// the header does with too little room. The phases -old and the comparison with SMOKE_LEGACY go with the legacy pages, the record
+// stays. By hand SMOKE_SCREEN=1024x728: the screen of a runner of CI, where the window is not as wide.
 // The list comes from this file: the handler of projects:list is replaced, so no project of the person is in it. So do the
 // counters of the plugins, and the windows of the header's buttons are not opened.
 'use strict';
@@ -20,6 +23,7 @@ const { paintedOf, differences } = require('./painted.cjs');
 const { sizeTo } = require('./window-size.cjs');
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
+const { RECORDING, recordOf, drawingOf, without, find, apart } = require('./legacy-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -54,6 +58,8 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
 const NEW = String(process.env.SMOKE_PHASE).endsWith('-new');
 const SIDE = String(process.env.SMOKE_PHASE).startsWith('side');
 const SHOTS = process.env.SMOKE_SHOTS;
+/** The legacy page writes the record instead of being held to it. */
+const WRITES = RECORDING && !NEW;
 fs.writeFileSync(
   path.join(String(process.env.KERMACH_DATA), 'settings.json'),
   JSON.stringify({ lang: 'en', ui: 'kermach', appearance: 'light' }),
@@ -154,6 +160,15 @@ let HEIGHT = 800;
 /** The header in these looks, and in widths down to the smallest the window has (main/projects-window.ts). */
 const HEADS = ['kermach light', 'termius dark', 'studio light'];
 const HEAD_WIDTHS = [1000, 700, 620, 560, 520, 480];
+/** What the header may leave out in the looks Kermach and Termius Dark; `brand` is the name of the program, which keeps its place. */
+const GOES = ['brand', 'navProjects', 'dash', 'navTasks', 'autos', 'settings'];
+/** Those that are elements of the bar, and "…": its menu has the sections that are away. */
+const IN_BAR = [...GOES.slice(1), 'navMore'];
+const isSection = (id) => id !== 'brand' && id !== 'navProjects';
+/** Whether the line of an element (legacy-record.cjs) is of this id. */
+const named = (id) => (line) => line.split(/[. ]/, 1)[0].endsWith(`#${id}`);
+/** The order in which they go is seen at widths this far apart: less than any of them takes, so they go one at a time. */
+const SWEEP = 24;
 /** What the plugins say (W16, W17): `plugin:call` of these is answered here, the others by main. */
 const SUMMARIES = {
   'history:waits': { counts: { p1: 2, p3: 1, p5: 120 } },
@@ -614,7 +629,9 @@ const run = async () => {
       pressed.push('app:stop-all');
       return false;
     });
-    const area = electron.screen.getPrimaryDisplay().workAreaSize;
+    const [asWide, asHigh] = (process.env.SMOKE_SCREEN || '').split('x').map(Number);
+    const area =
+      asWide && asHigh ? { width: asWide, height: asHigh } : electron.screen.getPrimaryDisplay().workAreaSize;
     WIDTHS = [Math.min(1180, area.width - 10), 760];
     HEIGHT = Math.min(800, area.height - 10);
     check(`the screen has room for both widths (${area.width} × ${area.height})`, WIDTHS[0] > 900);
@@ -737,9 +754,148 @@ const run = async () => {
     /** Holds what is painted now against the same state of the legacy page. */
     const hold = (state, seen) => {
       painted[state] = seen;
+      keep(state, seen);
       if (!NEW) return;
       const bad = differences(before[state] || [], seen);
       check(`${state}: as on the legacy page (${seen.length} elements)`, !bad, bad);
+    };
+
+    // The record. The list, the sections and the counts are told as they are. What of the header is there depends on the width of
+    // the words, so on the fonts of the machine: in the looks that leave things out they are told once, in header.json, and in
+    // each state those that are there must look so, and those that are not must be the first of the recorded order.
+    const record = SIDE ? recordOf('side', `${WIDTHS[0]} px`) : recordOf('list', `${WIDTHS[0]} px`);
+    const header = recordOf('header');
+    const kept = [];
+    let worn = LOOKS[1];
+    const folds = () => worn.ui === 'kermach' || worn.ui === 'termius';
+    const lookNow = () => `${worn.ui} ${worn.appearance}`;
+    /** What of `order` is not in the header now. */
+    const awayOf = (order, seen, draw) =>
+      order.filter((id) =>
+        id === 'brand'
+          ? seen.some((i) => i.name === '/div#title[0]/div.name' && i.visibility === 'hidden')
+          : !find(draw, named(id)),
+      );
+    /** What is wrong with the header, and what is not in it. */
+    const headerNow = (seen, draw) => {
+      const { order } = header.get(`${lookNow()}, the order`).facts;
+      const away = awayOf(order, seen, draw);
+      const bad = [];
+      if (away.join() !== order.slice(0, away.length).join())
+        bad.push(`away are ${away.join()}, the order is ${order.join()}`);
+      if (!!find(draw, named('navMore')) !== away.some(isSection))
+        bad.push(`"…" with ${away.join() || 'nothing'} away`);
+      for (const id of IN_BAR) {
+        const it = find(draw, named(id));
+        const other = it && apart(header.get(`${lookNow()}, ${id}`).draw, [it]);
+        if (other) bad.push(`${id}: ${other}`);
+      }
+      return { bad: bad.join('; '), away };
+    };
+    /** Holds what is painted now to the record of the legacy page. */
+    const keep = (state, seen) => {
+      // The items of the menu of "…" depend on the header: `menuNow`.
+      if (folds() && state.endsWith(' px, menu')) return;
+      const page = seen[0]?.name === 'page' ? seen[0] : null;
+      const all = page ? seen.slice(1) : seen;
+      let draw = drawingOf(all);
+      if (folds()) {
+        const { bad } = headerNow(all, draw);
+        check(`${state}: the header is as recorded`, !bad, bad);
+        draw = without(draw, (line) => [...IN_BAR, 'qKbd'].some((id) => named(id)(line)));
+      }
+      const now = { draw };
+      if (page) {
+        // How far the list is scrolled depends on the height of its rows.
+        const { top: _, ...facts } = JSON.parse(page.facts);
+        now.facts = { ...facts, calls: JSON.parse(page.calls) };
+      }
+      kept.push(state);
+      if (WRITES) return record.make(state, now);
+      const bad = record.differs(state, now);
+      check(`${state}: as recorded of the legacy page`, !bad, bad);
+    };
+    /** The menu of "…" has the recorded items of what is away, and no other. */
+    const menuNow = (state, seen, away) => {
+      const { draw } = header.get(`${lookNow()}, the menu`);
+      const want = draw.map((menu) => ({
+        ...menu,
+        kids: menu.kids.filter((item) => away.some((id) => item.s.includes(`data-id=${id}]`))),
+      }));
+      const bad = apart(want, drawingOf(seen));
+      check(`${state}: the menu has the recorded items of what is away`, !bad, bad);
+    };
+    /** Whether the header fits, and whether it would with the last thing back in it. */
+    const room = (away) =>
+      js(`(() => {
+        const get = (id) => document.getElementById(id);
+        const bar = get('bar'), more = get('navMore'), last = ${JSON.stringify(away.at(-1) || '')};
+        const fit = () => bar.scrollWidth <= bar.clientWidth;
+        const fits = fit();
+        if (!last) return { fits, spare: false };
+        const el = last === 'brand' ? document.body : get(last), sign = last === 'brand' ? 'nobrand' : 'away';
+        const was = [more.hidden, bar.classList.contains('nokbd')];
+        el.classList.remove(sign);
+        bar.classList.remove('nokbd');
+        if (${away.filter(isSection).length} === 1) more.hidden = true;
+        const spare = fit();
+        el.classList.add(sign);
+        more.hidden = was[0];
+        bar.classList.toggle('nokbd', was[1]);
+        return { fits, spare };
+      })()`);
+    /**
+     * The header narrower and narrower: the order in which things leave it. HEAD_WIDTHS are too far apart for that: two sections
+     * go between two of them. The record of the order, of how each thing looks and of the menu is made here too.
+     */
+    const narrower = async () => {
+      for (const one of LOOKS.filter((l) => l.ui === 'kermach' || l.ui === 'termius')) {
+        await dress(one);
+        await give('table');
+        const order = [];
+        const there = {};
+        const bad = [];
+        for (let width = HEAD_WIDTHS[0]; width > HEAD_WIDTHS.at(-1) - SWEEP; width -= SWEEP) {
+          const sized = await size(Math.max(width, HEAD_WIDTHS.at(-1)));
+          if (!sized.ok) {
+            bad.push(`the header at ${width} px: ${sized.extra}`);
+            break;
+          }
+          const { seen } = await settle(paintedOf('#title', '#bar'));
+          const draw = drawingOf(seen);
+          for (const id of IN_BAR) there[id] ??= find(draw, named(id));
+          const now = awayOf(GOES, seen, draw);
+          const gone = now.filter((id) => !order.includes(id));
+          if (gone.length > 1) bad.push(`${gone.join()} leave at once at ${width} px`);
+          if (now.length < order.length + gone.length) bad.push(`at ${width} px something came back`);
+          order.push(...gone);
+        }
+        if (!WRITES) {
+          const had = header.get(`${lookNow()}, the order`).facts.order;
+          // With narrow letters the last of them may still fit; that they go when they must is held at HEAD_WIDTHS.
+          if (order.join() !== had.slice(0, order.length).join())
+            bad.push(`recorded ${had.join()}, is ${order.join()}`);
+        } else if (order.length !== GOES.length)
+          bad.push(`it keeps ${GOES.filter((id) => !order.includes(id)).join()}`);
+        check(
+          `${lookNow()}: things leave the header in the recorded order, one at a time`,
+          !bad.length,
+          bad.join('; '),
+        );
+        if (!WRITES) continue;
+        for (const id of IN_BAR) header.make(`${lookNow()}, ${id}`, { draw: [there[id]] });
+        header.make(`${lookNow()}, the order`, { facts: { order } });
+        await js(`document.getElementById('navMore').click()`);
+        await until(() => js(`!!document.querySelector('.dlg-menu .item')`), 30);
+        const { seen } = await settle(paintedOf('.dlg-menu'));
+        header.make(`${lookNow()}, the menu`, { draw: drawingOf(seen) });
+        await js(
+          `document.querySelector('.dlg-menu-back').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })), 0`,
+        );
+        await until(() => js(`!document.querySelector('.dlg-menu')`), 30);
+        lines.push(`info ${lookNow()}: the header loses ${order.join(', ')}`);
+      }
+      if (WRITES) header.save();
     };
 
     const painted = {};
@@ -753,6 +909,13 @@ const run = async () => {
         Object.keys(painted).length >= least && Object.keys(painted).join() === states.join(),
         `not painted: ${states.filter((x) => !painted[x]).join('; ')}`,
       );
+      if (WRITES) record.save();
+      const wanted = Object.keys(record.states());
+      check(
+        `every state of the record is held (${wanted.length}${WRITES ? ', written now' : ''})`,
+        kept.join() === wanted.join(),
+        `not held: ${wanted.filter((x) => !kept.includes(x)).join('; ')}`,
+      );
       check(
         'no window is visible',
         wins().every((x) => !x.isVisible()),
@@ -763,6 +926,7 @@ const run = async () => {
     await js(`window.kermach.settings.set({ ui: 'studio', appearance: 'dark' }).then(() => 0)`);
     await until(() => js(`document.documentElement.dataset.ui === 'studio'`), 60);
     const dress = async (look) => {
+      worn = look;
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       const mode = look.ui === 'termius' ? 'dark' : look.appearance;
       const dressed = await until(
@@ -778,6 +942,7 @@ const run = async () => {
       if (!NEW)
         await js(`document.getElementById('newIcon').innerHTML = document.getElementById('plusIcon').innerHTML; 0`);
     };
+    lines.push(`info the record is ${WRITES ? 'written' : 'read'}, for a window of ${WIDTHS[0]} px`);
     if (SIDE) {
       const read = () => list;
       const write = (next) => void (list = next);
@@ -785,6 +950,7 @@ const run = async () => {
       finish(least);
       return done();
     }
+    await narrower();
     for (const look of LOOKS) {
       await dress(look);
       for (const width of WIDTHS)
@@ -811,6 +977,7 @@ const run = async () => {
       if (!HEADS.includes(`${look.ui} ${look.appearance}`)) continue;
       await give('table');
       const menus = [];
+      let left = 0;
       for (const width of HEAD_WIDTHS) {
         const state = `${look.ui} ${look.appearance}, header, ${width} px`;
         const sized = await size(width);
@@ -823,12 +990,28 @@ const run = async () => {
           );
         hold(state, seen);
         await shot(state);
+        const { away } = folds() ? headerNow(seen, drawingOf(seen)) : { away: [] };
+        if (folds()) {
+          const { fits, spare } = await room(away);
+          check(
+            `${state}: the header fits, and nothing is away without need`,
+            (fits || away.length === GOES.length) && !spare,
+            `away are ${away.join()}, fits ${fits}, and with the last one back ${spare}`,
+          );
+          check(
+            `${state}: nothing came back in a narrower window`,
+            away.length >= left,
+            `${left} away, now ${away.length}`,
+          );
+          left = away.length;
+        }
         if (await js(`!document.getElementById('navMore').offsetHeight`)) continue;
         await js(`document.getElementById('navMore').click()`);
         const open = await until(() => js(`!!document.querySelector('.dlg-menu .item')`), 30);
         const menu = await settle(paintedOf('.dlg-menu'));
         if (!open || !menu.settled) check(`${state}: the menu opens`, false);
         hold(`${state}, menu`, menu.seen);
+        if (folds()) menuNow(state, menu.seen, away);
         await shot(`${state}, menu`);
         menus.push(
           `${width}: ${await js(`[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.textContent.trim()).join(', ')`)}`,
@@ -840,10 +1023,10 @@ const run = async () => {
         if (!shut) check(`${state}: a press outside closes the menu`, false);
       }
       // Otherwise the widths above check nothing of what does not fit.
-      const folds = look.ui !== 'studio';
+      const hasMenu = look.ui !== 'studio';
       check(
-        `${look.ui}: ${folds ? 'more and more sections go into the menu' : 'this look has no menu'}`,
-        folds ? new Set(menus.map((m) => m.replace(/^\d+: /, ''))).size > 1 : !menus.length,
+        `${look.ui}: ${hasMenu ? 'more and more sections go into the menu' : 'this look has no menu'}`,
+        hasMenu ? new Set(menus.map((m) => m.replace(/^\d+: /, ''))).size > 1 : !menus.length,
         menus.join('; '),
       );
       if (menus.length) lines.push(`info ${look.ui}, the menu: ${menus.join('; ')}`);

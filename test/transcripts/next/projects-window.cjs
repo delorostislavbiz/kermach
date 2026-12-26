@@ -1,6 +1,7 @@
-// The twin of sessions/projects-window.cjs on the new projects page (docs/renderer-design.md §7.2): add a folder, create
+// The twin of sessions/projects-window.cjs on both new pages (docs/renderer-design.md §7.2): add a folder, create
 // a project, the groups, the view, a section, collapse, a copy of a project and its removal, "History" for a project
-// without git. The project windows that `create` and `copy` open are still the legacy page.
+// without git. The project windows that `create` and `copy` open are on the new project page, and
+// are closed by its own button.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -16,12 +17,12 @@ const row = (id) => `[data-id="${id}"]`;
 const group = (gid) => `[data-gid="${gid}"]`;
 /** The id of the project whose folder is `dir`. */
 const idOf = (h, w, dir) => h.next.projectId(w, path.basename(dir));
-/** The project window (legacy) that a step has opened is closed again, after its own start-up calls. */
+/** The project window that a step has opened is closed again, after its own start-up calls. */
 async function closeProject(h, ms) {
   const pw = await h.win(/^project:/, ms);
-  await h.until(pw, "!!document.getElementById('close')");
+  await h.next.wait(pw, 'project.close', '', 20000);
   await h.settle(2200, 20000);
-  await h.click(pw, '#close');
+  await h.next.click(pw, 'project.close');
   await h.waitFor(() => !h.windows().some((n) => n.startsWith('project:')), 10000, 'the project window closed');
 }
 const on = (h, w, id, more, ms = 5000) =>
@@ -159,6 +160,7 @@ for (const i of [0, 1])
 
 module.exports = {
   ...session,
+  pages: 'projects:next,project:next',
   launches: session.launches.map((launch) => ({
     ...launch,
     steps: launch.steps.map((step) => ({ ...step, run: run[step.name] })),

@@ -27,6 +27,7 @@ import * as cases from '../../renderer/next/src/shared/settings/settings.cases.t
 import { themeItem, themePatch } from '../../renderer/next/src/shared/settings/theme.ts';
 import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
+import { LEGACY_SIDE, recorded } from './legacy-record.mts';
 
 type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
 type Services = Layer.Success<ReturnType<typeof pageLayer>> | TestHost.TestHost | Scope.Scope;
@@ -803,14 +804,24 @@ describe('renderer/next: the window of the agents (S21)', () => {
     return (ch: string) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
   };
 
-  it('S21: the table of the commands and the pages is the one of the legacy window, line for line', () => {
+  /** The table is a literal of the legacy file: it is read as JavaScript, as the legacy window has it. */
+  const legacyInstall = () => {
     const old = readFileSync(new URL('../../renderer/dialogs.js', import.meta.url), 'utf8');
-    // The table is a literal of the legacy file: it is read as JavaScript, as the legacy window has it.
     const from = old.indexOf('const INSTALL = {');
     const text = old.slice(old.indexOf('{', from), old.indexOf('};', from) + 1);
-    const rows = Object.entries(new Function(`return ${text}`)() as Record<string, unknown>);
+    return new Function(`return ${text}`)() as Record<string, unknown>;
+  };
+  it('S21: the table of the commands and the pages is the one of the legacy window, line for line', () => {
+    const rows = Object.entries(legacyInstall());
     expect(rows.length).toBeGreaterThan(15);
     expect(INSTALL).toEqual(Object.fromEntries(rows));
+  });
+  // The program offers these commands to be run and opens these pages: a change here is a change of the record too.
+  it(`${LEGACY_SIDE}: the recorded commands and pages are those of renderer/dialogs.js`, () => {
+    recorded('agents-install').legacy(legacyInstall());
+  });
+  it('S21: the recorded command and page of every agent', () => {
+    recorded('agents-install').sameAll(INSTALL);
   });
 
   it('S21: the whole catalogue, the installed first, and a page of the agent for each one not installed', async () => {

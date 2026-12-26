@@ -26,6 +26,7 @@ import {
   walked,
   walkEnded,
 } from '../../renderer/next/src/project/tabs.ts';
+import { recordedRuns } from './legacy-record.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
@@ -186,8 +187,33 @@ const legacyRun = (old: Legacy, s: Step): void => {
   else old.blur();
 };
 
-/** Both on the same steps: equal after each. */
-const same = (sids: readonly string[], steps: readonly Step[]): void => {
+/** The states of a page over the steps, for the record: with what each step told and sent. */
+const states = (page: Pick<Legacy, 'state' | 'seen' | 'reorders'>, steps: readonly Step[], run: (s: Step) => void) => {
+  let [seen, reorders] = [0, 0];
+  const state = () => {
+    const out = { ...page.state(), looked: page.seen.slice(seen), sent: page.reorders.slice(reorders) };
+    [seen, reorders] = [page.seen.length, page.reorders.length];
+    return out;
+  };
+  const start = state();
+  return [start, steps, steps.map((s) => (run(s), state()))] as const;
+};
+const runs = recordedRuns('tabs-runs');
+
+/** The new page on the steps gives the recorded states; and, until S10, both pages on the same steps are equal after each. */
+const same = (sids: readonly string[], steps: readonly Step[], drawn = ''): void => {
+  const key = drawn || runs.key();
+  // What runs the legacy page goes with it (S10): from here to the next blank line, and all below `runs.now`.
+  const was = legacy(sids);
+  runs.legacy(
+    key,
+    states(was, steps, (s) => legacyRun(was, s)),
+    !!drawn,
+  );
+
+  const page = model(sids);
+  runs.now(key, states(page, steps, page.run), !!drawn);
+
   const old = legacy(sids);
   const now = model(sids);
   expect(now.state(), 'at the start').toEqual(old.state());
@@ -206,7 +232,8 @@ function drawn(seed: number, sids: readonly string[], n: number): Step[] {
   let x = seed;
   const rnd = (k: number) => {
     x = (x * 1103515245 + 12345) % 2147483648;
-    return x % k;
+    // The low bits of such a generator hardly change: the high ones are drawn, as in renderer-project-list-legacy.test.mts.
+    return Math.floor(x / 65536) % k;
   };
   const pick = () => sids[rnd(sids.length)] as string;
   const out: Step[] = [];
@@ -313,7 +340,9 @@ describe('the tab model against the legacy page', () => {
   });
 
   it('P19, P20, P24, P36: 40 drawn runs of 60 steps over five tabs', () => {
-    for (let seed = 1; seed <= 40; seed++) same(FIVE, drawn(seed, FIVE, 60));
+    for (let seed = 1; seed <= 40; seed++) same(FIVE, drawn(seed, FIVE, 60), `seed ${seed}`);
+    // One of them step by step, to be read.
+    same(FIVE, drawn(1, FIVE, 60));
   });
 });
 
@@ -388,14 +417,25 @@ describe('P37: the list is asked again at most once every 250 ms, as the legacy 
     await vi.advanceTimersByTimeAsync(until - at);
   };
 
-  const CASES: Array<[name: string, events: number[], takes: number]> = [
-    ['one event', [0], 30],
-    ['a burst of 20 in 100 ms, the list takes 400 ms', Array.from({ length: 20 }, (_, i) => i * 5), 400],
-    ['an event every 100 ms for a second, the list takes 50 ms', Array.from({ length: 11 }, (_, i) => i * 100), 50],
-    ['two events 300 ms apart', [0, 300], 20],
-    ['an event while the list is out, and one after it', [0, 100, 700], 200],
-    ['events 240 and 260 ms after the first', [0, 240, 260], 10],
+  /** `asks`: when the new page asks main, in ms from the start. */
+  const CASES: Array<[name: string, events: number[], takes: number, asks: number[]]> = [
+    ['one event', [0], 30, [0]],
+    ['a burst of 20 in 100 ms, the list takes 400 ms', Array.from({ length: 20 }, (_, i) => i * 5), 400, [0, 400]],
+    [
+      'an event every 100 ms for a second, the list takes 50 ms',
+      Array.from({ length: 11 }, (_, i) => i * 100),
+      50,
+      [0, 250, 500, 750, 1000, 1250],
+    ],
+    ['two events 300 ms apart', [0, 300], 20, [0, 300]],
+    ['an event while the list is out, and one after it', [0, 100, 700], 200, [0, 250, 700]],
+    ['events 240 and 260 ms after the first', [0, 240, 260], 10, [0, 250, 500]],
   ];
+
+  for (const [name, events, takes, asks] of CASES)
+    it(`P37: ${name}: main is asked at ${asks.join(', ')} ms`, async () => {
+      expect(await newAsks(events, takes, Math.max(...events) + 2000)).toEqual(asks);
+    });
 
   for (const [name, events, takes] of CASES)
     it(`P37: ${name}`, async () => {
