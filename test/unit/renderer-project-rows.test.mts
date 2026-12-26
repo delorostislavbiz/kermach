@@ -385,6 +385,35 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
+  it('N7: "..." has the lines that the plugins of a person put at the bottom of the left panel (`show`, place `side`)', async () => {
+    await panel(ProjectRowCases.N7)((p) =>
+      Effect.gen(function* () {
+        const { dom, root, sync, act, press } = p;
+        const items = () => all(root, testId('menu.item'));
+        const words = () => items().map((i) => textOf(i as never));
+        // The same key of two plugins: two lines, and each item presses its own.
+        dom.line('one', 'k', 'Deploy');
+        dom.line('two', 'k', '<b>3 errors</b>');
+        yield* press(byId('rightShow'));
+        yield* press(act('more'));
+        expect(words()).toEqual(['Mail', 'Deploy', '<b>3 errors</b>']);
+        yield* press(attr('data-id', items()[2]!.attrs['data-id']));
+        expect(dom.pressed.at(-1)).toBe('two k');
+        expect(items()).toEqual([]);
+        yield* press(act('more'));
+        yield* press(attr('data-id', items()[1]!.attrs['data-id']));
+        expect(dom.pressed.at(-1)).toBe('one k');
+
+        // The menu that is open follows the lines; a text longer than the window is cut.
+        yield* press(act('more'));
+        dom.line('one', 'k', 'x'.repeat(500));
+        dom.line('two', 'k', '');
+        yield* sync;
+        expect(words()).toEqual(['Mail', `${'x'.repeat(79)}…`]);
+      }),
+    );
+  });
+
   it('N7: Esc in the menu "..." gives the focus back to the terminal, a press outside leaves it (project-page.js:2145)', async () => {
     await panel(ProjectRowCases.N7)((p) =>
       Effect.gen(function* () {

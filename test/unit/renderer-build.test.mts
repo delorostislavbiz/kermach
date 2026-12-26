@@ -72,11 +72,12 @@ describe('renderer build (Migration 05 S4)', () => {
       'tasks',
       'translate',
     ]);
-    // Nor a rule of them in the sheets and the pages.
-    for (const file of listFiles(path.join(app, 'renderer')).filter((f) => /\.(css|html)$/.test(f)))
-      expect(fs.readFileSync(path.join(app, 'renderer', file), 'utf8'), file).not.toMatch(
-        /data-ui=["']?(studio|deck|glass)/,
-      );
+    // Nor a rule of them in the sheets, the pages and the plugins, which have styles in their code too.
+    for (const dir of ['renderer', 'plugins'])
+      for (const file of listFiles(path.join(app, dir)).filter((f) => /\.(css|html|js)$/.test(f)))
+        expect(fs.readFileSync(path.join(app, dir, file), 'utf8'), `${dir}/${file}`).not.toMatch(
+          /data-ui[~|^$*]?=\W{0,2}(studio|deck|glass)/,
+        );
     expect(fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'), 'utf8')).not.toContain('plugins/themes');
   });
 

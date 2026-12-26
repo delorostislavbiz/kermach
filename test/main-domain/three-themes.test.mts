@@ -1,7 +1,7 @@
 // The program has three themes: Termius Dark, Light and Dark (D-090). What a person had before opens in one of them: a
 // settings.json of an older version goes through main's own load, and the page asks for the look as it does at a start.
 // Held here: every older theme and every scheme of the plugin "Themes", the rest of the settings, the second start, the
-// person's own folder of schemes, and every colour of the three themes. The built modules (dist/main) are run in Node.
+// person's own folder of schemes, the parts the system draws, and every colour of the three themes. The built modules (dist/main) are run in Node.
 // Run `vp pack -F main` first.
 import '../unit/test-names.ts';
 import fs from 'node:fs';
@@ -44,10 +44,11 @@ const shown = (look: (Look & { id?: string }) | null): string =>
   !look ? 'termius dark' : look.ui === 'termius' ? `the scheme ${look.id}` : `${look.ui} ${look.kind}`;
 
 let n = 0;
-/** One start of the program on this settings.json, written as an editor or an older version left it. */
-const started = async (text: string) => {
+/** One start of the program on this settings.json, as an editor or an older version left it; `before` puts the rest into the folder. */
+const started = async (text: string, before: (dir: string) => void = () => {}) => {
   const dir = path.join(root, `d${++n}`);
   fs.mkdirSync(dir);
+  before(dir);
   const file = path.join(dir, 'settings.json');
   fs.writeFileSync(file, text);
   return { dir, file, ...(await again(dir)) };
@@ -212,27 +213,54 @@ describe('an older theme opens as one of the three', () => {
 
 // divergence: D-090
 describe("the person's own folder plugins/themes", () => {
-  it('stays on the disk, is not read, and is not a plugin of the window', async () => {
-    const first = await started(file({ ...SCHEME_ON, theme: 'of-the-person' }));
-    const dir = path.join(first.dir, 'plugins', 'themes');
-    fs.mkdirSync(dir, { recursive: true });
-    const scheme = { id: 'of-the-person', name: 'Mine', kind: 'light', window: { bg: '#FEFEFE' }, terminal: {} };
+  // The folder is there before the first start, as a person has it: the first start is the one that would look for the scheme.
+  // The scheme is light, so a program that read it would open as Light.
+  it.each([
+    ['a scheme of the person', 'of-the-person'],
+    ['a scheme by the name of one that went', 'dracula'],
+  ])('stays on the disk, is not read, and is not a plugin of the window: %s', async (_name, theme) => {
+    const scheme = { id: theme, name: 'Mine', kind: 'light', window: { bg: '#FEFEFE' }, terminal: {} };
     const own = {
       'plugin.json': '{ "name": "Mine", "window": "window.js", "main": "main.js" }',
       'window.js': 'throw new Error("run");',
       'main.js': 'throw new Error("run");',
       'themes.json': JSON.stringify({ themes: [scheme] }),
     };
-    for (const [name, text] of Object.entries(own)) fs.writeFileSync(path.join(dir, name), text);
+    const at = (dir: string, name: string) => path.join(dir, 'plugins', 'themes', name);
+    const first = await started(file({ ...SCHEME_ON, theme }), (dir) => {
+      fs.mkdirSync(at(dir, ''), { recursive: true });
+      for (const [name, text] of Object.entries(own)) fs.writeFileSync(at(dir, name), text);
+    });
+    expect(first.now).toEqual({ shown: 'termius dark', ui: 'termius', appearance: 'system', theme: '' });
+    expect(first.background).toBe('#141729');
+    expect(first.lines).toHaveLength(1);
     const said: string[] = [];
     const ids = plugins.list(plugins.dirsOf(first.dir), (m) => said.push(m)).map((p) => p.id);
     expect(ids).toContain('git');
     expect(ids).not.toContain('themes');
     expect(said).toEqual([]);
     const second = await again(first.dir);
-    expect(second.now.shown).toBe('termius dark');
+    expect(second.now).toEqual(first.now);
     expect(second.lines).toEqual([]);
-    for (const [name, text] of Object.entries(own)) expect(fs.readFileSync(path.join(dir, name), 'utf8')).toBe(text);
+    for (const [name, text] of Object.entries(own)) expect(fs.readFileSync(at(first.dir, name), 'utf8')).toBe(text);
+  });
+});
+
+describe('the parts of a window that the system draws', () => {
+  // The scroll bars, the dialogs of the system, `prefers-color-scheme` of a site in a tab (nativeTheme.themeSource).
+  const { nativeTheme } = req('electron') as { nativeTheme: { themeSource: string } };
+  it('follow the theme: Termius Dark is dark, whatever "appearance" is', async () => {
+    await started(file({ ui: 'kermach', appearance: 'light' }));
+    const after = async (patch: object) => {
+      await stand.call('settings:set', fromProjectsWindow(), patch);
+      return nativeTheme.themeSource;
+    };
+    expect(await after({ appearance: 'dark' })).toBe('dark');
+    expect(await after({ appearance: 'light' })).toBe('light');
+    expect(await after({ ui: 'termius' })).toBe('dark');
+    expect(await after({ ui: 'kermach' })).toBe('light');
+    expect(await after({ appearance: 'system' })).toBe('system');
+    expect(await after({ ui: 'termius' })).toBe('dark');
   });
 });
 
@@ -250,22 +278,9 @@ const varsOf = (sheet: string, selector: string): Record<string, string> => {
   );
 };
 
-/** The colours a sheet writes itself, in its variables and its rules, whatever the selectors and the sizes are. */
-const written = (sheet: string): string[] =>
-  plainCss(fs.readFileSync(path.join(ROOT, 'renderer', sheet), 'utf8'))
-    .split('}')
-    .flatMap(
-      (rule) =>
-        rule
-          .split('{')
-          .slice(1)
-          .join('{')
-          .match(/#[\da-f]{3,8}\b|(?:rgb|hsl)a?\([^()]*\)/gi) ?? [],
-    )
-    .sort((a, b) => (a < b ? -1 : 1));
-
 describe('the colours of the three themes', () => {
   // The record was written by the program that still had the other themes.
+  // Which of the colours each part of a window takes: test/unit/colour-uses.test.mts.
   const record = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'theme-colours.json'), 'utf8'),
   ) as Record<string, unknown>;
@@ -287,7 +302,6 @@ describe('the colours of the three themes', () => {
         background,
       };
     }
-    now['the sheets'] = Object.fromEntries(Object.keys(record['the sheets'] as object).map((f) => [f, written(f)]));
     expect(now).toEqual(record);
   });
 });
