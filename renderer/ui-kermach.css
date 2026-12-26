@@ -21,6 +21,8 @@ html[data-ui="termius"]:not([data-theme]) {
 /* Размеры текста макета (t652, README «Типографика»): 11 подписи и пути, 11.5 описания, 12.5 вкладки и кнопки, 13 основной, 13.5 имена проектов, 15 заголовок окошка, 17 заголовок раздела. */
 html:is([data-ui="kermach"], [data-ui="termius"]) {
   --fs-cap: 11px; --fs-desc: 11.5px; --fs-btn: 12.5px; --fs-base: 13px; --fs-name: 13.5px; --fs-title: 15px; --fs-head: 17px;
+  /* The shadow of what lies over a window: only a menu and a dialog have one. */
+  --shadow-pop: 0 4px 16px rgba(0,0,0,.14);
   --ease-in: cubic-bezier(.2,.8,.2,1); --ease-spring: cubic-bezier(.3,1.5,.5,1);
 }
 /* Шрифт интерфейса — Segoe UI Variable (--font-ui из ui-themes.js shape). Вес выше строк окошек с 'Segoe UI' в dialogs.js (.dlg .btns button и т. п.). */
@@ -30,14 +32,14 @@ html:is([data-ui="kermach"], [data-ui="termius"])[data-ui] .dlg :is(button, inpu
 
 /* --- Общие элементы (t653) --- */
 
-/* Переключатель 34×20, ручка 16 px — поверх того же input type=checkbox (правило 2 КАРТЫ.md): щелчок, checked и change — как у флажка.
+/* Переключатель 32×18, ручка 14 px — поверх того же input type=checkbox (правило 2 КАРТЫ.md): щелчок, checked и change — как у флажка.
    Новые места — класс k-switch; флажки окошек (.dlg .chk) — сразу переключатели. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]) {
-  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 34px; height: 20px; margin: 0; border: 0; border-radius: 10px;
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 32px; height: 18px; margin: 0; border: 0; border-radius: 10px;
   background: var(--off); cursor: pointer; outline-offset: 2px; transition: background .2s;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"])::before {
-  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 8px; background: var(--knob);
+  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 8px; background: var(--knob);
   transition: transform .25s var(--ease-spring);
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked { background: var(--accent); }
@@ -45,26 +47,26 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-s
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):focus-visible { outline: 2px solid var(--accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):disabled { opacity: .45; cursor: default; }
 /* Окно «Агенты»: место под выключатель в строках без него — ширины переключателя, иначе имена Gemini и Kimi правее остальных (t407). */
-html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .agt .fixed { width: 34px; flex: 0 0 34px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .agt .fixed { width: 32px; flex: 0 0 32px; }
 
-/* Сегменты: фон --sel (у нас --hover), отступ 2, радиус 8; выбранный — акцент. Окошки: .dlg .seg, выбранная кнопка — .on. */
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hover); }
+/* A row of choices: one border around the buttons, 30 px with it, no gaps; the chosen one is filled with the accent. In a dialog: .dlg .seg, the chosen button is .on. */
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) { display: inline-flex; gap: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; background: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button {
-  height: 26px; min-width: 52px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 12px; cursor: pointer;
+  height: 28px; min-width: 52px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 12px; cursor: pointer;
   transition: background .2s, color .2s;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button:hover:not(.on):not(:disabled) { background: var(--hover); }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button.on { background: var(--accent); color: var(--on-accent); }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button:disabled { opacity: .45; cursor: default; }
 
-/* Кнопки: главная — акцент, 32 px, радиус 8; обычная — рамка --line-strong. Окошки: .dlg .btns button и .ok. Теней нет. */
+/* Buttons: 30 px; the main one is the accent, any other has the border --line-strong. In a dialog: .dlg .btns button and .ok. No shadows. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn, .dlg .btns button) {
-  height: 32px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; color: var(--text); font-size: var(--fs-btn); cursor: pointer;
+  height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: none; color: var(--text); font-size: 12px; cursor: pointer;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn, .dlg .btns button):hover { background: var(--hover); }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.primary, .dlg .btns .ok) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.primary, .dlg .btns .ok) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.primary, .dlg .btns .ok):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.danger, .dlg .btns .danger) { background: var(--danger); border-color: var(--danger); color: #fff; }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-btn.danger, .dlg .btns .danger) { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
 
 /* Карточка-группа: фон --card, рамка --line, радиус 10; строки от 44 px, между строками — линия. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -72,9 +74,9 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .k-card > .k-row { display: fl
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-card > .k-row + .k-row { border-top: 1px solid var(--line); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-row .k-sub { font-size: var(--fs-desc); color: var(--muted); }
 
-/* Поле: 34 px, радиус 8, фокус — рамка 2 px акцентом (box-shadow, чтобы текст не прыгал). */
+/* A field: 30 px; in focus its border is 2 px of the accent (by box-shadow, so the text does not move). */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field) {
-  height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input); color: var(--text); font-size: var(--fs-base); outline: 0;
+  height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input); color: var(--text); font-size: 12px; outline: 0;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 

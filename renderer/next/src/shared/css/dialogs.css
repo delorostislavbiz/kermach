@@ -860,12 +860,12 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   background: rgba(var(--muted-rgb), 0.14);
 }
 
-/* Kermach и Termius Dark (этап d1, пачка 4: t666–t668) — ряд «Окошки» макета Claude Design (template.html 318–396). Теней нет: глубина фоном и рамкой.
+/* Kermach и Termius Dark (этап d1, пачка 4: t666–t668) — ряд «Окошки» макета Claude Design (template.html 318–396). Тень --shadow-pop — только у окошка и меню (ui-kermach.css).
      Цвет --c ставит окошко: выбранный цвет в «Цвет и значок», цвет терминала в «Переименовать»; тинт — доля --tint-a, как в макете. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg {
   border: 1px solid var(--line-strong);
   border-radius: 14px;
-  box-shadow: none;
+  box-shadow: var(--shadow-pop);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.ci {
   width: 560px;
@@ -879,8 +879,8 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title {
   padding: 0 8px 0 20px;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .t {
-  font-size: var(--fs-title);
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-title .x {
   width: 30px;
@@ -1006,7 +1006,7 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find:focus-within {
   border-color: var(--accent);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find input {
-  font-size: var(--fs-btn);
+  font-size: 12px;
 }
 /* Сетка значков: 9 колонок, 272 px с прокруткой; в низком окне сжимается, а не выталкивает кнопки. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .grid {
@@ -1029,14 +1029,13 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .g:hover {
   background: var(--hover);
   transform: scale(1.08);
 }
-/* «Переименовать» (t668): поле 36 px с рамкой 2 px акцентом, выделение — акцент 28 %. */
+/* "Rename": the border of the field is 2 px of the accent, its padding is 1 px less for that; what is selected is 28 % of the accent. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.rn .field {
   flex: none;
-  height: 36px;
+  padding: 0 9px;
   border: 2px solid var(--accent);
   box-shadow: none;
   background: var(--card);
-  font-size: var(--fs-name);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.rn .field::selection {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
@@ -1054,30 +1053,36 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .btns {
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .stopr {
   display: flex;
 }
-html:is([data-ui='kermach'], [data-ui='termius']) .dlg .btns button {
-  padding: 0 18px;
-  font-size: var(--fs-base);
+/* The buttons inside a dialog that are not in its bottom row: 30 px, a small one 26. Those of the row are in ui-kermach.css. */
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg :is(.stopr button, .agt :is(.open, .mng), .cxh .re) {
+  padding: 0 12px;
+  font-size: 12px;
 }
-html:is([data-ui='kermach'], [data-ui='termius']) .dlg .btns :is(.ok, .danger) {
-  padding: 0 20px;
-  font-weight: 500;
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .stepper :is(button, input) {
+  font-size: 12px;
 }
-/* Меню правого щелчка (t666): 220 px, пункт 30 px; под мышью — акцент; опасный пункт — --danger. Значки красятся цветом текста пункта.
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg .agt :is(.arow .mng, .how button:not(.link)) {
+  height: 26px;
+  padding: 0 8px;
+}
+/* The menu: an item is 28 px, under the mouse it is --selected; a dangerous one is --danger. Значки красятся цветом текста пункта.
      Подсказка клавиш — из data-kbd через ::after: textContent пункта остаётся подписью (по ней ищут пункт проверки t164-pin). */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu {
   min-width: 220px;
-  padding: 5px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
   background: var(--menu);
   border: 1px solid var(--line-strong);
   border-radius: 10px;
-  box-shadow: none;
+  box-shadow: var(--shadow-pop);
   font-family: var(--font-ui);
+  font-size: 12px;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item {
-  padding: 0 10px;
+  height: 28px;
+  gap: 8px;
+  padding: 0 8px;
   border-radius: 6px;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item > svg {
@@ -1085,16 +1090,11 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item > svg {
   stroke: currentColor;
   color: currentColor;
 }
-html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item:hover:not(.off) {
+  background: var(--selected);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item.danger {
   color: var(--danger);
-}
-html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item.danger:hover {
-  background: var(--danger);
-  color: #fff;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item[data-kbd]::after {
   content: attr(data-kbd);
@@ -1103,12 +1103,11 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item[data-kbd]::aft
   font-size: var(--fs-cap);
   color: var(--muted);
 }
-html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item:is(:hover, .danger)[data-kbd]::after {
-  color: inherit;
-  opacity: 0.7;
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .ghead {
+  padding: 6px 8px 2px;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .sep {
-  margin: 4px 6px;
+  margin: 4px 0;
   background: var(--line);
 }
 /* Появление меню: прозрачность и масштаб от угла у курсора, .18 s. Сдвига на 4 px из макета нет: он заводил бы меню на точку щелчка (step3-10). */
