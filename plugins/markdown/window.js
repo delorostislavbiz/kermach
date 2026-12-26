@@ -66,11 +66,11 @@
     --md-line: var(--line, rgba(141,145,165,.22)); --md-edge: var(--faint, #5E6278); --md-accent: var(--info, #62B0FA); --md-ok: var(--accent, #21B568); --md-warn: var(--warn, #ECA855);
     background: var(--md-bg); color: var(--md-fg); color-scheme: var(--scheme, dark); }
   .mdpane .mdbar { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-bottom: 1px solid var(--md-line); }
-  .mdpane .mdseg { display: flex; border: 1px solid var(--md-line); border-radius: 4px; overflow: hidden; }
+  .mdpane .mdseg { display: flex; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); overflow: hidden; }
   .mdpane .mdseg button { height: 24px; padding: 0 12px; border: 0; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdseg button:hover { background: var(--md-panel); }
   .mdpane .mdseg button.on { background: var(--md-accent); color: var(--md-bg); }
-  .mdpane .mdsize { display: flex; border: 1px solid var(--md-line); border-radius: 4px; overflow: hidden; }
+  .mdpane .mdsize { display: flex; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); overflow: hidden; }
   .mdpane.v-edit .mdsize { display: none; }
   .mdpane .mdsize button { height: 24px; padding: 0 9px; border: 0; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdsize button:hover { background: var(--md-panel); }
@@ -78,18 +78,18 @@
   .mdpane .mdpath { flex: 1; min-width: 0; color: var(--md-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
   .mdpane .mdstat { color: var(--md-muted); font-size: 12px; white-space: nowrap; }
   .mdpane .mdstat.dirty { color: var(--md-warn); }
-  .mdpane .mdsave { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: 4px; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdsave { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdsave:hover:not(:disabled) { background: var(--md-panel); }
   .mdpane .mdsave:disabled { opacity: .45; }
   .mdpane .mdtools { display: none; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px 10px; border-bottom: 1px solid var(--md-line); }
   .mdpane.v-edit .mdtools, .mdpane.v-split .mdtools { display: flex; }
   .mdpane.plain.v-edit .mdtools, .mdpane.plain.v-split .mdtools { display: none; }
-  .mdpane .mdtools button { min-width: 28px; height: 24px; padding: 0 7px; border: 0; border-radius: 4px; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdtools button { min-width: 28px; height: 24px; padding: 0 7px; border: 0; border-radius: var(--corner, 4px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdtools button:hover { background: var(--md-panel); }
   .mdpane .mdtools .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--md-line); }
   .mdpane .mdnote { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--md-panel); border-bottom: 1px solid var(--md-warn); color: var(--md-warn); font-size: 12px; }
   .mdpane .mdnote span { flex: 1; min-width: 0; }
-  .mdpane .mdnote button { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: 4px; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdnote button { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdnote button:hover { background: var(--md-bg); }
   .mdpane .mdbody { flex: 1; min-height: 0; display: flex; }
   .mdpane .mded { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; padding: 14px 18px; background: var(--md-field); color: var(--md-fg); caret-color: var(--md-fg); user-select: text; tab-size: 2;
@@ -103,8 +103,8 @@
   .mdpane .mdview h1 { font-size: 1.9em; } .mdpane .mdview h2 { font-size: 1.5em; } .mdpane .mdview h3 { font-size: 1.25em; }
   .mdpane .mdview a { color: var(--md-accent); text-decoration: none; cursor: pointer; }
   .mdpane .mdview a:hover { text-decoration: underline; }
-  .mdpane .mdview code { padding: .15em .35em; border-radius: 4px; background: var(--md-panel); font: .9em 'Kermach Mono', Consolas, 'Courier New', monospace; }
-  .mdpane .mdview pre { padding: 12px 14px; overflow: auto; border-radius: 6px; background: var(--md-panel); }
+  .mdpane .mdview code { padding: .15em .35em; border-radius: var(--corner, 4px); background: var(--md-panel); font: .9em 'Kermach Mono', Consolas, 'Courier New', monospace; }
+  .mdpane .mdview pre { padding: 12px 14px; overflow: auto; border-radius: var(--corner, 6px); background: var(--md-panel); }
   .mdpane .mdview pre code { padding: 0; background: none; }
   .mdpane .mdview blockquote { margin: 1em 0; padding: 0 1em; color: var(--md-muted); border-left: 3px solid var(--md-line); }
   .mdpane .mdview table { border-collapse: collapse; margin: 1em 0; }
@@ -114,7 +114,7 @@
   .mdpane .mdview hr { border: 0; border-top: 1px solid var(--md-line); }
   .mdpane .mdview input[type=checkbox] { margin: 0 6px 0 0; accent-color: var(--md-ok); }
   .mdpane .mdview li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.4em; }
-  .mdli { height: 30px; flex: none; display: flex; align-items: center; padding: 0 10px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .mdli { height: 30px; flex: none; display: flex; align-items: center; padding: 0 10px; border-radius: var(--corner, 4px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
   .mdli:hover, .mdli.on { background: var(--hover, #1A1D2F); }
   .mdlist { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; color-scheme: var(--scheme, dark); }
   .mdnone { padding: 14px 0; text-align: center; color: var(--muted, #8D91A5); font-size: 12px; }

@@ -185,7 +185,7 @@ function limitsSetup(host) {
     b.className = 'lcancel';
     b.dataset.key = c.key;
     b.textContent = I18n.t('limits.continueCancel', 'Отменить');
-    b.style.cssText = 'margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit;cursor:pointer';
+    b.style.cssText = 'margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:var(--corner, 4px);background:transparent;color:inherit;font:inherit;cursor:pointer';
     b.onclick = (ev) => { ev.stopPropagation(); host.call('continueCancel', c.key).then(setCont).catch(() => {}); };
     return b;
   };
@@ -203,7 +203,7 @@ function limitsSetup(host) {
     ov.style.cssText = 'position:fixed;inset:0;z-index:1000;background:var(--overlay);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--text)';
     const box = document.createElement('div');
     box.setAttribute('role', 'dialog');
-    box.style.cssText = 'width:520px;max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.35);padding:18px 20px';
+    box.style.cssText = 'width:520px;max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--menu);border:1px solid var(--line);border-radius:var(--corner, 10px);box-shadow:0 18px 50px rgba(0,0,0,.35);padding:18px 20px';
     ov.appendChild(box);
     const h = document.createElement('h2');
     h.style.cssText = 'margin:0 0 6px;font-size:16px';
@@ -222,7 +222,7 @@ function limitsSetup(host) {
     inp.type = 'text';
     inp.id = 'limitsContinueText';
     inp.maxLength = 1000;
-    inp.style.cssText = 'width:100%;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;padding:5px 8px';
+    inp.style.cssText = 'width:100%;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:var(--corner, 6px);font:inherit;padding:5px 8px';
     const list = document.createElement('div');
     list.id = 'limitsContinueCases';
     list.style.cssText = 'margin-top:12px;line-height:1.8;max-height:40vh;overflow:auto';
@@ -230,7 +230,7 @@ function limitsSetup(host) {
     acts.style.cssText = 'display:flex;justify-content:flex-end;margin-top:14px';
     const close = document.createElement('button');
     close.id = 'limitsContinueClose';
-    close.style.cssText = 'border:1px solid var(--line);border-radius:6px;padding:5px 12px;color:var(--text);background:var(--raised);font:inherit;cursor:pointer';
+    close.style.cssText = 'border:1px solid var(--line);border-radius:var(--corner, 6px);padding:5px 12px;color:var(--text);background:var(--raised);font:inherit;cursor:pointer';
     acts.appendChild(close);
     // t1730: Claude has its own auto-continue on, so the app does not write into Claude tabs.
     const self = document.createElement('p');
@@ -259,7 +259,7 @@ function limitsSetup(host) {
       const sel = document.createElement('select');
       sel.dataset.sid = t.sid;
       sel.className = 'lctab-on';
-      sel.style.cssText = 'background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;padding:3px 4px';
+      sel.style.cssText = 'background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:var(--corner, 6px);font:inherit;padding:3px 4px';
       for (const [v, k, ru] of [['', 'limits.continueTabCommon', 'Как общая'], ['on', 'limits.continueTabOn', 'Вкл'], ['off', 'limits.continueTabOff', 'Выкл']]) {
         const o = document.createElement('option');
         o.value = v;
@@ -300,7 +300,7 @@ function limitsSetup(host) {
         n.dataset.sid = t.sid;
         n.min = '0';
         n.max = String(max);
-        n.style.cssText = 'width:52px;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit;padding:3px 4px';
+        n.style.cssText = 'width:52px;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:var(--corner, 6px);font:inherit;padding:3px 4px';
         return n;
       };
       const tH = num('lctimer-h', 99);

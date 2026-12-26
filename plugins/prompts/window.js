@@ -17,7 +17,7 @@
 .prpane .pri.on{background:var(--sel,#25303F)}
 .prpane .prr{flex:1;min-width:0;display:flex;flex-direction:column}
 .prpane .prctx{flex:1;overflow:auto;padding:10px}
-.prpane .prctx details{margin:4px 0;border:1px solid var(--line,#2A2E37);border-radius:4px}
+.prpane .prctx details{margin:4px 0;border:1px solid var(--line,#2A2E37);border-radius:var(--corner, 4px)}
 .prpane .prctx summary{padding:4px 8px;cursor:pointer}
 .prpane .prctx pre{margin:0;padding:8px;white-space:pre-wrap;font:12px/1.4 var(--mono,Consolas,monospace);border-top:1px solid var(--line,#2A2E37)}
 .prpane .muted{opacity:.6}

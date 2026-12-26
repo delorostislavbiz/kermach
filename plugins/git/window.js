@@ -110,11 +110,11 @@ const GIT_CSS = `
   #plugin-git-panel .gpt .s { font-size: 12px; color: var(--muted); white-space: nowrap; }
   #plugin-git-panel .gpt .s .p { color: var(--accent); } #plugin-git-panel .gpt .s .m { color: var(--danger); }
   #plugin-git-panel .gpt .ago { margin-left: auto; font-size: 11px; color: var(--faint); text-align: right; flex: none; line-height: 16px; }
-  #plugin-git-panel .gpt .bd, .gitdlg .bd { font-size: 11px; padding: 0 6px; border-radius: 9px; background: rgba(var(--accent-rgb), .16); color: var(--accent); }
+  #plugin-git-panel .gpt .bd, .gitdlg .bd { font-size: 11px; padding: 0 6px; border-radius: var(--corner, 9px); background: rgba(var(--accent-rgb), .16); color: var(--accent); }
   #plugin-git-panel .gpt .bd.cx { background: rgba(98, 176, 250, .16); color: var(--info); }
   #plugin-git-panel .gpt .bd.me { background: rgba(var(--muted-rgb), .18); color: var(--muted); }
   #plugin-git-panel .gback { margin: 4px 12px 8px 28px; }
-  #plugin-git-panel .btn, .gitdlg .btn { border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  #plugin-git-panel .btn, .gitdlg .btn { border: 1px solid var(--line); border-radius: var(--corner, 6px); padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
   /* Новых частей и обёрток для старых оформлений не существует. */
   #plugin-git-panel .gbody, #plugin-git-panel .gpart { display: contents; }
   #plugin-git-panel .gtop, #plugin-git-panel .gtabs, #plugin-git-panel .ghint, #plugin-git-panel .gerr, #plugin-git-panel .gempty { display: none; }
@@ -163,11 +163,11 @@ const GIT_CSS = `
   ${GIT_FRAME} .gerr span { min-width: 0; color: var(--danger); }
   ${GIT_FRAME} .gempty { display: block; padding: 10px 14px; color: var(--muted); }
   .gitdlg { position: fixed; inset: 0; z-index: 1000; background: var(--overlay); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--text); }
-  .gitdlg .dlg { width: 520px; max-width: calc(100vw - 32px); background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 18px 20px; }
+  .gitdlg .dlg { width: 520px; max-width: calc(100vw - 32px); background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 10px); box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 18px 20px; }
   .gitdlg h2 { margin: 0 0 6px; font-size: 16px; }
   .gitdlg p { margin: 4px 0; color: var(--muted); line-height: 1.5; }
   .gitdlg p.warn { color: var(--warn); } .gitdlg p.warn svg { display: inline-block; stroke: currentColor; vertical-align: -2px; }
-  .gitdlg ul { margin: 8px 0 10px; padding: 8px 12px 8px 28px; background: var(--input); border: 1px solid var(--line); border-radius: 6px; font: 12px/19px Consolas, monospace; max-height: 220px; overflow: auto; }
+  .gitdlg ul { margin: 8px 0 10px; padding: 8px 12px 8px 28px; background: var(--input); border: 1px solid var(--line); border-radius: var(--corner, 6px); font: 12px/19px Consolas, monospace; max-height: 220px; overflow: auto; }
   .gitdlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   .gitdlg .btn { padding: 5px 12px; font-size: 13px; }
   .gitdlg .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent; font-weight: 600; }
@@ -177,10 +177,10 @@ const GIT_CSS = `
   .gitdiff .dh b { font-weight: 600; } .gitdiff .dh .path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .gitdiff .dh .p { color: var(--accent); } .gitdiff .dh .m { color: var(--danger); }
   .gitdiff .dh .sp { flex: 1; }
-  .gitdiff .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 12px; }
+  .gitdiff .seg { display: flex; border: 1px solid var(--line); border-radius: var(--corner, 6px); overflow: hidden; font-size: 12px; }
   .gitdiff .seg button { border: 0; background: none; color: var(--muted); padding: 4px 12px; font: inherit; }
   .gitdiff .seg button.on { background: var(--selected); color: var(--text); font-weight: 600; }
-  .gitdiff .btn { border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  .gitdiff .btn { border: 1px solid var(--line); border-radius: var(--corner, 6px); padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
   .gitdiff .body { flex: 1; min-height: 0; overflow: auto; font: 12.5px/20px Consolas, "Cascadia Mono", monospace; }
   .gitdiff .ln { display: flex; white-space: pre; min-width: max-content; }
   .gitdiff .ln i { font-style: normal; width: 44px; text-align: right; padding-right: 8px; color: var(--faint); flex: none; user-select: none; }
@@ -190,10 +190,10 @@ const GIT_CSS = `
   .gitdiff .hunk { color: var(--info); background: rgba(98, 176, 250, .08); padding: 2px 16px; white-space: pre; }
   .gitdiff .gap { color: var(--muted); background: var(--hover); padding: 2px 16px; font: 12px "Segoe UI", system-ui, sans-serif; cursor: default; }
   .gitdiff .gap:hover { color: var(--text); }
-  .gitdiff .note { margin: 10px 16px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); display: flex; gap: 10px; align-items: center; font: 13px "Segoe UI", system-ui, sans-serif; }
+  .gitdiff .note { margin: 10px 16px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--corner, 8px); color: var(--muted); display: flex; gap: 10px; align-items: center; font: 13px "Segoe UI", system-ui, sans-serif; }
   .gitdiff .note .sp { flex: 1; }
   .gitdlg label { display: block; margin: 12px 0 4px; font-weight: 600; }
-  .gitdlg textarea, .gitdlg select, .gitdlg input { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 5px 8px; box-sizing: border-box; min-width: 0; }
+  .gitdlg textarea, .gitdlg select, .gitdlg input { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: var(--corner, 6px); font: inherit; padding: 5px 8px; box-sizing: border-box; min-width: 0; }
   .gitdlg textarea { width: 100%; height: 110px; resize: vertical; }
   .gitdlg .marow { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
   .gitdlg .marow select, .gitdlg .marow input { flex: 1; }
@@ -209,7 +209,7 @@ const GIT_CSS = `
   .gitmulti .mname { font-weight: 600; } .gitmulti .mst { color: var(--muted); font-size: 12px; margin: 2px 0 6px; } .gitmulti .mst.err { color: var(--danger); }
   .gitmulti .msum .p, .gitmulti .mf .p { color: var(--accent); margin-right: 6px; } .gitmulti .msum .m, .gitmulti .mf .m { color: var(--danger); }
   .gitmulti .mfiles { margin: 6px 0 8px; max-height: 190px; overflow: auto; }
-  .gitmulti .mf { display: flex; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: default; font: 12px/19px Consolas, monospace; }
+  .gitmulti .mf { display: flex; gap: 8px; padding: 2px 6px; border-radius: var(--corner, 4px); cursor: default; font: 12px/19px Consolas, monospace; }
   .gitmulti .mf span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gitmulti .mf:hover { background: var(--hover); } .gitmulti .mf.sel { background: var(--selected); }
   .gitmulti .macts { display: flex; flex-wrap: wrap; gap: 6px; }
