@@ -787,8 +787,593 @@ fn names(h: Hooks) {
   });
 });
 
+/** Every declaration of a name with its own callers, so that one of two declarations without a caller is seen: { 'src/a.rs:1': ['src/lib.rs:9 maybe'] }. */
+function calledFrom(root: string, name: string): Record<string, string[]> {
+  const ix = require(path.join(CODEMAP, 'links.js')).index(cm.readMap(mapFile(root)));
+  return Object.fromEntries(
+    ix
+      .find(name)
+      .map((s: any) => [
+        `${s.file}:${s.start}`,
+        ix.callers(s).map((c: any) => `${c.file}:${c.line}${c.maybe ? ' maybe' : ''}`),
+      ]),
+  );
+}
+/** The command does not say that nobody calls it. */
+const isCalled = (root: string, name: string) => {
+  const a = code(root, 'callers', name);
+  expect(a.status, a.out + a.err).toBe(0);
+  expect(a.out, name).not.toContain('никто не вызывает');
+  expect(a.out, name).not.toContain('всего 0');
+};
+/** The line of a sample with this mark at its end. */
+const markIn = (text: string) => (mark: string) => text.split('\n').findIndex((l) => l.endsWith(`// ${mark}`)) + 1;
+
+describe('Rust: a call that is there is not "nobody calls"', { timeout: 120000 }, () => {
+  it('two modules for two systems: the call may be of both', async () => {
+    const lib = `mod sys;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
+#[cfg(unix)]
+use unix::{open, Loop};
+#[cfg(windows)]
+use windows::{open, Loop};
+#[cfg(unix)]
+use unix as imp;
+#[cfg(windows)]
+use windows as imp;
+fn go() {
+    open(); // open
+    Loop::start(); // start
+    imp::shut(); // shut
+    sys::read(); // read
+    sys::write_it(); // write
+}
+fn inside() {
+    #[cfg(unix)]
+    use unix::lone;
+    #[cfg(windows)]
+    use windows::lone;
+    lone(); // lone
+}
+fn values() {
+    all.map(open); // value
+    check!(imp::shut(), all.map(open)); // macro
+}
+`;
+    const side = `pub fn open() {}
+pub struct Loop;
+impl Loop {
+    pub fn start() {}
+}
+pub fn shut() {}
+pub fn read() {}
+pub fn write_it() {}
+pub fn lone() {}
+`;
+    const r = await mapped('systems', {
+      'src/lib.rs': lib,
+      'src/unix.rs': side,
+      'src/windows.rs': side,
+      'src/sys.rs': `#[cfg(unix)]
+pub use crate::unix::*;
+#[cfg(windows)]
+pub use crate::windows::*;
+#[cfg(unix)]
+pub use crate::unix::write_it;
+#[cfg(windows)]
+pub use crate::windows::write_it;
+`,
+    });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    for (const [name, line, marks] of [
+      ['open', 1, ['open', 'value', 'macro']],
+      ['Loop.start', 4, ['start']],
+      ['shut', 6, ['shut', 'macro']],
+      ['read', 7, ['read']],
+      ['write_it', 8, ['write']],
+      ['lone', 9, ['lone']],
+    ] as const) {
+      expect(calledFrom(r, name), name).toEqual({
+        [`src/unix.rs:${line}`]: at(...marks),
+        [`src/windows.rs:${line}`]: at(...marks),
+      });
+      isCalled(r, name);
+    }
+  });
+
+  it('a variant for one system that is here, in another crate, or behind a `*`', async () => {
+    const lib = `mod fast;
+mod slow;
+#[cfg(feature = "fast")]
+use fast::sum;
+#[cfg(not(feature = "fast"))]
+fn sum() {}
+#[cfg(feature = "lot")]
+use parking_lot::lock;
+#[cfg(not(feature = "lot"))]
+use fast::lock;
+#[cfg(feature = "std")]
+use std::mem::take;
+#[cfg(not(feature = "std"))]
+use core::mem::take;
+#[cfg(feature = "fast")]
+use fast::near;
+use slow::*;
+#[cfg(feature = "slow")]
+fn here() {}
+#[cfg(unix)]
+use fast::only;
+use fast::kit::{self, kit};
+fn go() {
+    sum(); // sum
+    lock(); // lock
+    take(); // take
+    near(); // near
+    here(); // here
+    only(); // only
+    kit(); // kit
+    kit::tool(); // tool
+}
+#[cfg(unix)]
+type Map = fast::Tree;
+#[cfg(windows)]
+type Map = other::Tree;
+#[cfg(unix)]
+mod imp {
+    pub use crate::fast::deep;
+}
+#[cfg(windows)]
+mod imp {
+    pub use other::deep;
+}
+fn more() {
+    Map::grow(); // grow
+    imp::deep(); // deep
+}
+`;
+    const fast = `pub fn sum() {}
+pub fn lock() {}
+pub fn take() {}
+pub fn near() {}
+pub fn only() {}
+pub mod kit {
+    pub fn kit() {}
+    pub fn tool() {}
+}
+pub struct Tree;
+impl Tree {
+    pub fn grow() {}
+}
+pub fn deep() {}
+`;
+    const r = await mapped('one-side', {
+      'src/lib.rs': lib,
+      'src/fast.rs': fast,
+      'src/slow.rs': 'pub fn near() {}\npub fn here() {}\n',
+    });
+    const at = (mark: string, maybe = ' maybe') => [`src/lib.rs:${markIn(lib)(mark)}${maybe}`];
+    expect(calledFrom(r, 'sum')).toEqual({ 'src/lib.rs:6': at('sum'), 'src/fast.rs:1': at('sum') });
+    expect(calledFrom(r, 'lock')).toEqual({ 'src/fast.rs:2': at('lock') });
+    // Both variants are of the language.
+    expect(calledFrom(r, 'take')).toEqual({ 'src/fast.rs:3': [] });
+    expect(calledFrom(r, 'near')).toEqual({ 'src/fast.rs:4': at('near'), 'src/slow.rs:1': at('near') });
+    expect(calledFrom(r, 'here')).toEqual({ 'src/lib.rs:19': at('here'), 'src/slow.rs:2': at('here') });
+    expect(calledFrom(r, 'Tree.grow')).toEqual({ 'src/fast.rs:12': at('grow') });
+    expect(calledFrom(r, 'deep')).toEqual({ 'src/fast.rs:14': at('deep') });
+    // One variant only, and a module and a function with one name: nothing to doubt.
+    expect(calledFrom(r, 'only')).toEqual({ 'src/fast.rs:5': at('only', '') });
+    expect(calledFrom(r, 'kit.kit')).toEqual({ 'src/fast.rs:7': at('kit', '') });
+    expect(calledFrom(r, 'kit.tool')).toEqual({ 'src/fast.rs:8': at('tool', '') });
+  });
+
+  it('a constant and a function by value declared twice keep the places of their use; in JS nothing changes', async () => {
+    const lib = `mod both;
+#[cfg(unix)]
+const LIMIT: u8 = 1;
+#[cfg(windows)]
+const LIMIT: u8 = 2;
+#[cfg(unix)]
+fn cb() {}
+#[cfg(windows)]
+fn cb() {}
+struct Kit;
+impl Kit {
+    #[cfg(unix)]
+    const WIDTH: u8 = 1;
+    #[cfg(windows)]
+    const WIDTH: u8 = 2;
+}
+trait Size {
+    const SIDE: u8;
+}
+impl Size for Kit {
+    const SIDE: u8 = 1;
+}
+fn go<T: Size>() {
+    let a = LIMIT; // const
+    all.map(cb); // value
+    check!(LIMIT); // macro
+    b(Kit::WIDTH); // member
+    c(both::DEPTH); // path
+    d(T::SIDE); // side
+}
+`;
+    const both = `#[cfg(unix)]
+pub static DEPTH: u8 = 1;
+#[cfg(windows)]
+pub static DEPTH: u8 = 2;
+`;
+    const js = `const a = { cb() { return 1; } };
+const b = { cb() { return 2; } };
+if (x) { function twice() {} } else { function twice() {} }
+list.map(twice);
+`;
+    const r = await mapped('twice', { 'src/lib.rs': lib, 'src/both.rs': both, 'a.js': js });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    expect(calledFrom(r, 'LIMIT')).toEqual({
+      'src/lib.rs:3': at('const', 'macro'),
+      'src/lib.rs:5': at('const', 'macro'),
+    });
+    expect(calledFrom(r, 'cb')).toMatchObject({ 'src/lib.rs:7': at('value'), 'src/lib.rs:9': at('value') });
+    expect(calledFrom(r, 'Kit.WIDTH')).toEqual({ 'src/lib.rs:13': at('member'), 'src/lib.rs:15': at('member') });
+    expect(calledFrom(r, 'DEPTH')).toEqual({ 'src/both.rs:2': at('path'), 'src/both.rs:4': at('path') });
+    expect(calledFrom(r, 'SIDE')).toEqual({ 'src/lib.rs:18': at('side'), 'src/lib.rs:21': at('side') });
+    for (const name of ['LIMIT', 'Kit.WIDTH', 'DEPTH', 'SIDE']) isCalled(r, name);
+    expect(code(r, 'calls', 'go').out).toMatch(/lib\.rs:\d+ → .*function cb.* возможно/);
+    // JS: a name by value with two declarations is most often a variable, it is not named.
+    expect(calledFrom(r, 'twice')).toEqual({ 'a.js:3': [] });
+  });
+
+  it('a call in an attribute is found, the words of the attribute itself are not calls', async () => {
+    const lib = `mod kit;
+fn made() -> u8 { 1 }
+fn read_it() {}
+const EDGE: u8 = 1;
+fn any() {}
+fn not() {}
+fn align() {}
+fn rename() {}
+#[case(made())] // case
+#[case::named(kit::far(1), EDGE)] // named
+#[cfg_attr(feature = "x", case(made()))] // cfg_attr
+#[cfg(any(unix, not(windows)))]
+#[repr(align(8))]
+fn t() {}
+struct Args {
+    #[arg(value_parser = read_it)] // field
+    a: u8,
+    #[serde(outer(inner = "b"))]
+    b: u8,
+}
+made_by! {
+    #[case(made())] // in macro
+    #[cfg(any(unix, not(windows)))]
+    fn u() {}
+}
+fn go() {
+    assert!(cfg!(any(unix)));
+    if cfg!(not(unix)) {}
+}
+`;
+    const r = await mapped('attributes', {
+      'src/lib.rs': lib,
+      // A word of an attribute is not a function of another file.
+      'src/kit.rs': 'pub fn far(n: u8) {}\npub fn outer() {}\n',
+    });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    expect(calledFrom(r, 'made')).toEqual({ 'src/lib.rs:2': at('case', 'cfg_attr', 'in macro') });
+    expect(calledFrom(r, 'far')).toEqual({ 'src/kit.rs:1': at('named') });
+    expect(calledFrom(r, 'EDGE')).toEqual({ 'src/lib.rs:4': at('named') });
+    expect(calledFrom(r, 'read_it')).toEqual({ 'src/lib.rs:3': at('field') });
+    for (const name of ['made', 'far', 'EDGE', 'read_it']) isCalled(r, name);
+    for (const name of ['any', 'not', 'align', 'rename', 'outer'])
+      expect(Object.values(calledFrom(r, name)), name).toEqual([[]]);
+  });
+
+  it('methods of the project on types of the language: f32::limit(), Self::limit(), Duration::ticks()', async () => {
+    const lib = `use std::time::Duration;
+trait Float {
+    const TOP: u8;
+    fn limit() -> u8;
+    fn go();
+    fn max(self) -> u8;
+}
+impl Float for f32 {
+    const TOP: u8 = 1;
+    fn limit() -> u8 { 1 }
+    fn go() {
+        Self::limit(); // self
+        a(Self::TOP); // self const
+    }
+    fn max(self) -> u8 { self.max() } // recursion or not
+}
+trait Ticks {
+    fn ticks();
+    fn fresh() {}
+}
+impl Ticks for Duration {
+    fn ticks() { Self::fresh(); } // default
+}
+fn f() {
+    f32::limit(); // type
+    <f32 as Float>::limit(); // trait
+    assert_eq!(f32::limit(), 1); // macro
+    all.map(f32::limit); // value
+    a(f32::TOP); // const
+    Duration::ticks(); // use
+    std::time::Duration::ticks(); // path
+}
+struct Own;
+impl Own {
+    fn from() {}
+    fn new() {}
+}
+fn new() {}
+fn min() {}
+fn foreign() {
+    String::from("x");
+    Vec::<u8>::new();
+    u8::min(1, 2);
+    std::mem::swap(a, b);
+}
+`;
+    const r = await mapped('language', { 'src/lib.rs': lib, 'src/other.rs': 'pub fn swap() {}\n' });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    const limit = at('self', 'type', 'trait', 'macro', 'value');
+    expect(calledFrom(r, 'limit')).toEqual({ 'src/lib.rs:4': limit, 'src/lib.rs:10': limit });
+    expect(calledFrom(r, 'f32.TOP')).toEqual({ 'src/lib.rs:9': at('self const', 'const') });
+    expect(calledFrom(r, 'Float.TOP')).toEqual({ 'src/lib.rs:3': at('self const', 'const') });
+    expect(calledFrom(r, 'Duration.ticks')).toEqual({ 'src/lib.rs:21': at('use', 'path') });
+    expect(calledFrom(r, 'Ticks.fresh')).toEqual({ 'src/lib.rs:18': at('default') });
+    for (const name of ['limit', 'TOP', 'ticks', 'fresh']) isCalled(r, name);
+    // f32 has its own max().
+    expect(calledFrom(r, 'f32.max')).toEqual({ 'src/lib.rs:15': at('recursion or not') });
+    // Functions of the language stay away from those of the project.
+    for (const name of ['Own.from', 'Own.new', 'min', 'swap'])
+      expect(Object.values(calledFrom(r, name)), name).toEqual([[]]);
+    expect(calledFrom(r, 'new')).toEqual({ 'src/lib.rs:35': [], 'src/lib.rs:37': [] });
+  });
+
+  it('`use` inside mod tests { … } and inside a function', async () => {
+    const lib = `mod kit;
+pub mod prelude {
+    pub use crate::kit::shown;
+    pub use crate::kit::Deep as Low;
+}
+fn go() {
+    prelude::shown(); // shown
+    prelude::Low::dive(); // dive
+}
+fn starred() {
+    use kit::*;
+    all.map(by_star); // star in a function
+}
+mod tests {
+    use super::kit::*;
+    fn adds() {
+        far(); // far
+        all.map(by_value); // value
+        assert_eq!(LIMIT, 1); // const
+        Deep::dive(); // type
+    }
+    mod inner {
+        use super::super::kit::twin;
+        #[cfg(unix)]
+        use crate::kit::pick;
+        #[cfg(windows)]
+        use crate::other::pick;
+        fn t() {
+            twin(); // twin
+            pick(); // pick
+        }
+    }
+}
+`;
+    const kit = `pub fn shown() {}
+pub struct Deep;
+impl Deep {
+    pub fn dive() {}
+}
+pub fn far() {}
+pub fn by_value() {}
+pub fn by_star() {}
+pub const LIMIT: u8 = 1;
+pub fn twin() {}
+pub fn pick() {}
+`;
+    const other = `pub fn shown() {}
+pub fn far() {}
+pub fn by_value() {}
+pub fn by_star() {}
+pub const LIMIT: u8 = 1;
+pub fn twin() {}
+pub fn pick() {}
+`;
+    const r = await mapped('inner-use', { 'src/lib.rs': lib, 'src/kit.rs': kit, 'src/other.rs': other });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)}`);
+    // The namesakes of other.rs are not named: the `use` says which one it is.
+    expect(calledFrom(r, 'shown')).toEqual({ 'src/kit.rs:1': at('shown'), 'src/other.rs:1': [] });
+    expect(calledFrom(r, 'dive')).toEqual({ 'src/kit.rs:4': at('dive', 'type') });
+    expect(calledFrom(r, 'far')).toEqual({ 'src/kit.rs:6': at('far'), 'src/other.rs:2': [] });
+    expect(calledFrom(r, 'by_value')).toEqual({ 'src/kit.rs:7': at('value'), 'src/other.rs:3': [] });
+    expect(calledFrom(r, 'by_star')).toEqual({ 'src/kit.rs:8': at('star in a function'), 'src/other.rs:4': [] });
+    expect(calledFrom(r, 'LIMIT')).toEqual({ 'src/kit.rs:9': at('const'), 'src/other.rs:5': [] });
+    expect(calledFrom(r, 'twin')).toEqual({ 'src/kit.rs:10': at('twin'), 'src/other.rs:6': [] });
+    const pick = at('pick').map((x) => `${x} maybe`);
+    expect(calledFrom(r, 'pick')).toEqual({ 'src/kit.rs:11': pick, 'src/other.rs:7': pick });
+  });
+
+  it('super of an inline module is counted from the module, not from the file', async () => {
+    const r = await mapped('supers', {
+      'src/lib.rs': 'mod a;\nfn up() {}\n',
+      'src/a.rs':
+        'fn up() {}\nmod tests {\n    fn t() {\n        super::super::up();\n        super::up();\n    }\n}\n',
+    });
+    expect(calledFrom(r, 'up')).toEqual({ 'src/lib.rs:2': ['src/a.rs:4'], 'src/a.rs:1': ['src/a.rs:5'] });
+  });
+
+  it('names brought by `use` in the text of a macro: by value they are "maybe"', async () => {
+    const r = await mapped('cfg-if', {
+      'src/lib.rs':
+        'mod a;\ncfg_if! {\n    if #[cfg(unix)] {\n        use a::pick;\n    } else {\n        use b::pick;\n    }\n}\nfn go() {\n    all.map(pick);\n    all.map(other);\n}\n',
+      'src/a.rs': 'pub fn pick() {}\npub fn other() {}\n',
+    });
+    expect(calledFrom(r, 'pick')).toEqual({ 'src/a.rs:1': ['src/lib.rs:10 maybe'] });
+    expect(calledFrom(r, 'other')).toEqual({ 'src/a.rs:2': [] });
+  });
+
+  it('a name may be asked by the path of its module', async () => {
+    const r = await mapped('paths', {
+      'src/lib.rs': 'pub mod a;\npub mod b;\npub use a::Board as Desk;\npub use a::deep as low;\n',
+      'src/a.rs':
+        'pub fn deep() {}\npub struct Board;\nimpl Board {\n    pub fn new() {}\n}\nmod tests {\n    fn deep() {}\n}\n',
+      'src/b/mod.rs': 'pub mod c;\npub fn deep() {}\npub use super::a::Board;\n',
+      'src/b/c.rs': 'pub fn deep() {}\n',
+      'crates/side-kit/src/lib.rs': 'pub mod a;\n',
+      'crates/side-kit/src/a.rs': 'pub fn deep() {}\n',
+    });
+    const found = (name: string) =>
+      code(r, 'find', name, '--short')
+        .lines.filter((l) => /\.rs:\d+/.test(l))
+        .map((l) => l.replace(/-\d+$/, ''))
+        .sort();
+    expect(found('crate::a::deep')).toEqual(['crates/side-kit/src/a.rs:1', 'src/a.rs:1']);
+    expect(found('side_kit::a::deep')).toEqual(['crates/side-kit/src/a.rs:1']);
+    expect(found('b::deep')).toEqual(['src/b/mod.rs:2']);
+    expect(found('crate::b::c::deep')).toEqual(['src/b/c.rs:1']);
+    expect(found('a::tests::deep')).toEqual(['src/a.rs:7']);
+    expect(found('crate::a::Board::new')).toEqual(['src/a.rs:4']);
+    // By the path of `pub use` too.
+    expect(found('crate::b::Board::new')).toEqual(['src/a.rs:4']);
+    expect(code(r, 'find', 'crate::b::absent').out).not.toMatch(/\.rs:\d/);
+  });
+
+  it('a variable hides a function only where it is seen', async () => {
+    const lib = `fn step(n: u8) {}
+fn go(all: &[u8], x: Kit) {
+    all.map(|step| step);
+    all.map(step); // after a closure
+    { let step = 1; f(step); }
+    f(step); // after a block
+    for step in all { f(step); }
+    f(step); // after a loop
+    if let Some(step) = x { f(step); } else { f(step); } // else
+    match x { step if f(step) => step, _ => step }; // another branch
+    let step = step(1); // its own value
+    f(step);
+    step(2);
+}
+fn guard(x: Kit) {
+    match x { Some(n) if step(n) => step(1), _ => 1 }; // guard
+}
+fn text(x: Kit) {
+    check!(all.map(|step| f(step)), f(step)); // macro: after a closure
+    check!({ for step in x { f(step); } f(step) }); // macro: after a loop
+    check!(match x { Some(step) => f(step), _ => f(step) }); // macro: another branch
+    check!({ f(step); let step = 1; f(step) }); // macro: before let
+    check!({ let step = kit; step(1) }); // macro: a call of a variable
+}
+`;
+    const r = await mapped('scopes', { 'src/lib.rs': lib });
+    const at = (mark: string) => `src/lib.rs:${markIn(lib)(mark)}`;
+    expect(calledFrom(r, 'step')).toEqual({
+      'src/lib.rs:1': [
+        at('after a closure'),
+        at('after a block'),
+        at('after a loop'),
+        at('else'),
+        at('another branch'),
+        at('its own value'),
+        at('guard'),
+        at('macro: after a closure'),
+        at('macro: after a loop'),
+        at('macro: another branch'),
+        at('macro: before let'),
+        `${at('macro: a call of a variable')} maybe`,
+      ],
+    });
+  });
+
+  it('names in other alphabets: a variable is not a function, a type is a type', async () => {
+    const r = await mapped('alphabets', {
+      'src/lib.rs': `fn шаг() {}
+fn größe() {}
+fn go(шаг: u8, r#try: u8) {
+    f(шаг);
+    let größe = 1;
+    f(größe);
+    check!(xs.map(|größe| [größe]));
+    f(r#try);
+}
+fn r#try() {}
+fn other() {
+    f(шаг);
+    check!(f(größe));
+    Доска::новая();
+}
+impl other::Доска {
+    fn новая() {}
+}
+`,
+    });
+    expect(calledFrom(r, 'шаг')).toEqual({ 'src/lib.rs:1': ['src/lib.rs:12'] });
+    expect(calledFrom(r, 'größe')).toEqual({ 'src/lib.rs:2': ['src/lib.rs:13'] });
+    expect(calledFrom(r, 'try')).toEqual({ 'src/lib.rs:10': [] });
+    expect(calledFrom(r, 'новая')).toEqual({ 'src/lib.rs:17': ['src/lib.rs:14'] });
+  });
+
+  it('a constant inside a function is not in the map and hides the one outside', async () => {
+    const r = await mapped('inner-const', {
+      'src/lib.rs': `const LIMIT: u8 = 1;
+fn go() {
+    const LIMIT: u8 = 2;
+    static INNER: u8 = 3;
+    f(LIMIT, INNER);
+}
+fn other() {
+    f(LIMIT);
+}
+const _: () = { const BLOCK: u8 = 1; };
+mod m {
+    pub static mut SEEN: u8 = 1;
+}
+`,
+    });
+    const map = cm.readMap(mapFile(r));
+    const kinds = map.files[0].symbols.map((s: any) => `${s.kind} ${s.q}`);
+    expect(kinds.sort()).toEqual(
+      ['const LIMIT', 'function go', 'function other', 'module m', 'variable m.SEEN'].sort(),
+    );
+    expect(calledFrom(r, 'LIMIT')).toEqual({ 'src/lib.rs:1': ['src/lib.rs:8'] });
+  });
+
+  it('names every file has: drop() and Some() are of the language until the file has its own', async () => {
+    const r = await mapped('prelude', {
+      'src/lib.rs': `mod kit;
+fn go(x: u8) {
+    drop(x);
+    Some(x);
+    drop::<u8>(x);
+}
+`,
+      'src/kit.rs': `pub fn drop(n: u8) {}
+pub struct Some(u8);
+fn own() {
+    drop(1);
+    Some(1);
+}
+`,
+    });
+    expect(calledFrom(r, 'drop')).toEqual({ 'src/kit.rs:1': ['src/kit.rs:4'] });
+    expect(calledFrom(r, 'Some')).toEqual({ 'src/kit.rs:2': ['src/kit.rs:5'] });
+  });
+});
+
 describe('maps made before Rust', { timeout: 120000 }, () => {
-  it.each([7, 8, 9])('the CLI does not answer by a map of the rules %i', async (extract) => {
+  it.each([7, 8, 9, 10])('the CLI does not answer by a map of the rules %i', async (extract) => {
     const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
     expect(code(r, 'find', 'helper').status).toBe(0);
     const old = cm.readMap(mapFile(r));
