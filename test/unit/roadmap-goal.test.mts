@@ -816,7 +816,7 @@ describe('an edit loses no condition', () => {
     },
   );
 
-  it('no way to write the number makes the line the rest of a condition above', SLOW, () => {
+  it('no pair of a mark and a way to write the number makes the line the rest of a condition above', SLOW, () => {
     const marks = [
       '',
       '- ',
@@ -841,13 +841,13 @@ describe('an edit loses no condition', () => {
       'Умова «2»',
       'Condition no. 2',
     ];
-    const numbers = ['c2', 'с2', 'c 2', 'c-2', '(c2)', '«c2»', '**c2**', 'c(2)', ...words];
+    const numbers = ['c2', 'с2', 'c 2', 'с 2', 'c-2', '(c2)', '«c2»', '**c2**', 'c(2)', ...words];
     const tails = [': Чек', '. Чек', ') Чек', ' — Чек', ' - Чек', ' Чек'];
     const all = marks.flatMap((m) => numbers.flatMap((n) => tails.map((t) => m + n + t)));
     const { project, folder, file } = newProject('ru', { 'g1.md': SHOP });
     const wrong = all.filter((line) => {
-      // This one is a condition.
-      if (/^- [cс]2: /.test(line)) return false;
+      // The first one is a condition, the second one is plain Russian text: "с 2 января".
+      if (/^- [cс]2: |с 2 Чек$/.test(line)) return false;
       const second = [line, '  Проверка: человек', '  Состояние: выполнено 2026-12-21 — да'];
       fs.writeFileSync(path.join(folder, 'g1.md'), small(['- c1: Заказ оплачен', ...second]));
       const { done, unread } = goal.counts(goal.read(project).active);
@@ -937,6 +937,23 @@ describe('an edit loses no condition', () => {
   );
 
   it.each([
+    ['no state', []],
+    ['its state above the check', ['  Состояние: выполнено 2026-12-20 — да']],
+  ])('every edit is written when lines of a person part a command from a second check: %s', (_, state) => {
+    const foreign = ['  --bail', '  Ещё чек', '  Проверка: человек', '  Состояние: выполнено 2026-12-21 — да'];
+    const text = small(['- c1: Заказ оплачен', ...state, '  Проверка: программа — npm test', ...foreign]);
+    const { project, folder, file } = newProject('ru', { 'g1.md': text });
+    for (const [name, change] of Object.entries(EDITS)) {
+      fs.writeFileSync(path.join(folder, 'g1.md'), text);
+      const now = goal.update(project, 'g1', { conditions: [change] });
+      expect(now.conditions.at('id' in change ? 0 : -1), name).toMatchObject(change);
+      expect(file('g1.md'), name).toContain(`\n${foreign.slice(1).join('\n')}\n`);
+      expect(file('g1.md'), name).toContain('\n  --bail\n');
+      expect(goal.counts(goal.read(project).active).unread, name).toBe(1);
+    }
+  });
+
+  it.each([
     ['ru', 'Проверка: человек', 'если это продолжение, допишите её в строку выше'],
     ['uk', 'Перевірка: людина', 'якщо це продовження, допишіть його до рядка вище'],
     ['en', 'Check: human', 'if it continues the line above, join them'],
@@ -957,6 +974,7 @@ describe('an edit loses no condition', () => {
   it.each([
     ['in a code block', ['```', 'c2. Чек', '```'], '«c2. Чек» стоит в блоке кода'],
     ['under a heading below the list', ['', '## Этап два', 'c2. Чек'], '«c2. Чек» стоит под заголовком «Этап два»'],
+    ['under that heading behind a word', ['', '## Этап два', 'TODO: c2: Чек'], '«TODO: c2: Чек» стоит под'],
     ['as a heading', ['## • c2: Чек', '  Состояние: выполнено — да'], '«## • c2: Чек» — нужно'],
     ['after an empty line', ['', 'c2. Чек', '  Состояние: выполнено — да'], '«c2. Чек» — нужно'],
   ])('a condition written otherwise %s is named and counted as not read, its number is taken', (_, lines, reason) => {

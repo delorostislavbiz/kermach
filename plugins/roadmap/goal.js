@@ -395,7 +395,7 @@ function belowList(p, code, at, items, lang) {
     last = Math.max(last, numberOf(line));
     if (i < at.conditions.end || code[i]) continue;
     if (/^#{1,2}\s/.test(line)) head = line.replace(/^#+\s*/, '');
-    else if (CONDITION_RE.test(line) || (startOf(line) && !items.some((x) => x.num === numberOf(line)))) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
+    else if (CONDITION_RE.test(line) || (startOf(line, true) && !items.some((x) => x.num === numberOf(line)))) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
   }
   return { warn, last };
 }
@@ -704,13 +704,16 @@ function editor(name, start, lang) {
         const old = at ? p.lines[at.start] : '';
         const label = part === 'text' ? /** @type {RegExpExecArray} */ (CONDITION_RE.exec(old))[1]
           : at ? old.slice(0, old.indexOf(':') + 1) : `${margin(p, it)}  ${board.say(LABELS[part], lang)}:`;
-        // What a person looks at may go on below, a command may not: an empty line keeps the foreign line below apart.
+        // What a person looks at may go on below, a command may not: the state keeps the foreign line below apart.
         const gap = part === 'check' && c.by === BY[1] && !!at && at.below.length > 0 && !APART_RE.test(at.below[0]);
-        // The state below goes up to the check instead: after an empty line it would be free text.
-        const below = gap && it.state && it.state.start > at.start ? it.state : null;
-        const apart = below ? p.lines[below.start] : '';
-        if (below) board.put(p, below.start, 1, []);
-        if (at) board.put(p, at.start, at.end - at.start, [`${label} ${value}`, ...(gap ? [apart] : [])]);
+        // Not an empty line: what stands after one is free text, and a condition there would not be named any more. A state above the
+        // check that has lines of its own stays where it is.
+        const own = gap ? it.state : null;
+        const above = !!own && !!at && own.start < at.start;
+        const moved = own && !(above && own.below.length) ? own : null;
+        const apart = moved ? p.lines[moved.start] : own ? '' : `${margin(p, it)}  ${board.say(LABELS.state, lang)}: ${board.say(STATE[0], lang)}`;
+        if (moved) board.put(p, moved.start, 1, []);
+        if (at) board.put(p, at.start - (moved && above ? 1 : 0), at.end - at.start, [`${label} ${value}`, ...(gap ? [apart] : [])]);
         else {
           const above = part === 'state' && it.check ? it.check : it.text;
           board.put(p, above.end + above.below.length, 0, [`${label} ${value}`]);
