@@ -20,7 +20,7 @@ import {
 const SMOKE = path.join(import.meta.dirname, '..', 'smoke');
 /** The folder of each record. One that stands in both folders is in the list of names twice. */
 const FOLDERS = [DIR, WINDOW_DIR].flatMap((dir) => fs.readdirSync(dir).map((f) => [f, dir] as const));
-const FILES = FOLDERS.map(([f]) => f).sort();
+const FILES = FOLDERS.map(([f]): string => f).sort();
 const folderOf = new Map(FOLDERS);
 const CHECKS = fs
   .readdirSync(SMOKE)
