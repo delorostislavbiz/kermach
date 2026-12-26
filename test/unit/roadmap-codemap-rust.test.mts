@@ -1816,6 +1816,45 @@ fn y() { f(); } //= a
 `,
     ],
     [
+      'the names of a block are not seen after it',
+      `fn f() {}
+fn x() {
+    {
+        use b::f;
+        f(); //= b
+    }
+    f(); //= own
+}
+fn y() {
+    { use b::*; }
+    f(); //= own
+    h(f); //= own
+    { use b::*; f(); } //= b
+}
+mod tests {
+    use crate::a::f;
+    fn t() {
+        { use crate::b::f; }
+        f(); //= a
+        { use crate::b::*; }
+    }
+}
+`,
+    ],
+    [
+      'a block gives its own meaning to the start of a path, and it is not seen after the block',
+      `use a::f;
+fn x() {
+    {
+        use b as a;
+        a::f(); //= b
+    }
+    f(); //= a
+    a::f(); //= a
+}
+`,
+    ],
+    [
       'a function of extern "C" in an inner module',
       `use a::f;
 mod sys {
@@ -2009,6 +2048,41 @@ mod tests {
     fn t() { kit::f(); } //= own
 }
 fn y() { kit::f(); } //= b
+fn z() {
+    mod kit { pub fn f() {} }
+    kit::f(); //= own
+}
+`,
+    ],
+    [
+      'a struct with fields of the inner module itself',
+      `use a::Board;
+mod tests {
+    use super::*;
+    struct Board { x: u8 }
+    fn t() { Board { x: 1 }; } //= own
+}
+`,
+      'Board',
+    ],
+    [
+      'extern "C" under #[cfg] inside a function: otherwise it is the one outside',
+      `use a::f;
+fn x() {
+    #[cfg(unix)]
+    extern "C" { fn f(); }
+    f(); //= own? a?
+}
+`,
+    ],
+    [
+      'a function under #[cfg] next to a star of what is not in the map',
+      `fn x() {
+    use gone::*;
+    #[cfg(unix)]
+    fn f() {}
+    f(); //= own?
+}
 `,
     ],
   ])('one name on several levels: %s', async (title, text, name = 'f') => {
@@ -2047,9 +2121,28 @@ mod tests {
         swap(a, b);
     }
 }
+fn v() {
+    use gone::Kind::*;
+    swap(a, b);
+}
 `;
     const r = await mapped('levels-std', { 'src/lib.rs': lib, 'src/z.rs': 'pub fn swap() {}\n' });
     expect(calledFrom(r, 'swap')).toEqual({ 'src/z.rs:1': [] });
+  });
+
+  it('a function inside a block is not the one after the block', async () => {
+    const lib = `fn f() {}
+fn x() {
+    {
+        fn f() {}
+        f(); // inside
+    }
+    f(); // after
+}
+`;
+    const r = await mapped('levels-blocks', { 'src/lib.rs': lib });
+    const at = (mark: string) => [`src/lib.rs:${markIn(lib)(mark)}`];
+    expect(calledFrom(r, 'f')).toEqual({ 'src/lib.rs:1': at('after'), 'src/lib.rs:4': at('inside') });
   });
 
   it('a module and a function of one name: use decode::decode', async () => {
@@ -2107,6 +2200,17 @@ mod m {
 `;
     const r = await mapped('macro-own', { 'src/lib.rs': lib, 'src/c.rs': 'macro_rules! own { () => {} }\n' });
     expect(calledFrom(r, 'own')).toEqual({ 'src/lib.rs:2': [`src/lib.rs:${markIn(lib)('own')}`], 'src/c.rs:1': [] });
+  });
+
+  it('a function with the name of a macro does not hide the macro', async () => {
+    const lib = `use b::mk as log_it;
+fn go() {
+    fn log_it() {}
+    log_it!(); // macro
+}
+`;
+    const r = await mapped('macro-and-function', { 'src/lib.rs': lib, 'src/b.rs': 'macro_rules! mk { () => {} }' });
+    expect(calledFrom(r, 'mk')).toEqual({ 'src/b.rs:1': [`src/lib.rs:${markIn(lib)('macro')}`] });
   });
 
   it('by value: in brackets, as the whole body of a closure, in a comparison, as the number of a variant', async () => {
