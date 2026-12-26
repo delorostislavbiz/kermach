@@ -42,8 +42,11 @@ const TEXT = {
   start: ['общая проверка проекта не запустилась, {why}', 'загальна перевірка проєкту не запустилася, {why}', 'the check of the whole project did not start, {why}', 'die Prüfung des ganzen Projekts startete nicht, {why}'],
   ask: ['общей проверки проекта ещё не было, {why}', 'загальної перевірки проєкту ще не було, {why}', 'the whole project has not been checked yet, {why}', 'das ganze Projekt wurde noch nicht geprüft, {why}'],
   gone: [
-    'её команду убрали из паспорта после запуска агента, была: {was}', 'її команду прибрали з паспорта після запуску агента, була: {was}',
-    'its command was taken out of the passport after an agent started, it was: {was}', 'ihr Befehl wurde nach dem Start eines Agenten aus dem Projektsteckbrief entfernt, er war: {was}'],
+    'её команду убрали из паспорта, была: {was}', 'її команду прибрали з паспорта, була: {was}',
+    'its command was taken out of the passport, it was: {was}', 'ihr Befehl wurde aus dem Projektsteckbrief entfernt, er war: {was}'],
+  other: [
+    'её команду в паспорте изменили, было: {was}, стало: {line}', 'її команду в паспорті змінили, було: {was}, стало: {line}',
+    'its command in the passport was changed, before: {was}, now: {line}', 'ihr Befehl im Projektsteckbrief wurde geändert, vorher: {was}, jetzt: {line}'],
   // What to do about it.
   mend: [
     'Исправьте причину сами или заведите в этой фазе карту-исправление. Потом снова выполните kermach roadmap accept {id}: проверка пойдёт заново.',
@@ -58,9 +61,9 @@ const TEXT = {
     'Wait for them and run kermach roadmap accept {id} again.', 'Warten Sie auf sie und führen Sie kermach roadmap accept {id} erneut aus.'],
   judge: [
     'Карты {ids} ещё не смотрел агент-проверяющий. Его запускает окно проекта: если оно закрыто, откройте его. Дождитесь ответа проверяющего и выполните kermach roadmap accept {id} ещё раз.',
-    'Картки {ids} ще не дивився агент-перевіряльник. Його запускає вікно проєкту: якщо воно закрите, відкрийте його. Дочекайтеся відповіді перевіряльника і виконайте kermach roadmap accept {id} ще раз.',
+    'Картки {ids} ще не дивився перевіряльник. Його запускає вікно проєкту: якщо воно закрите, відкрийте його. Дочекайтеся відповіді перевіряльника і виконайте kermach roadmap accept {id} ще раз.',
     'The checker agent has not looked at these cards yet: {ids}. The window of the project starts it: if the window is closed, open it. Wait for the answer of the checker and run kermach roadmap accept {id} again.',
-    'Diese Karten hat der Prüfagent noch nicht angesehen: {ids}. Ihn startet das Projektfenster: Ist es geschlossen, öffnen Sie es. Warten Sie die Antwort des Prüfagenten ab und führen Sie kermach roadmap accept {id} erneut aus.'],
+    'Diese Karten hat der Prüfer noch nicht angesehen: {ids}. Ihn startet das Projektfenster: Ist es geschlossen, öffnen Sie es. Warten Sie die Antwort des Prüfers ab und führen Sie kermach roadmap accept {id} erneut aus.'],
   without: [
     'Принять фазу без проверки может только человек. Если он так решил: kermach roadmap accept {id} --without-check.', 'Прийняти фазу без перевірки може тільки людина. Якщо вона так вирішила: kermach roadmap accept {id} --without-check.',
     'Only a person may accept the phase without the check. If they have decided so: kermach roadmap accept {id} --without-check.', 'Nur ein Mensch darf die Phase ohne Prüfung abnehmen. Hat er so entschieden: kermach roadmap accept {id} --without-check.'],
@@ -325,7 +328,7 @@ function whyOf(w, lang, busy = []) {
   if (w.st === 'ask') {
     const { v } = w;
     const vars = { line: short(v.line), was: short(v.was || ''), what: v.what || '' };
-    return say('ask', lang, { why: v.st === 'changed' && !v.line ? say('gone', lang, vars) : rule.say(/** @type {'new'} */ (v.st), lang, vars) });
+    return say('ask', lang, { why: v.st === 'changed' ? say(v.line ? 'other' : 'gone', lang, vars) : rule.say(/** @type {'new'} */ (v.st), lang, vars) });
   }
   return busy.length ? say('busy', lang, { ids: busy.join(', ') }) : say('due', lang);
 }

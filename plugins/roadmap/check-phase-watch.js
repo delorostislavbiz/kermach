@@ -118,6 +118,8 @@ function watch(d) {
         const ask = w.st === 'ask' ? { st: 'ask', line: v.line, was: v.was || '' } : null;
         const waits = w.st === 'due' || f.id === again;
         out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : w);
+        // The person accepts the phase without it.
+        if (w.st !== 'passed' && rule.isSkipped(dataDir, project, b, f)) out[f.id] = { ...out[f.id], skipped: true };
       }
       return out;
     },

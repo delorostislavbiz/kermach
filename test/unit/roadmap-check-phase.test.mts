@@ -835,7 +835,7 @@ describe('the window', () => {
   });
 
   /** How the window shows a phase, all cards of which are done: its state and the box of acceptance. */
-  const shows = (check: any, f: any = { id: 'f1', status: 'идёт', criteria: [] }, acc: any = undefined) => {
+  const shows = (check: any, f: any = { id: 'f1', status: 'идёт', criteria: [] }, acc?: any) => {
     const names = {
       esc: String,
       T,

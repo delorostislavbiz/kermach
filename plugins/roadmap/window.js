@@ -691,8 +691,8 @@ function roadmapSetup(host) {
   const phaseWord = (/** @type {string} */ s) => T(`ph.${s === 'идёт' ? 'run' : s === 'готова' ? 'done' : 'plan'}`, s);
   /** The phase is done (t513, FORMAT.md): with signs, when all are checked and the check of the whole project does not hold it; with no signs, by the status in the file. @param {any} f */
   const phDone = (f) => (f.criteria && f.criteria.length ? !!f.ready && !unchecked(f) : f.status === 'готова');
-  /** All cards are done, but the check of the whole project has not passed. A phase with the status "done" in its file is not among phaseChecks: it was accepted. @param {any} f */
-  const unchecked = (f) => { const s = last && last.phaseChecks && last.phaseChecks[f.id]; return !!s && s.st !== 'passed'; };
+  /** All cards are done, but the check of the whole project has not passed, and the person has not accepted the phase without it. A phase with the status "done" in its file is not among phaseChecks: it was accepted. @param {any} f */
+  const unchecked = (f) => { const s = last && last.phaseChecks && last.phaseChecks[f.id]; return !!s && s.st !== 'passed' && !s.skipped; };
   /** The phase status for display: "done" only by phDone; if the file says "done" but not all signs are checked, "in progress". The file does not change. @param {any} f */
   const phStatus = (f) => (phDone(f) ? 'готова' : f.status === 'готова' ? 'идёт' : f.status);
   const HEALTH = { 'зелёный': ['g', 'zel', 'зелёная'], 'жёлтый': ['y', 'zhel', 'жёлтая'], 'красный': ['r', 'kras', 'красная'] };
@@ -2045,10 +2045,12 @@ function roadmapSetup(host) {
    * The program does not set the status "done": a person or the main session sets it after acceptance. @param {any} f @param {any[]} cards @param {any[]} done
    */
   const acceptBox = (f, cards, done) => {
-    if (!cards.length || done.length < cards.length || phDone(f)) return '';
+    if (!cards.length || done.length < cards.length) return '';
     const miss = f.criteria.filter((/** @type {any} */ c) => !c.done);
     const a = fz && fz.acc;
     const all = allCheck(f);
+    // Accepted without the check a moment ago: the text for the main session is still needed.
+    if (phDone(f)) return all && all.skipped && a && (a.text || a.err) ? `<div class="box cbox acc">${accText(f, a)}</div>` : '';
     if (all && all.st !== 'passed') return ckAll.box(all, a ? accText(f, a) : '');
     let h = `<div class="box cbox acc"><div class="cap">${esc(T('fz.accCap', 'Все карты готовы — фазу можно принять'))}</div>`;
     h += miss.length ? `<div class="tx">${esc(T('fz.accMiss', 'Не отмечены признаки:'))}</div>` + miss.map((/** @type {any} */ c) => `<div class="crit"><span class="si muted">·</span><span class="ct">${esc(c.text)}</span></div>`).join('')

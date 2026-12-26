@@ -29,12 +29,12 @@ const LEFT = new Set(['done', 'fail', 'closed', 'off']);
 const draft = (/** @type {any} */ c) => !!c.draft;
 
 /**
- * A phase is done as the window counts it (phDone): with signs when all are checked and the check of the whole project, if there is one, has passed;
- * without them by the status in the file. @param {any} f @param {any} b
+ * A phase is done as the window counts it (phDone): with signs when all are checked and the check of the whole project, if there is one, has passed or the person
+ * accepts the phase without it; without them by the status in the file. @param {any} f @param {any} b
  */
 const phaseDone = (f, b) => {
   const check = b.phaseChecks && b.phaseChecks[f.id];
-  return f.criteria && f.criteria.length ? !!f.ready && !(check && check.st !== 'passed') : f.status === 'готова';
+  return f.criteria && f.criteria.length ? !!f.ready && !(check && check.st !== 'passed' && !check.skipped) : f.status === 'готова';
 };
 
 /** A job on credits that still holds its card; one whose runner has died does not. @param {any} j */
