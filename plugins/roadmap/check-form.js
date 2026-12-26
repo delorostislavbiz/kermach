@@ -29,6 +29,7 @@ function roadmapCheckForm(kit) {
     if (code === 'long') return T('chk.why.long', 'Она слишком длинная.');
     if (code === 'place') return T('chk.why.place', 'Место {what} здесь не подходит.', { what: shown(what) });
     if (code === 'program') return T('chk.why.program', 'Программа в начале образца должна быть названа прямо.');
+    if (code === 'absent') return T('chk.why.absent', 'Файла {what} ещё нет, поэтому место {f} его не принимает. Создайте файл или оставьте в образце его имя.', { what, f: places().файлы });
     if (code === 'other') return T('chk.why.other', 'Образец не подходит к этой команде.');
     if (code === 'empty') return T('chk.why.empty', 'Образец пустой.');
     if (code === 'moved') return T('chk.why.moved', 'Команда уже другая. Прочитайте её ещё раз.');
@@ -73,8 +74,8 @@ function roadmapCheckForm(kit) {
       return `${cap}${person}${s.noCheck ? res('quiet', '○', T('chk.res.none', 'Программа эту карту не проверяет: команды проверки в ней нет.')) : ''}${rows ? `<div class="rows">${rows}</div>` : ''}`;
     }
     // An approved command that only misses its file: what is asked of the person is the file, not a consent.
-    const later = !!s.later && !!s.result;
-    const says = later ? '' : s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
+    const later = !!s.later && !changed;
+    const says = later ? T('chk.st.absent', 'Команда утверждена. Файла {what} ещё нет: без него проверка не пройдёт.', { what: s.absent }) : s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
       : s.st === 'broken' ? T('chk.st.broken', 'Программа не запустит команду: файл утверждений не читается. Удалите его и утвердите команды заново: {what}', { what: s.what })
       : changed && !s.line && whole ? T('chk.all.erased', 'Команду убрали из паспорта. Без неё программа не проверит проект в конце фазы.')
       : changed && !s.line ? T('chk.st.erased', 'Команду убрали после запуска агента. Без неё программа не проверит карту сама.')
@@ -90,7 +91,7 @@ function roadmapCheckForm(kit) {
     out += '</div>';
     if (ask && s.line) {
       const p = places();
-      out += `<div class="warn">${esc(T('chk.warn', 'Команда выполнит код этого проекта.'))}</div>`
+      out += `<div class="risk">${esc(T('chk.warn', 'Команда выполнит код этого проекта.'))}</div>`
         + `<label>${esc(T('chk.pattern', 'Образец'))}<input type="text" class="pat" spellcheck="false" value="${esc(shown(s.pattern))}"></label>`
         + `<div class="tx">${esc(T('chk.hint', 'Вы утверждаете образец для всех карт проекта. Меняться в команде смогут только эти места: {f} — файлы проекта, {n} — имена проверок, {c} — номер карты.', { f: p.файлы, n: p.имена, c: p.карточка }))}</div>`;
     }
@@ -226,7 +227,7 @@ function roadmapCheckMark(code) {
   #plugin-roadmap-panel .chk pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 12px; }
   #plugin-roadmap-panel .chk pre.out { max-height: 14em; overflow: auto; padding: 4px 6px; border: 1px solid var(--line, rgba(141,145,165,.2)); }
   #plugin-roadmap-panel .chk pre.txt { font-family: inherit; }
-  #plugin-roadmap-panel .chk .warn { font-weight: 600; }
+  #plugin-roadmap-panel .chk .risk { font-weight: 600; }
   #plugin-roadmap-panel .chk label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11.5px; }
   #plugin-roadmap-panel .chk .pat { width: 100%; box-sizing: border-box; height: 26px; padding: 0 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 0; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 12px; }
   #plugin-roadmap-panel .chk .err { color: var(--rm-bad); font-size: 11.5px; }

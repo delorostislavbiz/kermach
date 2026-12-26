@@ -4,8 +4,9 @@
  * Which check commands (check_run of a card) the person has approved on this computer. A board comes with the folder of a
  * project, from anywhere, so a command of it is only text until then. What is kept lies in the data folder of the program,
  * a file per project, and does not come with the board:
- *   check-allow/<name of the project path>.json: { project, allow: [{ pattern, at }], lines: { t1: "the command" } }
- * allow is what the person has approved in the window; lines is the command of a card as it was when its agent started.
+ *   check-allow/<name of the project path>.json: { project, allow: [{ pattern, at }], lines: { t1: "the command" }, born: { t1: "2026-12-01 09:00" } }
+ * allow is what the person has approved in the window; lines is the command of a card as it was when its agent started, and
+ * born is when that card was made: a board made anew has other cards under the same numbers.
  * Nothing is run here: verdict() says whether a command may be run.
  */
 const fs = require('fs');
@@ -51,6 +52,8 @@ const FREE_KEYS = new Set(['--', '--test', '--run']);
 /** Keys after which the name of a check stands; the short ones mean something else to a program that checks nothing. */
 const NAME_KEYS = new Set(['--only', '--grep', '--testNamePattern']);
 const TEST_KEYS = new Set(['-t', '-k', '-g', '-run']);
+/** Keys after which the number of a card stands. The value of any other key may say what is run or from where: a folder, a module. */
+const CARD_KEYS = new Set(['--agent', '--card']);
 
 /** The answers of this module with a code: the window has the words for them. */
 class CheckError extends Error {
@@ -63,10 +66,10 @@ class CheckError extends Error {
 }
 
 /**
- * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string> }} Store
- * @typedef {{ id: string, check_run?: string, words?: boolean }} Card words: the command is not of the key check_run, see ofJob
+ * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string>, born: Record<string, string> }} Store
+ * @typedef {{ id: string, check_run?: string, words?: boolean, created?: string, status?: string }} Card words: the command is not of the key check_run, see ofJob
  * @typedef {'none' | 'new' | 'ok' | 'changed' | 'bad' | 'broken'} St
- * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean }} Verdict
+ * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean, absent?: string }} Verdict
  */
 
 /** @param {string} dataDir @param {string} project */
@@ -79,10 +82,15 @@ const lineOf = (card) => String(card.check_run || '').trim().slice(0, LINE_MAX +
  * The card as its job on credits checks it: without the key check_run the command is the one of the job, taken from the words of
  * the card. It came with the board too, so it needs the same consent. @param {Card} card @param {string} [check] the command of the job @returns {Card}
  */
-const ofJob = (card, check) => (lineOf(card) || !check ? card : { id: card.id, check_run: check, words: true });
+const ofJob = (card, check) => (lineOf(card) || !check ? card : { id: card.id, check_run: check, words: true, created: card.created, status: card.status });
+/**
+ * The line kept under this number is of another card: the board was made anew. Only of a card that nobody has started yet:
+ * the agent at work writes into its file too. @param {Store} s @param {Card} card
+ */
+const anew = (s, card) => card.status === 'в очереди' && !!card.created && !!s.born[card.id] && s.born[card.id] !== card.created;
 /** The command and what it was when the agent started. Words do not take the place of a command that has been taken out of the card. @param {Store} s @param {Card} card */
 function seen(s, card) {
-  const kept = Object.hasOwn(s.lines, card.id) ? s.lines[card.id] : undefined;
+  const kept = Object.hasOwn(s.lines, card.id) && !anew(s, card) ? s.lines[card.id] : undefined;
   const line = card.words && kept ? '' : lineOf(card);
   return { line, was: kept === undefined || (card.words && !kept) ? line : kept };
 }
@@ -104,7 +112,15 @@ function readFile(file, key) {
   const good = s && (!key || s.project === key) && Array.isArray(s.allow) && s.allow.every((/** @type {any} */ a) => a && typeof a.pattern === 'string')
     && s.lines && typeof s.lines === 'object' && !Array.isArray(s.lines) && Object.values(s.lines).every((l) => typeof l === 'string');
   if (!good) throw new CheckError('broken', file);
-  return { ...s, mtime };
+  // Files of an earlier version have no dates.
+  const born = Object.fromEntries(Object.entries(s.born || {}).filter(([, at]) => typeof at === 'string'));
+  return { ...s, born, mtime };
+}
+
+/** Keeps the line of a card with the date of the card. @param {Store} s @param {string} id @param {string} line @param {string} [created] */
+function keep(s, id, line, created) {
+  s.lines[id] = line;
+  if (created) s.born[id] = created; else delete s.born[id];
 }
 
 /** All that is kept for the project, under its former names too: what the person has approved counts together, of two commands of a card the later one. @param {string} dataDir @param {string} project @returns {Store} */
@@ -112,10 +128,10 @@ function read(dataDir, project) {
   const key = projectKey.keyOf(project);
   const all = [...formerOf(dataDir, project).map((f) => readFile(f)), readFile(fileOf(dataDir, project), key)];
   /** @type {Store} */
-  const out = { project: key, allow: [], lines: {} };
+  const out = { project: key, allow: [], lines: {}, born: {} };
   for (const s of all.filter((x) => x !== null).sort((a, b) => a.mtime - b.mtime)) {
     for (const a of s.allow) if (!out.allow.some((x) => x.pattern === a.pattern)) out.allow.push(a);
-    Object.assign(out.lines, s.lines);
+    for (const [id, line] of Object.entries(s.lines)) keep(out, id, line, s.born[id]);
   }
   return out;
 }
@@ -204,17 +220,30 @@ function isFile(project, word, soon = false) {
 /** @param {string} word */
 const isName = (word) => NAME.test(word) && /[\p{L}\p{N}]/u.test(word) && !word.split(',').some((n) => n.startsWith('-'));
 
-/** @param {string} project @param {string} id @param {string[]} ws @param {string[]} pattern @param {boolean} [soon] */
-function fits(project, id, ws, pattern, soon) {
+/** What of the pattern stands at each word of the command; null if there are too many words or too few. @param {string[]} ws @param {string[]} pattern */
+function laid(ws, pattern) {
   const at = pattern.indexOf(FILES);
   const extra = ws.length - pattern.length;
-  if (at < 0 ? extra !== 0 : extra < 0) return false;
-  return ws.every((w, i) => {
-    const p = at < 0 || i < at ? pattern[i] : i <= at + extra ? FILES : pattern[i - extra];
+  if (at < 0 ? extra !== 0 : extra < 0) return null;
+  return ws.map((_w, i) => (at < 0 || i < at ? pattern[i] : i <= at + extra ? FILES : pattern[i - extra]));
+}
+
+/** @param {string} project @param {string} id @param {string[]} ws @param {string[]} pattern @param {boolean} [soon] */
+function fits(project, id, ws, pattern, soon) {
+  const by = laid(ws, pattern);
+  return !!by && ws.every((w, i) => {
+    const p = by[i];
     if (p === FILES) return isFile(project, w, soon);
     if (p === NAMES) return isName(w);
     return p === CARD ? w === id : w === p;
   });
+}
+
+/** The first file at the place for files that is not there yet; '' if the command does not fit the pattern for another reason too. @param {string} project @param {string} id @param {string[]} ws @param {string[]} pattern */
+function absentFile(project, id, ws, pattern) {
+  if (!fits(project, id, ws, pattern, true)) return '';
+  const by = laid(ws, pattern) || [];
+  return (ws.find((w, i) => by[i] === FILES && !isFile(project, w)) || '').replace(/"/g, '');
 }
 
 /** The program a word names, without its folder and ending. @param {string} word */
@@ -256,7 +285,7 @@ function suggest(project, id, ws) {
   ws.forEach((w, i) => {
     const prev = ws[i - 1] || '';
     const named = NAME_KEYS.has(prev) || (open[i] && (TEST_KEYS.has(prev) || (i === 2 && ws[0] === 'cargo')));
-    if (w === id && (open[i] || isValue(ws, i))) out.push(CARD);
+    if (w === id && (named || CARD_KEYS.has(prev) || (open[i] && !isValue(ws, i)))) out.push(CARD);
     else if (i && named && isName(w)) out.push(NAMES);
     else if (open[i] && !isValue(ws, i) && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
       if (!files) out.push(FILES);
@@ -271,7 +300,7 @@ function suggest(project, id, ws) {
  * Whether the check command of this card may be run now: only when st is "ok". The card is given as it is on the disk now.
  * none: there is no command; new: it is not approved; changed: it is not the one the agent started with (was);
  * bad: such a command is never run (why, what); broken: the approvals cannot be read (what).
- * later: it is new only because a file it names is not there yet.
+ * later: it is new only because a file it names (absent) is not there yet.
  * @param {string} dataDir @param {string} project @param {Card} card @param {string} [root] where its files lie, if in a copy of the project @returns {Verdict}
  */
 function verdict(dataDir, project, card, root = project) {
@@ -293,7 +322,8 @@ function verdict(dataDir, project, card, root = project) {
   const find = (/** @type {boolean} */ soon) => s.allow.find((a) => { try { return fits(root, card.id, ws, patternWords(a.pattern), soon); } catch { return false; } });
   const found = find(false);
   if (found) return { st: 'ok', line, pattern: found.pattern, ...changed };
-  return { st: 'new', line, pattern: suggest(root, card.id, ws), ...(find(true) ? { later: true } : {}), ...changed };
+  const later = find(true);
+  return { st: 'new', line, pattern: suggest(root, card.id, ws), ...(later ? { later: true, absent: absentFile(root, card.id, ws, patternWords(later.pattern)) } : {}), ...changed };
 }
 
 /** The command of the card, or that it has none, is kept from the start of its agent. @param {string} dataDir @param {string} project @param {string} id */
@@ -312,7 +342,10 @@ function approve(dataDir, project, card, o) {
   if (line) {
     const ws = commandWords(line);
     const p = patternWords(o.pattern);
-    if (!fits(project, card.id, ws, p)) throw new CheckError('other');
+    if (!fits(project, card.id, ws, p)) {
+      const file = absentFile(project, card.id, ws, p);
+      throw file ? new CheckError('absent', file) : new CheckError('other');
+    }
     const pattern = p.join(' ');
     if (!s.allow.some((a) => a.pattern === pattern)) {
       if (s.allow.length >= ALLOW_MAX) throw new CheckError('many', String(ALLOW_MAX));
@@ -320,7 +353,7 @@ function approve(dataDir, project, card, o) {
     }
   }
   // The line kept is the one of the key: the words of a card are not in it.
-  if (Object.hasOwn(s.lines, card.id)) s.lines[card.id] = card.words ? '' : line;
+  if (Object.hasOwn(s.lines, card.id) && !anew(s, card)) s.lines[card.id] = card.words ? '' : line;
   write(dataDir, project, s);
 }
 
@@ -334,18 +367,23 @@ function forget(dataDir, project, card) {
 
 /**
  * The agents of these cards are about to start: their commands are kept, an empty one too, so that a command the agent
- * writes is seen. A command that is kept already stays: only the person replaces it. A card with a command does not start
+ * writes is seen. A command that is kept already stays: only the person replaces it, or a new card with the number of the old one. A card with a command does not start
  * without this (CheckError); one without a command does, and the error comes back in the answer.
  * undo is for a tab that did not open.
  * @param {string} dataDir @param {string} project @param {Card[]} cards @returns {{ error: string, undo: () => void }}
  */
 function remember(dataDir, project, cards) {
-  /** @type {string[]} */
-  const mine = [];
+  /** What was kept under these numbers before, if anything. @type {Map<string, { line: string, born: string } | null>} */
+  const mine = new Map();
   try {
     const s = read(dataDir, project);
-    for (const c of cards) if (!Object.hasOwn(s.lines, c.id)) { s.lines[c.id] = lineOf(c); mine.push(c.id); }
-    if (mine.length) write(dataDir, project, s);
+    for (const c of cards) {
+      const had = Object.hasOwn(s.lines, c.id);
+      if (had && !anew(s, c)) continue;
+      mine.set(c.id, had ? { line: s.lines[c.id] || '', born: s.born[c.id] || '' } : null);
+      keep(s, c.id, lineOf(c), c.created);
+    }
+    if (mine.size) write(dataDir, project, s);
   } catch (e) {
     if (cards.some(lineOf)) throw e;
     return { error: String(/** @type {any} */ (e).message), undo: () => {} };
@@ -353,10 +391,10 @@ function remember(dataDir, project, cards) {
   return {
     error: '',
     undo: () => {
-      if (!mine.length) return;
+      if (!mine.size) return;
       try {
         const s = read(dataDir, project);
-        for (const id of mine) delete s.lines[id];
+        for (const [id, had] of mine) { if (had) keep(s, id, had.line, had.born); else { delete s.lines[id]; delete s.born[id]; } }
         write(dataDir, project, s);
       } catch { /* the line stays: the person will be asked once more than needed */ }
     },

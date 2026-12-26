@@ -1661,7 +1661,7 @@ module.exports = (ctx) => {
   const soloPass = (b) => {
     /** The check command of a card that has left the queue, as it was last seen there: the main session could have changed it in the same write. @param {any} c */
     const keepSeen = (c) => {
-      const kept = keepLines([soloLine.has(c.id) ? { ...c, check_run: soloLine.get(c.id) } : c]);
+      const kept = keepLines([soloLine.has(c.id) ? { ...c, check_run: soloLine.get(c.id), status: 'в очереди' } : c]);
       if ('error' in kept) ctx.log(kept.error);
     };
     const recs = soloOf();

@@ -284,8 +284,8 @@ describe('a pattern', () => {
     await p.ok('npm test {файлы}');
     expect(await p.state('t2')).toMatchObject({ st: 'new', later: true, absent: 'src/new.test.ts' });
     expect(await p.allow('npm run lint {файлы}', 't3')).toMatchObject({ error: 'absent', what: 'src/new.test.ts' });
-    // The file is not what is wrong here.
-    expect(await p.allow('npm run {файлы}', 't3')).toMatchObject({ error: 'other' });
+    // The file is not all that is wrong here.
+    expect(await p.allow('npm test {файлы}', 't3')).toMatchObject({ error: 'other' });
     expect(await p.state('t3')).not.toHaveProperty('absent');
   });
 
@@ -554,7 +554,7 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     const again = '2026-12-20 10:00';
     p.write('t1', 'npm test c.js', 'в очереди', again);
     expect((await p.state()).st).toBe('ok');
-    await p.launch();
+    expect((await p.handle('creditsSend', 't1')).error).toBeUndefined();
     p.write('t1', 'npm test b.js', 'в работе', again);
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test c.js' });
   });
@@ -566,7 +566,11 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     await p.kept('t1');
     const again = '2026-12-20 10:00';
     p.write('t1', 'npm test c.js', 'в очереди', again);
-    await p.handle('sync');
+    const seen = async () => {
+      await p.handle('sync');
+      return (await p.handle('board')).cards.find((c: any) => c.id === 't1').created;
+    };
+    await expect.poll(seen, { timeout: 5000 }).toBe(again);
     p.write('t1', 'npm test c.js', 'в работе', again);
     p.write('t2', 'npm test b.js', 'в работе');
     await p.kept('t2');
