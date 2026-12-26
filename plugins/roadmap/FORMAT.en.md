@@ -551,7 +551,7 @@ One record is one line of JSON. The list is only appended to; for each file the 
 
 - `kermach docs add path [--kind kind] [--link t12,c1] [--date YYYY-MM-DD]` — add a document or change its record: only what is named changes, an empty `--kind` or `--link` clears the field. The numbers of a card, a phase and a condition must exist.
 - `kermach docs list` — all documents, the outdated ones last.
-- `kermach docs find "words"` — a search by words in the file name and in the text, up to 10. Words are compared as in `kermach roadmap find`. A file that is not text or is larger than 1 MB is looked for by its name only, and that is said. In the text of a file that is not UTF-8 (Windows-1251, for example) only plain Latin letters and digits are found, and that is said too.
+- `kermach docs find "words"` — a search by words in the file name and in the text, up to 10. Words are compared as in `kermach roadmap find`. A file that is not text or is larger than 1 MB is looked for by its name only, and that is said. In the text of a file that is not UTF-8, as a whole or in places (Windows-1251, for example), words that are not in plain Latin letters and digits may not be found, and that is said too.
 - `kermach docs old path` — mark as outdated, `--off` — take the mark away.
 
 A document is a file inside the project. A path that leads out of the project, by itself or through a link, is not taken; a line of the list with such a path is not read. A file that is gone leaves its record, marked "no file". A line that is not read stays in the file, with a remark about it. A list larger than 1 MB is not read, and the program does not write one. The file of the list itself cannot be added as a document.

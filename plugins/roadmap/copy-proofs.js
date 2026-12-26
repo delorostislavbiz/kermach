@@ -1,6 +1,7 @@
 // A card closed from a copy of the project (bin/src/kermach.ts, roadmap close): its proofs go to the project, and its words name
 // the files as they are in the project. The copy goes away one day, and its ignored files do not come with a merge.
 // The files of the copy stay where they are: the agent may still need them.
+const { isUtf8 } = require('node:buffer');
 const fs = require('node:fs');
 const path = require('node:path');
 const board = require('./board.js');
@@ -42,12 +43,28 @@ function isNewer(from, to) {
   return own.size !== theirs.size || !fs.readFileSync(from).equals(fs.readFileSync(to));
 }
 
-/** Through a file beside it, so that a break does not leave a half; the time is that of the work. @param {string} from @param {string} to */
-function put(from, to) {
+/**
+ * The list of the card with the full paths into the copy as paths from the project, as in the words of the card; null: it goes as it is,
+ * there is no such path or it is not UTF-8. @param {string} file @param {string} copy
+ */
+function localList(file, copy) {
+  const bytes = fs.readFileSync(file);
+  if (!isUtf8(bytes)) return null;
+  const text = bytes.toString('utf8');
+  const out = localWords(text, copy);
+  return out === text ? null : out;
+}
+
+/**
+ * Through a file beside it, so that a break does not leave a half; the time is that of the work. text stands in the place of what is in
+ * the file. @param {string} from @param {string} to @param {string | null} [text]
+ */
+function put(from, to, text = null) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   const tmp = `${to}.${process.pid}.tmp`;
   try {
-    fs.copyFileSync(from, tmp);
+    if (text === null) fs.copyFileSync(from, tmp);
+    else fs.writeFileSync(tmp, text);
     const st = fs.statSync(from);
     fs.utimesSync(tmp, st.atime, st.mtime);
     fs.renameSync(tmp, to);
@@ -60,11 +77,12 @@ function put(from, to) {
  * Brings the proofs of a card from a copy into the project: the folder .kermach/proofs/<id> to the same place, and the named files that lie
  * elsewhere in the copy into it, under their path from the copy: close looks for a path there too, so the words of the card stay true.
  * A file git wrote when the copy was made (stale) is not brought: the project has it. Of two files the newer one stays.
+ * In the list of the card (checklist.md) the full paths into the copy become paths from the project.
  * An error of the disk is thrown: the caller does not close the card then.
- * @param {{ copy: string, home: string, id: string, named: string[], stale: (file: string) => boolean }} o named: full paths
+ * @param {{ copy: string, home: string, id: string, named: string[], stale: (file: string) => boolean, maxBytes?: number }} o named: full paths
  * @returns {{ many: number } | { brought: Map<string, string> }} many: too many files, or too large, nothing is written; brought: a named file and its path from the project
  */
-function bring({ copy, home, id, named, stale }) {
+function bring({ copy, home, id, named, stale, maxBytes = MAX_BYTES }) {
   const parts = ['.kermach', 'proofs', id];
   const own = path.join(copy, ...parts);
   const real = fs.realpathSync.native(copy);
@@ -87,8 +105,13 @@ function bring({ copy, home, id, named, stale }) {
   }
   const list = [...plan].filter(([f]) => !stale(f));
   const bytes = list.reduce((n, [f]) => n + fs.statSync(f).size, 0);
-  if (list.length > MAX_FILES || bytes > MAX_BYTES) return { many: list.length };
-  for (const [f, at] of list) if (isNewer(f, path.join(home, at))) put(f, path.join(home, at));
+  if (list.length > MAX_FILES || bytes > maxBytes) return { many: list.length };
+  // Under any case of the letters, as board.js knows the list of a card.
+  const cardList = path.join(...parts, board.CHECKLIST).toLowerCase();
+  for (const [f, at] of list) {
+    const to = path.join(home, at);
+    if (isNewer(f, to)) put(f, to, at.toLowerCase() === cardList ? localList(f, copy) : null);
+  }
   return { brought };
 }
 

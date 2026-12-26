@@ -107,10 +107,10 @@ const TEXT = {
     'searched by name only in {n}: the file is not text, too large or not readable',
     'nur nach dem Namen gesucht bei {n}: keine Textdatei, zu groß oder nicht lesbar'],
   otherCode: [
-    'не в UTF-8: {n} — в их тексте находятся только латинские буквы без знаков и цифры',
-    'не в UTF-8: {n} — в їхньому тексті знаходяться лише латинські літери без знаків і цифри',
-    'not in UTF-8: {n} — in their text only plain Latin letters and digits are found',
-    'nicht in UTF-8: {n} — in ihrem Text werden nur lateinische Buchstaben ohne Zeichen und Ziffern gefunden'],
+    'не в UTF-8: {n} — слова не латиницей в их тексте могут не находиться',
+    'не в UTF-8: {n} — слова не латиницею в їхньому тексті можуть не знаходитися',
+    'not in UTF-8: {n} — words that are not in plain Latin letters and digits may not be found in their text',
+    'nicht in UTF-8: {n} — Wörter, die nicht nur aus einfachen lateinischen Buchstaben und Ziffern bestehen, werden in ihrem Text womöglich nicht gefunden'],
   shown: ['показано {n} из {m}', 'показано {n} з {m}', 'shown {n} of {m}', 'angezeigt {n} von {m}'],
   old: ['устарел', 'застарів', 'outdated', 'veraltet'],
   gone: ['файла нет', 'файлу немає', 'no file', 'Datei fehlt'],
@@ -339,8 +339,8 @@ function state(project, rel) {
 }
 
 /**
- * The text of a document to look in, or null when it is not text, is too large or is not read. other: it is not UTF-8, so only its
- * Latin letters and digits are read right.
+ * The text of a document to look in, or null when it is not text, is too large or is not read. other: it is not UTF-8, so words
+ * that are not in plain Latin letters and digits may be read wrong.
  * @param {string} file @returns {{ body: string, other: boolean } | null}
  */
 function textOf(file) {

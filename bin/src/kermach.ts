@@ -950,6 +950,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     let summary = '';
     if (rest.length === 3 && rest[1] === '--summary') {
       summary = rest[2];
+      if (isFlag(summary)) die('после --summary нужно значение', 1);
       if (summary === '-') {
         const r = stdinText();
         if (r.warn) process.stderr.write(`${r.warn}\n`);
@@ -1033,7 +1034,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const a = rest[i];
       if (a === '--goal') {
         const v = rest[++i];
-        if (v === undefined || !v.trim()) die('после --goal нужно значение', 1);
+        if (v === undefined || !v.trim() || isFlag(v)) die('после --goal нужно значение', 1);
         goal = v.trim();
       } else if (/^--\S+$/.test(a) && a !== '--help')
         die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
@@ -1098,7 +1099,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     }
     // t2041: answer tN --text-file path — a long answer in a file, not on the command line.
     else if (rest[2] === '--text-file') {
-      if (rest.length !== 4 || !String(rest[3] || '').trim())
+      if (rest.length !== 4 || !String(rest[3] || '').trim() || isFlag(rest[3]))
         die(
           'roadmap answer: после --text-file нужен один путь к файлу, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help',
           1,
@@ -1120,8 +1121,10 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     if (rest.length === 2 && rest[1] === '--all') return { human: true, all: true };
     if (/^f\d{1,6}\.\d{1,4}$/.test(rest[1] || '')) {
       if (rest.length === 3 && rest[2] === '--done') return { human: true, ref: rest[1], mark: 'done' };
-      if (rest.length === 4 && rest[2] === '--skip' && rest[3].trim())
+      if (rest.length === 4 && rest[2] === '--skip' && rest[3].trim()) {
+        if (isFlag(rest[3])) die('после --skip нужно значение', 1);
         return { human: true, ref: rest[1], mark: 'skip', why: rest[3] };
+      }
     }
     die(
       'roadmap human: не понял аргументы. Нужно kermach roadmap human [--all], kermach roadmap human fN.K --done или kermach roadmap human fN.K --skip "причина". Справка — kermach roadmap --help',
@@ -1246,7 +1249,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const v = rest[++i];
       if (!['--done', '--done-file', '--proof', '--used', '--no-file', '--tested'].includes(a))
         die(closeSay('не понял аргумент {a}. Справка — kermach roadmap --help', { a }), 1);
-      if (v === undefined || !v.trim())
+      if (v === undefined || !v.trim() || isFlag(v))
         die(
           a === '--no-file'
             ? closeSay(
@@ -1349,7 +1352,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const a = args[i];
       const val = () => {
         const v = args[++i];
-        if (v === undefined || !v.trim()) die(`после ${a} нужно значение`, 1);
+        if (v === undefined || !v.trim() || isFlag(v)) die(`после ${a} нужно значение`, 1);
         return v.trim();
       };
       if (verb === 'list' && a === '--all') o.all = true;

@@ -535,7 +535,7 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     const before = all();
     const r = roadmap(project, ...args);
     expect([r.status, r.stdout]).toEqual([1, '']);
-    expect(r.stderr).toContain(`после ${flag} нужн`);
+    expect(r.stderr).toContain(`после ${flag} нуж`);
     expect(all()).toEqual(before);
   });
 

@@ -556,10 +556,15 @@ function scan(dir) {
     if (m) byNum.set(Number(m[1]), [...(byNum.get(Number(m[1])) || []), e.name]);
     else {
       wrong.push(e.name);
-      if (e.isDirectory() && FILE_RE.test(e.name)) folders.add(e.name);
+      if (FILE_RE.test(e.name) && (e.isDirectory() || (e.isSymbolicLink() && isFolder(path.join(dir, e.name))))) folders.add(e.name);
     }
   }
   return { byNum, wrong, folders };
+}
+
+/** Whether a link leads to a folder; a broken one does not. @param {string} file */
+function isFolder(file) {
+  try { return fs.statSync(file).isDirectory(); } catch { return false; }
 }
 
 /** All goals of a project. Nothing is created and nothing changes on the disk; no goals is an empty answer. @param {string} project @returns {Goals} */
