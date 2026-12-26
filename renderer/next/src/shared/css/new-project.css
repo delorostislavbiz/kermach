@@ -65,6 +65,10 @@
   background: var(--hover);
   cursor: default;
 }
+/* As wide as the field beside it is high (ui-kermach.css). */
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg.np .pick {
+  width: 30px;
+}
 .dlg.np .err {
   color: var(--danger);
   font-size: 12px;

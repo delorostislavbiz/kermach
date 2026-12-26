@@ -11,6 +11,7 @@
 //     "240px minmax(0px, 1fr)", "calc(100% - 28px)", "calc(100vw - 32px)". Its own numbers are held, what the page makes of it is not.
 //   - What the styles say in units of the text moves in another font, and that is red.
 //   - An element that the page squeezes when the text grows is held to what the styles say.
+//   - `font-size` and `font-weight` are held in the own font only, `box-shadow` as any other number.
 // The scale and the size of the page are set here, so the screen of the computer does not matter either. The looks have pages of
 // two sizes: a number that the page counted from its own size is not the same in both.
 // To change a number: change it in the style and in the table; a red line says what the page has now.
@@ -129,6 +130,7 @@ electron.ipcMain.handle = (channel, answer) =>
   });
 
 const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./browser-common.cjs');
+const menusInside = require('./menu-inside.cjs');
 
 // The agents are found in the PATH: stand-ins, never the real ones. One more than Claude and Codex, which have items of
 // their own: the menu "+" has its group of agents then, on a computer with no agent at all too.
@@ -296,6 +298,8 @@ const sizes = async (wc, look, table, screen) => {
       return page[0] === want
         ? `is ${want} on the page, and no number of the styles: they say ${styles[0] || 'nothing'}`
         : `is ${styles[0] || 'nothing'}, the table says ${want}`;
+    // The size and the weight of a font are read in the own font alone: the other two change them.
+    if (name.startsWith('font-')) return '';
     const moved = styles.find((x) => x !== want);
     if (moved) return `follows the text: ${want}, then ${moved}`;
     // A share of the room: the page makes a number of it that is nobody's.
@@ -604,6 +608,18 @@ const steps = async (p, d) => {
     await press('#toBack', automations);
     await shown('[data-open]', automations);
   }
+
+  // The last step: it leaves the pages small and in German.
+  await menusInside({
+    check,
+    until,
+    wear,
+    set: (settings) => js(`window.kermach.settings.set(${JSON.stringify(settings)}).then(() => true)`),
+    menus: [
+      { name: 'the menu of a tab', wc: p.wc, of: row, id: 'rename', word: 'common.rename' },
+      { name: 'the menu of a project', wc: projects, of: '#list [data-id]', id: 'look', word: 'projects.cvetIZnachok' },
+    ],
+  });
 
   const lost = [];
   for (const [table, screens] of Object.entries(TABLES))
