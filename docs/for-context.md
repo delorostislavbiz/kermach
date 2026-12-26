@@ -13,7 +13,7 @@ working copy and not inside it: inside, `pnpm`, `tsgo` and `vp` would see their 
 | `opencode` | https://github.com/anomalyco/opencode | `dev` | `0038c6b861` (13.12.2026) |
 
 Pulled on 15.12.2026 (`docs/answers-05-outline.md` §5.4), again before S2 (`docs/answers-05-spikes.md` §5.4): `effect` first, `tsgo` second, the others with `--ff-only`;
-`opencode` stays at its commit. The lockfile bundles `effect` 4.2.2: look APIs up at the tag `effect@4.2.2`.
+`opencode` stays at its commit. The lockfile bundles `effect` 4.2.2: look APIs up at the tag `effect@4.2.2` (`git fetch --tags`: it is newer than the commit in the table).
 
 Full clones of the default branch. The six stay siblings: `docs-effect` is built from `../website` and `../effect`.
 
