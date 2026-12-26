@@ -395,6 +395,35 @@ const run = async () => {
       hold(name, { painted: await js(paintedOf(sel)), focus: await focus(), asked: asked(), ...facts });
       await shot(name);
     };
+    /**
+     * What lies over what in the dialog on the screen, and what is cut; nothing is right. The page is 600 high, so a tall
+     * dialog has less room than it asks for: only its list may give way. Its buttons are at hand without a scroll.
+     */
+    const crowded = () =>
+      js(`(() => {
+        const dialog = document.querySelector('.dlg');
+        const body = dialog.querySelector('.dlg-body');
+        const box = (el) => el.getBoundingClientRect();
+        const called = (el) => el.className || el.localName;
+        const rows = (el) => [...el.children].filter((x) => x.getClientRects().length);
+        const wrong = [];
+        for (const button of dialog.querySelectorAll('.btns button')) {
+          const { left, top, width, height } = box(button);
+          if (document.elementFromPoint(left + width / 2, top + height / 2) !== button) wrong.push(called(button) + ' is out of reach');
+        }
+        body.scrollTop = body.scrollHeight;
+        for (const part of [body, ...body.querySelectorAll('.sec')]) {
+          const all = rows(part);
+          all.forEach((el, i) => {
+            const over = i + 1 < all.length ? box(el).bottom - box(all[i + 1]).top : box(el).bottom - box(part).bottom;
+            if (over > 1) wrong.push(called(el) + ' is ' + Math.round(over) + ' over what is under it');
+            if (el.scrollHeight > el.clientHeight + 1 && !['auto', 'scroll'].includes(getComputedStyle(el).overflowY))
+              wrong.push(called(el) + ' is cut by ' + (el.scrollHeight - el.clientHeight));
+          });
+        }
+        body.scrollTop = 0;
+        return wrong;
+      })()`);
     const type = async (text) => {
       wc.sendInputEvent({ type: 'keyDown', keyCode: 'A', modifiers: ['control'] });
       await js(`document.activeElement.select?.(), 0`);
@@ -443,6 +472,8 @@ const run = async () => {
       ]) {
         await ask(name, words);
         await paint(`${at}, ${name}, ${words.replace('…', '')}`, '.dlg');
+        const wrong = await crowded();
+        check(`${at}, ${name}, ${words}: nothing lies over another in the dialog`, !wrong.length, wrong.join('; '));
         await escape();
       }
       await press('#addMenu');
