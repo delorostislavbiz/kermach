@@ -1807,6 +1807,7 @@ fn y() { f(); } //= a
       'a function of extern "C" in an inner module',
       `use a::f;
 mod sys {
+    use super::*;
     extern "C" {
         fn f();
     }
@@ -1858,6 +1859,38 @@ fn x() {
     fn f() {}
     f(); //= own? a?
 }
+`,
+    ],
+    [
+      'a function under #[cfg] inside a function, and there is no other',
+      `fn x() {
+    #[cfg(unix)]
+    fn f() {}
+    f(); //= own
+}
+`,
+    ],
+    [
+      'a use line under #[cfg] in a function that leads out of the map: otherwise it is the one outside',
+      `use a::f;
+fn x() {
+    #[cfg(unix)]
+    use std::z::f;
+    f(); //= a?
+}
+fn y() {
+    #[cfg(unix)]
+    use gone::f;
+    f(); //= a?
+}
+`,
+    ],
+    [
+      'a use line of the language under #[cfg] next to a star',
+      `#[cfg(unix)]
+use std::z::f;
+use a::*;
+fn x() { f(); } //= a?
 `,
     ],
     [
@@ -2054,10 +2087,9 @@ fn go() {
   it('a macro of the file itself with `pub(crate) use` under #[cfg] is that macro', async () => {
     const lib = `#[cfg(unix)]
 macro_rules! own { () => {} }
-#[cfg(unix)]
+#[cfg(all(unix, test))]
 pub(crate) use own;
 mod m {
-    use crate::b::deep;
     fn t() { own!(); } // own
 }
 `;
@@ -2075,6 +2107,10 @@ enum E {
     B = lower, // variant in small letters
 }
 struct Kit { cb: fn() }
+struct Other;
+impl Other {
+    fn cb(&self) {}
+}
 fn go(k: Kit) {
     h((cb)); // brackets
     (cb)(); // call
@@ -2093,6 +2129,8 @@ fn go(k: Kit) {
     // Each place is named once.
     expect(calledFrom(r, 'cb')).toEqual({
       'src/lib.rs:3': at('brackets', 'call', 'call twice', 'closure', 'comparison'),
+      // (k.cb)() calls a field, not a method.
+      'src/lib.rs:12': [],
     });
   });
 
