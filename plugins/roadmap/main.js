@@ -1601,6 +1601,11 @@ module.exports = (ctx) => {
    * @param {any} b the board
    */
   const soloPass = (b) => {
+    /** The check command of a card that has left the queue, as it was last seen there: the main session could have changed it in the same write. @param {any} c */
+    const keepSeen = (c) => {
+      const kept = keepLines([soloLine.has(c.id) ? { ...c, check_run: soloLine.get(c.id) } : c]);
+      if ('error' in kept) ctx.log(kept.error);
+    };
     const recs = soloOf();
     const orch = taskOf('orch');
     const sid = orch ? orch.sid : '';
@@ -1657,8 +1662,7 @@ module.exports = (ctx) => {
         // A checked card is in work again: new work: the start time anew, the rounds from the first.
         if (!rec || (rec.grade && rec.grade.st === 'done')) {
           rec = { sid, from: sid, started: Date.now(), solo: true };
-          const kept = keepLines([c]);
-          if ('error' in kept) ctx.log(kept.error);
+          keepSeen(c);
         }
         if (rec !== recs[id]) ch[id] = rec;
         continue;
@@ -1671,9 +1675,7 @@ module.exports = (ctx) => {
         if (proj.has(c.phase) && (!(Number.isFinite(closed) && closed >= since) || String((c.extra && c.extra.checked) || '').trim())) continue;
         rec = { sid, from: sid, started: (Number.isFinite(closed) ? closed : Date.now()) - GRADE_SOLO_BACK_MS, solo: true };
         ctx.log(`${id}: фаза «сама» — карта закрыта без замеченного «в работе», изменения смотрю с ${hhmm(rec.started)}`);
-        // Its check command as it was last seen in the queue: since then the main session could have changed it.
-        const kept = keepLines([soloLine.has(id) ? { ...c, check_run: soloLine.get(id) } : c]);
-        if ('error' in kept) ctx.log(kept.error);
+        keepSeen(c);
       }
       const g = rec.grade;
       if ((g && (g.st === 'done' || g.st === 'stop')) || grading.has(id)) { if (rec !== recs[id]) ch[id] = rec; continue; }

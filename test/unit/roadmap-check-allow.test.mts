@@ -372,6 +372,7 @@ describe('a pattern', () => {
     ['deno run a.js', 'deno run b.js'],
     ['uv run a.js', 'uv run b.js'],
     ['go run ./a.js', 'go run ./b.js'],
+    ['go run ./a.js b.js', 'go run ./a.js c.js'],
     ['make -f a.js', 'make -f b.js'],
     ['npm run a.js', 'npm run b.js'],
     ['npx ./a.js', 'npx ./b.js'],

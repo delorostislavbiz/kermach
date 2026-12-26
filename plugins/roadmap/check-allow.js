@@ -37,18 +37,21 @@ const POSIX = process.platform !== 'win32';
 const BARE = /^[\p{L}\p{M}\p{N}_./\\@+[\]-]+$/u;
 const QUOTED = /^[\p{L}\p{M}\p{N}_./\\@+[\]() ,='#~-]+$/u;
 
-/** Programs that run what they are given, a file or a program of their own: that is a part of the command, not a place. */
-const RUNNERS = new Set(['node', 'bun', 'deno', 'tsx', 'ts-node', 'python', 'py', 'ruby', 'perl', 'php', 'java', 'dotnet', 'go', 'bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd', 'cscript', 'wscript',
-  'npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bunx', 'uv', 'uvx', 'vp', 'make', 'just', 'docker', 'podman']);
-/** What may stand between such a program and what it runs. */
+/** Programs that run a script of the project or another program: the next word is what they run. */
+const RUNNERS = new Set(['node', 'bun', 'deno', 'tsx', 'ts-node', 'python', 'py', 'ruby', 'perl', 'php', 'java', 'dotnet', 'bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd', 'cscript', 'wscript',
+  'npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bunx', 'uv', 'uvx', 'vp']);
+/** Of these only the checks are known: "go run" and "cargo install" do something else with the next words. */
+const TOOLS = new Set(['go', 'cargo']);
+/** What may stand between a program and what it runs. */
 const RUN_WORDS = new Set(['run', 'exec', 'dlx', 'x']);
+/** Programs and scripts that check what they are given, by the whole name. */
+const CHECKS = /^(?:(?:tests?|spec|e2e|lint|check|typecheck)(?:[:-][\p{L}\p{N}:_-]+)?|vitest|jest|mocha|ava|playwright|eslint|oxlint|biome|prettier|stylelint|tsc|pytest|unittest|ruff|mypy|rspec|phpunit)$/u;
 const KEY = /^(?:-|\/{1,2}[a-z]+$)/i;
 /** Keys without a value. After any other one the word may be its value: a config, a module, a folder. */
 const FREE_KEYS = new Set(['--', '--test', '--run']);
-/** Keys after which the name of a check stands; the short ones mean something else to a program that tests nothing. */
+/** Keys after which the name of a check stands; the short ones mean something else to a program that checks nothing. */
 const NAME_KEYS = new Set(['--only', '--grep', '--testNamePattern']);
 const TEST_KEYS = new Set(['-t', '-k', '-g', '-run']);
-const TESTS = /test|spec|jest|mocha/i;
 
 /** The answers of this module with a code: the window has the words for them. */
 class CheckError extends Error {
@@ -188,33 +191,45 @@ function fits(project, id, ws, pattern) {
 /** The program a word names, without its folder and ending. @param {string} word */
 const programOf = (word) => word.toLowerCase().replace(/"/g, '').replace(/^.*[/\\]/, '').replace(/\.(?:exe|cmd)$/, '').replace(/^python[\d.]+$/, 'python');
 
+/** Whether the word may be the value of the key before it. @param {string[]} ws @param {number} i */
+const isValue = (ws, i) => { const key = ws[i - 1] || ''; return KEY.test(key) && !FREE_KEYS.has(key) && !key.includes('='); };
+
 /**
- * Whether the word belongs to the command and never becomes a place for files: it may be the value of a key, or it is what
- * the last program before it runs. In doubt it does: a pattern with a word too many only asks the person once more.
- * @param {string[]} ws @param {number} i
+ * For every word of a command, whether only things to check stand there: after a known check, or after the script of the
+ * project that is run. What any other program does with a word is not known, it may run it, so the word belongs to the
+ * command. In doubt it does: a pattern with a word too many only asks the person once more.
+ * @param {string} project @param {string} id @param {string[]} ws @returns {boolean[]}
  */
-function isPart(ws, i) {
-  const ofKey = (/** @type {number} */ n) => KEY.test(ws[n - 1] || '') && !FREE_KEYS.has(/** @type {string} */ (ws[n - 1])) && !(ws[n - 1] || '').includes('=');
-  if (ofKey(i)) return true;
-  const from = ws.slice(0, i).findLastIndex((w) => RUNNERS.has(programOf(w)));
-  if (from < 0) return false;
-  const between = ws.slice(from + 1, i);
-  if (between.includes('--test') || (/^py/.test(programOf(/** @type {string} */ (ws[from]))) && between.includes('-m'))) return false;
-  const plain = between.filter((w, n) => !KEY.test(w) && !ofKey(from + 1 + n));
-  return plain.length === (RUN_WORDS.has(plain[0] || '') ? 1 : 0);
+function checked(project, id, ws) {
+  /** run: the next word is what is run; open: things to check; shut: nobody knows. @type {'run' | 'open' | 'shut'} */
+  let at = 'run';
+  let runner = '';
+  return ws.map((w, i) => {
+    const here = at === 'open';
+    if (at === 'shut') return false;
+    if (KEY.test(w)) { if (w === '--test' && runner === 'node') at = 'open'; return here; }
+    // "python -m" names what is run, the value of another key says nothing of the next word.
+    if (isValue(ws, i) && !(ws[i - 1] === '-m' && /^py/.test(runner))) return here;
+    const program = programOf(w);
+    if (RUNNERS.has(program) || (!i && TOOLS.has(program) && ws[1] === 'test')) { at = 'run'; runner = program; }
+    else if (CHECKS.test(program)) at = 'open';
+    else if (!(i && RUN_WORDS.has(program))) at = isFile(project, w) || (here && w === id) ? 'open' : 'shut';
+    return here;
+  });
 }
 
 /** The pattern offered to the person: what is likely to change from card to card, the rest word by word. @param {string} project @param {string} id @param {string[]} ws */
 function suggest(project, id, ws) {
   /** @type {string[]} */
   const out = [];
+  const open = checked(project, id, ws);
   let files = false;
   ws.forEach((w, i) => {
     const prev = ws[i - 1] || '';
-    const named = NAME_KEYS.has(prev) || (TEST_KEYS.has(prev) && ws.slice(0, i - 1).some((x) => TESTS.test(x))) || (i === 2 && ws[0] === 'cargo' && prev === 'test');
-    if (i && w === id) out.push(CARD);
+    const named = NAME_KEYS.has(prev) || (open[i] && (TEST_KEYS.has(prev) || (i === 2 && ws[0] === 'cargo')));
+    if (w === id && (open[i] || isValue(ws, i))) out.push(CARD);
     else if (i && named && isName(w)) out.push(NAMES);
-    else if (i && !isPart(ws, i) && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
+    else if (open[i] && !isValue(ws, i) && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
       if (!files) out.push(FILES);
       else if (out.at(-1) !== FILES) out.push(w);
       files = true;
