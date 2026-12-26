@@ -13,7 +13,8 @@
 // the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
 // terminals (S14), and "back to the column" takes it out; a site tab fills its place, and a held divider takes the mouse
-// from it; no error in the console of the page, no error dialog, no
+// from it; the parts of the frame stand edge to edge, a terminal keeps its last row and has the size the daemon has, and what
+// is drawn on it stays seen (frameProbe); no error in the console of the page, no error dialog, no
 // window seen.
 'use strict';
 const electron = require('electron');
@@ -338,6 +339,10 @@ const pageProbe = async (w) => {
     p.sid !== '' && p.on && p.shown && p.board && !p.xterm,
     JSON.stringify(p),
   );
+  if (['kermach', 'termius'].includes(await wc.executeJavaScript('document.documentElement.dataset.ui'))) {
+    const page = await wc.executeJavaScript(around('#panes > .pane.page.on'));
+    check('a page tab has no frame and no round corners', bare(page), JSON.stringify(page));
+  }
   // The file of the layout is written 300 ms after a change.
   await sleep(500);
   const shown = await wc.executeJavaScript('window.kermach.layout.get()');
@@ -671,6 +676,322 @@ const presetProbe = async (w) => {
   await files(before);
 };
 
+/**
+ * What is drawn around a tab in its part: its two pseudo-elements, and the lines and corners of the part itself. The frame of a
+ * card was a `::before` over the part, so a border of the part alone would not tell of it.
+ */
+const around = (pane) => `(() => {
+  const el = document.querySelector(${JSON.stringify(pane)});
+  if (!el) return null;
+  const s = getComputedStyle(el);
+  return { tinted: el.classList.contains('tinted'), focus: el.classList.contains('focus'),
+    before: getComputedStyle(el, '::before').content, after: getComputedStyle(el, '::after').content,
+    border: s.borderWidth, outline: s.outlineStyle, shadow: s.boxShadow, corners: s.borderRadius };
+})()`;
+/** Nothing is drawn around it: no frame, no corners. The line of the part with the keys (`::after`) is checked where it is. */
+const bare = (a) =>
+  !!a &&
+  !a.tinted &&
+  a.before === 'none' &&
+  a.border === '0px' &&
+  a.outline === 'none' &&
+  a.shadow === 'none' &&
+  a.corners === '0px';
+
+/**
+ * The frame of the looks Kermach and Termius Dark: the parts of the window stand edge to edge, and a terminal keeps what lies
+ * on it. A shell in "One", in "2 columns" and without the bottom line: it fills its part to the edges, its last row is whole
+ * and under nothing, and its rows and columns are those of the daemon. The frame of a colour of its own, the line of the part
+ * that has the keys and the frame of the project are on the screen; on macOS the title keeps the place of the three buttons.
+ * A terminal and a page without a colour of their own have no frame and no round corners. In the list a tab that waits for an
+ * answer has a line and a bold name. An empty part that is too low for its tabs can be scrolled to all of them.
+ */
+const frameProbe = async (w) => {
+  const js = (code) => w.webContents.executeJavaScript(code);
+  if (!['kermach', 'termius'].includes(await js('document.documentElement.dataset.ui'))) return;
+  const mac = await js(`(() => {
+    const root = document.documentElement;
+    root.classList.add('mac');
+    const left = getComputedStyle(document.getElementById('title')).paddingLeft;
+    const own = getComputedStyle(document.querySelector('#title .btns')).display;
+    root.classList.remove('mac');
+    return { left, own };
+  })()`);
+  check(
+    'on macOS the title leaves 84 px for the three buttons of the system and has none of its own',
+    mac.left === '84px' && mac.own === 'none',
+    JSON.stringify(mac),
+  );
+
+  const lay = (id) => choose(w, () => press(w, '#layoutBtn'), id);
+  await lay('k:one');
+  await press(w, '#plus');
+  await press(w, '#addShell');
+  const sid = await settled(
+    () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '',
+  );
+  const { connectDaemon } = require('./connect-daemon.cjs');
+  const { c } = await connectDaemon(require(path.join(ROOT, 'daemon', 'client.js')));
+  check('the daemon of the run answers', !!c && sid !== '');
+  if (!c || !sid) return;
+  guard.guardClient(c, String(process.env.KERMACH_PIPE));
+  const PANE = `#panes > .pane[data-sid="${sid}"]`;
+  const PLACE = `(() => {
+    const of = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    const pane = document.querySelector(${JSON.stringify(PANE)});
+    const screen = pane.querySelector('.xterm-screen');
+    const s = of(screen);
+    const bottom = document.getElementById('bottom');
+    const over = (y) => screen.parentElement.contains(document.elementFromPoint(s.left + 4, y));
+    return {
+      pane: of(pane), screen: s, side: of(document.getElementById('side')), row: of(document.getElementById('tabrow')),
+      floor: bottom.hidden ? innerHeight - parseFloat(getComputedStyle(document.body).paddingBottom) : of(bottom).top,
+      seen: over(s.top + 2) && over(s.bottom - 2), split: document.getElementById('panes').classList.contains('split'),
+      bottomLine: !bottom.hidden,
+    };
+  })()`;
+  /** The height of a row, from the first state: the font is the same in all. */
+  let cell = 0;
+  const near = (a, b) => Math.abs(a - b) < 0.6;
+  const stands = async (where, wanted) => {
+    const read = async () => {
+      const has = (await c.request('list', {})).sessions.find((x) => x.sid === sid) || {};
+      return { ...(await js(PLACE)), cols: has.cols, rows: has.rows };
+    };
+    const right = (p) => {
+      const one = (p.screen.bottom - p.screen.top) / p.rows;
+      const room = p.pane.bottom - p.screen.bottom;
+      return {
+        state: wanted(p),
+        edges: near(p.pane.left, p.side.right) && near(p.pane.top, p.row.bottom) && near(p.pane.bottom, p.floor),
+        rows: one > 8 && (!cell || Math.abs(one - cell) < 0.05) && room >= 2 && room < one + 12,
+        inside:
+          p.screen.left - p.pane.left >= 2 && p.pane.right - p.screen.right >= 2 && p.screen.top - p.pane.top >= 2,
+        seen: p.seen,
+      };
+    };
+    const all = (p) => Object.values(right(p)).every(Boolean);
+    const p = await settled(read, all);
+    check(
+      `${where}: the terminal reaches the left panel, the line over it and what is under it; its last row is whole and seen; the daemon has the rows and columns of the screen`,
+      all(p),
+      JSON.stringify({ ...right(p), ...p, cell }),
+    );
+    cell ||= (p.screen.bottom - p.screen.top) / p.rows;
+    return p;
+  };
+  const one = await stands('"One"', (p) => !p.split && p.bottomLine);
+  const alone = await js(around(PANE));
+  // The page shows the line again whenever it draws its items: it is held hidden for as long as the check looks.
+  await js(`(() => {
+    const line = document.getElementById('bottom');
+    window.__held = new MutationObserver(() => line.hidden || (line.hidden = true));
+    window.__held.observe(line, { attributes: true, attributeFilter: ['hidden'] });
+    line.hidden = true;
+    return 0;
+  })()`);
+  const taller = await stands('without the bottom line', (p) => !p.split && !p.bottomLine);
+  await js("window.__held.disconnect(); document.getElementById('bottom').hidden = false; 0");
+  await lay('k:cols2');
+  const half = await stands('"2 columns"', (p) => p.split && p.bottomLine);
+  const beside = await js(around(PANE));
+  check(
+    'a terminal without a colour of its own has no frame and no round corners, alone and in a part',
+    bare(alone) && bare(beside),
+    JSON.stringify({ alone, beside }),
+  );
+  check(
+    'the rows and columns follow the place: more rows without the bottom line, fewer columns in a part',
+    taller.rows >= one.rows && taller.pane.bottom > one.pane.bottom && half.cols < one.cols && half.rows < one.rows,
+    JSON.stringify([one, taller, half].map((p) => `${p.cols}x${p.rows}`)),
+  );
+
+  // What lies on a terminal in a part: its own frame over all of the part but the line of the keys, and the divider over
+  // the headers. A border is drawn in whole points of the screen, so at the scale of this computer 2 px may be 1.8.
+  await js(`window.kermach.term.update(${JSON.stringify(sid)}, { color: '#7B5CD6' }).then(() => true)`);
+  const marks = await settled(
+    () =>
+      js(`(() => {
+        const pane = document.querySelector(${JSON.stringify(PANE)});
+        const of = (el, part) => {
+          const s = getComputedStyle(el, part);
+          return { drawn: s.content !== 'none' && s.display !== 'none', z: Number(s.zIndex), at: [s.top, s.right, s.bottom, s.left].join(' '),
+            line: Math.round(parseFloat(s.borderTopWidth)) + 'px ' + s.borderTopColor, height: Math.round(parseFloat(s.height)) + 'px', ground: s.backgroundColor };
+        };
+        const accent = document.createElement('i');
+        accent.style.background = 'var(--accent)';
+        document.body.append(accent);
+        const wanted = getComputedStyle(accent).backgroundColor;
+        accent.remove();
+        const others = [...document.querySelectorAll('#panes > .pane.on:not(.focus)')];
+        return { tinted: pane.classList.contains('tinted'), frame: of(pane, '::before'), keys: of(pane, '::after'), accent: wanted,
+          head: Number(getComputedStyle(pane.querySelector(':scope > .phead')).zIndex),
+          grip: Number(getComputedStyle(document.querySelector('#panes > .lgrip')).zIndex),
+          focus: pane.classList.contains('focus'), others: others.filter((x) => of(x, '::after').drawn).length };
+      })()`),
+    (m) => m.tinted,
+  );
+  check(
+    'a tab with a colour of its own has its frame of 2 px inside the part, over the text and the header',
+    marks.tinted &&
+      marks.frame.drawn &&
+      marks.frame.line === '2px rgb(123, 92, 214)' &&
+      marks.frame.at === '0px 0px 0px 0px' &&
+      marks.frame.z > marks.head,
+    JSON.stringify(marks.frame),
+  );
+  check(
+    'the part that has the keys, and only it, has the line of the accent at its top, over its header and its own frame',
+    marks.focus &&
+      marks.keys.drawn &&
+      marks.keys.height === '2px' &&
+      marks.keys.at.startsWith('0px 0px') &&
+      marks.keys.ground === marks.accent &&
+      marks.keys.z > marks.frame.z &&
+      marks.keys.z > marks.head &&
+      marks.others === 0,
+    JSON.stringify(marks),
+  );
+  check(
+    'the divider of the parts is over their headers and under the frame of a colour',
+    marks.grip > marks.head && marks.grip < marks.frame.z,
+    JSON.stringify({ grip: marks.grip, head: marks.head, frame: marks.frame.z }),
+  );
+  const border = await js(`(() => {
+    const frame = document.getElementById('project-frame');
+    const wide = Math.floor(parseFloat(getComputedStyle(frame).borderTopWidth));
+    const under = ['title', 'side', 'center', 'bottom'].filter((id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return r.left < wide - 0.5 || r.top < wide - 0.5 || r.right > innerWidth - wide + 0.5 || r.bottom > innerHeight - wide + 0.5;
+    });
+    return { wide, under };
+  })()`);
+  check(
+    'the frame of the project is seen on all four sides: no part of the window is under it',
+    border.wide >= 1 && border.under.length === 0,
+    JSON.stringify(border),
+  );
+
+  // The row of a tab that waits for an answer: a line at its left and a bold name, no background of its own. The class comes
+  // from the state (tabs-drawings.json holds that); here it is put for the moment of the reading, as `mac` above, because a
+  // tab that waits calls the person. The second shell takes the screen, so the row of the first has no background by right.
+  await lay('k:one');
+  await press(w, '#plus');
+  await press(w, '#addShell');
+  const second = await settled(
+    () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '' && x !== sid,
+  );
+  const ROWS = `(() => {
+    const line = document.createElement('i');
+    line.style.color = 'var(--need)';
+    document.body.append(line);
+    const need = getComputedStyle(line).color;
+    line.remove();
+    const of = (sid) => {
+      const row = document.querySelector('#list > .term[data-sid="' + sid + '"]');
+      if (!row) return null;
+      const read = () => {
+        const s = getComputedStyle(row);
+        return { ground: s.backgroundColor + ' ' + s.backgroundImage, line: s.boxShadow, name: getComputedStyle(row.querySelector('.n')).fontWeight };
+      };
+      const now = { on: row.classList.contains('on'), seen: row.getClientRects().length > 0, had: row.classList.contains('need') };
+      const calm = read();
+      row.classList.add('need');
+      const waits = read();
+      row.classList.remove('need');
+      return { ...now, calm, waits };
+    };
+    return { need, other: of(${JSON.stringify(sid)}), open: of(${JSON.stringify(second)}) };
+  })()`;
+  const PLAIN = 'rgba(0, 0, 0, 0) none';
+  const rows = await settled(
+    () => js(ROWS),
+    (r) => !!r.open?.on && !!r.other && !r.other.on && r.other.calm.ground === PLAIN,
+  );
+  const both = [rows.other, rows.open];
+  check(
+    'the rows of two tabs are in the list, one of them open; one that does not wait has no line and no bold name, and no background when it is not open',
+    both.every((r) => r && r.seen && !r.had && r.calm.line === 'none' && Number(r.calm.name) < 600) &&
+      !rows.other.on &&
+      rows.open.on &&
+      rows.other.calm.ground === PLAIN &&
+      rows.open.calm.ground !== PLAIN,
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has no background of its own',
+    both.every((r) => r && r.waits.ground === r.calm.ground),
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has a line of 3 px at its left, in the colour of waiting',
+    both.every((r) => r && r.waits.line === `${rows.need} 3px 0px 0px 0px inset`),
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has a bold name',
+    both.every((r) => r && r.waits.name === '700'),
+    JSON.stringify(rows),
+  );
+
+  // An empty part with the tabs that are not in view, made too low for them: in the middle they would begin over the top of
+  // the part, where no scrolling goes. A third shell takes the place of the second, and the first, closed, leaves its part
+  // empty. The second, put into that part by its button, takes the keys from the third.
+  await lay('k:cols2');
+  await press(w, '#plus');
+  await press(w, '#addShell');
+  const third = await settled(
+    () => js("document.querySelector('#panes > .pane.on.focus:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '' && x !== sid && x !== second,
+  );
+  await js(`window.KermachTermClose(${JSON.stringify(sid)}, true)`);
+  const PICK = `#panes > .lslot button[data-sid="${second}"]`;
+  await until(() => js(`!!document.querySelector(${JSON.stringify(PICK)})`));
+  const slot = await js(`(() => {
+    const el = document.querySelector('#panes > .lslot');
+    if (!el || el.children.length < 2) return null;
+    const read = () => {
+      const [at, first, last] = [el, el.firstElementChild, el.lastElementChild].map((x) => x.getBoundingClientRect());
+      return { over: first.top - at.top, under: at.bottom - last.bottom };
+    };
+    const roomy = read();
+    const was = el.style.height;
+    el.style.height = '40px';
+    el.scrollTop = 0;
+    const top = read();
+    el.scrollTop = el.scrollHeight;
+    const end = read();
+    el.scrollTop = 0;
+    el.style.height = was;
+    return { roomy, top, end };
+  })()`);
+  check(
+    'an empty part has its question and tabs in the middle, and when it is too low for them it is scrolled from the first to the last',
+    !!slot &&
+      slot.roomy.over > 40 &&
+      Math.abs(slot.roomy.over - slot.roomy.under) < 1.5 &&
+      slot.top.over >= 0 &&
+      slot.top.under < 0 &&
+      slot.end.under >= 0,
+    JSON.stringify(slot),
+  );
+  await press(w, PICK);
+  const left = await settled(
+    () => js(around(`#panes > .pane.on[data-sid="${third}"]`)),
+    (a) => !!a && !a.focus,
+  );
+  check(
+    'a terminal in the part without the keys has nothing drawn around it, nor the line of the keys',
+    bare(left) && !left.focus && left.after === 'none',
+    JSON.stringify(left),
+  );
+  for (const x of [third, second]) if (x) await js(`window.KermachTermClose(${JSON.stringify(x)}, true)`);
+  await until(async () => (await js('window.KermachTermTabs()')).length === 0);
+  c.close();
+};
+
 const run = async () => {
   try {
     let w = null;
@@ -745,8 +1066,8 @@ const run = async () => {
       s.addsBox && s.addsBox.display === 'none',
       JSON.stringify(s.addsBox),
     );
-    // index.html gives it 36 px; Kermach and Termius Dark 46 (ui-kermach-project.css, the window with #tabrow).
-    const high = ['kermach', 'termius'].includes(s.ui) ? 46 : 36;
+    // index.html gives it 36 px; Kermach and Termius Dark 48 (ui-kermach-project.css, the window with #tabrow).
+    const high = ['kermach', 'termius'].includes(s.ui) ? 48 : 36;
     check(
       `the title has the height of its look (${s.ui || 'none'}): ${high} px`,
       s.title && s.title.h === high,
@@ -964,6 +1285,7 @@ const run = async () => {
     await presetProbe(w);
     await siteProbe(w);
     await sizeProbe(w);
+    await frameProbe(w);
     // kermach tab list and kermach tab close, as main calls them through executeJavaScript (plugins/browser/cli.js:1063,
     // :1070, :1112): the window has no tab, so the list is empty and a sid it has not got is refused with code 4, as on the
     // legacy page (project-page.js:1157).

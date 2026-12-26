@@ -132,7 +132,8 @@ electron.ipcMain.handle = (channel, answer) =>
 const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./browser-common.cjs');
 const menusInside = require('./menu-inside.cjs');
 
-// The agents are found in the PATH: stand-ins, never the real ones.
+// The agents are found in the PATH: stand-ins, never the real ones. One more than Claude and Codex, which have items of
+// their own: the menu "+" has its group of agents then, on a computer with no agent at all too.
 const BIN = path.join(DATA, 'bin');
 fs.mkdirSync(BIN, { recursive: true });
 for (const n of ['claude', 'codex', 'grok']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');

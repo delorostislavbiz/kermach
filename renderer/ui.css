@@ -67,7 +67,7 @@ html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 #sideProj .cap .more { flex-shrink: 0; width: 20px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 14px; line-height: 1; }
 #sideProj .cap .more:hover { background: var(--selected, rgba(141,145,165,.16)); color: var(--text, inherit); }
 #sideProj .prow:not(.open):not(.on) { opacity: .75; }
-#sideProj .prow { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+#sideProj .prow { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
 #sideProj .prow:hover { background: var(--selected, rgba(141,145,165,.12)); }
 #sideProj .prow.on { background: var(--selected, rgba(141,145,165,.16)); cursor: default; font-weight: 600; }
 #sideProj .prow .tile { position: relative; width: 20px; height: 20px; border-radius: 5px; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }

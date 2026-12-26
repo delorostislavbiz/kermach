@@ -1,6 +1,6 @@
 {
   "Browser": {
-    "#panes > .pane.page": { "border-radius": { "studio": "0px", "deck": "0px", "new": "10px" } },
+    "#panes > .pane.page": { "border-radius": { "studio": "0px", "deck": "0px", "new": "0px" } },
     "#panes > .pane.page > .bbar": {
       "height": { "studio": "46px", "deck": "34px", "new": "36px" },
       "padding": { "studio": "0px 10px", "deck": "0px 6px", "new": "0px 8px" },
@@ -24,14 +24,14 @@
     "#panes div.bb[style*=\"margin\"]": { "margin": "0px 0px 0px 2px" },
     "#panes div.bb[style*=\"padding\"]": { "padding": "0px 7px 0px 5px" },
     "#panes div.bb[style*=\"gap\"]": { "gap": "4px" },
-    "#list > .term ~ .grp": { "margin": { "new": "6px 0px 0px" } },
+    "#list > .term ~ .grp": { "margin": { "new": "8px 0px 0px" } },
     ".bbar .bb[data-b=\"desktop\"]": { "margin": "0px 0px 0px 6px" },
     ".bbar .bb[data-b=\"human\"]": { "margin": "0px 0px 0px 6px" },
     ".bbar .bb[data-b=\"agent\"]": { "margin": "0px 0px 0px 6px" },
     ".bbar .bb[data-b=\"dev\"]": { "margin": "0px 0px 0px 6px" }
   },
   "Prompts": {
-    "#panes > .pane.page": { "border-radius": { "studio": "0px", "deck": "0px", "new": "10px" } },
+    "#panes > .pane.page": { "border-radius": { "studio": "0px", "deck": "0px", "new": "0px" } },
     ".prpane > .prl": { "width": "260px", "padding": "8px 0px" },
     ".prpane .prg": { "padding": "10px 12px 4px" },
     ".prpane .pri": { "padding": "4px 12px 4px 20px" },
@@ -80,7 +80,7 @@
     "#plugin-credits-panel .cr-tbl": { "border-width": "1px" }
   },
   "A document": {
-    "#panes > .pane.page.mdpane": { "border-radius": { "studio": "0px", "deck": "0px", "new": "10px" } },
+    "#panes > .pane.page.mdpane": { "border-radius": { "studio": "0px", "deck": "0px", "new": "0px" } },
     ".mdpane > .mdbar": {
       "height": { "studio": "46px", "deck": "34px", "new": "36px" },
       "padding": { "studio": "0px 14px", "deck": "0px 8px", "new": "0px 10px" },

@@ -271,7 +271,7 @@ const steps = async (p, d) => {
     await until(() => js(`document.documentElement.dataset.ui === ${JSON.stringify(ui)}`));
     await sleep(500);
   };
-  // The two looks differ in the rule of the counter: ui-kermach-project.css:202 gives it `order: 9` in "termius" and
+  // The two looks differ in the rule of the counter: ui-kermach-project.css gives it `order: 9` in "termius" and
   // "kermach" alike, so "kermach" is not run apart.
   const inBothLooks = async (name, own) => {
     for (const ui of ['studio', 'termius']) {
