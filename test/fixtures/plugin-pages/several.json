@@ -190,6 +190,45 @@
         "words": []
       }
     },
+    "another agent in a row": {
+      "calls": [],
+      "shows": {
+        "agents": [
+          "grok",
+          "codex"
+        ],
+        "models": [
+          "off",
+          [
+            "one",
+            "two"
+          ]
+        ],
+        "start": true,
+        "words": []
+      }
+    },
+    "the same agent in both rows": {
+      "calls": [],
+      "shows": {
+        "agents": [
+          "codex",
+          "codex"
+        ],
+        "models": [
+          [
+            "one",
+            "two"
+          ],
+          [
+            "one",
+            "two"
+          ]
+        ],
+        "start": true,
+        "words": []
+      }
+    },
     "the second copy is not made": {
       "calls": [
         [
@@ -200,7 +239,7 @@
           "projects:update",
           "copy-1",
           {
-            "name": "project — Claude"
+            "name": "project — Codex 1"
           }
         ],
         [
@@ -215,7 +254,7 @@
       ],
       "shows": {
         "agents": [
-          "claude",
+          "codex",
           "codex"
         ],
         "models": [
@@ -310,6 +349,11 @@
           "Claude (one)",
           "Codex"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [
@@ -317,9 +361,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           },
           {
@@ -328,8 +372,8 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mopen",
-              "mrm"
+              "open",
+              "remove"
             ]
           }
         ],
@@ -371,6 +415,11 @@
           "Claude (one)",
           "Codex"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [
@@ -378,9 +427,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           },
           {
@@ -389,9 +438,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           }
         ],
@@ -428,6 +477,11 @@
           "Claude (one)",
           "Codex"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [
@@ -435,9 +489,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           },
           {
@@ -446,9 +500,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           }
         ],
@@ -495,6 +549,11 @@
           "Claude (one)",
           "Codex"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [
@@ -502,9 +561,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           },
           {
@@ -513,9 +572,202 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "an older run": {
+      "calls": [
+        [
+          "git multiFiles",
+          "run-0",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-0",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-0",
+          0,
+          "main.js"
+        ],
+        [
+          "git multiDiff",
+          "run-0",
+          1,
+          "main.js"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "An older task",
+          "Claude (one)",
+          "Codex"
+        ],
+        "runs": [
+          "run-0",
+          "run-1",
+          "run-0"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "the last run again": {
+      "calls": [
+        [
+          "git multiFiles",
+          "run-1",
+          0
+        ],
+        [
+          "git multiFiles",
+          "run-1",
+          1
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          0,
+          "main.js"
+        ],
+        [
+          "git multiDiff",
+          "run-1",
+          1,
+          "main.js"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
+            ]
+          }
+        ],
+        "changes": [
+          [
+            "slow()",
+            "quick()"
+          ],
+          [
+            "slow()",
+            "quick()"
+          ]
+        ]
+      }
+    },
+    "the questions of the page are cancelled": {
+      "calls": [],
+      "shows": {
+        "words": [
+          "Make it faster",
+          "Claude (one)",
+          "Codex"
+        ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
+        "copies": [
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
+            ]
+          },
+          {
+            "files": [
+              "main.js",
+              "docs/more.txt"
+            ],
+            "buttons": [
+              "take",
+              "open",
+              "remove"
             ]
           }
         ],
@@ -544,6 +796,11 @@
           "Claude (one)",
           "Codex"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [
@@ -551,9 +808,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           },
           {
@@ -562,9 +819,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           }
         ],
@@ -604,13 +861,13 @@
           "git multiDiff",
           "run-1",
           0,
-          "docs/more.txt"
+          "main.js"
         ],
         [
           "git multiDiff",
           "run-1",
           1,
-          "docs/more.txt"
+          "main.js"
         ]
       ],
       "shows": {
@@ -619,6 +876,11 @@
           "Codex",
           "Claude (one)"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [
@@ -626,9 +888,9 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mtake",
-              "mopen",
-              "mrm"
+              "take",
+              "open",
+              "remove"
             ]
           },
           {
@@ -637,8 +899,8 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mopen",
-              "mrm"
+              "open",
+              "remove"
             ]
           }
         ],
@@ -680,13 +942,13 @@
           "git multiDiff",
           "run-1",
           0,
-          "docs/more.txt"
+          "main.js"
         ],
         [
           "git multiDiff",
           "run-1",
           1,
-          "docs/more.txt"
+          "main.js"
         ]
       ],
       "shows": {
@@ -694,6 +956,11 @@
           "Make it faster",
           "Claude (one)",
           "Codex"
+        ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
         ],
         "copies": [
           {
@@ -706,8 +973,8 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mopen",
-              "mrm"
+              "open",
+              "remove"
             ]
           }
         ],
@@ -751,6 +1018,11 @@
           "Claude (one)",
           "Codex"
         ],
+        "runs": [
+          "run-1",
+          "run-1",
+          "run-0"
+        ],
         "copies": [
           {
             "files": [],
@@ -762,8 +1034,8 @@
               "docs/more.txt"
             ],
             "buttons": [
-              "mopen",
-              "mrm"
+              "open",
+              "remove"
             ]
           }
         ],
@@ -784,6 +1056,14 @@
         ],
         [
           "git multiRuns"
+        ]
+      ],
+      "shows": null
+    },
+    "the form is cancelled": {
+      "calls": [
+        [
+          "git multiInfo"
         ]
       ],
       "shows": null

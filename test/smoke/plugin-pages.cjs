@@ -7,10 +7,14 @@
 //   "steps"     by the name of a step: `calls`, each call of the step in its order with its arguments, and `shows`, what is
 //               to be found on the screen after it
 // A step here says how it is done, its file says what came of it. A page may be drawn anew: the selectors of its steps change
-// then, and the calls do not. No words of a button and no classes are in the files.
-// Red: a call that is missing, one more, or with other arguments; a command with no answer in the files; a button that is not
-// on the screen, is off or is covered; a step without a record, a record without a step, an answer that nobody asked for; a
-// tab of the daemon or a program of an agent that a page started.
+// then, and the calls do not. A file calls a button by what it does, in the order of the lists here: its place, its words, its
+// id, class and data-act are only in this file.
+// Red, in what the steps do: a call that is missing, one more, or with other arguments; a command with no answer in the files;
+// a button that is not on the screen, is off or is covered; a step without a record, a record without a step, an answer that
+// nobody asked for; a tab of the daemon or a program of an agent that a page started.
+// Known not to be asked, so a loss there is not seen: the windows that only tell of a refusal (no agent, no Git, a
+// conversation that is not read), a merge that main refuses, whether a word of a terminal is a document (markdown:has), and
+// the rest of the History and Git panels.
 // To change a record: a red line says what the step gives now.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=plugin-pages); env as in browser-views.cjs.
 'use strict';
@@ -74,7 +78,7 @@ const calls = [];
 /** What came without an answer in the files. */
 const unknown = new Set();
 /** Asked by a timer too, so when and how often is nobody's concern: the files only answer them. */
-const POLLED = ['credits list', 'limits get', 'git multiStatus'];
+const POLLED = ['credits list', 'limits get', 'git multiStatus', 'history list', 'history status'];
 /** Asked again by a timer while something is open: the same call after itself counts once, over the steps too. */
 const REPEATED = ['credits log', 'markdown markdown:save-tabs'];
 /** The last call of each of those. */
@@ -83,7 +87,7 @@ const last = {};
 /** The plugins that are answered here for all they ask, and of the other two only what these windows ask. */
 const mine = (id, cmd) =>
   ['prompts', 'markdown', 'credits', 'limits'].includes(id) ||
-  (id === 'history' && cmd.startsWith('handoff')) ||
+  (id === 'history' && /^(handoff|list$|status$)/.test(cmd)) ||
   (id === 'git' && cmd.startsWith('multi'));
 /** The other channels that these pages use: the check serves them, and main does not. projects:open is told, not asked. */
 const CHANNELS = ['projects:copy', 'projects:update', 'projects:removeCopy', 'link:open'];
@@ -153,6 +157,8 @@ const IN_PAGE = `
     const text = el ? el.innerText : '';
     return words.filter((w) => text.includes(w)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
   };
+  /** Which of the buttons { what it does: selector } can be pressed, in the order of the list. */
+  const buttonsIn = (el, list) => Object.keys(list).filter((k) => all(list[k], el).some((b) => !b.disabled));
 `;
 /** @type {any} the window */
 let p;
@@ -214,6 +220,13 @@ const plus = async (id) => {
   await press('#newTab');
   await press(`#adds #${id}`);
 };
+/** The row of a plugin: it is not on the screen but in the menu of the right panel, which is opened for it. */
+const row = async (id) => {
+  await press('#rightShow');
+  await press('#rtabs [data-act="more"]');
+  await press(`.dlg-menu .item[data-id="${id}"]`);
+};
+const closeRight = () => press('#rtabs [data-act="close"]');
 /** An event of a plugin's main part. */
 const event = (id, name, payload) => p.wc.send('plugin:event', { id, event: name, payload: real(payload) });
 
@@ -265,6 +278,7 @@ const handoff = async (sid) => {
         alive: all('.warn', box).length > 0,
         to: [to.value, ...[...to.options].map((o) => o.value)],
         model: model.disabled ? 'off' : [...model.options].map((o) => o.value),
+        text: one('${DLG} [data-k="text"]').value,
       };`);
   const open = async () => {
     await inPage(`one('#list .term[data-sid="${sid}"]').dispatchEvent(
@@ -304,7 +318,15 @@ const handoff = async (sid) => {
     },
     async () => ({ ...(await shows()), 'the guess was told': guessed.length > known.length }),
   );
-  await at('it is cancelled', () => press(`${DLG} [data-do="no"]`));
+  // Nobody has touched the message: it goes as the program wrote it.
+  await at('it is handed off as it is', () => press(`${DLG} [data-do="yes"]`));
+  await at('the menu of a conversation opens it', async () => {
+    await press('#rightShow');
+    await press('#rtabs [data-op="plugin-history"]');
+    await press('#plugin-history-panel [data-k="codex:talk-2"] [data-do="menu"]');
+    await press('.dlg-menu .item[data-id="handoff"]');
+  });
+  await at('it is cancelled', () => press(`${DLG} [data-do="no"]`).then(closeRight));
 };
 
 /** "A task for several agents" and the page that compares what they did. */
@@ -324,14 +346,16 @@ const several = async () => {
     inPage(`
       const box = one('.gitmulti');
       return box && {
-        words: wordsIn(box, ${q(['Make it faster', 'Claude (one)', 'Codex'])}),
+        words: wordsIn(box, ${q(['Make it faster', 'An older task', 'Claude (one)', 'Codex'])}),
+        runs: all('.mruns', box).flatMap((x) => [x.value, ...[...x.options].map((o) => o.value)]),
         copies: all('.mcol', box).map((x) => ({
           files: all('.mf', x).map((f) => f.dataset.path),
-          buttons: ['mtake', 'mopen', 'mrm'].filter((b) => all('.' + b, x).some((el) => !el.disabled)),
+          buttons: buttonsIn(x, { take: '.mtake', open: '.mopen', remove: '.mrm' }),
         })),
         changes: all('.mdf', box).map((x) => wordsIn(x, ['quick()', 'slow()'])),
       };`);
   const [{ run: MADE }, STATUS] = [answers['git multiStart'], answers['git multiStatus']];
+  const OLDER = { ...MADE, id: 'run-0', time: MADE.time - 864e5, task: 'An older task' };
   const col = (n) => `.gitmulti .mcol[data-i="${n}"]`;
 
   await at('"+" opens the form', () => plus('addGitMulti'), form);
@@ -341,20 +365,32 @@ const several = async () => {
     form,
   );
   await at('without the third agent', () => press(`${DLG} .marow:nth-child(3) .mdel`), form);
+  await at('another agent in a row', () => choose(`${DLG} .marow:nth-child(1) .mag`, 'grok'), form);
+  await at('the same agent in both rows', () => choose(`${DLG} .marow:nth-child(1) .mag`, 'codex'), form);
   let copies = 0;
   after['projects:copy'] = () => {
     copies++;
     answers['projects:copy'] = copies === 2 ? { error: 'no room on the disk' } : { project: { id: `copy-${copies}` } };
   };
   await at('the second copy is not made', () => press(`${DLG} .go`), form);
-  after['git multiStart'] = () => (answers['git multiRuns'] = { runs: [MADE] });
+  after['git multiStart'] = () => (answers['git multiRuns'] = { runs: [MADE, OLDER] });
   await at('the agents start', async () => {
+    await choose(`${DLG} .marow:nth-child(1) .mag`, 'claude');
     await type(`${DLG} .marow:nth-child(1) .mmodel`, 'one');
     await press(`${DLG} .go`);
   });
   await at('an agent ends its work', () => (STATUS.items[1].state = 'done'));
   await at('another file', () => press('.gitmulti .mf[data-path="docs/more.txt"]'));
   await at('read again', () => press('.gitmulti .mrefresh'));
+  await at('an older run', () => choose('.gitmulti .mruns', OLDER.id));
+  await at('the last run again', () => choose('.gitmulti .mruns', MADE.id));
+  await at('the questions of the page are cancelled', async () => {
+    for (const button of [`${col(1)} .mtake`, `${col(0)} .mrm`, '.gitmulti .mforget']) {
+      await press(button);
+      await press(`${DLG} .cancel`);
+      await gone(DLG);
+    }
+  });
   await at('a copy is opened', () => press(`${col(1)} .mopen`));
   after['git multiTake'] = () => (STATUS.items[1].state = 'taken');
   await at('a solution is taken', async () => {
@@ -382,7 +418,15 @@ const several = async () => {
     await press('.gitmulti .mforget');
     await press(`${DLG} .yes`);
   });
+  await at('the form is cancelled', async () => {
+    await plus('addGitMulti');
+    await type(`${DLG} .mtext`, 'Make it faster');
+    await press(`${DLG} .cancel`);
+  });
 };
+
+/** The buttons that change the text of a document. */
+const TOOLS = ['bold', 'italic', 'strike', 'code', 'codeblock', 'h1', 'h2', 'h3', 'ul', 'ol', 'quote', 'link'];
 
 /** A document: the ways to open one, the three views, the buttons of the text, and what is not saved yet. */
 const documents = async () => {
@@ -416,14 +460,7 @@ const documents = async () => {
     () => inPage(`return all('.dlg .mdli').map((x) => x.title);`),
   );
   await at('one of them is opened', () => press('.dlg .mdli[data-i="1"]'));
-  await at(
-    'its buttons',
-    () => view('edit'),
-    () =>
-      inPage(
-        `return ['v', 'z', 't'].map((k) => all('.mdpane button[data-' + k + ']').map((x) => x.dataset[k]).join(' '));`,
-      ),
-  );
+  await at('only to edit', () => view('edit'));
   await at('typed', () => type(FIELD, 'One word'));
   await at('Ctrl+S', () => key('S', 'control'));
   await at('Ctrl+S with nothing to save', () => key('S', 'control'));
@@ -432,12 +469,40 @@ const documents = async () => {
     await press('.mdpane .mdtools [data-t="bold"]');
   });
   await at('the button that saves', () => press('.mdpane .mdsave'));
+  /** What each way to change the word "word" makes of it. */
+  const made = {};
+  const changed = async (what, act) => {
+    const text = () => inPage(`return one('${FIELD}').value;`);
+    await type(FIELD, 'word');
+    await inPage(`one('${FIELD}').select();`);
+    await act();
+    await until(async () => (await text()) !== 'word');
+    made[what] = await text();
+  };
+  await at(
+    'each button of the text',
+    async () => {
+      for (const t of TOOLS) await changed(t, () => press(`.mdpane .mdtools [data-t="${t}"]`));
+    },
+    async () => ({ ...made }),
+  );
+  await at(
+    'the keys of the text',
+    async () => {
+      for (const k of TOOLS) delete made[k];
+      for (const k of ['B', 'I', 'K']) await changed(`Ctrl+${k}`, () => key(k, 'control'));
+      await changed('Tab', () => key('Tab'));
+    },
+    async () => ({ ...made }),
+  );
   await at('both views, the text of the page follows', async () => {
     await view('split');
     await type(FIELD, 'Two words, [a file](more.pdf) and ![a picture](one.png)');
   });
   await at('a link to a file', () => press('.mdpane .mdview a'));
   await at('larger letters', () => press('.mdpane .mdsize [data-z="1"]'));
+  await at('letters as in the settings', () => press('.mdpane .mdsize .mdz'));
+  await at('smaller letters', () => press('.mdpane .mdsize [data-z="-1"]'));
   await at('the file has changed on the disk', () => onDisk('From the disk'));
   await at('the own text is kept', () => press('.mdnote [data-a="keep"]'));
   await at('it has changed once more, and is loaded', async () => {
@@ -450,6 +515,39 @@ const documents = async () => {
     await press('#list .term.on .x');
     await press('.dlg .cancel');
     await gone('.dlg');
+  });
+  const SAVED = answers['markdown markdown:save'];
+  await at('closed with a change that main cannot save: it stays', async () => {
+    answers['markdown markdown:save'] = { ok: false, error: 'no room on the disk' };
+    await press('#list .term.on .x');
+    await press('.dlg .save');
+  });
+  await at('closed, and the change is saved', async () => {
+    answers['markdown markdown:save'] = SAVED;
+    await press('#list .term.on .x');
+    await press('.dlg .save');
+  });
+  await at('one is found by its name', async () => {
+    READ.text = '[a site](https://example.com/page) and [the notes](../notes.md)';
+    await plus('addMarkdownOpen');
+    await type('.dlg .field', 'more');
+    key('Return');
+  });
+  // A tab of a site would go to the network, so Browser gives none here: the address goes to main.
+  await at(
+    'a link to a site',
+    async () => {
+      await inPage(`window.KermachBrowserOpen = (address) => void (window.siteAsked = address);`);
+      await press('.mdpane .mdview a[href^="https"]');
+    },
+    () => inPage(`return { 'asked for a tab': window.siteAsked };`),
+  );
+  await at('a link to another document', () => press('.mdpane .mdview a[href$="notes.md"]'));
+  await at('the other document is closed', () => press('#list .term.on .x'));
+  await at('changed in both views, then only to read', async () => {
+    await view('split');
+    await type(FIELD, 'Dropped');
+    await view('view');
   });
   await at('closed, and the change is dropped', async () => {
     await press('#list .term.on .x');
@@ -494,6 +592,7 @@ const prompts = async () => {
   await at('an agent of the project', () => who('agent:builder'));
   await at('the same once more: read again', () => who('agent:builder'));
   await at('an agent that is no more', () => who('agent:reviewer'));
+  await at('its row reads all anew', () => row('plugin-prompts').then(closeRight));
   await at('closed', () => press('#list .term.on .x'));
 };
 
@@ -502,14 +601,20 @@ const limits = async () => {
   const at = (name, act, read = shows) => step('limits', name, act, read);
   const GET = answers['limits get'];
   const DLG = '#plugin-limits-dlg';
+  /** What is beside the row. */
+  const BESIDE = {
+    settings: '#limitsContinueOpen',
+    timers: '#limitsTimerBar',
+    messages: '#limitsContinueMany',
+    'Claude itself': '#limitsContinueClaudeSelfBar',
+    cancel: '.lcancel',
+  };
   const shows = () =>
     inPage(`
       const box = one('${DLG}');
-      const has = (selectors, inside) => selectors.filter((s) => all(s, inside).length);
       return {
         row: all('#plugin-limits [data-key]').map((x) => x.dataset.key),
-        beside: has(['#limitsContinueOpen', '#limitsTimerBar', '#limitsContinueMany', '#limitsContinueClaudeSelfBar', '.lcancel'],
-          one('#plugin-limits-continue')),
+        beside: buttonsIn(one('#plugin-limits-continue'), ${q(BESIDE)}),
         window: box && {
           on: one('#limitsContinueOn').checked,
           text: one('#limitsContinueText').value,
@@ -541,7 +646,7 @@ const limits = async () => {
 
   await at('the row', () => {});
   await at('the console of the credits', () => press('#plugin-limits [data-key="credits"] a'));
-  await at('the window opens', () => press('#limitsContinueOpen'));
+  await at('the window opens', () => press(BESIDE.settings));
   await at('it is turned on', () => press('#limitsContinueOn'));
   await at('its text', async () => {
     await type('#limitsContinueText', 'Go on, please');
@@ -580,22 +685,65 @@ const limits = async () => {
     });
     event('limits', 'continue', GET.continue);
   });
-  await at('the number of the messages opens the window', () => press('#limitsContinueMany'));
+  await at('the number of the messages opens the window', () => press(BESIDE.messages));
   await at('it is closed', () => press('#limitsContinueClose'));
+
+  await at('the number of the timers opens the window', () => press(BESIDE.timers));
+  await at('a tab is turned on', () => choose(of('lctab-on'), 'on'));
+  await at('a tab is as all of them', () => choose(of('lctab-on'), ''));
+  await at('the timer of a tab is turned off', () => press(of('lctimer-on')));
+  await at('it is turned off', () => press('#limitsContinueOn'));
+  await at('the tabs change while the text of one is typed', async () => {
+    await type(of('lctab-text'), 'Half a word');
+    tab('one', { title: 'the first tab, renamed' });
+    event('limits', 'continue', GET.continue);
+  });
+  /** The focus stays in the field, so only the closing of the window can save it. */
+  const typedAndClosed = async (part, text) => {
+    if (!(await inPage(`return !!one('${DLG}');`))) await press(BESIDE.settings);
+    await type(of(part), text);
+    key('Escape');
+    await gone(DLG);
+  };
+  await at('Escape keeps the text of a tab', () => typedAndClosed('lctab-text', 'Typed for the tab'));
+  await at('Escape keeps the text of a timer', () => typedAndClosed('lctimer-text', 'Typed for the timer'));
+  await at('Escape keeps the minutes of a timer', () => typedAndClosed('lctimer-m', '45'));
+  await at('a press beside the window closes it', () => press(BESIDE.settings).then(() => press(DLG)));
 };
 
 /** "Credits": the tasks, each button of a task in each state, the batches and the form of a new batch. */
 const credits = async () => {
   const at = (name, act, read = page) => step('credits', name, act, read);
   const LIST = answers['credits list'];
+  /** The buttons of a task and of a batch, by what they do. */
+  const acts = (list) => Object.fromEntries(Object.entries(list).map(([k, a]) => [k, `button[data-act="${a}"]`]));
+  const TASK = acts({
+    run: 'run',
+    stop: 'stop',
+    retry: 'retry',
+    accept: 'accept',
+    diff: 'diff',
+    redo: 'redo',
+    reject: 'reject',
+    log: 'log',
+    answer: 'answer',
+  });
+  const BATCH = acts({
+    sum: 'pkSummary',
+    cancel: 'pkCancel',
+    errored: 'pkErrored',
+    expired: 'pkExpired',
+    paused: 'pkPaused',
+    truncated: 'pkTruncated',
+    remove: 'pkRemove',
+  });
   const page = () =>
     inPage(`
       const box = one('#plugin-credits-panel');
-      const buttons = (el) => all('button[data-act]', el).map((x) => x.dataset.act).join(' ');
       return box && {
         words: wordsIn(box, ${q(['4,20', '7,50', '20,00', 'the log of a task', 'the changes of a task', 'the answer of a task', 'the sum of a batch', 'no such key'])}),
-        tasks: Object.fromEntries(all('[data-id]', box).map((x) => [x.dataset.id, buttons(x)])),
-        batches: Object.fromEntries(all('[data-pack]', box).map((x) => [x.dataset.pack, buttons(x)])),
+        tasks: Object.fromEntries(all('[data-id]', box).map((x) => [x.dataset.id, buttonsIn(x, ${q(TASK)}).join(' ')])),
+        batches: Object.fromEntries(all('[data-pack]', box).map((x) => [x.dataset.pack, buttonsIn(x, ${q(BATCH)}).join(' ')])),
         forms: all('form[data-form]', box).map((x) => x.dataset.form),
         checked: all('input[type="checkbox"][data-act]', box).map((x) => x.dataset.act + ': ' + x.checked),
       };`);
@@ -615,13 +763,7 @@ const credits = async () => {
       patch,
     );
 
-  // Its row is not on the screen: it is in the menu of the right panel.
-  await at('it is opened', async () => {
-    await press('#rightShow');
-    await press('#rtabs [data-act="more"]');
-    await press('.dlg-menu .item[data-id="plugin-credits"]');
-    await press('#rtabs [data-act="close"]');
-  });
+  await at('it is opened', () => row('plugin-credits').then(closeRight));
   await at('a task is started', () => task('c1', 'run'));
   await close('c1');
   await at('the log of a running task', () => read('c2', 'log'));
@@ -639,6 +781,8 @@ const credits = async () => {
   await close('c6');
   await at('the answer of a task', () => read('c7', 'answer'));
   await close('c7');
+  await at('a press on the name of a task', () => read('c6', 'select'));
+  await close('c6', ' again');
   await at('the first press on "reject"', () => task('c5', 'reject'));
   await at('the second one rejects', () => task('c5', 'reject'));
   await at('a task is to be done better', async () => {
@@ -647,8 +791,9 @@ const credits = async () => {
     await press('form[data-form="redo"] button[type="submit"]');
   });
   await close('c4', ' again');
-  await at('that form is cancelled', async () => {
+  await at('that form is sent empty, then cancelled', async () => {
     await task('c4', 'redo');
+    await press('form[data-form="redo"] button[type="submit"]');
     await button('redoCancel');
   });
   await at('the queue is started', () => button('queue'));
@@ -667,6 +812,8 @@ const credits = async () => {
     answers['credits add'] = { id: 'c10' };
     await button('save');
   });
+  await at('a task without a title is not added', () => button('form').then(() => button('save')));
+  await at('the form is hidden', () => button('form'));
   const box = (act) => press(`#plugin-credits-panel input[data-act="${act}"]`);
   after['credits topup'] = (on) => (LIST.settings.topup = on);
   after['credits batchAgents'] = (on) => (LIST.settings.batchAgents = on);
@@ -685,11 +832,13 @@ const credits = async () => {
   await at('a batch leaves the list', () => batch('p2', 'pkRemove'));
 
   const PACK = 'form[data-form="pack"]';
+  /** The fields that choose the cards. */
+  const FILTER = { cPhase: 'phase', cStatus: 'status', cDraft: 'draft', cQ: 'word' };
   const wizard = () =>
     inPage(`
       return {
         step: all('[data-act="pkStep"].cur').map((x) => x.dataset.step).join(),
-        fields: all('${PACK} [name]').map((x) => x.name + ' = ' + (x.type === 'checkbox' ? x.checked : x.value)),
+        fields: all('${PACK} [name]').map((x) => (${q(FILTER)}[x.name] || x.name) + ' = ' + (x.type === 'checkbox' ? x.checked : x.value)),
         cards: all('${PACK} [data-card]').map((x) => x.dataset.card + ': ' + x.checked),
         words: wordsIn(one('#plugin-credits-panel'), ${q(['docs/one.md', '.env', '0,50', '1,75', 'no such key'])}),
         send: all('[data-act="pkSend"]').map((x) => !x.disabled),
@@ -707,6 +856,7 @@ const credits = async () => {
   await at('a recipe fills it in', () => choose(`${PACK} [name="recipe"]`, 'cards'), wizard);
   await at('back: the cards of the board', () => button('pkBack'), wizard);
   await at('the cards of a phase', () => choose(`${PACK} [name="cPhase"]`, 'f2'), wizard);
+  await at('the cards of a status', () => choose(`${PACK} [name="cStatus"]`, 'todo'), wizard);
   await at('the cards without drafts', () => choose(`${PACK} [name="cDraft"]`, 'no'), wizard);
   await at(
     'the cards with a word',
@@ -759,6 +909,27 @@ const credits = async () => {
     await button('pkEstimate');
     await button('pkSend');
   });
+  const to = (n) => press(`[data-act="pkStep"][data-step="${n}"]`);
+  await at(
+    'lines instead of files, and the rest as it is',
+    async () => {
+      await button('pkForm');
+      await choose(`${PACK} [name="source"]`, 'lines');
+      await type(`${PACK} [name="lines"]`, 'The first line\nThe second line');
+    },
+    wizard,
+  );
+  await at('the price of the lines', () => to(3).then(() => button('pkEstimate')), wizard);
+  await at('without a name it is not sent', () => button('pkSend'), wizard);
+  await at('the lines are sent', async () => {
+    await to(1);
+    await type(`${PACK} [name="name"]`, 'Lines');
+    await to(3);
+    await button('pkEstimate');
+    await button('pkSend');
+  });
+  await at('the rest is not to be spent', () => box('topup'));
+  await at('the agents may not send batches', () => box('batchAgents'));
   const speak = (lang) => p.js(`window.kermach.settings.set({ lang: '${lang}' }).then(() => 0)`);
   await at(
     'another language',

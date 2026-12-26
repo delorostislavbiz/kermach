@@ -47,6 +47,25 @@
     },
     "history handoff": {
       "ok": true
+    },
+    "history list": {
+      "items": [
+        {
+          "agent": "codex",
+          "id": "talk-2",
+          "title": "The second talk",
+          "cwd": "<project>/src",
+          "updatedAt": "2025-12-10T10:00:00.000Z"
+        }
+      ],
+      "total": 1,
+      "agents": {
+        "codex": 1
+      }
+    },
+    "history status": {
+      "done": 1,
+      "total": 1
     }
   },
   "at the start": [],
@@ -86,7 +105,8 @@
           "",
           "one",
           "two"
-        ]
+        ],
+        "text": "Go on from here."
       }
     },
     "an agent that takes no model": {
@@ -104,7 +124,8 @@
           "codex",
           "grok"
         ],
-        "model": "off"
+        "model": "off",
+        "text": "Go on from here."
       }
     },
     "an agent with models": {
@@ -126,7 +147,8 @@
           "",
           "one",
           "two"
-        ]
+        ],
+        "text": "Go on from here."
       }
     },
     "main refuses": {
@@ -160,7 +182,8 @@
           "",
           "one",
           "two"
-        ]
+        ],
+        "text": "Go on, and be short."
       }
     },
     "it is handed off": {
@@ -214,7 +237,54 @@
           "one",
           "two"
         ],
-        "the guess was told": true
+        "the guess was told": true,
+        "text": "Go on from here."
+      }
+    },
+    "it is handed off as it is": {
+      "calls": [
+        [
+          "history handoff",
+          {
+            "agent": "claude",
+            "id": "talk-1",
+            "to": "codex",
+            "model": "",
+            "text": "Go on from here."
+          }
+        ]
+      ],
+      "shows": null
+    },
+    "the menu of a conversation opens it": {
+      "calls": [
+        [
+          "history handoffInfo",
+          {
+            "agent": "codex",
+            "id": "talk-2"
+          }
+        ]
+      ],
+      "shows": {
+        "words": [
+          "The first talk",
+          "C:/sample/work",
+          "notes/talk-1.md"
+        ],
+        "alive": true,
+        "to": [
+          "codex",
+          "claude",
+          "codex",
+          "grok"
+        ],
+        "model": [
+          "",
+          "one",
+          "two"
+        ],
+        "text": "Go on from here."
       }
     },
     "it is cancelled": {

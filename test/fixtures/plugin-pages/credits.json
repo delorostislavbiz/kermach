@@ -287,7 +287,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -297,9 +297,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -328,7 +328,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -338,9 +338,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -359,7 +359,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -369,9 +369,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -396,7 +396,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -406,9 +406,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -427,7 +427,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -437,9 +437,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -463,7 +463,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -473,9 +473,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -504,7 +504,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -514,9 +514,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -535,7 +535,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -545,9 +545,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -572,7 +572,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -582,9 +582,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -603,7 +603,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "accept diff redo reject log",
           "c5": "retry diff reject log",
@@ -613,9 +613,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -639,7 +639,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -649,9 +649,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -680,7 +680,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -690,9 +690,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -711,7 +711,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -721,9 +721,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -752,7 +752,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -762,9 +762,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -783,7 +783,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -793,9 +793,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -820,7 +820,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -830,9 +830,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -851,7 +851,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -861,9 +861,77 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
+    },
+    "a press on the name of a task": {
+      "calls": [
+        [
+          "credits log",
+          "c6"
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00",
+          "the log of a task"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
+    },
+    "c6 is closed again": {
+      "calls": [],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -882,7 +950,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -892,9 +960,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -918,7 +986,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -928,9 +996,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -960,7 +1028,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -970,9 +1038,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -991,7 +1059,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1001,9 +1069,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1012,7 +1080,7 @@
         ]
       }
     },
-    "that form is cancelled": {
+    "that form is sent empty, then cancelled": {
       "calls": [],
       "shows": {
         "words": [
@@ -1022,7 +1090,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1032,9 +1100,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1057,7 +1125,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1067,9 +1135,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1101,7 +1169,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1111,9 +1179,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [
           "add"
@@ -1146,7 +1214,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1156,9 +1224,73 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
+    },
+    "a task without a title is not added": {
+      "calls": [],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [
+          "add"
+        ],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
+    },
+    "the form is hidden": {
+      "calls": [],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1182,7 +1314,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1192,9 +1324,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1218,7 +1350,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1228,9 +1360,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1253,7 +1385,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1263,9 +1395,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1290,7 +1422,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1300,9 +1432,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1321,7 +1453,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1331,9 +1463,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1352,7 +1484,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1362,9 +1494,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1388,7 +1520,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1398,9 +1530,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1425,7 +1557,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1435,9 +1567,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1462,7 +1594,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1472,9 +1604,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1499,7 +1631,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1509,9 +1641,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1536,7 +1668,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1546,9 +1678,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1572,7 +1704,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -1582,9 +1714,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -1661,10 +1793,10 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = ",
-          "cStatus = ",
-          "cDraft = ",
-          "cQ = "
+          "phase = ",
+          "status = ",
+          "draft = ",
+          "word = "
         ],
         "cards": [
           "t7: false",
@@ -1693,10 +1825,42 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = f2",
-          "cStatus = ",
-          "cDraft = ",
-          "cQ = "
+          "phase = f2",
+          "status = ",
+          "draft = ",
+          "word = "
+        ],
+        "cards": [
+          "t7: false",
+          "t8: false"
+        ],
+        "words": [
+          "0,50"
+        ],
+        "send": []
+      }
+    },
+    "the cards of a status": {
+      "calls": [
+        [
+          "credits batchCards",
+          {
+            "phase": "f2",
+            "status": "todo",
+            "draft": "",
+            "q": ""
+          }
+        ]
+      ],
+      "shows": {
+        "step": "1",
+        "fields": [
+          "name = News",
+          "source = cards",
+          "phase = f2",
+          "status = todo",
+          "draft = ",
+          "word = "
         ],
         "cards": [
           "t7: false",
@@ -1714,7 +1878,7 @@
           "credits batchCards",
           {
             "phase": "f2",
-            "status": "",
+            "status": "todo",
             "draft": "no",
             "q": ""
           }
@@ -1725,10 +1889,10 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = f2",
-          "cStatus = ",
-          "cDraft = no",
-          "cQ = "
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = "
         ],
         "cards": [
           "t7: false",
@@ -1746,7 +1910,7 @@
           "credits batchCards",
           {
             "phase": "f2",
-            "status": "",
+            "status": "todo",
             "draft": "no",
             "q": "page"
           }
@@ -1757,10 +1921,10 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = f2",
-          "cStatus = ",
-          "cDraft = no",
-          "cQ = page"
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = page"
         ],
         "cards": [
           "t7: false",
@@ -1779,10 +1943,10 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = f2",
-          "cStatus = ",
-          "cDraft = no",
-          "cQ = page"
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = page"
         ],
         "cards": [
           "t7: true",
@@ -1801,10 +1965,10 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = f2",
-          "cStatus = ",
-          "cDraft = no",
-          "cQ = page"
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = page"
         ],
         "cards": [
           "t7: false",
@@ -1823,10 +1987,10 @@
         "fields": [
           "name = News",
           "source = cards",
-          "cPhase = f2",
-          "cStatus = ",
-          "cDraft = no",
-          "cQ = page"
+          "phase = f2",
+          "status = todo",
+          "draft = no",
+          "word = page"
         ],
         "cards": [
           "t7: true",
@@ -2032,7 +2196,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -2042,9 +2206,9 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
@@ -2053,9 +2217,203 @@
         ]
       }
     },
-    "closed": {
+    "lines instead of files, and the rest as it is": {
+      "calls": [
+        [
+          "credits batchRecipes",
+          "ru"
+        ]
+      ],
+      "shows": {
+        "step": "1",
+        "fields": [
+          "name = ",
+          "source = lines",
+          "lines = The first line\nThe second line"
+        ],
+        "cards": [],
+        "words": [
+          "0,50"
+        ],
+        "send": []
+      }
+    },
+    "the price of the lines": {
+      "calls": [
+        [
+          "credits batchEstimate",
+          {
+            "source": "lines",
+            "name": "",
+            "instruction": "",
+            "model": "sonnet",
+            "effort": "low",
+            "web": false,
+            "fetch": false,
+            "code": false,
+            "lines": "The first line\nThe second line"
+          }
+        ]
+      ],
+      "shows": {
+        "step": "4",
+        "fields": [],
+        "cards": [],
+        "words": [
+          "0,50",
+          "1,75",
+          "docs/one.md",
+          ".env"
+        ],
+        "send": [
+          true
+        ]
+      }
+    },
+    "without a name it is not sent": {
       "calls": [],
-      "shows": null
+      "shows": {
+        "step": "4",
+        "fields": [],
+        "cards": [],
+        "words": [
+          "0,50"
+        ],
+        "send": []
+      }
+    },
+    "the lines are sent": {
+      "calls": [
+        [
+          "credits batchEstimate",
+          {
+            "source": "lines",
+            "name": "Lines",
+            "instruction": "",
+            "model": "sonnet",
+            "effort": "low",
+            "web": false,
+            "fetch": false,
+            "code": false,
+            "lines": "The first line\nThe second line"
+          }
+        ],
+        [
+          "credits batchSend",
+          {
+            "source": "lines",
+            "name": "Lines",
+            "instruction": "",
+            "model": "sonnet",
+            "effort": "low",
+            "web": false,
+            "fetch": false,
+            "code": false,
+            "lines": "The first line\nThe second line",
+            "confirm": "sure-1"
+          }
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: true",
+          "batchAgents: true"
+        ]
+      }
+    },
+    "the rest is not to be spent": {
+      "calls": [
+        [
+          "credits topup",
+          false
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: true"
+        ]
+      }
+    },
+    "the agents may not send batches": {
+      "calls": [
+        [
+          "credits batchAgents",
+          false
+        ]
+      ],
+      "shows": {
+        "words": [
+          "4,20",
+          "7,50",
+          "20,00"
+        ],
+        "tasks": {
+          "c1": "run",
+          "c2": "stop log",
+          "c3": "run",
+          "c4": "redo log",
+          "c5": "retry diff reject log",
+          "c6": "run log",
+          "c7": "answer",
+          "c8": "",
+          "c9": ""
+        },
+        "batches": {
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
+        },
+        "forms": [],
+        "checked": [
+          "topup: false",
+          "batchAgents: false"
+        ]
+      }
     },
     "another language": {
       "calls": [
@@ -2091,7 +2449,7 @@
         ],
         "tasks": {
           "c1": "run",
-          "c2": "log stop",
+          "c2": "stop log",
           "c3": "run",
           "c4": "redo log",
           "c5": "retry diff reject log",
@@ -2101,16 +2459,20 @@
           "c9": ""
         },
         "batches": {
-          "p1": "pkSummary pkCancel",
-          "p2": "pkSummary pkErrored pkExpired pkRemove",
-          "p3": "pkSummary pkPaused pkTruncated pkRemove"
+          "p1": "sum cancel",
+          "p2": "sum errored expired remove",
+          "p3": "sum paused truncated remove"
         },
         "forms": [],
         "checked": [
-          "topup: true",
-          "batchAgents: true"
+          "topup: false",
+          "batchAgents: false"
         ]
       }
+    },
+    "closed": {
+      "calls": [],
+      "shows": null
     }
   }
 }

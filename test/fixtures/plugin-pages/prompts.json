@@ -233,6 +233,31 @@
         "text": []
       }
     },
+    "its row reads all anew": {
+      "calls": [
+        [
+          "prompts list"
+        ],
+        [
+          "prompts context",
+          "agent:reviewer"
+        ]
+      ],
+      "shows": {
+        "who": [
+          "claude",
+          "codex",
+          "agent:reviewer",
+          "agent:builder"
+        ],
+        "groups": 2,
+        "on": [
+          "agent:reviewer"
+        ],
+        "files": [],
+        "text": []
+      }
+    },
     "closed": {
       "calls": [],
       "shows": null
