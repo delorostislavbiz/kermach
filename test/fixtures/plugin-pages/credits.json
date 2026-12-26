@@ -1454,6 +1454,17 @@
         ]
       }
     },
+    "a timer reads the list while a task is typed": {
+      "calls": [
+        [
+          "credits list"
+        ]
+      ],
+      "shows": {
+        "title": "Half a title",
+        "typing": "title"
+      }
+    },
     "the form is hidden": {
       "calls": [],
       "shows": {

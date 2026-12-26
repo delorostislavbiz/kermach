@@ -24,10 +24,12 @@
 // - in a document: pictures, a link to a place in it, what is taken out of its text to be safe; a button of the text with
 //   nothing selected or with the marks selected too, "Link" on an address, Shift+Tab where there is nothing to take away; a new
 //   document that is cancelled; a save that is seen on the disk before main has answered;
-// - in Credits: the price asked for by the button of the fourth step, the source "cards" chosen by hand, Enter in the search of
-//   the cards, a batch that is removed while its sum is open;
+// - in Credits: the price asked for by the button of the fourth step, Enter in the search of the cards, a batch that is
+//   removed while its sum is open;
 // - in the limits: the tabs change while the text of a timer is typed, not the text of a tab;
 // - the place of a tab after it is dragged;
+// - the focus, but for the text of a document after "Edit" and a form of Credits: a step puts it in a field itself;
+// - a second press before the answer of main, but for the start of several agents and the handing off;
 // - the rest of the History and Git panels.
 // To change a record: a red line says what the step gives now.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=plugin-pages); env as in browser-views.cjs.
@@ -228,8 +230,11 @@ const able = async (what, code) => {
   await until(async () => (why = await inPage(code)) === '');
   if (why) throw new Error(`${what}: ${why}`);
 };
-/** One press of the left button: the focus leaves the field before it, as under a hand. `corner`: not in the middle. */
-const press = (selector, corner = false) =>
+/**
+ * One press of the left button: the focus leaves the field before it, as under a hand. `corner`: not in the middle; `twice`:
+ * the hand presses again at once, before main has answered.
+ */
+const press = (selector, corner = false, twice = false) =>
   able(
     `a press on ${selector}`,
     `const el = one(${q(selector)});
@@ -241,8 +246,10 @@ const press = (selector, corner = false) =>
      }
      if (!el.isConnected) return 'gone under the hand';
      el.click();
+     if (${twice}) el.click();
      return '';`,
   );
+const pressTwice = (selector) => press(selector, false, true);
 /** A choice in a list. */
 const choose = (selector, value) =>
   able(
@@ -370,7 +377,7 @@ const handoff = async (sid) => {
   });
   await at('it is handed off', async () => {
     answers['history handoff'] = { ok: true };
-    await press(`${DLG} [data-do="yes"]`);
+    await pressTwice(`${DLG} [data-do="yes"]`);
   });
   // The window says one thing more when the conversation was guessed; nothing else differs.
   let known = '';
@@ -464,7 +471,7 @@ const several = async () => {
   await at('the agents start', async () => {
     await choose(`${DLG} .marow:nth-child(1) .mag`, 'claude');
     await type(`${DLG} .marow:nth-child(1) .mmodel`, 'one');
-    await press(`${DLG} .go`);
+    await pressTwice(`${DLG} .go`);
   });
   const asked = async () => ({ ...(await page()), 'asked again in': await timers('git') });
   await at('a timer asks, and nothing is new', () => goOff('git'), asked);
@@ -578,7 +585,11 @@ const documents = async () => {
   await at('the same once more: its tab is shown', () =>
     plus('addMarkdownOpen').then(() => press('.dlg .mdli[data-i="1"]')),
   );
-  await at('only to edit', () => view('edit'));
+  await at(
+    'only to edit',
+    () => view('edit'),
+    async () => ({ ...(await page()), typing: await inPage(`return document.activeElement === one('${FIELD}');`) }),
+  );
   await at('typed', () => type(FIELD, 'One word'));
   await at('Ctrl+S', () => key('S', 'control'));
   await at('Ctrl+S with nothing to save', () => key('S', 'control'));
@@ -692,6 +703,14 @@ const documents = async () => {
     () => inPage(`return { 'asked for a tab': window.siteAsked };`),
   );
   await at('a link to another document', () => press('.mdpane .mdview a[href$="notes.md"]'));
+  await at('its color and its icon', async () => {
+    await inPage(`one('#list .term.on').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));`);
+    await press('.dlg-menu .item[data-id="look"]');
+    await press('.dlg.ci .sw[data-c="#16C65A"]');
+    await press('.dlg.ci .g[data-n="star"]');
+    await press('.dlg.ci [data-testid="dialog.ok"]');
+  });
   await at('the other document is closed', () => press('#list .term.on .x'));
   await at('Ctrl+S where nothing is typed', async () => {
     await view('split');
@@ -911,6 +930,10 @@ const limits = async () => {
     await press(`${DLG} h2`);
   });
   await at('a message is cancelled in the window', () => press('#limitsContinueCases .lcancel[data-key="k1"]'));
+  await at('main answers while the text is typed', async () => {
+    await type('#limitsContinueText', 'Half a line');
+    event('limits', 'continue', GET.continue);
+  });
   await at('Escape keeps what was typed', async () => {
     await type('#limitsContinueText', 'Typed last');
     key('Escape');
@@ -1063,6 +1086,17 @@ const credits = async () => {
     await button('save');
   });
   await at('a task without a title is not added', () => button('form').then(() => button('save')));
+  await at(
+    'a timer reads the list while a task is typed',
+    async () => {
+      await type('form[data-form="add"] [name="title"]', 'Half a title');
+      await goOff('credits');
+    },
+    () =>
+      inPage(
+        `return { title: one('form[data-form="add"] [name="title"]')?.value, typing: document.activeElement?.name };`,
+      ),
+  );
   await at('the form is hidden', () => button('form'));
   const box = (act) => press(`#plugin-credits-panel input[data-act="${act}"]`);
   after['credits topup'] = (on) => (LIST.settings.topup = on);
@@ -1224,17 +1258,14 @@ const again = async () => {
     },
     strip,
   );
-  await at(
-    'the window is loaded again',
-    async () => {
-      answers['markdown markdown:tabs'] = { ok: true, tabs: real(saved.now?.[1] || []) };
-      await inPage(`window.smokeOld = true;`);
-      p.wc.reload();
-      await until(() => inPage(`return !window.smokeOld && document.documentElement.hasAttribute('data-ready');`), 300);
-    },
-    strip,
-    (all) => all.sort((a, b) => Number(plugin(a) > plugin(b)) - Number(plugin(a) < plugin(b))),
-  );
+  const load = async () => {
+    answers['markdown markdown:tabs'] = { ok: true, tabs: real(saved.now?.[1] || []) };
+    await inPage(`window.smokeOld = true;`);
+    p.wc.reload();
+    await until(() => inPage(`return !window.smokeOld && document.documentElement.hasAttribute('data-ready');`), 300);
+  };
+  const inOrder = (all) => all.sort((a, b) => Number(plugin(a) > plugin(b)) - Number(plugin(a) < plugin(b)));
+  await at('the window is loaded again', load, strip, inOrder);
   await at(
     'the document of the last time',
     () => press('#list .term[data-sid^="md:"]'),
@@ -1244,6 +1275,19 @@ const again = async () => {
     'Prompts of the last time',
     () => press('#list .term[data-sid^="prompts:"]'),
     () => inPage(`return all('.prpane button.on[data-k]').map((x) => x.dataset.k);`),
+  );
+  await at('Prompts is closed by hand', () => press('#list .term.on .x'), strip);
+  await at('it does not come back with the window', load, strip, inOrder);
+  // The cards are read once for a window: this one has not read them.
+  await at(
+    'the cards of the board are chosen by hand for a new batch',
+    async () => {
+      await row('plugin-credits').then(closeRight);
+      await press('#plugin-credits-panel button[data-act="pkForm"]');
+      await until(() => calls.some(([name]) => name === 'credits batchRecipes'));
+      await choose('form[data-form="pack"] [name="source"]', 'cards');
+    },
+    () => inPage(`return all('form[data-form="pack"] [data-card]').map((x) => x.dataset.card);`),
   );
 };
 

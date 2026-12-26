@@ -765,6 +765,54 @@
         }
       }
     },
+    "main answers while the text is typed": {
+      "calls": [],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "cancel"
+        ],
+        "window": {
+          "on": true,
+          "text": "Half a line",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
     "Escape keeps what was typed": {
       "calls": [
         [

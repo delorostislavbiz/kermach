@@ -157,7 +157,8 @@
           "mark": false,
           "save": false
         },
-        "asks": []
+        "asks": [],
+        "typing": true
       }
     },
     "typed": {
@@ -659,6 +660,39 @@
               "view": "view",
               "icon": "file",
               "color": "#E0A458"
+            }
+          ]
+        ]
+      ],
+      "shows": {
+        "view": "view",
+        "text": null,
+        "read": "a site and the notes",
+        "unsaved": {
+          "mark": false,
+          "save": false
+        },
+        "asks": []
+      }
+    },
+    "its color and its icon": {
+      "calls": [
+        [
+          "markdown markdown:save-tabs",
+          [
+            {
+              "path": "<project>/docs/more.md",
+              "pos": 1,
+              "view": "view",
+              "icon": "file",
+              "color": "#E0A458"
+            },
+            {
+              "path": "<project>/notes.md",
+              "pos": 2,
+              "view": "view",
+              "icon": "star",
+              "color": "#16C65A"
             }
           ]
         ]

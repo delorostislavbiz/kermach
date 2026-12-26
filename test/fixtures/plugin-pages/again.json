@@ -92,6 +92,64 @@
       "shows": [
         "claude"
       ]
+    },
+    "Prompts is closed by hand": {
+      "calls": [],
+      "shows": [
+        "md"
+      ]
+    },
+    "it does not come back with the window": {
+      "calls": [
+        [
+          "credits list"
+        ],
+        [
+          "git multiRuns"
+        ],
+        [
+          "limits get"
+        ],
+        [
+          "markdown markdown:tabs"
+        ],
+        [
+          "markdown markdown:read",
+          "<project>/notes.md"
+        ],
+        [
+          "markdown markdown:watch",
+          "<project>/notes.md",
+          true
+        ]
+      ],
+      "shows": [
+        "md"
+      ]
+    },
+    "the cards of the board are chosen by hand for a new batch": {
+      "calls": [
+        [
+          "credits list"
+        ],
+        [
+          "credits batchRecipes",
+          "ru"
+        ],
+        [
+          "credits batchCards",
+          {
+            "phase": "",
+            "status": "",
+            "draft": "",
+            "q": ""
+          }
+        ]
+      ],
+      "shows": [
+        "t7",
+        "t8"
+      ]
     }
   }
 }
