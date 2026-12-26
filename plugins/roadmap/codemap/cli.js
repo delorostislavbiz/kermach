@@ -53,7 +53,15 @@ const HELP = `kermach code — поиск по карте кода проект�
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
 У top «из файлов N» — сколько других файлов обращается к месту, «мест M» — сколько в них таких строк; обращения внутри своего
 файла не считаются. Места с точными связями идут первыми. Ниже, с пометкой «возможно», — те, у которых связи только по имени;
-сюда входит и x.f(), когда метод f в проекте один: такой же метод бывает у языка и у чужих библиотек.
+сюда входит и x.f(), когда метод f в проекте один: такой же метод бывает у языка и у чужих библиотек. В PHP импортов в карте нет,
+поэтому там «возможно» стоит у всех; если к таким местам обращается больше файлов, чем к первому точному, они названы над списком.
+Последними идут методы неизвестных объектов и то, что объявлено только в тестах: это бывают заглушки чужих функций. Папку
+с заглушками, которая называется иначе, top от программы не отличит — её можно убрать командой skip.
+Каких обращений top не видит: подключение файла без имён (require в PHP, import './x', import('./x')), export … from,
+from x import * в Python, импорт через псевдоним пути (@/lib/db), пакет Python не в корне проекта (src/app), а в Rust — модуль
+целиком (use a::b, где b — модуль), use a::* и типы по полному пути без use. Файл, к которому обращаются только так, в список
+не попадёт. Функцию, взятую под другим именем ({ f as g }, import g from './f'), top засчитает только её файлу. Макрос Rust
+с путём (log::info!) в карте записан без пути, поэтому считается своим, если в проекте есть макрос с таким именем.
 Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
 (M — сколько разных строк нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N»;
 объявления, которым не хватило места, сведены в одну строку «ещё мест с этим именем».
@@ -178,6 +186,17 @@ function usedPlaces(got, inDir, short) {
     place('файлы', got.files.filter((x) => inDir(x.file)).map((x) => row(x.file, '', x))),
     place('функции, методы и классы', got.symbols.filter((x) => inDir(x.s.file)).map((x) => row(x.s.file, short ? `:${x.s.start}` : line(x.s).slice(x.s.file.length), x))),
   ].filter((p) => p.rows.length);
+}
+
+/**
+ * Places known by name only that more files refer to than to the first exact one: they stand below the exact ones and may not fit into the answer,
+ * and in a project of PHP with a few scripts all of its own code is there. Stubs of the tests and methods of something unknown (level 2) are not named.
+ * @template {{ files: number, maybe: boolean, level: number }} T
+ * @param {T[]} list in the order of top @param {(x: T) => string} name
+ */
+function louder(list, name) {
+  if (!list.length || list[0].maybe) return '';
+  return list.filter((x) => x.level === 1 && x.files > list[0].files).slice(0, 3).map((x) => `${name(x)} (${x.files})`).join(', ');
 }
 
 /** The counter line of an answer. @param {number} shown @param {number} total */
@@ -700,6 +719,10 @@ function main(argv) {
     // Exact rows go first, so with enough of them there is no other row in the answer.
     const rows = places.flatMap((p) => p.rows);
     if (rows.some((r) => r.maybe) && rows.filter((r) => !r.maybe).length < MAX_ROWS) about.push('«возможно» — связь только по имени: такие места идут после точных');
+    const files = louder(got.files.filter((x) => inDir(x.file)), (x) => brief(x.file, 55));
+    const symbols = louder(got.symbols.filter((x) => inDir(x.s.file)), (x) => `${brief(x.s.file, 40)}:${x.s.start} ${brief(x.s.q, 25)}`);
+    if (files) about.push(`только по имени, зато из большего числа файлов, чем первый в списке: ${files}`);
+    if (symbols) about.push(`то же у функций: ${symbols}`);
     if (several) about.push(`не посчитаны вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}`);
   } else {
     const links = require('./links.js');
