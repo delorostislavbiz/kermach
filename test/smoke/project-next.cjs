@@ -1027,9 +1027,14 @@ const frameProbe = async (w) => {
     if (!el || el.children.length < 2) return null;
     const read = () => {
       const [at, first, last] = [el, el.firstElementChild, el.lastElementChild].map((x) => x.getBoundingClientRect());
-      return { over: first.top - at.top, under: at.bottom - last.bottom };
+      return { over: first.top - at.top, under: at.bottom - last.bottom, wide: el.clientWidth, needs: el.scrollWidth };
     };
     const roomy = read();
+    // The width of a part in a small window with both panels open.
+    const full = el.style.width;
+    el.style.width = '200px';
+    const narrow = read();
+    el.style.width = full;
     const was = el.style.height;
     el.style.height = '40px';
     el.scrollTop = 0;
@@ -1038,13 +1043,14 @@ const frameProbe = async (w) => {
     const end = read();
     el.scrollTop = 0;
     el.style.height = was;
-    return { roomy, top, end };
+    return { roomy, narrow, top, end };
   })()`);
+  const inTheMiddle = (x) => x.over > 40 && Math.abs(x.over - x.under) < 1.5 && x.needs <= x.wide;
   check(
-    'an empty part has its question and tabs in the middle, and when it is too low for them it is scrolled from the first to the last',
+    'an empty part has its question and tabs in the middle, in a narrow one too, with nothing to scroll sideways, and when it is too low for them it is scrolled from the first to the last',
     !!slot &&
-      slot.roomy.over > 40 &&
-      Math.abs(slot.roomy.over - slot.roomy.under) < 1.5 &&
+      inTheMiddle(slot.roomy) &&
+      inTheMiddle(slot.narrow) &&
       slot.top.over >= 0 &&
       slot.top.under < 0 &&
       slot.end.under >= 0,
