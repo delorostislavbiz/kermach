@@ -23,7 +23,7 @@ const stops: (() => void)[] = [];
 const dirs: string[] = [];
 afterEach(() => {
   for (const s of stops.splice(0)) s();
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 const temp = () => {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-allow-')));
@@ -33,6 +33,8 @@ const temp = () => {
 beforeAll(() => {
   // Should a checker agent be started all the same, there is nothing to start.
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+  // The window checks a card that is done. It does not wait for the checks of other files of tests and of the program of this computer.
+  vi.stubEnv('KERMACH_CHECK_QUEUE', `kermach-check-${process.pid}-allow`);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-allow-set-'));
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
   require('../../dist/main/settings.js').load(data);
@@ -112,13 +114,13 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
         fs.readdirSync(folder).find((n) => n.endsWith('.json'))!,
       );
     },
-    /** Looks at the board until the line of the card is kept. */
+    /** Looks at the board until the line of the card is kept; of a card that is done, only after its command has run. */
     kept: async (id: string) => {
       const look = async () => {
         await p.handle('sync');
         return JSON.parse(fs.readFileSync(p.store(), 'utf8')).lines;
       };
-      await expect.poll(look, { timeout: 5000 }).toHaveProperty(id);
+      await expect.poll(look, { timeout: 30000 }).toHaveProperty(id);
     },
     launch: async (id = 't1') => {
       const r = await p.handle('run', id);
@@ -488,7 +490,7 @@ describe('a sign of the shell', () => {
   });
 });
 
-describe('the line of a card at the launch of its agent', { timeout: 20000 }, () => {
+describe('the line of a card at the launch of its agent', { timeout: 60000 }, () => {
   const WAYS: [string, (p: ReturnType<typeof start>) => Promise<any>][] = [
     ['by itself', (p) => p.handle('run', 't1')],
     ['with others in one tab', (p) => p.handle('runOne', ['t1', 't2'], 'f1')],
@@ -611,6 +613,10 @@ describe('the line of a card at the launch of its agent', { timeout: 20000 }, ()
     await p.ok('npm test {файлы}');
     await p.launch();
     p.write('t1', 'npm test c.js', 'в работе', '2026-12-20 10:00');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
+    // Put back in the queue it looks like a new card, but nothing is run there: once it is done, the old line counts.
+    p.write('t1', 'npm test c.js', 'в очереди', '2026-12-20 10:00');
+    p.write('t1', 'npm test c.js', 'готово', '2026-12-20 10:00');
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
   });
 

@@ -1,7 +1,7 @@
 // One folder can be written in more than one way: by its short name on Windows (RUNNER~1), through a junction or a link.
 // Git writes the full path into a copy of a project, so what the program keeps of the project must be found by any of them,
 // and what it kept under the path as it was written before must not be lost.
-import { afterAll, describe, expect, it, type TestContext } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from 'vite-plus/test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -19,16 +19,24 @@ const rule = require('../../plugins/roadmap/check-close.js');
 const phase = require('../../plugins/roadmap/check-phase.js');
 const accept = require('../../plugins/roadmap/accept.js');
 const grader = require('../../plugins/roadmap/grader.js');
+const checkJob = require('../../plugins/roadmap/check-job.js');
+const { watch } = require('../../plugins/roadmap/check-watch.js');
 
 const WIN = process.platform === 'win32';
 const LINE = 'node check.cjs';
 const AT = '2020-01-01 09:00';
+/** A queue of its own: the program of this computer and other files of tests run checks at the same time. */
+const QUEUE = `kermach-check-${process.pid}-key`;
 /** The name a project had before: its path as it was written. */
 const before = (p: string) => (WIN ? path.resolve(p).toLowerCase() : path.resolve(p));
 const sha = (s: string) => crypto.createHash('sha1').update(s).digest('hex');
 
 const dirs: string[] = [];
+beforeAll(() => {
+  vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
+});
 afterAll(() => {
+  vi.unstubAllEnvs();
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -85,6 +93,7 @@ function start(ctx: TestContext, way: string) {
         ...env,
         KERMACH_PIPE: guard.mintPipe('test'),
         KERMACH_DATA: path.join(dir, 'data'),
+        KERMACH_CHECK_QUEUE: QUEUE,
         APPDATA: path.join(dir, 'appdata'),
         ...(own ? { KERMACH_CARD: own } : {}),
       }),
@@ -107,6 +116,22 @@ const CARD = { id: 't1', check_run: LINE };
 const yes = (data: string, project: string, pattern = LINE) =>
   allow.approve(data, project, { ...CARD, check_run: pattern }, { line: pattern, pattern, at: AT });
 const byHand = (project: string) => board.update(project, 't1', { status: 'готово' });
+
+/** A copy of the project with the work of a job on credits, by its full path and by the other one. */
+function copyOf(p: ReturnType<typeof start>, way: string) {
+  const git = (...a: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.full, stdio: 'ignore' });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  const dir = path.join(p.dir, 'copies');
+  const full = path.join(dir, 'a copy with a long name');
+  git('worktree', 'add', '-q', '--detach', full);
+  const other = WAYS[way]!(dir, full);
+  expect(before(other)).not.toBe(before(full));
+  return { full, other };
+}
+const RED = { st: 'failed', code: 3, out: 'red', why: '' };
 
 describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000 }, (way) => {
   it('the consent of the person holds for the folder, however it is written', (ctx) => {
@@ -146,6 +171,74 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     expect(r.st).toBe('green');
     expect(rule.shownOf(p.data, p.full, 't1')).toMatchObject({ st: 'passed' });
     expect(rule.shownOf(p.data, p.full, 't1').root, 'a copy it ran in').toBeUndefined();
+  });
+
+  it('close in the same folder is not close in a copy', async (ctx) => {
+    const p = start(ctx, way);
+    const card = board.oneCard(p.full, 't1');
+    const o = { dataDir: p.data, project: p.other, root: p.full, card, launched: 0, lang: 'en', print: () => {} };
+    expect(await rule.close(o)).toMatchObject({ ok: false, status: 'ждёт ответа' });
+    const kept = rule.read(p.data, p.full, true).cards.t1;
+    expect(kept).toMatchObject({ consent: true });
+    expect(kept, 'the check after the consent goes in the project').not.toHaveProperty('root');
+  });
+
+  it('the copy of a job is known by any of its paths', async (ctx) => {
+    const p = start(ctx, way);
+    const copy = copyOf(p, way);
+    yes(p.data, p.full);
+    rule.ran(p.data, p.full, 't1', LINE, RED, { root: copy.other, job: 'c1' });
+    // The command stands only in the words of the card: it counts in the copy of its job.
+    const words = { ...board.oneCard(p.full, 't1'), check_run: '' };
+    expect(checkJob.cardIn(p.data, p.full, words, copy.full)).toMatchObject({ check_run: LINE, words: true });
+    expect(checkJob.cardIn(p.data, p.full, words, p.full).check_run).toBe('');
+    // A new check in the copy is still about the work of this job.
+    await rule.settle({ dataDir: p.data, project: p.full, root: copy.full, card: board.oneCard(p.full, 't1') });
+    expect(rule.shownOf(p.data, p.full, 't1')).toMatchObject({ st: 'passed', job: 'c1' });
+  });
+
+  it.for([
+    ['the check has passed there: the job says so, not the card', true],
+    ['it is a copy no more: the project is not checked instead', false],
+  ] as const)('the window judges the work of a job in its copy; %s', async ([, there], ctx) => {
+    const p = start(ctx, way);
+    const copy = copyOf(p, way);
+    yes(p.data, p.full);
+    rule.ran(p.data, p.full, 't1', LINE, RED, { root: copy.other, job: 'c1' });
+    rule.patch(p.data, p.full, 't1', () => ({ open: LINE }));
+    if (!there) fs.rmSync(path.join(copy.full, '.git'));
+    byHand(p.full);
+    const passed: string[] = [];
+    const asked: string[] = [];
+    const w = watch({
+      dataDir: p.data,
+      project: p.full,
+      retryMs: 50,
+      tellMs: 50,
+      typedMs: 50,
+      log: () => {},
+      stopped: () => false,
+      sync: () => {},
+      changed: () => {},
+      runs: () => ({ t1: { copy: copy.full, started: 5 } }),
+      solos: () => ({}),
+      patchRuns: () => true,
+      card: (id: string) => board.oneCard(p.full, id),
+      writeStatus: (id: string, status: string, more = {}) => {
+        board.update(p.full, id, { status, ...more });
+        return { own: { st: status, at: 0 } };
+      },
+      ask: (id: string) => asked.push(id),
+      jobPassed: (_id: string, job: string) => {
+        passed.push(job);
+        return true;
+      },
+      jobCarry: () => {},
+    });
+    w.pass(board.read(p.full));
+    await expect.poll(() => w.going('t1'), { timeout: 30000 }).toBe('');
+    expect([passed, asked]).toEqual(there ? [['c1'], []] : [[], ['t1']]);
+    expect(board.oneCard(p.full, 't1').status).toBe(there ? 'в работе' : 'ждёт ответа');
   });
 
   it('a consent given before is found, and one taken back does not return', (ctx) => {
@@ -191,6 +284,49 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     expect(rule.held(p.data, p.full, c)).toBe(false);
   });
 
+  it('a phase the person has let go without the check of the project stays so', (ctx) => {
+    const p = start(ctx, way);
+    const skip = 't1 готово';
+    p.kept('check-results', p.other, { since: 5, cards: {}, phases: { f1: { a: 1, skip }, f2: { a: 1 } } }, 60);
+    p.kept('check-results', p.full, { since: 9, cards: {}, phases: { f1: { a: 2 } } });
+    const phases = () => rule.read(p.data, p.full, true).phases;
+    expect(phases()).toEqual({ f1: { a: 2, skip }, f2: { a: 1 } });
+    rule.patch(p.data, p.full, 't1', () => ({ open: LINE }));
+    expect(p.list('check-results')).toHaveLength(1);
+    expect(phases()).toEqual({ f1: { a: 2, skip }, f2: { a: 1 } });
+  });
+
+  it('a proof older than the launch of the agent is refused, whatever path the launch is kept under', (ctx) => {
+    const p = start(ctx, way);
+    p.card('t1', '');
+    const rec = { sid: 's1', started: Date.now() - 60000, title: 't1', kind: 'claude' };
+    fs.writeFileSync(path.join(p.data, 'run-state.json'), JSON.stringify({ runs: { [before(p.other)]: { t1: rec } } }));
+    const proofs = path.join(p.full, '.kermach', 'proofs', 't1');
+    const file = path.join(proofs, 'out.txt');
+    fs.mkdirSync(proofs, { recursive: true });
+    fs.writeFileSync(file, 'seen\n');
+    fs.writeFileSync(path.join(proofs, board.CHECKLIST), '- one line — .kermach/proofs/t1/out.txt\n');
+    const close = () =>
+      p.cli(p.full, [
+        'close',
+        't1',
+        '--done',
+        'there',
+        '--proof',
+        '.kermach/proofs/t1/out.txt',
+        '--tested',
+        'настоящая',
+      ]);
+    // Newer than the card, older than the launch.
+    fs.utimesSync(file, rec.started / 1000 - 3600, rec.started / 1000 - 3600);
+    const r = close();
+    expect(r.code).toBe(4);
+    expect(r.out).toContain('последний запуск карты');
+    fs.utimesSync(file, new Date(), new Date());
+    const again = close();
+    expect([again.code, again.out]).toEqual([0, expect.any(String)]);
+  });
+
   it('the launch records of the window are found', (ctx) => {
     const p = start(ctx, way);
     const rec = { sid: 's1', started: 5, title: 't1', kind: 'claude' };
@@ -210,6 +346,10 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     const rec = { sid: 's1', started: 5, title: 't1', kind: 'claude' };
     const main = { sid: 's0', started: 1, title: 'main' };
     const foreign = { [before(p.dir)]: { t9: rec } };
+    // A record the window of before could not write into its bag.
+    const later = { t2: { rec: { ...rec, credits: 'c1' }, job: 'c1', fails: 1, why: 'refused' } };
+    p.kept('cred-run-later', p.other, { v: 1, later });
+    const log: string[] = [];
     let bag: any = {
       runs: { [before(p.other)]: { t1: rec }, ...foreign },
       orch: { [before(p.other)]: main },
@@ -219,7 +359,7 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
       id: 'roadmap',
       project: { id: 'p1', name: 'shop', path: p.other },
       dataDir: p.data,
-      log: () => {},
+      log: (m: string) => log.push(m),
       settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
       send: () => true,
       terminals: async () => ({ tabs: [{ sid: 's1', kind: 'claude', state: 'working', alive: true }], waiting: [] }),
@@ -232,6 +372,13 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
       expect(bag.runs).toMatchObject({ [key]: { t1: rec }, ...foreign });
       expect(Object.keys(bag.runs)).toHaveLength(2);
       expect([bag.orch, bag.openIn]).toEqual([{ [key]: main }, { [key]: true }]);
+      expect(log.join('\n')).toContain('не записаны записи запуска карт t2');
+      const [file, ...more] = p.list('cred-run-later');
+      expect(more).toEqual([]);
+      expect(JSON.parse(fs.readFileSync(path.join(p.data, 'cred-run-later', file!), 'utf8'))).toMatchObject({
+        project: key,
+        later,
+      });
     } finally {
       api.stop('test');
     }
