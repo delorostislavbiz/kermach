@@ -454,14 +454,15 @@ function linksOf(matches, defs, keyOf) {
   const judge = (name, scope, near) => {
     const mine = conditionIn(scope, name);
     const always = near.some((u) => !u.cfg);
-    if (near.every(ofStd) && !mine) return { one: near[0], how: '' };
+    const around = (/** @type {Use} */ u) => u.from <= scope.startIndex && scope.endIndex <= u.to;
+    const wider = !always && (uses.some((u) => around(u) && (u.local === '*' ? !ofStd(u) : u.local === name && u.from !== near[0].from))
+      || (scope.type === 'block' && declaredAround(name, scope)));
+    // #[cfg(unix)] use std::x::f; and otherwise f is the one of a `*` or of the file. Two such lines under two conditions are for all systems.
+    if (near.every(ofStd) && !mine) return wider && near.every((u) => u.cfg === near[0].cfg) ? { one: null, how: 'c' } : { one: near[0], how: '' };
     const paths = new Set(near.map((u) => u.parts.join('::')));
     const conditions = new Set([...near.map((u) => u.cfg), ...(mine ? [mine] : [])]);
     if (!always && conditions.size > 1 && (paths.size > 1 || mine)) return { one: null, how: 's' };
     if (paths.size > 1) return { one: null, how: '' };
-    const around = (/** @type {Use} */ u) => u.from <= scope.startIndex && scope.endIndex <= u.to;
-    const wider = !always && (uses.some((u) => around(u) && (u.local === '*' ? !ofStd(u) : u.local === name && u.from !== near[0].from))
-      || (scope.type === 'block' && declaredAround(name, scope)));
     return wider ? { one: null, how: 'c' } : { one: near[0], how: '' };
   };
   /** The module so many times above the one of a scope; null when it is in another file. @param {any} scope @param {number} times */
@@ -905,7 +906,7 @@ function linker(files, byName, parentOf, project) {
     const names = q ? q.split('.') : [];
     /** @type {Found | null} */
     let got = null;
-    /** A function has a `*` of what is not in the map: the name may be from there. */
+    /** A function has a `*` of what is not in the map, or a `use` of the name under #[cfg] that leads out of it: the name may be from there. */
     let blind = false;
     const doubt = (/** @type {Found | null} */ x) => (x && blind ? { ...x, maybe: true } : x);
     for (let n = names.length; n > inner.length; n--) {
@@ -913,9 +914,10 @@ function linker(files, byName, parentOf, project) {
       const rows = importsOf(file, where.join('.'));
       // struct Board inside a function, and Board::new() there.
       if (!rows.length && !at(file, [...where, parts[0]].join('.')).some((s) => TYPES.has(s.kind) || (parts.length > 1 && s.kind === 'module'))) continue;
-      got = joined(got, walk({ file, inner: where }, parts));
+      const here = walk({ file, inner: where }, parts);
+      got = joined(got, here);
       if (got && !got.open) return doubt(got);
-      blind ||= rows.some((r) => r[0] === '*' && !isCapital(last(r[1].replace(/::/g, '.'))) && !isKnown({ file, inner }, r[1].split('::')[0]));
+      blind ||= !here && rows.some((r) => (r[0] === parts[0] && !!r[4]) || (r[0] === '*' && !isCapital(last(r[1].replace(/::/g, '.'))) && !isKnown({ file, inner }, r[1].split('::')[0])));
     }
     got = doubt(joined(got, walk({ file, inner }, parts)));
     if (got || !inner.length) return got;
