@@ -3553,7 +3553,7 @@
  "roadmap.chk.cap": "Prüfbefehl",
  "roadmap.chk.st.ok": "Der Befehl ist auf diesem Computer genehmigt.",
  "roadmap.chk.st.new": "Das Programm führt den Befehl erst aus, wenn Sie ihn genehmigen.",
- "roadmap.chk.st.absent": "Der Befehl ist genehmigt. Die Datei {what} gibt es noch nicht: Ohne sie besteht die Prüfung nicht.",
+ "roadmap.chk.st.absent": "Das Programm führt den Befehl nicht aus: Die Datei {what} gibt es noch nicht. Sobald sie da ist, passt das Muster, das Sie schon genehmigt haben. Ist es keine Datei, genehmigen Sie den Befehl so, wie er ist.",
  "roadmap.chk.st.changed": "Der Befehl hat sich seit dem Start des Agenten geändert. Ohne Ihre Zustimmung führt das Programm ihn nicht aus.",
  "roadmap.chk.st.erased": "Der Befehl wurde nach dem Start des Agenten entfernt. Ohne ihn prüft das Programm die Karte nicht selbst.",
  "roadmap.chk.st.bad": "Einen solchen Befehl führt das Programm nie aus.",

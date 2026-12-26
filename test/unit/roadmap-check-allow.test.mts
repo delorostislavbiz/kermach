@@ -298,7 +298,7 @@ describe('a pattern', () => {
       const s = await p.state('t2');
       expect(s).toMatchObject({ st: 'new', later: true, absent: word, pattern: `${TEST} ${word}` });
       const w = form();
-      await w.show(s, { st: 'ok' });
+      await w.show(s, { ...s, st: 'ok' });
       expect(w.text()).toContain(`файла ${word} ещё нет`);
       expect(w.box.innerHTML).toContain('data-act="chkOk"');
       await w.f.click('chkOk');

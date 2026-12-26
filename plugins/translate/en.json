@@ -3553,7 +3553,7 @@
  "roadmap.chk.cap": "Check command",
  "roadmap.chk.st.ok": "The command is approved on this computer.",
  "roadmap.chk.st.new": "The app will not run the command until you approve it.",
- "roadmap.chk.st.absent": "The command is approved. The file {what} is not there yet: without it the check will not pass.",
+ "roadmap.chk.st.absent": "The app will not run the command: the file {what} is not there yet. Once it is there, the pattern you have already approved will do. If it is not a file, approve the command as it is.",
  "roadmap.chk.st.changed": "The command has changed since the agent started. The app will not run it without your consent.",
  "roadmap.chk.st.erased": "The command was removed after the agent started. Without it the app will not check the card itself.",
  "roadmap.chk.st.bad": "The app never runs such a command.",

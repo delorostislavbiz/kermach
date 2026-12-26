@@ -73,9 +73,9 @@ function roadmapCheckForm(kit) {
       const rows = `${who ? row(T('chk.by', 'Проверяет'), who, 'txt') : ''}${s.byWhy ? row(T('chk.reason', 'Причина'), s.byWhy, 'txt') : ''}`;
       return `${cap}${person}${s.noCheck ? res('quiet', '○', T('chk.res.none', 'Программа эту карту не проверяет: команды проверки в ней нет.')) : ''}${rows ? `<div class="rows">${rows}</div>` : ''}`;
     }
-    // An approved command that only misses its file: what is asked of the person is the file, not a consent.
+    // An approved pattern only waits for a file here. The word may be no file at all, but a part of a name for a test runner, so the command may be approved as it is.
     const later = !!s.later && !changed;
-    const says = later ? T('chk.st.absent', 'Команда утверждена. Файла {what} ещё нет: без него проверка не пройдёт.', { what: s.absent }) : s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
+    const says = later ? T('chk.st.absent', 'Программа не запустит команду: файла {what} ещё нет. Когда он появится, подойдёт образец, который вы уже утвердили. Если это не файл, утвердите команду как есть.', { what: s.absent }) : s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
       : s.st === 'broken' ? T('chk.st.broken', 'Программа не запустит команду: файл утверждений не читается. Удалите его и утвердите команды заново: {what}', { what: s.what })
       : changed && !s.line && whole ? T('chk.all.erased', 'Команду убрали из паспорта. Без неё программа не проверит проект в конце фазы.')
       : changed && !s.line ? T('chk.st.erased', 'Команду убрали после запуска агента. Без неё программа не проверит карту сама.')
@@ -83,7 +83,7 @@ function roadmapCheckForm(kit) {
       : changed ? T('chk.st.changed', 'Команда изменилась после запуска агента. Программа не запустит её без вашего согласия.')
       : s.st === 'bad' ? T('chk.st.bad', 'Программа никогда не запустит такую команду.')
       : T('chk.st.new', 'Программа не запустит команду, пока вы её не утвердите.');
-    const ask = !later && !s.why && (changed || s.st === 'new');
+    const ask = !s.why && (changed || s.st === 'new');
     let out = `${cap}${person}${outcome(s)}${says ? `<div class="says${s.st === 'ok' ? ' good' : ''}">${esc(says)}${s.why ? ` ${esc(whyText(s.why, s.what))}` : ''}</div>` : ''}`;
     out += `<div class="rows">${changed ? row(T('chk.was', 'Было'), s.was) : ''}${row(changed ? T('chk.now', 'Стало') : T('chk.line', 'Команда'), s.line)}${row(T('chk.folder', 'Папка'), s.folder)}`;
     if (s.st === 'ok') out += row(T('chk.pattern', 'Образец'), shown(s.pattern));
