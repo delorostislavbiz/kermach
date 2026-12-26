@@ -21,7 +21,13 @@
 //   that is refused, a price that is not known, a list that is not given;
 // - the words and the colours of a page, and the change of the language but for the dictionary of Credits;
 // - what a plugin does when it is turned off, and the question of "Markdown" when it is off;
-// - in a document: pictures, a link to a place in it, what is taken out of its text to be safe;
+// - in a document: pictures, a link to a place in it, what is taken out of its text to be safe; a button of the text with
+//   nothing selected or with the marks selected too, "Link" on an address, Shift+Tab where there is nothing to take away; a new
+//   document that is cancelled; a save that is seen on the disk before main has answered;
+// - in Credits: the price asked for by the button of the fourth step, the source "cards" chosen by hand, Enter in the search of
+//   the cards, a batch that is removed while its sum is open;
+// - in the limits: the tabs change while the text of a timer is typed, not the text of a tab;
+// - the place of a tab after it is dragged;
 // - the rest of the History and Git panels.
 // To change a record: a red line says what the step gives now.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=plugin-pages); env as in browser-views.cjs.
