@@ -450,13 +450,19 @@ describe('the folder of the copy was removed by hand', { timeout: 120000 }, () =
     await refused(project, copy, 'server.key');
   });
 
-  it('a settings file the agent wrote itself is merged', async () => {
-    const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
-    const copy = await newCopy(project);
-    put(copy.path, { '.env.development': 'PORT=1\n' });
-    commit(copy.path, 'agent');
-    fs.rmSync(copy.path, { recursive: true, force: true, maxRetries: 5 });
-    expect(await worktree.mergeCopy(project, copy)).toMatchObject({ files: ['.env.development'] });
+  it('a settings file the agent wrote itself is merged, also when git named the folder of the list otherwise', async () => {
+    for (const other of [false, true]) {
+      const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
+      if (other) git(project, 'worktree', 'add', '-q', '-b', 'other', path.join(work, `other${count}`, 'c1'));
+      const copy = await newCopy(project);
+      expect(
+        fs.existsSync(path.join(project, '.git', 'worktrees', other ? 'c11' : 'c1', 'kermach-settings.json')),
+      ).toBe(true);
+      put(copy.path, { '.env.development': 'PORT=1\n' });
+      commit(copy.path, 'agent');
+      fs.rmSync(copy.path, { recursive: true, force: true, maxRetries: 5 });
+      expect(await worktree.mergeCopy(project, copy)).toMatchObject({ files: ['.env.development'] });
+    }
   });
 });
 
