@@ -13,7 +13,8 @@
 // the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
 // terminals (S14), and "back to the column" takes it out; a site tab fills its place, and a held divider takes the mouse
-// from it; the parts of the frame stand edge to edge, a terminal keeps its last row and has the size the daemon has, and what
+// from it; the parts of the frame stand edge to edge, a terminal keeps its last row and has the size the daemon has, the size
+// that the page gives to main is the one that fits its place on the screen (divergence: D-094), and what
 // is drawn on it stays seen (frameProbe); no error in the console of the page, no error dialog, no
 // window seen.
 'use strict';
@@ -21,13 +22,16 @@ const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 // The sizes main was asked for, by channel: recorded before main registers its handlers.
 const asked = [];
+/** The place of the terminals and the height of the bottom line when the window was ready: nothing was pressed yet. */
+let atStart = null;
+const SIZED = ['term:list', 'term:create', 'term:attach', 'term:resize'];
 const { record, orderOf } = require('./bottom-order.cjs');
 record(electron.ipcMain);
 for (const how of ['handle', 'on']) {
   const own = electron.ipcMain[how].bind(electron.ipcMain);
   electron.ipcMain[how] = (ch, fn) =>
     own(ch, (e, ...args) => {
-      if (ch === 'term:create' || ch === 'term:resize') asked.push({ ch, args });
+      if (SIZED.includes(ch)) asked.push({ ch, args });
       return fn(e, ...args);
     });
 }
@@ -699,6 +703,42 @@ const bare = (a) =>
   a.corners === '0px';
 
 /**
+ * The place a terminal has on the screen, and its letter: counted here from the pane, its paddings, the scroll bar and the
+ * font, not by the code of the page (terminal/fit.ts). WebGL draws a letter in whole points of the screen.
+ */
+const placeOf = (pane) => `(() => {
+  const el = document.querySelector(${JSON.stringify(pane)});
+  const term = el.querySelector('.xterm');
+  const pad = getComputedStyle(term);
+  const sum = (...sides) => sides.reduce((n, side) => n + parseFloat(pad['padding' + side]), 0);
+  const bar = term.querySelector('.scrollbar.vertical');
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = '100 17px "Kermach Mono"';
+  const m = pen.measureText('W');
+  const points = devicePixelRatio;
+  const high = Math.ceil((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * points);
+  const drawn = term.querySelector('.xterm-screen').getBoundingClientRect();
+  return { width: el.clientWidth - sum('Left', 'Right') - (bar ? parseFloat(getComputedStyle(bar).width) : NaN),
+    height: el.clientHeight - sum('Top', 'Bottom'),
+    letter: Math.floor(m.width * points) / points, line: Math.floor(high * 1.3) / points,
+    drawn: { width: drawn.width, height: drawn.height } };
+})()`;
+/** This many letters fill the place: as many are drawn, and one more has no room. 1 px: the canvas is rounded as a whole. */
+const fills = (count, letter, room, drawn) =>
+  count > 1 && Math.abs(count * letter - drawn) <= 1 && count * letter <= room + 1 && (count + 1) * letter > room - 1;
+/** Is this the size that fits the place. */
+const fitsIn = (size, place) =>
+  !!size &&
+  !!place &&
+  fills(size.cols, place.letter, place.width, place.drawn.width) &&
+  fills(size.rows, place.line, place.height, place.drawn.height);
+/** What the page gave to main, the last time in these channels: for a tab, or for the whole window. */
+const gave = (channels, of = () => true) => {
+  const last = asked.filter((a) => channels.includes(a.ch) && of(a.args[0] || {})).pop();
+  return last ? { ch: last.ch, cols: last.args[0].cols, rows: last.args[0].rows } : null;
+};
+
+/**
  * The frame of the looks Kermach and Termius Dark: the parts of the window stand edge to edge, and a terminal keeps what lies
  * on it. A shell in "One", in "2 columns" and without the bottom line: it fills its part to the edges, its last row is whole
  * and under nothing, and its rows and columns are those of the daemon. The frame of a colour of its own, the line of the part
@@ -725,6 +765,7 @@ const frameProbe = async (w) => {
 
   const lay = (id) => choose(w, () => press(w, '#layoutBtn'), id);
   await lay('k:one');
+  const before = asked.length;
   await press(w, '#plus');
   await press(w, '#addShell');
   const sid = await settled(
@@ -757,7 +798,17 @@ const frameProbe = async (w) => {
   const stands = async (where, wanted) => {
     const read = async () => {
       const has = (await c.request('list', {})).sessions.find((x) => x.sid === sid) || {};
-      return { ...(await js(PLACE)), cols: has.cols, rows: has.rows };
+      const told = gave(['term:attach', 'term:resize'], (a) => a.sid === sid);
+      return {
+        ...(await js(PLACE)),
+        cols: has.cols,
+        rows: has.rows,
+        told,
+        place: await js(placeOf(PANE)),
+        full: await js(
+          `(({ clientWidth: width, clientHeight: height }) => ({ width, height }))(document.querySelector(${JSON.stringify(PANE)}))`,
+        ),
+      };
     };
     const right = (p) => {
       const one = (p.screen.bottom - p.screen.top) / p.rows;
@@ -769,12 +820,13 @@ const frameProbe = async (w) => {
         inside:
           p.screen.left - p.pane.left >= 2 && p.pane.right - p.screen.right >= 2 && p.screen.top - p.pane.top >= 2,
         seen: p.seen,
+        fits: fitsIn(p.told, p.place) && p.told.cols === p.cols && p.told.rows === p.rows,
       };
     };
     const all = (p) => Object.values(right(p)).every(Boolean);
     const p = await settled(read, all);
     check(
-      `${where}: the terminal reaches the left panel, the line over it and what is under it; its last row is whole and seen; the daemon has the rows and columns of the screen`,
+      `${where}: the terminal reaches the left panel, the line over it and what is under it; its last row is whole and seen; the size the page gave to main fits its place on the screen, and the daemon has it`,
       all(p),
       JSON.stringify({ ...right(p), ...p, cell }),
     );
@@ -793,6 +845,27 @@ const frameProbe = async (w) => {
   })()`);
   const taller = await stands('without the bottom line', (p) => !p.split && !p.bottomLine);
   await js("window.__held.disconnect(); document.getElementById('bottom').hidden = false; 0");
+  // The first list of a window has the size of a tab to come: the place is the one of the start, before a panel was opened.
+  // It is measured at most 500 ms after the start: the bottom line may not be there yet.
+  const list = asked.find((a) => a.ch === 'term:list')?.args[0];
+  const frame = { width: one.full.width - one.place.width, height: one.full.height - one.place.height };
+  const listFits = [0, atStart?.bottomLine].some((more) =>
+    [
+      [list?.cols, one.place.letter, atStart?.width - frame.width],
+      [list?.rows, one.place.line, atStart?.height + more - frame.height],
+    ].every(([count, step, room]) => fills(count, step, room, count * step)),
+  );
+  check(
+    'the first list of the window has the size that fits the place of the terminals at its start',
+    listFits,
+    JSON.stringify({ list, atStart, around: frame, place: one.place }),
+  );
+  const made = asked.slice(before).find((a) => a.ch === 'term:create')?.args[0];
+  check(
+    'the call that makes a tab has the size that fits the place of its terminal',
+    !!made && made.cols === one.cols && made.rows === one.rows,
+    JSON.stringify({ made, one: [one.cols, one.rows] }),
+  );
   await lay('k:cols2');
   const half = await stands('"2 columns"', (p) => p.split && p.bottomLine);
   const beside = await js(around(PANE));
@@ -1007,6 +1080,11 @@ const run = async () => {
       w = wins().find((x) => x.webContents.getURL().split(/[?#]/)[0] === PAGE && !x.webContents.isLoading());
       if (w) s = await w.webContents.executeJavaScript(FRAME).catch((e) => ({ failed: String(e) }));
     }
+    if (w)
+      atStart = await w.webContents.executeJavaScript(`(() => {
+        const { clientWidth: width, clientHeight: height } = document.getElementById('panes');
+        return { width, height, bottomLine: document.getElementById('bottom').offsetHeight };
+      })()`);
     check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
     if (!s || !s.ready) return done();
     const { ids: want, made, nav: sections } = legacyIds();

@@ -29404,5 +29404,30 @@
         "dialogs.uiGlassDark"
       ]
     }
+  },
+  {
+    "id": "D-094",
+    "session": "agents",
+    "size": ["term:list", "term:create", "term:resize", "term:log"]
+  },
+  {
+    "id": "D-094",
+    "session": "crooked-ipc",
+    "size": ["term:list"]
+  },
+  {
+    "id": "D-094",
+    "session": "plugins",
+    "size": ["term:list"]
+  },
+  {
+    "id": "D-094",
+    "session": "project-three-tabs",
+    "size": ["term:list", "term:create", "term:resize", "term:attach", "term:log"]
+  },
+  {
+    "id": "D-094",
+    "session": "projects-window",
+    "size": ["term:list"]
   }
 ]
