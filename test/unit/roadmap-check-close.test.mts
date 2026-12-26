@@ -372,6 +372,50 @@ describe('what the agent hears', { timeout: 60000 }, () => {
     expect((await p.close()).code).toBe(0);
     expect(p.runs()).toBe(2);
   });
+
+  it.each([
+    ['red', 1, 0, 'готово'],
+    ['green', 0, 1, 'в работе'],
+  ])(
+    'a script of the check that lies in .kermach/proofs is one of the files: %s before',
+    async (_was, one, two, st) => {
+      const line = 'node .kermach/proofs/t1/check.cjs';
+      const p = start({ t1: { line } }, { git: true });
+      const script = path.join(p.project, '.kermach', 'proofs', 't1', 'check.cjs');
+      const says = (code: number) => fs.writeFileSync(script, `process.exit(${code});`);
+      fs.mkdirSync(path.dirname(script), { recursive: true });
+      says(one);
+      allow.approve(p.data, p.project, { id: 't0', check_run: line }, { line, pattern: line, at: '2020-01-01 09:00' });
+      expect((await p.close()).code).toBe(one ? 4 : 0);
+      p.put('в работе');
+      says(two);
+      const r = await p.close();
+      expect(r.out).not.toContain('Файлы с прошлой проверки не менялись');
+      expect([r.code, p.status()]).toEqual([two ? 4 : 0, st]);
+    },
+  );
+
+  it.each([
+    ['followed by git', ''],
+    ['ignored by git', '.kermach/\n'],
+  ])('what the program itself writes into .kermach is not one of them: %s', async (_how, ignore) => {
+    const p = start({ t1: {} }, { git: true });
+    fs.writeFileSync(path.join(p.project, '.gitignore'), ignore);
+    const put = (name: string, text: string) => {
+      const file = path.join(p.project, '.kermach', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    };
+    put('proofs/t1/check.cjs', 'one');
+    const was = await rule.printOf(p.project);
+    expect(was).not.toBe('');
+    for (const n of ['roadmap/t7.md', 'grades/t1.md', 'reports/f1.md', 'runs/a.log', 'prompts/t1.md', 'waves/w.json'])
+      put(n, 'x');
+    for (const n of ['codemap/map.jsonl', 'credits/c1.log']) put(n, 'x');
+    expect(await rule.printOf(p.project)).toBe(was);
+    put('proofs/t1/check.cjs', 'another');
+    expect(await rule.printOf(p.project)).not.toBe(was);
+  });
 });
 
 describe('a result cannot be written by hand', { timeout: 60000 }, () => {
@@ -400,6 +444,47 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     expect(p.runs()).toBe(0);
     expect((await p.close()).code).toBe(4);
     expect(p.runs()).toBe(0);
+  });
+
+  it.each([
+    ['close', async (p: Plugin) => expect((await p.close()).code).toBe(4)],
+    ['an edit of the file', async (p: Plugin) => p.edit()],
+  ])('a command taken out of a card the program has not started: %s asks the person', async (_how, done) => {
+    const p = start({ t1: {} }, { code: 0 });
+    await p.open();
+    fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
+    await rest(800);
+    await done(p);
+    await until(() => p.status() === 'ждёт ответа', 8000);
+    expect(p.status()).toBe('ждёт ответа');
+    expect(p.head('check_result')).toMatch(/^не проверено: команду проверки убрали из карты, была: node check\.cjs/);
+    expect(p.log.join('\n')).not.toContain('команда проверки прошла');
+    expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
+    await rest(800);
+    expect(p.status(), 'the person may close it').toBe('готово');
+  });
+
+  it('a command taken out before the start of the card asks nobody', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
+    await rest(800);
+    p.put('в работе');
+    await rest(800);
+    p.edit();
+    await rest(1500);
+    expect([p.status(), p.runs()]).toEqual(['готово', 0]);
+    expect(p.log.join('\n')).not.toContain('команда проверки прошла');
+  });
+
+  it('results that cannot be read are said in the log', async () => {
+    const p = start();
+    await p.open();
+    p.shut();
+    const dir = path.join(p.data, 'check-results');
+    for (const f of fs.readdirSync(dir)) fs.writeFileSync(path.join(dir, f), '{"proj');
+    await p.open();
+    expect(p.log.filter((l) => l.includes('итоги проверок не читаются'))).toHaveLength(1);
   });
 
   it('a command nobody has approved is not run, and after the consent the card is checked and done', async () => {
@@ -701,6 +786,44 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     expect(p.status()).not.toBe('готово');
   });
 
+  it.each([
+    ['passed before', false, false],
+    ['was closed by the person before', true, false],
+    ['is still marked done when close is called', false, true],
+  ])('and that %s is not done by the word "done" alone, with no window open', async (_what, person, done) => {
+    const p = start({ t1: {}, t2: { status: 'в очереди', depends: 't1' } }, { code: 0 });
+    if (person) {
+      await p.open();
+      await p.handle('update', 't1', { status: 'готово' });
+      p.shut();
+    } else expect((await p.close()).code).toBe(0);
+    p.code(1);
+    p.work('broken');
+    if (!done) p.put('в работе');
+    expect((await p.close()).code).toBe(4);
+    expect(p.status()).toBe('в работе');
+    // Only the status: "closed" is the one of the first time.
+    p.put('готово');
+    expect((await p.cli(['status'])).out).toContain('0/2 готово');
+    await p.open();
+    await until(() => p.status() !== 'готово', 8000);
+    expect(p.status()).not.toBe('готово');
+  });
+
+  it('is not done while the command of close still runs, though it has passed before', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    expect((await p.close()).code).toBe(0);
+    p.put('в работе');
+    p.hold(true);
+    const again = p.close();
+    await until(() => p.runs() === 2);
+    p.put('готово');
+    expect((await p.cli(['status'])).out).toContain('0/1 готово');
+    p.hold(false);
+    expect((await again).code).toBe(0);
+    expect((await p.cli(['status'])).out).toContain('1/1 готово');
+  });
+
   it('for the consent of the person goes on after the consent, with the report of the agent', async () => {
     const p = start({ t1: { status: 'в очереди' } }, { code: 0, approved: false });
     await p.open();
@@ -949,6 +1072,44 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await p.handle('board');
     await rest(11500);
     expect(p.sent.filter((x) => x.type === 'runClose')).toEqual([]);
+  });
+
+  it('the report of the phase, and the facts of its acceptance', async () => {
+    const p = start({ t1: { head: 'tested: настоящая\n' } });
+    fs.writeFileSync(path.join(path.dirname(p.file('t1')), 'f2.md'), PHASE.replace('id: f1', 'id: f2'));
+    const report = path.join(p.project, '.kermach', 'reports', 'f1.md');
+    await p.open();
+    p.hold(true);
+    p.edit();
+    await until(() => p.runs() === 1);
+    expect((await p.handle('board')).reports).toEqual({});
+    await rest(1000);
+    expect(fs.existsSync(report), 'while the command goes on').toBe(false);
+    const { text } = await p.handle('accept', 'f1');
+    expect(text).toContain('карт готово 0 из 1');
+    expect(text).not.toContain('Вид проверки, готовых карт');
+    expect(text).toContain('готовых карт в фазе нет');
+    expect(text).not.toContain('все карты готовы, ждёт приёмки');
+    p.hold(false);
+    await until(() => p.status() !== 'готово', 8000);
+    await rest(1000);
+    expect(fs.existsSync(report), 'after a red check').toBe(false);
+    p.code(0);
+    p.work('corrected');
+    p.edit();
+    await until(() => fs.existsSync(report), 10000);
+    expect(fs.existsSync(report), 'after a green one').toBe(true);
+    expect((await p.handle('accept', 'f1')).text).toContain('Вид проверки, готовых карт');
+  });
+
+  it('the acceptance called in a copy of the project', async () => {
+    const p = start({ t1: {} }, { git: true });
+    await p.open();
+    p.shut();
+    p.edit();
+    const copy = copyOf(p);
+    for (const cwd of [p.project, copy])
+      expect((await p.cli(['accept', 'f1'], '', cwd)).out).toContain('карт готово 0 из 1');
   });
 
   it('kermach roadmap status and stats do not count the card as done', async () => {
