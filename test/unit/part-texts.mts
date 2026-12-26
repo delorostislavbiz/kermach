@@ -5,14 +5,17 @@
 //
 // What is read:
 //   - `I18n.t`, `I18n.n` (also `w.I18n.t`) and the wrappers a file makes over them: `const T = (k, en, v) =>
-//     I18n.t(`roadmap.${k}`, en, v)`. The text is every string inside the argument, so a choice of two texts too;
+//     I18n.t(`roadmap.${k}`, en, v)`. The text is every string inside the argument, so a choice of two texts too, but
+//     not a word something is compared with (`key === 'cardInbox' ? …`);
+//   - the constants such a call names in its text (`const OPEN = 'Open'`), those of the same file;
 //   - the tables such a call takes its text from by a key (`EFFORT[e.key]`): the strings of the table's values. The
 //     table is an object literal of the same file; its own keys are not read, they may be words of the data;
 //   - the tables whose rows go into such a call through variables: a key and its text side by side in an array
 //     (`['new', 'nt.new', 'new']`, and `['g', 'zel', 'green']` where the key is built from the word), and a row with the
 //     field `key` (`{ key: 'what', en: 'what to do' }`).
-// Not seen here: a text that comes from main in a variable, and the `side.js` of automations and tasks, two window parts
-// that keep their Russian texts in the code (D-093).
+// Not seen here: a text that comes from main in a variable, one that a variable gets in a later assignment or from a
+// second variable or a table, and the `side.js` of automations and tasks, two window parts that keep their Russian texts
+// in the code (D-093).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'vite-plus';
@@ -41,16 +44,43 @@ const stringOf = (n: unknown): string | undefined => {
     return (n['quasis'] as { value: { cooked: string } }[])[0]?.value.cooked;
   return undefined;
 };
-/** The strings written inside an expression. */
-const stringsIn = (n: unknown): string[] =>
-  [...walk(n)].flatMap((x) =>
-    x.type === 'Literal' && typeof x['value'] === 'string'
-      ? [x['value']]
-      : x.type === 'TemplateElement'
-        ? [(x['value'] as { cooked: string }).cooked]
-        : [],
+/** The strings written inside an expression, without those it only compares with. */
+const stringsIn = (n: unknown): string[] => {
+  const all = [...walk(n)];
+  const compared = new Set(
+    all
+      .filter((x) => x.type === 'BinaryExpression' && /^[!=]==?$/.test(String(x['operator'])))
+      .flatMap((x) => [...walk(x)]),
   );
+  return all.flatMap((x) => {
+    if (compared.has(x)) return [];
+    if (x.type === 'Literal' && typeof x['value'] === 'string') return [x['value']];
+    return x.type === 'TemplateElement' ? [(x['value'] as { cooked: string }).cooked] : [];
+  });
+};
 const nameOf = (n: unknown): string => (isNode(n) && n.type === 'Identifier' ? String(n['name']) : '');
+
+/** The names whose value is, or may be, the value of an expression: not its conditions and not the arguments in it. */
+const valuesOf = (n: unknown): Node[] => {
+  if (!isNode(n)) return [];
+  if (n.type === 'Identifier') return [n];
+  if (n.type === 'ConditionalExpression') return [n['consequent'], n['alternate']].flatMap(valuesOf);
+  if (n.type === 'LogicalExpression' || (n.type === 'BinaryExpression' && n['operator'] === '+'))
+    return [n['left'], n['right']].flatMap(valuesOf);
+  if (n.type === 'ParenthesizedExpression') return valuesOf(n['expression']);
+  if (n.type === 'TemplateLiteral') return (n['expressions'] as unknown[]).flatMap(valuesOf);
+  if (n.type === 'ArrayExpression') return (n['elements'] as unknown[]).flatMap(valuesOf);
+  return [];
+};
+/** What a constant with a text is: the text, a choice of texts, the forms of a text. */
+const CONSTANT = new Set([
+  'Literal',
+  'TemplateLiteral',
+  'ConditionalExpression',
+  'LogicalExpression',
+  'BinaryExpression',
+  'ArrayExpression',
+]);
 
 /** `t` or `n` for `I18n.t` and `w.I18n.n`. */
 const engine = (callee: unknown): 't' | 'n' | undefined => {
@@ -64,6 +94,8 @@ const engine = (callee: unknown): 't' | 'n' | undefined => {
 export interface PartText {
   /** The whole key, with the prefix of the wrapper; '' for one built at run time. */
   key: string;
+  /** What a key built at run time starts with: `roadmap.pnote.` of T(`pnote.${key}`); '' when nothing is known. */
+  head?: string;
   /** The strings of the text. */
   texts: string[];
   file: string;
@@ -85,8 +117,10 @@ export function partTexts(root: string, known: (key: string) => boolean): PartTe
     const parsed = parseSync(file, s, { sourceType: 'script' });
     if (parsed.errors.length) throw new Error(`${file}: ${parsed.errors[0]?.message}`);
     const nodes = [...walk(parsed.program)];
-    const add = (key: string, texts: string[], at: Node) =>
-      void out.push({ key, texts, file, line: s.slice(0, at.start).split('\n').length });
+    const add = (key: string, texts: string[], at: Node, head?: string) => {
+      const line = s.slice(0, at.start).split('\n').length;
+      out.push(head === undefined ? { key, texts, file, line } : { key, head, texts, file, line });
+    };
 
     /** The object literals of the file, by the name of their variable. */
     const tables = nodes.filter(
@@ -102,6 +136,32 @@ export function partTexts(root: string, known: (key: string) => boolean): PartTe
         .flatMap((n) => (n['init'] as Node)['properties'] as Node[])
         .filter((p) => p.type === 'Property');
     };
+
+    /** What declares a name, and where it is seen: a variable in its block, a parameter in its function. */
+    const names: { name: string; init?: unknown; scope: Node }[] = [];
+    const declare = (n: unknown, scope: Node): void => {
+      if (Array.isArray(n)) for (const x of n) declare(x, scope);
+      if (!n || typeof n !== 'object' || Array.isArray(n)) return;
+      if (!isNode(n)) return declare(Object.values(n), scope);
+      const own = /Function|^BlockStatement$|^For|^CatchClause$/.test(n.type) ? n : scope;
+      if (/Function/.test(n.type)) for (const p of n['params'] as unknown[]) bind(p, own);
+      if (n.type === 'VariableDeclarator') bind(n['id'], own, n['init']);
+      for (const [k, v] of Object.entries(n)) if (k !== 'type') declare(v, own);
+    };
+    const bind = (id: unknown, scope: Node, init?: unknown): void => {
+      if (nameOf(id)) names.push({ name: nameOf(id), init, scope });
+      // The names of a pattern hide the outer ones; what they hold is not read.
+      else for (const x of walk(id)) if (nameOf(x)) names.push({ name: nameOf(x), scope });
+    };
+    declare(parsed.program, parsed.program as unknown as Node);
+    /** The strings of the constants a text names, each constant the nearest one with its name. */
+    const named = (text: unknown): string[] =>
+      valuesOf(text).flatMap((x) => {
+        const near = names
+          .filter((d) => d.name === nameOf(x) && d.scope.start <= x.start && x.end <= d.scope.end)
+          .sort((d, e) => e.scope.start - d.scope.start)[0];
+        return isNode(near?.init) && CONSTANT.has(near.init.type) ? stringsIn(near.init) : [];
+      });
 
     // The wrappers: a named function that gives its own parameters to the engine. The parameter of the text may go
     // through a variable first (Credits takes its own dictionary before it).
@@ -143,8 +203,14 @@ export function partTexts(root: string, known: (key: string) => boolean): PartTe
         if (prefix === undefined) continue;
         const key = stringOf(args[0]);
         const text = args[own === 'n' ? 2 : 1];
-        add(key === undefined ? '' : prefix + key, stringsIn(text), n);
-        for (const row of tableRows(text)) add('', stringsIn(row['value']), row);
+        const first = args[0];
+        const start =
+          isNode(first) && first.type === 'TemplateLiteral'
+            ? (first['quasis'] as { value: { cooked: string } }[])[0]?.value.cooked
+            : '';
+        const head = key === undefined ? prefix + (start ?? '') : undefined;
+        add(key === undefined ? '' : prefix + key, [...stringsIn(text), ...named(text)], n, head);
+        for (const row of tableRows(text)) add('', stringsIn(row['value']), row, head);
       } else if (n.type === 'ArrayExpression') {
         const row = n['elements'] as unknown[];
         for (const [i, x] of row.entries()) {
@@ -175,3 +241,22 @@ export const notEnglish = (all: readonly PartText[]): string[] =>
   all
     .filter((x) => !LANGUAGE_NAMES.has(x.key) && x.texts.some((t) => CYR.test(t.replaceAll(FLAG_FILE, ''))))
     .map((x) => `${x.file}:${x.line} ${x.key} «${x.texts.join('|')}»`);
+
+/** The keys of the texts written beside a key built at run time: those with the same start and the same English text. */
+export const keysOfTexts = (
+  all: readonly PartText[],
+  en: Record<string, string | string[]>,
+): { unknown: string[]; keys: string[] } => {
+  const unknown = new Set<string>();
+  const keys = new Set<string>();
+  for (const { head, texts, file, line } of all) {
+    if (head === undefined) continue;
+    const group = Object.keys(en).filter((k) => k.startsWith(head));
+    for (const text of texts.filter(Boolean)) {
+      const same = group.filter((k) => [en[k]].flat().includes(text));
+      if (!same.length) unknown.add(`${file}:${line} ${head} «${text}»`);
+      for (const k of same) keys.add(k);
+    }
+  }
+  return { unknown: [...unknown], keys: [...keys] };
+};

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, missing, nextProblems } from './i18n-keys.collect.mts';
-import { notEnglish, partFiles, partTexts } from './part-texts.mts';
+import { keysOfTexts, notEnglish, partFiles, partTexts } from './part-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -144,11 +144,44 @@ describe('the texts of the window parts of the plugins', () => {
     const keys = new Set([...all.filter((x) => x.key && x.texts.length).map((x) => x.key), ...built]);
     expect([...keys].filter((k) => !Object.hasOwn(ru, k))).toEqual([]);
   });
+  it('have a Russian text for each text written beside a key built at run time', () => {
+    // A group may be mixed: of `roadmap.pnote.` one text is in the code, the others come from main. So the key is found
+    // by its English text, among the keys with the same start.
+    const { unknown, keys } = keysOfTexts(all, en);
+    expect(unknown).toEqual([]);
+    expect(keys).toContain('roadmap.pnote.cardInbox');
+    expect(keys.filter((k) => !Object.hasOwn(ru, k))).toEqual([]);
+  });
   it('do not depend on lang() being "ru": under Russian it is an empty string', () => {
     const asks = partFiles(ROOT).filter((f) =>
       /\blang\(\)\s*[!=]==?\s*['"]ru['"]/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')),
     );
     expect(asks).toEqual([]);
+  });
+  it('beside a built key lead to their keys, and to no key of another group', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-part-heads-'));
+    try {
+      fs.mkdirSync(path.join(root, 'plugins', 'one'), { recursive: true });
+      const words = { 'one.note.in': 'Inbox', 'one.note.main': 'From main', 'two.in': 'Inbox', 'one.st.go': 'going' };
+      const at = (line: string) => {
+        const T = 'const T = (k, en, v) => I18n.t(`one.${k}`, en, v); ';
+        fs.writeFileSync(path.join(root, 'plugins', 'one', 'window.js'), T + line);
+        return keysOfTexts(
+          partTexts(root, (k) => Object.hasOwn(words, k)),
+          words,
+        );
+      };
+      expect(at("T(`note.${k}`, k === 'in' ? 'Inbox' : p.note);")).toEqual({ unknown: [], keys: ['one.note.in'] });
+      expect(at("const NAMES = { go: 'going' }; T(`st.${x}`, NAMES[x]);")).toEqual({
+        unknown: [],
+        keys: ['one.st.go'],
+      });
+      expect(at("T('note.in', 'Inbox'); T(`note.${k}`, p.note);")).toEqual({ unknown: [], keys: [] });
+      // A text no key of the group has: nothing says which Russian text it needs.
+      expect(at("T(`note.${k}`, 'Outbox');").unknown).toEqual(['plugins/one/window.js:1 one.note. «Outbox»']);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
   it('are found in each kind of call (a probe line of each)', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-part-texts-'));
@@ -176,6 +209,9 @@ describe('the texts of the window parts of the plugins', () => {
         T + "const NAMES = { go: 'going', no: 'нет' }; T(`st.${x}`, NAMES[x]);",
         T + "const NAMES = { go: 'идёт' }; T(`st.${x.key}`, NAMES[x.key] || x.word);",
         T + "const NAMES = { go: 'идёт' }; T(`st.${x}`, /** @type {any} */ (NAMES)[x]);",
+        "const OPEN = 'Открыть'; I18n.t('a.key', OPEN);",
+        "const open = on ? 'Open' : 'Открыть'; I18n.t('a.key', open);",
+        "const FORMS = ['{n} tab', '{n} вкладки', '{n} tabs']; I18n.n('a.key', 2, FORMS);",
       ])
         expect(at(line), line).toBe(1);
       // Words of the data and of the journal are not texts of the window.
@@ -185,6 +221,10 @@ describe('the texts of the window parts of the plugins', () => {
         // A table of the data: its words are the keys, or the call does not take its text from it.
         T + "const NAMES = { 'идёт': 'going' }; T(`st.${x}`, NAMES[x]);",
         T + "const WORDS = { go: 'идёт' }; T(`st.${WORDS[x]}`, 'going'); save(WORDS[x]);",
+        "I18n.t('a.key', s === 'идёт' ? 'Stop' : 'Start');",
+        "const note = 'идёт'; save(note); I18n.t('a.key', p.note);",
+        "const s = 'идёт'; I18n.t('a.key', s ? 'Stop' : word(s));",
+        "const en = 'идёт'; const T = (k, en) => I18n.t(k, en); for (const [k, en] of rows) T(k, en);",
       ])
         expect(at(line), line).toBe(0);
     } finally {
