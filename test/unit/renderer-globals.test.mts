@@ -12,7 +12,7 @@ const FORMS = ['{n} вкладка', '{n} вкладки', '{n} вкладок']
 const FORM_KEY = Object.entries(langOf('uk').dict).find(([, v]) => Array.isArray(v))?.[0] as string;
 
 describe('renderer/next: the page surface of the plugins', () => {
-  it('I18n: the same texts, forms, code and notices, Russian as no dictionary', () => {
+  it('I18n: the same texts, forms, code and notices in the languages that have a dictionary on both', () => {
     const old = legacyPage();
     const registry = AtomRegistry.make();
     const now = legacyI18n(registry);
@@ -23,19 +23,19 @@ describe('renderer/next: the page surface of the plugins', () => {
     });
     const off = now.onChange(() => (told.now += 1));
     // main gives a plugin's own window null for Russian, the new page ru.json (D-037).
-    for (const lang of ['', 'ru', 'uk', 'en', 'ru', 'de', '', 'uk']) {
-      old.set({ dict: lang === '' || lang === 'ru' ? null : langOf(lang) });
-      registry.set(langAtom, lang === '' ? null : langOf(lang));
+    for (const lang of ['uk', 'en', 'ru', 'de', 'uk']) {
+      old.set({ dict: lang === 'ru' ? null : langOf(lang) });
+      registry.set(langAtom, langOf(lang));
       expect(now.lang(), lang).toBe(old.I18n.lang());
       expect(told.now, lang).toBe(told.old);
       const vars = { n: 1 };
-      for (const key of ['projects.kermachProekty', 'no.such', FORM_KEY])
-        expect(now.t(key, 'из {n} вызова {x}', vars), key).toBe(old.I18n.t(key, 'из {n} вызова {x}', vars));
+      for (const key of lang === 'ru' ? ['no.such'] : ['projects.kermachProekty', 'no.such', FORM_KEY])
+        expect(now.t(key, 'from the call {n} {x}', vars), key).toBe(old.I18n.t(key, 'from the call {n} {x}', vars));
       for (const n of [0, 1, 2, 5, 11, 21, 22, 1.5, -1]) {
         expect(now.form(n)).toBe(old.I18n.form(n));
-        for (const key of [FORM_KEY, 'no.such', 'projects.kermachProekty'])
-          expect(now.n(key, n, FORMS, { name: 'A' }), `${lang} ${key} ${n}`).toBe(
-            old.I18n.n(key, n, FORMS, { name: 'A' }),
+        if (lang !== 'ru')
+          expect(now.n(FORM_KEY, n, FORMS, { name: 'A' }), `${lang} ${n}`).toBe(
+            old.I18n.n(FORM_KEY, n, FORMS, { name: 'A' }),
           );
       }
     }
@@ -44,6 +44,28 @@ describe('renderer/next: the page surface of the plugins', () => {
     off();
     registry.set(langAtom, langOf('de'));
     expect(told.now).toBe(was);
+  });
+  // The texts of the window parts are English in the code, so Russian is a dictionary like the others.
+  it('I18n: Russian comes from its dictionary, no dictionary is English (divergence: D-093)', () => {
+    const registry = AtomRegistry.make();
+    const now = legacyI18n(registry);
+    let told = 0;
+    now.onChange(() => (told += 1));
+    const forms = (key: string) => [1, 2, 5, 21].map((n) => now.n(key, n, ['{n} tab', '{n} tabs (few)', '{n} tabs']));
+
+    registry.set(langAtom, { lang: 'ru', dict: { a: 'слово {n}', f: ['{n} вкладка', '{n} вкладки', '{n} вкладок'] } });
+    expect(told).toBe(1);
+    // The code stays '' for Russian: the parts hand it to main, for the language of a new board and of the scene.
+    expect([now.lang(), now.t('a', 'word {n}', { n: 1 }), now.form(21)]).toEqual(['', 'слово 1', 0]);
+    expect(forms('f')).toEqual(['1 вкладка', '2 вкладки', '5 вкладок', '21 вкладка']);
+    // A key the dictionary has not: the English of the call, by the English rule.
+    expect(now.t('no.such', 'word')).toBe('word');
+    expect(forms('no.such')).toEqual(['1 tab', '2 tabs', '5 tabs', '21 tabs']);
+
+    registry.set(langAtom, null);
+    expect(told).toBe(2);
+    expect([now.lang(), now.t('a', 'word {n}', { n: 1 }), now.form(21)]).toEqual(['en', 'word 1', 2]);
+    expect(forms('f')).toEqual(['1 tab', '2 tabs', '5 tabs', '21 tabs']);
   });
   it('Theme: the same answers on every look', () => {
     const old = legacyPage();

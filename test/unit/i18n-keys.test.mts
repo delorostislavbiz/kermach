@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, missing, nextProblems } from './i18n-keys.collect.mts';
+import { notEnglish, partFiles, partTexts } from './part-texts.mts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -112,4 +113,69 @@ describe('i18n keys of the code', () => {
       expect(allow[lang].filter((k) => !still.has(k))).toEqual([]);
     });
   }
+});
+
+// The window parts of the plugins run in the pages of the program, so their texts are written as there: English in the
+// code, the Russian ones in the Russian dictionary.
+describe('the texts of the window parts of the plugins', () => {
+  const dict = (f: string): Record<string, string | string[]> => {
+    const file = path.join(ROOT, 'plugins', f);
+    return fs.existsSync(file) ? read(file) : {};
+  };
+  const en = { ...dict('translate/en.json'), ...dict('credits/i18n.en.json') };
+  const ru = { ...dict('translate/ru.json'), ...dict('credits/i18n.ru.json') };
+  const all = partTexts(ROOT, (k) => Object.hasOwn(en, k));
+
+  it('are found in every part that has texts', () => {
+    expect(all.length).toBeGreaterThan(1300);
+    const silent = partFiles(ROOT).filter((f) => !all.some((x) => x.file === f && x.key));
+    expect(silent).toEqual(['plugins/frame/window.js', 'plugins/themes/window.js', 'plugins/translate/window.js']);
+  });
+  it('are English in the code', () => {
+    expect(notEnglish(all)).toEqual([]);
+  });
+  it('have a Russian text for every key, the keys built at run time too', () => {
+    const built = ['st', 'ph', 'health', 'f', 'hint', 'pass', 'eff', 'human', 'kind'].flatMap((g) => {
+      const keys = Object.keys(en).filter((k) => k.startsWith(`roadmap.${g}.`));
+      expect(keys.length, g).toBeGreaterThan(1);
+      return keys;
+    });
+    const keys = new Set([...all.map((x) => x.key).filter(Boolean), ...built]);
+    expect([...keys].filter((k) => !Object.hasOwn(ru, k))).toEqual([]);
+  });
+  it('are found in each kind of call (a probe line of each)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-part-texts-'));
+    try {
+      fs.mkdirSync(path.join(root, 'plugins', 'one'), { recursive: true });
+      const at = (line: string) => {
+        fs.writeFileSync(path.join(root, 'plugins', 'one', 'window.js'), line);
+        return notEnglish(partTexts(root, (k) => ['a.key', 'one.key', 'one.st.go'].includes(k))).length;
+      };
+      const T = 'const T = (k, en, v) => I18n.t(`one.${k}`, en, v); ';
+      const own =
+        'const T = (k, en, v) => { const key = `one.${k}`; const mine = own[key] || en; return w.I18n.t(key, mine, v); }; ';
+      for (const line of [
+        "I18n.t('a.key', 'Открыть');",
+        "w.I18n.t('a.key', on ? 'Open' : 'Закрыть');",
+        "I18n.n('a.key', 2, ['{n} tab', '{n} вкладки', '{n} tabs']);",
+        "I18n.t(`a.${x}`, 'Открыть');",
+        `${T}T('key', 'Открыть');`,
+        T + 'T(`st.${x}`, `Открыть ${n}`);',
+        `${own}T('key', 'Открыть');`,
+        "for (const [v, k, en] of [['', 'a.key', 'Как общая']]) I18n.t(k, en);",
+        `${T}const ROWS = [['new', 'key', 'новые']];`,
+        T + "const ROWS = [['g', 'go', 'идёт']]; T(`st.${x}`, y);",
+        "const ROWS = [{ key: 'what', en: 'что сделать' }];",
+      ])
+        expect(at(line), line).toBe(1);
+      // Words of the data and of the journal are not texts of the window.
+      for (const line of [
+        "I18n.t('a.key', 'Open'); if (s === 'идёт') host.log(`в фоне: ${s}`);",
+        `${T}T('key', 'Open'); api('save', 'готово'); const S = { 'идёт': { key: 'run', en: 'active' } };`,
+      ])
+        expect(at(line), line).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

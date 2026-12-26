@@ -2,7 +2,7 @@
 // the Russian texts are plugins/translate/ru.json, written from the texts the code had. Under Russian nothing a person
 // reads moves. These tests keep the two halves together:
 //   - ru.json has no key that en.json lacks, with the same shape and the same {placeholders};
-//   - no process-side dictionary call has a Russian text in the code any more (the page-side files are the S10 step);
+//   - no process-side dictionary call has a Russian text in the code any more (i18n-keys.test.mts: nor a window part);
 //   - main/i18n.ts under Russian reads ru.json directly, with or without a translate plugin, and settings:dict stays null;
 //   - every key the legacy pages had a Russian text for has one in ru.json (a record of the keys, not of the texts);
 //   - the captions of renderer/icons.js, which the plugins' own windows load, are those of ru.json.
@@ -58,6 +58,20 @@ describe('ru.json', () => {
 
   it('each name listed as written without Cyrillic is there, and is such a name', () => {
     expect(NO_CYRILLIC.filter((k) => ru[k] === undefined || CYR.test(JSON.stringify(ru[k])))).toEqual([]);
+  });
+});
+
+// Credits has its own dictionaries beside it: its window part asks main for the one of its language, Russian too.
+describe('plugins/credits/i18n.ru.json', () => {
+  const at = (lang: string): Record<string, string> => read(path.join(ROOT, 'plugins', 'credits', `i18n.${lang}.json`));
+
+  it('has every key of the English one, with a Russian text and the same placeholders', () => {
+    const [mine, english] = [at('ru'), at('en')];
+    expect(Object.keys(mine).sort()).toEqual(Object.keys(english).sort());
+    const bad = Object.entries(mine).filter(
+      ([k, v]) => !CYR.test(v) || JSON.stringify(holes(v)) !== JSON.stringify(holes(english[k] ?? '')),
+    );
+    expect(bad).toEqual([]);
   });
 });
 
