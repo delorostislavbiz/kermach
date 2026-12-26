@@ -8,6 +8,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { webContents, check, info, sleep, until, settled, run, DATA, mainLog } = require('./browser-common.cjs');
 const guard = require('../guard.cjs');
+const { straight } = require('./corners.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const PROJECT = String(process.env.SMOKE_PROJECT);
@@ -222,9 +223,11 @@ const steps = async (p, d) => {
 
   const noBadge = await badge();
   await markElement('target');
+  await straight(wc, check, 'the field of a new mark', '.bnask');
   await typeInAsk('make it red');
   key('Return');
   const one = await settled(notes, (n) => n.rows.length === 1);
+  await straight(wc, check, 'the list of the marks', `${pane(sid)} .bnotes`);
   const oneBadge = await badge();
   check(
     'B6: "Mark element", a click in the site and Enter in "What to change" add a mark with its number, element and caption',
@@ -487,6 +490,7 @@ const steps = async (p, d) => {
       `[...document.querySelectorAll('${pane(empty)} .bmlist .bmrow')].map((r) => [...r.querySelectorAll('span')].map((s) => s.textContent))`,
     );
   const rows = await settled(list, (r) => r.length === 3);
+  await straight(wc, check, 'the bookmarks of an empty tab', `${pane(empty)} .bmlist`);
   check(
     'B7: an empty tab lists the bookmarks with name and short address, and a title with HTML is text there and in the strip',
     rows.length === 3 &&
@@ -538,6 +542,7 @@ const steps = async (p, d) => {
     );
   await hit(nth(1));
   const opened = await settled(inside, (v) => !!v);
+  await straight(wc, check, 'the bookmarks and an open folder', `${pane(sid)} .bmarks, ${pane(sid)} .bfoldbox`);
   await js(`document.querySelector('${pane(sid)} input').focus()`);
   key('Escape');
   const shut = await settled(inside, (v) => !v);

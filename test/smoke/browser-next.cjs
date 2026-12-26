@@ -17,6 +17,7 @@ const {
   run,
   PROJECT,
 } = require('./browser-common.cjs');
+const { straight } = require('./corners.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -156,6 +157,7 @@ const steps = async (p, d) => {
     !!guest && atA.address === url('a') && atA.view && !atA.back && !atA.forward && atA.reload,
     JSON.stringify(atA),
   );
+  await straight(wc, check, 'the bar of a site', `${pane(site)} .bbar`);
   const fit = await js(`(() => {
     const box = document.querySelector('${pane(site)} .bview').getBoundingClientRect();
     const view = document.querySelector('${pane(site)} webview').getBoundingClientRect();

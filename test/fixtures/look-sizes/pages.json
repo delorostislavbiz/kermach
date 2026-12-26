@@ -36,7 +36,7 @@
     ".prpane .prg": { "padding": "10px 12px 4px" },
     ".prpane .pri": { "padding": "4px 12px 4px 20px" },
     ".prpane .prctx": { "padding": "10px" },
-    ".prpane .prctx > details": { "margin": "4px 0px", "border-radius": "4px" },
+    ".prpane .prctx > details": { "margin": "4px 0px", "border-radius": { "studio": "4px", "deck": "4px", "new": "0px", "was": "4px" } },
     ".prpane .prctx summary": { "padding": "4px 8px" },
     ".prpane .prctx pre": { "padding": "8px", "border-width": "1px 0px 0px" },
     "#panes div.muted[style*=\"margin\"]": { "margin": "0px 0px 8px" },
@@ -49,18 +49,18 @@
     "#plugin-credits-panel > .cr-head > [data-act=\"form\"]": {
       "min-height": "30px",
       "padding": "5px 11px",
-      "border-radius": "6px"
+      "border-radius": { "studio": "6px", "deck": "6px", "new": "0px", "was": "6px" }
     },
     "#plugin-credits-panel > .cr-cards": { "gap": "10px" },
     "#plugin-credits-panel .cr-card": {
       "padding": "12px",
       "gap": "3px",
-      "border-radius": "8px",
+      "border-radius": { "studio": "8px", "deck": "8px", "new": "0px", "was": "8px" },
       "flex-basis": "180px",
       "border-width": "1px"
     },
     "#plugin-credits-panel .cr-card > label": { "gap": "8px" },
-    "#plugin-credits-panel > .cr-tbl": { "border-radius": "8px" },
+    "#plugin-credits-panel > .cr-tbl": { "border-radius": { "studio": "8px", "deck": "8px", "new": "0px", "was": "8px" } },
     "#plugin-credits-panel .cr-row.th": { "padding": "9px 12px", "gap": "10px" },
     "#plugin-credits-panel .cr-pk.th": { "padding": "9px 12px", "gap": "10px" },
     "#plugin-credits-panel .cr-tbl > .empty": { "padding": "18px 12px" },
@@ -88,7 +88,7 @@
       "border-bottom-width": "1px"
     },
     ".mdpane .mdseg": {
-      "border-radius": { "studio": "10px", "deck": "4px", "new": "4px" },
+      "border-radius": { "studio": "10px", "deck": "4px", "new": "0px", "was": "4px" },
       "gap": { "studio": "2px" },
       "padding": { "studio": "3px", "deck": "0px", "new": "0px" },
       "border-width": { "studio": "0px", "deck": "1px", "new": "1px" }
@@ -100,7 +100,7 @@
     ".mdpane .mdsave": {
       "height": { "studio": "30px", "deck": "22px", "new": "24px" },
       "padding": { "studio": "0px 14px", "deck": "0px 10px", "new": "0px 12px" },
-      "border-radius": { "studio": "7px", "deck": "4px", "new": "4px" },
+      "border-radius": { "studio": "7px", "deck": "4px", "new": "0px", "was": "4px" },
       "border-width": "1px"
     },
     ".mdpane > .mdtools": {
@@ -112,7 +112,7 @@
       "height": { "studio": "28px", "deck": "22px", "new": "24px" },
       "min-width": { "studio": "30px", "deck": "26px", "new": "28px" },
       "padding": "0px 7px",
-      "border-radius": { "studio": "7px", "deck": "4px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "4px", "new": "0px", "was": "4px" }
     },
     ".mdpane .mded": { "padding": { "studio": "28px 36px 60px", "deck": "14px 18px", "new": "14px 18px" } },
     ".term .st": {

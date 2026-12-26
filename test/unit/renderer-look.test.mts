@@ -136,7 +136,7 @@ describe('renderer/next: the terminal states', () => {
 
 // The corners of Kermach and Termius Dark are straight by one variable: a radius is written var(--corner, <the round one>),
 // so one deleted line brings all of them back. The sizes probe sees only the screens it opens, and asks for the old number of
-// a part of them; this reads every source of the windows. The panels, pages and windows of the plugins are not read here.
+// a part of them; this reads every source of the windows, of the panels and pages of the plugins too.
 describe('renderer: the corners of Kermach and Termius Dark', () => {
   const ROOT = path.join(import.meta.dirname, '..', '..');
   const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -166,6 +166,10 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
     [`${SHARED}/icons.ts`]: ['22%'],
     'renderer/icons.js': ['22%'],
     [`${SHARED}/agent-logos-data.ts`]: Array.from({ length: 13 }, () => '2px'),
+    'plugins/automations/side.js': ['3px'], // the dot of a run not seen yet
+    'plugins/browser/guest-preload.cjs': ['9px'], // the number of a mark, on the page of a site
+    'plugins/browser/window.js': ['9px'], // the same number in the list of the marks
+    'plugins/history/window.js': ['8px'], // a bubble with a count
   };
   /**
    * The round numbers, in the order of each file: what var(--corner, …) gives when --corner is gone. They are the radii from
@@ -185,11 +189,27 @@ describe('renderer: the corners of Kermach and Termius Dark', () => {
       '6px 6px 6px 6px 6px 10px 10px 7px 8px 11px 8px 6px 4px 6px 6px 4px 8px 6px 8px 6px 6px 6px 4px',
     'renderer/ui-kermach.css': '22% 2px 8px 6px 8px 10px 8px 6px 10px 6px 8px 4px',
     'renderer/ui.css': '10px 2px 4px 6px 5px',
+    'plugins/browser/editor.html': '6px',
+    'plugins/browser/window.js': '4px 6px 4px 4px 6px 4px 4px 3px 8px 4px 4px 6px 4px',
+    'plugins/credits/window.js': '6px 8px 8px 6px 8px 8px 6px 8px',
+    'plugins/files/window.js': '4px 4px 2px',
+    'plugins/git/window.js': '9px 6px 10px 6px 6px 6px 8px 6px 4px',
+    'plugins/history/window.js': '4px 6px 5px 5px 1px 1px 4px 5px 6px 5px 7px 4px 8px 5px 8px 5px 5px 5px',
+    'plugins/limits/window.js': '4px 10px 6px 6px 6px 6px',
+    'plugins/markdown/window.js': '4px 4px 4px 4px 4px 4px 6px 4px',
+    'plugins/prompts/window.js': '4px',
+    'plugins/stream/window.js': '4px 5px',
   };
-  const FILES = (fs.readdirSync(path.join(ROOT, 'renderer'), { recursive: true }) as string[])
-    .map((file) => `renderer/${file.replaceAll('\\', '/')}`)
+  /** The windows of the plugins that keep their round corners for now, and the Roadmap. */
+  const NOT_YET = /^plugins\/(roadmap\/|(automations|dashboard|tasks)\/window\.html$)/;
+  const FILES = ['renderer', 'plugins']
+    .flatMap((top) =>
+      (fs.readdirSync(path.join(ROOT, top), { recursive: true }) as string[]).map(
+        (file) => `${top}/${file.replaceAll('\\', '/')}`,
+      ),
+    )
     .filter((file) => /\.(css|html|[cm]?[jt]sx?)$/.test(file) && !/^renderer\/dist\/|\/node_modules\//.test(file))
-    .filter((file) => !OLD_LOOKS.includes(file))
+    .filter((file) => !OLD_LOOKS.includes(file) && !NOT_YET.test(file))
     .sort();
   /**
    * Every radius that a source sets, in a style or in code: `border-radius: 6px`, `borderTopLeftRadius: '6px'`,
