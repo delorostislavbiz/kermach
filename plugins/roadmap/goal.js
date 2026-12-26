@@ -73,6 +73,11 @@ const TEXT = {
   wrongName: ['неверное имя: допустимы только g<N>.md', 'неправильне ім\'я: допустимі лише g<N>.md', 'wrong name: only g<N>.md is allowed', 'falscher Name: erlaubt ist nur g<N>.md'],
   capital: ['имя с большой буквы: переименуйте файл в {v}', 'ім\'я з великої літери: перейменуйте файл на {v}', 'the name has a capital letter: rename the file to {v}', 'der Name hat einen Großbuchstaben: die Datei in {v} umbenennen'],
   isFolder: ['это папка, а не файл цели', 'це папка, а не файл цілі', 'this is a folder, not the file of a goal', 'das ist ein Ordner, keine Zieldatei'],
+  isLink: [
+    'это ссылка, а не файл цели: положите сюда сам файл',
+    'це посилання, а не файл цілі: покладіть сюди сам файл',
+    'this is a link, not the file of a goal: put the file itself here',
+    'das ist eine Verknüpfung, keine Zieldatei: die Datei selbst hier ablegen'],
   sameNumber: ['два файла с номером {id}: {list}', 'два файли з номером {id}: {list}', 'two files with the number {id}: {list}', 'zwei Dateien mit der Nummer {id}: {list}'],
   twoActive: [
     'действующих целей больше одной: {list} — оставьте одну, у остальных status: {closed}',
@@ -522,9 +527,10 @@ function disk(lang, fn, own = (e) => e) {
   }
 }
 
-/** What is wrong with a name in the folder of goals. @param {string} name @param {string} lang @param {Set<string>} folders */
-const wrongName = (name, lang, folders) => {
-  if (folders.has(name)) return text('isFolder', lang);
+/** What is wrong with a name in the folder of goals. @param {string} name @param {string} lang @param {Map<string, 'isFolder' | 'isLink'>} notFiles */
+const wrongName = (name, lang, notFiles) => {
+  const what = notFiles.get(name);
+  if (what) return text(what, lang);
   return FILE_RE.test(name) && !NAME_RE.test(name) ? text('capital', lang, { v: name.toLowerCase() }) : text('wrongName', lang);
 };
 
@@ -542,24 +548,26 @@ function textOf(file, lang) {
   });
 }
 
-/** The files of goals by number, the wrong names and the folders among them that are named like a goal; the hidden files of editors are passed by. @param {string} dir */
+/** The files of goals by number, the wrong names, and which of them are named like a goal but are a folder or a link; the hidden files of editors are passed by. @param {string} dir */
 function scan(dir) {
   /** @type {Map<number, string[]>} */
   const byNum = new Map();
   /** @type {string[]} */
   const wrong = [];
-  /** @type {Set<string>} */
-  const folders = new Set();
+  /** @type {Map<string, 'isFolder' | 'isLink'>} */
+  const notFiles = new Map();
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, z) => (a.name < z.name ? -1 : 1))) {
     if (e.name.startsWith('.') || e.name.endsWith('~')) continue;
     const m = e.isFile() ? NAME_RE.exec(e.name) : null;
     if (m) byNum.set(Number(m[1]), [...(byNum.get(Number(m[1])) || []), e.name]);
     else {
       wrong.push(e.name);
-      if (FILE_RE.test(e.name) && (e.isDirectory() || (e.isSymbolicLink() && isFolder(path.join(dir, e.name))))) folders.add(e.name);
+      if (!FILE_RE.test(e.name)) continue;
+      if (e.isDirectory() || (e.isSymbolicLink() && isFolder(path.join(dir, e.name)))) notFiles.set(e.name, 'isFolder');
+      else if (e.isSymbolicLink()) notFiles.set(e.name, 'isLink');
     }
   }
-  return { byNum, wrong, folders };
+  return { byNum, wrong, notFiles };
 }
 
 /** Whether a link leads to a folder; a broken one does not. @param {string} file */
@@ -579,7 +587,7 @@ function read(project) {
   const fail = (file, e) => { r.errors.push({ file, reason: e instanceof Error ? e.message : String(e) }); };
   let found;
   try { found = files(project, dir, r.lang); } catch (e) { fail(path.basename(dir), e); return r; }
-  for (const n of found.wrong) fail(n, wrongName(n, r.lang, found.folders));
+  for (const n of found.wrong) fail(n, wrongName(n, r.lang, found.notFiles));
   for (const [num, names] of [...found.byNum].sort((a, z) => a[0] - z[0])) {
     if (names.length > 1) { for (const n of names) fail(n, text('sameNumber', r.lang, { id: `g${num}`, list: names.join(', ') })); continue; }
     try {
@@ -838,7 +846,7 @@ function update(project, ref, changes) {
       const names = found.byNum.get(num) || [];
       if (!names.length) {
         const other = found.wrong.find((n) => Number((FILE_RE.exec(n) || [])[1]) === num);
-        throw other ? new Error(`${text('notRead', lang, { id: `g${num}` })}: ${other}: ${wrongName(other, lang, found.folders)}`) : refuse('noGoal', lang, { id: `g${num}` });
+        throw other ? new Error(`${text('notRead', lang, { id: `g${num}` })}: ${other}: ${wrongName(other, lang, found.notFiles)}`) : refuse('noGoal', lang, { id: `g${num}` });
       }
       if (names.length > 1) throw refuse('sameNumber', lang, { id: `g${num}`, list: names.join(', ') });
       const file = path.join(dir, names[0]);

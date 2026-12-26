@@ -107,8 +107,8 @@ const TEXT = {
     'searched by name only in {n}: the file is not text, too large or not readable',
     'nur nach dem Namen gesucht bei {n}: keine Textdatei, zu groß oder nicht lesbar'],
   otherCode: [
-    'не в UTF-8: {n} — слова не латиницей в их тексте могут не находиться',
-    'не в UTF-8: {n} — слова не латиницею в їхньому тексті можуть не знаходитися',
+    'не в UTF-8: {n} — слова, где есть не только простые латинские буквы (a–z) и цифры, в их тексте могут не находиться',
+    'не в UTF-8: {n} — слова, де є не лише прості латинські літери (a–z) і цифри, у їхньому тексті можуть не знаходитися',
     'not in UTF-8: {n} — words that are not in plain Latin letters and digits may not be found in their text',
     'nicht in UTF-8: {n} — Wörter, die nicht nur aus einfachen lateinischen Buchstaben und Ziffern bestehen, werden in ihrem Text womöglich nicht gefunden'],
   shown: ['показано {n} из {m}', 'показано {n} з {m}', 'shown {n} of {m}', 'angezeigt {n} von {m}'],

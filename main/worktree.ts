@@ -1577,6 +1577,7 @@ async function agentSide(
  * A file where the person has the same as in the result (the copy carries a Kermach commit with his edits, baseOf, d366) does not count as an edit:
  * git merge would refuse because of it, so we merge ourselves: a merge commit (commit-tree, two parents), HEAD moved to it,
  * and into the working folder and the index we write out only the files the merge changes; the person's other edits and his index are not touched.
+ * The list of a card closed from the copy, which has the paths of the project there, is no such edit either (copy-lists.ts).
  * Before the merge, a point "Before merging the copy <name>" (the Russian label), if history is on.
  * Settings files of the project (settingsIn) in a commit of the copy, or no longer ignored after the merge, are a refusal too.
  * @param {string} main @param {{ name: string, path: string, branch: string }} c
@@ -1630,8 +1631,26 @@ async function mergeCopy(
   if ('error' in w) return w;
   const side = await agentSide(main, H, B, w.tree);
   if ('error' in side) return side;
+  const both = await (require('./copy-lists') as typeof import('./copy-lists.ts')).sides(
+    main,
+    H,
+    side.commit,
+    w.tree,
+    c.path,
+  );
+  if ('error' in both) return both;
   const mt = await git(
-    ['-c', 'core.quotePath=false', 'merge-tree', '--write-tree', '--name-only', '-z', '--no-messages', H, side.commit],
+    [
+      '-c',
+      'core.quotePath=false',
+      'merge-tree',
+      '--write-tree',
+      '--name-only',
+      '-z',
+      '--no-messages',
+      both.ours,
+      both.theirs,
+    ],
     main,
   );
   if (mt.code !== 0 && mt.code !== 1) return { error: `git merge-tree: ${mt.err.trim().split('\n').pop()}` };

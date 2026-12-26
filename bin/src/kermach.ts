@@ -1105,6 +1105,11 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
           1,
         );
       text = fileText(rest[3], '--text-file');
+    } else {
+      // An unknown key is not the words of the person; a text with a key in it is written in quotes.
+      const key = rest.slice(2).find(isFlag);
+      if (key)
+        die(`не понял аргумент ${key}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help`, 1);
     }
     if (!text.trim()) die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
     return { answer: ref, text, from };

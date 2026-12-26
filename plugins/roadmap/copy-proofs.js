@@ -45,7 +45,7 @@ function isNewer(from, to) {
 
 /**
  * The list of the card with the full paths into the copy as paths from the project, as in the words of the card; null: it goes as it is,
- * there is no such path or it is not UTF-8. @param {string} file @param {string} copy
+ * there is no such path or it is not UTF-8. The one of the copy stays, and main/copy-lists.ts knows the two for one list in the merge. @param {string} file @param {string} copy
  */
 function localList(file, copy) {
   const bytes = fs.readFileSync(file);
