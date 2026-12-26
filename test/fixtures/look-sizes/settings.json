@@ -33,7 +33,8 @@
     },
     ".dlg.set .sec > .cap": { "padding": { "deck": "0px", "new": "0px 2px" } },
     ".dlg.set .tms": {
-      "height": { "studio": "32px", "deck": "26px", "new": "26px" },
+      "height": { "studio": "32px", "deck": "26px", "new": "30px" },
+      "font-size": { "new": "12px" },
       "padding": "0px 6px",
       "border-radius": { "studio": "7px", "deck": "6px", "new": "6px" }
     },
@@ -88,7 +89,7 @@
     ".dlg .seg": { "border-width": { "studio": "0px", "deck": "1px", "new": "1px" } },
     ".dlg .seg button + button": { "border-width": { "studio": "0px", "deck": "0px 0px 0px 1px", "new": "0px" } },
     ".set-pane span[style*=\"width\"]": { "width": "72px" },
-    "select.tms[style*=\"height\"]": { "height": { "deck": "26px", "new": "26px" }, "border-width": "1px" }
+    "select.tms[style*=\"height\"]": { "height": { "deck": "26px", "new": "30px" }, "border-width": "1px" }
   },
   "gen": {
     ".set-pane[data-p=\"gen\"] .sec": {
@@ -119,7 +120,8 @@
       "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
     },
     ".set-pane[data-p=\"gen\"] .lng select": {
-      "height": { "studio": "32px", "deck": "26px", "new": "26px" },
+      "height": { "studio": "32px", "deck": "26px", "new": "30px" },
+      "font-size": { "new": "12px" },
       "padding": "0px 6px",
       "border-radius": { "studio": "7px", "deck": "6px", "new": "6px" }
     },
@@ -128,7 +130,7 @@
     ".dlg .dirs .dirh": { "margin": "4px 0px 0px" },
     ".dlg .dirs .dirs-gap": { "height": "12px" },
     "label.chk[style*=\"margin\"]": { "margin": "0px 0px 0px 12px" },
-    "select[style*=\"height\"]": { "height": { "deck": "26px", "new": "26px" }, "border-width": "1px" }
+    "select[style*=\"height\"]": { "height": { "deck": "26px", "new": "30px" }, "border-width": "1px" }
   },
   "plg": {
     ".set-pane[data-p=\"plg\"] .sec": {
@@ -220,11 +222,12 @@
       "border-radius": { "studio": "7px", "deck": "6px", "new": "4px" }
     },
     ".set-pane[data-p=\"api\"] .amod": {
-      "height": { "studio": "32px", "deck": "26px", "new": "26px" },
+      "height": { "studio": "32px", "deck": "26px", "new": "30px" },
+      "font-size": { "new": "12px" },
       "padding": "0px 6px",
       "border-radius": { "studio": "7px", "deck": "6px", "new": "6px" }
     },
-    "select.amod[style*=\"height\"]": { "height": { "deck": "26px", "new": "26px" }, "border-width": "1px" }
+    "select.amod[style*=\"height\"]": { "height": { "deck": "26px", "new": "30px" }, "border-width": "1px" }
   },
   "tg": {
     ".set-pane[data-p=\"tg\"] .sec": {
