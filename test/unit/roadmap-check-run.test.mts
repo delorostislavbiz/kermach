@@ -1,0 +1,509 @@
+// The check command of a card: one at a time on this computer, with its whole tree gone when it ends, and a command that
+// could not start is not the fault of the work. On credits the command of a card goes only with the consent of the person.
+// The commands are small scripts of node; the agent of a job is one too, no real agent is started.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const cp: typeof import('node:child_process') = require('node:child_process');
+const credits = require('../../plugins/credits/main.js');
+const MODULE = path.join(import.meta.dirname, '..', '..', 'plugins', 'roadmap', 'check-run.js');
+const WIN = process.platform === 'win32';
+const FLAG = 'СТОП-НАГРУЗКА.txt';
+
+/** say: a text and a code. span: when it began and ended. tree: a chain of three, the last one lives on, and how the others end. */
+const DUMMY = `
+const { spawn } = require('child_process'); const fs = require('fs');
+const [mode, ...a] = process.argv.slice(2);
+if (mode === 'say') { console.log(a[0]); process.exitCode = Number(a[1]); }
+if (mode === 'span') { fs.appendFileSync(a[0], 'start ' + a[1] + '\\n'); setTimeout(() => fs.appendFileSync(a[0], 'end ' + a[1] + '\\n'), Number(a[2])); }
+if (mode === 'tree') {
+  const [how, file, left = '2'] = a; const n = Number(left);
+  fs.appendFileSync(file, process.pid + '\\n');
+  if (n) spawn(process.execPath, [__filename, 'tree', how, file, String(n - 1)], { detached: how !== 'holds', stdio: how === 'holds' ? 'inherit' : 'ignore', windowsHide: true }).unref();
+  const all = () => fs.readFileSync(file, 'utf8').trim().split('\\n').length === 3;
+  const leaves = how === 'broken' ? n === 1 : how !== 'chain' && n > 0;
+  setInterval(() => { if (leaves && all()) process.exit(0); }, 20);
+}
+`;
+/** The runner in a process of its own, as a job on credits is. */
+const RUNNER = `require(process.argv[2]).run(JSON.parse(process.argv[3])).then((r) => { console.log(JSON.stringify(r)); });`;
+/** The agent of a job: says what it was given, does what the test has written for it. */
+const AGENT = `
+const fs = require('fs'); const path = require('path');
+const job = JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf('--job') + 1], 'utf8'));
+const plan = JSON.parse(fs.readFileSync(path.join(__dirname, 'plan.json'), 'utf8'));
+fs.appendFileSync(path.join(__dirname, 'jobs.jsonl'), JSON.stringify(job) + '\\n');
+for (const [f, text] of Object.entries(plan.files)) fs.writeFileSync(f, text);
+fs.writeFileSync(job.out, JSON.stringify({ ok: true, subtype: 'success', cost: 0.01, denied: plan.denied, text: 'done' }));
+`;
+
+/** Every process the tests have started, by the number; all of them must be gone in the end. */
+const pids: number[] = [];
+const dirs: string[] = [];
+const stops: (() => void)[] = [];
+/** Where the stand-in of the agent lies now. */
+let agentDir = '';
+let dir = '';
+let turn = '';
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const gone = (list: number[]) => expect.poll(() => list.filter(alive), { timeout: 5000 }).toEqual([]);
+const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
+
+beforeAll(() => {
+  const spawn = cp.spawn as (...a: any[]) => any;
+  vi.spyOn(cp, 'spawn').mockImplementation(((file: string, args: string[], o: object) => {
+    const agent = Array.isArray(args) && String(args[0]).endsWith('credits-tab.js');
+    const c = agent ? spawn(file, [path.join(agentDir, 'agent.cjs'), ...args.slice(1)], o) : spawn(file, args, o);
+    if (c.pid) pids.push(c.pid);
+    return c;
+  }) as any);
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-set-'));
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
+  require('../../dist/main/settings.js').load(data);
+  fs.rmSync(data, { recursive: true, force: true });
+});
+beforeEach(() => {
+  dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-')));
+  dirs.push(dir);
+  // A place of its own: the tests do not stand in the queue of this computer.
+  turn = `kermach-check-test-${path.basename(dir)}`;
+  fs.writeFileSync(path.join(dir, 'dummy.cjs'), DUMMY);
+  fs.writeFileSync(path.join(dir, 'runner.cjs'), RUNNER);
+});
+afterEach(async () => {
+  for (const s of stops.splice(0)) s();
+  await gone(pids);
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+});
+afterAll(() => vi.restoreAllMocks());
+
+const check = (cmd: string, o: Record<string, unknown> = {}): Promise<any> =>
+  require(MODULE).run({ cmd, cwd: dir, turn, ...o });
+/** The same in another process. */
+const other = (cmd: string, o: Record<string, unknown> = {}) => {
+  const c = cp.spawn(
+    process.execPath,
+    [path.join(dir, 'runner.cjs'), MODULE, JSON.stringify({ cmd, cwd: dir, turn, ...o })],
+    { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
+  );
+  let out = '';
+  c.stdout!.on('data', (d) => (out += d));
+  return { pid: c.pid!, end: new Promise<any>((res) => c.on('close', () => res(out ? JSON.parse(out) : null))) };
+};
+
+describe('the outcome of a check', { timeout: 30000 }, () => {
+  it.each([
+    ['passed', 'node dummy.cjs say fine 0', { st: 'passed', code: 0 }],
+    ['failed with its code', 'node dummy.cjs say red 3', { st: 'failed', code: 3 }],
+    ['failed: the script of the check is not there', 'node none.cjs', { st: 'failed' }],
+    ['failed: a check that ends with the code of a missing program', 'node dummy.cjs say red 127', { st: 'failed' }],
+  ])('%s', async (_name, cmd, want) => {
+    expect(await check(cmd)).toMatchObject(want);
+  });
+
+  it('has the end of the output', async () => {
+    expect((await check('node dummy.cjs say "the last words" 1')).out).toContain('the last words');
+  });
+
+  it.each([
+    ['the program', 'kermach-no-such-program a'],
+    ['the program, by a path', './tools/none a'],
+    ['the program a script of the project calls', 'npm test'],
+    ['the script of the package', 'npm run none'],
+  ])('is "not started" when there is no such thing: %s', async (_name, cmd) => {
+    const scripts = { test: 'kermach-no-such-program run' };
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', scripts }));
+    const r = await check(cmd);
+    expect([r.st, r.why]).toEqual(['notStarted', 'program']);
+  });
+
+  it('is "failed" when a check speaks of a missing program and goes on', async () => {
+    const said = (await check('kermach-no-such-program a')).out;
+    expect(said).toContain('kermach-no-such-program');
+    fs.writeFileSync(
+      path.join(dir, 'loud.cjs'),
+      `console.log(${JSON.stringify(said)}); console.log('Command "x" not found'); console.log('1 of 5 tests failed'); process.exitCode = 1;`,
+    );
+    expect(await check('node loud.cjs')).toMatchObject({ st: 'failed', code: 1 });
+  });
+
+  it('is "not started" without the folder', async () => {
+    expect(await check('node -v', { cwd: path.join(dir, 'none') })).toMatchObject({ st: 'notStarted' });
+  });
+
+  it('gives the command no input to wait for', async () => {
+    expect(await check(`node -e "require('fs').readFileSync(0)"`)).toMatchObject({ st: 'passed' });
+  });
+});
+
+describe('the tree of a check', { timeout: 40000 }, () => {
+  it.each([
+    ['a chain of processes', 'chain'],
+    ['a process whose parent has left', 'broken'],
+  ])('is gone when the time is out: %s', async (_name, how) => {
+    const r = await check(`node dummy.cjs tree ${how} pids.txt`, { ms: 5000 });
+    expect(r.st).toBe('timeout');
+    const tree = lines(path.join(dir, 'pids.txt')).map(Number);
+    expect(tree).toHaveLength(3);
+    await gone(tree);
+  });
+
+  it.each([
+    ['left behind', 'left'],
+    ['left behind with the output in its hands', 'holds'],
+  ])('is gone when the command has ended: %s', async (_name, how) => {
+    const r = await check(`node dummy.cjs tree ${how} pids.txt`, { ms: 20000 });
+    expect(r).toMatchObject({ st: 'passed', code: 0 });
+    const tree = lines(path.join(dir, 'pids.txt')).map(Number);
+    expect(tree).toHaveLength(3);
+    await gone(tree);
+  });
+
+  it('is gone without the helper of Windows too', async () => {
+    const r = await check('node dummy.cjs tree chain pids.txt', { ms: 5000, helper: path.join(dir, 'none.exe') });
+    expect(r.st).toBe('timeout');
+    await gone(lines(path.join(dir, 'pids.txt')).map(Number));
+  });
+
+  it('is gone when the check is called off', async () => {
+    const stop = new AbortController();
+    const p = check('node dummy.cjs tree chain pids.txt', { signal: stop.signal });
+    await expect.poll(() => lines(path.join(dir, 'pids.txt')), { timeout: 10000 }).toHaveLength(3);
+    stop.abort();
+    expect(await p).toMatchObject({ st: 'notStarted', why: 'stopped' });
+    await gone(lines(path.join(dir, 'pids.txt')).map(Number));
+  });
+});
+
+describe('the queue of checks', { timeout: 40000 }, () => {
+  /** Nothing begins before the one before it has ended. */
+  const apart = (n: number) => {
+    const all = lines(path.join(dir, 'spans.txt'));
+    expect(all).toHaveLength(n * 2);
+    for (let i = 0; i < all.length; i += 2) expect(all[i + 1]).toBe(all[i]!.replace('start', 'end'));
+    return all.filter((l) => l.startsWith('start')).map((l) => l.slice(6));
+  };
+
+  it('is one for all processes of this computer', async () => {
+    const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 600`));
+    for (const o of all) expect(await o.end).toMatchObject({ st: 'passed' });
+    apart(3);
+  });
+
+  it('keeps the order inside a process', async () => {
+    await Promise.all(['a', 'b', 'c'].map((n) => check(`node dummy.cjs span spans.txt ${n} 200`)));
+    expect(apart(3)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('counts the time of a check from its own start', async () => {
+    const r = await Promise.all([
+      check('node dummy.cjs span spans.txt a 4000'),
+      check('node dummy.cjs span spans.txt b 200', { ms: 3500 }),
+    ]);
+    expect(r.map((x) => x.st)).toEqual(['passed', 'passed']);
+  });
+
+  it('goes on when the process with the check has been ended, and its tree is gone', async () => {
+    const a = other('node dummy.cjs tree chain pids.txt');
+    await expect.poll(() => lines(path.join(dir, 'pids.txt')), { timeout: 10000 }).toHaveLength(3);
+    const waits: string[] = [];
+    const b = check('node dummy.cjs say fine 0', { onWait: (w: string) => waits.push(w) });
+    await expect.poll(() => waits, { timeout: 5000 }).toEqual(['turn']);
+    process.kill(a.pid);
+    expect(await b).toMatchObject({ st: 'passed' });
+    await gone(lines(path.join(dir, 'pids.txt')).map(Number));
+  });
+
+  it('does not make a check wait for the check that has started it', async () => {
+    const inner = JSON.stringify({ cmd: 'node dummy.cjs say inside 0', cwd: dir, turn });
+    fs.writeFileSync(
+      path.join(dir, 'outer.cjs'),
+      `require(${JSON.stringify(MODULE)}).run(${inner}).then((r) => { console.log(r.out); process.exitCode = r.code; });`,
+    );
+    const r = await check('node outer.cjs', { ms: 15000 });
+    expect([r.st, r.out.trim()]).toEqual(['passed', 'inside']);
+  });
+
+  it('asks right before the start whether the command may still go', async () => {
+    let may = '';
+    const a = check('node dummy.cjs span spans.txt a 500');
+    const b = check('node dummy.cjs span spans.txt b 100', { may: () => may });
+    may = 'the consent is taken back';
+    expect(await a).toMatchObject({ st: 'passed' });
+    expect(await b).toMatchObject({ st: 'notStarted', why: 'refused', what: may });
+    expect(apart(1)).toEqual(['a']);
+  });
+
+  it('lets a heavy check wait for the load flag, and a light one pass it', async () => {
+    const flag = path.join(dir, FLAG);
+    fs.writeFileSync(flag, '');
+    const waits: string[] = [];
+    const o = { flag, pollMs: 50 };
+    const heavy = check('node dummy.cjs span spans.txt heavy 100', {
+      ...o,
+      heavy: true,
+      onWait: (w: string) => waits.push(w),
+    });
+    expect(await check('node dummy.cjs span spans.txt light 100', o)).toMatchObject({ st: 'passed' });
+    expect([apart(1), waits]).toEqual([['light'], ['load']]);
+    fs.rmSync(flag);
+    expect(await heavy).toMatchObject({ st: 'passed' });
+    expect(apart(2)).toEqual(['light', 'heavy']);
+  });
+
+  it('looks at the load flag again when a heavy check has got its place, and gives the place back', async () => {
+    const flag = path.join(dir, FLAG);
+    const o = { flag, pollMs: 50 };
+    const first = check('node dummy.cjs span spans.txt a 1500');
+    const heavy = check('node dummy.cjs span spans.txt heavy 100', { ...o, heavy: true });
+    const light = check('node dummy.cjs span spans.txt light 100', o);
+    await expect.poll(() => lines(path.join(dir, 'spans.txt')), { timeout: 10000 }).toEqual(['start a']);
+    fs.writeFileSync(flag, '');
+    await Promise.all([first, light]);
+    fs.rmSync(flag);
+    await heavy;
+    expect(apart(3)).toEqual(['a', 'light', 'heavy']);
+  });
+});
+
+const cardFile = (id: string, o: Card) =>
+  `---\nid: ${id}\nphase: f1\nstatus: в очереди\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2026-12-01 09:00\n${o.run ? `check_run: ${o.run}\n` : ''}${o.heavy ? 'check_heavy: да\n' : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: ${o.words ? `\`${o.words}\`` : 'in words'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
+type Card = { run?: string; words?: string; heavy?: boolean };
+
+/** The board of a project and its jobs on credits; the copy of a job is a folder with the same files. */
+function board(cards: Record<string, Card>) {
+  const project = path.join(dir, 'shop');
+  const copy = path.join(dir, 'copy');
+  const root = path.join(project, '.kermach', 'roadmap');
+  const data = path.join(dir, 'data');
+  const mine = path.join(data, 'plugins-data', 'roadmap');
+  for (const d of [root, mine]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(
+    path.join(root, 'f1.md'),
+    '---\nid: f1\nstatus: идёт\n---\n# Phase\nЦель: a phase of the test.\nПризнаки готовности:\n- [ ] one\n',
+  );
+  const file = (id: string) => path.join(root, `${id}.md`);
+  for (const [id, o] of Object.entries(cards)) fs.writeFileSync(file(id), cardFile(id, o));
+  for (const at of [project, copy]) {
+    fs.mkdirSync(path.join(at, 'test'), { recursive: true });
+    for (const [n, code] of Object.entries({ ok: 0, red: 3 }))
+      fs.writeFileSync(
+        path.join(at, 'test', `${n}.cjs`),
+        `require('fs').writeFileSync('ran-${n}', ''); console.log('the end of ${n}'); process.exitCode = ${code};`,
+      );
+  }
+  agentDir = path.join(dir, 'agent');
+  fs.mkdirSync(agentDir);
+  fs.writeFileSync(path.join(agentDir, 'agent.cjs'), AGENT);
+  const agent = (files: Record<string, string> = {}, denied: object[] = []) =>
+    fs.writeFileSync(path.join(agentDir, 'plan.json'), JSON.stringify({ files, denied }));
+  agent();
+  let bag: any = {};
+  const api = require('../../plugins/roadmap/main.js')({
+    id: 'roadmap',
+    project: { id: 'p1', name: 'shop', path: project },
+    dataDir: mine,
+    log: () => {},
+    settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+    send: () => true,
+    readTab: async () => ({ text: '' }),
+    writeTab: async () => ({ ok: true }),
+    terminals: async () => ({ tabs: [], waiting: [] }),
+    onState: () => () => {},
+    openTab: async () => ({ error: 'no tab' }),
+    showTab: async () => ({ ok: true }),
+    notify: () => {},
+  });
+  stops.push(() => api.stop('test'));
+  const jobFile = (job: string) => path.join(project, credits.DIR, `${job}.md`);
+  const b = {
+    copy,
+    project,
+    file,
+    agent,
+    state: (id: string) => api.handle('checkState', id),
+    allow: async (id: string, pattern?: string) => {
+      const s = await b.state(id);
+      expect(s.st).toBe('new');
+      const r = await api.handle('checkAllow', id, { line: s.line, pattern: pattern ?? s.pattern });
+      expect(r.st).toBe('ok');
+    },
+    forget: (id: string) => api.handle('checkForget', id),
+    send: async (id: string) => {
+      const r = await api.handle('creditsSend', id);
+      expect(r.error).toBeUndefined();
+      credits.patchHead(jobFile(r.id), { copy, branch: 'none' });
+      return String(r.id);
+    },
+    run: (job: string, o: object = {}) => credits.run(project, job, { dataDir: data, ...o }),
+    /** What the agents were given. */
+    agents: () => lines(path.join(agentDir, 'jobs.jsonl')).map((l) => JSON.parse(l)),
+    ran: () => ['ok', 'red'].filter((n) => fs.existsSync(path.join(copy, `ran-${n}`))),
+    head: (job: string) => credits.get(project, job).head,
+    log: (job: string) => fs.readFileSync(path.join(project, credits.DIR, `${job}.log`), 'utf8'),
+  };
+  return b;
+}
+
+describe('the check of a card on credits', { timeout: 40000 }, () => {
+  const BOTH: [string, (line: string) => Card][] = [
+    ['check_run', (run) => ({ run })],
+    ['the words of the card', (words) => ({ words })],
+  ];
+
+  describe.each(BOTH)('with the command from %s', (_name, card) => {
+    it('does not go without the consent of the person, and no money is spent on the agent', async () => {
+      const b = board({ t1: card('node test/ok.cjs') });
+      const job = await b.send('t1');
+      const r = await b.run(job);
+      expect([b.ran(), b.agents()]).toEqual([[], []]);
+      expect(r).toMatchObject({ status: 'не прошло', need: [] });
+      expect(r.result).toMatch(/^не проверено: команда проверки не утверждена.*node test\/ok\.cjs.*t1/);
+      expect(b.head(job)).toMatchObject({ status: 'не прошло', result: r.result, pid: '' });
+    });
+
+    it('goes in the copy with the consent, and the agent may run it too', async () => {
+      const b = board({ t1: card('node test/ok.cjs') });
+      const job = await b.send('t1');
+      await b.allow('t1');
+      const r = await b.run(job);
+      expect(r).toMatchObject({ status: 'прошло', result: 'прошло: проверка прошла (node test/ok.cjs)' });
+      expect(b.ran()).toEqual(['ok']);
+      expect(b.agents()).toMatchObject([{ allow: ['node test/ok.cjs', 'kermach credits done'] }]);
+      expect(b.agents()[0].prompt).toContain('node test/ok.cjs');
+      expect(await b.state('t1')).toMatchObject({ st: 'ok', line: 'node test/ok.cjs' });
+    });
+
+    it('does not go when the consent is taken back while the agent works', async () => {
+      const b = board({ t1: card('node test/ok.cjs') });
+      const job = await b.send('t1');
+      await b.allow('t1');
+      const run = b.run(job);
+      await b.forget('t1');
+      expect((await run).result).toMatch(/^не проверено: команда проверки не утверждена/);
+      expect(b.ran()).toEqual([]);
+    });
+
+    it('says that the work is red', async () => {
+      const b = board({ t1: card('node test/red.cjs') });
+      const job = await b.send('t1');
+      await b.allow('t1');
+      const r = await b.run(job);
+      expect(r).toMatchObject({
+        status: 'не прошло',
+        result: 'не прошло: проверка не прошла, код 3 — the end of red',
+      });
+    });
+  });
+
+  it('does not go when the line has been changed since the card was sent', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' } });
+    await b.allow('t1', 'node {files}');
+    const job = await b.send('t1');
+    // The agent writes another file of the project into the card: the pattern still takes it.
+    b.agent({ [b.file('t1')]: cardFile('t1', { run: 'node test/red.cjs' }) });
+    const r = await b.run(job);
+    expect(b.agents()).toHaveLength(1);
+    expect(b.ran()).toEqual([]);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не проверено: команду проверки изменили.*node test\/red\.cjs/);
+  });
+
+  it('does not go when the line has been taken out of the card', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs', words: 'node test/ok.cjs' } });
+    await b.allow('t1');
+    const job = await b.send('t1');
+    b.agent({ [b.file('t1')]: cardFile('t1', { words: 'node test/ok.cjs' }) });
+    expect((await b.run(job)).result).toMatch(/^не проверено: команду проверки убрали/);
+    expect(b.ran()).toEqual([]);
+    expect(await b.state('t1')).toMatchObject({ st: 'changed', line: '', was: 'node test/ok.cjs' });
+  });
+
+  it('is never "passed" for a line with a sign of the shell', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs & node test/red.cjs' } });
+    const r = await b.run(await b.send('t1'));
+    expect([b.ran(), b.agents()]).toEqual([[], []]);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не проверено: .*&/);
+  });
+
+  it('may name a file that the agent makes; the agent itself may not run it', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' }, t2: { run: 'node test/new.cjs' } });
+    await b.allow('t1', 'node {files}');
+    const job = await b.send('t2');
+    const made = path.join(b.copy, 'test', 'new.cjs');
+    b.agent({ [made]: `require('fs').writeFileSync('ran-ok', '');` }, [{ tool: 'Bash', command: 'node test/new.cjs' }]);
+    const r = await b.run(job);
+    expect(r).toMatchObject({ status: 'прошло', need: [] });
+    expect(b.ran()).toEqual(['ok']);
+    expect(b.agents()[0].allow).toEqual(['kermach credits done']);
+  });
+
+  it('says it when the agent has not made that file', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' }, t2: { run: 'node test/new.cjs' } });
+    await b.allow('t1', 'node {files}');
+    const r = await b.run(await b.send('t2'));
+    expect(b.agents()).toHaveLength(1);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не прошло: в копии нет файла.*node test\/new\.cjs/);
+  });
+
+  it('is not held against the work when the program is not there', async () => {
+    const b = board({ t1: { run: 'kermach-no-such-program a' } });
+    await b.allow('t1');
+    const r = await b.run(await b.send('t1'));
+    expect(b.agents()).toHaveLength(1);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не проверено: команда проверки не запустилась/);
+  });
+
+  it('waits for the load flag of the project when it is heavy', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs', heavy: true } });
+    await b.allow('t1');
+    const job = await b.send('t1');
+    fs.writeFileSync(path.join(b.project, FLAG), '');
+    const run = b.run(job);
+    await expect.poll(() => b.log(job), { timeout: 10000 }).toContain(FLAG);
+    expect(b.ran()).toEqual([]);
+    fs.rmSync(path.join(b.project, FLAG));
+    expect(await run).toMatchObject({ status: 'прошло' });
+  });
+
+  it('goes as before in a job that has no card: the person wrote the command', async () => {
+    const b = board({ t1: {} });
+    const job = credits.add(b.project, { title: 'by hand', kind: 'агент', check: 'node test/ok.cjs' });
+    credits.patchHead(path.join(b.project, credits.DIR, `${job}.md`), { copy: b.copy, branch: 'none' });
+    expect(await b.run(job)).toMatchObject({ status: 'прошло' });
+    expect(b.ran()).toEqual(['ok']);
+  });
+
+  it('is not needed: a card without a command goes as before', async () => {
+    const b = board({ t1: {} });
+    const r = await b.run(await b.send('t1'));
+    expect(r).toMatchObject({ status: 'прошло' });
+    expect(r.result).toMatch(/^прошло: проверки нет/);
+    expect(await b.state('t1')).toMatchObject({ st: 'none' });
+  });
+
+  it.runIf(WIN)('has the tree of its command gone as well', async () => {
+    const b = board({ t1: { run: 'node dummy.cjs tree left pids.txt' } });
+    for (const at of [b.project, b.copy]) fs.writeFileSync(path.join(at, 'dummy.cjs'), DUMMY);
+    await b.allow('t1');
+    expect(await b.run(await b.send('t1'))).toMatchObject({ status: 'прошло' });
+    const tree = lines(path.join(b.copy, 'pids.txt')).map(Number);
+    expect(tree).toHaveLength(3);
+    await gone(tree);
+  });
+});
