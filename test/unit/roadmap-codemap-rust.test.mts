@@ -1063,6 +1063,368 @@ fn go() {
     expect(calledFrom(r, 'spawn')).toEqual({ 'src/kit.rs:1': at, 'src/tests.rs:1': at });
   });
 
+  it('a variant under another name (`as`): a function, a type, a constant, a macro, in every place where it is used', async () => {
+    const lib = `mod unix;
+mod windows;
+mod other;
+#[cfg(unix)]
+use unix::{open_impl as open, raise as lift, UnixLoop as Loop, UNIX_SEP as SEP};
+#[cfg(windows)]
+use windows::{open_impl as open, lower as lift, WinLoop as Loop, WIN_SEP as SEP};
+#[cfg(unix)]
+use crate::log_unix as log_it;
+#[cfg(windows)]
+use crate::log_win as log_it;
+fn go() {
+    open(); // open
+    lift(); // lift
+    Loop::start(); // start
+    Loop { a: 1 }; // struct
+    f(SEP); // const
+    all.map(open); // value
+    log_it!(1); // macro
+    check!(open(), Loop { a: SEP }); // in macro
+}
+fn inside() {
+    if x {
+        #[cfg(unix)]
+        use unix::raise as pull;
+        #[cfg(windows)]
+        use windows::lower as pull;
+        pull(); // block
+    }
+}
+mod tests {
+    #[cfg(unix)]
+    use super::unix::open_impl as run;
+    #[cfg(windows)]
+    use super::windows::open_impl as run;
+    fn t() {
+        run(); // tests
+    }
+}
+`;
+    const r = await mapped('renamed', {
+      'src/lib.rs': lib,
+      'src/unix.rs': `pub fn open_impl() {}
+pub fn raise() {}
+pub struct UnixLoop { a: u8 }
+impl UnixLoop { pub fn start() {} }
+pub const UNIX_SEP: u8 = 1;
+#[macro_export]
+macro_rules! log_unix { () => {} }
+`,
+      'src/windows.rs': `pub fn open_impl() {}
+pub fn lower() {}
+pub struct WinLoop { a: u8 }
+impl WinLoop { pub fn start() {} }
+pub const WIN_SEP: u8 = 1;
+#[macro_export]
+macro_rules! log_win { () => {} }
+`,
+      // It has the name written in the call, and it is not the one that is called.
+      'src/other.rs': 'pub fn open() {}\nfn t() {\n    open();\n}\n',
+    });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    const open = at('open', 'value', 'in macro', 'tests');
+    expect(calledFrom(r, 'open_impl')).toEqual({ 'src/unix.rs:1': open, 'src/windows.rs:1': open });
+    for (const [unix, win, line, marks] of [
+      ['raise', 'lower', 2, ['lift', 'block']],
+      ['UnixLoop', 'WinLoop', 3, ['struct', 'in macro']],
+      ['UnixLoop.start', 'WinLoop.start', 4, ['start']],
+      ['UNIX_SEP', 'WIN_SEP', 5, ['const', 'in macro']],
+      ['log_unix', 'log_win', 7, ['macro']],
+    ] as const) {
+      expect(calledFrom(r, unix), unix).toEqual({ [`src/unix.rs:${line}`]: at(...marks) });
+      expect(calledFrom(r, win), win).toEqual({ [`src/windows.rs:${line}`]: at(...marks) });
+      isCalled(r, unix);
+      isCalled(r, win);
+    }
+    isCalled(r, 'open_impl');
+    expect(calledFrom(r, 'open')).toEqual({ 'src/other.rs:1': ['src/other.rs:3'] });
+    // What `go` calls is told by the names of the declarations.
+    expect(code(r, 'calls', 'go').out).toMatch(
+      /src\/unix\.rs:1 function open_impl.*src\/windows\.rs:1 function open_impl/,
+    );
+  });
+
+  it('a name under #[cfg] and `as` next to a `*`, a declaration, the language, another crate', async () => {
+    const lib = `mod fast;
+mod slow;
+#[cfg(feature = "fast")]
+use fast::run_fast as run;
+use slow::*;
+#[cfg(feature = "fast")]
+use fast::sum_fast as sum;
+#[cfg(not(feature = "fast"))]
+fn sum() {}
+#[cfg(feature = "std")]
+use std::mem::swap as change;
+#[cfg(not(feature = "std"))]
+use fast::exchange as change;
+#[cfg(feature = "lot")]
+use parking_lot::Mutex as Lock;
+#[cfg(not(feature = "lot"))]
+use fast::Spin as Lock;
+#[cfg(feature = "lot")]
+use std::fs::File as Disk;
+#[cfg(not(feature = "lot"))]
+use fast::Mock as Disk;
+fn go() {
+    run(); // run
+    sum(); // sum
+    change(a, b); // change
+    Lock { a: 1 }; // lock
+    Disk::shout(); // shout
+}
+fn inside() {
+    #[cfg(feature = "fast")]
+    use fast::run_fast as local;
+    #[cfg(not(feature = "fast"))]
+    fn local() {}
+    local(); // local
+}
+mod tests {
+    use super::*;
+    #[cfg(feature = "fast")]
+    use super::fast::run_fast as near;
+    #[cfg(not(feature = "fast"))]
+    fn near() {}
+    #[cfg(unix)]
+    const LIMIT: u8 = 1;
+    #[cfg(unix)]
+    fn sum_up() {}
+    fn t() {
+        near(); // near
+        f(LIMIT); // limit
+        sum_up(); // both
+    }
+}
+fn sum_up() {}
+`;
+    const r = await mapped('renamed-one-side', {
+      'src/lib.rs': lib,
+      'src/fast.rs': `pub fn run_fast() {}
+pub fn sum_fast() {}
+pub fn exchange() {}
+pub struct Spin { a: u8 }
+pub struct Mock;
+pub trait Loud { fn shout(); }
+impl Loud for Mock { fn shout() {} }
+impl Loud for std::fs::File { fn shout() {} }
+`,
+      'src/slow.rs': 'pub fn run() {}\npub fn swap() {}\nconst LIMIT: u8 = 1;\n',
+    });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    expect(calledFrom(r, 'run_fast')).toEqual({ 'src/fast.rs:1': at('run', 'local', 'near') });
+    expect(calledFrom(r, 'run')).toEqual({ 'src/slow.rs:1': at('run') });
+    expect(calledFrom(r, 'sum_fast')).toEqual({ 'src/fast.rs:2': at('sum') });
+    expect(calledFrom(r, 'sum')).toEqual({ 'src/lib.rs:9': at('sum') });
+    expect(calledFrom(r, 'local')).toEqual({ 'src/lib.rs:33': at('local') });
+    expect(calledFrom(r, 'near')).toEqual({ 'src/lib.rs:41': at('near') });
+    // No other one is seen from there, so there is nothing to doubt, though another file has a namesake.
+    expect(calledFrom(r, 'LIMIT')).toEqual({
+      'src/lib.rs:43': [`src/lib.rs:${markIn(lib)('limit')}`],
+      'src/slow.rs:3': [],
+    });
+    // On another system it is the one behind `use super::*`.
+    expect(calledFrom(r, 'sum_up')).toEqual({ 'src/lib.rs:45': at('both'), 'src/lib.rs:52': at('both') });
+    expect(calledFrom(r, 'exchange')).toEqual({ 'src/fast.rs:3': at('change') });
+    // std::mem::swap is of the language.
+    expect(calledFrom(r, 'swap')).toEqual({ 'src/slow.rs:2': [] });
+    expect(calledFrom(r, 'Spin')).toEqual({ 'src/fast.rs:4': at('lock') });
+    expect(calledFrom(r, 'Mock.shout')).toEqual({ 'src/fast.rs:7': at('shout') });
+    expect(calledFrom(r, 'File.shout')).toEqual({ 'src/fast.rs:8': at('shout') });
+    for (const name of ['run_fast', 'sum_fast', 'exchange', 'Spin', 'File.shout']) isCalled(r, name);
+  });
+
+  it('a variant under another name whose file is not where its module says: the name alone counts', async () => {
+    const lib = `mod here;
+#[cfg(unix)]
+#[path = "u.rs"]
+mod first;
+#[cfg(windows)]
+#[path = "w.rs"]
+mod second;
+#[cfg(unix)]
+use first::{open_u as open, KitU as Kit, LIMIT_U as LIMIT, one_u as one, same};
+#[cfg(windows)]
+use second::{open_w as open, KitW as Kit, LIMIT_W as LIMIT};
+#[cfg(windows)]
+use here::{one_w as one, same};
+pub use first::far_u as far;
+fn go() {
+    open(); // open
+    Kit::make(); // make
+    Kit { a: 1 }; // struct
+    f(LIMIT); // const
+    one(); // one
+    same(); // same
+    crate::far(); // far
+}
+`;
+    const r = await mapped('renamed-lost', {
+      'src/lib.rs': lib,
+      'src/u.rs':
+        'pub fn open_u() {}\npub struct KitU { a: u8 }\nimpl KitU { pub fn make() {} }\npub const LIMIT_U: u8 = 1;\npub fn one_u() {}\npub fn same() {}\npub fn far_u() {}\n',
+      'src/w.rs':
+        'pub fn open_w() {}\npub struct KitW { a: u8 }\nimpl KitW { pub fn make() {} }\npub const LIMIT_W: u8 = 1;\n',
+      'src/here.rs': 'pub fn one_w() {}\npub fn same() {}\n',
+    });
+    const at = (mark: string) => [`src/lib.rs:${markIn(lib)(mark)} maybe`];
+    for (const [first, second, line, mark] of [
+      ['open_u', 'open_w', 1, 'open'],
+      ['KitU', 'KitW', 2, 'struct'],
+      ['LIMIT_U', 'LIMIT_W', 4, 'const'],
+    ] as const) {
+      expect(calledFrom(r, first), first).toEqual({ [`src/u.rs:${line}`]: at(mark) });
+      expect(calledFrom(r, second), second).toEqual({ [`src/w.rs:${line}`]: at(mark) });
+    }
+    expect(calledFrom(r, 'make')).toEqual({ 'src/u.rs:3': at('make'), 'src/w.rs:3': at('make') });
+    expect(calledFrom(r, 'one_u')).toEqual({ 'src/u.rs:5': at('one') });
+    expect(calledFrom(r, 'one_w')).toEqual({ 'src/here.rs:1': at('one') });
+    expect(calledFrom(r, 'same')).toEqual({ 'src/u.rs:6': at('same'), 'src/here.rs:2': at('same') });
+    expect(calledFrom(r, 'far_u')).toEqual({ 'src/u.rs:7': at('far') });
+  });
+
+  it('one candidate is still "maybe" when another variant led nowhere, or when an attribute names it', async () => {
+    const lib = `mod slow;
+#[cfg(unix)]
+use gone::fast as run;
+use slow::*;
+#[case(Kit::new())] // case
+fn go() {
+    run(); // run
+    near(); // near
+}
+#[cfg(unix)]
+use away::near;
+`;
+    const r = await mapped('one-candidate', {
+      'src/lib.rs': lib,
+      'src/slow.rs': 'pub fn run() {}\npub fn near() {}\n',
+      'src/kit.rs': 'pub struct Kit;\nimpl Kit {\n    pub fn new() {}\n}\n',
+    });
+    const at = (mark: string) => [`src/lib.rs:${markIn(lib)(mark)} maybe`];
+    expect(calledFrom(r, 'run')).toEqual({ 'src/slow.rs:1': at('run') });
+    expect(calledFrom(r, 'near')).toEqual({ 'src/slow.rs:2': at('near') });
+    expect(calledFrom(r, 'Kit.new')).toEqual({ 'src/kit.rs:3': at('case') });
+  });
+
+  it('`pub use a::deep as low`: a call by the new name in another file, with variants and in a chain of two', async () => {
+    const lib = `mod a;
+mod c;
+mod sys;
+pub use a::{deep as low, Board as Desk};
+pub use crate::note as remark;
+`;
+    const user = `use crate::{low, sys::open, Desk};
+fn go() {
+    crate::low(); // path
+    low(); // use
+    all.map(low); // value
+    crate::sys::lowest(); // chain
+    Desk { a: 1 }; // struct
+    crate::sys::open(); // variants
+    open(); // variants by use
+    crate::remark!(); // macro
+}
+`;
+    const r = await mapped('renamed-again', {
+      'src/lib.rs': lib,
+      'src/a.rs': 'pub fn deep() {}\npub struct Board { a: u8 }\n#[macro_export]\nmacro_rules! note { () => {} }\n',
+      'src/c.rs': user,
+      'src/other.rs': 'pub fn low() {}\n',
+      'src/sys/mod.rs': `mod unix;
+mod windows;
+pub use crate::low as lowest;
+#[cfg(unix)]
+pub use unix::open_unix as open;
+#[cfg(windows)]
+pub use windows::open_win as open;
+`,
+      'src/sys/unix.rs': 'pub fn open_unix() {}\n',
+      'src/sys/windows.rs': 'pub fn open_win() {}\n',
+    });
+    const at = (...marks: string[]) => marks.map((m) => `src/c.rs:${markIn(user)(m)}`);
+    // Without #[cfg] there is nothing to doubt.
+    expect(calledFrom(r, 'deep')).toEqual({ 'src/a.rs:1': at('path', 'use', 'value', 'chain') });
+    expect(calledFrom(r, 'Board')).toEqual({ 'src/a.rs:2': at('struct') });
+    expect(calledFrom(r, 'low')).toEqual({ 'src/other.rs:1': [] });
+    const both = at('variants', 'variants by use').map((x) => `${x} maybe`);
+    expect(calledFrom(r, 'open_unix')).toEqual({ 'src/sys/unix.rs:1': both });
+    expect(calledFrom(r, 'open_win')).toEqual({ 'src/sys/windows.rs:1': both });
+    expect(calledFrom(r, 'note')).toEqual({ 'src/a.rs:4': at('macro').map((x) => `${x} maybe`) });
+    for (const name of ['deep', 'Board', 'open_unix', 'open_win', 'note']) isCalled(r, name);
+  });
+
+  it('a path that starts with a name that has variants, and #[cfg] among other attributes and comments', async () => {
+    const lib = `mod unix;
+mod windows;
+mod user;
+mod rest;
+#[cfg(unix)]
+use unix as imp;
+#[cfg(windows)]
+use windows as imp;
+pub use imp::{f, Kit};
+#[cfg(unix)]
+#[allow(unused_imports)]
+use unix::g;
+#[cfg(windows)]
+// the same there
+#[allow(unused_imports)]
+use windows::g;
+#[cfg(unix)]
+#[allow(unused_imports)]
+use unix::h;
+use rest::*;
+fn go() {
+    f(); // here
+    g(); // allowed
+    h(); // or behind the star
+}
+`;
+    const user = `fn go() {
+    crate::f(); // path
+    crate::Kit::new(); // type
+}
+`;
+    const side = `pub fn f() {}
+pub struct Kit;
+impl Kit {
+    pub fn new() {}
+}
+pub fn g() {}
+pub fn h() {}
+`;
+    const r = await mapped('variants-first', {
+      'src/lib.rs': lib,
+      'src/user.rs': user,
+      'src/unix.rs': side,
+      'src/windows.rs': side,
+      'src/rest.rs': 'pub fn h() {}\n',
+      // It is not the one of the `use` lines.
+      'src/other.rs': 'pub fn f() {}\npub fn g() {}\n',
+    });
+    const both = (line: number, where: string[]) => ({
+      [`src/unix.rs:${line}`]: where,
+      [`src/windows.rs:${line}`]: where,
+    });
+    const here = `src/lib.rs:${markIn(lib)('here')} maybe`;
+    expect(calledFrom(r, 'f')).toEqual({
+      ...both(1, [here, `src/user.rs:${markIn(user)('path')} maybe`]),
+      'src/other.rs:1': [],
+    });
+    expect(calledFrom(r, 'Kit.new')).toEqual(both(4, [`src/user.rs:${markIn(user)('type')} maybe`]));
+    expect(calledFrom(r, 'g')).toEqual({
+      ...both(6, [`src/lib.rs:${markIn(lib)('allowed')} maybe`]),
+      'src/other.rs:2': [],
+    });
+    const star = [`src/lib.rs:${markIn(lib)('or behind the star')} maybe`];
+    expect(calledFrom(r, 'h')).toEqual({ 'src/unix.rs:7': star, 'src/windows.rs:7': [], 'src/rest.rs:1': star });
+  });
+
   it('select!: what is after "=" in a branch is a call, what is before it is a variable', async () => {
     const lib = `fn step() {}
 fn next() {}
@@ -1159,10 +1521,19 @@ struct Args {
     #[serde(outer(inner = "b"))]
     b: u8,
 }
+#[bench(args = made())] // bench of a crate
+#[test(made())] // test of a crate
+#[key = read_it] // value
+fn s() {}
 made_by! {
     #[case(made())] // in macro
     #[cfg(any(unix, not(windows)))]
     fn u() {}
+    #[cfg_attr(any(unix), case(made()))] // cfg_attr in macro
+    #[key = read_it] // value in macro
+    #[key = made()] // call in macro
+    #[doc = any]
+    fn v() {}
 }
 fn go() {
     assert!(cfg!(any(unix)));
@@ -1175,10 +1546,20 @@ fn go() {
       'src/kit.rs': 'pub fn far(n: u8) {}\npub fn outer() {}\n',
     });
     const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
-    expect(calledFrom(r, 'made')).toEqual({ 'src/lib.rs:2': at('case', 'cfg_attr', 'in macro') });
+    expect(calledFrom(r, 'made')).toEqual({
+      'src/lib.rs:2': at(
+        'case',
+        'cfg_attr',
+        'bench of a crate',
+        'test of a crate',
+        'in macro',
+        'cfg_attr in macro',
+        'call in macro',
+      ),
+    });
     expect(calledFrom(r, 'far')).toEqual({ 'src/kit.rs:1': at('named') });
     expect(calledFrom(r, 'EDGE')).toEqual({ 'src/lib.rs:4': at('named') });
-    expect(calledFrom(r, 'read_it')).toEqual({ 'src/lib.rs:3': at('field') });
+    expect(calledFrom(r, 'read_it')).toEqual({ 'src/lib.rs:3': at('field', 'value', 'value in macro') });
     for (const name of ['made', 'far', 'EDGE', 'read_it']) isCalled(r, name);
     for (const name of ['any', 'not', 'align', 'rename', 'outer'])
       expect(Object.values(calledFrom(r, name)), name).toEqual([[]]);
@@ -1234,7 +1615,12 @@ fn foreign() {
     std::mem::swap(a, b);
     String::new();
     String::read(); // of the trait
+    f32::new(); // f32 has no new
+    <String as Ticks>::new(); // the trait is named
+    all.map(<f32 as Ticks>::new); // the trait is named by value
+    <String as Default>::default();
 }
+fn default() {}
 `;
     const r = await mapped('language', { 'src/lib.rs': lib, 'src/other.rs': 'pub fn swap() {}\n' });
     const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
@@ -1249,9 +1635,13 @@ fn foreign() {
     // f32 has its own max().
     expect(calledFrom(r, 'f32.max')).toEqual({ 'src/lib.rs:15': at('recursion or not') });
     // Functions of the language stay away from those of the project.
-    for (const name of ['Own.from', 'Own.new', 'Ticks.new', 'min', 'swap'])
+    for (const name of ['Own.from', 'Own.new', 'min', 'swap', 'default'])
       expect(Object.values(calledFrom(r, name)), name).toEqual([[]]);
-    expect(calledFrom(r, 'new')).toEqual({ 'src/lib.rs:21': [], 'src/lib.rs:39': [], 'src/lib.rs:41': [] });
+    expect(calledFrom(r, 'new')).toEqual({
+      'src/lib.rs:21': at('f32 has no new', 'the trait is named', 'the trait is named by value'),
+      'src/lib.rs:39': [],
+      'src/lib.rs:41': [],
+    });
   });
 
   it('`use` inside mod tests { … } and inside a function', async () => {
@@ -1335,11 +1725,16 @@ pub fn pick() {}
   it('names brought by `use` in the text of a macro: by value they are "maybe"', async () => {
     const r = await mapped('cfg-if', {
       'src/lib.rs':
-        'mod a;\ncfg_if! {\n    if #[cfg(unix)] {\n        use a::pick;\n    } else {\n        use b::pick;\n    }\n}\nfn go() {\n    all.map(pick);\n    all.map(other);\n}\n',
-      'src/a.rs': 'pub fn pick() {}\npub fn other() {}\n',
+        'mod a;\ncfg_if! {\n    if #[cfg(unix)] {\n        use a::pick;\n        use a::first as chosen;\n    } else {\n        use b::pick;\n        use b::{second as chosen};\n    }\n}\nfn go() {\n    all.map(pick);\n    all.map(other);\n    chosen();\n    all.map(chosen);\n}\n',
+      'src/a.rs': 'pub fn pick() {}\npub fn other() {}\npub fn first() {}\n',
+      'src/b.rs': 'pub fn second() {}\n',
     });
-    expect(calledFrom(r, 'pick')).toEqual({ 'src/a.rs:1': ['src/lib.rs:10 maybe'] });
+    expect(calledFrom(r, 'pick')).toEqual({ 'src/a.rs:1': ['src/lib.rs:12 maybe'] });
     expect(calledFrom(r, 'other')).toEqual({ 'src/a.rs:2': [] });
+    // Under another name there: `use a::first as chosen`.
+    const chosen = ['src/lib.rs:14 maybe', 'src/lib.rs:15 maybe'];
+    expect(calledFrom(r, 'first')).toEqual({ 'src/a.rs:3': chosen });
+    expect(calledFrom(r, 'second')).toEqual({ 'src/b.rs:1': chosen });
   });
 
   it('a name may be asked by the path of its module', async () => {
@@ -1350,7 +1745,7 @@ pub fn pick() {}
       'src/b/mod.rs': 'pub mod c;\npub fn deep() {}\npub use super::a::Board;\n',
       'src/b/c.rs': 'pub fn deep() {}\n',
       'crates/side-kit/src/lib.rs': 'pub mod a;\n',
-      'crates/side-kit/src/a.rs': 'pub fn deep() {}\n',
+      'crates/side-kit/src/a.rs': 'pub fn deep() {\n    fn inner() {}\n}\n',
     });
     const found = (name: string) =>
       code(r, 'find', name, '--short')
@@ -1359,6 +1754,8 @@ pub fn pick() {}
         .sort();
     expect(found('crate::a::deep')).toEqual(['crates/side-kit/src/a.rs:1', 'src/a.rs:1']);
     expect(found('side_kit::a::deep')).toEqual(['crates/side-kit/src/a.rs:1']);
+    // The crate is known by its folder; a function inside a function has no path in the language, only its place.
+    expect(found('side_kit::a::deep::inner')).toEqual(['crates/side-kit/src/a.rs:2']);
     expect(found('b::deep')).toEqual(['src/b/mod.rs:2']);
     expect(found('crate::b::c::deep')).toEqual(['src/b/c.rs:1']);
     expect(found('a::tests::deep')).toEqual(['src/a.rs:7']);
@@ -1380,6 +1777,7 @@ fn go(all: &[u8], x: Kit) {
     for step in step(3) { f(step); } // its own list
     if let Some(step) = step(4) { f(step); } // its own condition
     if let Some(step) = x { f(step); } else { f(step); } // else
+    while let Some(step) = step(5) { f(step); } // its own condition again
     match x { step if f(step) => step, _ => step }; // another branch
     let step = step(1); // its own value
     f(step);
@@ -1406,6 +1804,7 @@ fn text(x: Kit) {
         at('its own list'),
         at('its own condition'),
         at('else'),
+        at('its own condition again'),
         at('another branch'),
         at('its own value'),
         at('guard'),
