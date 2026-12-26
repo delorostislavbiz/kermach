@@ -831,7 +831,7 @@ function roadmapSetup(host) {
     if (c.gradeCost && !c.grading) meta += ` · ${T('gradeCost', 'проверка ≈{cost}, оценка', { cost: costText(c.gradeCost) })}`;
     // The mark of the check command (check-form.js has its words).
     const mk = c.chk && w.kermachCheckForm ? w.kermachCheckForm.mark(c.chk) : null;
-    if (mk) { meta += ` · ${mk.text}`; if (mk.tone !== 'quiet') tone = ' warn'; }
+    if (mk) { meta += ` · ${mk.text}`; if (mk.tone !== 'quiet' && !(c.askMain && c.status === 'ждёт ответа')) tone = ' warn'; }
     // t1215 (d333): the "waits for an answer" or "done" line did not reach the tab that called kermach roadmap run: say so here.
     if (c.untold) { meta += ` · ⚠ ${T('untold', 'некому сообщить')}`; tone = ' warn'; }
     const on = pick && sel.ids.has(c.id) ? ' sel' : '';

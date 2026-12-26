@@ -45,6 +45,7 @@ const grader = require('./grader');
 const acceptMod = require('./accept');
 const checkAllow = require('./check-allow');
 const checkWatch = require('./check-watch');
+const checkClose = require('./check-close');
 const checkShow = require('./check-show');
 const checkPhase = require('./check-phase');
 const checkPhaseWatch = require('./check-phase-watch');
@@ -1595,6 +1596,16 @@ module.exports = (ctx) => {
       fs.writeFileSync(path.join(ownDir(project, GRADES_DIR, 'разборы проверяющего'), name), text);
       return `${GRADES_DIR.split(path.sep).join('/')}/${name}`;
     },
+    jobPassed: (id, job, line) => {
+      const j = credJobs()[id], r0 = runsOf()[id];
+      if (!j || j.id !== job || j.head.decision || (r0 && r0.credits === job && !r0.redo)) return false;
+      // It was written before, and the window was closed before the card got it.
+      if (j.head.status === 'прошло') return !credSeen.has(credKey(j));
+      if (j.head.status !== 'не прошло') return false;
+      credStore().patchHead(j.file, { status: 'прошло', result: oneLine(`прошло: проверка прошла (${line})`, 600), need: '', closed: board.stamp() });
+      return true;
+    },
+    jobCarry: () => { creditsSync().catch((e) => ctx.log(`кредиты: ${why(e)}`)); },
   });
   /** All cards of a phase are done and no agent is at work: the check of the whole project goes, and only then the phase is given to acceptance (check-phase-watch.js). */
   const allChecks = checkPhaseWatch.watch({
@@ -5878,6 +5889,8 @@ module.exports = (ctx) => {
   });
   /** Task results already carried into cards. t2001: the key is set only after the write into the card (or after the last retry, credMiss). */
   const credSeen = new Set();
+  /** Which result of a job it is. closed is to the minute: the number of the rework (t1547) and the state tell apart two results of one minute. @param {any} j */
+  const credKey = (j) => `${j.id} ${j.head.closed} ${credStore().redoBlocks(j.body).length} ${j.head.status}${j.head.status === 'идёт' ? ` ${j.head.pid}` : ''}`;
   /**
    * t2001: a task result that did not get into the card (writeStatus threw: the file is read only, busy): the task key → refusals and the term of the next attempt.
    * The task sign does not change from a refusal, and credTimer will not call the check: at the term its own timer calls (credRetry). If the term has not come, the key is silently
@@ -6039,8 +6052,7 @@ module.exports = (ctx) => {
       for (const [cid, j] of Object.entries(jobs)) {
         const c = b.cards.find((x) => x.id === cid);
         const h = j.head;
-        // t1547: closed is to the minute; a rework in the same minute would give the same key: the rework number is in the key.
-        const k = `${j.id} ${h.closed} ${credStore().redoBlocks(j.body).length}${h.status === 'идёт' ? ` ${h.pid}` : ''}`;
+        const k = credKey(j);
         keysNow.add(k);
         // t2001: the card was moved out of "in work" (a person, "Run again"): a retry of the carry-over is no longer needed.
         if (!c || c.status !== 'в работе' || credSeen.has(k)) { credFail.delete(k); continue; }
@@ -6062,7 +6074,13 @@ module.exports = (ctx) => {
           continue;
         }
         if (h.status === 'не прошло') {
-          try { writeStatus(cid, 'ждёт ответа', { checked: `кредиты ${j.id}: ${oneLine(h.result, 250) || 'не прошло'}` }); moved = true; ctx.log(`${cid}: задание ${j.id} не прошло — карта ждёт ответа${credWrote(k)}`); } catch (e) { credMiss(k, cid, j.id, `статус после ${j.id}`, e); }
+          try {
+            writeStatus(cid, 'ждёт ответа', { checked: `кредиты ${j.id}: ${oneLine(h.result, 250) || 'не прошло'}` });
+            moved = true;
+            ctx.log(`${cid}: задание ${j.id} не прошло — карта ждёт ответа${credWrote(k)}`);
+            // Only a job that came to its check has left its answer there: any other one asks for something else.
+            if ((checkClose.shownOf(ctx.dataDir, project, cid) || {}).job === j.id) checkClose.asked(ctx.dataDir, project, cid);
+          } catch (e) { credMiss(k, cid, j.id, `статус после ${j.id}`, e); }
           continue;
         }
         if (h.status !== 'прошло') continue;

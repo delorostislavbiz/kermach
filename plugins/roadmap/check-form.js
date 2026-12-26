@@ -201,7 +201,7 @@ function roadmapPhaseCheck(kit) {
 function roadmapCheckMark(code) {
   const I18n = /** @type {any} */ (window).I18n;
   const T = (/** @type {string} */ k, /** @type {string} */ ru) => I18n.t(`roadmap.${k}`, ru);
-  const mark = (/** @type {'bad' | 'warn' | 'quiet'} */ tone, /** @type {string} */ sign, /** @type {string} */ text) => ({ tone, text: `${sign} ${text}` });
+  const mark = (/** @type {'bad' | 'warn' | 'quiet'} */ tone, /** @type {string} */ sign, /** @type {string} */ text) => ({ tone, sign, words: text, text: `${sign} ${text}` });
   if (code === 'ask') return mark('warn', '●', T('chk.mark.ask', 'нужно согласие'));
   if (code === 'failed') return mark('bad', '✕', T('chk.mark.failed', 'не прошла'));
   if (code === 'timeout') return mark('bad', '✕', T('chk.mark.timeout', 'вышло время'));

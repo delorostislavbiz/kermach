@@ -13,6 +13,7 @@ const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
+const checkText = require('./check-text.js');
 
 const WIN = process.platform === 'win32';
 /** How long a check may run, from the start of the command: neither the queue nor the helper is counted. */
@@ -260,8 +261,10 @@ const NAME = 'kermach-no-such-program';
 let unknown = null;
 const unknownText = () => {
   unknown ||= new Promise((resolve) => {
-    cp.execFile(process.env.ComSpec || system32('cmd.exe'), ['/d', '/c', NAME], { windowsHide: true, timeout: 10000 }, (_e, so, se) => {
-      const t = plain(`${so}${se}`).trim();
+    cp.execFile(process.env.ComSpec || system32('cmd.exe'), ['/d', '/c', NAME], { windowsHide: true, timeout: 10000, encoding: 'buffer' }, async (_e, so, se) => {
+      const b = Buffer.concat([so, se]);
+      // Read as the output of a check is, or the two would differ.
+      const t = plain(checkText.decode(b, await checkText.consolePage())).trim();
       if (!t.includes(NAME)) { resolve(null); return; }
       resolve(new RegExp(`(?:^|\\n)${t.split(NAME).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\n]+')}$`));
     });
@@ -309,7 +312,7 @@ async function missing(cmd, cwd, code, out) {
 async function start(o, name) {
   const ms = o.ms || LIMIT_MS;
   const env = { ...process.env, [TURN_ENV]: name };
-  let out = '';
+  const said = checkText.collect(OUT_MAX);
   const fail = (/** @type {string} */ what) => none('fail', what);
   const open = () => {
     // On Windows the command stands at "set /p" until it is in the job: it reads a line from the fourth stream, its own input stays empty.
@@ -317,7 +320,8 @@ async function start(o, name) {
       ? cp.spawn(process.env.ComSpec || system32('cmd.exe'), ['/d', '/s', '/c', `"set /p KERMACH_CHECK_GO=<&3&set KERMACH_CHECK_GO=&${o.cmd}"`],
         { cwd: o.cwd, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
       : cp.spawn('/bin/sh', ['-c', o.cmd], { cwd: o.cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    for (const s of [root.stdout, root.stderr]) if (s) { s.setEncoding('utf8'); s.on('data', (d) => { out = (out + d).slice(-OUT_MAX); }); }
+    if (root.stdout) root.stdout.on('data', (d) => said.add('out', d));
+    if (root.stderr) root.stderr.on('data', (d) => said.add('err', d));
     const go = /** @type {import('stream').Writable | null} */ (WIN ? root.stdio[3] : null);
     if (go) go.on('error', () => {});
     /** @type {Promise<{ code: number, error?: string }>} */
@@ -369,6 +373,7 @@ async function start(o, name) {
   await Promise.race([closed, sleep(2000, late.signal).catch(() => {})]);
   late.abort();
   for (const s of [root.stdout, root.stderr]) if (s) s.destroy();
+  const out = await said.text(checkText.consolePage);
   if (end === 'stopped') return { ...none('stopped'), out, ms: took };
   if (end === 'timeout') return { st: 'timeout', code: -1, out, why: '', what: '', ms: took };
   if (end.error) return { ...fail(end.error), out, ms: took };

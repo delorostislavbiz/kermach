@@ -828,6 +828,8 @@ async function run(dir, id, opt) {
   const logFile = path.join(root(dir), `${id}.log`);
   const log = (/** @type {string} */ s) => { try { fs.appendFileSync(logFile, s.endsWith('\n') ? s : `${s}\n`); } catch { /* the journal is secondary */ } };
   const given = h.check;
+  const rmData = path.join(opt.dataDir, 'plugins-data', 'roadmap');
+  if (h.card) checkClose.jobStarts(rmData, dir, h.card);
   const first = checkNow(dir, h, opt.dataDir, h.copy && fs.existsSync(h.copy) ? h.copy : dir);
   if (first.no && !first.later) {
     const result = oneLine(`не проверено: ${first.no}`);
@@ -915,7 +917,11 @@ async function run(dir, id, opt) {
   else if (!res.ok) result = `не прошло: агент не закончил (${res.subtype}${res.error ? `: ${res.error}` : ''})`;
   else if (h.check) {
     const now = checkNow(dir, h, opt.dataDir, copy);
-    if (now.later) result = `не прошло: в копии нет файла, который называет команда проверки (${now.line})`;
+    const from = { root: copy, job: id };
+    if (now.later) {
+      result = `не прошло: в копии нет файла, который называет команда проверки (${now.line})`;
+      if (h.card) checkClose.ran(rmData, dir, h.card, now.line, { st: 'failed', code: -1, out: '', why: 'noFile' }, from);
+    }
     else if (now.no) result = `не проверено: ${now.no}`;
     else {
       const cmd = now.line;
@@ -929,12 +935,12 @@ async function run(dir, id, opt) {
       log(`--- как проверить: ${cmd} (${ck.st}, код ${ck.code}, ${Math.round(ck.ms / 1000)} с)\n${plain(ck.out).trimEnd()}`);
       say(ck.out);
       // The window shows in the card how its command went here too.
-      if (h.card) checkClose.ran(path.join(opt.dataDir, 'plugins-data', 'roadmap'), dir, h.card, cmd, ck);
+      if (h.card) checkClose.ran(rmData, dir, h.card, cmd, ck, from);
       const last = plain(ck.out).trim().split('\n').pop() || '';
       if (ck.st === 'passed') {
         status = 'прошло'; result = `прошло: проверка прошла (${cmd})`;
         // The window does not take the word of the job file for it, but on the same files it does not run the command a second time.
-        if (h.card) checkClose.passed(path.join(opt.dataDir, 'plugins-data', 'roadmap'), dir, h.card, cmd, await checkClose.printOf(copy));
+        if (h.card) checkClose.passed(rmData, dir, h.card, cmd, await checkClose.printOf(copy));
       }
       else if (ck.st === 'failed') result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
       else if (ck.st === 'timeout') result = `не прошло: проверка не уложилась в ${checkRun.LIMIT_MS / 60000} мин и остановлена (${cmd})`;

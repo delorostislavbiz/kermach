@@ -23,14 +23,15 @@ const STOP_MS = 5000;
  *   ask: (id: string, run: any, q: string) => void, terminals: () => Promise<any>, tabOf: (tabs: any[], rec: any) => any,
  *   busy: (t: any) => Promise<boolean>, hold: (key: string, sid: string, what: string) => void, free: (key: string) => void, typed: (sid: string) => Promise<string>,
  *   type: (sid: string, text: string) => Promise<string>, sent: (sid: string, text: string, line: string) => void, leftClosed: string, file: (id: string, text: string) => string,
+ *   jobPassed: (id: string, job: string, line: string) => boolean, jobCarry: () => void,
  * }} d
+ *   jobPassed: the check has passed on the work of this job on credits: the job is written as passed; false if there is nothing to carry over to the card;
+ *   jobCarry: a card in work gets the result of its job.
  */
 function watch(d) {
   const { dataDir, project } = d;
   /** The checks that go now, with the "done" each is about; st: what the window says of it. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load' }>} */
   const going = new Map();
-  /** The copy of the project a check the person asks to repeat is run in. @type {Map<string, string>} */
-  const repeats = new Map();
   /** After a failure of the program itself: not before this time. @type {Map<string, number>} */
   const later = new Map();
   /** Cards that stood closed by the person at the last look: an agent still at work may write its own "done" over it. @type {Set<string>} */
@@ -111,11 +112,17 @@ function watch(d) {
     try {
       const rec = d.runs()[c.id] || d.solos()[c.id];
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
-      const from = String(repeats.get(c.id) || (rec && rec.copy) || (rule.read(dataDir, project).cards[c.id] || {}).root || '');
-      repeats.delete(c.id);
+      const from = String((rule.read(dataDir, project).cards[c.id] || {}).root || (rec && rec.copy) || '');
       const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
+      const { job = '', root: jobAt = '' } = rule.shownOf(dataDir, project, c.id) || {};
+      if (job && from && from === jobAt && !copy) {
+        // The project itself does not have the work of the job: a check there would say nothing of it.
+        const text = rule.say('lost', lang(), { line: c.check_run });
+        await toPerson(c, { st: 'wait', why: 'start', text, head: rule.say('waits', lang(), { why: text, at: board.stamp() }) }, rule.question({ st: 'wait', why: 'start', text, head: '' }, lang()), 'criteria');
+        return;
+      }
       const r = await rule.settle({
-        dataDir, project, card: c, root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => nearOf(c.id), signal: g.ctl.signal,
+        dataDir, project, card: c, root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => (copy ? [] : nearOf(c.id)), signal: g.ctl.signal,
         now: () => d.card(c.id) || { ...c, check_run: '' },
         onRun: (line) => { d.log(`${c.id}: «готово» — запускаю команду проверки: ${line}`); d.changed(); },
         onStart: () => now('run'),
@@ -125,6 +132,12 @@ function watch(d) {
       if (r.st === 'stopped') { pause = true; return; }
       if (r.st === 'green') {
         if (r.by === 'kept') return;
+        // The work is still in the copy: the job, not the card, says so to the checker and to "Accept".
+        if (job && r.by === 'program' && copy === jobAt && d.jobPassed(c.id, job, r.line)) {
+          d.log(`${c.id}: команда проверки прошла в копии задания ${job} — задание «прошло»`);
+          if (await put(c, 'в работе', r.head, () => ({}))) d.jobCarry();
+          return;
+        }
         rule.accept(dataDir, project, c, c.closed, r.by);
         d.log(r.by === 'none' ? `${c.id}: «готово» принято без проверки: команды проверки в карте нет` : `${c.id}: команда проверки прошла${r.same ? ' на этих же файлах, второй раз не запускаю' : ''}`);
         if (r.head) try { board.update(project, c.id, { check_result: r.head }); } catch (e) { d.log(`${c.id}: итог проверки в карту не записан: ${/** @type {any} */ (e).message}`); }
@@ -159,13 +172,12 @@ function watch(d) {
       const shown = c ? rule.shownOf(dataDir, project, id) : undefined;
       if (!c || going.has(id) || !rule.repeatable(shown, c)) return false;
       later.delete(id);
-      if (!rule.patch(dataDir, project, id, ({ last: _l, ok: _o, red: _r, near: _n, stop: _s, ...x }) => ({ ...x, fails: 0, open: c.check_run }))) return false;
+      if (!rule.patch(dataDir, project, id, ({ last: _l, ok: _o, red: _r, near: _n, stop: _s, root: _c, ...x }) => ({ ...x, fails: 0, open: c.check_run, ...(shown && shown.root ? { root: shown.root } : {}) }))) return false;
       try {
         const w = d.writeStatus(id, 'готово', { closed: board.stamp() });
         const cur = d.runs()[id];
         if (cur) d.patchRuns({ [id]: { ...cur, ...w.own } });
       } catch (e) { d.log(`${id}: статус «готово» для повтора проверки не записан: ${/** @type {any} */ (e).message}`); return false; }
-      if (shown && shown.root) repeats.set(id, shown.root);
       d.log(`${id}: человек велел повторить команду проверки`);
       d.sync();
       return true;

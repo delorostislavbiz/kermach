@@ -39,13 +39,14 @@ const FRESH_MS = 20;
  * open: the card was seen here not done, with this command (the last one it had since it left the queue), so its "done" is for us to judge; since: the launch of the agent that fails belongs to;
  * red: the "done" that was counted and still stands in the file, the card has not been returned yet; near: the "done" whose red check had a neighbour at work and was not counted, "+" once the card has left it; last: the last answer of the command and the files it was about;
  * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); stop: close has given the card to the person;
- * consent: the card waits only because nobody has approved the command, root: and close was called for it in this copy of the project.
+ * consent: the card waits only because nobody has approved the command; root: the "done" is to be judged in this copy of the project: close was called there, or the person repeats the check that went there.
  * @typedef {{ key: string, st: string, at: string, code?: number, out?: string, why?: string, skip?: string }} PhaseRec
  * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it.
  * @typedef {{ last?: { line: string, print: string, st: string, code: number, out: string, at: string }, told?: string }} Whole
  * last: the last answer of that command and the files it was about; told: which news of it was told last.
- * @typedef {{ st: 'passed' | 'failed' | 'timeout' | 'start', why: '' | 'noFile' | 'program' | 'lost', line: string, code: number, out: string, at: string, root?: string, asks?: boolean }} Shown
- * st start: the command did not start, which says nothing of the work; root: the copy of the project it ran in; asks: the card waits for the person because of this answer.
+ * @typedef {{ st: 'passed' | 'failed' | 'timeout' | 'start', why: '' | 'noFile' | 'program' | 'lost', line: string, code: number, out: string, at: string, root?: string, asks?: boolean, job?: string }} Shown
+ * st start: the command did not start, which says nothing of the work; root: the copy of the project it ran in; asks: the card waits for the person because of this answer;
+ * job: the job on credits that has made the work in root and did not pass because of this answer.
  * @typedef {{ project: string, since: number, cards: Record<string, Rec>, shown?: Record<string, Shown>, phases?: Record<string, PhaseRec>, whole?: Whole }} Store
  * @typedef {{ id: string, status: string, closed: string, check_run: string, check_heavy: boolean }} Card
  * @typedef {{ st: 'green', by: string, line: string, head: string, same: boolean } | { st: 'red', why: '' | 'timeout' | 'noFile', line: string, code: number, out: string, head: string, n: number, last: boolean, same: boolean, near: string[] }
@@ -227,19 +228,29 @@ function reshow(dataDir, project, fn) {
 }
 
 /** @param {string} dataDir @param {string} project @param {string} id @param {Shown} shown */
-const show = (dataDir, project, id, shown) => reshow(dataDir, project, (all) => { all[id] = shown; });
+const show = (dataDir, project, id, shown) => reshow(dataDir, project, (all) => {
+  const { job = '', root = '' } = all[id] || {};
+  // The work of the job is judged once more.
+  all[id] = { ...(job && root === shown.root ? { job } : {}), ...shown };
+});
 
 /** The card is given to the person because of the last answer of its command. @param {string} dataDir @param {string} project @param {string} id */
 const asked = (dataDir, project, id) => reshow(dataDir, project, (all) => { const x = all[id]; if (x && x.st !== 'passed') all[id] = { ...x, asks: true }; });
 
-/** "Repeat" is for a card that waits for the person because of the last answer, not for a question of its agent. @param {Shown | undefined} shown @param {Card} c */
-const repeatable = (shown, c) => !!shown && !!shown.asks && c.status === 'ждёт ответа' && shown.line === c.check_run;
+/** "Repeat" is for a card that waits for the person because of the last answer, not for a question of its agent. The work of a job is only in its copy. @param {Shown | undefined} shown @param {Card} c */
+const repeatable = (shown, c) => !!shown && !!shown.asks && c.status === 'ждёт ответа' && shown.line === c.check_run && (!shown.job || fs.existsSync(shown.root || ''));
 
-/** A run that was made outside of this file: a job on credits. @param {string} dataDir @param {string} project @param {string} id @param {string} line @param {{ st: string, code: number, out: string, why: string }} got what check-run.js has answered */
-function ran(dataDir, project, id, line, got) {
+/** A run that was made outside of this file: a job on credits. @param {string} dataDir @param {string} project @param {string} id @param {string} line @param {{ st: string, code: number, out: string, why: string }} got what check-run.js has answered; why may be noFile too @param {{ root: string, job: string }} [from] the copy it ran in and the job */
+function ran(dataDir, project, id, line, got, from) {
   if (got.why === 'refused' || got.why === 'stopped' || (board.oneCard(project, id) || {}).check_run !== line) return;
   const st = got.st === 'notStarted' ? 'start' : /** @type {Shown['st']} */ (got.st);
-  show(dataDir, project, id, { st, why: st !== 'start' ? '' : got.why === 'program' ? 'program' : 'lost', line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at: board.stamp() });
+  show(dataDir, project, id, { st, why: st !== 'start' ? got.why === 'noFile' ? 'noFile' : '' : got.why === 'program' ? 'program' : 'lost', line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at: board.stamp(),
+    ...(from ? { root: from.root, ...(st === 'passed' ? {} : { job: from.job }) } : {}) });
+}
+
+/** The job on credits starts anew: it may stop before its check, and the last answer is not why the card waits then. @param {string} dataDir @param {string} project @param {string} id */
+function jobStarts(dataDir, project, id) {
+  if ((shownOf(dataDir, project, id) || {}).job) reshow(dataDir, project, (all) => { const { job: _j, asks: _a, ...x } = all[id]; all[id] = x; });
 }
 
 /** @param {Rec | undefined} r @param {Card} c */
@@ -571,4 +582,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && path.resolve(a.trim()) === path.resolve(b.trim());
 }
 
-module.exports = { change, held, damage, byPerson, any, look, accept, accepted, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran };
+module.exports = { change, held, damage, byPerson, any, look, accept, accepted, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };
