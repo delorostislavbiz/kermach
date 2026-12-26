@@ -7,7 +7,7 @@
 //   do that one after another, under a lock.
 //   A document lies inside the project. A path that leads out, by itself or through a link, is not taken, and a line of the
 //   list with such a path is not read: the list may come from another person.
-//   A record of a file that is gone stays, with a mark.
+//   A record of a file that is gone stays, with a mark. The list itself is not a document of it.
 const fs = require('fs');
 const path = require('path');
 const board = require('./board.js');
@@ -68,6 +68,11 @@ const TEXT = {
   outside: ['путь ведёт за пределы проекта: {v}', 'шлях веде за межі проєкту: {v}', 'the path leads out of the project: {v}', 'der Pfad führt aus dem Projekt hinaus: {v}'],
   noFile: ['нет такого файла: {v}', 'немає такого файлу: {v}', 'there is no such file: {v}', 'diese Datei gibt es nicht: {v}'],
   notFile: ['это не файл: {v}', 'це не файл: {v}', 'it is not a file: {v}', 'das ist keine Datei: {v}'],
+  listItself: [
+    'это сам список документов, в него его не добавляют: {v}',
+    'це сам список документів, до нього його не додають: {v}',
+    'this is the list of documents itself, it is not added to it: {v}',
+    'das ist die Dokumentenliste selbst, sie wird nicht in sich aufgenommen: {v}'],
   badName: ['в пути есть управляющие знаки: {v}', 'у шляху є керувальні символи: {v}', 'the path has control characters: {v}', 'der Pfad enthält Steuerzeichen: {v}'],
   badKind: ['--kind — одна строка', '--kind — один рядок', '--kind is one line', '--kind ist eine Zeile'],
   badDate: ['--date: «{v}» — нужна дата ГГГГ-ММ-ДД', '--date: «{v}» — потрібна дата РРРР-ММ-ДД', '--date: "{v}" — needs a date YYYY-MM-DD', '--date: „{v}“ — nötig ist ein Datum JJJJ-MM-TT'],
@@ -101,6 +106,11 @@ const TEXT = {
     'лише за назвою шукали в {n}: файл не текстовий, завеликий або не читається',
     'searched by name only in {n}: the file is not text, too large or not readable',
     'nur nach dem Namen gesucht bei {n}: keine Textdatei, zu groß oder nicht lesbar'],
+  otherCode: [
+    'не в UTF-8: {n} — в их тексте находятся только латинские буквы без знаков и цифры',
+    'не в UTF-8: {n} — в їхньому тексті знаходяться лише латинські літери без знаків і цифри',
+    'not in UTF-8: {n} — in their text only plain Latin letters and digits are found',
+    'nicht in UTF-8: {n} — in ihrem Text werden nur lateinische Buchstaben ohne Zeichen und Ziffern gefunden'],
   shown: ['показано {n} из {m}', 'показано {n} з {m}', 'shown {n} of {m}', 'angezeigt {n} von {m}'],
   old: ['устарел', 'застарів', 'outdated', 'veraltet'],
   gone: ['файла нет', 'файлу немає', 'no file', 'Datei fehlt'],
@@ -275,6 +285,8 @@ function add(project, name, opts = {}, cwd = process.cwd()) {
   const own = f.inside;
   const st = disk(lang, () => fs.statSync(f.at));
   if (!st.isFile()) throw refuse('notFile', lang, { v: name });
+  // By where the file lies, so that no other name of it and no link gets around.
+  if (keyOf(f.at) === keyOf(real(fileOf(project)))) throw refuse('listItself', lang, { v: name });
   if (CONTROL.test(own)) throw refuse('badName', lang, { v: name });
   const kind = opts.kind === undefined ? undefined : opts.kind.trim();
   if (kind !== undefined && CONTROL.test(kind)) throw refuse('badKind', lang);
@@ -326,14 +338,21 @@ function state(project, rel) {
   }
 }
 
-/** The text of a document to look in, or null when it is not text, is too large or is not read. @param {string} file */
+/**
+ * The text of a document to look in, or null when it is not text, is too large or is not read. other: it is not UTF-8, so only its
+ * Latin letters and digits are read right.
+ * @param {string} file @returns {{ body: string, other: boolean } | null}
+ */
 function textOf(file) {
   try {
     if (fs.statSync(file).size > MAX_TEXT) return null;
     const bytes = fs.readFileSync(file);
     // Windows PowerShell writes UTF-16 with a mark.
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.toString('utf16le');
-    return bytes.includes(0) ? null : bytes.toString('utf8');
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return { body: bytes.toString('utf16le'), other: false };
+    if (bytes.includes(0)) return null;
+    let other = false;
+    try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { other = true; }
+    return { body: bytes.toString('utf8'), other };
   } catch { return null; }
 }
 
@@ -363,13 +382,15 @@ function findLines(project, query) {
   const list = read(project);
   const { lang } = list;
   let byName = 0;
+  let otherCode = 0;
   const words = search.find([], query).words;
   if (!words) throw refuse('noWords', lang);
   const cards = [...list.docs.values()].map((doc, num) => {
     const s = state(project, doc.path);
-    const body = s.file ? textOf(s.file) : null;
-    if (body === null && !s.mark) byName++;
-    return { doc, mark: s.mark, num, title: doc.path, created: doc.date, closed: '', fields: { what: body || '', done: '', files: '' } };
+    const got = s.file ? textOf(s.file) : null;
+    if (!got && !s.mark) byName++;
+    if (got && got.other) otherCode++;
+    return { doc, mark: s.mark, num, title: doc.path, created: doc.date, closed: '', fields: { what: got ? got.body : '', done: '', files: '' } };
   });
   const found = search.find(cards, query);
   const shown = found.cards.slice(0, FIND_LIMIT);
@@ -378,6 +399,7 @@ function findLines(project, query) {
   else if (found.best < found.words) out.push(text('partial', lang, { k: found.best, n: found.words }));
   out.push(...shown.map((c) => row(c.doc, c.mark, lang)));
   if (byName) out.push(text('byName', lang, { n: byName }));
+  if (otherCode) out.push(text('otherCode', lang, { n: otherCode }));
   out.push(text('shown', lang, { n: shown.length, m: found.cards.length }), ...remarks(list));
   return out;
 }
@@ -413,7 +435,8 @@ function main(argv) {
     if (!a.startsWith('--')) { pos.push(a); continue; }
     if (cmd === 'old' && a === '--off') off = true;
     else if (cmd === 'add' && ['--kind', '--link', '--date'].includes(a)) {
-      if (i + 1 >= rest.length) die(text('noValue', lang, { v: a }), 1);
+      // The next key is not a value: it was left out.
+      if (i + 1 >= rest.length || /^--\S+$/.test(rest[i + 1])) die(text('noValue', lang, { v: a }), 1);
       opts[a.slice(2)] = rest[++i];
     } else die(text('badArg', lang, { v: a }), 1);
   }

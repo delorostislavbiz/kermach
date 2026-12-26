@@ -714,7 +714,7 @@ function parse(argv: string[]): Record<string, any> {
   if (argv[0] === 'sessions') return { sessions: sessionsArgs(argv.slice(1)) };
   if (argv[0] !== 'browser')
     die(
-      `нет такой команды: ${argv[0]}. Есть четырнадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch, kermach auto и kermach docs (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help, kermach docs --help)`,
+      `нет такой команды: ${argv[0]}. Есть пятнадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch, kermach auto, kermach docs и kermach diag (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help, kermach docs --help, kermach diag --help)`,
       1,
     );
   const rest = argv.slice(1);
@@ -1419,9 +1419,10 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   let textFile = false;
   for (let i = 2; i < rest.length; i++) {
     const a = rest[i];
+    // The next flag is not a value: it was left out. A sentence that begins like a flag, and -h and --help, are values.
     const val = () => {
       const v = rest[++i];
-      if (v === undefined) die(`после ${a} нужно значение`, 1);
+      if (v === undefined || isFlag(v)) die(`после ${a} нужно значение`, 1);
       return v;
     };
     // A command, a word of a list and a file name do not begin with a dash: the value was left out and this is the next flag.

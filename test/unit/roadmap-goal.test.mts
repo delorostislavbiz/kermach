@@ -1895,7 +1895,9 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
     putCard(project, 't1', 'phase: f1', 'goal: c1');
     for (const args of [['check'], ['check', 'f1']]) {
       const { out } = roadmap(project, ...args);
-      expect(out, args.join(' ')).toContain(`\n\n${LINKS[lang].notes}\n- g1.md: «- c2. Check» — `);
+      expect(out, args.join(' ')).toContain(`\n\n${LINKS[lang].notes}\n- g1.md: `);
+      // The quotes around the line are of the language of the board.
+      expect(out, args.join(' ')).toMatch(/\n- g1\.md: [«"„]- c2\. Check[»"“] — /);
     }
   });
 

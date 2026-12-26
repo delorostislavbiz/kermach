@@ -220,7 +220,7 @@ Only a human may launch with them, with the button "run anyway" in the same line
 The "Selected" wave checks only the selected cards: it needs neither the review nor the phase criteria. Continuing an interrupted wave is not checked: it was already launched.
 Once the cards are fixed, the line disappears by itself on the next board read.
 
-`kermach roadmap check` also compares the `goal` keys with the active goal. Errors, code 4: a card that is not "done" names a condition that the goal does not have; there is no active goal; while the project has a goal, an item of the key is not a number or the file of a card is not read. When the goal is not read, the command says so and calls no condition absent. Remarks, which do not change the code: a done card of this goal names a condition that the goal does not have; a card of a dropped condition and, without fN, an open condition that no card of this goal names. When a named condition is not there, the command also prints the remarks about the goal file: the line of the condition may have a slip. None of this stops a wave or stands as a line under the phase.
+`kermach roadmap check` also compares the `goal` keys with the active goal. Errors, code 4: a card that is not "done" names a condition that the goal does not have; there is no active goal; while the project has a goal, an item of the key is not a number or the file of a card is not read. When the goal is not read, the command says so and calls no condition absent. Remarks, which do not change the code: a done card of this goal names a condition that the goal does not have; a card of a dropped condition and, without fN, an open condition that no card of this goal names. The remarks about the file of the active goal are always printed: the line of a condition may have a slip. None of this stops a wave or stands as a line under the phase.
 
 ### Fresh roadmap checker (t1438)
 The program catches errors of form. Errors of content — a card that does not move a phase criterion, a check measuring the wrong goal — are caught by a fresh agent: the builder sees its own mistakes poorly.
@@ -519,7 +519,7 @@ A condition is three lines:
 
 - The number `c<N>` does not change and is not given again. Two conditions with one number are an error, the file is not read.
 - `Check:` — `program` and, after a dash, the command in one line, without quotes around it; or `human` and, after a dash, what to look at. For now the program only reads the command and does not run it.
-- `State:` — `open`; `done 2026-10-14 — what confirms it`; `dropped 2026-10-15 — the reason`. The date may be left out, but what stands after the dash is required for `done` and `dropped`.
+- `State:` — `open`; `done 2026-10-14 — what confirms it`; `dropped 2026-10-15 — the reason`. The date may be left out, but what stands after the dash is required for `done` and `dropped`. Both labels may be written in bold: `**State:**` or `**State**:`; an edit leaves them so.
 - A condition that is no longer needed is not deleted but dropped. "Dropped" does not count as done: the score "1 of 2 done" has no dropped ones in it, their number stands apart.
 - If the state is not clear (an unknown word, `dropped` without a reason, no line), the condition counts as open and the program gives a remark. A condition below the list under a heading `## …` of your own is not a condition, there is a remark about it too.
 - A condition starts exactly like this: `- c2: `. A line that only looks like its start (`c2. …`, `c2) …`, `• c2: …`, `— c2: …`, `### c2: …`, `Condition (2): …`, `[v] c2: …`, `a) c2: …`, a list item without a number) is not a condition, but it does not become the rest of the condition above either: what stands under it is not of that condition. It stays in the file, there is a remark about it, and its number `c2` is not given to a new condition. The score names such lines apart: "look like conditions but are not read: 1".
@@ -551,10 +551,10 @@ One record is one line of JSON. The list is only appended to; for each file the 
 
 - `kermach docs add path [--kind kind] [--link t12,c1] [--date YYYY-MM-DD]` — add a document or change its record: only what is named changes, an empty `--kind` or `--link` clears the field. The numbers of a card, a phase and a condition must exist.
 - `kermach docs list` — all documents, the outdated ones last.
-- `kermach docs find "words"` — a search by words in the file name and in the text, up to 10. Words are compared as in `kermach roadmap find`. A file that is not text or is larger than 1 MB is looked for by its name only, and that is said.
+- `kermach docs find "words"` — a search by words in the file name and in the text, up to 10. Words are compared as in `kermach roadmap find`. A file that is not text or is larger than 1 MB is looked for by its name only, and that is said. In the text of a file that is not UTF-8 (Windows-1251, for example) only plain Latin letters and digits are found, and that is said too.
 - `kermach docs old path` — mark as outdated, `--off` — take the mark away.
 
-A document is a file inside the project. A path that leads out of the project, by itself or through a link, is not taken; a line of the list with such a path is not read. A file that is gone leaves its record, marked "no file". A line that is not read stays in the file, with a remark about it. A list larger than 1 MB is not read, and the program does not write one.
+A document is a file inside the project. A path that leads out of the project, by itself or through a link, is not taken; a line of the list with such a path is not read. A file that is gone leaves its record, marked "no file". A line that is not read stays in the file, with a remark about it. A list larger than 1 MB is not read, and the program does not write one. The file of the list itself cannot be added as a document.
 The project is the first folder from the current one upward that has `.kermach`; no board is needed.
 
 ## Board language — `lang:` in the passport (t1429)

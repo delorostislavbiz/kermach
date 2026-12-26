@@ -72,6 +72,7 @@ const LOCK = '.goals.lock';
 const TEXT = {
   wrongName: ['неверное имя: допустимы только g<N>.md', 'неправильне ім\'я: допустимі лише g<N>.md', 'wrong name: only g<N>.md is allowed', 'falscher Name: erlaubt ist nur g<N>.md'],
   capital: ['имя с большой буквы: переименуйте файл в {v}', 'ім\'я з великої літери: перейменуйте файл на {v}', 'the name has a capital letter: rename the file to {v}', 'der Name hat einen Großbuchstaben: die Datei in {v} umbenennen'],
+  isFolder: ['это папка, а не файл цели', 'це папка, а не файл цілі', 'this is a folder, not the file of a goal', 'das ist ein Ordner, keine Zieldatei'],
   sameNumber: ['два файла с номером {id}: {list}', 'два файли з номером {id}: {list}', 'two files with the number {id}: {list}', 'zwei Dateien mit der Nummer {id}: {list}'],
   twoActive: [
     'действующих целей больше одной: {list} — оставьте одну, у остальных status: {closed}',
@@ -284,11 +285,26 @@ function sectionsOf(p, code) {
   return { at, twice };
 }
 
-/** The label of a line under a condition; it may be a sub-item: "- Проверка: …". @param {string} line */
+/**
+ * The label of a line under a condition; it may be a sub-item: "- Проверка: …", and in bold: "**Проверка:** …" or "**Проверка**: …".
+ * head is the line up to its value: an edit keeps it as it is.
+ * @param {string} line
+ */
 function labelOf(line) {
   const i = line.indexOf(':');
-  const key = i < 1 ? '' : keyOf(LABELS, line.slice(0, i).trim().replace(/^[-*]\s+/, ''));
-  return key ? { key: /** @type {'check' | 'state'} */ (key), rest: line.slice(i + 1).trim() } : null;
+  if (i < 1) return null;
+  let name = line.slice(0, i).trim().replace(/^[-*]\s+/, '');
+  let end = i + 1;
+  const bold = name.slice(0, 2);
+  if (bold === '**' || bold === '__') {
+    name = name.slice(2);
+    // The closing mark stands before the colon or right after it; a line that is bold as a whole is not a label.
+    if (name.endsWith(bold)) name = name.slice(0, -2);
+    else if (line.startsWith(bold, end)) end += 2;
+    else return null;
+  }
+  const key = keyOf(LABELS, name.trim());
+  return key ? { key: /** @type {'check' | 'state'} */ (key), rest: line.slice(end).trim(), head: line.slice(0, end) } : null;
 }
 
 /**
@@ -506,8 +522,11 @@ function disk(lang, fn, own = (e) => e) {
   }
 }
 
-/** What is wrong with the name of a file. @param {string} name @param {string} lang */
-const wrongName = (name, lang) => (FILE_RE.test(name) && !NAME_RE.test(name) ? text('capital', lang, { v: name.toLowerCase() }) : text('wrongName', lang));
+/** What is wrong with a name in the folder of goals. @param {string} name @param {string} lang @param {Set<string>} folders */
+const wrongName = (name, lang, folders) => {
+  if (folders.has(name)) return text('isFolder', lang);
+  return FILE_RE.test(name) && !NAME_RE.test(name) ? text('capital', lang, { v: name.toLowerCase() }) : text('wrongName', lang);
+};
 
 /** The files of goals of a project; the folder is there and does not lead out of the project. @param {string} project @param {string} dir @param {string} lang */
 function files(project, dir, lang) {
@@ -523,19 +542,24 @@ function textOf(file, lang) {
   });
 }
 
-/** The files of goals by number and the wrong names; the hidden files of editors are passed by. @param {string} dir */
+/** The files of goals by number, the wrong names and the folders among them that are named like a goal; the hidden files of editors are passed by. @param {string} dir */
 function scan(dir) {
   /** @type {Map<number, string[]>} */
   const byNum = new Map();
   /** @type {string[]} */
   const wrong = [];
+  /** @type {Set<string>} */
+  const folders = new Set();
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, z) => (a.name < z.name ? -1 : 1))) {
     if (e.name.startsWith('.') || e.name.endsWith('~')) continue;
     const m = e.isFile() ? NAME_RE.exec(e.name) : null;
     if (m) byNum.set(Number(m[1]), [...(byNum.get(Number(m[1])) || []), e.name]);
-    else wrong.push(e.name);
+    else {
+      wrong.push(e.name);
+      if (e.isDirectory() && FILE_RE.test(e.name)) folders.add(e.name);
+    }
   }
-  return { byNum, wrong };
+  return { byNum, wrong, folders };
 }
 
 /** All goals of a project. Nothing is created and nothing changes on the disk; no goals is an empty answer. @param {string} project @returns {Goals} */
@@ -550,7 +574,7 @@ function read(project) {
   const fail = (file, e) => { r.errors.push({ file, reason: e instanceof Error ? e.message : String(e) }); };
   let found;
   try { found = files(project, dir, r.lang); } catch (e) { fail(path.basename(dir), e); return r; }
-  for (const n of found.wrong) fail(n, wrongName(n, r.lang));
+  for (const n of found.wrong) fail(n, wrongName(n, r.lang, found.folders));
   for (const [num, names] of [...found.byNum].sort((a, z) => a[0] - z[0])) {
     if (names.length > 1) { for (const n of names) fail(n, text('sameNumber', r.lang, { id: `g${num}`, list: names.join(', ') })); continue; }
     try {
@@ -703,7 +727,7 @@ function editor(name, start, lang) {
         const at = it[part];
         const old = at ? p.lines[at.start] : '';
         const label = part === 'text' ? /** @type {RegExpExecArray} */ (CONDITION_RE.exec(old))[1]
-          : at ? old.slice(0, old.indexOf(':') + 1) : `${margin(p, it)}  ${board.say(LABELS[part], lang)}:`;
+          : at ? /** @type {{ head: string }} */ (labelOf(old)).head : `${margin(p, it)}  ${board.say(LABELS[part], lang)}:`;
         // What a person looks at may go on below, a command may not: the state keeps the foreign line below apart.
         const gap = part === 'check' && c.by === BY[1] && !!at && at.below.length > 0 && !APART_RE.test(at.below[0]);
         // Not an empty line: what stands after one is free text, and a condition there would not be named any more. A state above the
@@ -809,7 +833,7 @@ function update(project, ref, changes) {
       const names = found.byNum.get(num) || [];
       if (!names.length) {
         const other = found.wrong.find((n) => Number((FILE_RE.exec(n) || [])[1]) === num);
-        throw other ? new Error(`${text('notRead', lang, { id: `g${num}` })}: ${other}: ${wrongName(other, lang)}`) : refuse('noGoal', lang, { id: `g${num}` });
+        throw other ? new Error(`${text('notRead', lang, { id: `g${num}` })}: ${other}: ${wrongName(other, lang, found.folders)}`) : refuse('noGoal', lang, { id: `g${num}` });
       }
       if (names.length > 1) throw refuse('sameNumber', lang, { id: `g${num}`, list: names.join(', ') });
       const file = path.join(dir, names[0]);
@@ -938,8 +962,8 @@ function ofGoal(r, g, c) {
 /**
  * The keys goal of the cards against the goal in force, for `kermach roadmap check`. Errors: a card that is not done names what
  * is not a condition of that goal; the file of a card is not read. Remarks: the same in a done card of this goal, a card of a dropped
- * condition and, on the whole board, an open condition that no card of this goal names; beside an absent condition also the remarks
- * of the goal: its line may be there with a slip. None of them is an error of board.checkBoard: a wave does not stop for them.
+ * condition, on the whole board an open condition that no card of this goal names, and what is wrong in the file of the goal. None of
+ * them is an error of board.checkBoard: a wave does not stop for them.
  * lines is empty when there is nothing to say; first stands in the place of "no errors" when there are errors here.
  * @param {import('./board').Board} b @param {Goals} r @param {string} [phase] only the cards of this phase
  * @returns {{ lines: string[], ok: boolean, first: string }}
@@ -966,19 +990,18 @@ function links(b, r, phase = '') {
     if (linked.length) errors.push(`${text('linkUnread', r.lang)}: ${linked.map((c) => c.id).join(', ')}`);
     else if (!phase) notes.push(text('linkUnread', r.lang));
   } else {
-    let absent = false;
     for (const c of linked) {
       const bad = unknownIds(r, c.goal);
-      if (bad) { errors.push(`${c.id}: ${bad}`); absent = true; }
+      if (bad) errors.push(`${c.id}: ${bad}`);
       const dropped = c.goal.filter((id) => g && g.conditions.some((x) => x.id === id && x.state === STATE[2])).join(', ');
       if (dropped) notes.push(`${c.id}: ${text('linkDropped', r.lang, { list: dropped })}`);
     }
     // Nobody works on a done card any more, so its wrong number is a remark. The numbers of an earlier goal are not compared.
     if (g) for (const c of mine) {
       const bad = c.status === 'готово' && ofGoal(r, g, c) ? unknownIds(r, c.goal) : '';
-      if (bad) { notes.push(`${c.id}: ${bad}`); absent = true; }
+      if (bad) notes.push(`${c.id}: ${bad}`);
     }
-    if (g && absent) for (const w of r.warnings) if (w.file === g.file) notes.push(`${w.file}: ${w.reason}`);
+    if (g) for (const w of r.warnings) if (w.file === g.file) notes.push(`${w.file}: ${w.reason}`);
     // A done card of this goal names its condition too: an open one with cards is not bare.
     if (g && !phase) for (const c of g.conditions) {
       const named = c.state === STATE[0] ? b.cards.filter((t) => t.goal.includes(c.id)) : [];
