@@ -91,6 +91,34 @@ function index(map) {
     return top.length ? top : all;
   }
 
+  /**
+   * The declarations with a name in one language family, by what a call may mean. A common name (run, get) has thousands of declarations and calls,
+   * so the lists are made once per name and not per call. They are shared: nobody changes them.
+   * @typedef {{ all: Sym[], bare: Sym[], bareIn: Set<string>, callable: Sym[] }} Pool bareIn: the files of bare
+   * @type {Map<string, Map<string, Pool>>}
+   */
+  const pools = new Map();
+  /** @param {string} name @param {string} fam @returns {Pool} */
+  function poolOf(name, fam) {
+    let by = pools.get(fam);
+    if (!by) pools.set(fam, (by = new Map()));
+    let p = by.get(name);
+    if (!p) {
+      const all = (byName.get(name) || []).filter((s) => family.get(s.file) === fam);
+      const bare = all.filter((s) => BARE.has(s.kind));
+      by.set(name, (p = { all, bare, bareIn: new Set(bare.map((s) => s.file)), callable: all.filter((s) => !VARS.has(s.kind)) }));
+    }
+    return p;
+  }
+  /** Files where a class with this name is declared. @type {Map<string, Set<string>>} */
+  const classFiles = new Map();
+  /** @param {string} name */
+  function classIn(name) {
+    let got = classFiles.get(name);
+    if (!got) classFiles.set(name, (got = new Set((byName.get(name) || []).filter((c) => c.kind === 'class').map((c) => c.file))));
+    return got;
+  }
+
   /** Rust: a name comes from a path over files and modules, the rules are its own (rust.js). */
   const rustLinks = rust.linker(files, byName, parentOf, String(map.head && map.head.root || ''));
 
@@ -106,8 +134,8 @@ function index(map) {
     const lang = f.rec.lang;
     const caller = f.byId.get(inId);
     const cq = caller ? caller.q : '';
-    const fam = family.get(file);
-    const all = (byName.get(name) || []).filter((s) => family.get(s.file) === fam);
+    const pool = poolOf(name, family.get(file) || '');
+    const { all } = pool;
     if (!all.length && !outerNames.has(name)) return null;
     const one = (/** @type {Sym[]} */ to, /** @type {string} */ how) => (to.length ? { to, maybe: to.length > 1, how } : null);
     // A variable is only read (kind "by value"): the call stop.stopping() is not `let stopping` but the function with the same name in exports.
@@ -126,7 +154,7 @@ function index(map) {
         if (mod) { const r = one(fit(inModule(mod, imp[1], name)), 'import'); if (r) return r; }
       }
       // PHP: functions are global, and if there is one with this name, it is that. JS and Python: the name could come from anywhere (a parameter, a window global): only "maybe".
-      const free = all.filter((s) => BARE.has(s.kind) && s.file !== file);
+      const free = pool.bareIn.has(file) ? pool.bare.filter((s) => s.file !== file) : pool.bare;
       if (!free.length) return null;
       return { to: free, maybe: !(lang === 'php' && free.length === 1), how: 'name' };
     }
@@ -155,10 +183,11 @@ function index(map) {
       }
     }
     if (parts.length === 1 && !SELF.has(base)) {
-      const cls = all.filter((s) => s.q.endsWith(`${base}.${name}`) && (byName.get(base) || []).some((c) => c.kind === 'class' && c.file === s.file));
+      const own = classIn(base);
+      const cls = own.size ? all.filter((s) => own.has(s.file) && s.q.endsWith(`${base}.${name}`)) : [];
       if (cls.length) return one(cls, 'class');
     }
-    const to = kind === 'n' ? all.filter((s) => BARE.has(s.kind)) : all.filter((s) => !VARS.has(s.kind));
+    const to = kind === 'n' ? pool.bare : pool.callable;
     if (!to.length) return null;
     return { to, maybe: !(to.length === 1 && to[0].kind === 'method'), how: 'name' };
   }
@@ -209,6 +238,60 @@ function index(map) {
     return out.sort((a, b) => a.line - b.line);
   }
 
+  /**
+   * What the rest of the code refers to most: files and declarations by the number of other files that do it, then by the number of places (lines).
+   * Files go before places: 300 calls from one neighbor say less than one call from each of 40 files. Calls inside the own file do not count.
+   * Exact links go first, and the others never add to them. Here a link by name only is not exact even when callers() calls it so: the one method
+   * `filter` of a project may be in a stub of a test, and every list.filter() leads to it. Such places are `maybe`, below all exact ones.
+   * A link that fits many declarations by name raises none of them, it is only counted (several). All calls are looked at once:
+   * callers() for each declaration would take the product of the calls and the declarations of a name.
+   * @typedef {{ files: number, places: number, maybe: boolean }} Used
+   * @param {(file: string) => boolean} [inDir] the files asked about: of the others only `several` is left out, the lists are whole
+   * @returns {{ files: (Used & { file: string })[], symbols: (Used & { s: Sym })[], several: number }} the most used first
+   */
+  function top(inDir = () => true) {
+    /** @typedef {{ files: number, places: number, last: string, lines: Set<number> }} Count last: the file counted now, lines: those of it */
+    /** @template K @param {Map<K, Count>} by @param {K} key @param {string} from @param {number} line */
+    const add = (by, key, from, line) => {
+      let c = by.get(key);
+      if (!c) by.set(key, (c = { files: 0, places: 0, last: '', lines: new Set() }));
+      if (c.last !== from) { c.files++; c.last = from; c.lines = new Set(); }
+      if (!c.lines.has(line)) { c.lines.add(line); c.places++; }
+    };
+    /** Exact links and the others: files and declarations. @type {{ files: Map<string, Count>, symbols: Map<Sym, Count> }[]} */
+    const [exact, loose] = [0, 1].map(() => ({ files: new Map(), symbols: new Map() }));
+    let several = 0;
+    for (const [from, f] of files) {
+      for (const row of f.rec.calls || []) {
+        const r = resolve(from, row);
+        if (!r || isVariable(f, row, r)) continue;
+        // A macro of Rust has no other link than its name.
+        const byNameOnly = r.how === 'name' && (r.maybe || (!!row[3] && row[3] !== '!'));
+        if (byNameOnly && r.to.length > 1) { if (r.to.some((s) => s.file !== from && inDir(s.file))) several++; continue; }
+        const others = r.to.filter((s) => s.file !== from);
+        for (const s of others) if (!VARS.has(s.kind)) add((r.maybe || byNameOnly ? loose : exact).symbols, s, from, row[1]);
+        // Two variants of a function in one file: which of them is called is not known, the file is. In Rust a link may be "maybe" for other reasons too.
+        const sure = !byNameOnly && (!r.maybe || (f.rec.lang !== 'rs' && r.to.length > 1 && r.to.every((s) => s.file === r.to[0].file)));
+        for (const file of new Set(others.map((s) => s.file))) add((sure ? exact : loose).files, file, from, row[1]);
+      }
+      // A file of types or of values taken as module.NAME has no calls, only imports; an import has no line in the map.
+      if (f.rec.lang === 'rs') continue;
+      for (const [spec] of f.imports.values()) {
+        const file = moduleOf(from, spec, f.rec.lang);
+        if (file && file !== from && exact.files.get(file)?.last !== from) add(exact.files, file, from, 0);
+      }
+    }
+    /** @template K @param {Map<K, Count>} sure @param {Map<K, Count>} other @param {(key: K) => string} name */
+    const sorted = (sure, other, name) => [sure, other].flatMap((by, k) => [...by].filter(([key]) => !k || !sure.has(key))
+      .map(([key, { files, places }]) => ({ key, name: name(key), files, places, maybe: k > 0 }))
+      .sort((a, b) => b.files - a.files || b.places - a.places || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+    return {
+      files: sorted(exact.files, loose.files, (file) => file).map(({ key, files, places, maybe }) => ({ file: key, files, places, maybe })),
+      symbols: sorted(exact.symbols, loose.symbols, (s) => `${s.file}:${String(s.start).padStart(7, '0')}`).map(({ key, files, places, maybe }) => ({ s: key, files, places, maybe })),
+      several,
+    };
+  }
+
   /** Declarations by name: an exact name or a full one (Session.setState, setState), also as Rust and PHP write it: Session::new, shout!, crate::session::Session::new. @param {string} asked @returns {Sym[]} */
   function find(asked) {
     const name = asked.replace(/::/g, '.').replace(/!$/, '');
@@ -217,7 +300,7 @@ function index(map) {
     return asked.includes('::') ? [...new Set([...got, ...rustLinks.byPath(asked)])] : got;
   }
 
-  return { find, callers, callees, resolve, files, byName };
+  return { find, callers, callees, top, resolve, files, byName };
 }
 
 module.exports = { index, parentOf };

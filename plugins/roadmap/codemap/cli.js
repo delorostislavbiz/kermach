@@ -1,5 +1,5 @@
 // @ts-check
-// kermach code (t841, I12): an agent searches the project code map: by name, who calls, what it calls, by words. The Kermach window is not needed.
+// kermach code (t841, I12): an agent searches the project code map: by name, who calls, what it calls, by words, and the most used places. The Kermach window is not needed.
 // The map is .kermach\codemap\map.jsonl in the project folder; it is looked up from the current folder upward, like the board for `kermach roadmap`. The program builds it in the background (t840),
 // the command only reads: map.jsonl, links.js (links, t839) and, for "by words", the text of the files from the map.
 // The answer is lines "file:lines kind name", from exact to "maybe". If a file changed after the map was built, there is a mark: lines may have shifted.
@@ -28,6 +28,8 @@ const HELP = `kermach code — поиск по карте кода проект�
   kermach code find ИМЯ          где объявлено: функция, класс, метод (Session.setState или setState), переменная верхнего уровня (DEFAULTS)
   kermach code callers ИМЯ       кто вызывает; «значением» — функцию передали значением (list.map(cb)) или у переменной берут значение (DEFAULTS.x)
   kermach code calls ИМЯ         что вызывает само объявление (только код проекта)
+  kermach code top               важные места: файлы и функции, к которым чаще всего обращаются другие файлы; с этого удобно
+                                 начать знакомство с проектом. Слов запроса нет, одна папка — --in ПАПКА
   kermach code words "СЛОВА"     по словам: имена, подписи, пути файлов и текст кода, в том числе строки ('term:write') и комментарии
   kermach code meaning "ВОПРОС"  по смыслу — пока не подключён, ищет по словам; запрос записывается для счётчика в «Роадмапе»
                                  строка «слабый ответ» перед местами — слов запроса в коде нет или у лучшего места совпала
@@ -40,14 +42,18 @@ const HELP = `kermach code — поиск по карте кода проект�
 
 Ключи, у всех команд поиска:
   --in ПАПКА   только эта папка: у find — объявления и строки, у words и meaning — места, у callers — места вызовов,
-               у calls — объявления из этой папки; то, что они вызывают, и заголовок «== …» могут быть вне папки.
+               у calls — объявления из этой папки; то, что они вызывают, и заголовок «== …» могут быть вне папки;
+               у top — файлы и функции из этой папки, а обращения к ним считаются по всему проекту.
                ПАПКА — от папки проекта (как файлы в ответе); ./ и ../ — от текущей
-  --short      только файл и строка
+  --short      только файл и строка (у файлов в top — только файл)
   --count      только счёт: «показано 0 из M», M — сколько строк было бы без предела
   --           дальше только слова запроса: kermach code find -- --no-daemon
 
 Ответ — строки «файл:строки вид имя». «возможно» — связь найдена только по имени: одноимённых объявлений несколько
 или приёмник вызова неизвестен (x.f()). Файлы — от папки проекта.
+У top «из файлов N» — сколько других файлов обращается к месту, «мест M» — сколько в них таких строк; обращения внутри своего
+файла не считаются. Места с точными связями идут первыми. Ниже, с пометкой «возможно», — те, у которых связи только по имени;
+сюда входит и x.f(), когда метод f в проекте один: такой же метод бывает у языка и у чужих библиотек.
 Ответ не длиннее ${ANSWER_LINES} строк и ${ANSWER_CHARS} знаков. Найденных строк в нём не больше ${MAX_ROWS}, в конце — «показано N из M»
 (M — сколько разных строк нашлось всего). Когда имя объявлено несколько раз, у каждого объявления есть свой счёт «всего N»;
 объявления, которым не хватило места, сведены в одну строку «ещё мест с этим именем».
@@ -56,11 +62,11 @@ const HELP = `kermach code — поиск по карте кода проект�
 чужих библиотек названы в конце каждого ответа, с числом файлов кода: ищите там grep.
 Код на языках, которые программа не разбирает (.go, .java, .css и другие), в карту тоже не входит: в конце ответа названы
 расширения и число таких файлов — ищите в них обычным поиском.
-Порядок: find ИМЯ — место; callers ИМЯ — откуда зовут; не знаете имени — words "слова из кода".
+Порядок: find ИМЯ — место; callers ИМЯ — откуда зовут; не знаете имени — words "слова из кода"; не знаете проекта — top.
 
 Коды выхода: 0 — есть ответ, 1 — не те аргументы, 3 — карты нет или она устарела, 5 — нет доступа, 6 — ничего не нашлось.`;
 
-const CMDS = ['find', 'callers', 'calls', 'words', 'meaning', 'skip', 'keep'];
+const CMDS = ['find', 'callers', 'calls', 'top', 'words', 'meaning', 'skip', 'keep'];
 /** Control characters and text direction characters do not go into the agent terminal (like clean in bin\lib\kermach.js). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
@@ -150,6 +156,28 @@ function fit(notes, places, closing = []) {
   const rest = places.filter((_, k) => !listed[k]);
   if (rest.length) out.push(others(rest.length, different(rest)));
   return { lines: out, shown: seen.size, total, files };
+}
+
+/**
+ * The most used files and declarations as two places of an answer (links.js, top).
+ * @param {ReturnType<ReturnType<typeof import('./links').index>['top']>} got @param {(file: string) => boolean} inDir @param {boolean} short
+ * @returns {Place[]}
+ */
+function usedPlaces(got, inDir, short) {
+  /**
+   * A long path loses its beginning, so the line, the name and the counts stay, and rows of one file stay different.
+   * @param {string} file @param {string} rest what follows the path @param {{ files: number, places: number, maybe: boolean }} x @returns {Row}
+   */
+  const row = (file, rest, x) => {
+    const tail = clip(rest, 120);
+    return { text: `  ${brief(file, LINE_CHARS - 60 - tail.length)}${tail}${short ? '' : ` — из файлов ${x.files}, мест ${x.places}`}${x.maybe ? ' возможно' : ''}`, file, maybe: x.maybe };
+  };
+  /** Two declarations on one line are one row of --short. @param {string} name @param {Row[]} list @returns {Place} */
+  const place = (name, list) => { const rows = [...new Map(list.map((r) => [r.text, r])).values()]; return { head: `== ${name} — всего ${rows.length}`, file: '', rows }; };
+  return [
+    place('файлы', got.files.filter((x) => inDir(x.file)).map((x) => row(x.file, '', x))),
+    place('функции, методы и классы', got.symbols.filter((x) => inDir(x.s.file)).map((x) => row(x.s.file, short ? `:${x.s.start}` : line(x.s).slice(x.s.file.length), x))),
+  ].filter((p) => p.rows.length);
 }
 
 /** The counter line of an answer. @param {number} shown @param {number} total */
@@ -584,6 +612,8 @@ function main(argv) {
     if (cmd === 'keep' && !q) die('code keep: нужна папка, например kermach code keep build', 1);
     const who = q && called();
     if (who) die(`code ${cmd}: нет доступа — команду вызвал ${who}. Какие папки не искать, решает человек или главная сессия`, 5);
+  } else if (cmd === 'top') {
+    if (q) die(`code top: слов запроса у этой команды нет, а здесь «${clip(q, 60)}». Одна папка — --in ПАПКА`, 1);
   } else if (!q) die(`code ${cmd}: нужно ${cmd === 'words' || cmd === 'meaning' ? 'слово или фраза в кавычках' : 'имя: функция, класс или метод'}. Справка — kermach code --help`, 1);
   const t0 = performance.now();
   const where = locate();
@@ -641,6 +671,8 @@ function main(argv) {
   let declared = false;
   /** What an empty list means, when there is one. */
   let empty = '';
+  /** Calls that top could not count: each fits several declarations. */
+  let several = 0;
   if (cmd === 'words' || cmd === 'meaning') {
     const { words, hits, missing } = byWords(map, root, q);
     if (cmd === 'meaning') notes.push('по смыслу поиск пока не подключён — искал по словам запроса');
@@ -660,6 +692,15 @@ function main(argv) {
     // A declaration's best line is where there are the most query words (the 'term:write' handler inside a big register is line 1269).
     const full = (/** @type {any} */ h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`;
     if (found.length) show(found, keys.short ? (h) => `${h.file}:${h.at || h.s.start}` : full, (h) => h.file);
+  } else if (cmd === 'top') {
+    const got = require('./links.js').index(map).top(inDir);
+    several = got.several;
+    places.push(...usedPlaces(got, inDir, keys.short));
+    about.push(`к чему чаще всего обращаются другие файлы${keys.short ? '' : ': «из файлов» — сколько их, «мест» — сколько в них таких строк'}; обращения внутри своего файла не считаются`);
+    // Exact rows go first, so with enough of them there is no other row in the answer.
+    const rows = places.flatMap((p) => p.rows);
+    if (rows.some((r) => r.maybe) && rows.filter((r) => !r.maybe).length < MAX_ROWS) about.push('«возможно» — связь только по имени: такие места идут после точных');
+    if (several) about.push(`не посчитаны вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}`);
   } else {
     const links = require('./links.js');
     const ix = links.index(map);
@@ -712,6 +753,8 @@ function main(argv) {
     const whole = outOf.find((x) => under(dir, x.dir));
     const none = noFiles && whole ? `папка ${shownDir} не входит в карту кода: ${sort.left.vendor.includes(whole) ? 'это чужие библиотеки' : 'она в списке .kermach/codemap.json'}`
       : noFiles ? `в папке ${shownDir} нет файлов из карты кода — ищите grep по файлам`
+      : several ? `${dir ? `к папке ${shownDir}` : 'из одного файла в другой'} точных обращений нет, но есть вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}. К какому из них — по карте не видно`
+      : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.length})`
       : outside ? `в папке ${shownDir} объявления «${asked}» нет (вне неё: ${outside}) — уберите --in или назовите другую папку`
       : `ничего не нашлось по «${asked}»${here} в карте (${inMap.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
     process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
@@ -723,8 +766,8 @@ function main(argv) {
     return;
   }
   const { lines: out, shown, total, files } = fit([...notes, ...about], places, closing);
-  out.push(counter(shown, total), ...closing);
-  const moved = changed(map, root, files);
+  out.push(cmd === 'top' ? `показано ${shown} из ${total}${shown < total ? `, сначала те, к которым обращаются чаще${dir ? '' : '; одна папка — --in ПАПКА'}` : ''}` : counter(shown, total), ...closing);
+  const moved = changed(map, root, files.filter(Boolean));
   if (moved.length) out.push(clip(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`));
   out.push(`карта от ${String(map.head.built).slice(0, 16).replace('T', ' ')} UTC, ${Math.round(performance.now() - t0)} мс`);
   process.stdout.write(`${out.join('\n').replace(UNSAFE, '')}\n`);
