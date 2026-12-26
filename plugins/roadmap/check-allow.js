@@ -37,11 +37,10 @@ const POSIX = process.platform !== 'win32';
 const BARE = /^[\p{L}\p{M}\p{N}_./\\@+[\]-]+$/u;
 const QUOTED = /^[\p{L}\p{M}\p{N}_./\\@+[\]() ,='#~-]+$/u;
 
-/** Programs that run a script of the project or another program: the next word is what they run. */
-const RUNNERS = new Set(['node', 'bun', 'deno', 'tsx', 'ts-node', 'python', 'py', 'ruby', 'perl', 'php', 'java', 'dotnet', 'bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd', 'cscript', 'wscript',
-  'npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bunx', 'uv', 'uvx', 'vp']);
-/** Of these only the checks are known: "go run" and "cargo install" do something else with the next words. */
-const TOOLS = new Set(['go', 'cargo']);
+/** Programs that read a script: what stands after the script goes to it. */
+const READERS = new Set(['node', 'deno', 'tsx', 'ts-node', 'python', 'py', 'ruby', 'perl', 'php', 'java', 'dotnet', 'bash', 'sh', 'zsh', 'cscript', 'wscript']);
+/** All programs after which the next word is what they run; for the ones named here it may be any program too. */
+const RUNNERS = new Set([...READERS, 'pwsh', 'powershell', 'cmd', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn', 'bun', 'bunx', 'uv', 'uvx', 'vp', 'go', 'cargo']);
 /** What may stand between a program and what it runs. */
 const RUN_WORDS = new Set(['run', 'exec', 'dlx', 'x']);
 /** Programs and scripts that check what they are given, by the whole name. */
@@ -196,8 +195,8 @@ const isValue = (ws, i) => { const key = ws[i - 1] || ''; return KEY.test(key) &
 
 /**
  * For every word of a command, whether only things to check stand there: after a known check, or after the script of the
- * project that is run. What any other program does with a word is not known, it may run it, so the word belongs to the
- * command. In doubt it does: a pattern with a word too many only asks the person once more.
+ * project that a known program reads. What any other program does with a word is not known, it may run it, so the word
+ * belongs to the command. In doubt it does: a pattern with a word too many only asks the person once more.
  * @param {string} project @param {string} id @param {string[]} ws @returns {boolean[]}
  */
 function checked(project, id, ws) {
@@ -211,9 +210,9 @@ function checked(project, id, ws) {
     // "python -m" names what is run, the value of another key says nothing of the next word.
     if (isValue(ws, i) && !(ws[i - 1] === '-m' && /^py/.test(runner))) return here;
     const program = programOf(w);
-    if (RUNNERS.has(program) || (!i && TOOLS.has(program) && ws[1] === 'test')) { at = 'run'; runner = program; }
+    if (RUNNERS.has(program)) { at = 'run'; runner = program; }
     else if (CHECKS.test(program)) at = 'open';
-    else if (!(i && RUN_WORDS.has(program))) at = isFile(project, w) || (here && w === id) ? 'open' : 'shut';
+    else if (!(i && RUN_WORDS.has(program))) at = (here && w === id) || ((here || READERS.has(runner)) && isFile(project, w)) ? 'open' : 'shut';
     return here;
   });
 }
