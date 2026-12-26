@@ -212,7 +212,7 @@ const bridge = {
     // It returns the unsubscribe function (t218): the Browser subscribes at every turning on and unsubscribes at turning off.
     onChanged: (cb: (s: EventArgs<'settings:changed'>[0]) => void) => listen('settings:changed', (_e, s) => cb(s)),
     // Migration 05: the first read of a page, one call before its first paint (docs/renderer-design.md §2): the theme (t257),
-    // the language dictionary (t258), the schemes (t723), the version (t1264), the person's own icons (t2117), the preferences.
+    // the language dictionary (t258), the version (t1264), the person's own icons (t2117), the preferences.
     first: (ask?: Args<'settings:first'>[0]) => invoke('settings:first', ask),
   },
   // Migration 05: the four preferences main keeps (main/window-prefs.ts).

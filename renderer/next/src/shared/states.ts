@@ -9,7 +9,7 @@ import { drawing } from './svg.ts';
 type State = {
   /** The colour without a theme (Termius Dark). */
   readonly base: string;
-  /** The colours of a theme to take, the first it has (the schemes have no `ok`). */
+  /** The colours of a theme to take, the first it has (a theme may have no `ok`). */
   readonly role: readonly string[];
   /** For a count: 1, 2, 5. */
   readonly words: readonly [Text, Text, Text];

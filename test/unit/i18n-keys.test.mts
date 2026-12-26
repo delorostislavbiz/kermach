@@ -129,7 +129,7 @@ describe('the texts of the window parts of the plugins', () => {
   it('are found in every part that has texts', () => {
     expect(all.length).toBeGreaterThan(1300);
     const silent = partFiles(ROOT).filter((f) => !all.some((x) => x.file === f && x.key));
-    expect(silent).toEqual(['plugins/frame/window.js', 'plugins/themes/window.js', 'plugins/translate/window.js']);
+    expect(silent).toEqual(['plugins/frame/window.js', 'plugins/translate/window.js']);
   });
   it('are English in the code', () => {
     expect(notEnglish(all)).toEqual([]);

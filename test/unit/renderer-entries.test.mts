@@ -53,7 +53,7 @@ describe('renderer/next: which entry imports the preferences (D-036)', () => {
     const ask = calls[0]?.args[0] as { parts?: string[] } | undefined;
     expect(ask?.parts, 'the projects page names its parts').toBeDefined();
     expect(ask?.parts).not.toContain('prefs');
-    expect([...(ask?.parts ?? [])].sort()).toEqual(['dict', 'look', 'schemes', 'tabIcons', 'version']);
+    expect([...(ask?.parts ?? [])].sort()).toEqual(['dict', 'look', 'tabIcons', 'version']);
   });
 
   // divergence: D-036

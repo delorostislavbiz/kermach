@@ -76,7 +76,7 @@ describe('plugin.json apiVersion (docs/main-design.md §8.5)', () => {
       .readdirSync(dir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && fs.existsSync(path.join(dir, d.name, 'plugin.json')))
       .map((d) => d.name);
-    expect(withJson).toHaveLength(14);
+    expect(withJson).toHaveLength(13);
     for (const id of withJson) {
       const j = JSON.parse(fs.readFileSync(path.join(dir, id, 'plugin.json'), 'utf8'));
       expect([id, j.apiVersion]).toEqual([id, 1]);

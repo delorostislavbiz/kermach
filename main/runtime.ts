@@ -114,7 +114,7 @@ export function makeMainRuntime<R = never>(o: {
     scopeLayer(AppScope, (scope) => ({ scope })),
   );
   // The runner of the facades' services: root fibers of this runtime, on its Clock (the TestClock of a test's `extra`).
-  // ManagedRuntime of Effect 4.2.1 keeps the fibers it forks and interrupts them at dispose() (ManagedRuntime.ts,
+  // ManagedRuntime of Effect 4.2.2 keeps the fibers it forks and interrupts them at dispose() (ManagedRuntime.ts,
   // disposeEffect: «Closing fiberScope interrupts and awaits every managed fiber»). After dispose() a fiber is
   // interrupted at once, as a closed FiberSet's run, so a timer asked for then never fires (the runtime itself would
   // let it die with «ManagedRuntime disposed»).

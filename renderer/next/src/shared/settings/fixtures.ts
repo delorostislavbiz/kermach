@@ -40,15 +40,10 @@ export const PLUGINS = [
   plugin('frame', 'Рамка проекта'),
   plugin('git', 'Git'),
   plugin('stream', 'Сцена стрима', { defaultOn: false, enabled: false }),
-  plugin('themes', 'Темы'),
   plugin('translate', 'Перевод программы', { langs: { uk: 'Українська', en: 'English', de: 'Deutsch' } }),
   plugin('notes', 'Notes', { defaultOn: false, enabled: false, own: true }),
   plugin('build', 'Build', { defaultOn: false, enabled: false, own: true, hasMain: true }),
 ] satisfies AnswerOf<'plugins:list'>;
-export const SCHEMES = [
-  { id: 'night', name: 'Night' },
-  { id: 'paper', name: 'Paper' },
-];
 
 /** The views of the browser, as its main part answers `browser:views`: the two of the program and two own sizes. */
 export const VIEWS = {
@@ -170,7 +165,7 @@ export const mainOf = (
   let tg = it.tg;
   const mask = (text: string) => `••••${text.slice(-4)}`;
   return {
-    'settings:first': () => ({ schemes: SCHEMES, version: VERSION }),
+    'settings:first': () => ({ version: VERSION }),
     'apikey:get': () => key,
     'apikey:save': ((patch: Record<string, unknown>) => {
       if (it.keySaveError) return { error: it.keySaveError };

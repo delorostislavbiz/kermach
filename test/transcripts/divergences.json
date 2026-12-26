@@ -3439,44 +3439,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -3968,44 +3936,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -4041,38 +3977,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -4185,38 +4089,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -8382,13 +8254,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": "<folded>",
         "version": "<folded>",
         "tabIcons": "<folded>"
       }
@@ -8407,11 +8278,10 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["schemes", "version"]
+          "parts": ["version"]
         }
       ],
       "answer": {
-        "schemes": "<folded>",
         "version": "<folded>"
       }
     }
@@ -8600,38 +8470,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -8657,38 +8495,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -12033,38 +11839,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -13163,44 +12937,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -13670,38 +13412,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -13727,38 +13437,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -13788,38 +13466,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -13845,38 +13491,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -14398,44 +14012,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -14456,38 +14038,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -14513,38 +14063,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -15008,38 +14526,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -15534,38 +15020,6 @@
             "$file": "plugins/translate/ru.json"
           }
         },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -15596,38 +15050,6 @@
             "$file": "plugins/translate/ru.json"
           }
         },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -15662,38 +15084,6 @@
             "$file": "plugins/translate/ru.json"
           }
         },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -15724,38 +15114,6 @@
             "$file": "plugins/translate/ru.json"
           }
         },
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": [],
         "prefs": {
@@ -15779,44 +15137,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -16182,38 +15508,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -16239,38 +15533,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -16296,38 +15558,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -16923,38 +16153,6 @@
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>",
         "prefs": {
@@ -16978,11 +16176,10 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["schemes", "version"]
+          "parts": ["version"]
         }
       ],
       "answer": {
-        "schemes": "<folded>",
         "version": "<folded>"
       }
     }
@@ -17572,44 +16769,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -28207,44 +27372,12 @@
       "kind": "invoke",
       "args": [
         {
-          "parts": ["look", "dict", "schemes", "version", "tabIcons"]
+          "parts": ["look", "dict", "version", "tabIcons"]
         }
       ],
       "answer": {
         "look": "<folded>",
         "dict": "<folded>",
-        "schemes": [
-          {
-            "id": "github-dark-default",
-            "name": "GitHub Dark Default",
-            "kind": "dark"
-          },
-          {
-            "id": "one-dark-pro",
-            "name": "One Dark Pro",
-            "kind": "dark"
-          },
-          {
-            "id": "dracula",
-            "name": "Dracula",
-            "kind": "dark"
-          },
-          {
-            "id": "atom-one-dark",
-            "name": "Atom One Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "ayu-dark",
-            "name": "Ayu Dark",
-            "kind": "dark"
-          },
-          {
-            "id": "github-light-default",
-            "name": "GitHub Light Default",
-            "kind": "light"
-          }
-        ],
         "version": "<version>",
         "tabIcons": "<folded>"
       }
@@ -28580,6 +27713,1697 @@
     "launch": 1,
     "step": "open",
     "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
+  },
+  {
+    "id": "D-090",
+    "session": "agents",
+    "launch": 0,
+    "step": "open",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "agents",
+    "launch": 0,
+    "step": "open",
+    "win": "project:<p1>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "agents",
+    "launch": 0,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "agents",
+    "launch": 0,
+    "step": "open",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "win": "projects",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "win": "project:<p1>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "open",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "open",
+    "win": "project:<p1>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "open",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "settings-plugins",
+    "win": "project:<p1>",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "settings-plugins",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 0,
+    "step": "settings-plugins",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 1,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "plugins",
+    "launch": 1,
+    "step": "open",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 0,
+    "step": "open",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 0,
+    "step": "open",
+    "win": "project:<p1>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 0,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 0,
+    "step": "open",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 1,
+    "step": "reopen",
+    "win": "project:<p1>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 1,
+    "step": "reopen",
+    "win": "project:<p1>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 1,
+    "step": "reopen",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "project-three-tabs",
+    "launch": 1,
+    "step": "reopen",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "win": "project:<p3>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "win": "project:<p3>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "win": "project:<p4>",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "win": "project:<p4>",
+    "drop": "term:log",
+    "line": "плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "unlog": "[<pid>] [окно] плагин themes: загружен"
+  },
+  {
+    "id": "D-090",
+    "session": "settings",
+    "launch": 0,
+    "step": "open",
+    "win": "projects",
+    "drop": "settings:schemes"
+  },
+  {
+    "id": "D-090",
+    "session": "settings",
+    "launch": 0,
+    "step": "open",
+    "win": "projects",
+    "ch": "plugins:list",
+    "answer": [
+      {
+        "id": "automations",
+        "name": "Автоматизации",
+        "url": "kermach-app://app/plugins/automations/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "credits",
+        "name": "Кредиты",
+        "url": "kermach-app://app/plugins/credits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "files",
+        "name": "Файлы",
+        "url": "kermach-app://app/plugins/files/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "frame",
+        "name": "Рамка проекта",
+        "url": "kermach-app://app/plugins/frame/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "git",
+        "name": "Git",
+        "url": "kermach-app://app/plugins/git/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "history",
+        "name": "История",
+        "url": "kermach-app://app/plugins/history/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "limits",
+        "name": "Лимиты",
+        "url": "kermach-app://app/plugins/limits/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "markdown",
+        "name": "Markdown",
+        "url": "kermach-app://app/plugins/markdown/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "prompts",
+        "name": "Промпты",
+        "url": "kermach-app://app/plugins/prompts/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "roadmap",
+        "name": "Роадмап",
+        "url": "kermach-app://app/plugins/roadmap/window.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "stream",
+        "name": "Сцена стрима",
+        "url": "kermach-app://app/plugins/stream/window.js",
+        "defaultOn": false,
+        "enabled": false
+      },
+      {
+        "id": "tasks",
+        "name": "Дела",
+        "url": "kermach-app://app/plugins/tasks/side.js",
+        "defaultOn": true,
+        "enabled": true
+      },
+      {
+        "id": "translate",
+        "name": "Перевод программы",
+        "url": "kermach-app://app/plugins/translate/window.js",
+        "defaultOn": true,
+        "langs": {
+          "uk": "Українська",
+          "en": "English",
+          "de": "Deutsch"
+        },
+        "enabled": true
+      }
+    ]
+  },
+  {
+    "id": "D-090",
+    "session": "settings",
+    "launch": 0,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, themes (выключен), translate",
+      "to": "[<pid>] плагины: automations, credits, files, frame, git, history, limits, markdown, prompts, roadmap, stream (выключен), tasks, translate"
+    }
+  },
+  {
+    "id": "D-090",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": [
+        "plugin.themes",
+        "dialogs.temaSchemes",
+        "dialogs.temaNahorniak",
+        "dialogs.uiStudioLight",
+        "dialogs.uiStudioDark",
+        "dialogs.uiDeckLight",
+        "dialogs.uiDeckDark",
+        "dialogs.uiGlassLight",
+        "dialogs.uiGlassDark"
+      ]
+    }
   },
   {
     "id": "D-093",

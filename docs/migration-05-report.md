@@ -96,10 +96,10 @@ code. In channel `next` the new projects window is the default since S5, the new
     25.12.2026 (`docs/migration-05-measure-desktop.md` §12). Channel `next` has no speed
     gate; both windows are measured on the stable flip build (`docs/answers-05-s9.md` §3.1, §3.2).
 - [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
-  - Done: the stable flip is published, 1.3.0 (26.12.2026). The removals are S10.
+  - Done: the stable flip is published, 1.3.0 (26.12.2026). The removals are in `main` (S10) and go out with 1.4.0.
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
-  - Done: this report and its Ukrainian copy, the register (D-032 to D-068), the inventory (#120); `for-context.md`
+  - Done: this report and its Ukrainian copy, the register (D-032 to D-070), the inventory (#120); `for-context.md`
     pulled on 15.12 (#119). ADR 0009 (accepted 24.12) and the new pages in `architecture.md`
     (section 16) are written.
 
@@ -3209,6 +3209,31 @@ The install smoke of the next release updates from 1.3.0 too: `release-stable.ym
 | #430 | Rostyslav's answers to the list of parity | `b9c8410` | none, only `.md` files | — |
 | #431 | one planned hour replaces the days of use | `cad374a` | none by the merge, only `.md` files; the daily run on this commit is 51916029212 | green |
 | #417 | channel stable opens both windows on their new pages | `36b5b71` | 51951027996 | green |
+
+## S10. The removal of the legacy pages (26.12.2026)
+
+**`main` has no legacy pages any more.** Each window always opens its new page. Nobody has this version installed yet: it is
+published with the next release, 1.4.0, which waits for the use of 1.3.0 (the owners, 26.12.2026). The way back to the old
+windows is 1.3.0. A fix of 1.3.x is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (plan §5).
+
+- **Part A, #427** (merge `13610d8`): what the legacy pages answered and painted is recorded as data, in
+  `test/fixtures/legacy-pages/` and `test/fixtures/legacy-smoke/`, and the new pages are held to it. No file of the app changed.
+- **Part B, #428:** 12 files of the legacy pages are gone, 7744 lines. What each removed check held, and what holds it now, is in
+  the description of the request.
+
+What a person can notice:
+- The key `pages` in `settings.json` and the switch `--pages` do nothing, and one line in `main.log` says so (D-069).
+- Five synchronous channels that only the legacy pages called are gone (D-070). A person's own plugin never had them.
+- The preferences of 1.2.0 are still carried over at the first start.
+
+**The start of main:** S10 is not timed (`docs/answers-05-s10.md` §2.2). Its list of modules is the one of 1.3.0: 124 modules for
+the projects window, 122 for the project window, no difference.
+
+**Held by nothing now:** the places, sizes and fonts of the projects window, its menus, «Settings» and the lines of a person's
+plugin. Only the comparison with the living legacy page saw them.
+
+After S10, each in its own request: the packages `@xterm/*` leave `dependencies`, the texts of the plugins' window parts become
+English in the code, the longer waits of `perf-memory`, and `effect` 4.2.2.
 
 ## Install smoke with --pages=next (15.12.2026)
 

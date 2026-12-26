@@ -10,7 +10,7 @@ import { listOf, openPage, project, stubPage, type Page } from './projects-page.
 
 type Handlers = Parameters<typeof openPage>[0];
 /** A look of the older list. */
-const LOOK = { id: 'glass', kind: 'light', ui: 'glass', window: {}, terminal: {}, vars: {} };
+const LOOK = { id: 'old', kind: 'light', ui: 'old', window: {}, terminal: {}, vars: {} };
 /** What main answers to a menu that nothing is special about: no git, not a copy, history is on. */
 const PLAIN: Handlers = {
   'projects:canCopy': () => false,
