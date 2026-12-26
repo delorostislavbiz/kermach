@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const PLUGINS = path.join(import.meta.dirname, '..', '..', 'plugins');
 const FORM = path.join(PLUGINS, 'roadmap', 'check-form.js');
 /** The files the commands of the tests name: a place takes only a file that is there. */
-const FILES = ['a.js', 'b.js', 'c.js', 'test/a.test.ts', 'test/b.test.ts', 'test/the cart.test.ts'];
+const FILES = ['a.js', 'b.js', 'c.js', 'tools/lua.exe', 'test/a.test.ts', 'test/b.test.ts', 'test/the cart.test.ts'];
 
 const cardFile = (id: string, line?: string, status = 'в очереди') =>
   `---\nid: ${id}\nphase: f1\nstatus: ${status}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2026-12-01 09:00\n${line === undefined ? '' : `check_run: ${line}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: in words.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
@@ -348,7 +348,9 @@ describe('a pattern', () => {
     ['./node_modules/.bin/eslint.cmd a.js', './node_modules/.bin/eslint.cmd {файлы}'],
     ['npm run test:unit a.js', 'npm run test:unit {файлы}'],
     ['vitest run a.js -t cart', 'vitest run {файлы} -t {имена}'],
-    ['./a.js b.js', './a.js {файлы}'],
+    ['bash ./a.js b.js', 'bash ./a.js {файлы}'],
+    // The first word is a file of the project, but what it does with the next one is not known.
+    ['./a.js b.js', './a.js b.js'],
     ['go test ./a.js -run Cart', 'go test {файлы} -run {имена}'],
     ['cargo test cart', 'cargo test {имена}'],
     ['npm test', 'npm test'],
@@ -396,6 +398,11 @@ describe('a pattern', () => {
     ['coverage run a.js', 'coverage run b.js'],
     ['python -m pdb a.js', 'python -m pdb b.js'],
     ['concurrently a.js b.js', 'concurrently a.js c.js'],
+    // The same with the program in the folder of the project.
+    ['./tools/lua.exe a.js', './tools/lua.exe b.js'],
+    ['pnpm exec ./tools/lua.exe a.js', 'pnpm exec ./tools/lua.exe b.js'],
+    ['uv run ./tools/lua.exe a.js', 'uv run ./tools/lua.exe b.js'],
+    ['powershell ./tools/lua.exe a.js', 'powershell ./tools/lua.exe b.js'],
     ['make test a.js', 'make test b.js'],
     ['npm i jest ./a.js', 'npm i jest ./b.js'],
     ['npm test node a.js', 'npm test node b.js'],
