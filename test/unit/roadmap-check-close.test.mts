@@ -1,7 +1,7 @@
 // A card with a check command is "done" only after the command has passed, whatever way "done" came: kermach roadmap close,
 // the window, a job on credits, an edit of the file. The real main part of the roadmap and the built CLI on a board of files;
 // the command is a script of the test, which writes down that it was run.
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,18 +16,28 @@ const board = require('../../plugins/roadmap/board.js');
 const credits = require('../../plugins/credits/main.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
+const checkRun = require('../../plugins/roadmap/check-run.js');
 
 const LINE = 'node check.cjs';
 const PHASE = '---\nid: f1\nstatus: идёт\n---\n# Phase\nЦель: a phase.\nПризнаки готовности:\n- [ ] one\n';
-/** Writes down its run outside of the project and ends as the file `code` says. */
+/** Writes down its run outside of the project, waits while the file `hold` is there and ends as the file `code` says. */
 const CHECK = `const fs = require('fs');
 fs.appendFileSync('../runs.txt', 'run\\n');
+while (fs.existsSync('../hold')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
 console.log('total 1180, expected 1200');
 process.exit(Number(fs.readFileSync('../code', 'utf8')));
 `;
-type Card = { status?: string; line?: string; depends?: string; files?: string };
+type Card = {
+  status?: string;
+  line?: string;
+  depends?: string;
+  files?: string;
+  phase?: string;
+  created?: string;
+  head?: string;
+};
 const cardFile = (id: string, c: Card) =>
-  `---\nid: ${id}\nphase: f1\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: [${c.depends ?? ''}]\nhuman: без человека\ncreated: 2020-01-01 09:00\n${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${c.files ?? `${id}.txt`}\`.\nКак проверить: the command.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
+  `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: [${c.depends ?? ''}]\nhuman: без человека\n${c.created === '' ? '' : `created: ${c.created ?? '2020-01-01 09:00'}\n`}${c.head ?? ''}${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${c.files ?? `${id}.txt`}\`.\nКак проверить: the command.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what: () => unknown, ms = 15000) => {
@@ -36,6 +46,7 @@ const until = async (what: () => unknown, ms = 15000) => {
 };
 
 const open: { stop: () => void; dir: string }[] = [];
+const dirs: string[] = [];
 // The checker agent comes after the check; here it is a program that does not exist, so no real agent is started.
 beforeEach(() => void vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe')));
 afterEach(async () => {
@@ -52,6 +63,12 @@ afterEach(async () => {
     });
   }
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+// A check that ended as the window was closed still writes its result, into a folder that is gone by then.
+afterAll(async () => {
+  await rest(1000);
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 beforeAll(() => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-close-set-'));
@@ -60,8 +77,12 @@ beforeAll(() => {
   fs.rmSync(data, { recursive: true, force: true });
 });
 
-function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; approved?: boolean; git?: boolean } = {}) {
+function start(
+  cards: Record<string, Card> = { t1: {} },
+  o: { code?: number; approved?: boolean; git?: boolean; phase?: string } = {},
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-close-'));
+  dirs.push(dir);
   const project = path.join(dir, 'shop');
   const root = path.join(project, '.kermach', 'roadmap');
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
@@ -69,7 +90,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; app
   fs.mkdirSync(data, { recursive: true });
   fs.writeFileSync(path.join(project, 'check.cjs'), CHECK);
   fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
-  fs.writeFileSync(path.join(root, 'f1.md'), PHASE);
+  fs.writeFileSync(path.join(root, 'f1.md'), o.phase ?? PHASE);
   for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
   if (o.git) execFileSync('git', ['init', '-q'], { cwd: project });
   if (o.approved !== false)
@@ -79,6 +100,9 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; app
   const log: string[] = [];
   const typed: { sid: string; text: string }[] = [];
   const notes: string[] = [];
+  const sent: { type: string; data: any }[] = [];
+  /** While it is lost, a message to an agent waits. */
+  const daemon = { lost: false };
   const make = () =>
     require('../../plugins/roadmap/main.js')({
       id: 'roadmap',
@@ -86,13 +110,16 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; app
       dataDir: data,
       log: (m: string) => log.push(m),
       settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
-      send: () => true,
+      send: (type: string, data: any) => {
+        sent.push({ type, data });
+        return true;
+      },
       readTab: async () => ({ text: '' }),
       writeTab: async (sid: string, text: string) => {
         typed.push({ sid, text });
         return { ok: true };
       },
-      terminals: async () => ({ tabs: structuredClone(tabs), waiting: [] }),
+      terminals: async () => (daemon.lost ? { error: 'lost' } : { tabs: structuredClone(tabs), waiting: [] }),
       onState: () => () => {},
       openTab: async (t: any) => {
         const sid = `s${tabs.length + 1}`;
@@ -114,7 +141,12 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; app
     typed,
     notes,
     tabs,
+    sent,
+    daemon,
     file,
+    /** What the program keeps of the card. */
+    kept: (id = 't1') => rule.read(data, project, true).cards[id] ?? {},
+    said: () => typed.map((x) => x.text).join(''),
     text: (id = 't1') => fs.readFileSync(file(id), 'utf8'),
     status: (id = 't1') => /^status: (.*)$/m.exec(p.text(id))![1],
     head: (key: string, id = 't1') => (new RegExp(`^${key}: (.*)$`, 'm').exec(p.text(id)) ?? ['', ''])[1],
@@ -122,6 +154,15 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; app
       (fs.existsSync(path.join(dir, 'runs.txt')) ? fs.readFileSync(path.join(dir, 'runs.txt'), 'utf8') : '').split('\n')
         .length - 1,
     code: (n: number) => fs.writeFileSync(path.join(dir, 'code'), String(n)),
+    /** The command goes on until it is let go. */
+    hold: (on: boolean) =>
+      on ? fs.writeFileSync(path.join(dir, 'hold'), '') : fs.rmSync(path.join(dir, 'hold'), { force: true }),
+    /** Only the status, as an agent that forgets "closed" does it. */
+    put: (status: string, id = 't1') =>
+      fs.writeFileSync(
+        file(id),
+        p.text(id).replace(/^status: .*$/m, () => `status: ${status}`),
+      ),
     /** The agent has worked: a file of the project is another one now. */
     work: (text: string) => fs.writeFileSync(path.join(project, 't1.txt'), text),
     handle: (...a: any[]): Promise<any> => api.handle(...a),
@@ -564,5 +605,418 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await until(() => p.runs() >= 2 && p.head('check_result').startsWith('прошла'), 10000);
     expect(p.status('t1')).toBe('готово');
     expect(p.head('check_result')).toMatch(/^прошла/);
+  });
+});
+
+/** A copy of the project (a work tree) with everything that lies in the project now. */
+function copyOf(p: Plugin) {
+  const copy = path.join(path.dirname(p.project), 'copy');
+  const git = (...a: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  git('worktree', 'add', '-q', copy);
+  return copy;
+}
+const GREEN_CHECK = CHECK.replace(/process\.exit.*/, 'process.exit(0);');
+
+describe('red checks in a row', { timeout: 60000 }, () => {
+  it.each([
+    ['without "closed"', ''],
+    ['with the "closed" of the first time', 'closed: 2026-12-25 10:00\n'],
+  ])('an agent that only writes "done", %s, is stopped after the third one', async (_how, head) => {
+    const p = start({ t1: { status: 'в очереди', head } });
+    await p.open();
+    await p.launch();
+    for (const want of ['в работе', 'в работе', 'ждёт ответа']) {
+      p.work(want + p.runs());
+      p.put('готово');
+      await until(() => p.status() !== 'готово', 8000);
+      expect(p.status()).toBe(want);
+      await rest(300);
+    }
+    expect(p.runs()).toBe(3);
+    expect(p.said()).toContain('раз 1 из 3');
+    expect(p.said()).toContain('раз 2 из 3');
+  });
+
+  it('close and then "done" in the file with the same "closed" are two', async () => {
+    const p = start({ t1: { status: 'в очереди', head: 'closed: 2026-12-25 10:00\n' } });
+    await p.open();
+    await p.launch();
+    await p.close();
+    await rest(300);
+    p.put('готово');
+    await until(() => p.status() !== 'готово', 8000);
+    expect(p.kept().fails).toBe(2);
+  });
+
+  it('a window that was closed before the agent was told counts the same "done" once', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    p.daemon.lost = true;
+    p.edit();
+    // Without git the files have no print, so the second window runs the command again.
+    await until(() => p.kept().fails === 1, 8000);
+    await rest(300);
+    expect(p.status()).toBe('готово');
+    p.shut();
+    p.daemon.lost = false;
+    await p.open();
+    await until(() => p.status() !== 'готово', 8000);
+    expect(p.status()).toBe('в работе');
+    expect(p.runs()).toBe(2);
+    expect(p.said()).toContain('раз 1 из 3');
+  });
+
+  it('a new launch of the agent counts from the beginning', async () => {
+    const p = start();
+    const card = { id: 't1', status: 'в работе', closed: '', check_run: LINE, check_heavy: false };
+    const once = async (launched: number) =>
+      (await rule.settle({ dataDir: p.data, project: p.project, card, launched })).n;
+    expect([await once(1), await once(1), await once(2)]).toEqual([1, 2, 1]);
+  });
+});
+
+describe('a card that close has returned', { timeout: 60000 }, () => {
+  it.each([
+    ['made long ago', '2020-01-01 09:00', true, 'в работе'],
+    ['with no time of its own', '', true, 'в работе'],
+    ['whose command nobody has approved', '2020-01-01 09:00', false, 'ждёт ответа'],
+  ])('%s is not taken as done, though no window has seen it before', async (_what, created, approved, back) => {
+    const p = start({ t1: { created } }, { approved });
+    expect((await p.close()).code).toBe(4);
+    expect(p.status()).toBe(back);
+    p.edit();
+    expect((await p.cli(['solo', 'f1'])).out).not.toContain('Все карты фазы готовы');
+    expect((await p.cli(['accept', 'f1'])).out).toContain('карт готово 0 из 1');
+    await p.open();
+    await until(() => p.status() !== 'готово', 8000);
+    expect(p.status()).not.toBe('готово');
+  });
+
+  it('for the consent of the person goes on after the consent, with the report of the agent', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0, approved: false });
+    await p.open();
+    await p.launch();
+    const r = await p.close();
+    expect(r.code).toBe(4);
+    await rest(1000);
+    expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 0]);
+    expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).st).toBe('ok');
+    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect([p.status(), p.runs()]).toEqual(['готово', 1]);
+    expect(p.head('closed')).toMatch(/^\d{4}-/);
+    expect(p.text()).toContain('the line is there');
+    expect(p.head('tested')).toBe('настоящая');
+  });
+
+  it('one consent is enough for all cards that wait for it', async () => {
+    const p = start({ t1: {}, t2: {} }, { code: 0, approved: false });
+    await p.open();
+    await p.close('t1', 't1');
+    await p.close('t2', 't2');
+    await rest(500);
+    expect([p.status('t1'), p.status('t2')]).toEqual(['ждёт ответа', 'ждёт ответа']);
+    await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
+    await until(() => ['t1', 't2'].every((id) => p.head('check_result', id).startsWith('прошла')), 10000);
+    expect([p.status('t1'), p.status('t2')]).toEqual(['готово', 'готово']);
+  });
+
+  it('from a copy of the project is checked in the copy after the consent', async () => {
+    const p = start({ t1: {} }, { git: true, approved: false });
+    const copy = copyOf(p);
+    fs.writeFileSync(path.join(copy, 'check.cjs'), GREEN_CHECK);
+    await p.open();
+    expect((await p.close('t1', 't1', copy)).code).toBe(4);
+    await rest(500);
+    await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
+    await until(() => p.head('check_result').startsWith('прошла') || p.runs() > 0, 10000);
+    await rest(500);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect(p.status()).toBe('готово');
+  });
+});
+
+describe('the word of the person', { timeout: 60000 }, () => {
+  it('stays when the agent closes the card after it', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    await p.handle('update', 't1', { status: 'готово' });
+    const said = p.head('check_result');
+    expect(said).toMatch(/^закрыто человеком без проверки/);
+    const r = await p.close();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('уже закрыл человек');
+    await rest(1000);
+    expect([p.status(), p.head('check_result'), p.runs()]).toEqual(['готово', said, 0]);
+    expect(p.text(), 'the report of the agent is kept').toContain('the line is there');
+  });
+
+  it('stays when it comes while the check of the agent goes on', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    p.hold(true);
+    const closing = p.close();
+    await until(() => p.runs() === 1);
+    await p.handle('update', 't1', { status: 'готово' });
+    p.hold(false);
+    const r = await closing;
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('уже закрыл человек');
+    await rest(800);
+    expect(p.status()).toBe('готово');
+    expect(p.head('check_result')).toMatch(/^закрыто человеком без проверки/);
+  });
+
+  it('stays when the agent writes its own "done" over it, until the card is taken back into work', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    await p.handle('update', 't1', { status: 'готово' });
+    await rest(600);
+    const done = p.text().replace(/^closed: .*$/m, 'closed: 2030-01-01 10:00');
+    fs.writeFileSync(p.file('t1'), done);
+    await rest(1500);
+    expect([p.status(), p.runs()]).toEqual(['готово', 0]);
+    p.put('в работе');
+    await rest(1000);
+    p.put('готово');
+    await until(() => p.status() !== 'готово', 8000);
+    expect(p.status()).not.toBe('готово');
+    expect(p.runs()).toBe(1);
+  });
+
+  it('is taken for a card that is being checked', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    p.hold(true);
+    p.edit();
+    await until(() => p.runs() === 1);
+    expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
+    p.hold(false);
+    await rest(1500);
+    expect(p.status()).toBe('готово');
+    expect(p.head('check_result')).toMatch(/^закрыто человеком без проверки/);
+    expect((await p.handle('board')).cards[0].grading).toBeFalsy();
+    expect(p.typed).toEqual([]);
+  });
+});
+
+describe('why the check is red', { timeout: 60000 }, () => {
+  const ABSENT = 'node test/absent.cjs';
+  it('a file the command names is missing: close and the window say it, and no code', async () => {
+    const p = start({ t1: { status: 'в очереди', line: ABSENT } }, { approved: false });
+    // It was there when the person approved the pattern.
+    const file = path.join(p.project, 'test', 'absent.cjs');
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, '');
+    allow.approve(
+      p.data,
+      p.project,
+      { id: 't0', check_run: ABSENT },
+      { line: ABSENT, pattern: 'node {файлы}', at: '2020-01-01 09:00' },
+    );
+    fs.rmSync(file);
+    await p.open();
+    await p.launch();
+    const { out } = await p.close();
+    expect(out).toContain('нет файла, который называет команда');
+    expect(out).not.toMatch(/код -?\d/);
+    await rest(300);
+    p.edit();
+    await until(() => p.typed.length, 8000);
+    expect(p.said()).toContain('нет файла, который называет команда');
+    expect(p.said()).not.toMatch(/код -?\d/);
+    await rest(300);
+    p.edit();
+    await until(() => p.status() === 'ждёт ответа', 8000);
+    expect(p.log.join('\n')).toMatch(/ждёт ответа: .*3 раза подряд \(.*нет файла, который называет команда/);
+  });
+
+  it('the time was out: the agent and the person read it', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    vi.spyOn(checkRun, 'run').mockResolvedValue({ st: 'timeout', code: -1, out: '', why: '', what: '', ms: 1 });
+    await p.open();
+    await p.launch();
+    for (const want of ['в работе', 'в работе', 'ждёт ответа']) {
+      p.edit();
+      await until(() => p.status() !== 'готово', 8000);
+      expect(p.status()).toBe(want);
+      await rest(300);
+    }
+    expect(p.said()).toContain('не уложилась в 10 мин');
+    expect(p.said()).not.toContain('-1');
+    expect(p.log.join('\n')).toMatch(/ждёт ответа: .*3 раза подряд \(.*не уложилась в 10 мин/);
+  });
+
+  it.each([
+    ['', /не уложилась в 10 мин/, /нет файла/],
+    ['uk', /не вклалася в 10 хв/, /немає файлу/],
+    ['en', /longer than 10 min/, /is missing/],
+    ['de', /länger als 10 Min/, /fehlt/],
+  ])('in the language "%s" the reason stands in every text of a red check', (lang, time, file) => {
+    const red = { st: 'red', line: LINE, code: -1, out: '', head: '', same: false };
+    for (const [why, said] of [
+      ['timeout', time],
+      ['noFile', file],
+    ] as const)
+      for (const text of [
+        rule.redText({ ...red, why, n: 1, last: false, near: [] }, lang),
+        rule.redText({ ...red, why, n: 0, last: false, near: ['t2'] }, lang),
+        rule.redText({ ...red, why, n: 3, last: true, near: [] }, lang),
+        rule.question({ ...red, why, n: 3, last: true, near: [] }, lang),
+        rule.question({ ...red, why, n: 1, last: false, near: [] }, lang, 'noAgent'),
+        rule.question({ ...red, why, n: 1, last: false, near: [] }, lang, 'noTab'),
+      ]) {
+        expect(text).toMatch(said);
+        expect(text).not.toContain('-1');
+      }
+  });
+});
+
+describe('nothing goes before the command has passed', { timeout: 60000 }, () => {
+  const CHECKER = 'проверяющий, круг';
+  it.each([
+    ['of an agent', {}, true],
+    ['of a phase the main session makes', { phase: PHASE.replace('id: f1', 'id: f1\nsolo: да') }, false],
+  ])('the checker agent, card %s', async (_whose, o, tab) => {
+    const p = start({ t1: { status: tab ? 'в очереди' : 'в работе' } }, { code: 0, ...o });
+    await p.open();
+    if (tab) await p.launch();
+    p.hold(true);
+    p.edit();
+    await until(() => p.runs() === 1);
+    await rest(1000);
+    expect(p.log.filter((l) => l.includes(CHECKER))).toEqual([]);
+    p.hold(false);
+    await until(() => p.log.some((l) => l.includes(CHECKER)), 8000);
+    const at = (s: string) => p.log.findIndex((l) => l.includes(s));
+    expect(at(CHECKER)).toBeGreaterThan(at('команда проверки прошла'));
+    expect(at('команда проверки прошла')).toBeGreaterThan(-1);
+  });
+
+  it('a card with the same files, in a wave', async () => {
+    const p = start({ t1: { files: 'one.txt' }, t2: { status: 'в очереди', files: 'one.txt' } }, { code: 0 });
+    await p.open();
+    p.hold(true);
+    p.edit('t1');
+    await until(() => p.runs() === 1);
+    let w = await p.handle('wave', 'f1', 'all', []);
+    if (w.error) w = await p.handle('waveForce', 'f1');
+    expect(w.error).toBeUndefined();
+    await rest(1000);
+    expect(p.tabs).toEqual([]);
+    p.hold(false);
+    await until(() => p.tabs.length === 1, 10000);
+    expect(p.tabs).toHaveLength(1);
+  });
+
+  it('the check of the next phase', async () => {
+    const p = start({ t1: {}, t2: { status: 'в очереди', phase: 'f2' } }, { code: 0 });
+    fs.writeFileSync(path.join(path.dirname(p.file('t1')), 'f2.md'), PHASE.replace('id: f1', 'id: f2'));
+    await p.open();
+    p.hold(true);
+    p.edit('t1');
+    await until(() => p.runs() === 1);
+    await p.handle('wave', 'f2', 'all', []);
+    expect(p.log.filter((l) => l.includes('проверка фазы f2'))).toEqual([]);
+    expect(p.log.filter((l) => l.includes('роадмапа нашла'))).toEqual([]);
+  });
+
+  it('the closing of a hidden tab nobody leads any more', async () => {
+    const p = start();
+    p.tabs.push({ sid: 's1', kind: 'claude', state: 'idle', alive: true, hidden: true, pid: 4, ownTitle: 't1 · Card' });
+    await p.open();
+    p.hold(true);
+    p.edit();
+    await until(() => p.runs() === 1);
+    await p.handle('board');
+    await rest(11500);
+    expect(p.sent.filter((x) => x.type === 'runClose')).toEqual([]);
+  });
+
+  it('kermach roadmap status and stats do not count the card as done', async () => {
+    const p = start({ t1: {}, t2: { status: 'в очереди' } });
+    await p.open();
+    p.shut();
+    p.edit();
+    const { out } = await p.cli(['status']);
+    expect(out).not.toMatch(/готово 1|1\/2 готово/);
+    expect(out).toContain('0/2 готово');
+    expect((await p.cli(['stats'])).out).toContain('готовых карт нет');
+  });
+});
+
+describe('what is run, where and when', { timeout: 60000 }, () => {
+  it('a folder named by the file of a job is not taken if it is not a copy of the project', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { git: true });
+    const other = path.join(path.dirname(p.project), 'other');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, 'check.cjs'), GREEN_CHECK);
+    await p.open();
+    const { id } = await p.handle('creditsSend', 't1');
+    credits.patchHead(path.join(p.project, credits.DIR, `${id}.md`), {
+      status: 'прошло',
+      result: 'прошло',
+      copy: other,
+      closed: board.stamp(),
+    });
+    p.shut();
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    expect(p.head('check_result')).toMatch(/^не прошла, код 1/);
+    expect(p.status()).not.toBe('готово');
+  });
+
+  it('a heavy check waits while the load flag is there', async () => {
+    const p = start({ t1: { head: 'check_heavy: да\n' } }, { code: 0 });
+    const flag = path.join(p.project, checkRun.LOAD_FLAG);
+    await p.open();
+    fs.writeFileSync(flag, '');
+    p.edit();
+    await until(() => p.log.some((l) => l.includes('проверка тяжёлая и ждёт')), 8000);
+    await rest(500);
+    expect(p.runs()).toBe(0);
+    fs.rmSync(flag);
+    await until(() => p.head('check_result'), 12000);
+    expect([p.runs(), p.status()]).toEqual([1, 'готово']);
+  });
+
+  it('a result is not kept if the files changed while the command went on', async () => {
+    const p = start({ t1: {} }, { git: true });
+    p.work('one');
+    p.hold(true);
+    const first = p.close();
+    await until(() => p.runs() === 1);
+    p.work('two');
+    p.hold(false);
+    await first;
+    p.work('one');
+    await p.close();
+    expect(p.runs(), 'nobody knows which files the first answer was about').toBe(2);
+  });
+
+  it('two processes that write the results at once do not lose a record', async () => {
+    const p = start();
+    const seen = path.join(p.data, 'seen');
+    const code = `const rule = require(process.argv[1]), fs = require('fs');
+rule.patch(process.argv[2], process.argv[3], 't2', () => {
+  fs.writeFileSync(process.argv[4], '');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  return { fails: 2 };
+});`;
+    const lib = path.join(ROOT, 'plugins', 'roadmap', 'check-close.js');
+    const other = spawn(process.execPath, ['-e', code, lib, p.data, p.project, seen], { windowsHide: true });
+    const ended = new Promise((ok) => other.on('close', ok));
+    await until(() => fs.existsSync(seen));
+    expect(rule.patch(p.data, p.project, 't1', () => ({ fails: 1 }))).toBe(true);
+    await ended;
+    expect([p.kept('t1').fails, p.kept('t2').fails]).toEqual([1, 2]);
   });
 });
