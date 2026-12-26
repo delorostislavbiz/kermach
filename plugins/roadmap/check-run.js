@@ -5,7 +5,7 @@
  * Whether the command may run is not decided here (check-allow.js). The outcome (st):
  *   passed, failed: the command has said it by its code;
  *   notStarted: there was no check, and it says nothing of the work. why: program (a program is missing), refused (may() said no),
- *     stopped (called off), fail (the system did not let it start); what says more;
+ *     stopped (called off), lost (Windows ended the command before its own end), fail (the system did not let it start); what says more;
  *   timeout: the time was out.
  */
 const cp = require('child_process');
@@ -27,10 +27,12 @@ const TURN = 'kermach-check-turn';
 /** The place a check has, for the checks it starts itself: they would wait for it forever. */
 const TURN_ENV = 'KERMACH_CHECK_TURN';
 const HELPER_MS = 20000;
+/** The code of the helper that was there to the end and has ended the tree because we asked it to. */
+const HELD = 77;
 const STOPPED = new Error('stopped');
 
 /**
- * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'fail', what: string, ms: number }} Result
+ * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'fail', what: string, ms: number }} Result
  * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string, pollMs?: number, may?: () => string, signal?: AbortSignal,
  *   onWait?: (what: 'turn' | 'load') => void, turn?: string, helper?: string }} Opt
  */
@@ -135,7 +137,8 @@ const system32 = (/** @type {string[]} */ ...p) => path.join(process.env.SystemR
 /**
  * The helper of Windows: puts the command into a job, a set of processes the command and all it starts cannot leave, says "ok" and waits.
  * With a line on its input, and when its input closes because our process has ended, everything in the job ends. taskkill /T does
- * not do that: it does not find a process whose parent has already left.
+ * not do that: it does not find a process whose parent has already left. When the helper itself goes, Windows ends the job too, and the
+ * command in it gets the code 0.
  */
 const HELPER = `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'
 Add-Type -TypeDefinition @"
@@ -162,8 +165,9 @@ public static class KermachCheck {
 }
 "@
 [KermachCheck]::Take([int]$env:KERMACH_CHECK_ROOT)
-[void][Console]::In.ReadLine()
+$asked = [Console]::In.ReadLine()
 [KermachCheck]::End()
+if ($asked) { exit ${HELD} }
 `;
 
 /** Whether the process has ended. @param {import('child_process').ChildProcess} c */
@@ -182,8 +186,9 @@ const killTree = (root) => new Promise((resolve) => {
 });
 
 /**
- * Takes hold of the tree of the command. end() ends all of it; lost() says that the helper left by itself, and the tree with it.
- * @param {import('child_process').ChildProcess} root @param {string} exe @returns {Promise<{ end: () => Promise<void>, lost: () => boolean }>}
+ * Takes hold of the tree of the command that waits for its start; null if the helper could not, and then the helper is gone.
+ * end() ends all of the tree. It is false when the helper had left before that: the command did not end by itself, and its code says nothing.
+ * @param {import('child_process').ChildProcess} root @param {string} exe @returns {Promise<{ end: () => Promise<boolean> } | null>}
  */
 async function hold(root, exe) {
   /** @type {import('child_process').ChildProcess} */
@@ -191,7 +196,7 @@ async function hold(root, exe) {
   try {
     h = cp.spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(HELPER, 'utf16le').toString('base64')],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, KERMACH_CHECK_ROOT: String(root.pid) } });
-  } catch { return { end: () => killTree(root), lost: () => false }; }
+  } catch { return null; }
   const taken = await new Promise((resolve) => {
     let said = '';
     const t = setTimeout(() => resolve(false), HELPER_MS);
@@ -201,20 +206,21 @@ async function hold(root, exe) {
     h.on('error', () => say(false));
     h.on('exit', () => say(false));
   });
-  if (!taken) { h.kill(); return { end: () => killTree(root), lost: () => false }; }
-  let asked = false;
+  const leave = async (/** @type {() => void} */ how) => { if (h.pid && !ended(h)) { const out = upTo(h, 'exit', 10000); how(); await out; } };
+  if (!taken) {
+    await leave(() => h.kill());
+    if (h.pid && !ended(h)) throw new Error('powershell');
+    return null;
+  }
   return {
-    lost: () => !asked && ended(h),
     end: async () => {
-      asked = true;
-      if (!ended(h)) {
-        const out = upTo(h, 'exit', 10000);
-        if (h.stdin) h.stdin.end('end\n');
-        await out;
-        // Without the helper the job is closed, and what is in it ends as well.
-        if (!ended(h)) h.kill();
-      }
+      await leave(() => { if (h.stdin) h.stdin.end('end\n'); });
+      // One that is still there has only been slow: the job was open when the command ended.
+      const held = !ended(h) || h.exitCode === HELD;
+      // Without the helper the job is closed, and what is in it ends as well.
+      if (!ended(h)) h.kill();
       await killTree(root);
+      return held;
     },
   };
 }
@@ -228,7 +234,7 @@ function holdGroup(root) {
   const onSignal = (/** @type {NodeJS.Signals} */ s) => { kill(); off(); process.kill(process.pid, s); };
   process.on('exit', kill);
   for (const s of signals) process.on(s, onSignal);
-  return { end: async () => { kill(); off(); }, lost: () => false };
+  return { end: async () => { kill(); off(); return true; } };
 }
 
 // ── What a code that is not 0 means ──
@@ -237,7 +243,7 @@ function holdGroup(root) {
 const NOT_LOADED = new Set([9009, 0xC0000135, 0xC0000139, 0xC000007B]);
 /** What programs say when what they were to run is not there. Each is a whole line. */
 const MISSING = [
-  /^npm (?:error|ERR!) (?:Missing script: |could not determine executable to run|code E404$)/,
+  /^npm (?:error|ERR!) (?:Missing script: |could not determine executable to run|npx canceled due to missing packages|code E404$)/,
   /^\W*(?:ERR_PNPM_\w+\s+|error\s+)?(?:Command "[^"]+" not found\.?|Missing script: \S+|None of the packages has a "[^"]+" script)$/,
   /^(?:error: Script not found "[^"]+"|bun: command not found: \S+)$/,
   /python[\d.]*(?:\.exe)?: No module named [\w.]+$/i,
@@ -304,29 +310,45 @@ async function start(o, name) {
   const ms = o.ms || LIMIT_MS;
   const env = { ...process.env, [TURN_ENV]: name };
   let out = '';
-  /** @type {import('child_process').ChildProcess} */
-  let root;
   const fail = (/** @type {string} */ what) => none('fail', what);
-  try {
-    if (!fs.statSync(o.cwd).isDirectory()) return fail(o.cwd);
+  const open = () => {
     // On Windows the command stands at "set /p" until it is in the job: it reads a line from the fourth stream, its own input stays empty.
-    root = WIN
+    const root = WIN
       ? cp.spawn(process.env.ComSpec || system32('cmd.exe'), ['/d', '/s', '/c', `"set /p KERMACH_CHECK_GO=<&3&set KERMACH_CHECK_GO=&${o.cmd}"`],
         { cwd: o.cwd, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
       : cp.spawn('/bin/sh', ['-c', o.cmd], { cwd: o.cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const s of [root.stdout, root.stderr]) if (s) { s.setEncoding('utf8'); s.on('data', (d) => { out = (out + d).slice(-OUT_MAX); }); }
+    const go = /** @type {import('stream').Writable | null} */ (WIN ? root.stdio[3] : null);
+    if (go) go.on('error', () => {});
+    /** @type {Promise<{ code: number, error?: string }>} */
+    const exit = new Promise((resolve) => {
+      root.on('error', (e) => resolve({ code: -1, error: e.message }));
+      root.on('exit', (c) => resolve({ code: c === null ? -1 : c }));
+    });
+    const closed = new Promise((resolve) => { root.on('close', resolve); });
+    return { root, go, exit, closed };
+  };
+  /** @type {ReturnType<typeof open>} */
+  let c;
+  try {
+    if (!fs.statSync(o.cwd).isDirectory()) return fail(o.cwd);
+    c = open();
   } catch (e) { return fail(/** @type {any} */ (e).message); }
-  for (const s of [root.stdout, root.stderr]) if (s) { s.setEncoding('utf8'); s.on('data', (d) => { out = (out + d).slice(-OUT_MAX); }); }
-  /** @type {Promise<{ code: number, error?: string }>} */
-  const exit = new Promise((resolve) => {
-    root.on('error', (e) => resolve({ code: -1, error: e.message }));
-    root.on('exit', (c) => resolve({ code: c === null ? -1 : c }));
-  });
-  const closed = new Promise((resolve) => { root.on('close', resolve); });
-  if (!root.pid) return fail((await exit).error || '');
-  const tree = WIN ? await hold(root, o.helper || system32('WindowsPowerShell', 'v1.0', 'powershell.exe')) : holdGroup(root);
+  if (!c.root.pid) return fail((await c.exit).error || '');
+  /** @type {{ end: () => Promise<boolean> } | null} */
+  let tree;
+  if (WIN) {
+    try { tree = await hold(c.root, o.helper || system32('WindowsPowerShell', 'v1.0', 'powershell.exe')); } catch (e) { c.root.kill(); throw e; }
+    if (!tree) {
+      // The helper may have had this one in the job and ended it as it left. Another one takes its place, which no helper knows.
+      c.root.kill();
+      c = open();
+      if (!c.root.pid) return fail((await c.exit).error || '');
+    }
+  } else tree = holdGroup(c.root);
+  const { root, go, exit, closed } = c;
   const t0 = Date.now();
-  const go = /** @type {import('stream').Writable | null} */ (WIN ? root.stdio[3] : null);
-  if (go) { go.on('error', () => {}); go.end('go\r\n'); }
+  if (go) go.end('go\r\n');
   /** @type {NodeJS.Timeout | undefined} */
   let timer;
   let onStop = () => {};
@@ -340,8 +362,8 @@ async function start(o, name) {
   clearTimeout(timer);
   if (o.signal) o.signal.removeEventListener('abort', onStop);
   const took = Date.now() - t0;
-  const lost = tree.lost();
-  await tree.end();
+  let held = true;
+  if (tree) held = await tree.end(); else await killTree(root);
   // What is left in the streams comes at once: nobody writes to them any more.
   const late = new AbortController();
   await Promise.race([closed, sleep(2000, late.signal).catch(() => {})]);
@@ -349,13 +371,14 @@ async function start(o, name) {
   for (const s of [root.stdout, root.stderr]) if (s) s.destroy();
   if (end === 'stopped') return { ...none('stopped'), out, ms: took };
   if (end === 'timeout') return { st: 'timeout', code: -1, out, why: '', what: '', ms: took };
-  if (end.error || (lost && end.code)) return { ...fail(end.error || 'powershell'), out, ms: took };
+  if (end.error) return { ...fail(end.error), out, ms: took };
+  if (!held) return { ...none('lost'), out, ms: took };
   if (!end.code) return { st: 'passed', code: 0, out, why: '', what: '', ms: took };
   if (await missing(o.cmd, o.cwd, end.code, out)) return { st: 'notStarted', code: end.code, out, why: 'program', what: '', ms: took };
   return { st: 'failed', code: end.code, out, why: '', what: '', ms: took };
 }
 
-/** @param {'refused' | 'stopped' | 'fail'} why @param {string} [what] @returns {Result} */
+/** @param {'refused' | 'stopped' | 'lost' | 'fail'} why @param {string} [what] @returns {Result} */
 const none = (why, what = '') => ({ st: 'notStarted', code: -1, out: '', why, what, ms: 0 });
 
 /**

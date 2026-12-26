@@ -932,6 +932,7 @@ async function run(dir, id, opt) {
       else if (ck.st === 'failed') result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
       else if (ck.st === 'timeout') result = `не прошло: проверка не уложилась в ${checkRun.LIMIT_MS / 60000} мин и остановлена (${cmd})`;
       else if (ck.why === 'refused') result = `не проверено: ${ck.what}`;
+      else if (ck.why === 'lost') result = `не проверено: проверка оборвалась, её вспомогательный процесс закрылся раньше времени (${cmd}). Правки агента целы, они в копии`;
       else result = `не проверено: команда проверки не запустилась — ${ck.why === 'program' ? 'на компьютере нет нужной программы' : ck.what || ck.why} (${cmd}). Правки агента целы, они в копии`;
     }
   } else { status = 'прошло'; result = `прошло: проверки нет, агент закончил — ${res.text || ''}`; }
