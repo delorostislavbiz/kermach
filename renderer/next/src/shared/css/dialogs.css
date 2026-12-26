@@ -268,6 +268,31 @@
 .dlg.ci .ci-name {
   flex: none;
 }
+/* With a name the dialog is taller than a low window: only the icons give way, and when that is not enough the body scrolls
+   under the buttons. The height is that of the dialog with the whole list. */
+.dlg.ci:has(.ci-name) {
+  height: 848px;
+}
+.dlg.ci:has(.ci-name) .dlg-body {
+  overflow-y: auto;
+}
+.dlg.ci:has(.ci-name) .dlg-body > * {
+  flex-shrink: 0;
+}
+.dlg.ci:has(.ci-name) .sec:has(> .grid) {
+  flex-grow: 1;
+}
+.dlg.ci:has(.ci-name) .sec > .grid {
+  flex: 1 1 96px;
+}
+.dlg.ci:has(.ci-name) .btns {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  box-shadow:
+    0 20px 0 var(--bg),
+    0 -10px 0 var(--bg);
+}
 /* The button has the look of the page around the dialog, and its size is that of the buttons of a dialog. */
 .dlg.ci .ci-upload {
   height: 30px;
