@@ -1,0 +1,456 @@
+// A settings file outside git (.env and the like) goes into a copy of the project, or a check that needs it fails there,
+// but never into the project's history: not with the snapshot of `kermach copy new`, not when the edits of the copy are
+// recorded, not with the merge (main/worktree.ts). The password here is made up, the repositories are temporary, and
+// it is looked for in every commit (`git log -p`), not only in the last one: a merge brings all the commits of a copy.
+// The modules are the built ones (dist/): the build is made before the tests (`pnpm run build`).
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vite-plus/test';
+
+const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-copy-settings-'));
+afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+
+// Git's settings of the machine (a global .gitignore, autocrlf, signing) must not decide here.
+fs.writeFileSync(
+  path.join(work, 'gitconfig'),
+  '[user]\n\tname = t\n\temail = t@t\n[core]\n\tautocrlf = false\n[init]\n\tdefaultBranch = main\n',
+);
+process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+
+const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
+worktree.useText((_key, text) => text);
+const credits = require('../../plugins/credits/main.js');
+
+const PASSWORD = 'made-up-password-7f3a';
+const ENV = `KEY=${PASSWORD}\n`;
+type Files = Record<string, string>;
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: 'pipe',
+    windowsHide: true,
+  });
+const put = (dir: string, files: Files = {}) => {
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+};
+const read = (dir: string, name: string) => {
+  try {
+    return fs.readFileSync(path.join(dir, name), 'utf8');
+  } catch {
+    return null;
+  }
+};
+const commit = (dir: string, message: string) => {
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', message);
+};
+/** The password in the commits of these refs. */
+const leaked = (dir: string, ...refs: string[]) => git(dir, 'log', '-p', '-m', ...refs).includes(PASSWORD);
+
+let count = 0;
+function newProject(committed: Files = {}, files: Files = {}) {
+  const dir = path.join(work, `p${++count}`);
+  put(dir, { 'src/a.js': 'module.exports = 0;\n', ...committed });
+  git(dir, 'init', '-q');
+  commit(dir, 'first');
+  put(dir, files);
+  return dir;
+}
+async function newCopy(project: string, name = 'c1') {
+  const r = await worktree.create(project, { name });
+  if ('error' in r) throw new Error(r.error);
+  return { name, path: r.path, branch: r.branch };
+}
+type Copy = Awaited<ReturnType<typeof newCopy>>;
+/** What the program does to take a copy: its edits are recorded, then merged. The words of the refusal, or ''. */
+async function take(project: string, copy: Copy) {
+  const saved = await worktree.saveCopy(copy.path, 'edits of the copy');
+  if ('error' in saved) return saved.error;
+  const r = await worktree.mergeCopy(project, copy);
+  if ('error' in r) return r.error;
+  expect(r).toHaveProperty('merged');
+  return '';
+}
+/** The branch, the index and the working files of a folder. */
+const state = (dir: string) => [
+  git(dir, 'rev-parse', 'HEAD'),
+  git(dir, 'ls-files', '-s'),
+  git(dir, 'status', '--porcelain', '-uall', '--ignored'),
+  read(dir, '.gitignore'),
+  read(dir, '.env'),
+];
+
+const BOTH = 'node_modules/\n.env\n';
+const many = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`probe/${i}.txt`, `${i}\n`]));
+
+interface Case {
+  say: string;
+  /** In the last commit of the project. */
+  committed?: Files;
+  /** Written after it. */
+  files: Files;
+  /** .git/info/exclude of the project. */
+  exclude?: string;
+  /** What the agent does in the copy besides src/t1.js. */
+  agent?: (copy: string) => void;
+  /** The settings file the refusal names; '' — merged without it. */
+  refused: string;
+  /** The agent wrote the password into the branch of the copy: only the history of the project can stay clean. */
+  own?: boolean;
+}
+
+const unignore = (copy: string) => put(copy, { '.gitignore': 'node_modules/\n' });
+const CASES: Case[] = [
+  { say: '.env is not in .gitignore', files: { '.env': ENV }, refused: '.env' },
+  {
+    say: '.env is not in .gitignore, in a new folder',
+    committed: { '.gitignore': BOTH.replace('.env', '/.env') },
+    files: { 'config/.env': ENV },
+    refused: 'config/.env',
+  },
+  {
+    say: '.env is added to the index of the project, not committed',
+    files: { '.env': ENV },
+    refused: '.env',
+  },
+  { say: '.gitignore is new, not committed', files: { '.gitignore': BOTH, '.env': ENV }, refused: '' },
+  {
+    say: '.gitignore is new, not committed, and there are more than 100 new files',
+    files: { '.gitignore': BOTH, '.env': ENV, ...many },
+    refused: '.env',
+  },
+  {
+    say: '.env is not in .gitignore, and there are more than 100 new files',
+    files: { '.env': ENV, ...many },
+    refused: '.env',
+  },
+  {
+    say: 'the line .env of .gitignore is not committed',
+    committed: { '.gitignore': 'node_modules/\n' },
+    files: { '.gitignore': BOTH, '.env': ENV },
+    refused: '',
+  },
+  {
+    say: 'a new .gitignore in a new folder',
+    committed: { '.gitignore': 'node_modules/\n' },
+    files: { 'config/.gitignore': '.env\n', 'config/.env': ENV },
+    refused: '',
+  },
+  {
+    say: '.gitignore is hidden by .git/info/exclude',
+    files: { '.gitignore': BOTH, '.env': ENV },
+    exclude: '.gitignore\n',
+    refused: '.env',
+  },
+  {
+    say: 'the agent took .env out of .gitignore',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: unignore,
+    refused: '.env',
+  },
+  {
+    say: 'the agent took .env out of .gitignore and committed everything',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => {
+      unignore(copy);
+      commit(copy, 'agent');
+    },
+    refused: '.env',
+    own: true,
+  },
+  {
+    say: 'the agent committed .env and took it out with the next commit',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => {
+      unignore(copy);
+      commit(copy, 'agent');
+      put(copy, { '.gitignore': BOTH });
+      git(copy, 'rm', '-q', '--cached', '.env');
+      commit(copy, 'undo');
+    },
+    refused: '.env',
+    own: true,
+  },
+  {
+    say: 'the agent brought .env with a merge commit only',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => {
+      git(copy, 'checkout', '-q', '-b', 'side');
+      put(copy, { 'side.txt': 'side\n' });
+      commit(copy, 'side');
+      git(copy, 'checkout', '-q', 'kermach/c1');
+      put(copy, { 'own.txt': 'own\n' });
+      commit(copy, 'own');
+      git(copy, 'merge', '-q', '--no-commit', '--no-ff', 'side');
+      git(copy, 'add', '-f', '.env');
+      git(copy, 'commit', '-qm', 'merge');
+    },
+    refused: '.env',
+    own: true,
+  },
+  {
+    // Git ignores the file and yet has it: a list of what git sees as new does not show it.
+    say: 'the agent added .env to git by force, .gitignore as it was',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => void git(copy, 'add', '-f', '.env'),
+    refused: '',
+  },
+  {
+    say: '.gitignore is committed whole',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    refused: '',
+  },
+];
+
+describe('a settings file outside git and a copy of the project', { timeout: 120000 }, () => {
+  for (const c of CASES) {
+    it(`${c.say}: ${c.refused ? 'the merge is refused' : 'merged without the file'}`, async () => {
+      const project = newProject(c.committed, c.files);
+      if (c.exclude) fs.writeFileSync(path.join(project, '.git', 'info', 'exclude'), c.exclude);
+      if (c.say.includes('index of the project')) git(project, 'add', '.env');
+      const env = Object.keys(c.files).find((f) => f.endsWith('.env')) as string;
+
+      const copy = await newCopy(project);
+      expect(read(copy.path, env), 'the file is in the copy').toBe(ENV);
+      expect(leaked(project, '--all'), 'the snapshot has the password').toBe(false);
+
+      c.agent?.(copy.path);
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      const before = [state(project), state(copy.path)];
+      const said = await take(project, copy);
+
+      expect(leaked(project, c.own ? 'HEAD' : '--all'), 'the history has the password').toBe(false);
+      if (c.refused) {
+        // The name as a word of the text, with the full stop of the sentence taken off.
+        expect(said.split(/[\s,:]+/).map((w) => w.replace(/\.$/, ''))).toContain(c.refused);
+        expect(said).toContain('.gitignore');
+        expect([state(project), state(copy.path)], 'a refusal changes nothing').toEqual(before);
+      } else {
+        expect(said).toBe('');
+        expect(git(project, 'ls-files')).toContain('src/t1.js');
+        expect(read(copy.path, env), 'the file stays in the copy').toBe(ENV);
+      }
+      expect(read(project, env), 'the file of the person').toBe(ENV);
+    });
+  }
+
+  it('the refusal is over once .gitignore is committed, in the project or in the copy', async () => {
+    for (const where of ['project', 'copy'] as const) {
+      const project = newProject({}, { '.env': ENV });
+      const copy = await newCopy(project);
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      expect(await take(project, copy)).toContain('.env');
+      const dir = where === 'project' ? project : copy.path;
+      put(dir, { '.gitignore': '.env\n' });
+      git(dir, 'add', '.gitignore');
+      git(dir, 'commit', '-qm', 'ignore');
+      expect(await take(project, copy), where).toBe('');
+      expect(git(project, 'ls-files').split('\n').filter(Boolean)).toEqual(['.gitignore', 'src/a.js', 'src/t1.js']);
+      expect(leaked(project, '--all')).toBe(false);
+    }
+  });
+
+  it('the merge alone (kermach copy merge) says the same, also when the agent committed only its own files', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    git(copy.path, 'add', 'src/t1.js');
+    git(copy.path, 'commit', '-qm', 'agent');
+    const r = await worktree.mergeCopy(project, copy);
+    expect('error' in r && r.error).toContain('.gitignore');
+    // Unsaved edits beside the file: the refusal does not ask to commit the file.
+    put(copy.path, { 'src/t2.js': 'module.exports = 2;\n' });
+    const again = await worktree.mergeCopy(project, copy);
+    expect('error' in again && again.error).toContain('.gitignore');
+    expect('error' in again && again.copyDirty).toEqual(['?? src/t2.js']);
+  });
+
+  it('a copy that is only made has nothing to save, to compare or to merge, and goes away without a question', async () => {
+    const project = newProject({}, { '.env': ENV, 'config/.env': ENV });
+    const copy = await newCopy(project);
+    expect(await worktree.saveCopy(copy.path, 'x')).toEqual({ saved: false });
+    expect(await worktree.diffCopy(project, copy)).toEqual({ patch: '' });
+    expect(await worktree.mergeCopy(project, copy)).toEqual({ nothing: true });
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true, branchDeleted: true });
+    // The list of the files went away with the copy.
+    expect(fs.existsSync(path.join(project, '.git', 'worktrees', 'c1'))).toBe(false);
+  });
+
+  it('an edit of the file in the copy still stops the removal', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(copy.path, { '.env': 'KEY=another\n' });
+    expect(await worktree.remove(copy.path)).toMatchObject({ dirty: ['?? .env'] });
+  });
+
+  it('the project lost the file after the copy was made: the copy still knows it', async () => {
+    const project = newProject({ '.gitignore': 'secrets.json\n' }, { 'secrets.json': ENV });
+    const copy = await newCopy(project);
+    fs.rmSync(path.join(project, 'secrets.json'));
+    put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toContain('secrets.json');
+    expect(leaked(project, '--all')).toBe(false);
+  });
+});
+
+describe('a copy made by an earlier version: no list of the files', { timeout: 120000 }, () => {
+  /** As 1.3.0 did it: a snapshot of everything git sees, then the ignored settings files. */
+  function oldCopy(project: string, ...copied: string[]): Copy {
+    const index = path.join(work, `index-${count}`);
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: project, env, encoding: 'utf8', stdio: 'pipe', windowsHide: true }).trim();
+    run('read-tree', 'HEAD');
+    run('add', '-A');
+    const subject = 'Kermach: несохранённые правки проекта перед копией c1';
+    const base = run('commit-tree', run('write-tree'), '-p', 'HEAD', '-m', subject);
+    const dir = path.join(`${project}-копии`, 'c1');
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    git(project, 'worktree', 'add', '-q', '-b', 'kermach/c1', dir, base);
+    for (const f of copied) fs.copyFileSync(path.join(project, f), path.join(dir, f));
+    return { name: 'c1', path: dir, branch: 'kermach/c1' };
+  }
+
+  it('.env is in its snapshot', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = oldCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toContain('.env');
+    expect(leaked(project, 'HEAD')).toBe(false);
+  });
+
+  it('the agent took the files out of .gitignore, also when the project has no .env any more', async () => {
+    for (const gone of [false, true]) {
+      const project = newProject({ '.gitignore': '.env\nserver.key\n' }, { '.env': ENV, 'server.key': PASSWORD });
+      const copy = oldCopy(project, '.env', 'server.key');
+      if (gone) fs.rmSync(path.join(project, '.env'));
+      put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
+      const said = await take(project, copy);
+      expect(said).toContain('.env');
+      expect(said).toContain('server.key');
+      expect(leaked(project, 'HEAD')).toBe(false);
+    }
+  });
+});
+
+describe('what is not a settings file outside git goes as before', { timeout: 120000 }, () => {
+  it('.npmrc under git, with an edit of the person', async () => {
+    const project = newProject({ '.npmrc': 'a=1\n' }, { '.npmrc': 'a=2\n' });
+    const copy = await newCopy(project);
+    expect(read(copy.path, '.npmrc')).toBe('a=2\n');
+    put(copy.path, { '.npmrc': 'a=3\n' });
+    expect(await take(project, copy)).not.toBe('');
+    git(project, 'checkout', '-q', '.npmrc');
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'show', 'HEAD:.npmrc')).toBe('a=3\n');
+  });
+
+  it('samples without passwords, new in the project', async () => {
+    const samples = ['.env.example', '.env.local.example', '.env.sample', '.env.template'];
+    const project = newProject({}, Object.fromEntries(samples.map((f) => [f, 'KEY=\n'])));
+    const copy = await newCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files').split('\n').filter(Boolean)).toEqual([...samples, 'src/a.js', 'src/t1.js']);
+  });
+
+  it('a new .npmrc the agent wrote itself', async () => {
+    for (const files of [{}, { '.env': ENV }] as Files[]) {
+      const project = newProject({ '.gitignore': '.env\n' }, files);
+      const copy = await newCopy(project);
+      put(copy.path, { '.npmrc': 'engine-strict=true\n' });
+      expect(await take(project, copy)).toBe('');
+      expect(git(project, 'ls-files')).toContain('.npmrc');
+    }
+  });
+
+  it('a file the person committed in the project meanwhile', async () => {
+    const project = newProject({}, { '.npmrc': 'engine-strict=true\n' });
+    const copy = await newCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toContain('.npmrc');
+    commit(project, 'npmrc');
+    expect(await take(project, copy)).toBe('');
+  });
+});
+
+describe('a job on credits', { timeout: 120000 }, () => {
+  it('«Accept» does not record a settings file outside git either', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project, 'credits-c1');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    put(project, {
+      '.kermach/credits/c1.md': `---\nstatus: прошло\nkind: агент\ncopy: ${copy.path}\nbranch: ${copy.branch}\n---\n\nTask\n`,
+    });
+    await expect(credits.accept(project, 'c1')).rejects.toThrow('.gitignore');
+    expect(leaked(project, '--all')).toBe(false);
+    put(project, { '.gitignore': '.env\n' });
+    git(project, 'add', '.gitignore');
+    git(project, 'commit', '-qm', 'ignore');
+    expect(await credits.accept(project, 'c1')).toMatchObject({ merged: ['src/t1.js'], removed: true });
+    expect(leaked(project, '--all')).toBe(false);
+  });
+});
+
+describe('kermach copy', { timeout: 120000 }, () => {
+  const run = (cwd: string, ...args: string[]) => {
+    const env = guard.scrub(process.env);
+    for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
+    const r = spawnSync(process.execPath, [CLI, 'copy', ...args], {
+      cwd,
+      env: guard.childOptions({
+        ...env,
+        KERMACH_PIPE: guard.mintPipe('test'),
+        KERMACH_DATA: path.join(work, 'data'),
+        APPDATA: path.join(work, 'appdata'),
+      }),
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60000,
+    });
+    return { status: r.status, out: r.stdout, err: r.stderr };
+  };
+
+  it('new names the file git sees in the copy, merge refuses with code 4', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const made = run(project, 'new', 'c1');
+    expect([made.status, made.err]).toEqual([0, '']);
+    expect(made.out).toMatch(/\.env — .*\.gitignore/);
+    const copy = path.join(`${project}-копии`, 'c1');
+    put(copy, { 'src/t1.js': 'module.exports = 1;\n' });
+    commit(copy, 'agent');
+    const merged = run(project, 'merge', 'c1');
+    expect(merged.status).toBe(4);
+    expect(merged.err).toContain('.env');
+    expect(merged.err).toContain('.gitignore');
+    expect(leaked(project, 'HEAD')).toBe(false);
+  });
+
+  it('new says nothing about a file that git ignores', () => {
+    const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
+    const made = run(project, 'new', 'c1');
+    expect(made.status).toBe(0);
+    expect(made.out).toContain('.env');
+    expect(made.out).not.toContain('.gitignore');
+  });
+});
