@@ -159,7 +159,7 @@ interface Case {
   files: Files;
   exclude?: string;
   /** What the agent does in the copy besides src/t1.js. */
-  agent?: (copy: string) => void;
+  agent?: (copy: string) => unknown;
   stop: Stop;
   /** What the check names. */
   names?: string[];
@@ -267,6 +267,35 @@ const CASES: Case[] = [
     stop: 'before the edits are recorded',
     names: ['node_modules/'],
   },
+  // Git ignores both and has them in the index: the next commit takes them.
+  {
+    say: 'the agent put node_modules into the index by force',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => git(copy, 'add', '-f', 'node_modules'),
+    stop: 'before the edits are recorded',
+    names: ['node_modules/'],
+  },
+  {
+    say: 'the agent put .env into the index by force',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => git(copy, 'add', '-f', '.env'),
+    stop: 'before the edits are recorded',
+    names: ['.env'],
+  },
+  {
+    // As a link is for git: the line node_modules/ is about folders only.
+    say: 'the agent put a file in the place of node_modules',
+    committed: { '.gitignore': BOTH },
+    files: { '.env': ENV },
+    agent: (copy) => {
+      fs.rmSync(path.join(copy, 'node_modules'), { recursive: true });
+      put(copy, { node_modules: '/somewhere/else', 'packages/a/node_modules': '/somewhere/else' });
+    },
+    stop: 'before the edits are recorded',
+    names: ['node_modules', 'packages/a/node_modules'],
+  },
 ];
 
 describe(
@@ -349,7 +378,7 @@ describe('the check of the project before a copy', { timeout: 120000 }, () => {
         'node_modules/a/.npmrc': 'a=1\n',
         'vendor/node_modules/a/.npmrc': 'a=1\n',
         'build/cert.pem': 'x\n',
-        // Another repository inside the project: its files are not this project's.
+        // Another repository inside the project: its files are not this project's, so it is only told that nobody looked there.
         'other/.git/HEAD': 'ref: refs/heads/main\n',
         'other/.env': ENV,
       },
@@ -361,7 +390,7 @@ describe('the check of the project before a copy', { timeout: 120000 }, () => {
     fs.symlinkSync(outside, path.join(project, 'secrets', 'link'), 'junction');
 
     const r = ok(await pilot().beforeCopy(project, { made: ['build'] }));
-    expect(r).toMatchObject({ fresh: [], ignore: [], unread: [] });
+    expect(r).toMatchObject({ fresh: [], ignore: [], unread: ['other/'] });
     const apart = ['.claude/settings.local.json', 'big.key', 'secrets/.env', 'secrets/deep/er/server.pem'];
     expect(r.apart.toSorted()).toEqual(apart);
     expect(ok(await pilot().beforeCopy(project)).apart.toSorted()).toEqual([...apart, 'build/cert.pem'].toSorted());
@@ -376,6 +405,29 @@ describe('the check of the project before a copy', { timeout: 120000 }, () => {
     const project = newProject({ '.gitignore': 'secrets/\ncache/\n' }, { ...files, 'secrets/.env': ENV });
     expect(ok(await pilot().beforeCopy(project, { limit: 20 })).unread).toContain('cache/');
     expect(ok(await pilot().beforeCopy(project))).toMatchObject({ apart: ['secrets/.env'], unread: [] });
+  });
+
+  it('an ignored folder that is a repository of its own, or has one inside, is named: its .env is not in the copy', async () => {
+    const project = newProject(
+      { '.gitignore': 'secrets/\nkeys/\nnode_modules/\n' },
+      {
+        'secrets/.env': ENV,
+        'keys/a.pem': 'x\n',
+        'keys/team/b.pem': 'x\n',
+        // A repository in node_modules holds nothing of the person.
+        'node_modules/a/.git/HEAD': 'ref: refs/heads/main\n',
+      },
+    );
+    git(path.join(project, 'secrets'), 'init', '-q');
+    git(path.join(project, 'keys/team'), 'init', '-q');
+    const r = ok(await pilot().beforeCopy(project));
+    expect({ ...r, unread: r.unread.toSorted() }).toEqual({
+      fresh: [],
+      ignore: [],
+      apart: ['keys/a.pem'],
+      unread: ['keys/', 'secrets/'],
+    });
+    expect(read((await newCopy(project)).path, 'secrets/.env')).toBe(null);
   });
 
   it('a folder that cannot be read is named too', async () => {
@@ -440,6 +492,17 @@ describe('the checks of a copy', { timeout: 120000 }, () => {
     const said = (made: string[]) => pilot().beforeRecord(project, copy.path, { made });
     expect(await said(['build'])).toEqual({ settings: [], made: [] });
     expect(await said(['build', 'out/'])).toEqual({ settings: [], made: ['out/'] });
+  });
+
+  it('a file named node_modules that the project has in git is no reason to stop, nor is a name that only ends so', async () => {
+    const project = newProject({ 'packages/a/node_modules': '../node_modules\n' });
+    const copy = await newCopy(project);
+    put(copy.path, {
+      'packages/a/node_modules': '../../node_modules\n',
+      my_node_modules: 'a file of the agent\n',
+      'its_node_modules/x.js': '1\n',
+    });
+    expect(await pilot().beforeRecord(project, copy.path)).toEqual({ settings: [], made: [] });
   });
 
   // The merge takes the branch of the copy, while the edits are recorded where its HEAD is.
@@ -530,6 +593,7 @@ describe('the removal of a copy that was prepared', { timeout: 120000 }, () => {
     ['a new file beside a folder of the preparation', { 'packages/a/new.js': '1\n' }, 'packages/a/new.js'],
     ['a note in a folder git ignores', { 'notes/t1.md': 'n\n' }, 'notes/'],
     ['a folder with a name that begins alike', { 'build2/x.js': '1\n' }, 'build2/'],
+    ['a folder with a name that ends in node_modules', { 'my_node_modules/x.js': '1\n' }, 'my_node_modules/'],
     ['a file with the name of a folder inside another one', { 'src/build/x.js': '1\n' }, 'src/build/'],
     ['another text of the settings file', { '.env': 'KEY=another\n' }, '.env'],
   ];
@@ -626,6 +690,44 @@ describe('the removal of a copy that was prepared', { timeout: 120000 }, () => {
     commit(copy.path, 'agent');
     expect(await worktree.remove(copy.path, { made: MADE })).toMatchObject({ removed: true, branchDeleted: false });
     expect(git(project, 'show', `${copy.branch}:src/t1.js`)).toBe('1\n');
+  });
+});
+
+describe('the removal of a copy with commits that no branch has', { timeout: 120000 }, () => {
+  /** The agent leaves the branch of the copy and commits. */
+  const away = async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    git(copy.path, 'checkout', '-q', '--detach');
+    put(copy.path, { 'src/w.js': '1\n' });
+    commit(copy.path, 'work of the agent');
+    return { project, copy, sha: git(copy.path, 'rev-parse', 'HEAD').trim() };
+  };
+
+  it('they stop it, and each is named', async () => {
+    const { copy, sha } = await away();
+    const r = await worktree.remove(copy.path, { made: [] });
+    expect(r).toMatchObject({
+      error: expect.any(String),
+      dirty: [expect.stringMatching(/^[0-9a-f]+ work of the agent$/)],
+    });
+    expect('dirty' in r && sha.startsWith(r.dirty![0]!.split(' ')[0]!)).toBe(true);
+    expect(read(copy.path, 'src/w.js')).toBe('1\n');
+    // With force it is the word of a person.
+    expect(await worktree.remove(copy.path, { made: [], force: true })).toMatchObject({ removed: true });
+  });
+
+  for (const keep of ['branch', 'tag'])
+    it(`with a ${keep} that has them it goes`, async () => {
+      const { project, copy, sha } = await away();
+      git(project, keep, 'kept', sha);
+      expect(await worktree.remove(copy.path, { made: [] })).toMatchObject({ removed: true });
+      expect(git(project, 'show', 'kept:src/w.js')).toBe('1\n');
+    });
+
+  it('without the option the removal is as before', async () => {
+    const { copy } = await away();
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
   });
 });
 

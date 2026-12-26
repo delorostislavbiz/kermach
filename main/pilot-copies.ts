@@ -4,6 +4,7 @@
 // 1. beforeCopy in the project, before every copy; 2. seenInCopy in the copy that is just made; 3. seenInCopy once more after the preparation;
 // 4. beforeRecord, before the edits of the copy are recorded (worktree.saveCopy).
 // Every function gives { error } when git did not answer: that is no «nothing found».
+// The text of an error is the technical one, for the journal; what a person is told about it is up to the caller.
 import path from 'node:path';
 import { isPilot } from './copies-poll.ts';
 import * as worktree from './worktree.ts';
@@ -37,7 +38,8 @@ async function changedIn(dir: string): Promise<{ how: string; f: string }[] | { 
 }
 
 /**
- * The settings files in the folders git ignores whole. A link inside them is not followed, node_modules and another repository are not entered.
+ * The settings files in the folders git ignores whole. A link inside them is not followed, node_modules is not entered. Another repository is not
+ * entered either, but its folder counts as not read: secrets/ may be a repository of its own, and its .env does not come to the copy.
  * A folder of the list can itself be a junction (git on Windows gives it as a folder): it is looked through as any other.
  * @param {string} dir @param {string[]} folders with a slash at the end @param {(f: string) => string} inMade madeFolders @param {number} limit
  * @returns {Promise<{ found: string[], unread: string[] }>} unread: the folders of the list that were not read to the end
@@ -59,7 +61,10 @@ async function lookInto(dir: string, folders: string[], inMade: (f: string) => s
       try {
         const inside = await disk().list(path.join(dir, at));
         left -= inside.length;
-        if (inside.some((x) => x.name === '.git')) continue;
+        if (inside.some((x) => x.name === '.git')) {
+          unread.add(top);
+          continue;
+        }
         for (const x of inside)
           if (x.folder) next.push({ top, at: `${at}${x.name}/` });
           else if (worktree.isSecret(x.name)) found.push(at + x.name);
@@ -77,7 +82,7 @@ async function lookInto(dir: string, folders: string[], inMade: (f: string) => s
  * fresh: settings files outside git that git does not ignore. They would not be in the copy, and what needs them fails there.
  * ignore: every .gitignore that is not as in the last commit. The copy has the committed one, and git would see there what is hidden here.
  * apart: ignored settings files a copy does not get: in a folder ignored whole (secrets/), or too large.
- * unread: folders ignored whole that were not looked through to the end.
+ * unread: folders ignored whole that were not looked through to the end, also because another repository is there.
  * @param {string} project the project folder
  * @param {{ made?: string[], limit?: number }} [opt] made: the folders the preparation makes anew (build), nothing is looked for there
  */
@@ -137,7 +142,8 @@ export async function seenInCopy(copy: string): Promise<{ files: string[] } | { 
  * The fourth check: what must not be recorded, seen by git in the copy or already in one of its commits, also when a later one took it out: a merge
  * brings every commit. Anything here means that nothing is recorded or merged, and the copy stays.
  * settings: the settings files of the person (worktree.settingsIn), by the list that lies with git's own files of the copy and outlives a restart.
- * made: the folders of the preparation and any node_modules, unless the project has files of them under git.
+ * made: the folders of the preparation and any node_modules, unless the project has files of them under git. Also a link or a file named node_modules:
+ * the line node_modules/ of .gitignore is about folders only.
  * { error, away: true }: the copy is not on the branch create gave it. Its edits would be recorded elsewhere, and the merge would bring the branch
  * nobody has looked at, so this too means that nothing is recorded or merged.
  * @param {string} project the project folder @param {string} copy the copy folder
@@ -167,9 +173,10 @@ export async function beforeRecord(
   const known = await worktree.knownTo(project, h, b);
   if ('error' in known) return known;
   const inMade = worktree.madeFolders(opt.made || [], known);
+  const asLink = (f: string) => (path.posix.basename(f) === 'node_modules' && !known.has(f) ? f : '');
   return {
     settings: uniq([...s.recorded, ...s.seen]),
-    made: uniq([...seen, ...written.keys()].map(inMade).filter(Boolean)),
+    made: uniq([...seen, ...written.keys()].map((f) => inMade(f) || asLink(f)).filter(Boolean)),
   };
 }
 

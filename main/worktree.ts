@@ -542,7 +542,8 @@ async function rmTree(p: string) {
  * The kermach/… branch is deleted only if merged (git branch -d); an unmerged one stays.
  * @param {string} copyDir the copy folder
  * @param {{ force?: boolean, made?: string[] }} [opt] force means delete even with unsaved edits; made are the folders the preparation of the
- *   copy put there, from its root: they and any node_modules are no work (madeFolders), everything else unsaved still stops the removal
+ *   copy put there, from its root: they and any node_modules are no work (madeFolders), everything else unsaved still stops the removal,
+ *   and so do commits that no branch has
  * @returns {Promise<{ removed: true, branch: string, branchDeleted: boolean } | { error: string, dirty?: string[], busy?: boolean, leftover?: string }>}
  */
 async function remove(
@@ -645,6 +646,7 @@ function madeFolders(named: string[], tracked: Iterable<string>): (f: string) =>
  * What will vanish with the copy (t1080): the edits from git status and, below them, the files from .gitignore, including the global one.
  * Without --ignored git is silent about SESSION.md and the agents' notes, and the window said "no edits". The session journal goes first on a line of its own,
  * so as not to fall beyond the list cut. Empty means it can be deleted without a question; if git did not answer, null.
+ * With made the commits that would go with the copy are first: nobody is by to know that the agent left its branch.
  * @param {string} dir @param {string[]} [made] the folders of the preparation (remove): they do not count
  * @returns {Promise<string[] | null>}
  */
@@ -655,7 +657,12 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
   if (!lines) return null;
   const main = await projectOf(dir);
   let inMade: ((f: string) => string) | undefined;
+  let commits: string[] = [];
   if (made) {
+    const alone = ['HEAD', '--not', '--branches', '--tags', '--remotes'];
+    const log = await git(['log', '--no-show-signature', '--no-color', '-n', '20', '--format=%h %s', ...alone], dir);
+    if (log.code !== 0) return null;
+    commits = log.out.split('\n').filter(Boolean);
     const ls = await git(['ls-files', '-z'], dir);
     if (ls.code !== 0) return null;
     // Not the index alone: the agent may have taken the files of a folder out of git and put new ones there.
@@ -699,11 +706,14 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
       return true;
     }
   };
-  const changed = await withoutBrought(
-    dir,
-    lines.filter((x) => !x.startsWith('!! ')),
-    inMade,
-  );
+  const changed = [
+    ...commits,
+    ...(await withoutBrought(
+      dir,
+      lines.filter((x) => !x.startsWith('!! ')),
+      inMade,
+    )),
+  ];
   const ignored: string[] = [];
   for (const f of lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3))) if (await lost(f)) ignored.push(f);
   if (!ignored.length) return changed;
