@@ -37,7 +37,8 @@ async function changedIn(dir: string): Promise<{ how: string; f: string }[] | { 
 }
 
 /**
- * The settings files in the folders git ignores whole. A link is not followed, node_modules and another repository are not entered.
+ * The settings files in the folders git ignores whole. A link inside them is not followed, node_modules and another repository are not entered.
+ * A folder of the list can itself be a junction (git on Windows gives it as a folder): it is looked through as any other.
  * @param {string} dir @param {string[]} folders with a slash at the end @param {(f: string) => string} inMade madeFolders @param {number} limit
  * @returns {Promise<{ found: string[], unread: string[] }>} unread: the folders of the list that were not read to the end
  */
@@ -137,6 +138,8 @@ export async function seenInCopy(copy: string): Promise<{ files: string[] } | { 
  * brings every commit. Anything here means that nothing is recorded or merged, and the copy stays.
  * settings: the settings files of the person (worktree.settingsIn), by the list that lies with git's own files of the copy and outlives a restart.
  * made: the folders of the preparation and any node_modules, unless the project has files of them under git.
+ * { error, away: true }: the copy is not on the branch create gave it. Its edits would be recorded elsewhere, and the merge would bring the branch
+ * nobody has looked at, so this too means that nothing is recorded or merged.
  * @param {string} project the project folder @param {string} copy the copy folder
  * @param {{ made?: string[] }} [opt] made: the folders the preparation put there, as for worktree.remove
  */
@@ -144,11 +147,16 @@ export async function beforeRecord(
   project: string,
   copy: string,
   opt: { made?: string[] } = {},
-): Promise<{ settings: string[]; made: string[] } | { error: string }> {
+): Promise<{ settings: string[]; made: string[] } | { error: string; away?: true }> {
   const H = await ask(project, ['rev-parse', '--verify', 'HEAD']);
   if ('error' in H) return H;
   const B = await ask(copy, ['rev-parse', '--verify', 'HEAD']);
   if ('error' in B) return B;
+  const at = await ask(copy, ['rev-parse', '--symbolic-full-name', 'HEAD']);
+  if ('error' in at) return at;
+  const branch = worktree.branchOf(path.basename(copy));
+  if (at.join('').trim() !== `refs/heads/${branch}`)
+    return { error: `the copy is not on its branch ${branch}: ${at.join('').trim()}`, away: true };
   const [h, b] = [H.join('').trim(), B.join('').trim()];
   const s = await worktree.settingsIn(project, project, h, b, copy);
   if ('error' in s) return s;

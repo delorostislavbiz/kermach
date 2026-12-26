@@ -168,6 +168,9 @@ function target(dir: string, now: Date, own?: string) {
   return { root, name, dir: path.join(root, name) };
 }
 
+/** The branch of a copy by its name, which is the name of its folder too. @param {string} name */
+const branchOf = (name: string) => `kermach/${name}`;
+
 /** What git ignores: files, and a folder ignored whole as one line with a slash. */
 const LIST_IGNORED = ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'];
 /** Of that list: files, not folders, and nothing from node_modules. @param {string[]} list */
@@ -443,7 +446,7 @@ async function create(
   if (head.nogit) return { error: noGitText() };
   if (head.code !== 0) return { error: i18n.t('worktree.err3', 'the project has no commits — nothing to copy from') };
   const t = target(dir, opt.now || new Date(), opt.name);
-  const branch = `kermach/${t.name}`;
+  const branch = branchOf(t.name);
   if (fs.existsSync(t.dir))
     return {
       error: i18n.t('worktree.err4', 'a copy named {name} already exists: {dir}', { name: t.name, dir: t.dir }),
@@ -460,7 +463,11 @@ async function create(
   if ('error' in from) return from;
   fs.mkdirSync(t.root, { recursive: true });
   const add = await git(['worktree', 'add', '-b', branch, t.dir, from.base], dir);
-  if (add.code !== 0) return { error: add.err.trim().split('\n').pop() || 'git worktree add не удался' };
+  if (add.code !== 0) {
+    const error = add.err.trim().split('\n').pop() || 'git worktree add не удался';
+    // Someone took the name after the look above. By the words of git: a hook that fails leaves a folder and a branch too, but these are our own.
+    return /already exists/.test(error) ? { error, taken: true } : { error };
+  }
   const log = opt.log || (() => {});
   if (from.nested.length) log(`пропущены вложенные git без коммитов (в копию не попадают): ${from.nested.join(', ')}`);
   if (from.untracked)
@@ -609,10 +616,13 @@ async function remove(
  * @returns {(f: string) => string} takes a path from the root with forward slashes, of a folder with a slash at the end; gives the folder with one
  */
 function madeFolders(named: string[], tracked: Iterable<string>): (f: string) => string {
+  // One folder for Windows, whatever the case. Elsewhere Build is not build, and its files must not go away as those of the preparation.
+  const nameOf = (f: string) => (process.platform === 'win32' ? keyOf(f) : f);
   const own = new Set(
     named
       .map((f) => path.posix.normalize(f.replaceAll('\\', '/')).replace(/\/$/, ''))
-      .filter((f) => f && f !== '.' && !/^(\.\.(\/|$)|\/|[a-z]:)/i.test(f)),
+      .filter((f) => f && f !== '.' && !/^(\.\.(\/|$)|\/|[a-z]:)/i.test(f))
+      .map(nameOf),
   );
   const under = new Set<string>();
   for (const f of tracked)
@@ -624,7 +634,8 @@ function madeFolders(named: string[], tracked: Iterable<string>): (f: string) =>
   return (f) => {
     for (let i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) {
       const folder = f.slice(0, i);
-      if ((own.has(folder) || /(^|\/)node_modules$/.test(folder)) && !under.has(keyOf(folder))) return `${folder}/`;
+      const name = nameOf(folder);
+      if ((own.has(name) || /(^|\/)node_modules$/.test(name)) && !under.has(keyOf(folder))) return `${folder}/`;
     }
     return '';
   };
@@ -642,14 +653,19 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
   // With made nobody asks a person, so new files are asked for by name: his status.showUntrackedFiles may hide them.
   const lines = await statusOf(dir, made ? [...ask, '--untracked-files=normal'] : ask);
   if (!lines) return null;
+  const main = await projectOf(dir);
   let inMade: ((f: string) => string) | undefined;
   if (made) {
     const ls = await git(['ls-files', '-z'], dir);
     if (ls.code !== 0) return null;
-    inMade = madeFolders(made, zList(ls.out));
+    // Not the index alone: the agent may have taken the files of a folder out of git and put new ones there.
+    const known = await knownTo(dir, await headOf(main), 'HEAD');
+    if ('error' in known) return null;
+    inMade = madeFolders(made, [...known, ...zList(ls.out)]);
   }
-  const main = await projectOf(dir);
-  // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create).
+  let brought: Set<string> | undefined;
+  // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create),
+  // with made also one that is as create brought it, when the person has changed his since. When he has none any more, the copy has the last one, and it counts.
   // git collapses a folder into one line (".claude/"), so we check the folder by its files, no more than 200, and beyond that we count it as vanishing.
   // Reading through fs.promises (d318): up to 200 files of 5 MB read synchronously would hold the main process.
   let budget = 200;
@@ -667,7 +683,12 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
     }
     if (st.size > MAX_COPY_BYTES) return false; // create does not copy above the limit, so we do not compare with the main one and do not read into memory
     const m = path.join(main, rel);
-    if ((await fsp.stat(m)).size !== st.size) return false;
+    const { size } = await fsp.stat(m);
+    if (inMade) {
+      brought ||= await untouched(dir);
+      if (brought.has(keyOf(rel.split(path.sep).join('/')))) return true;
+    }
+    if (size !== st.size) return false;
     const [a, b] = await Promise.all([fsp.readFile(m), fsp.readFile(p)]);
     return a.equals(b);
   };
@@ -721,6 +742,12 @@ async function projectOf(copy: string): Promise<string | null> {
   if (!gitDir || !beside || !isGit(beside) || (main && samePath(main, beside))) return main;
   const other = await common(beside);
   return other && samePath(other, gitDir) ? beside : main;
+}
+
+/** The last commit of the project (projectOf), for git in its copy; main-worktree/HEAD is how git names the one of the main folder there. @param {string | null} project */
+async function headOf(project: string | null): Promise<string> {
+  const head = project ? await git(['rev-parse', '--verify', 'HEAD'], project) : null;
+  return head?.code === 0 ? head.out.trim() : 'main-worktree/HEAD';
 }
 
 /** @param {string} a @param {string} b */
@@ -1212,9 +1239,7 @@ async function saveCopy(
     GIT_COMMITTER_EMAIL: 'copy@kermach.local',
   };
   const project = await projectOf(dir);
-  const head = project ? await git(['rev-parse', '--verify', 'HEAD'], project) : null;
-  // The project's last commit; main-worktree/HEAD is how git names the one of the main folder in a copy.
-  const H = head?.code === 0 ? head.out.trim() : 'main-worktree/HEAD';
+  const H = await headOf(project);
   const s = await settingsIn(dir, project, H, 'HEAD', dir);
   if ('error' in s) return s;
   if (s.recorded.length) return { error: recordedText(s.recorded) };
@@ -1661,6 +1686,7 @@ export {
   isSecret,
   writeCarried,
   target,
+  branchOf,
   slug,
   leftovers,
   placeOf,

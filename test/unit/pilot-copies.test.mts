@@ -392,6 +392,18 @@ describe('the check of the project before a copy', { timeout: 120000 }, () => {
     }
   });
 
+  // Elsewhere a link is a file for git, so it is not in the list of folders.
+  it.runIf(process.platform === 'win32')(
+    'a junction that git lists as an ignored folder is looked through',
+    async () => {
+      const project = newProject({ '.gitignore': 'keys/\n' });
+      const outside = path.join(work, `outside-${count}`);
+      put(outside, { '.env': ENV });
+      fs.symlinkSync(outside, path.join(project, 'keys'), 'junction');
+      expect(ok(await pilot().beforeCopy(project)).apart).toEqual(['keys/.env']);
+    },
+  );
+
   it('git does not answer: an error, not «nothing found»', async () => {
     const dir = path.join(work, 'no-git');
     fs.mkdirSync(dir, { recursive: true });
@@ -428,6 +440,44 @@ describe('the checks of a copy', { timeout: 120000 }, () => {
     const said = (made: string[]) => pilot().beforeRecord(project, copy.path, { made });
     expect(await said(['build'])).toEqual({ settings: [], made: [] });
     expect(await said(['build', 'out/'])).toEqual({ settings: [], made: ['out/'] });
+  });
+
+  // The merge takes the branch of the copy, while the edits are recorded where its HEAD is.
+  const LEFT: [string, string[]][] = [
+    ['a commit without a branch', ['--detach']],
+    ['another branch', ['-b', 'kermach/other']],
+  ];
+  for (const [say, how] of LEFT)
+    for (const what of ['node_modules', '.env'])
+      it(`the agent committed ${what} by force and went to ${say}: stopped, the branch still has it`, async () => {
+        const project = newProject({ '.gitignore': BOTH }, { '.env': ENV });
+        const start = git(project, 'rev-parse', 'HEAD').trim();
+        const copy = await newCopy(project);
+        prepare(copy.path);
+        put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+        git(copy.path, 'add', '-f', 'src', what);
+        git(copy.path, 'commit', '-qm', 'agent');
+        git(copy.path, 'checkout', '-q', ...how, start);
+        const said = await pilot().beforeRecord(project, copy.path);
+        // As the caller does it.
+        if (!('error' in said) && ![...said.settings, ...said.made].length) await worktree.mergeCopy(project, copy);
+        expect(inHistory(project, 'HEAD', `^${start}`), 'the history').toEqual([]);
+        expect(said).toMatchObject({ error: expect.stringContaining(copy.branch), away: true });
+
+        git(copy.path, 'checkout', '-q', copy.branch);
+        const back = ok(await pilot().beforeRecord(project, copy.path));
+        expect([...back.settings, ...back.made]).toEqual([what === '.env' ? '.env' : 'node_modules/']);
+      });
+
+  it('the name of a folder of the preparation in another case: the same folder on Windows, another one elsewhere', async () => {
+    const project = newProject({ '.gitignore': '.env\n' });
+    const copy = await newCopy(project);
+    put(copy.path, { 'build/x.js': '1\n' });
+    const win = process.platform === 'win32';
+    const said = await pilot().beforeRecord(project, copy.path, { made: ['Build'] });
+    expect(said).toEqual({ settings: [], made: win ? ['build/'] : [] });
+    const r = await worktree.remove(copy.path, { made: ['Build'] });
+    expect(r).toMatchObject(win ? { removed: true } : { dirty: ['?? build/'] });
   });
 });
 
@@ -510,6 +560,53 @@ describe('the removal of a copy that was prepared', { timeout: 120000 }, () => {
     );
   });
 
+  it('... also when the agent took them out of git with a commit', async () => {
+    const project = newProject({ 'build/pack.js': '1\n' });
+    const copy = await newCopy(project);
+    git(copy.path, 'rm', '-rq', 'build');
+    git(copy.path, 'commit', '-qm', 'agent');
+    put(copy.path, { 'build/new.js': '1\n' });
+    expect(await worktree.remove(copy.path, { made: ['build'] })).toMatchObject({ dirty: ['?? build/'] });
+    // The project takes them out as well: the commit the copy was made from still has them.
+    git(project, 'rm', '-rq', 'build');
+    git(project, 'commit', '-qm', 'no build');
+    expect(await worktree.remove(copy.path, { made: ['build'] })).toMatchObject({ dirty: ['?? build/'] });
+    expect(read(copy.path, 'build/new.js')).toBe('1\n');
+  });
+
+  it('... also when it was the agent who put files of it under git', async () => {
+    const copy = await newCopy(newProject());
+    put(copy.path, { 'build/pack.js': '1\n' });
+    commit(copy.path, 'agent');
+    put(copy.path, { 'build/new.js': '1\n' });
+    expect(await worktree.remove(copy.path, { made: ['build'] })).toMatchObject({ dirty: ['?? build/new.js'] });
+  });
+
+  for (const ignore of ['build', '*.log'])
+    it(`a file with the name of a folder of the preparation is no such folder, with ${ignore} in .gitignore`, async () => {
+      const copy = await newCopy(newProject({ '.gitignore': `${ignore}\n` }));
+      put(copy.path, { build: 'work\n' });
+      const r = await worktree.remove(copy.path, { made: ['build'] });
+      expect('dirty' in r && r.dirty?.at(-1)?.replace(/^\S* +/, '')).toBe('build');
+      expect(read(copy.path, 'build')).toBe('work\n');
+    });
+
+  it('a settings file as it was brought is no work, also when the person has changed his since; the last one there is stays', async () => {
+    const { project, copy } = await ready();
+    const stopped = { dirty: [expect.any(String), '  .env'] };
+    put(project, { '.env': 'KEY=changed later\n' });
+    put(copy.path, { '.env': 'KEY=of the agent\n' });
+    expect(await worktree.remove(copy.path, { made: MADE })).toMatchObject(stopped);
+    put(copy.path, { '.env': ENV });
+    fs.rmSync(path.join(project, '.env'));
+    expect(await worktree.remove(copy.path, { made: MADE })).toMatchObject(stopped);
+    put(project, { '.env': 'KEY=changed later\n' });
+    // Without the option a person is asked, as before.
+    const asked = await worktree.remove(copy.path);
+    expect('dirty' in asked && asked.dirty).toContain('  .env');
+    expect(await worktree.remove(copy.path, { made: MADE })).toMatchObject({ removed: true });
+  });
+
   it('a name that is no folder inside the copy allows nothing', async () => {
     const project = newProject({ '.gitignore': 'notes/\n' });
     const copy = await newCopy(project);
@@ -559,6 +656,26 @@ describe('the name of a copy', { timeout: 120000 }, () => {
     // One folder for Windows, whatever the case.
     expect(await next('Pilot-T12-30')).toBe('pilot-t12-31');
     expect(await worktree.create(project, { name: 'pilot-t12-9', fromHead: true })).toMatchObject({ taken: true });
+  });
+
+  it('one that is taken while the copy is being made is told as taken, another failure of git is not', async () => {
+    const project = newProject();
+    // The folder of the copies is made after create has looked whether the name is free, and before git is called.
+    const spy = vi.spyOn(fs, 'mkdirSync').mockImplementationOnce((() => {
+      git(project, 'branch', 'kermach/pilot-t1-1');
+    }) as never);
+    try {
+      const late = await worktree.create(project, { name: 'pilot-t1-1', fromHead: true });
+      expect(late).toEqual({ error: expect.stringContaining('already exists'), taken: true });
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+    // A hook that fails leaves the folder and the branch behind: with taken the caller would go on to the next name for ever.
+    const hook = '.git/hooks/post-checkout';
+    put(project, { [hook]: '#!/bin/sh\necho no >&2\nexit 1\n' });
+    fs.chmodSync(path.join(project, hook), 0o755);
+    expect(await worktree.create(project, { name: 'pilot-t1-2', fromHead: true })).toEqual({ error: 'no' });
   });
 
   it('is only for a card', async () => {
