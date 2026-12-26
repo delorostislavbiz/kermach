@@ -3,7 +3,7 @@
     "#title": {
       "height": { "studio": "36px", "deck": "36px", "new": "48px" },
       "padding": { "studio": "0px 0px 0px 14px", "deck": "0px 0px 0px 14px", "new": "0px 0px 0px 16px" },
-      "border-width": { "studio": "0px", "new": "0px 0px 1px" }
+      "border-width": { "studio": "0px", "deck": "0px 0px 1px", "new": "0px 0px 1px" }
     },
     "#title .name": { "gap": { "studio": "9px", "deck": "7px", "new": "8px" } },
     "#bar": {
@@ -11,7 +11,8 @@
       "padding": { "studio": "6px 20px 14px", "deck": "10px 14px", "new": "0px 6px 0px 0px" },
       "gap": { "studio": "8px", "deck": "6px", "new": "8px" },
       "left": { "new": "96px" },
-      "right": { "new": "132px" }
+      "right": { "new": "132px" },
+      "border-width": { "deck": "0px 0px 1px" }
     },
     "#search": {
       "height": { "studio": "38px", "deck": "30px", "new": "30px" },
@@ -20,7 +21,7 @@
       "gap": { "studio": "9px", "deck": "7px", "new": "8px" },
       "border-radius": { "studio": "10px", "deck": "6px", "new": "6px" },
       "flex-basis": { "studio": "200px", "deck": "200px" },
-      "border-width": { "new": "1px" }
+      "border-width": "1px"
     },
     "#addMenu": {
       "height": { "new": "30px" },
@@ -70,7 +71,8 @@
       "height": { "new": "24px" },
       "padding": { "studio": "2px", "deck": "0px", "new": "2px" },
       "gap": { "studio": "2px", "new": "2px" },
-      "border-radius": { "studio": "7px", "deck": "4px", "new": "6px" }
+      "border-radius": { "studio": "7px", "deck": "4px", "new": "6px" },
+      "border-width": { "deck": "1px" }
     },
     "#vList": {
       "height": { "studio": "24px", "deck": "20px", "new": "20px" },
@@ -128,12 +130,12 @@
     },
     "#list .group": { "margin": { "studio": "0px", "deck": "10px 0px 0px", "new": "0px" } },
     "#list .row .strip": {
-      "width": { "studio": "3px", "deck": "2px", "new": "24px" },
-      "height": { "studio": "26px", "deck": "20px", "new": "24px" }
+      "width": { "studio": "3px", "deck": "2px" },
+      "height": { "studio": "26px", "deck": "20px" }
     },
-    "#title .btns": { "height": { "studio": "36px", "new": "47px" } },
+    "#title .btns": { "height": { "new": "47px" } },
     "#title .btns div": { "width": { "studio": "46px", "deck": "46px", "new": "44px" } },
-    "body.projwin": { "grid-template-columns": { "new": "240px 1200px" } },
+    "body.projwin": { "grid-template-columns": { "new": "240px minmax(0px, 1fr)" } },
     ".agents .agi.term": { "gap": { "studio": "11px", "deck": "9px", "new": "2px" } },
     "#list .row.trow .pic :is(svg, img)": { "width": { "new": "14px" }, "height": { "new": "14px" } },
     "#list .trow .nc": { "gap": { "new": "6px" } },
@@ -156,7 +158,15 @@
     "#secs #newGroup": { "border-width": { "new": "1px" } },
     "#list .row.trow": { "border-width": { "new": "0px 0px 1px" } },
     "#list.tbl .group": { "border-width": { "new": "0px 0px 1px" } },
-    "#list .thead": { "border-width": { "new": "0px 0px 1px" } }
+    "#list .thead": { "border-width": { "new": "0px 0px 1px" } },
+    "#list .wn": { "height": "16px", "min-width": "16px", "padding": "0px 5px", "border-radius": "8px" },
+    "#autosN.new::after": {
+      "width": { "new": "6px" },
+      "height": { "new": "6px" },
+      "margin": { "new": "0px 0px 0px 6px" },
+      "border-radius": { "new": "3px" }
+    },
+    ".status > .c > i": { "width": { "new": "6px" }, "height": { "new": "6px" }, "border-radius": { "new": "3px" } }
   },
   "the tiles": {
     "#list > .gcard > .group": {
@@ -176,7 +186,7 @@
       "padding": { "studio": "15px 14px 12px", "deck": "10px 12px 9px 14px", "new": "12px" },
       "gap": { "new": "4px" },
       "border-radius": { "studio": "14px", "deck": "8px", "new": "8px" },
-      "border-width": { "new": "1px" }
+      "border-width": { "deck": "1px", "new": "1px" }
     },
     "#list > .gcard > .tiles > .tile > .top": { "gap": "8px" },
     "#list > .gcard > .tiles > .tile .tpic": {
@@ -205,6 +215,10 @@
       "min-height": { "new": "16px" },
       "padding": { "new": "0px 0px 0px 32px" }
     },
-    "#list.tl .group": { "border-width": { "new": "0px 0px 1px" } }
+    "#list.tl .group": { "border-width": { "new": "0px 0px 1px" } },
+    "#list .wn": { "height": "16px", "min-width": "16px", "padding": "0px 5px", "border-radius": "8px" },
+    "#list .tiles": {
+      "grid-template-columns": { "studio": "repeat(auto-fill, minmax(196px, 1fr))", "deck": "repeat(auto-fill, minmax(190px, 1fr))", "new": "repeat(auto-fill, minmax(200px, 1fr))" }
+    }
   }
 }

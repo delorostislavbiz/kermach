@@ -72,7 +72,6 @@
     },
     ".dlg .set-nav": { "flex-basis": "200px" },
     ".dlg .set-pane > .frm": { "gap": "8px" },
-    "span[style*=\"width\"]": { "width": { "new": "72px" } },
     ".dlg .stopr": {
       "gap": { "new": "12px" },
       "padding": { "new": "10px 0px 0px" },

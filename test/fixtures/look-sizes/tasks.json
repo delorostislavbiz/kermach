@@ -47,7 +47,7 @@
     },
     "#tlist .task": {
       "min-height": { "studio": "32px", "deck": "32px", "new": "34px" },
-      "padding": { "studio": "3px 8px", "new": "2px 8px" },
+      "padding": { "studio": "3px 8px", "deck": "3px 8px", "new": "2px 8px" },
       "margin": { "studio": "1px 0px", "deck": "1px 0px", "new": "0px" },
       "gap": "6px",
       "border-radius": { "studio": "6px", "deck": "6px", "new": "0px" }
@@ -98,9 +98,9 @@
       "min-width": "210px",
       "padding": { "studio": "5px", "deck": "5px", "new": "4px" },
       "border-radius": { "studio": "10px", "deck": "10px", "new": "6px" },
-      "border-width": { "studio": "1px", "new": "1px" },
-      "max-width": "1424px",
-      "max-height": "884px"
+      "border-width": "1px",
+      "max-width": "calc(100vw - 16px)",
+      "max-height": "calc(100vh - 16px)"
     },
     "#menu > .mi": {
       "min-height": { "new": "28px" },
@@ -116,8 +116,8 @@
   "a task": {
     "#dlg": {
       "border-radius": { "studio": "10px", "deck": "10px", "new": "6px" },
-      "border-width": { "studio": "1px", "new": "1px" },
-      "top": "118px",
+      "border-width": "1px",
+      "top": "calc(36px + max(10px, (100vh - 736px) / 2))",
       "width": "880px",
       "height": "700px"
     },
@@ -190,7 +190,7 @@
       "padding": "2px 4px",
       "margin": "0px 0px 0px -5px"
     },
-    ".ddesc": { "width": { "studio": "522px", "deck": "522px", "new": "530px" }, "border-width": "1px" },
+    ".ddesc": { "width": "calc(100% - 28px)", "border-width": "1px" },
     ".addline": { "gap": "8px", "padding": "4px 8px" },
     ".addline input": { "padding": "3px 0px" },
     ".cm": { "padding": "10px 0px 0px", "margin": "10px 0px 0px", "border-width": "1px 0px 0px" },
@@ -205,8 +205,8 @@
     ".tog": { "width": "30px", "height": "17px", "border-radius": "9px" },
     ".tog::after": { "left": "2px", "top": "2px", "width": "13px", "height": "13px" },
     "#dlg:not([hidden])": {
-      "grid-template-columns": { "new": "598px 280px" },
-      "grid-template-rows": { "new": "44px 654px" }
+      "grid-template-columns": { "new": "minmax(0px, 1fr) 280px" },
+      "grid-template-rows": { "new": "44px minmax(0px, 1fr)" }
     },
     "h3": { "border-width": "0px 0px 1px" },
     ".dr": { "border-width": "0px 0px 0px 1px" },

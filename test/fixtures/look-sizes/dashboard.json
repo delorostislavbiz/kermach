@@ -80,6 +80,9 @@
     ".card": { "border-width": { "studio": "1px", "deck": "1px", "new": "1px 1px 1px 3px" } },
     ".ask": { "border-width": "1px" },
     "#title .btns div": { "width": "46px" },
-    ".card:not([data-att=\"wait\"])": { "padding-left": { "new": "14px" } }
+    ".card:not([data-att=\"wait\"])": { "padding-left": { "new": "14px" } },
+    ".grid": {
+      "grid-template-columns": { "studio": "repeat(auto-fill, minmax(min(320px, 100%), 1fr))", "deck": "repeat(auto-fill, minmax(min(320px, 100%), 1fr))", "new": "repeat(auto-fill, minmax(max(min(280px, 100%), 33.3333% - 6.66667px), 1fr))" }
+    }
   }
 }

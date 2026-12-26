@@ -4,9 +4,15 @@
 //   { "studio": "36px", "deck": "36px", "new": "46px" }    "new" is Kermach and Termius Dark; a look that is not named has
 //                                          no such element, or its styles give no number for it
 // A selector may end with ::before or ::after: the part that the styles draw is measured.
-// A size that follows from the text does not belong in a table: the fonts of a runner of CI are others. The check holds that
-// itself: each screen is measured twice, the second time in another, far larger font, and a number that moved is red.
-// The scale and the size of the page are set here, so the screen of the computer does not matter either.
+// A table has only what the styles say: a size that follows from the text or from the room that is left does not belong in it,
+// the fonts of a runner of CI are others. The check holds that itself. It reads each number twice, from the page and from the
+// styles alone, without a layout, and then again in two other fonts, one far larger and one far smaller.
+//   - A number of the page that the styles do not say is red. A share of the room stands in a table as the styles say it:
+//     "240px minmax(0px, 1fr)", "calc(100% - 28px)", "calc(100vw - 32px)". Its own numbers are held, what the page makes of it is not.
+//   - What the styles say in units of the text moves in another font, and that is red.
+//   - An element that the page squeezes when the text grows is held to what the styles say.
+// The scale and the size of the page are set here, so the screen of the computer does not matter either. The looks have pages of
+// two sizes: a number that the page counted from its own size is not the same in both.
 // To change a number: change it in the style and in the table; a red line says what the page has now.
 // A part of a table may have a file of its own, `settings-look.json`: what stands before the first dash is the window.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=sizes); env as in browser-views.cjs.
@@ -58,6 +64,9 @@ const card = (id, lane, more = {}) => ({
   last: { at: Date.parse(AT), src: 'git' },
   ...more,
 });
+/** A picture of one point. */
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const agent = (id, title) => ({ id, title, canModel: true, models: ['one', 'two'] });
 /**
  * The answers this file gives instead of main: what they are about (automations, agents, conversations) is made up, so
@@ -78,6 +87,7 @@ const ANSWERS = {
     keySet: true,
     spend: { from: AT, spent: 1, limit: 10, subRuns: 1, share: 0.1, unpriced: 0, estimated: 0 },
   },
+  'automations auto:summary': { n: 3, unseen: true, foreign: false },
   'automations auto:runs': [RUN],
   'automations auto:run': { result: RUN, md: 'The answer.', files: [], more: 0, work: '', copyState: '' },
   'dashboard dashboard:list': {
@@ -92,6 +102,9 @@ const ANSWERS = {
       card('two', 'quiet', { open: false }),
     ],
   },
+  'history waitCount': { n: 3 },
+  /** By the id of a project: filled in when the project of the check is known. */
+  'history history:waits': { counts: {} },
   'history handoffOf': { agent: 'claude', id: 'c1' },
   'history handoffInfo': {
     from: 'claude',
@@ -109,6 +122,7 @@ const handle = electron.ipcMain.handle.bind(electron.ipcMain);
 electron.ipcMain.handle = (channel, answer) =>
   handle(channel, (e, ...args) => {
     const key = `${args[0]} ${args[1]}`;
+    if (channel === 'term:image') return { url: PICTURE };
     if (channel !== 'plugin:call' || !(key in ANSWERS)) return answer(e, ...args);
     given.add(key);
     return ANSWERS[key];
@@ -144,8 +158,15 @@ fs.writeFileSync(path.join(DEEP, 'more.txt'), 'one\ntwo\n');
 
 /** The looks of Windows; Glass is of macOS only (main/ui-themes.ts). */
 const LOOKS = ['studio', 'deck', 'kermach', 'termius'];
-/** The page of every window: larger than any step of the styles for a narrow or a low one. */
-const VIEW = { width: 1440, height: 900 };
+/**
+ * The page of every window: larger than any step of the styles for a narrow or a low one. Half of the looks have another,
+ * so a number that the page makes of its own size is not the same in all of them.
+ */
+const VIEWS = [
+  { width: 1440, height: 900 },
+  { width: 1600, height: 1000 },
+];
+const viewOf = (look) => VIEWS[LOOKS.indexOf(look) % 2] || VIEWS[0];
 const DIR = path.join(__dirname, '..', 'fixtures', 'look-sizes');
 /** @type {Record<string, Record<string, Record<string, Record<string, string | Record<string, string>>>>>} */
 const TABLES = {};
@@ -163,18 +184,20 @@ const wantedIn = (value, look) =>
 
 // Nothing moves: a hidden window draws no frames, and a transition would stand at its beginning.
 const STILL = '*, *::before, *::after { transition: none !important; animation: none !important; }';
-// Far larger than any font of a runner: an element that gives way only when the text around it grows is found too.
-const OTHER_FONT = `* {
-  font: 22px/2.2 "Courier New", monospace !important;
-  letter-spacing: 6px !important;
-}`;
+// Far larger than any font of a runner, and far smaller: what gives way only when the text around it grows is found too.
+const OTHER_FONTS = [
+  '* { font: 40px/2.5 "Courier New", monospace !important; letter-spacing: 10px !important; }',
+  '* { font: 7px/1 "Arial Narrow", sans-serif !important; letter-spacing: 0 !important; }',
+];
 /**
  * In the page: of each selector, what its first element on the screen has for each property, null when there is no such
- * element; the same in the other font; the size of a word in the two, which must differ; the size and the scale of the page.
- * It is one task of the page: no frame is drawn in the other font, and nothing of the page learns of it.
+ * element. `page` is what the layout made of it. `styles` is what the styles give, read while the element is not laid out:
+ * a share of the room (`1fr`, `100%`, `auto`) is still a share then, and nothing is squeezed. Both in the own font and in
+ * the others, with the size of a word in each, which must differ; the size and the scale of the page. It is one task of
+ * the page: no frame is drawn in another font or without an element, and nothing of the page learns of it.
  */
-const read = (asked, font) => {
-  const found = Object.entries(asked).map(([selector, names]) => {
+const read = (asked, fonts) => {
+  const found = Object.entries(asked).map(([selector, row]) => {
     // A drawn part is not an element: its element is looked for, and the styles are asked for the part. A part that the
     // styles do not draw has numbers too, so its content is looked at.
     const [, of, part] = /^(.*?)(::before|::after)?$/.exec(selector);
@@ -183,34 +206,65 @@ const read = (asked, font) => {
       const style = part && getComputedStyle(el, part);
       return !style || (style.content !== 'none' && style.display !== 'none');
     };
-    return { names, part, el: [...document.querySelectorAll(of)].find(seen) };
+    const all = [...document.querySelectorAll(of)];
+    return { of, part, row, all, el: all.find(seen) };
   });
   const word = document.createElement('span');
   word.textContent = 'illustration';
   word.style.position = 'fixed';
   document.body.append(word);
+  /** Reads under one more sheet. */
+  const under = (css, ask) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets.push(sheet);
+    const got = ask();
+    document.adoptedStyleSheets.pop();
+    return got;
+  };
+  const values = ({ el, part, row }) => {
+    const style = el && getComputedStyle(el, part);
+    return style ? Object.keys(row).map((n) => style.getPropertyValue(n)) : null;
+  };
+  // A rule of `@container` asks a box that is laid out: such boxes, and what holds them, are hidden after all the others.
+  const boxes = [...document.querySelectorAll('*')].filter((x) => getComputedStyle(x).containerType !== 'normal');
+  const late = found.map(({ all }) => all.some((x) => boxes.some((box) => x.contains(box))));
+  /** What the styles give for the rows of one turn. The layer is there for its `!important`, which wins over any other. */
+  const given = (turn) => {
+    const of = found.flatMap((r, k) => (late[k] === turn ? [r.of] : [])).join();
+    return under(`@layer { ${of} { display: none !important; } }`, () =>
+      found.map((r, k) => (late[k] === turn ? values(r) : null)),
+    );
+  };
   const now = () => {
     const { width, height } = word.getBoundingClientRect();
-    const rows = found.map(({ names, part, el }) => {
-      const style = el && getComputedStyle(el, part);
-      return style ? names.map((n) => style.getPropertyValue(n)) : null;
-    });
-    return { rows, word: `${width}x${height}` };
+    const [first, second] = [given(false), given(true)];
+    return { page: found.map(values), styles: found.map((_, k) => first[k] || second[k]), word: `${width}x${height}` };
   };
   const own = now();
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(font);
-  document.adoptedStyleSheets.push(sheet);
-  const other = now();
-  document.adoptedStyleSheets.pop();
+  const others = fonts.map((font) => under(font, now));
+  // A share of the window is a number already: the browser makes the one of the table a number too.
+  const wanted = found.map(({ row }) =>
+    Object.entries(row).map(([name, value]) => {
+      if (!/\dv[wh]\b/.test(value)) return value;
+      word.style.setProperty(name, value);
+      return getComputedStyle(word).getPropertyValue(name);
+    }),
+  );
   word.remove();
-  return { own, other, page: `${innerWidth}x${innerHeight} at ${devicePixelRatio}` };
+  return { own, others, wanted, view: `${innerWidth}x${innerHeight} at ${devicePixelRatio}` };
 };
 
-/** The page of a window gets the size and the scale of this check. */
+/** The page of a window gets the size of the look and the scale of this check. */
+const sized = async (wc, look) => {
+  const view = viewOf(look);
+  await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { ...view, deviceScaleFactor: 1, mobile: false });
+  await until(() => wc.executeJavaScript(`innerWidth === ${view.width} && innerHeight === ${view.height}`));
+};
+/** Nothing moves in the page of a window from now on. */
 const steady = async (wc) => {
   if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
-  await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { ...VIEW, deviceScaleFactor: 1, mobile: false });
+  await sized(wc, LOOKS[0]);
   await wc.executeJavaScript(`(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(${JSON.stringify(STILL)});
@@ -221,38 +275,52 @@ const steady = async (wc) => {
 
 /** The screens that were measured, `table, screen, look`. */
 const measured = new Set();
+/** The sizes that the page squeezes when the text grows: of these only what the styles give is held. */
+const squeezed = new Set();
 /** Holds the page to the rows of a screen in this look. Every number that differs has a line of its own. */
 const sizes = async (wc, look, table, screen) => {
   const where = `${table}, ${screen}, ${look}`;
   measured.add(where);
   /** @type {Record<string, Record<string, string>>} */
-  const wanted = {};
+  const asked = {};
   for (const [selector, row] of Object.entries(TABLES[table]?.[screen] || {}))
     for (const [name, value] of Object.entries(row)) {
       const want = wantedIn(value, look);
-      if (want !== undefined) (wanted[selector] ||= {})[name] = want;
+      if (want !== undefined) (asked[selector] ||= {})[name] = want;
     }
-  const asked = Object.fromEntries(Object.entries(wanted).map(([s, row]) => [s, Object.keys(row)]));
-  const ask = () => wc.executeJavaScript(`(${String(read)})(${JSON.stringify(asked)}, ${JSON.stringify(OTHER_FONT)})`);
+  const ask = () => wc.executeJavaScript(`(${String(read)})(${JSON.stringify(asked)}, ${JSON.stringify(OTHER_FONTS)})`);
+  /** What is wrong with a number, nothing when all is right. `styles` and `page`: in the own font, then in the others. */
+  const wrongIn = (selector, name, want, styles, page) => {
+    if (styles[0] !== want)
+      return page[0] === want
+        ? `is ${want} on the page, and no number of the styles: they say ${styles[0] || 'nothing'}`
+        : `is ${styles[0] || 'nothing'}, the table says ${want}`;
+    const moved = styles.find((x) => x !== want);
+    if (moved) return `follows the text: ${want}, then ${moved}`;
+    // A share of the room: the page makes a number of it that is nobody's.
+    if (/%|fr\b|auto|calc|repeat/.test(want) || page[0] === want) return '';
+    if (page.every((x) => x === page[0])) return `is ${page[0]} on the page, the styles say ${want}`;
+    squeezed.add(`${where}: ${selector} { ${name} } is ${page.join(', then ')}, not ${want}`);
+    return '';
+  };
   let n = 0;
   /** What differs, a line for each. */
   const compare = (got) => {
     const wrong = [];
-    const page = `${VIEW.width}x${VIEW.height} at 1`;
-    if (got.page !== page) wrong.push(`the page is ${got.page}, not ${page}`);
-    if (got.own.word === got.other.word)
-      wrong.push('the other font changed nothing: what follows the text is not found');
+    const view = `${viewOf(look).width}x${viewOf(look).height} at 1`;
+    if (got.view !== view) wrong.push(`the page is ${got.view}, not ${view}`);
+    if (got.others.some((x) => x.word === got.own.word))
+      wrong.push('another font changed nothing: what follows the text is not found');
     n = 0;
-    for (const [k, [selector, row]] of Object.entries(wanted).entries()) {
-      const [first, second] = [got.own.rows[k], got.other.rows[k]];
-      if (!first) wrong.push(`${selector}: not on the screen`);
+    for (const [k, selector] of Object.keys(asked).entries()) {
+      if (!got.own.page[k]) wrong.push(`${selector}: not on the screen`);
       else
-        for (const [i, [name, want]] of Object.entries(row).entries()) {
+        for (const [i, name] of Object.keys(asked[selector]).entries()) {
           n++;
-          const is = first[i];
-          if (is !== want) wrong.push(`${selector} { ${name} } is ${is || 'nothing'}, the table says ${want}`);
-          else if (second?.[i] !== is)
-            wrong.push(`${selector} { ${name} } follows the text: ${is}, then ${second?.[i]}`);
+          const want = got.wanted[k][i];
+          const [styles, page] = ['styles', 'page'].map((what) => [got.own, ...got.others].map((x) => x[what][k]?.[i]));
+          const line = wrongIn(selector, name, want, styles, page);
+          if (line) wrong.push(`${selector} { ${name} } ${line}`);
         }
     }
     return wrong;
@@ -263,7 +331,7 @@ const sizes = async (wc, look, table, screen) => {
   await until(async () => {
     const got = await ask();
     wrong = compare(got);
-    return !wrong.length || (++turn >= 10 && got.own.rows.every(Boolean));
+    return !wrong.length || (++turn >= 10 && got.own.page.every(Boolean));
   }, 30);
   check(`${where}: ${n} numbers`, n > 0 && !wrong.length);
   for (const line of wrong) check(`${where}: ${line}`, false);
@@ -301,11 +369,25 @@ const steps = async (p, d) => {
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   };
+  /** A press of a key with Ctrl held; the focus is not in a terminal, which would take it. */
+  const withCtrl = (name) =>
+    js(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown',
+      { key: ${JSON.stringify(name)}, code: ${JSON.stringify(name)}, ctrlKey: true, bubbles: true, cancelable: true })); true`);
+  /** An event of the mouse in the terminal on the screen, `down` points under its first letters. */
+  const mouse = (type, down = 0) =>
+    js(`(() => {
+      const el = document.querySelector('#panes > .pane.on .xterm-screen');
+      const { x, y } = el.getBoundingClientRect();
+      el.dispatchEvent(new MouseEvent(${JSON.stringify(type)}, { clientX: x + 12, clientY: y + 6 + ${down}, bubbles: true, view: window }));
+      return true;
+    })()`);
   const wear = async (ui) => {
     look = ui;
     await js(`window.kermach.settings.set(${JSON.stringify({ ui })}).then(() => true)`);
-    for (const wc of [p.wc, ...Object.values(others)])
+    for (const wc of [p.wc, ...Object.values(others)]) {
       await until(() => wc.executeJavaScript(`document.documentElement.dataset.ui === ${JSON.stringify(ui)}`));
+      await sized(wc, ui);
+    }
   };
   const windowOf = async (name, page, open) => {
     await js(`${open}.then(() => true)`);
@@ -324,6 +406,7 @@ const steps = async (p, d) => {
   };
 
   await steady(p.wc);
+  ANSWERS['history history:waits'].counts[String(new URL(p.wc.getURL()).searchParams.get('id'))] = 3;
   await windowOf('projects', 'renderer/dist/projects.html', 'window.kermach.projects.window()');
   const call = (id, ...args) => `window.kermach.plugin.call(${[id, ...args].map((x) => JSON.stringify(x)).join()})`;
   await windowOf('dashboard', 'plugins/dashboard/', call('dashboard', 'dashboard:open'));
@@ -337,9 +420,14 @@ const steps = async (p, d) => {
     await wear(ui);
     await at('project', 'an empty window');
   }
-  const sid = await d.tab('agent', 'claude');
+  const said = "process.stdin.setRawMode(true); process.stdin.resume(); console.log('[Image #1] ready')";
+  const sid = await d.tab('agent', 'claude', { args: ['-e', said] });
   await d.tab('shell', 'shell');
   const row = `#list .term[data-sid="${sid}"]`;
+  /** The color of a kind of tab is no color of its own. */
+  const KIND = '#ECA855';
+  const colored = (color) =>
+    js(`window.kermach.term.update(${JSON.stringify(sid)}, ${JSON.stringify({ color })}).then(() => true)`);
 
   for (const ui of LOOKS) {
     await wear(ui);
@@ -353,6 +441,27 @@ const steps = async (p, d) => {
     await at('project', 'the menu "+"');
     await press('#plus');
     await gone('#adds');
+    await colored('#7B5CD6');
+    await shown('.pane.on.tinted');
+    await at('project', 'a tab with a color of its own');
+    await colored(KIND);
+    await gone('.pane.on.tinted');
+    await withCtrl('Tab');
+    await shown('#tabSwitcher');
+    await at('project', 'the list of Ctrl+Tab');
+    await withCtrl('Escape');
+    await gone('#tabSwitcher');
+    // The pointer comes from below to the first letters of the terminal: there is the name of a picture.
+    // Once more while there is no card: the terminal may not have drawn its text yet.
+    for (let i = 0, card = false; i < 5 && !card; i++) {
+      await mouse('mousemove', 200);
+      await mouse('mousemove');
+      card = !!(await until(() => js(onScreen('.img-card img')), 15));
+    }
+    await shown('.pane.on .img-card img');
+    await at('project', 'the card of a picture');
+    await mouse('mouseleave');
+    await gone('.img-card');
     await press('#layoutBtn');
     await choose('k:cols2');
     await shown('#panes > .lgrip.v');
@@ -438,6 +547,8 @@ const steps = async (p, d) => {
       else await js(`window.KermachMarkdownOpen(${JSON.stringify(NOTES)}).then(() => true)`);
       await shown(`#panes > .pane.page ${part}`);
       if (!item) await press('#panes > .pane.page .mdseg [data-v="edit"]');
+      // The text of a file is behind its name.
+      if (screen === 'Prompts' && (await shown('.prctx summary'))) await press('.prctx summary');
       await at('pages', screen);
       await press('#tabs .tab.on .x');
       await gone('#panes > .pane.page');
@@ -501,6 +612,7 @@ const steps = async (p, d) => {
   const spare = Object.keys(ANSWERS).filter((k) => !given.has(k));
   check('every made up answer was asked for', !spare.length, spare.join(', '));
   info(`${measured.size} screens in ${LOOKS.length} looks`);
+  for (const line of squeezed) info(`held to the styles only, the text squeezes it: ${line}`);
 };
 
 run(steps);

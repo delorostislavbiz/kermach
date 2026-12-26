@@ -1,7 +1,7 @@
 {
   "files": {
     "#right": {
-      "width": { "studio": "350px", "new": "380px" },
+      "width": { "studio": "350px", "deck": "350px", "new": "380px" },
       "padding": { "deck": "0px", "new": "34px 0px 0px" },
       "border-width": { "studio": "0px", "deck": "0px 0px 0px 1px", "new": "0px 0px 0px 1px" }
     },
@@ -104,7 +104,8 @@
     "#plugin-history-panel .seg span": {
       "height": { "new": "30px" },
       "padding": { "studio": "2px 8px", "deck": "2px 8px", "new": "0px 8px" },
-      "border-radius": { "studio": "5px", "deck": "5px", "new": "0px" }
+      "border-radius": { "studio": "5px", "deck": "5px", "new": "0px" },
+      "border-width": { "studio": "1px", "deck": "1px" }
     },
     "#plugin-history-panel .seg select": {
       "height": { "new": "30px" },
@@ -193,6 +194,13 @@
     },
     "#plugin-git-panel .grow.file[style*=\": 44px\"]": {
       "padding": { "studio": "1px 12px 1px 44px", "deck": "1px 12px 1px 44px", "new": "0px 6px 0px 32px" }
+    },
+    "#rtabs .wn": {
+      "height": { "new": "16px" },
+      "min-width": { "new": "16px" },
+      "padding": { "new": "0px 5px" },
+      "border-radius": { "new": "8px" },
+      "margin": { "new": "0px 0px 0px 6px" }
     }
   }
 }
