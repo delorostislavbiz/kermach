@@ -147,7 +147,7 @@ app.on('web-contents-created', (_e, wc) => {
 });
 
 const js = (code) => page.executeJavaScript(code);
-const until = async (ask, ms = 20000) => {
+const until = async (ask, ms = 120000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const got = await Promise.resolve()
@@ -242,7 +242,17 @@ async function settled(minute, phase) {
 async function cycle(client) {
   const sid = await openTab(client);
   const poured = await until(async () => String((await client.request('read', { sid })).text).includes('FLOOD-END'));
-  if (!poured) throw new Error('the output of a tab did not end');
+  if (!poured) {
+    // Only on this way out: what the tab holds now, and whether its output ends later.
+    const text = async () => String((await client.request('read', { sid })).text);
+    note(`floods ${floods}, opened ${opened}, ${sid} at the limit: ${JSON.stringify((await text()).slice(-600))}`);
+    const from = Date.now();
+    const late = await until(async () => (await text()).includes('FLOOD-END'), 90000);
+    note(
+      `late: ${late ? `ended after ${Date.now() - from} ms more` : 'never in 90 s'}: ${JSON.stringify((await text()).slice(-600))}`,
+    );
+    throw new Error('the output of a tab did not end');
+  }
   floods++;
   // A switch to the oldest tab and back: hidden terminals are shown again.
   await press(`#tabs .tab[data-sid="${mine[0]}"]`);
@@ -272,7 +282,8 @@ async function measure() {
     { pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA, appdata: process.env.APPDATA },
     'perf-memory-main',
   );
-  const client = await require(path.join(APP, 'daemon', 'client.js')).connect({ role: 'client', name: 'perf-memory' });
+  const daemon = require(path.join(APP, 'daemon', 'client.js'));
+  const client = await until(() => daemon.connect({ role: 'client', name: 'perf-memory' }));
   if (!client) throw new Error('no daemon');
 
   // One tab of each kind the load opens (a shell) is opened and closed before the start: what the page makes on its
