@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const checkAllow = require('../roadmap/check-allow');
 const checkRun = require('../roadmap/check-run');
+const checkClose = require('../roadmap/check-close');
 
 const DIR = path.join('.kermach', 'credits');
 const NAME_RE = /^c(\d{1,6})\.md$/;
@@ -928,7 +929,11 @@ async function run(dir, id, opt) {
       log(`--- как проверить: ${cmd} (${ck.st}, код ${ck.code}, ${Math.round(ck.ms / 1000)} с)\n${plain(ck.out).trimEnd()}`);
       say(ck.out);
       const last = plain(ck.out).trim().split('\n').pop() || '';
-      if (ck.st === 'passed') { status = 'прошло'; result = `прошло: проверка прошла (${cmd})`; }
+      if (ck.st === 'passed') {
+        status = 'прошло'; result = `прошло: проверка прошла (${cmd})`;
+        // The window does not take the word of the job file for it, but on the same files it does not run the command a second time.
+        if (h.card) checkClose.passed(path.join(opt.dataDir, 'plugins-data', 'roadmap'), dir, h.card, cmd, await checkClose.printOf(copy));
+      }
       else if (ck.st === 'failed') result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
       else if (ck.st === 'timeout') result = `не прошло: проверка не уложилась в ${checkRun.LIMIT_MS / 60000} мин и остановлена (${cmd})`;
       else if (ck.why === 'refused') result = `не проверено: ${ck.what}`;

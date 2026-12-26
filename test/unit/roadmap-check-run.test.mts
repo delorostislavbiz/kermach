@@ -562,6 +562,17 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     });
   });
 
+  it('leaves the result for the window, about the files of the copy', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' } });
+    cp.execFileSync('git', ['init', '-q'], { cwd: b.copy });
+    const job = await b.send('t1');
+    await b.allow('t1');
+    expect((await b.run(job)).status).toBe('прошло');
+    const rule = require('../../plugins/roadmap/check-close.js');
+    const { last } = rule.read(path.join(dir, 'data', 'plugins-data', 'roadmap'), b.project).cards.t1;
+    expect(last).toMatchObject({ st: 'passed', line: 'node test/ok.cjs', print: await rule.printOf(b.copy) });
+  });
+
   it('does not go when the line has been changed since the card was sent', async () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
     await b.allow('t1', 'node {files}');

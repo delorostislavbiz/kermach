@@ -230,7 +230,7 @@ const HEAD_KEYS = {
 /** Own header keys of a card from FORMAT.md (t830): update writes them, and they are read like other foreign keys in extra. */
 // t1753: mcp is the MCP servers a card asks for (agents.cardMcp).
 // t2182: mode and mode-since of the passport are written by kermach roadmap mode (the project mode and the time it was switched on).
-const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'], f: [], d: [], passport: ['lang', 'mode', 'mode-since'] };
+const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'check_result', 'tries', 'mcp'], f: [], d: [], passport: ['lang', 'mode', 'mode-since'] };
 
 /**
  * @typedef {{ file: string, reason: string }} Problem

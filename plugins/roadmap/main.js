@@ -44,6 +44,7 @@ const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
 const checkAllow = require('./check-allow');
+const checkWatch = require('./check-watch');
 const tabAsk = require('./tab-ask');
 const view = require('./view');
 /** The tab stands on a question of the agent: nothing was typed into it (#425). The typeTo answer. */
@@ -1548,6 +1549,7 @@ module.exports = (ctx) => {
    * @returns {Promise<boolean>}
    */
   const soloOnDisk = async () => {
+    if (cmdChecks.any()) return true;
     try {
       const dir = board.root(project);
       const names = (await fs.promises.readdir(dir)).filter((n) => /^f\d{1,6}\.md$/.test(n));
@@ -1571,6 +1573,24 @@ module.exports = (ctx) => {
   };
   /** t1500: the board has a "solo" phase (solo: yes). @param {any} b */
   const anySolo = (b) => !!b && Array.isArray(b.phases) && (() => { const own = board.projectMode(project); return b.phases.some((/** @type {any} */ f) => mainWorks(project, f, own) || soloOffAt(f) > 0); })();
+  /** "Done" stands only after the check command of the card has passed, whatever way it came (check-watch.js). */
+  const cmdChecks = checkWatch.watch({
+    dataDir: ctx.dataDir, project, retryMs: WRITE_RETRY_MS, tellMs: TELL_RETRY_MS, typedMs: TELL_WAIT_MS, leftClosed: LEFT_CLOSED,
+    log: (m) => ctx.log(m), stopped: () => stopped, sync: () => { void sync(); }, changed: () => { if (panelOn) void sendSnapshot(); },
+    runs: runsOf, solos: soloOf, patchRuns, writeStatus, card: (id) => cardNowOf(id), terminals: () => ctx.terminals(), tabOf: runTabOf,
+    busy: (t) => askOf(t), hold: (k, sid, what) => askHold(k, sid, what), free: (k) => { askEnd(k); }, typed: (sid) => typedIn(sid),
+    type: (sid, text) => typeTo(sid, prompt.defuseAt(text)), sent: (sid, text, line) => { afterEnter(sid, prompt.defuseAt(text), line); },
+    ask: (id, run, q) => {
+      tells.push({ id, kind: 'wait', sid: String((run && run.sid) || ''), from: run && typeof run.from === 'string' ? run.from : '', q, at: Date.now() });
+      askMainMark(id, cardNowOf(id));
+      tellFlush();
+    },
+    file: (id, text) => {
+      const name = `${id}-check.txt`;
+      fs.writeFileSync(path.join(ownDir(project, GRADES_DIR, 'разборы проверяющего'), name), text);
+      return `${GRADES_DIR.split(path.sep).join('/')}/${name}`;
+    },
+  });
   /** The check commands of the cards as their agent gets them (check-allow.js); an error means the cards do not start. @param {any[]} cards @returns {{ undo: () => void } | { error: string }} */
   const keepLines = (cards) => {
     const ids = cards.map((c) => c.id).join(', ');
@@ -1670,6 +1690,7 @@ module.exports = (ctx) => {
         if (rec !== recs[id]) ch[id] = rec;
         continue;
       }
+      if (cmdChecks.held(c)) { if (rec !== recs[id]) ch[id] = rec; continue; }
       if (!rec) {
         // "Done" without a noticed "in work" (the window was closed): the start is GRADE_SOLO_BACK_MS before closed:, otherwise the checker would not see changes.
         const closed = Date.parse(String(c.closed || '').replace(' ', 'T'));
@@ -1785,7 +1806,7 @@ module.exports = (ctx) => {
     // The warm-up is asynchronous, fresh was started after this place: a read by it will not give text before the edit.
     await board.prime(project, { fresh: true });
     if (stopped) return;
-    { const b0 = board.read(project, { primed: true }); if ((anySolo(b0) || Object.keys(soloOf()).length) && !b0.errors.some((e) => e.file === board.DIR)) soloPass(b0); }
+    { const b0 = board.read(project, { primed: true }); cmdChecks.pass(b0); if ((anySolo(b0) || Object.keys(soloOf()).length) && !b0.errors.some((e) => e.file === board.DIR)) soloPass(b0); }
     if (!Object.keys(runsOf()).length && !Object.keys(pastOf()).length) return;
     // t1513: a batch tab finished its turn: whether the last answer ends with a question. The daemon reply.ask (pick in terminals.js, t1717) sees only a "?" at the end of the answer,
     // so if it is not there, by the screen text, before the waits below. If the screen could not be read, we count it a question: an extra "waits for an answer" is better than a missed question.
@@ -1815,10 +1836,11 @@ module.exports = (ctx) => {
     if (stopped) return;
     // Records go after the daemon answer (t555): while it answered, a card could have been launched or relaunched. After this there are no waits until patchRuns.
     // A launch newer than the daemon question we skip: its tab may not be in the answer, it is not a "pause".
-    const mine = runsOf();
     const b = board.read(project, { primed: true });
     // The board folder itself cannot be read (it leads outside the project): nothing is known about the cards, we do not touch records.
     if (b.errors.some((e) => e.file === board.DIR)) return;
+    cmdChecks.stops(b);
+    const mine = runsOf();
     const hurt = new Set(b.errors.map((e) => cardOf(e.file)));
     hushSync(b, r.tabs);
     /** @type {Record<string, any>} */
@@ -1859,7 +1881,7 @@ module.exports = (ctx) => {
     const gradeSid = new Set();
     for (const [x, m] of Object.entries(mine)) {
       const cx = b.cards.find((y) => y.id === x);
-      if (Array.isArray(m.batch) && !m.gone && cx && cx.status === 'готово' && !(m.grade && m.grade.st === 'done') && !grader.skipOf(cx, board.cardStart(project).check)) gradeSid.add(m.sid);
+      if (Array.isArray(m.batch) && !m.gone && cx && cx.status === 'готово' && (cmdChecks.held(cx) || (!(m.grade && m.grade.st === 'done') && !grader.skipOf(cx, board.cardStart(project).check)))) gradeSid.add(m.sid);
     }
     // t2002: after an answer to the agent (ans in the record) the tab is still done: it is the old turn with the old question until it has been in working (workedAt),
     // but no longer than ANSWER_HOLD_MS. We do not change the status of such a tab and do not send "continue"; by the end of the term the check wakes itself.
@@ -1917,6 +1939,8 @@ module.exports = (ctx) => {
       // t2076: a "pause" without gone written by the check is also its own: otherwise the launch would be forgotten without the "stuck" position and the main session line.
       const own = c && (run.gone || pauseOwn.get(id) === run.started ? c.status === 'пауза' : OWN.includes(c.status));
       const hold = c && !run.gone && HOLD.includes(c.status);
+      // Its check command has not passed yet: the record, the tab and the line "done" wait, and so does the checker.
+      if (c && cmdChecks.held(c)) continue;
       // t1330: a "done" card from "Run": the checker first. While it works, we keep the record, do not close the tab and do not report "done" to the source:
       // the result may return the card to the agent. A batch card (t703) too (t1392): remarks go into the same batch tab, the agent takes them after the current turn.
       // The check sees "done" by the folder watch or by ctx.onState: with the panel closed and no waves, after a tab state change (the agent finished the turn after close).
@@ -2374,7 +2398,7 @@ module.exports = (ctx) => {
    * @param {any} [check] card_check of the passport, from a caller that asks about many cards: without it the passport is read at each call
    */
   const depDone = (x, mine = runsOf(), solos = soloOf(), check = undefined) => {
-    if (!x || x.status !== 'готово') return false;
+    if (!x || x.status !== 'готово' || cmdChecks.held(x)) return false;
     if (grader.skipOf(x, check === undefined ? board.cardStart(project).check : check)) return true;
     if (/^\s*нужна доработка/.test(String((x.extra && x.extra.checked) || ''))) return false;
     const so = solos[x.id];
@@ -2981,7 +3005,7 @@ module.exports = (ctx) => {
     for (const o of b.cards) {
       if (o.id === c.id) continue;
       const rec = runs[o.id];
-      const graded = !!(rec && rec.grade && (rec.grade.st === 'run' || rec.grade.st === 'cut'));
+      const graded = !!(rec && rec.grade && (rec.grade.st === 'run' || rec.grade.st === 'cut')) || cmdChecks.held(o);
       const live = (rec && !rec.gone) || starting.has(o.id) || ['в работе', 'ждёт ответа', ...HOLD].includes(o.status) || (o.status === 'готово' && graded);
       if (!live || (o.status === 'готово' && !graded)) continue;
       const theirs = prompt.paths(o.fields.files);
@@ -3094,6 +3118,7 @@ module.exports = (ctx) => {
           const rec = runsOf()[it.id];
           // t1330: "done" on a check is not yet done for the wave: the result may return the card to the agent, the dependents wait.
           // t1703: a "solo" card on a check is also not done, as in the window (grading by runs and solo).
+          if (c && cmdChecks.held(c)) { it.st = 'run'; it.why = ''; continue; }
           if (c && c.status === 'готово' && !gradeHeld(rec) && !gradeHeld(soloOf()[it.id])) { it.st = 'done'; it.why = ''; continue; }
           // A card launched by hand while it waited: the wave leads it as its own, but on "stop" does not close the tab (t728).
           if (!it.launched && rec && !rec.gone) { it.launched = true; it.manual = true; it.started = rec.started; }
@@ -6128,7 +6153,7 @@ module.exports = (ctx) => {
     for (const c of b.cards) {
       const m = mine[c.id];
       // t1633: "done" on a check: the window writes "being checked" and does not count the card done, like pump (gradeHeld). The card file does not change.
-      if (c.status === 'готово' && (gradeHeld(m) || gradeHeld(solos[c.id]))) /** @type {any} */ (c).grading = true;
+      if (c.status === 'готово' && (gradeHeld(m) || gradeHeld(solos[c.id]) || cmdChecks.held(c))) /** @type {any} */ (c).grading = true;
       if (costs[c.id]) /** @type {any} */ (c).gradeCost = costs[c.id];
       // hidden (t1060): the tab was launched in the background and is not shown yet: the card has the "Show" button.
       if (m) /** @type {any} */ (c).run = { started: m.started, gone: !!m.gone, st: m.st || '', at: m.at || 0, hidden: !!m.hidden, ...(m.credits && !m.sid ? { credits: true } : {}) };
@@ -6300,7 +6325,7 @@ module.exports = (ctx) => {
           const pause = () => new Promise((res) => setImmediate(res));
           /** @type {import('./board').Board | undefined} */
           let b;
-          try { b = phaseRun(board.read(project, { primed: true })); } catch (e) { ctx.log(`отчёты фаз не собраны: ${why(e)}`); }
+          try { b = phaseRun(board.read(project, { primed: true })); cmdChecks.pass(b); } catch (e) { ctx.log(`отчёты фаз не собраны: ${why(e)}`); }
           await pause();
           if (stopped) return;
           if (b) { try { await writeReportsSliced(b); } catch (e) { ctx.log(`отчёты фаз не собраны: ${why(e)}`); } }
@@ -6560,6 +6585,8 @@ module.exports = (ctx) => {
       const b = board.read(project, { primed: true });
       if (!b.exists || b.errors.some((e) => e.file === board.DIR)) return;
       wb = b;
+      cmdChecks.pass(b);
+      if (cmdChecks.any()) startWatch();
       const old = forgetOld(ctx.settings.get(), key, b);
       if (old) {
         const what = `проверки фаз ${old.phases.length ? old.phases.join(', ') : '—'}, цены проверяющего карт ${old.cards.length}`;
@@ -6595,6 +6622,7 @@ module.exports = (ctx) => {
           let b;
           try {
             b = phaseRun(board.read(project, { primed: true }));
+            cmdChecks.pass(b);
             await pause();
             // t1871: reports of 68 phases in one piece held the main process ~400 ms at the first open (the first read of each file).
             await writeReportsSliced(b);
@@ -6757,11 +6785,13 @@ module.exports = (ctx) => {
           if (base && typeof base === 'object') {
             if (it && Object.keys(changes).some((k) => k in base && valueOf(String(ref), it, k) !== valueOf(String(ref), { [k]: base[k] }, k, true))) return { clash: true, item: it };
           }
-          const all = changes.status === 'готово' && c && c.status !== 'готово' && !('closed' in changes) ? { ...changes, closed: board.stamp() } : { ...changes };
+          const closes = changes.status === 'готово' && !!c && c.status !== 'готово';
+          const all = closes ? { closed: board.stamp(), ...changes, ...cmdChecks.personHead({ ...c, ...changes }) } : { ...changes };
           // The model or effort was changed in the window: it was named by a person: a repeated attempt does not raise them (t830, FORMAT.md "pick").
           // Empty model and effort (the window reset them on an agent change) are not a person choice: we do not set pick.
           if (c && ['model', 'effort'].some((k) => String(changes[k] || '').trim()) && !('pick' in changes)) all.pick = 'человек';
           const item = board.update(project, ref, all);
+          if (closes && /** @type {any} */ (item).saved !== false) cmdChecks.byPerson(item);
           if (/** @type {any} */ (item).saved !== false) ctx.log(`${ref}: сохранено ${Object.keys(all).join(', ')}`);
           // t1343: "done" was set by a person in the panel: he already decided the card is done: the checker does not check it, the card goes the ordinary "done" way.
           // The grade done mark in the same synchronous piece as the file write: the check (the folder watch, onState) will see "done" already with it.
@@ -6874,6 +6904,7 @@ module.exports = (ctx) => {
         return checkOf(id, (c) => {
           checkAllow.approve(ctx.dataDir, project, c, { line: String(o.line ?? ''), pattern: String(o.pattern ?? ''), at: board.stamp() });
           ctx.log(`${id}: команда проверки утверждена человеком: ${String(o.pattern ?? '').slice(0, 500)}`);
+          cmdChecks.consented(id);
         });
       }
       if (cmd === 'checkForget') {
@@ -6968,7 +6999,7 @@ module.exports = (ctx) => {
       return { error: `нет команды ${cmd}` };
     },
     // Running waves go to the file with the stop time until stopped: after the window opens they are "interrupted" (t1422).
-    stop(/** @type {string} */ how) { if (!stopped) { stallBye(how); tellBye(how); } for (const sid of [...hushedMine]) hushTab(sid, false); clearTimeout(stallFirst); saveWaves(Date.now()); stopped = true; GRADE_LINE.subs.delete(lineSub); for (const k of held) grader.release(k, GRADE_ADOPT_MS); held.clear(); if (wake) { clearTimeout(wake.h); wake = null; } if (checkedTimer) { clearTimeout(checkedTimer); checkedTimer = null; } if (credRetry) { clearTimeout(credRetry); credRetry = null; } if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; } clearTimeout(warm); if (shotTimer) clearTimeout(shotTimer); live.delete(sync); if (tellTimer) clearTimeout(tellTimer); if (stallTimer) clearTimeout(stallTimer); clearInterval(stallIv); tgOff(); if (answerTimer) clearTimeout(answerTimer); unwatch(); for (const t of closers.values()) clearTimeout(t); closers.clear(); if (mapWait) clearTimeout(mapWait); offMap(); },
+    stop(/** @type {string} */ how) { if (!stopped) { stallBye(how); tellBye(how); } for (const sid of [...hushedMine]) hushTab(sid, false); clearTimeout(stallFirst); saveWaves(Date.now()); stopped = true; cmdChecks.stop(); GRADE_LINE.subs.delete(lineSub); for (const k of held) grader.release(k, GRADE_ADOPT_MS); held.clear(); if (wake) { clearTimeout(wake.h); wake = null; } if (checkedTimer) { clearTimeout(checkedTimer); checkedTimer = null; } if (credRetry) { clearTimeout(credRetry); credRetry = null; } if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; } clearTimeout(warm); if (shotTimer) clearTimeout(shotTimer); live.delete(sync); if (tellTimer) clearTimeout(tellTimer); if (stallTimer) clearTimeout(stallTimer); clearInterval(stallIv); tgOff(); if (answerTimer) clearTimeout(answerTimer); unwatch(); for (const t of closers.values()) clearTimeout(t); closers.clear(); if (mapWait) clearTimeout(mapWait); offMap(); },
   };
 };
 module.exports.prune = prune;

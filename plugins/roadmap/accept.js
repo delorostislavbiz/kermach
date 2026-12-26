@@ -9,6 +9,7 @@ const path = require('path');
 const size = require('./size');
 const board = require('./board');
 const { langOf, langName, nameIn } = require('./prompt');
+const checkClose = require('./check-close');
 
 /** How many card lines go into the check list: on a big board the output does not swell, the rest is in the files. */
 const MAX_CARDS = 80;
@@ -287,7 +288,10 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   if (!f) return { lines: [], error: tr(L, 'фазы {id} на доске нет', { id: ph }) };
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
   const own = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
-  const open = own.filter((/** @type {any} */ c) => c.status !== 'готово');
+  const data = dataDir || dataDirOf();
+  // "Done" in the file, but the check command of the card has not passed yet.
+  const held = (/** @type {any} */ c) => !!data && checkClose.held(data, project, c);
+  const open = own.filter((/** @type {any} */ c) => c.status !== 'готово' || held(c));
   const out = [tr(L, 'Приёмка фазы {id} «{title}» [{st}]: карт готово {n} из {m}.', { id: f.id, title: f.title, st: say(f.status, L), n: own.length - open.length, m: own.length })];
   const recs = recsOf(project, dataDir);
   const bare = bareLine(f, own, L, recs);
@@ -299,7 +303,7 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   if (!own.length) out.push(tr(L, 'В фазе нет карт — принимать нечего, спроси человека.'));
   if (open.length) {
     out.push(tr(L, 'Фаза не кончилась — не готовы:'));
-    for (const c of open) out.push(`  ${c.id} [${say(c.status, L)}] ${cut(c.title, 70)}`);
+    for (const c of open) out.push(`  ${c.id} [${held(c) ? checkClose.say('checking', L) : say(c.status, L)}] ${cut(c.title, 70)}`);
     out.push(tr(L, 'Скажи человеку, что фазу рано принимать. Приёмку продолжай, только если он так решил.'));
   }
   if (f.goal) out.push(`${say('Цель', L)}: ${cut(f.goal, 400)}`);
@@ -485,4 +489,4 @@ function accept(b, ph, project, opts = {}) {
   return { text: `${r.lines.join('\n')}\n\n${text}\n${notes}` };
 }
 
-module.exports = { accept, facts, instruction, boardRemarks, MAX_CARDS, isBare, bareLine, SAY };
+module.exports = { accept, facts, instruction, boardRemarks, MAX_CARDS, isBare, bareLine, recsOf, SAY };

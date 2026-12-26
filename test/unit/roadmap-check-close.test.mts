@@ -15,6 +15,7 @@ const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const credits = require('../../plugins/credits/main.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
+const rule = require('../../plugins/roadmap/check-close.js');
 
 const LINE = 'node check.cjs';
 const PHASE = '---\nid: f1\nstatus: идёт\n---\n# Phase\nЦель: a phase.\nПризнаки готовности:\n- [ ] one\n';
@@ -40,8 +41,15 @@ beforeEach(() => void vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname
 afterEach(async () => {
   for (const o of open.splice(0)) {
     o.stop();
-    await rest(50);
-    fs.rmSync(o.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    // A check that was cut off holds its folder until this process has ended it.
+    await until(() => {
+      try {
+        fs.rmSync(o.dir, { recursive: true, force: true });
+        return true;
+      } catch {
+        return false;
+      }
+    });
   }
   vi.unstubAllEnvs();
 });
@@ -141,41 +149,31 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number; app
       await until(() => p.status(id) === 'в работе');
       await rest(300);
     },
-    close: (id = 't1', card = 't1') =>
+    close: (id = 't1', card = 't1', cwd = project) => {
+      const proofs = path.join(project, '.kermach', 'proofs', id);
+      fs.mkdirSync(proofs, { recursive: true });
+      fs.writeFileSync(path.join(proofs, 'out.txt'), 'seen\n');
+      fs.writeFileSync(path.join(proofs, board.CHECKLIST), `- one line — .kermach/proofs/${id}/out.txt\n`);
+      const proof = `.kermach/proofs/${id}/out.txt`;
+      return p.cli(['close', id, '--done', 'the line is there', '--proof', proof, '--tested', 'настоящая'], card, cwd);
+    },
+    /** kermach roadmap … */
+    cli: (args: string[], card = '', cwd = project) =>
       new Promise<{ code: number; out: string }>((done) => {
-        const proofs = path.join(project, '.kermach', 'proofs', id);
-        fs.mkdirSync(proofs, { recursive: true });
-        fs.writeFileSync(path.join(proofs, 'out.txt'), 'seen\n');
-        fs.writeFileSync(path.join(proofs, board.CHECKLIST), `- one line — .kermach/proofs/${id}/out.txt\n`);
         const env = guard.scrub(process.env);
         for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
         delete env.ELECTRON_RUN_AS_NODE;
-        const c = spawn(
-          process.execPath,
-          [
-            CLI,
-            'roadmap',
-            'close',
-            id,
-            '--done',
-            'the line is there',
-            '--proof',
-            `.kermach/proofs/${id}/out.txt`,
-            '--tested',
-            'настоящая',
-          ],
-          {
-            cwd: project,
-            windowsHide: true,
-            env: guard.childOptions({
-              ...env,
-              KERMACH_PIPE: guard.mintPipe('test'),
-              KERMACH_DATA: path.join(dir, 'data'),
-              APPDATA: path.join(dir, 'appdata'),
-              ...(card ? { KERMACH_CARD: card } : {}),
-            }),
-          },
-        );
+        const c = spawn(process.execPath, [CLI, 'roadmap', ...args], {
+          cwd,
+          windowsHide: true,
+          env: guard.childOptions({
+            ...env,
+            KERMACH_PIPE: guard.mintPipe('test'),
+            KERMACH_DATA: path.join(dir, 'data'),
+            APPDATA: path.join(dir, 'appdata'),
+            ...(card ? { KERMACH_CARD: card } : {}),
+          }),
+        });
         let out = '';
         c.stdout.on('data', (d) => (out += d));
         c.stderr.on('data', (d) => (out += d));
@@ -250,6 +248,7 @@ describe('"done" and the check command of the card', { timeout: 60000 }, () => {
     await p.open();
     expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
     await rest(1000);
+    expect((await p.handle('board')).cards[0].grading, 'nothing is being checked').toBeFalsy();
     expect(p.status()).toBe('готово');
     expect(p.head('check_result')).toMatch(/^закрыто человеком без проверки — \d{4}-/);
     expect(p.runs()).toBe(0);
@@ -347,6 +346,8 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     await p.open();
     await p.launch();
     fs.writeFileSync(p.file('t1'), spoil(p.text()));
+    // The window sees the card without its command before "done" comes.
+    await rest(1000);
     p.edit();
     await until(() => p.status() === 'ждёт ответа', 8000);
     expect(p.status()).toBe('ждёт ответа');
@@ -376,10 +377,41 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.open();
     const r = await p.close();
     expect(r.code, r.out).toBe(0);
+    // The window looks at the board again: with nothing left to judge it does not watch it by itself.
+    await p.handle('board');
     await rest(1500);
     expect(p.status()).toBe('готово');
     expect(p.runs()).toBe(1);
     expect((await p.handle('board')).cards[0].grading).toBeFalsy();
+  });
+
+  it('a card that has passed, was taken back into work and is done again is checked again', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    await p.open();
+    expect((await p.close()).code).toBe(0);
+    await rest(600);
+    fs.writeFileSync(
+      p.file('t1'),
+      p
+        .text()
+        .replace(/^closed: .*\n/m, '')
+        .replace(/^status: .*$/m, 'status: в работе'),
+    );
+    await rest(1500);
+    p.code(1);
+    p.edit('t1', ' (2)');
+    await until(() => p.status() !== 'готово', 8000);
+    expect(p.status()).not.toBe('готово');
+  });
+
+  it('a card made while the window is open is checked too', async () => {
+    const p = start({ t1: { line: '' } });
+    await p.open();
+    fs.writeFileSync(p.file('t2'), cardFile('t2', {}));
+    await rest(1500);
+    p.edit('t2');
+    await until(() => p.status('t2') !== 'готово', 8000);
+    expect(p.status('t2')).not.toBe('готово');
   });
 
   it('a card that became done while the window was closed is checked when it opens', async () => {
@@ -414,6 +446,107 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(p.tabs).toEqual([]);
   });
 
+  it('close gives the card to the person, and the agent at work in its tab does not take it back', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    for (let i = 0; i < 3; i++) await p.close();
+    await rest(1500);
+    expect(p.status()).toBe('ждёт ответа');
+    p.edit();
+    await until(() => p.runs() === 4, 8000);
+    expect(p.runs(), 'the person has answered, and the card is checked again').toBe(4);
+  });
+
+  it('the third red check in the window gives the card to the person', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    for (const want of ['в работе', 'в работе', 'ждёт ответа']) {
+      const closed = `2026-12-26 10:0${p.runs()}`;
+      fs.writeFileSync(
+        p.file('t1'),
+        p
+          .text()
+          .replace(/^closed: .*\n/m, '')
+          .replace(/^status: .*$/m, `status: готово\nclosed: ${closed}`),
+      );
+      await until(() => p.status() !== 'готово', 8000);
+      expect(p.status()).toBe(want);
+      await rest(300);
+    }
+    expect(p.runs()).toBe(3);
+    expect(p.typed.filter((x) => x.text.includes('t1:'))).toHaveLength(2);
+  });
+
+  it('close in a copy of the project checks the files of the copy, by the consent for the project', async () => {
+    const p = start({ t1: {} }, { git: true });
+    const copy = path.join(path.dirname(p.project), 'copy');
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    git('worktree', 'add', '-q', copy);
+    await p.open();
+    expect((await p.close('t1', 't1', copy)).code).toBe(4);
+    expect(p.status()).toBe('в работе');
+    fs.writeFileSync(path.join(copy, 'check.cjs'), CHECK.replace(/process\.exit.*/, 'process.exit(0);'));
+    const r = await p.close('t1', 't1', copy);
+    expect(r.code, r.out).toBe(0);
+    await rest(1500);
+    expect(p.status(), 'the window does not check the project instead').toBe('готово');
+    expect(p.runs()).toBe(2);
+  });
+
+  it('the order of a phase of the main session does not go on past a card that is not checked', async () => {
+    const p = start({ t1: {}, t2: { status: 'в очереди', depends: 't1' } }, { git: true });
+    const copy = path.join(path.dirname(p.project), 'copy');
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+    await p.open();
+    p.shut();
+    p.edit();
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    git('worktree', 'add', '-q', copy);
+    for (const cwd of [p.project, copy]) {
+      const r = await p.cli(['solo', 'f1'], '', cwd);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain('t1 — готово');
+      expect(r.out).not.toContain('Следующая: t2');
+    }
+    // Checked by the command of the main session: t2 is the next one.
+    p.code(0);
+    fs.writeFileSync(p.file('t1'), p.text().replace(/^status: .*$/m, 'status: в работе'));
+    expect((await p.close('t1', '')).code).toBe(0);
+    expect((await p.cli(['solo', 'f1'])).out).toContain('Следующая: t2');
+  });
+
+  it('what has passed in the copy of a job on credits is not run again on the same files', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { git: true });
+    const copy = path.join(path.dirname(p.project), 'copy');
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+    git('add', 'check.cjs');
+    git('commit', '-qm', 'one');
+    git('worktree', 'add', '-q', copy);
+    fs.writeFileSync(path.join(copy, 't1.txt'), 'the work\n');
+    await p.open();
+    const { id } = await p.handle('creditsSend', 't1');
+    rule.passed(p.data, p.project, 't1', LINE, await rule.printOf(copy));
+    credits.patchHead(path.join(p.project, credits.DIR, `${id}.md`), {
+      status: 'прошло',
+      result: 'прошло',
+      copy,
+      closed: board.stamp(),
+    });
+    p.shut();
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect([p.status(), p.runs()]).toEqual(['готово', 0]);
+  });
+
   it('a red check beside a card in work is made once more after that card', async () => {
     const p = start({ t1: { status: 'в очереди' }, t2: { status: 'в очереди' } });
     await p.open();
@@ -425,6 +558,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(p.runs()).toBe(1);
     expect(p.typed).toEqual([]);
     expect((await p.handle('board')).cards.find((c: any) => c.id === 't1').grading).toBe(true);
+    expect((await p.handle('accept', 'f1')).text).toContain('t1 [идёт команда проверки]');
     p.code(0);
     p.edit('t2');
     await until(() => p.runs() >= 2 && p.head('check_result').startsWith('прошла'), 10000);

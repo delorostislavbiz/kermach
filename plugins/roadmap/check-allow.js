@@ -71,8 +71,10 @@ class CheckError extends Error {
 
 /** @param {string} project */
 const projectKey = (project) => (POSIX ? path.resolve(project) : path.resolve(project).toLowerCase());
+/** The name of the files kept for a project. @param {string} project */
+const nameOf = (project) => crypto.createHash('sha1').update(projectKey(project)).digest('hex').slice(0, 16);
 /** @param {string} dataDir @param {string} project */
-const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${crypto.createHash('sha1').update(projectKey(project)).digest('hex').slice(0, 16)}.json`);
+const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${nameOf(project)}.json`);
 /** The command of a card; one sign past the limit is enough to see that it is too long. @param {Card} card */
 const lineOf = (card) => String(card.check_run || '').trim().slice(0, LINE_MAX + 1);
 /**
@@ -106,13 +108,12 @@ function read(dataDir, project) {
   return s;
 }
 
-/** @param {string} dataDir @param {string} project @param {Store} s */
-function write(dataDir, project, s) {
-  const file = fileOf(dataDir, project);
+/** A whole text in place of a file of the data folder. @param {string} file @param {string} text */
+function replace(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(tmp, `${JSON.stringify(s, null, 1)}\n`, 'utf8');
+    fs.writeFileSync(tmp, text, 'utf8');
     for (let i = 0; ; i++) {
       try { fs.renameSync(tmp, file); return; } catch (e) {
         // An antivirus or an indexer holds the file for a moment.
@@ -125,6 +126,8 @@ function write(dataDir, project, s) {
     throw new CheckError('unsaved', `${file}: ${/** @type {any} */ (e).message}`);
   }
 }
+/** @param {string} dataDir @param {string} project @param {Store} s */
+const write = (dataDir, project, s) => replace(fileOf(dataDir, project), `${JSON.stringify(s, null, 1)}\n`);
 
 /**
  * The words of a command or a pattern: divided by spaces outside of double quotes, each word as it is written.
@@ -339,4 +342,4 @@ function remember(dataDir, project, cards) {
   };
 }
 
-module.exports = { verdict, ofJob, approve, forget, remember, CheckError };
+module.exports = { verdict, ofJob, approve, forget, remember, projectKey, nameOf, replace, CheckError };

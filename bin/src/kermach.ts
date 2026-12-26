@@ -2381,8 +2381,49 @@ async function roadmap(o: any) {
         }
       }
     }
+    // The check command of the card. The window may be closed, so it is run here; the consent and the results are those of the main project, the files are the ones of this folder.
+    const main = copyMain(project);
+    const home = main && board.oneCard(main, o.close) ? main : project;
+    const checked = board.oneCard(home, o.close);
+    const rule = require('../../plugins/roadmap/check-close.js');
+    const results = path.join(protocol().DATA_DIR, 'plugins-data', 'roadmap');
+    let note = '';
+    let checkHead: Record<string, string> = {};
+    let verdict: any = null;
+    if (checked) {
+      try {
+        verdict = await rule.close({
+          dataDir: results,
+          project: home,
+          root: project,
+          card: checked,
+          launched: runStarted(home, o.close),
+          lang: closeLang(),
+          print: (m: string) => process.stdout.write(`${clean(m)}\n`),
+        });
+      } catch (e) {
+        return die(closeSay('карта не закрыта: {why}', { why: String(e instanceof Error ? e.message : e) }), 4);
+      }
+      const v = verdict;
+      if (v.head) checkHead = { check_result: v.head };
+      if (!v.ok) {
+        const keys = { ...(v.status ? { status: v.status } : {}), ...checkHead };
+        try {
+          for (const p of new Set([home, project]))
+            if (Object.keys(keys).length && board.oneCard(p, o.close)) board.update(p, o.close, keys);
+        } catch (e) {
+          v.text += `\n${String(e instanceof Error ? e.message : e)}`;
+        }
+        return die(v.text, 4);
+      }
+      note = v.note;
+    }
+    const accept = (closed: string) => {
+      if (verdict) for (const p of new Set([home, project])) rule.accept(results, p, checked, closed, verdict.by);
+    };
     try {
       const fields = {
+        ...checkHead,
         status: 'готово',
         closed: board.stamp(),
         done: o.done,
@@ -2392,13 +2433,17 @@ async function roadmap(o: any) {
       };
       // t1669 (d687): from a copy the card is also closed on the main project's board: the window, the wave and the reviewer see that one. The same record on the copy's board
       // equals the main project's file on a merge and does not trigger the "unsaved edits" refusal.
-      const main = copyMain(project);
+      // The result is there before "done": the window does not make the check once more. And after it: the window may have seen the card not done in between.
+      accept(fields.closed);
       if (main && board.oneCard(main, o.close)) c = board.update(main, o.close, fields);
       if (board.oneCard(project, o.close) || !c) c = board.update(project, o.close, fields);
+      accept(fields.closed);
     } catch (e) {
       return die(closeSay('карта не закрыта: {why}', { why: String(e instanceof Error ? e.message : e) }), 4);
     }
-    process.stdout.write(`${clean(`закрыта ${o.close}: status: ${c.status}, closed: ${c.closed}`)}\n`);
+    process.stdout.write(
+      `${clean(`закрыта ${o.close}: status: ${c.status}, closed: ${c.closed}${note ? `\n${note}` : ''}`)}\n`,
+    );
     return;
   }
   if (o.kind === 'f') {
@@ -2789,10 +2834,15 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
   // t2174: a phase with solo: yes runs in the compatibility mode (board.phaseSoloMode); its task is the task-phase section.
   if ('error' in r) return die(`roadmap solo: ${r.error}`, 4);
   const byId = new Map<string, any>(b.cards.map((c: any) => [c.id, c]));
+  // "Done" whose check command has not passed yet is not done.
+  const rule = require('../../plugins/roadmap/check-close.js');
+  const home = copyMain(project) || project;
+  const isDone = (c: any) =>
+    c.status === 'готово' && !rule.held(path.join(DATA_DIR, 'plugins-data', 'roadmap'), home, c);
   const ready = (c: any) =>
     c.depends.every((d: string) => {
       const x = byId.get(d);
-      return x && x.status === 'готово';
+      return x && isDone(x);
     });
   // The next one: first a card already started (in progress — that is where we stopped), then the first queued card whose dependencies are done.
   const cur = order.find((c) => c.status === 'в работе') || order.find((c) => c.status === 'в очереди' && ready(c));
@@ -2811,7 +2861,7 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
     ),
     cur
       ? `Следующая: ${cur.id}${cur.status === 'в работе' ? ' (уже «в работе» — продолжай её)' : ''}.`
-      : order.every((c) => c.status === 'готово')
+      : order.every(isDone)
         ? 'Все карты фазы готовы: предложи человеку принять фазу (kermach roadmap accept ' + ph + ').'
         : 'Начать нечего: оставшиеся карты ждут ответа человека или зависимостей — напиши человеку, что от него нужно.',
   ];
