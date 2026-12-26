@@ -30,8 +30,20 @@ if (mode === 'tree') {
   setTimeout(() => process.exit(9), 60000);
 }
 `;
-/** The runner in a process of its own, as a job on credits is. */
-const RUNNER = `require(process.argv[2]).run(JSON.parse(process.argv[3])).then((r) => { console.log(JSON.stringify(r)); });`;
+/**
+ * The runner in a process of its own, as a job on credits is. With a third word it takes the name of the place the program gives, and only the
+ * address gets the word at its end: the tests do not stand in the queue of this computer. It is no part of a check that runs these tests.
+ */
+const RUNNER = `
+const own = process.argv[4];
+if (own) {
+  delete process.env.KERMACH_CHECK_TURN;
+  const net = require('net'); const { listen } = net.Server.prototype; const { connect } = net;
+  net.Server.prototype.listen = function (at, ...a) { return listen.call(this, at + own, ...a); };
+  net.connect = (at, ...a) => connect(at + own, ...a);
+}
+require(process.argv[2]).run(JSON.parse(process.argv[3])).then((r) => { console.log(JSON.stringify(r)); });
+`;
 /** The agent of a job: says what it was given, does what the test has written for it. */
 const AGENT = `
 const fs = require('fs'); const path = require('path');
@@ -94,16 +106,33 @@ afterAll(() => vi.restoreAllMocks());
 
 const check = (cmd: string, o: Record<string, unknown> = {}): Promise<any> =>
   require(MODULE).run({ cmd, cwd: dir, turn, ...o });
-/** The same in another process. */
-const other = (cmd: string, o: Record<string, unknown> = {}) => {
+/** The same in another process. own: the place has the name the program gives it. */
+const other = (cmd: string, o: Record<string, unknown> = {}, own = false) => {
   const c = cp.spawn(
     process.execPath,
-    [path.join(dir, 'runner.cjs'), MODULE, JSON.stringify({ cmd, cwd: dir, turn, ...o })],
+    [
+      path.join(dir, 'runner.cjs'),
+      MODULE,
+      JSON.stringify({ cmd, cwd: dir, ...(own ? {} : { turn }), ...o }),
+      ...(own ? [`-${path.basename(dir)}`] : []),
+    ],
     { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
   );
   let out = '';
   c.stdout!.on('data', (d) => (out += d));
   return { pid: c.pid!, end: new Promise<any>((res) => c.on('close', () => res(out ? JSON.parse(out) : null))) };
+};
+
+/** A wait of a minute or more ends after five seconds; the answer is the list of such waits. */
+const tenMinutesGoFast = () => {
+  const real = globalThis.setTimeout;
+  const long: number[] = [];
+  const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms = 0, ...a: any[]) => {
+    if (ms >= 60000) long.push(ms);
+    return real(fn, ms >= 60000 ? 5000 : ms, ...a);
+  }) as any);
+  stops.push(() => spy.mockRestore());
+  return long;
 };
 
 describe('the outcome of a check', { timeout: 30000 }, () => {
@@ -125,11 +154,52 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     ['the program, by a path', './tools/none a'],
     ['the program a script of the project calls', 'npm test'],
     ['the script of the package', 'npm run none'],
+    ['the script of the package, for pnpm', 'pnpm run none'],
+    ['the script in all packages, for pnpm', 'pnpm -r run none'],
+    ['the program a script calls, for pnpm', 'pnpm test'],
+    ['the folder of the program', '"./tools/none" a'],
   ])('is "not started" when there is no such thing: %s', async (_name, cmd) => {
     const scripts = { test: 'kermach-no-such-program run' };
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', scripts }));
     const r = await check(cmd);
     expect([r.st, r.why]).toEqual(['notStarted', 'program']);
+  });
+
+  // Other package managers may not be on this computer: this is what they print.
+  it.each([
+    [
+      'yarn, a script',
+      'error Command "none" not found.\ninfo Visit https://yarnpkg.com/en/docs/cli/run for documentation.',
+    ],
+    ['bun, a script', 'error: Script not found "none"'],
+    ['bun, a program', '$ none a\nbun: command not found: none\nerror: script "test" exited with code 1'],
+  ])('is "not started" when a package manager says so: %s', async (_name, said) => {
+    fs.writeFileSync(path.join(dir, 'said.cjs'), `console.log(${JSON.stringify(said)}); process.exitCode = 1;`);
+    expect(await check('node said.cjs')).toMatchObject({ st: 'notStarted', why: 'program' });
+  });
+
+  it.each([['npm test'], ['pnpm test']])('is "failed" when the script of the package is red: %s', async (cmd) => {
+    const scripts = { test: 'node dummy.cjs say red 3' };
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', scripts }));
+    expect(await check(cmd)).toMatchObject({ st: 'failed', code: 3 });
+  });
+
+  it.runIf(WIN).each([
+    ['with a variable in it', '%SystemRoot%\\System32\\cmd.exe /c exit 3', 3],
+    [
+      'with a variable in it, and the program says one line',
+      '"%SystemRoot%\\System32\\cmd.exe" /c "echo red& exit 1"',
+      1,
+    ],
+    ['with its first key right after it', 'cmd/c "echo red& exit 1"', 1],
+    ['in brackets', '(%SystemRoot%\\System32\\cmd.exe /c "echo red& exit 1")', 1],
+  ])('is "failed" when the program is there, however its path is written: %s', async (_name, cmd, code) => {
+    expect(await check(cmd)).toMatchObject({ st: 'failed', code });
+  });
+
+  it('gives the command nothing of its own but the name of the place', async () => {
+    const r = await check(`node -p "Object.keys(process.env).filter((k) => k.startsWith('KERMACH_CHECK')).join()"`);
+    expect(r.out.trim()).toBe('KERMACH_CHECK_TURN');
   });
 
   it('is "failed" when a check speaks of a missing program and goes on', async () => {
@@ -174,6 +244,15 @@ describe('the tree of a check', { timeout: 40000 }, () => {
     await gone(tree);
   });
 
+  it('is gone after ten minutes when no other time is given', async () => {
+    const long = tenMinutesGoFast();
+    const r = await check('node dummy.cjs tree chain pids.txt');
+    expect([r.st, long]).toEqual(['timeout', [600000]]);
+    const tree = lines(path.join(dir, 'pids.txt')).map(Number);
+    expect(tree).toHaveLength(3);
+    await gone(tree);
+  });
+
   it('is gone without the helper of Windows too', async () => {
     const r = await check('node dummy.cjs tree chain pids.txt', { ms: 5000, helper: path.join(dir, 'none.exe') });
     expect(r.st).toBe('timeout');
@@ -201,6 +280,12 @@ describe('the queue of checks', { timeout: 40000 }, () => {
 
   it('is one for all processes of this computer', async () => {
     const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 600`));
+    for (const o of all) expect(await o.end).toMatchObject({ st: 'passed' });
+    apart(3);
+  });
+
+  it('is the same one for all processes when nobody names it', async () => {
+    const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 600`, {}, true));
     for (const o of all) expect(await o.end).toMatchObject({ st: 'passed' });
     apart(3);
   });
@@ -492,6 +577,25 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     expect(b.agents()).toHaveLength(1);
     expect(r).toMatchObject({ status: 'не прошло' });
     expect(r.result).toMatch(/^не проверено: команда проверки не запустилась/);
+  });
+
+  it('is never "passed" when the time is out, and the time and the queue are those of all checks', async () => {
+    const b = board({ t1: { run: 'node dummy.cjs tree chain pids.txt' } });
+    for (const at of [b.project, b.copy]) fs.writeFileSync(path.join(at, 'dummy.cjs'), DUMMY);
+    await b.allow('t1');
+    const job = await b.send('t1');
+    const checkRun = require(MODULE);
+    const { run } = checkRun;
+    const spy = vi.spyOn(checkRun, 'run').mockImplementation(((o: object) => run({ ...o, turn, ms: 5000 })) as any);
+    stops.push(() => spy.mockRestore());
+    const r = await b.run(job, { turn: undefined });
+    expect(spy.mock.calls.map(([o]: any[]) => [o.turn, o.ms])).toEqual([[undefined, undefined]]);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не прошло: проверка не уложилась в 10 мин.*node dummy\.cjs tree chain/);
+    expect(b.head(job)).toMatchObject({ status: 'не прошло', result: r.result });
+    const tree = lines(path.join(b.copy, 'pids.txt')).map(Number);
+    expect(tree).toHaveLength(3);
+    await gone(tree);
   });
 
   it('waits for the load flag of the project when it is heavy', async () => {
