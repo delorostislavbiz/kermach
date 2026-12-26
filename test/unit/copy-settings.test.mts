@@ -481,6 +481,22 @@ describe.concurrent('a settings file outside git and a copy of the project', { t
     }
   });
 
+  it('... also by the merge alone, when the agent recorded all of its other work', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(project, { '.env': 'PORT=3000\n' });
+    commit(project, 'clean');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    git(copy.path, 'add', 'src/t1.js');
+    git(copy.path, 'commit', '-qm', 'agent');
+    put(copy.path, { '.env': `${ENV}PORT=1\n` });
+    const was = [state(project), state(copy.path)];
+    expect(await worktree.mergeCopy(project, copy)).toMatchObject({ error: expect.stringContaining('.env') });
+    expect([state(project), state(copy.path)]).toEqual(was);
+    expect(await worktree.saveCopy(copy.path, 'x')).toMatchObject({ error: expect.stringContaining('.env') });
+    expect([state(project), state(copy.path)]).toEqual(was);
+  });
+
   it('... a version the history of the project has already is no news', async () => {
     const project = newProject({}, { '.env': ENV });
     const copy = await newCopy(project);
@@ -682,6 +698,23 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
     }
   });
 
+  it('... and a token of .npmrc or of a list in YAML', async () => {
+    for (const [name, text] of [
+      ['.npmrc', `//registry.example.test/:_authToken=${PASSWORD}\n`],
+      ['secrets.yml', `users:\n  - password: ${PASSWORD}\n`],
+    ] as const)
+      for (const lost of [false, true]) {
+        const project = newProject({ '.gitignore': `${name}\n` }, { [name]: text });
+        const copy = await newCopy(project);
+        // Neither the project nor the copy has the file as it was: only the list knows the value.
+        put(copy.path, { [name]: 'other: 1\n', '.env.test': `NPM_TOKEN=${PASSWORD}\n` });
+        if (lost) fs.rmSync(path.join(project, name));
+        else put(project, { [name]: 'other: 2\n' });
+        expect(await take(project, copy), `${name}, ${lost}`).toContain('.env.test');
+        expect(leaked(project, '--all'), `${name}, ${lost}`).toBe(false);
+      }
+  });
+
   it('the list has the marks of the values, not the values', async () => {
     const copy = await newCopy(newProject({ '.gitignore': '.env\n' }, { '.env': ENV }));
     const list = read(git(copy.path, 'rev-parse', '--absolute-git-dir').trim(), 'kermach-settings.json') || '';
@@ -702,6 +735,8 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
       [`module.exports = { user: 'app', password: '${PASSWORD}' };\n`, ENV, 'config.local.js'],
       ['KEY={aB3:x9,Zq1}\n', 'KEY={aB3:x9,Zq1}\nA=1\n'],
       ['KEY=[x7,Kp:2q9z]\n', 'KEY=[x7,Kp:2q9z]\nA=1\n'],
+      [`//registry.example.test/:_authToken=${PASSWORD}\n`, ENV, 'pkg/.npmrc'],
+      [`"//registry.example.test/:_authToken" "${PASSWORD}"\n`, ENV, '.yarnrc'],
     ]) {
       const project = newProject({ '.gitignore': `${from}\n` }, { [from]: person! });
       const copy = await newCopy(project);
@@ -772,6 +807,51 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
     );
     for (const odd of ['{aB3:x9,Zq1}', '[x7,Kp:2q9z]', '{"password":"short7"}'])
       expect(values(`KEY=${odd}`)).toEqual([odd]);
+  });
+
+  it('a name of .npmrc, one before a space, and an item of a list in YAML: the password alone', () => {
+    const values = (text: string) => [...marksOf(text)].filter((m) => !m.startsWith('sha256:'));
+    for (const line of [
+      `//registry.example.test/:_authToken=${PASSWORD}`,
+      `//registry.example.test:8443/npm/:_password = ${PASSWORD}`,
+      `@scope:_authToken=${PASSWORD}`,
+      `ca[]=${PASSWORD}`,
+      `- ${PASSWORD}`,
+      `  - password: ${PASSWORD}`,
+      `- - password: '${PASSWORD}'`,
+      `- "password": "${PASSWORD}"`,
+    ])
+      expect(values(line), line).toEqual([PASSWORD]);
+    for (const line of [
+      `"//registry.example.test/:_authToken" "${PASSWORD}"`,
+      `_authToken "${PASSWORD}"`,
+      `store.password ${PASSWORD}`,
+      `- { user: app, password: ${PASSWORD} }`,
+      `- url: postgres://app:${PASSWORD}@localhost/dev`,
+    ])
+      expect(values(line), line).toContain(PASSWORD);
+    for (const line of [
+      '@scope:registry=https://registry.example.test/',
+      '//registry.example.test/:_authToken=${NPM_TOKEN}',
+      'npmAuthToken: "${NPM_TOKEN}"',
+      '- https://registry.example.test/',
+      '- mode: production',
+    ])
+      expect(values(line), line).toEqual([]);
+    // A line of a key in base64 is not a name with a value.
+    expect(values('//8Aq/x9Kq27LmZ==')).toEqual(['//8Aq/x9Kq27LmZ==']);
+  });
+
+  it('... and an .npmrc of the agent with the same registry and the name of the same variable is merged', async () => {
+    const registry = '@scope:registry=https://registry.example.test/\n';
+    const project = newProject(
+      { '.gitignore': '/.npmrc\n' },
+      { '.npmrc': `${registry}//registry.example.test/:_authToken=\${NPM_TOKEN}\n` },
+    );
+    const copy = await newCopy(project);
+    put(copy.path, { 'pkg/.npmrc': `${registry}//other.example.test/:_authToken=\${NPM_TOKEN}\n` });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files')).toContain('pkg/.npmrc');
   });
 
   it('... and a new file of the agent with the same names of the fields is merged', async () => {
