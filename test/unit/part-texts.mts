@@ -14,8 +14,7 @@
 //     (`['new', 'nt.new', 'new']`, and `['g', 'zel', 'green']` where the key is built from the word), and a row with the
 //     field `key` (`{ key: 'what', en: 'what to do' }`).
 // Not seen here: a text that comes from main in a variable, one that a variable gets in a later assignment or from a
-// second variable or a table, and the `side.js` of automations and tasks, two window parts that keep their Russian texts
-// in the code (D-093).
+// second variable or a table.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'vite-plus';
@@ -102,11 +101,11 @@ export interface PartText {
   line: number;
 }
 
-/** The files read: the window part of each plugin. */
+/** The files read: the window part of each plugin, `window.js`, or `side.js` in Automations and Tasks (`window` in plugin.json). */
 export const partFiles = (root: string): string[] =>
   fs
     .readdirSync(path.join(root, 'plugins'))
-    .map((p) => `plugins/${p}/window.js`)
+    .flatMap((p) => ['window.js', 'side.js'].map((f) => `plugins/${p}/${f}`))
     .filter((f) => fs.existsSync(path.join(root, f)))
     .sort();
 
