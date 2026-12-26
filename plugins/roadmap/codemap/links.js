@@ -8,6 +8,7 @@
 // Otherwise all declarations with the same name, marked "maybe". One candidate with an unknown receiver is exact only for a method:
 // a free function cannot be called as x.f() without an import, but a built-in method with the same name (JSON.parse, list.find) can.
 // A function passed as a value (list.map(cb)) is a link of the kind "by value", only when the candidate is exact: otherwise it is almost always a variable.
+// In Rust it is shown as "maybe" too: its variables are left out before (rust.js), and two candidates there are a declaration for two systems.
 // As in Orca: there are no call links there (a search for "callers", "callHierarchy" in ref\orca-out\main finds nothing), so there is nothing to compare with.
 const path = require('path');
 const rust = require('./rust');
@@ -91,7 +92,7 @@ function index(map) {
   }
 
   /** Rust: a name comes from a path over files and modules, the rules are its own (rust.js). */
-  const rustResolve = rust.linker(files, byName, parentOf, String(map.head && map.head.root || ''));
+  const rustLinks = rust.linker(files, byName, parentOf, String(map.head && map.head.root || ''));
 
   /**
    * Whom the link line row from file file calls. null means not project code (built-in, external module) or no candidates.
@@ -100,7 +101,7 @@ function index(map) {
   function resolve(file, row) {
     const f = files.get(file);
     if (!f) return null;
-    if (f.rec.lang === 'rs') return rustResolve(file, row);
+    if (f.rec.lang === 'rs') return rustLinks.resolve(file, row);
     const [name, , inId, recv = '', kind = ''] = row;
     const lang = f.rec.lang;
     const caller = f.byId.get(inId);
@@ -162,6 +163,9 @@ function index(map) {
     return { to, maybe: !(to.length === 1 && to[0].kind === 'method'), how: 'name' };
   }
 
+  /** Is it a name by value that is most likely a variable: such links are not shown. @param {any} f the file of the row @param {any[]} row @param {Hit} r */
+  const isVariable = (f, row, r) => row[4] === 'r' && r.maybe && f.rec.lang !== 'rs';
+
   /**
    * Who calls declaration s: call sites with their own declaration (from; null means outside declarations). Exact ones first, then "maybe".
    * @param {Sym} s @returns {{ file: string, line: number, from: Sym | null, maybe: boolean, kind: string, how: string }[]}
@@ -177,7 +181,7 @@ function index(map) {
         if (!names.has(row[0])) continue;
         const r = resolve(file, row);
         if (!r || !r.to.some((t) => t.file === s.file && t.id === s.id)) continue;
-        if (row[4] === 'r' && r.maybe) continue;
+        if (isVariable(f, row, r)) continue;
         out.push({ file, line: row[1], from: f.byId.get(row[2]) || null, maybe: r.maybe, kind: row[4] || '', how: r.how });
       }
     }
@@ -195,7 +199,7 @@ function index(map) {
     for (const row of f.rec.calls || []) {
       if (row[2] !== s.id) continue;
       const r = resolve(s.file, row);
-      if (!r || (row[4] === 'r' && r.maybe)) continue;
+      if (!r || isVariable(f, row, r)) continue;
       // Reading a constant is not a call: "what it calls" shows only functions, classes and methods (t929).
       if (row[4] === 'r' && r.to.every((t) => VARS.has(t.kind))) continue;
       out.push({ line: row[1], name: row[0], to: r.to, maybe: r.maybe, kind: row[4] || '' });
@@ -203,11 +207,12 @@ function index(map) {
     return out.sort((a, b) => a.line - b.line);
   }
 
-  /** Declarations by name: an exact name or a full one (Session.setState, setState), also as Rust and PHP write it: Session::new, shout!. @param {string} asked @returns {Sym[]} */
+  /** Declarations by name: an exact name or a full one (Session.setState, setState), also as Rust and PHP write it: Session::new, shout!, crate::session::Session::new. @param {string} asked @returns {Sym[]} */
   function find(asked) {
     const name = asked.replace(/::/g, '.').replace(/!$/, '');
     const tail = name.split('.').pop() || name;
-    return (byName.get(tail) || []).filter((s) => s.name === name || s.q === name || s.q.endsWith(`.${name}`));
+    const got = (byName.get(tail) || []).filter((s) => s.name === name || s.q === name || s.q.endsWith(`.${name}`));
+    return asked.includes('::') ? [...new Set([...got, ...rustLinks.byPath(asked)])] : got;
   }
 
   return { find, callers, callees, resolve, files, byName };

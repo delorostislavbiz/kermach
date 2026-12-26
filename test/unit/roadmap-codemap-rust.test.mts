@@ -969,6 +969,117 @@ pub fn deep() {}
     expect(calledFrom(r, 'kit.tool')).toEqual({ 'src/fast.rs:8': at('tool', '') });
   });
 
+  it('`*` under #[cfg]: variants of any depth, and two of them in one module do not make the search endless', async () => {
+    const lib = `mod loom;
+mod near;
+mod far;
+#[cfg(unix)]
+use near::*;
+#[cfg(windows)]
+use far::*;
+fn go() {
+    f(LIMIT); // const
+    all.map(cb); // value
+    check!(LIMIT); // macro
+    crate::loom::thread::spawn(); // spawn
+    loom::cell::Gone::make(); // no such type
+}
+`;
+    const side = `pub mod thread {
+    pub fn spawn() {}
+}
+pub mod cell {
+    pub use crate::loom::cell::*;
+}
+`;
+    const r = await mapped('stars', {
+      'src/lib.rs': lib,
+      'src/near.rs': 'pub const LIMIT: u8 = 1;\npub fn cb() {}\n',
+      'src/far.rs': 'mod deep;\npub use deep::*;\n',
+      'src/far/deep.rs': 'pub const LIMIT: u8 = 1;\npub fn cb() {}\n',
+      'src/loom/mod.rs': `#[cfg(not(loom))]
+mod std;
+#[cfg(not(loom))]
+pub use self::std::*;
+#[cfg(loom)]
+mod mocked;
+#[cfg(loom)]
+pub use self::mocked::*;
+pub use loom::*;
+`,
+      'src/loom/std.rs': side,
+      'src/loom/mocked.rs': side,
+      'src/other.rs': 'struct Gone;\nimpl Gone {\n    fn make() {}\n}\n',
+    });
+    // The command has a time limit of its own, so an endless search is a failure and not a test that never ends.
+    for (const name of ['spawn', 'make', 'LIMIT']) isCalled(r, name);
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)} maybe`);
+    expect(calledFrom(r, 'spawn')).toEqual({ 'src/loom/mocked.rs:2': at('spawn'), 'src/loom/std.rs:2': at('spawn') });
+    expect(calledFrom(r, 'LIMIT')).toEqual({
+      'src/near.rs:1': at('const', 'macro'),
+      'src/far/deep.rs:1': at('const', 'macro'),
+    });
+    expect(calledFrom(r, 'cb')).toEqual({ 'src/near.rs:2': at('value'), 'src/far/deep.rs:2': at('value') });
+  });
+
+  it('`use Kind::*` in a function brings only the variants of the enum: other names stay exact', async () => {
+    const lib = `mod kit;
+enum Kind { One }
+impl Kind {
+    fn low() {}
+}
+fn low() {}
+fn go() {
+    use Kind::*;
+    low(); // bare
+    kit::sub::far(); // path
+}
+`;
+    const r = await mapped('enum-star', { 'src/lib.rs': lib, 'src/kit.rs': 'pub mod sub {\n    pub fn far() {}\n}\n' });
+    expect(calledFrom(r, 'low')).toEqual({
+      'src/lib.rs:4': [],
+      'src/lib.rs:6': [`src/lib.rs:${markIn(lib)('bare')}`],
+    });
+    expect(calledFrom(r, 'far')).toEqual({ 'src/kit.rs:2': [`src/lib.rs:${markIn(lib)('path')}`] });
+  });
+
+  it('a variant whose path leads nowhere in the map: the name alone counts too', async () => {
+    const lib = `mod kit;
+mod tests;
+#[cfg(test)]
+use crate::made::spawn;
+#[cfg(not(test))]
+use crate::kit::spawn;
+fn go() {
+    spawn(); // spawn
+}
+`;
+    const r = await mapped('lost-variant', {
+      'src/lib.rs': lib,
+      'src/kit.rs': 'pub fn spawn() {}\n',
+      'src/tests.rs': 'pub fn spawn() {}\n',
+    });
+    const at = [`src/lib.rs:${markIn(lib)('spawn')} maybe`];
+    expect(calledFrom(r, 'spawn')).toEqual({ 'src/kit.rs:1': at, 'src/tests.rs:1': at });
+  });
+
+  it('select!: what is after "=" in a branch is a call, what is before it is a variable', async () => {
+    const lib = `fn step() {}
+fn next() {}
+fn go() {
+    select! {
+        got = all.map(step) => f(got), // argument
+        next = step() => f(next), // call
+        _ = f(next) => {} // next
+    }
+}
+`;
+    const r = await mapped('select', { 'src/lib.rs': lib });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)}`);
+    expect(calledFrom(r, 'step')).toEqual({ 'src/lib.rs:1': at('argument', 'call') });
+    expect(calledFrom(r, 'next')).toEqual({ 'src/lib.rs:2': at('next') });
+  });
+
   it('a constant and a function by value declared twice keep the places of their use; in JS nothing changes', async () => {
     const lib = `mod both;
 #[cfg(unix)]
@@ -1093,7 +1204,10 @@ impl Float for f32 {
 trait Ticks {
     fn ticks();
     fn fresh() {}
+    fn read() {}
+    fn new() {}
 }
+impl Ticks for String {}
 impl Ticks for Duration {
     fn ticks() { Self::fresh(); } // default
 }
@@ -1118,6 +1232,8 @@ fn foreign() {
     Vec::<u8>::new();
     u8::min(1, 2);
     std::mem::swap(a, b);
+    String::new();
+    String::read(); // of the trait
 }
 `;
     const r = await mapped('language', { 'src/lib.rs': lib, 'src/other.rs': 'pub fn swap() {}\n' });
@@ -1126,15 +1242,16 @@ fn foreign() {
     expect(calledFrom(r, 'limit')).toEqual({ 'src/lib.rs:4': limit, 'src/lib.rs:10': limit });
     expect(calledFrom(r, 'f32.TOP')).toEqual({ 'src/lib.rs:9': at('self const', 'const') });
     expect(calledFrom(r, 'Float.TOP')).toEqual({ 'src/lib.rs:3': at('self const', 'const') });
-    expect(calledFrom(r, 'Duration.ticks')).toEqual({ 'src/lib.rs:21': at('use', 'path') });
-    expect(calledFrom(r, 'Ticks.fresh')).toEqual({ 'src/lib.rs:18': at('default') });
-    for (const name of ['limit', 'TOP', 'ticks', 'fresh']) isCalled(r, name);
+    expect(calledFrom(r, 'Duration.ticks')).toEqual({ 'src/lib.rs:25': at('use', 'path') });
+    expect(calledFrom(r, 'Ticks.fresh')).toEqual({ 'src/lib.rs:19': at('default') });
+    expect(calledFrom(r, 'Ticks.read')).toEqual({ 'src/lib.rs:20': at('of the trait') });
+    for (const name of ['limit', 'TOP', 'ticks', 'fresh', 'Ticks.read']) isCalled(r, name);
     // f32 has its own max().
     expect(calledFrom(r, 'f32.max')).toEqual({ 'src/lib.rs:15': at('recursion or not') });
     // Functions of the language stay away from those of the project.
-    for (const name of ['Own.from', 'Own.new', 'min', 'swap'])
+    for (const name of ['Own.from', 'Own.new', 'Ticks.new', 'min', 'swap'])
       expect(Object.values(calledFrom(r, name)), name).toEqual([[]]);
-    expect(calledFrom(r, 'new')).toEqual({ 'src/lib.rs:35': [], 'src/lib.rs:37': [] });
+    expect(calledFrom(r, 'new')).toEqual({ 'src/lib.rs:21': [], 'src/lib.rs:39': [], 'src/lib.rs:41': [] });
   });
 
   it('`use` inside mod tests { … } and inside a function', async () => {
@@ -1260,6 +1377,8 @@ fn go(all: &[u8], x: Kit) {
     f(step); // after a block
     for step in all { f(step); }
     f(step); // after a loop
+    for step in step(3) { f(step); } // its own list
+    if let Some(step) = step(4) { f(step); } // its own condition
     if let Some(step) = x { f(step); } else { f(step); } // else
     match x { step if f(step) => step, _ => step }; // another branch
     let step = step(1); // its own value
@@ -1284,6 +1403,8 @@ fn text(x: Kit) {
         at('after a closure'),
         at('after a block'),
         at('after a loop'),
+        at('its own list'),
+        at('its own condition'),
         at('else'),
         at('another branch'),
         at('its own value'),

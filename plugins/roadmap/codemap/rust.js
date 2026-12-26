@@ -5,7 +5,9 @@
 // by the grammar at all, it is a list of tokens, and tests are written almost only that way: assert_eq!(f(1), 2).
 // A call in the map: the name, and as the receiver the text before the dot (self, board.list), or the path with "::" at the end (crate::board::),
 // or "!" for a macro. Names brought by `use` are written with their full path, so links.js does not need the `use` lines of the caller.
-// Not looked at: #[path], Cargo.toml, the text of attributes (#[case(f())]), declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
+// The rule for what is not sure: such a link is "maybe". It is neither exact nor left out, or a function in use would look like one nobody calls.
+// So of two `use` of one name under different #[cfg] both are taken, and a call in the text of an attribute has "?" at the end of its row.
+// Not looked at: #[path], Cargo.toml, names in strings (#[serde(default = "f")]), declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
 'use strict';
 const path = require('path');
 
@@ -30,6 +32,7 @@ const CALLS = `
 (struct_expression) @new
 (macro_invocation) @macro
 (macro_rule right: (token_tree) @tokens)
+(attribute arguments: (token_tree)) @attr
 (arguments [(identifier) (scoped_identifier) (generic_function)] @ref)
 (field_initializer value: [(identifier) (scoped_identifier) (generic_function)] @ref)
 (shorthand_field_initializer (identifier) @ref)
@@ -55,6 +58,10 @@ const PRELUDE = new Set(['Some', 'None', 'Ok', 'Err', 'Option', 'Result', 'Vec',
 const STD_MACROS = new Set(('println print eprintln eprint format format_args write writeln vec panic assert assert_eq assert_ne debug_assert debug_assert_eq '
   + 'debug_assert_ne matches todo unimplemented unreachable dbg cfg concat env option_env file line column include include_str include_bytes module_path stringify '
   + 'compile_error thread_local').split(' '));
+/** Attributes of the language: the words in their brackets are never calls, as in #[cfg(any(unix, windows))]. */
+const STD_ATTRS = new Set(('cfg derive allow warn deny forbid expect doc inline repr must_use deprecated link link_name link_section export_name no_mangle unsafe used target_feature '
+  + 'instruction_set track_caller cold ignore test bench should_panic macro_use macro_export path recursion_limit type_length_limit feature non_exhaustive proc_macro_derive '
+  + 'diagnostic rustfmt clippy').split(' '));
 /** Methods that values of the standard library have too: the only `push` of the project is not surely the one of x.push(), so such a link is "maybe". */
 const STD_METHODS = new Set(('new default from into try_from try_into clone eq ne cmp partial_cmp hash fmt drop deref deref_mut borrow borrow_mut as_ref as_mut '
   + 'as_str as_bytes as_slice as_ptr as_deref to_string to_owned to_vec len is_empty push push_str pop insert remove get get_mut get_or_insert_with contains '
@@ -66,6 +73,9 @@ const STD_METHODS = new Set(('new default from into try_from try_into clone eq n
   + 'round lock read write flush read_line read_to_string read_to_end write_all write_str write_fmt seek send recv try_recv join spawn wait kill output status arg args '
   + 'env store load fetch_add poll wake exists is_file is_dir to_path_buf file_name parent extension with_extension display path metadata compare_exchange '
   + 'compare_exchange_weak fetch_sub assume_init into_inner elapsed checked_add checked_sub').split(' '));
+
+/** What nearly every type of the language has itself: String::new() is not of a trait of the project that has new() too. */
+const STD_MAKERS = new Set(['new', 'default', 'from', 'try_from']);
 
 /** Kinds of types: a method and an associated function belong to them. */
 const TYPES = new Set(['struct', 'union', 'enum', 'trait', 'type']);
@@ -82,6 +92,10 @@ const STEPS_MAX = 3000;
 
 /** A name without r#. @param {string} s */
 const plain = (s) => s.replace(/^r#/, '');
+/** Names of types and constants start with a capital letter, those of variables, functions and modules do not, in any alphabet. @param {string} s */
+const isCapital = (s) => /^(?:r#)?\p{Lu}/u.test(s);
+/** Is it the name of a type: Board, f32. @param {string | undefined} s */
+const isTypeName = (s) => !!s && (isCapital(s) || PRELUDE.has(s));
 
 /**
  * A path as its parts: crate::a::B<T> → ['crate', 'a', 'B']; ::x::y → ['', 'x', 'y'] (surely a crate). null means it is not a path.
@@ -150,15 +164,25 @@ function modulesOf(n) {
   return out;
 }
 
-/** @typedef {{ local: string, parts: string[], node: any, from: number, to: number, top: boolean }} Use one name of a `use` line and the piece of the text where it is seen; local '*' is a whole module */
+/** The text of the #[cfg(…)] right above a declaration or a `use` line; '' when it is always there. @param {any} n */
+function cfgOf(n) {
+  let out = '';
+  for (let a = n.previousNamedSibling; a && /^(?:attribute_item|line_comment|block_comment)$/.test(a.type); a = a.previousNamedSibling) {
+    if (a.type === 'attribute_item' && a.namedChild(0)?.namedChild(0)?.text === 'cfg') out += a.text;
+  }
+  return out;
+}
+
+/** @typedef {{ local: string, parts: string[], node: any, scope: any, from: number, to: number, cfg: string }} Use one name of a `use` line and the piece of the text where it is seen; local '*' is a whole module */
 
 /** The names of one `use` line. @param {any} node @returns {Use[]} */
 function usesOf(node) {
   const scope = above(node, (p) => (['block', 'declaration_list', 'source_file'].includes(p.type) ? p : null)) || node;
+  const cfg = cfgOf(node);
   /** @type {Use[]} */
   const out = [];
   const add = (/** @type {string} */ local, /** @type {string[]} */ parts) => {
-    if (local !== '_') out.push({ local, parts, node, from: scope.startIndex, to: scope.endIndex, top: scope.type === 'source_file' });
+    if (local !== '_') out.push({ local, parts, node, scope, from: scope.startIndex, to: scope.endIndex, cfg });
   };
   /** @type {[any, string[]][]} */
   const todo = [[node.childForFieldName('argument'), []]];
@@ -184,7 +208,7 @@ function usesOf(node) {
 
 /** The variables of a pattern; constants and types in it start with a capital letter. @param {any} n @param {Set<string>} into */
 function namesIn(n, into) {
-  for (const i of n.descendantsOfType(['identifier', 'shorthand_field_identifier'])) if (/^[a-z_]/.test(i.text)) into.add(i.text);
+  for (const i of n.descendantsOfType(['identifier', 'shorthand_field_identifier'])) if (!isCapital(i.text)) into.add(plain(i.text));
 }
 
 /** Words of the language that are also names: in the text of a macro the grammar gives them as words, Board::default() too. */
@@ -194,100 +218,209 @@ const PATH_TOKENS = new Set(['identifier', 'self', 'super', 'crate', 'primitive_
 /** Brackets with tokens in them, and $( … )* of a macro: a node with its own list. @param {any} n */
 const isGroup = (n) => n.type === 'token_tree' || n.type === 'token_repetition';
 /**
- * The variables made in the text of a macro: let x =, |x|, for x in, f(x: u8), Some(x) =>. Lines of the text are not parsed, so a name that is
- * a variable in one place of it is taken for one in all of it.
- * @param {any} tree @returns {Set<string>}
+ * The variables made in the text of a macro: let x =, |x|, for x in, f(x: u8), Some(x) =>, each with the piece of the text where it is seen.
+ * @typedef {{ name: string, from: number, to: number }} Bound
+ * @param {any} tree @returns {Bound[]}
  */
 function boundIn(tree) {
-  /** @type {Set<string>} */
-  const out = new Set();
-  const take = (/** @type {any[]} */ nodes) => { for (const n of nodes) { if (isGroup(n)) namesIn(n, out); else if (n.type === 'identifier' && /^[a-z_]/.test(n.text)) out.add(n.text); } };
-  const todo = [tree];
-  for (let t = todo.pop(); t; t = todo.pop()) {
+  /** @type {Bound[]} */
+  const out = [];
+  const take = (/** @type {any[]} */ nodes, /** @type {number} */ from, /** @type {number} */ to) => {
+    /** @type {Set<string>} */
+    const names = new Set();
+    // f(…) is not a variable.
+    nodes.forEach((n, i) => { if (isGroup(n)) namesIn(n, names); else if (n.type === 'identifier' && !isCapital(n.text) && !(nodes[i + 1] && isGroup(nodes[i + 1]))) names.add(plain(n.text)); });
+    // In the pattern itself it is not a value either.
+    for (const name of names) out.push({ name, from, to }, { name, from: nodes[0].startIndex, to: nodes[nodes.length - 1].endIndex });
+  };
+  /** @type {{ t: any, body: number }[]} body: the end of what follows the brackets, for the parameters of a function */
+  const todo = [{ t: tree, body: 0 }];
+  for (let x = todo.pop(); x; x = todo.pop()) {
+    const { t, body } = x;
     /** @type {any[]} */
     const c = t.children;
-    const text = c.map((x) => (isGroup(x) ? '' : x.text));
+    const text = c.map((n) => (isGroup(n) ? '' : n.text));
+    const isBlock = (/** @type {number} */ k) => !!c[k] && isGroup(c[k]) && c[k].child(0)?.text === '{';
+    /** The first of these signs, or -1; '{' is a block. @param {number} k @param {string[]} signs */
+    const next = (k, signs) => { for (; k < c.length; k++) if (signs.includes(text[k]) || (signs.includes('{') && isBlock(k))) return k; return -1; };
+    /** The end of what starts here: the block when it is one, otherwise up to a comma or a semicolon. @param {number} k */
+    const until = (k) => { if (isBlock(k)) return c[k].endIndex; const e = next(k, [',', ';']); return e < 0 ? t.endIndex : c[e].startIndex; };
     /** Where the branch of a match starts. */
     let arm = 0;
     for (let i = 0; i < c.length; i++) {
       if (isGroup(c[i])) {
-        todo.push(c[i]);
+        // fn f(…) … { … } and fn f<T>(…) … { … }
+        let f = i - 1;
+        while (f >= 0 && text[f] !== 'fn' && text[f] !== ';' && !isGroup(c[f])) f--;
+        const b = text[f] === 'fn' ? next(i + 1, ['{', ';']) : -1;
+        todo.push({ t: c[i], body: b >= 0 && isBlock(b) ? c[b].endIndex : 0 });
         // A => { … } B => …: a comma is not needed there.
         if (text[i - 1] === '=>') arm = i + 1;
         continue;
       }
       if (text[i] === ',') arm = i + 1;
-      if (text[i] === '=>') { take(c.slice(arm, i)); arm = i + 1; }
-      if (text[i + 1] === ':' && text[0] === '(') take([c[i]]);
-      const end = text[i] === 'let' ? '=' : text[i] === 'for' ? 'in' : text[i] === '|' && (!c[i - 1]?.isNamed || text[i - 1] === 'move') ? '|' : '';
-      if (!end) continue;
-      let to = i + 1;
-      while (to < c.length && text[to] !== end && text[to] !== ';') to++;
-      if (text[to] !== end) continue;
-      take(c.slice(i + 1, to));
-      if (end === '|') i = to;
+      if (text[i] === '=>') {
+        // The words after `if` are not a pattern, but the variables are already seen there.
+        // In x = f() => …, as select! has it, the pattern is over at the sign.
+        const end = Math.min(...['if', '='].map((s) => text.indexOf(s, arm)).filter((k) => k >= 0), i);
+        take(c.slice(arm, end), c[text[end] === 'if' ? end : i].startIndex, until(i + 1));
+        arm = i + 1;
+      }
+      if (text[i + 1] === ':' && text[0] === '(') take([c[i]], t.startIndex, body || t.endIndex);
+      const sign = text[i] === 'let' ? '=' : text[i] === 'for' ? 'in' : text[i] === '|' && (!c[i - 1]?.isNamed || text[i - 1] === 'move') ? '|' : '';
+      if (!sign) continue;
+      const to = next(i + 1, [sign, ';']);
+      if (to < 0 || text[to] !== sign) continue;
+      const names = c.slice(i + 1, to);
+      if (sign === '|') {
+        // |x| -> T { … }
+        const block = text[to + 1] === '->' ? next(to + 1, ['{']) : -1;
+        take(names, c[to].startIndex, block < 0 ? until(to + 1) : c[block].endIndex);
+        i = to;
+      } else if (sign === '=' && !['if', 'while', '&&'].includes(text[i - 1])) {
+        // Before the end of the line it is not made yet: let x = x();
+        const end = next(to, [';']);
+        if (end >= 0) take(names, c[end].startIndex, t.endIndex);
+      } else {
+        const block = next(to, ['{']);
+        if (block >= 0) take(names, c[block].startIndex, c[block].endIndex);
+      }
     }
   }
   return out;
 }
 
 /**
- * The links of one file, as linksOf of index.js gives them. imports are the `use` names of the file itself: other files get them through it (pub use).
+ * The links of one file, as linksOf of index.js gives them. imports are the names of the `use` lines: other files get them through these (pub use),
+ * and what a `*` or two variants of a `use` bring is looked for over the whole map. A row: [local name, path, name there, where, how], where is the full name
+ * of the module or function with the line ('' is the file), how has 's' for one of several variants under #[cfg], 'c' for a name that is there only
+ * under #[cfg], so the same name behind a `*` counts too, and 'u' for a path whose first part has variants itself.
  * @param {any[]} matches @param {Map<string, any>} defs @param {(n: any) => string} keyOf
  * @returns {{ aliases: string[][], calls: any[][], imports: string[][] }}
  */
 function linksOf(matches, defs, keyOf) {
   /** @type {Record<string, any[]>} */
-  const by = { use: [], call: [], new: [], macro: [], tokens: [], ref: [], const: [] };
+  const by = { use: [], call: [], new: [], macro: [], tokens: [], attr: [], ref: [], const: [] };
   for (const m of matches) for (const c of m.captures) by[c.name].push(c.node);
   const uses = by.use.flatMap(usesOf);
   const own = new Set([...defs.values()].map((d) => d.name));
+  const ofStd = (/** @type {Use} */ u) => STD.has(u.parts[0]);
   /** A whole module brought by `use` may have any name. */
-  const starred = uses.some((u) => u.local === '*' && !STD.has(u.parts[0]));
+  let starred = uses.some((u) => u.local === '*' && !ofStd(u));
   const brought = new Set(uses.map((u) => u.local));
+  // cfg_if! { … use a::f; … }: the grammar does not read these lines, so what they bring is known only by name.
+  for (const n of by.macro) {
+    const t = n.text;
+    if (!t.includes('use ')) continue;
+    for (const [, line] of t.matchAll(/\buse\s+([^;"]*);/g)) { if (line.includes('*')) starred = true; for (const w of line.match(/[\p{L}_][\p{L}\p{N}_]*/gu) || []) brought.add(w); }
+  }
   /** @type {any[][]} */
   const calls = [];
   const seen = new Set();
 
-  /** The names of a function: those that can be called (a parameter, a variable with a closure) and all of them. @type {Map<string, { called: Set<string>, all: Set<string> }>} */
-  const locals = new Map();
-  const localsOf = (/** @type {any} */ fn) => {
-    const key = keyOf(fn);
-    let got = locals.get(key);
-    if (got) return got;
-    got = { called: new Set(), all: new Set() };
-    for (const n of fn.descendantsOfType(['let_declaration', 'let_condition', 'for_expression', 'match_pattern', 'parameter', 'closure_parameters'])) {
-      const at = n.childForFieldName('pattern') || (n.type === 'match_pattern' || n.type === 'closure_parameters' ? n : null);
-      if (!at) continue;
-      namesIn(at, got.all);
-      if (n.type === 'let_declaration' && n.childForFieldName('value')?.type === 'closure_expression') namesIn(at, got.called);
-    }
-    const ps = fn.childForFieldName('parameters');
-    for (const p of ps ? ps.namedChildren : []) if (p.type === 'parameter') namesIn(p.childForFieldName('pattern'), got.called);
-    locals.set(key, got);
+  /** The variables a node makes, by the node: it is asked again for every name in it. @type {Map<string, Set<string>>} */
+  const made = new Map();
+  /** @param {any} n @param {any[]} nodes its patterns */
+  const namesOf = (n, nodes) => {
+    const key = keyOf(n);
+    let got = made.get(key);
+    if (!got) { made.set(key, (got = new Set())); for (const x of nodes) if (x) namesIn(x, got); }
     return got;
   };
-  /**
-   * The name is a variable here and not a function of the project. For a call only what can be called counts: in `let line = line(s)` the function is called.
-   * @param {string} name @param {any} at @param {boolean} called
-   */
-  const isLocal = (name, at, called) => {
-    for (let p = at.parent; p; p = p.parent) {
-      if (p.type === 'closure_expression') {
+  /** The names of a block: a variable is seen after its line, a constant in all of the block. @type {Map<string, { name: string, after: number }[]>} */
+  const blocks = new Map();
+  const namesOfBlock = (/** @type {any} */ b) => {
+    const key = keyOf(b);
+    let got = blocks.get(key);
+    if (got) return got;
+    blocks.set(key, (got = []));
+    for (const n of b.namedChildren) {
+      if (n.type === 'let_declaration') {
         /** @type {Set<string>} */
         const names = new Set();
-        const ps = p.childForFieldName('parameters');
-        if (ps) namesIn(ps, names);
-        if (names.has(name)) return true;
+        const p = n.childForFieldName('pattern');
+        if (p) namesIn(p, names);
+        for (const name of names) got.push({ name, after: n.endIndex });
+      } else if (n.type === 'const_item' || n.type === 'static_item') got.push({ name: plain(n.childForFieldName('name').text), after: 0 });
+    }
+    return got;
+  };
+  const within = (/** @type {any} */ at, /** @type {any} */ n) => !!n && n.startIndex <= at.startIndex && at.endIndex <= n.endIndex;
+  /**
+   * The name is a variable here, or a constant of a function, and not a name of the project. Only what is seen from this place counts:
+   * a parameter of a closure is not seen after it, and in `let line = line(s)` the function is called.
+   * @param {string} name @param {any} at
+   */
+  const isLocal = (name, at) => {
+    for (let p = at.parent; p; p = p.parent) {
+      switch (p.type) {
+        case 'closure_expression': if (namesOf(p, [p.childForFieldName('parameters')]).has(name)) return true; break;
+        case 'block': if (namesOfBlock(p).some((x) => x.name === name && x.after <= at.startIndex)) return true; break;
+        case 'for_expression': if (within(at, p.childForFieldName('body')) && namesOf(p, [p.childForFieldName('pattern')]).has(name)) return true; break;
+        case 'match_arm': {
+          const m = p.childForFieldName('pattern');
+          const cond = m?.childForFieldName('condition');
+          if (m && namesOf(p, m.namedChildren.filter((/** @type {any} */ x) => x.startIndex !== cond?.startIndex)).has(name)) return true;
+          break;
+        }
+        case 'if_expression': case 'while_expression': {
+          const cond = p.childForFieldName('condition');
+          const inside = within(at, cond) || within(at, p.childForFieldName('consequence') || p.childForFieldName('body'));
+          if (!inside || !cond) break;
+          const lets = [cond, ...cond.namedChildren].filter((/** @type {any} */ x) => x.type === 'let_condition' && x.endIndex <= at.startIndex);
+          for (const l of lets) if (namesOf(l, [l.childForFieldName('pattern')]).has(name)) return true;
+          break;
+        }
+        // Names of the outer function are not seen inside an inner one.
+        case 'function_item':
+          return namesOf(p, (p.childForFieldName('parameters')?.namedChildren || []).map((/** @type {any} */ x) => (x.type === 'parameter' ? x.childForFieldName('pattern') : null))).has(name);
+        default:
       }
-      // Names of the outer function are not seen inside an inner one.
-      if (p.type === 'function_item') return localsOf(p)[called ? 'called' : 'all'].has(name);
     }
     return false;
   };
   /** Is it a type or const parameter of a declaration around. @param {string} name @param {any} at */
   const isParam = (name, at) => !!above(at, (p) => (p.childForFieldName('type_parameters')?.namedChildren || [])
     .some((/** @type {any} */ t) => t.childForFieldName('name')?.text === name));
+
+  /** The declarations of a scope that are under #[cfg]: the name and the text of the condition. @type {Map<number, Map<string, string>>} */
+  const conditional = new Map();
+  const conditionalIn = (/** @type {any} */ scope) => {
+    let got = conditional.get(scope.startIndex);
+    if (got) return got;
+    conditional.set(scope.startIndex, (got = new Map()));
+    for (const n of scope.namedChildren) {
+      const name = /_item$|^macro_definition$/.test(n.type) && n.childForFieldName('name');
+      const cfg = name && cfgOf(n);
+      if (cfg) got.set(plain(name.text), cfg);
+    }
+    return got;
+  };
+  /** Is the name declared in a scope around. @param {string} name @param {any} scope */
+  const declaredAround = (name, scope) => !!above(scope, (p) => (['block', 'declaration_list', 'source_file'].includes(p.type)
+    && p.namedChildren.some((/** @type {any} */ n) => /_item$/.test(n.type) && n.childForFieldName('name')?.text === name) ? p : null));
+  /**
+   * What the `use` lines say about a name at a place. one: it is this `use` and nothing else. null in it: there are several, or something else may be meant
+   * where the condition of the `use` does not hold; the resolver looks through all of them. how is the mark of the row in imports.
+   * Two names of one scope may be one thing only under different #[cfg]; without them they are of different kinds, as in use kit::{self, kit}.
+   * @param {string} name @param {any} at @param {Use[]} opened @returns {{ one: Use | null, how: string } | null}
+   */
+  const brings = (name, at, opened) => {
+    const all = uses.filter((u) => u.local === name && !opened.includes(u) && u.from <= at.startIndex && at.endIndex <= u.to);
+    if (!all.length) return null;
+    const from = Math.max(...all.map((u) => u.from));
+    const near = all.filter((u) => u.from === from);
+    const mine = conditionalIn(near[0].scope).get(name);
+    const always = near.some((u) => !u.cfg);
+    if (near.every(ofStd) && !mine) return { one: near[0], how: '' };
+    const paths = new Set(near.map((u) => u.parts.join('::')));
+    const conditions = new Set([...near.map((u) => u.cfg), ...(mine ? [mine] : [])]);
+    if (!always && conditions.size > 1 && (paths.size > 1 || mine)) return { one: null, how: 's' };
+    if (paths.size > 1) return { one: null, how: '' };
+    const wider = !always && (all.length > near.length || uses.some((u) => u.local === '*' && !ofStd(u) && u.from <= at.startIndex && at.endIndex <= u.to)
+      || (near[0].scope.type === 'block' && declaredAround(name, near[0].scope)));
+    return wider ? { one: null, how: 'c' } : { one: near[0], how: '' };
+  };
 
   /**
    * The path as seen from the file: `use` names opened, Self and super of an inline module replaced; null means it is not known (a type parameter).
@@ -308,51 +441,70 @@ function linksOf(matches, defs, keyOf) {
     }
     if (first === 'crate' || first === '') return parts;
     if (isParam(first, at)) return null;
-    /** @type {Use | null} */
-    let best = null;
-    for (const u of uses) if (u.local === first && !opened.includes(u) && u.from <= at.startIndex && at.endIndex <= u.to && (!best || u.from >= best.from)) best = u;
-    return best ? full([...best.parts, ...rest], best.node, [...opened, best]) : parts;
+    const got = brings(first, at, opened);
+    return got && got.one ? full([...got.one.parts, ...rest], got.one.node, [...opened, got.one]) : parts;
   }
 
   /** The id of the declaration around a node. @param {any} at @returns {string} */
   const holderOf = (at) => above(at, (p) => defs.get(keyOf(p)))?.id || '';
-  /** @param {string} name @param {number} line @param {string} inId @param {string} recv @param {string} kind '' is a call, n is a struct with its fields, r is by value */
-  const put = (name, line, inId, recv, kind) => {
-    const row = [name, line, inId, recv, kind];
+  /**
+   * @param {string} name @param {number} line @param {string} inId @param {string} recv @param {string} kind '' is a call, n is a struct with its fields, r is by value
+   * @param {boolean} [unsure] it may be something else than a call
+   */
+  const put = (name, line, inId, recv, kind, unsure = false) => {
+    const row = [name, line, inId, recv, kind, unsure ? '?' : ''];
     while (row.length > 3 && row[row.length - 1] === '') row.pop();
     const k = row.join('\0');
     if (seen.has(k)) return;
     seen.add(k);
     calls.push(row);
   };
-  /** A name or a path: f(), a::b::f(), Board { … }, map(f). @param {string[] | null} parts @param {any} at @param {number} line @param {string} inId @param {string} kind */
-  const putPath = (parts, at, line, inId, kind) => {
+  /** A name or a path: f(), a::b::f(), Board { … }, map(f). @param {string[] | null} parts @param {any} at @param {number} line @param {string} inId @param {string} kind @param {boolean} [unsure] */
+  const putPath = (parts, at, line, inId, kind, unsure = false) => {
     if (!parts) return;
     const single = parts.length === 1;
-    if (single && /^[a-z_]/.test(parts[0]) && isLocal(parts[0], at, kind !== 'r')) return;
+    if (single && isLocal(parts[0], at)) return;
     const got = full(parts, at);
-    if (!got) { if (!single) put(parts[parts.length - 1], line, inId, '?', kind); return; }
-    if (STD.has(got[0]) || (PRELUDE.has(got[0]) && !own.has(got[0]))) return;
+    if (!got) { if (!single) put(parts[parts.length - 1], line, inId, '?', kind, unsure); return; }
+    // f32::limit() may be a method of the project on a type of the language; the other paths into the language are not.
+    if ((STD.has(got[0]) || (PRELUDE.has(got[0]) && !own.has(got[0]))) && !isTypeName(got[got.length - 2])) return;
     const name = got[got.length - 1];
-    // By value a bare name is almost always a variable: only the file's own names and those a whole module may have brought are written.
-    if (kind === 'r' && got.length === 1 && !own.has(name) && !starred) return;
+    // By value a bare name is almost always a variable: only the file's own names and those a `use` may have brought are written.
+    // So are the words of an attribute: rename(…) of #[serde(rename(…))] is not a function of another file.
+    if ((kind === 'r' || unsure) && got.length === 1 && !own.has(name) && !starred && !brought.has(name)) return;
     const recv = got.length > 1 ? `${got.slice(0, -1).join('::')}::` : '';
-    put(name, line, inId, recv.length > PATH_MAX ? '?' : recv, kind);
+    put(name, line, inId, recv.length > PATH_MAX ? '?' : recv, kind, unsure);
   };
-  /** @param {string[] | null} parts @param {any} at @param {number} line @param {string} inId */
-  const putMacro = (parts, at, line, inId) => {
+  /** @param {string[] | null} parts @param {any} at @param {number} line @param {string} inId @param {boolean} [unsure] */
+  const putMacro = (parts, at, line, inId, unsure = false) => {
     if (!parts || (parts.length === 1 && STD_MACROS.has(parts[0]) && !own.has(parts[0]))) return;
     const got = full(parts, at);
-    if (got && !STD.has(got[0])) put(got[got.length - 1], line, inId, '!', '');
+    if (got && !STD.has(got[0])) put(got[got.length - 1], line, inId, '!', '', unsure);
+  };
+  /**
+   * The brackets of an attribute: #[case(f())], #[arg(value_parser = f)]. Only the macro of the attribute knows what its words mean, so the links are "maybe".
+   * @param {string} name the attribute: case, case::one @param {any} tree @param {string} inId
+   */
+  const putAttr = (name, tree, inId) => {
+    if (name !== 'cfg_attr') { if (!STD_ATTRS.has(name.split('::')[0])) putTokens(tree, inId, true); return; }
+    // cfg_attr(condition, attribute, attribute(…)): the condition is over at the first comma.
+    /** @type {any[]} */
+    const c = tree.children;
+    let on = false, inner = '';
+    for (const n of c) {
+      if (isGroup(n)) { if (on && inner) putAttr(inner, n, inId); } else if (n.text === ',') { on = true; inner = ''; } else inner += n.text;
+    }
   };
 
   /**
    * Calls in the tokens of a macro. The grammar gives them as a flat list: names, signs, nested brackets and repetitions $( … )*.
-   * @param {any} tree a token_tree @param {string} inId
+   * @param {any} tree a token_tree @param {string} inId @param {boolean} [unsure] it is the text of an attribute
    */
-  const putTokens = (tree, inId) => {
-    /** @type {Set<string> | null} */
+  function putTokens(tree, inId, unsure = false) {
+    /** @type {Bound[] | null} */
     let bound = null;
+    /** Is a variable made in the text of the macro seen here. @param {string} name @param {any} n */
+    const isBound = (name, n) => (bound ||= boundIn(tree)).some((b) => b.name === name && b.from <= n.startIndex && n.startIndex < b.to);
     const todo = [tree];
     for (let t = todo.pop(); t; t = todo.pop()) {
       /** @type {any[]} */
@@ -376,7 +528,15 @@ function linksOf(matches, defs, keyOf) {
         return ['(', '[', '=', '=>', ':', '&'].includes(before) || (before === ',' && text[0] !== '{');
       };
       for (let i = 0; i < c.length; i++) {
-        if (isGroup(c[i])) { todo.push(c[i]); continue; }
+        if (isGroup(c[i])) {
+          // #[case(f())], #![…]; cfg!(any(unix, windows)) has the same words as #[cfg(…)].
+          const isAttr = opens(i, '[') && (text[i - 1] === '#' || (text[i - 1] === '!' && text[i - 2] === '#'));
+          if (isAttr) {
+            const k = c[i].children.findIndex(isGroup);
+            if (k > 1) putAttr(c[i].children.slice(1, k).map((/** @type {any} */ x) => x.text).join(''), c[i].child(k), inId);
+          } else if (text[i - 1] !== '!' || text[i - 2] !== 'cfg') todo.push(c[i]);
+          continue;
+        }
         if (c[i].type !== 'identifier' && !WEAK.has(c[i].type)) continue;
         // f::<u8>(…): the types are skipped.
         let j = i + 1;
@@ -394,7 +554,7 @@ function linksOf(matches, defs, keyOf) {
         const body = !macro && !call && opens(j, '{');
         // In if x > LIMIT { … } it is a constant. A name of one letter is more often a struct.
         const made = body && /^[A-Z]/.test(text[i]) && !(caps && text[i].length > 1);
-        const value = !macro && !call && !made && text[j] !== '::' && (caps || (!body && /^[a-z_]/.test(text[i])));
+        const value = !macro && !call && !made && text[j] !== '::' && (caps || (!body && !isCapital(text[i])));
         if (!macro && !call && !made && !value) continue;
         const line = c[i].startPosition.row + 1;
         const name = plain(text[i]);
@@ -403,7 +563,7 @@ function linksOf(matches, defs, keyOf) {
           let k = i;
           while (text[k - 1] === '.' && (isName(k - 2) || c[k - 2]?.type === 'integer_literal')) k -= 2;
           const recv = text.slice(k, i - 1).join('');
-          put(name, line, inId, k === i || ['.', '::', '?'].includes(text[k - 1]) || recv.length > RECV_MAX ? '?' : recv, '');
+          put(name, line, inId, k === i || ['.', '::', '?'].includes(text[k - 1]) || recv.length > RECV_MAX ? '?' : recv, '', unsure);
           continue;
         }
         /** @type {string[] | null} */
@@ -417,16 +577,17 @@ function linksOf(matches, defs, keyOf) {
         const before = text[start - 1];
         if (['fn', 'struct', 'enum', 'union', 'trait', 'impl', 'for', 'const', 'static'].includes(before) || (before === 'mut' && text[start - 2] === 'static')) continue;
         if (body && isType(start, caps)) continue;
-        if (!parts) { if (call) put(name, line, inId, '?', ''); continue; }
+        if (!parts) { if (call) put(name, line, inId, '?', '', unsure); continue; }
         if (value && !caps) {
           if (!isValue(start, j)) continue;
-          if (parts.length === 1 && (!(own.has(name) || starred || brought.has(name)) || (bound ||= boundIn(tree)).has(name))) continue;
+          if (parts.length === 1 && (!(own.has(name) || starred || brought.has(name)) || isBound(name, c[i]))) continue;
         }
-        if (macro) putMacro(parts, c[i], line, inId);
-        else putPath(parts, c[i], line, inId, call ? '' : made ? 'n' : 'r');
+        if (macro) putMacro(parts, c[i], line, inId, unsure);
+        // A call of what looks like a variable, let f = …; f(), is not sure.
+        else putPath(parts, c[i], line, inId, call ? '' : made ? 'n' : 'r', unsure || (call && parts.length === 1 && isBound(name, c[i])));
       }
     }
-  };
+  }
 
   for (const n of by.call) {
     let f = n.childForFieldName('function');
@@ -452,9 +613,11 @@ function linksOf(matches, defs, keyOf) {
     const m = n.childForFieldName('macro');
     const inId = holderOf(n);
     if (m) putMacro(partsOf(m), m, m.startPosition.row + 1, inId);
+    if (m?.text === 'cfg') continue;
     for (const t of n.namedChildren) if (t.type === 'token_tree') putTokens(t, inId);
   }
   for (const n of by.tokens) putTokens(n, holderOf(n));
+  for (const n of by.attr) putAttr(n.namedChild(0)?.text.replace(/\s/g, '') || '', n.childForFieldName('arguments'), holderOf(n));
   // Reads of constants. Those in the tokens of a macro are already found. A name of one letter is most often a type parameter.
   for (const n of by.const) {
     const p = n.parent;
@@ -473,23 +636,38 @@ function linksOf(matches, defs, keyOf) {
     putPath([n.text], n, line, holderOf(n), 'r');
   }
 
-  /** @type {string[][]} */
-  const imports = [];
+  /** @type {Map<string, string[]>} */
+  const imports = new Map();
+  const putImport = (/** @type {string[]} */ row) => { while (row[row.length - 1] === '') row.pop(); imports.set(row.join('\0'), row); };
+  /** The full name of the module or function a scope belongs to; null for a block of something else. @param {any} scope @returns {string | null} */
+  const placeOf = (scope) => {
+    if (scope.type === 'source_file') return '';
+    const d = above(scope, (p) => defs.get(keyOf(p)));
+    return d && (scope.type === 'block' ? d.kind === 'function' || d.kind === 'method' : d.kind === 'module') ? d.q : null;
+  };
   for (const u of uses) {
-    if (!u.top) continue;
+    const where = placeOf(u.scope);
+    if (where === null) continue;
+    // pub use unix::*; pub use windows::*; under two conditions are variants too.
+    const variants = u.local === '*' && u.cfg && uses.some((x) => x.local === '*' && x.from === u.from && x.cfg && x.cfg !== u.cfg);
+    const how = u.local === '*' ? (variants ? 's' : '') : brings(u.local, u.node, [])?.how || '';
     const got = full(u.parts, u.node, [u]);
-    if (!got || STD.has(got[0])) continue;
-    if (u.local === '*') imports.push(['*', got.join('::'), '*']);
-    else if (got.length > 1) imports.push([u.local, got.slice(0, -1).join('::'), got[got.length - 1]]);
+    if (!got || (STD.has(got[0]) && (!how || u.local === '*'))) continue;
+    const start = brings(got[0], u.node, [u])?.one === null ? 'u' : '';
+    if (u.local === '*') putImport(['*', got.join('::'), '*', where, how + start]);
+    else if (got.length > 1) putImport([u.local, got.slice(0, -1).join('::'), got[got.length - 1], where, how + start]);
+    if (u.local !== '*' || u.scope.type === 'block') continue;
+    // A declaration under #[cfg] next to a `*`: where the condition does not hold, the name may come from there.
+    for (const name of conditionalIn(u.scope).keys()) putImport([name, ['self', ...modulesOf(u.node)].join('::'), name, where, 'c']);
   }
-  return { aliases: [], calls, imports };
+  return { aliases: [], calls, imports: [...imports.values()] };
 }
 
 /** The last part of a full name: 'Board' for 'tests.Board'. @param {string} q */
 const last = (q) => q.slice(q.lastIndexOf('.') + 1);
 
 /**
- * Whom a call leads to, over the whole map: the resolve of links.js for .rs files.
+ * Whom a call leads to, over the whole map: resolve of links.js for .rs files, and byPath for a name asked with its module.
  * @typedef {import('./links').Sym} Sym
  * @typedef {{ file: string, inner: string[] }} Mod a file and the inline modules in it
  * @param {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym> }>} files all files of the map @param {Map<string, Sym[]>} byName
@@ -563,10 +741,39 @@ function linker(files, byName, parentOf, project) {
     for (const p of q.split('.')) { if (!at(file, [...inner, p].join('.')).some((s) => s.kind === 'module')) break; inner.push(p); }
     return inner;
   }
-  /** A path from an inline module, then from its file: such a module is most often tests with `use super::*`. @param {string} file @param {string[]} inner @param {string[]} parts */
-  const reach = (file, inner, parts) => walk({ file, inner }, parts) || (inner.length ? walk({ file, inner: [] }, parts) : null);
+  /** What the `use` lines of a module or a function bring, by its full name; '' is the file. @type {Map<string, Map<string, string[][]>>} */
+  const brought = new Map();
+  const importsOf = (/** @type {string} */ file, /** @type {string} */ where) => {
+    let m = brought.get(file);
+    if (!m) {
+      brought.set(file, (m = new Map()));
+      for (const row of files.get(file)?.rec.imports || []) { const k = row[3] || ''; const l = m.get(k); if (l) l.push(row); else m.set(k, [row]); }
+    }
+    return m.get(where) || [];
+  };
+  /**
+   * A path as it is seen from a declaration: from its function when that has `use` lines, then from its inline module, then from the file:
+   * such a module is most often tests with `use super::*`.
+   * @param {string} file @param {string} q the full name of the declaration @param {string[]} parts @returns {Found | null}
+   */
+  function reach(file, q, parts) {
+    const inner = innerOf(file, q);
+    const names = q ? q.split('.') : [];
+    /** @type {Found | null} */
+    let got = null;
+    for (let n = names.length; n > inner.length; n--) {
+      const where = names.slice(0, n);
+      if (!importsOf(file, where.join('.')).length) continue;
+      got = joined(got, walk({ file, inner: where }, parts));
+      if (got && !got.open) return got;
+    }
+    got = joined(got, walk({ file, inner }, parts));
+    return got || (inner.length ? walk({ file, inner: [] }, parts) : null);
+  }
+  /** Two answers of which either may be right. @param {Found | null} a @param {Found | null} b @returns {Found | null} */
+  const joined = (a, b) => (a && b ? { to: [...new Set([...a.to, ...b.to])], type: a.type || b.type, foreign: a.foreign && b.foreign, maybe: a.maybe || b.maybe, lost: a.lost || b.lost, open: b.open } : a || b);
   /** The declarations a type name means where s is written; empty when it is not known: a type parameter, a type made by a macro, an alias. @param {Sym} s @param {string} type */
-  const typesAt = (s, type) => (reach(s.file, innerOf(s.file, s.q), [type])?.to || []).filter((t) => TYPES.has(t.kind) && t.kind !== 'type');
+  const typesAt = (s, type) => (reach(s.file, parentOf(s), [type])?.to || []).filter((t) => TYPES.has(t.kind) && t.kind !== 'type');
   /** Methods and constants in the impl blocks of all types with this name. @param {string} type @param {string} name */
   const membersOf = (type, name) => named(name).filter((s) => (s.kind === 'method' || VARS.has(s.kind)) && last(parentOf(s)) === type);
   /**
@@ -574,11 +781,12 @@ function linker(files, byName, parentOf, project) {
    * so they are only "maybe". They are not dropped: an impl block may name its type by a path, and of two types under different #[cfg]
    * a path comes to the first one.
    * @param {string} type @param {string} name @param {Sym[]} decls the declarations of the type, empty when not known @param {string} near a file to prefer
+   * @param {boolean} [others] with those of the same type in other files too: such a method is there under another #[cfg] or comes from a trait
    */
-  function ownMembers(type, name, decls, near) {
+  function ownMembers(type, name, decls, near, others = false) {
     const all = membersOf(type, name);
     const here = all.filter((s) => s.file === near);
-    if (here.length) return { to: here, foreign: false };
+    if (here.length) return { to: others ? all.filter((s) => s.file === near || typesAt(s, type).some((t) => decls.includes(t))) : here, foreign: false };
     const isOther = (/** @type {Sym} */ s) => { const is = typesAt(s, type); return is.length > 0 && !is.some((t) => decls.includes(t)); };
     return { to: all, foreign: all.length > 0 && decls.length > 0 && all.every(isOther) };
   }
@@ -587,83 +795,195 @@ function linker(files, byName, parentOf, project) {
     const m = /=\s*(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?((?:\w+::)*\w+)\s*[<;]/.exec(s.sig);
     return m && m[1] !== s.name ? m[1].split('::') : null;
   }
-  /** The methods written in traits: a type has them without a declaration of its own. Those of impl dyn Trait lie outside the trait. @param {string} name */
-  const ofTraits = (name) => named(name).filter((s) => s.kind === 'method' && at(s.file, parentOf(s)).some((p) => p.kind === 'trait' && p.start <= s.start && s.end <= p.end));
+  /**
+   * The methods written in traits, and by value the constants: a type has them without a declaration of its own. Those of impl dyn Trait lie outside the trait.
+   * @param {string} name @param {boolean} byValue
+   */
+  const ofTraits = (name, byValue) => named(name).filter((s) => (s.kind === 'method' || (byValue && VARS.has(s.kind))) && at(s.file, parentOf(s)).some((p) => p.kind === 'trait' && p.start <= s.start && s.end <= p.end));
 
-  /** @typedef {{ to: Sym[], type?: string, foreign?: boolean }} Found type: the path came to a type, and to are its members; foreign: see ownMembers */
+  /**
+   * What is at the end of a path. type: the path came to a type, and to are its members; foreign: see ownMembers; maybe: there are variants, and not all of them
+   * are in the map or lead to one place; lost: the path of a variant is of this project and led nowhere, so the name alone counts too;
+   * open: the name is there only under #[cfg], so an outer scope may have it too.
+   * @typedef {{ to: Sym[], type?: string, foreign?: boolean, maybe?: boolean, lost?: boolean, open?: boolean }} Found
+   */
   /** Answers already found: the same path is asked by many calls. @type {Map<string, Found | null>} */
   const walked = new Map();
+  /** The searches inside one another, and the modules looked through by all of them. */
+  let depth = 0, steps = 0;
   /**
    * The declarations at the end of a path, seen from a module.
    * The near places are looked at first; modules with `*` and other crates only when nothing nearer has the name.
-   * @param {Mod} start @param {string[]} asked @returns {Found | null}
+   * @param {Mod} start @param {string[]} asked @param {boolean} [ready] see opened of a step @param {number} [names] see tail of a step @param {number} [hops] see hops of a step @returns {Found | null}
    */
-  function walk(start, asked) {
-    const ask = `${start.file}\0${start.inner.join('.')}\0${asked.join('.')}`;
+  function walk(start, asked, ready = false, names = Infinity, hops = 0) {
+    const ask = `${start.file}\0${start.inner.join('.')}\0${asked.join('.')}\0${ready}\0${names}\0${hops}`;
     let got = walked.get(ask);
-    if (got === undefined) walked.set(ask, (got = search(start, asked)));
+    // The empty answer is written first: the search asks for types itself, and a circle must end.
+    if (got !== undefined) return got;
+    walked.set(ask, null);
+    if (!depth++) steps = 0;
+    got = search(start, asked, ready, names, hops);
+    // A part of an answer that was cut short is not kept.
+    if (--depth && steps >= STEPS_MAX) walked.delete(ask); else walked.set(ask, got);
     return got;
   }
-  /** @param {Mod} start @param {string[]} asked @returns {Found | null} */
-  function search(start, asked) {
+  /** @param {Mod} start @param {string[]} asked @param {boolean} ready @param {number} names @param {number} hops @returns {Found | null} */
+  function search(start, asked, ready, names, hops) {
     /**
      * m, parts: the module and the path from it; opened: the path is that of a `use` of this module, so its start is not looked for
      * in the other `use` lines, linksOf has opened them.
-     * @typedef {{ m: Mod, parts: string[], opened: boolean }} Step
+     * tail: so many last parts are the name behind a `*`; the parts before them are where the `*` leads. From a type it brings only variants of an enum.
+     * hops: how many times the path to a `*` itself went through another `*`; once is enough, two such lines in one module would go round for long.
+     * @typedef {{ m: Mod, parts: string[], opened: boolean, tail: number, hops: number }} Step
      * @type {Step[]}
      */
-    const near = [{ m: start, parts: asked, opened: false }];
+    const near = [{ m: start, parts: asked, opened: ready, tail: names, hops }];
+    /** What is behind a `*`, and other crates: a crate gives way to a `*` met with it. @type {Step[]} */
+    let stars = [];
     /** @type {Step[]} */
-    const far = [];
+    let crates = [];
+    /** @type {Step[]} */
+    let later = [];
     const seen = new Set();
-    const go = (/** @type {Step[]} */ queue, /** @type {Mod[]} */ mods, /** @type {string[]} */ parts, opened = false) => { for (const m of mods) queue.push({ m, parts, opened }); };
-    for (let step = near.shift(); step; step = near.shift() || far.shift()) {
+    /** @type {Set<Sym>} */
+    const to = new Set();
+    let found = false, type = '', own = false, foreign = false, maybe = false, lost = false, open = false, closed = false, deep = false;
+    /** The start of the path itself is there only under #[cfg]. */
+    let outer = false;
+    let tail = names;
+    const go = (/** @type {Step[]} */ queue, /** @type {Mod[]} */ mods, /** @type {string[]} */ parts, opened = false) => { for (const m of mods) queue.push({ m, parts, opened, tail, hops }); };
+    for (;;) {
+      const step = near.shift();
+      if (!step) {
+        if (closed || (found && !open && !deep)) break;
+        if (later.length && !found) { near.push(...later); later = []; continue; }
+        if (found) crates = [];
+        if (!stars.length && !crates.length) break;
+        near.push(...stars);
+        later = crates;
+        stars = [];
+        crates = [];
+        open = false;
+        continue;
+      }
       const { m, parts, opened } = step;
+      tail = step.tail;
+      hops = step.hops;
       const [first, ...rest] = parts;
-      const key = `${m.file}\0${m.inner.join('.')}\0${parts.join('.')}\0${opened}`;
+      const key = `${m.file}\0${m.inner.join('.')}\0${parts.join('.')}\0${opened}\0${tail}\0${hops}`;
       if (first === undefined || parts.length > PARTS_MAX || seen.has(key)) continue;
-      if (seen.size >= STEPS_MAX) return null;
+      // What is not looked through may have the name too.
+      if (++steps > STEPS_MAX) { maybe = lost = true; break; }
       seen.add(key);
       if (first === 'crate') { go(near, rootsOf(m.file).map((file) => ({ file, inner: [] })), rest); continue; }
-      // linksOf writes self as the file itself, with the inline modules after it.
+      // linksOf writes self as the file itself, with the inline modules after it, and super as the module above the file.
       if (first === 'self') { go(near, [{ file: m.file, inner: [] }], rest); continue; }
-      if (first === 'super') { go(near, parentsOf(m), rest); continue; }
+      if (first === 'super') { go(near, parentsOf({ file: m.file, inner: [] }), rest); continue; }
       if (first === '') { go(near, crateOf(rest[0]), rest.slice(1)); continue; }
       const here = at(m.file, [...m.inner, first].join('.'));
-      if (!rest.length) { if (here.length) return { to: here }; } else {
-        const type = here.find((s) => TYPES.has(s.kind));
-        if (type && type.kind === 'type') {
-          const to = aliased(type);
-          if (!to) return null;
-          go(near, [m], [...to, ...rest]);
-          continue;
+      const inners = here.filter((s) => s.kind === 'module');
+      if (!rest.length) { for (const s of here) to.add(s); found ||= here.length > 0; } else {
+        const types = here.filter((s) => TYPES.has(s.kind));
+        const real = types.filter((s) => s.kind !== 'type');
+        for (const s of types) {
+          if (s.kind !== 'type') continue;
+          const path = aliased(s);
+          if (!path) { closed = true; continue; }
+          if (types.length > 1) maybe = true;
+          let mods = [m];
+          for (; path[0] === 'self' || path[0] === 'super'; path.shift()) if (path[0] === 'super') mods = mods.flatMap(parentsOf);
+          go(near, mods, [...path, ...rest]);
         }
-        if (type) return { ...(rest.length === 1 ? ownMembers(first, rest[0], here.filter((s) => TYPES.has(s.kind)), type.file) : { to: [] }), type: first };
-        if (here.some((s) => s.kind === 'module')) go(near, [{ file: m.file, inner: [...m.inner, first] }], rest);
+        if (real.length && rest.length < tail) {
+          const got = rest.length === 1 ? ownMembers(first, rest[0], real, real[0].file, true) : { to: [], foreign: false };
+          for (const s of got.to) to.add(s);
+          if (got.foreign) foreign = true; else if (got.to.length) own = true;
+          type = first;
+          found = true;
+        }
         const child = childOf(m, first);
+        // A module written twice is for different systems; what one of them brings may be out of the map.
+        if (inners.length + Number(!!child) > 1) maybe = true;
+        if (inners.length) go(near, [{ file: m.file, inner: [...m.inner, first] }], rest);
         if (child) go(near, [child], rest);
       }
-      if (!m.inner.length && !opened) {
-        /** @type {string[][]} */
-        const imports = files.get(m.file)?.rec.imports || [];
-        for (const [local, from, name] of imports) if (local === first) go(near, [m], [...from.split('::'), name, ...rest], true);
-        for (const [local, from] of imports) if (local === '*') go(far, [m], [...from.split('::'), ...parts], true);
+      const where = m.inner.join('.');
+      if (!opened) {
+        // A declaration and a `use` of one name are two things of different kinds, or variants, and such a `use` has a mark.
+        const named = here.length > inners.length;
+        // A `use` of a function is written from its module; only a name with variants may be of the function itself.
+        const base = { file: m.file, inner: innerOf(m.file, where) };
+        const mods = base.inner.length === m.inner.length ? [m] : [m, base];
+        for (const [local, from, name, , how = ''] of importsOf(m.file, where)) {
+          const path = from.split('::');
+          const raw = how.includes('u');
+          if (local === '*') {
+            // One variant may have the name at once and the other behind one more `*`.
+            if (parts.length > step.tail && hops) continue;
+            if (how.includes('s')) deep = true;
+            if (parts.length > step.tail) hops++; else tail = parts.length;
+            go(stars, raw ? mods : [base], [...path, ...parts], !raw);
+            tail = step.tail;
+            hops = step.hops;
+            continue;
+          }
+          if (local !== first || (named && !how)) continue;
+          path.push(name, ...rest);
+          if (!/[sc]/.test(how)) { go(near, raw ? mods : [base], path, !raw); continue; }
+          // A variant is looked for by itself: that another one is found does not end its search.
+          if (how.includes('s')) maybe = true; else { open = true; if (m === start) outer = true; }
+          const got = (raw ? mods : [base]).reduce((/** @type {Found | null} */ a, x) => joined(a, walk(x, path, !raw, tail, hops)), null);
+          if (!got) { if (['crate', 'self', 'super'].includes(path[0])) lost = true; continue; }
+          for (const s of got.to) to.add(s);
+          if (got.foreign) foreign = true; else if (got.to.length) own = true;
+          found = true;
+          type ||= got.type || '';
+          maybe ||= !!got.maybe;
+          lost ||= !!got.lost;
+        }
       }
-      if (rest.length) go(far, crateOf(first), rest);
+      // A function has no crates of its own: its module is asked after it.
+      if (rest.length && !(where && at(m.file, where).some((s) => s.kind !== 'module'))) go(crates, crateOf(first), rest);
     }
-    return null;
+    return found ? { to: [...to], type: type || undefined, foreign: foreign && !own, maybe, lost, open: outer } : null;
+  }
+
+  /** The modules of files above a file, from the root of its crate: ['util', 'text'] for src/util/text.rs. @param {string} file */
+  function modsOf(file) {
+    const root = rootsOf(file)[0];
+    if (root === file) return [];
+    return path.posix.relative(up(root), file).replace(/(?:\/mod)?\.rs$/, '').split('/');
+  }
+  /** The declarations by a name with its path, as Rust writes it: crate::a::f, a::Board::new, side_kit::open. @param {string} asked @returns {Sym[]} */
+  function byPath(asked) {
+    const parts = asked.replace(/!$/, '').split(/::|\./).map(plain);
+    while (['', 'self', 'super'].includes(parts[0])) parts.shift();
+    const name = parts[parts.length - 1];
+    if (parts.length < 2) return [];
+    const crate = crateOf(parts[0]).map((m) => m.file);
+    const tail = `.${parts.join('.')}`;
+    const rest = `.${parts.slice(1).join('.')}`;
+    const got = named(name).filter((s) => {
+      const whole = `.${[...modsOf(s.file), s.q].join('.')}`;
+      return parts[0] === 'crate' ? whole === rest : whole.endsWith(tail) || (whole === rest && rootsOf(s.file).some((r) => crate.includes(r)));
+    });
+    if (got.length) return got;
+    // The path of a `pub use`.
+    const roots = [...files.keys()].filter((file) => isRust(file) && rootsOf(file)[0] === file);
+    return [...new Set(roots.flatMap((file) => walk({ file, inner: [] }, parts[0] === 'crate' ? parts.slice(1) : parts)?.to || []))].filter((s) => isRust(s.file));
   }
 
   /**
    * @param {string} file @param {any[]} row a call of the map: name, line, declaration around, receiver, kind
    * @returns {import('./links').Hit | null}
    */
-  return function resolve(file, row) {
-    const [name, , inId, recv = '', kind = ''] = row;
+  function resolve(file, row) {
+    const [name, , inId, recv = '', kind = '', unsure = ''] = row;
     const f = files.get(file);
     const all = named(name);
     if (!f || !all.length) return null;
-    const hit = (/** @type {Sym[]} */ to, /** @type {string} */ how, maybe = false) => (to.length ? { to, maybe: maybe || to.length > 1, how } : null);
+    const hit = (/** @type {Sym[]} */ to, /** @type {string} */ how, maybe = false) => (to.length ? { to, maybe: maybe || !!unsure || to.length > 1, how } : null);
     if (recv === '!') {
       const macros = all.filter((s) => s.kind === 'macro');
       const here = macros.filter((s) => s.file === file);
@@ -673,7 +993,6 @@ function linker(files, byName, parentOf, project) {
     const free = (/** @type {Sym} */ s) => BARE.has(s.kind) || (byValue && VARS.has(s.kind)) || (kind === 'n' && s.kind === 'type');
     const caller = f.byId.get(inId);
     const cq = caller ? caller.q : '';
-    const inner = innerOf(file, cq);
 
     if (!recv) {
       // A function inside a function hides the outer ones. Constants of a type are not seen by a bare name.
@@ -683,21 +1002,30 @@ function linker(files, byName, parentOf, project) {
       });
       const deep = Math.max(0, ...local.map((s) => parentOf(s).length));
       if (local.length) return hit(local.filter((s) => parentOf(s).length === deep), 'file');
-      const to = (reach(file, inner, [name])?.to || []).filter(free);
-      return to.length ? hit(to, to[0].file === file ? 'file' : 'import') : hit(all.filter(free), 'name', true);
+      const got = reach(file, cq, [name]);
+      const to = [...new Set([...(got?.to || []), ...(got?.lost ? all : [])])].filter(free);
+      return to.length ? hit(to, to[0].file === file ? 'file' : 'import', got?.maybe) : hit(all.filter(free), 'name', true);
     }
 
-    const methods = all.filter((s) => s.kind === 'method');
+    /** By value it may be a constant of a type or a trait too: T::LIMIT. */
+    const members = all.filter((s) => s.kind === 'method' || (byValue && VARS.has(s.kind) && !!parentOf(s) && !at(s.file, parentOf(s)).some((p) => p.kind === 'module')));
     if (recv.endsWith('::')) {
       const parts = recv.slice(0, -2).split('::');
-      const got = reach(file, inner, [...parts, name]);
-      const to = (got?.to || []).filter((s) => s.kind === 'method' || free(s));
-      if (got?.foreign) return hit([...new Set([...to, ...ofTraits(name)])], 'name', true);
-      if (to.length) return hit(to, got?.type ? 'class' : 'import');
       const type = parts[parts.length - 1];
+      const std = STD.has(parts[0]);
+      const got = std ? null : reach(file, cq, [...parts, name]);
+      const byName = !got?.lost ? [] : isTypeName(type) ? membersOf(type, name) : all.filter(free);
+      const to = [...new Set([...(got?.to || []), ...byName])].filter((s) => s.kind === 'method' || free(s));
+      if (got?.foreign) return hit([...new Set([...to, ...ofTraits(name, byValue)])], 'name', true);
+      if (to.length) return hit(to, got?.type ? 'class' : 'import', got?.maybe);
       // $t::f() in a macro: what $t is, a type or a module, only those who call the macro know.
       if (type.startsWith('$')) return hit(all.filter((s) => free(s) || s.kind === 'method'), 'name', true);
-      if (!/^[A-Z]/.test(type)) return hit(all.filter(free), 'name', true);
+      if (!got?.type && (std || (parts.length === 1 && PRELUDE.has(type)))) {
+        // A type of the language: it has functions of its own, which the map does not know, so f32::max() is only "maybe" the one of the project.
+        const by = membersOf(type, name).filter((s) => (s.kind === 'method' || byValue) && !typesAt(s, type).length);
+        return by.length || !STD_MAKERS.has(name) ? hit([...new Set([...by, ...ofTraits(name, byValue)])], by.length ? 'class' : 'name', true) : null;
+      }
+      if (!isCapital(type)) return hit(all.filter(free), 'name', true);
       if (!got?.type) {
         // The path did not come to the type: a macro made it, its crate is named otherwise than the folder, or it is a namesake from a foreign crate.
         const known = named(type).filter((s) => TYPES.has(s.kind));
@@ -706,19 +1034,20 @@ function linker(files, byName, parentOf, project) {
         if (by.length) return hit(by, 'class', parts.length > 1 || others.length > 0);
         if (!known.length) return null;
       }
-      return hit(ofTraits(name), 'name', true);
+      return hit(ofTraits(name, byValue), 'name', true);
     }
     let maybe = STD_METHODS.has(name);
     if (recv === 'self' && caller) {
       const type = last(parentOf(caller));
       const got = ownMembers(type, name, typesAt(caller, type), file);
       const to = got.to.filter((s) => s.kind === 'method');
-      // A slice, a tuple and the like are types of the language and have its methods too.
-      if (to.length && !got.foreign) return hit(to, 'self', maybe && !/^\w+$/.test(type));
+      // A slice, a tuple, f32 and the like are types of the language and have its methods too.
+      if (to.length && !got.foreign) return hit(to, 'self', maybe && (!/^[\p{L}\p{N}_]+$/u.test(type) || PRELUDE.has(type)));
       maybe ||= to.length > 0;
     }
-    return hit(methods, 'name', maybe);
-  };
+    return hit(members, 'name', maybe);
+  }
+  return { resolve, byPath };
 }
 
 module.exports = { QUERY, CALLS, kindOf, implOf, linksOf, linker };
