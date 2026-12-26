@@ -28,7 +28,8 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 
 const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
 worktree.useText((_key, text) => text);
-const { marksOf } = require('../../dist/main/settings-marks.js') as typeof import('../../main/settings-marks.ts');
+const { marksOf, listed, inListed } =
+  require('../../dist/main/settings-marks.js') as typeof import('../../main/settings-marks.ts');
 const credits = require('../../plugins/credits/main.js');
 const automations = require('../../plugins/automations/copy.js');
 const points = require('../../plugins/git/points.js');
@@ -368,6 +369,36 @@ describe.concurrent('a settings file outside git and a copy of the project', { t
     expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
   });
 
+  it('... also when the agent has edited it, and git status does not show it', async () => {
+    for (const [f, opt, hide] of [
+      ['.env', {}, true],
+      ['build/.env', { made: ['build'] }, false],
+    ] as const) {
+      const project = newProject({}, { [f]: ENV });
+      const copy = await newCopy(project);
+      if (hide) git(project, 'config', 'status.showUntrackedFiles', 'no');
+      put(copy.path, { [f]: `${ENV}PORT=1\n` });
+      fs.rmSync(path.join(project, f));
+      expect(await worktree.remove(copy.path, opt), f).toMatchObject({ dirty: [expect.stringMatching(`: ${f}$`)] });
+      expect(read(copy.path, f)).toContain(PASSWORD);
+    }
+  });
+
+  it('... a file git ignores is named once', async () => {
+    const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
+    const copy = await newCopy(project);
+    fs.rmSync(path.join(project, '.env'));
+    const r = await worktree.remove(copy.path);
+    expect('dirty' in r && r.dirty).toEqual([expect.stringContaining('.gitignore'), '  .env']);
+  });
+
+  it('... an empty file that git sees does not stop the removal', async () => {
+    const project = newProject({}, { '.env': '' });
+    const copy = await newCopy(project);
+    fs.rmSync(path.join(project, '.env'));
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+  });
+
   it('... with force it is the word of a person', async () => {
     const project = newProject({}, { '.env': ENV });
     const copy = await newCopy(project);
@@ -405,6 +436,62 @@ describe.concurrent('a settings file outside git and a copy of the project', { t
     expect(await take(project, copy)).toBe('');
     expect(git(project, 'ls-files')).not.toContain('.npmrc');
     expect(read(project, '.npmrc')).toBe('a=1\n');
+  });
+
+  it('the person took the password out of the file and committed it: the copy goes without the file', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    put(project, { '.env': 'PORT=3000\n' });
+    commit(project, 'clean');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await worktree.diffCopy(project, copy, { stat: true })).toMatchObject({ files: [{ path: 'src/t1.js' }] });
+    expect(await take(project, copy)).toBe('');
+    expect(leaked(project, '--all')).toBe(false);
+    expect(git(project, 'show', 'HEAD:.env')).toBe('PORT=3000\n');
+    expect(read(copy.path, '.env')).toBe(ENV);
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+  });
+
+  it('... and the agent edited it, added it to git or recorded it: refused by name', async () => {
+    const ways: Record<string, (copy: string) => void> = {
+      edited: (copy) => put(copy, { '.env': `${ENV}PORT=1\n` }),
+      // Its line in .gitignore does not take it out of the index: the commit would delete the file of the project.
+      added: (copy) => {
+        git(copy, 'add', '.env');
+        put(copy, { '.gitignore': '.env\n' });
+      },
+      recorded: (copy) => commit(copy, 'agent'),
+      'recorded, then the project merged': (copy) => {
+        commit(copy, 'agent');
+        git(copy, 'merge', '-q', '-X', 'theirs', '-m', 'merge', 'main');
+      },
+    };
+    for (const [how, agent] of Object.entries(ways)) {
+      const project = newProject({}, { '.env': ENV });
+      const copy = await newCopy(project);
+      put(project, { '.env': 'PORT=3000\n' });
+      commit(project, 'clean');
+      agent(copy.path);
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      const was = [state(project), state(copy.path)];
+      expect(await take(project, copy), how).toMatch(/: \.env\. .*another version in git|another version: \.env\. /);
+      expect([state(project), state(copy.path)], how).toEqual(was);
+      expect(await worktree.mergeCopy(project, copy), how).toMatchObject({ error: expect.stringContaining('.env') });
+      expect(leaked(project, 'HEAD'), how).toBe(false);
+    }
+  });
+
+  it('... a version the history of the project has already is no news', async () => {
+    const project = newProject({}, { '.env': ENV });
+    const copy = await newCopy(project);
+    commit(copy.path, 'agent');
+    commit(project, 'as it is');
+    put(project, { '.env': 'PORT=3000\n' });
+    commit(project, 'clean');
+    git(copy.path, 'merge', '-q', '-X', 'theirs', '-m', 'merge', 'main');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'show', 'HEAD:.env')).toBe('PORT=3000\n');
   });
 
   it('a file too large to be compared is refused', async () => {
@@ -612,6 +699,9 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
       [url('dev'), ENV],
       [`machine api.example.test login app password ${PASSWORD}\n`, ENV, '.netrc'],
       [`{"db":{"user":"app","password":"${PASSWORD}"}}`, ENV, 'secrets.json'],
+      [`module.exports = { user: 'app', password: '${PASSWORD}' };\n`, ENV, 'config.local.js'],
+      ['KEY={aB3:x9,Zq1}\n', 'KEY={aB3:x9,Zq1}\nA=1\n'],
+      ['KEY=[x7,Kp:2q9z]\n', 'KEY=[x7,Kp:2q9z]\nA=1\n'],
     ]) {
       const project = newProject({ '.gitignore': `${from}\n` }, { [from]: person! });
       const copy = await newCopy(project);
@@ -658,7 +748,66 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
     expect(values(`{\n  "user": "app", "password": "${PASSWORD}"\n}`)).toContain(PASSWORD);
     const pem = `-----BEGIN KEY-----\n${PASSWORD}\n-----END KEY-----\n`;
     expect(values(JSON.stringify({ private_key: pem }))).toContain(PASSWORD);
+    // Any two keys have the first line in common.
+    expect(values(JSON.stringify({ private_key: pem }))).not.toContain('-----BEGIN KEY-----');
     expect(values('{"registry":"https://registry.example.test/","mode":"production"}')).toEqual([]);
+  });
+
+  it('fields on one line without quotes at the names: the passwords, not the names', () => {
+    const values = (text: string) => [...marksOf(text)].filter((m) => !m.startsWith('sha256:'));
+    const url = `postgres://app:${PASSWORD}@localhost:5432/dev`;
+    for (const [text, more] of [
+      [`db: { username: app, password: ${PASSWORD} }`],
+      [`module.exports = { username: 'app', password: '${PASSWORD}' };`],
+      [`db = { username = "app", password = "${PASSWORD}" }`],
+      [`users: [{username: app, passwords: [${PASSWORD}, other]}]`],
+      [`db: { database: main, address: ${url} }`, url],
+    ] as const) {
+      const whole = text.slice(text.search(/[{[]/)).replace(/;$/, '');
+      expect(values(text).sort(), text).toEqual([PASSWORD, whole, ...(more ? [more] : [])].sort());
+    }
+    // A key in base64 is not a name, and a value in brackets is one as a whole too.
+    expect(values('keys: [c2VjcmV0LWtleQ==, YW5vdGhlci1rZXk=]')).toEqual(
+      expect.arrayContaining(['c2VjcmV0LWtleQ==', 'YW5vdGhlci1rZXk=']),
+    );
+    for (const odd of ['{aB3:x9,Zq1}', '[x7,Kp:2q9z]', '{"password":"short7"}'])
+      expect(values(`KEY=${odd}`)).toEqual([odd]);
+  });
+
+  it('... and a new file of the agent with the same names of the fields is merged', async () => {
+    const project = newProject(
+      { '.gitignore': 'secrets.yml\n' },
+      { 'secrets.yml': `db: { username: app, password: ${PASSWORD} }\n` },
+    );
+    const copy = await newCopy(project);
+    put(copy.path, { 'test/credentials.yml': 'db: { username: ci, password: short }\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files')).toContain('test/credentials.yml');
+  });
+
+  it('a file with more values than the list keeps: known while the copy has it as it was brought', async () => {
+    const lines = Array.from({ length: 2100 }, (_, i) => `NAME_${i}=value-number-${i}\n`).join('');
+    const known = inListed(listed(lines));
+    expect([0, 1000, 1990, 2050].map((i) => known(`value-number-${i}`))).toEqual([true, true, true, false]);
+
+    const project = newProject({ '.gitignore': '.env\n' }, { '.env': lines + ENV });
+    const copy = await newCopy(project);
+    put(project, { '.env': 'KEY=another\n' });
+    put(copy.path, { '.env.test': ENV });
+    expect(await take(project, copy)).toContain('.env.test');
+    expect(leaked(project, '--all')).toBe(false);
+  });
+
+  it('a list with the mark of the whole text only', async () => {
+    const project = newProject({ '.gitignore': '.env\n' }, { '.env': ENV });
+    const copy = await newCopy(project);
+    const file = path.join(git(copy.path, 'rev-parse', '--absolute-git-dir').trim(), 'kermach-settings.json');
+    const list = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ '.env': list['.env'][0] }));
+    put(project, { '.env': 'KEY=another\n' });
+    // Not a .env: in a copy without a list it would be refused by its name.
+    put(copy.path, { 'test/credentials.txt': `${ENV}PORT=1\n` });
+    expect(await take(project, copy)).toContain('test/credentials.txt');
   });
 
   it('an address both files have does not stop a new file of the agent', async () => {
@@ -887,7 +1036,73 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
     put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
     expect(await take(project, copy)).toContain('.npmrc');
     commit(project, 'npmrc');
+    // Later versions of the project do not matter: its history has the one of the snapshot.
+    put(project, { '.npmrc': 'engine-strict=false\n' });
+    commit(project, 'another');
     expect(await take(project, copy)).toBe('');
+    expect(git(project, 'show', 'HEAD:.npmrc')).toBe('engine-strict=false\n');
+  });
+
+  it('... but not when he took the password out of it first', async () => {
+    const ways: [string, (copy: string) => void][] = [
+      ['.env', () => {}],
+      ['.npmrc', (copy) => void git(copy, 'merge', '-q', '-X', 'theirs', '-m', 'merge', 'main')],
+      ['conf/server.key', (copy) => fs.rmSync(copy, { recursive: true, force: true, maxRetries: 5 })],
+    ];
+    for (const [name, agent] of ways) {
+      const project = newProject({}, { [name]: ENV });
+      const copy = oldCopy(project);
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      commit(copy.path, 'agent');
+      put(project, { [name]: 'PORT=3000\n' });
+      commit(project, 'clean');
+      agent(copy.path);
+      const was = state(project);
+      expect(await worktree.mergeCopy(project, copy), name).toMatchObject({ error: expect.stringContaining(name) });
+      expect(leaked(project, 'HEAD'), name).toBe(false);
+      expect(state(project), name).toEqual(was);
+    }
+  });
+
+  it('the snapshot is known whatever encoding git has for the messages', async () => {
+    for (const keys of [['log'], ['commit'], ['log', 'commit']]) {
+      const project = newProject({}, { 'server.key': ENV });
+      for (const k of keys) git(project, 'config', `i18n.${k === 'log' ? 'logOutput' : k}Encoding`, 'windows-1251');
+      const copy = oldCopy(project);
+      fs.rmSync(path.join(project, 'server.key'));
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      expect(await take(project, copy), keys.join()).toContain('server.key');
+      expect(leaked(project, 'HEAD'), keys.join()).toBe(false);
+    }
+  });
+
+  it('... also when the person went on with a file of the snapshot: his edit is not in the way', async () => {
+    const project = newProject({}, { 'src/a.js': 'module.exports = 2;\n' });
+    git(project, 'config', 'i18n.logOutputEncoding', 'windows-1251');
+    const copy = oldCopy(project);
+    put(project, { 'src/a.js': 'module.exports = 3;\n' });
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(read(project, 'src/a.js')).toBe('module.exports = 3;\n');
+  });
+
+  it('a commit is the snapshot by its author and its subject together: another one with an .npmrc is the work of the agent', async () => {
+    const npmrc = { '.npmrc': 'engine-strict=true\n' };
+    const subject = 'Kermach: несохранённые правки проекта перед копией — note';
+    const ways: ((copy: string) => void)[] = [
+      // The program records the edits itself, with its own address.
+      () => {},
+      (copy) => commit(copy, subject),
+    ];
+    for (const agent of ways) {
+      const project = newProject();
+      const copy = oldCopy(project);
+      put(copy.path, npmrc);
+      agent(copy.path);
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      expect(await take(project, copy)).toBe('');
+      expect(git(project, 'ls-files')).toContain('.npmrc');
+    }
   });
 
   it('a new .env.development is refused by name and stays: nobody can say whose it is', async () => {
