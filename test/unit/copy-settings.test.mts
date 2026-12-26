@@ -828,6 +828,7 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
       `store.password ${PASSWORD}`,
       `- { user: app, password: ${PASSWORD} }`,
       `- url: postgres://app:${PASSWORD}@localhost/dev`,
+      `- postgres://app:${PASSWORD}@localhost/dev`,
     ])
       expect(values(line), line).toContain(PASSWORD);
     for (const line of [
@@ -838,6 +839,8 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
       '- mode: production',
     ])
       expect(values(line), line).toEqual([]);
+    // The words of a value are not a name and a value.
+    expect(values('TITLE=Our application')).toEqual(['Our application']);
     // A line of a key in base64 is not a name with a value.
     expect(values('//8Aq/x9Kq27LmZ==')).toEqual(['//8Aq/x9Kq27LmZ==']);
   });

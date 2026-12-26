@@ -8,6 +8,8 @@ const COMMON = /^(development|production|localhost)$/i;
 const ADDRESS = /^https?:\/\/[^\s/@?#]+(\/([^\s/@?#]{0,7}|[a-z._-]{8,}))*$/;
 /** The password of an address: postgres://name:password@host/base. */
 const IN_ADDRESS = /^[a-z][\w+.-]*:\/\/[^\s/:@]*:([^\s/@]+)@/i;
+/** The name of a variable in place of a value: _authToken=${NPM_TOKEN}. */
+const VARIABLE = /^\$\{\w+\}$/;
 /** A shorter value (a port, true) is common to files that have nothing else in common. */
 const MIN_VALUE = 8;
 /** A list keeps the marks of no more values of one file: a settings file has tens of them, a large *.local.json is not about passwords. */
@@ -15,7 +17,7 @@ const MAX_LISTED = 2000;
 
 /** The first and the last line of a key: all the keys of a kind have them. */
 const HEADING = /^-----[^-]+-----$/;
-const saysNothing = (value: string) => COMMON.test(value) || ADDRESS.test(value) || HEADING.test(value);
+const saysNothing = (value: string) => [COMMON, ADDRESS, VARIABLE, HEADING].some((re) => re.test(value));
 
 const plain = (text: string) => text.replaceAll('\r', '').trim();
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -49,6 +51,13 @@ function fieldValues(line: string): string[] {
   return [...values, ...bare.replace(NAME, '$1 ').split(/[\s,{}[\]]+/)].filter((v) => v && v !== '""');
 }
 
+/** The name of a field at the beginning of a line: KEY=, export KEY=, "key":, ca[]=, and those of .npmrc, //host/path/:_authToken= and @scope:registry=. Not https:// */
+const FIELD = /^(?:(?:\/\/|@)[^\s=]*:[\w.-]+\s*=|(?:export\s+)?["']?[\w.-]+["']?(?:\[\])?\s*(?:=|:(?!\/\/)))\s*/;
+/** The dashes of a list in YAML: - password: value. */
+const ITEM = /^(?:-\s+)+/;
+/** A name and a value with a space between them, and nothing more: .yarnrc, local.properties. */
+const PAIR = /^(?:"[^"]*"|[\w.@/:-]+)\s+(?:"([^"]*)"|(\S+))$/;
+
 /** The marks of a settings file: KEY=value, "key": "value", fields on one line, .netrc and lines without a key (a private key). An empty file has none. */
 export function marksOf(text: string): Set<string> {
   const marks = new Set<string>();
@@ -61,13 +70,15 @@ export function marksOf(text: string): Set<string> {
     for (const v of [value, more, IN_ADDRESS.exec(value)?.[1] || '']) if (v.length >= MIN_VALUE) marks.add(v);
   };
   for (const raw of plain(text).split('\n')) {
-    const line = raw.trim();
+    const line = raw.trim().replace(ITEM, '');
     if (!line || /^(#|;|\/\/\s|-----)/.test(line)) continue;
     if (NETRC.test(line)) {
       for (const v of netrcValues(line)) add(v);
       continue;
     }
-    const said = line.replace(/[,;]$/, '').replace(/^(export\s+)?["']?[\w.-]+["']?\s*[=:]\s*/, '');
+    const said = line.replace(/[,;]$/, '').replace(FIELD, '');
+    const pair = FIELD.test(line) ? null : PAIR.exec(said);
+    if (pair) add(pair[1] ?? pair[2]!);
     // The whole line, or KEY={"password":"…"}, also in quotes of the shell.
     const fields = said.replace(/^(['`])(.*)\1$/, '$2');
     if (/^[{[].*[}\]]$/.test(fields)) {
