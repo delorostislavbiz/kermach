@@ -12,7 +12,15 @@ const require = createRequire(import.meta.url);
 const PLUGINS = path.join(import.meta.dirname, '..', '..', 'plugins');
 const FORM = path.join(PLUGINS, 'roadmap', 'check-form.js');
 /** The files the commands of the tests name: a place takes only a file that is there. */
-const FILES = ['a.js', 'b.js', 'c.js', 'tools/lua.exe', 'test/a.test.ts', 'test/b.test.ts', 'test/the cart.test.ts'];
+const FILES = [
+  ...['a.js', 'b.js', 'c.js', 'tools/lua.exe', 'gate/run.js'],
+  ...['test/a.test.ts', 'test/b.test.ts', 'test/the cart.test.ts'],
+  ...['tsx/dist/cli.mjs', 'electron/cli.js', 'vitest/vitest.mjs', '@playwright/test/cli.js'].map(
+    (n) => `node_modules/${n}`,
+  ),
+];
+/** Later than any launch of these tests: a card of a board made anew. */
+const LATER = '2099-01-01 10:00';
 
 const cardFile = (id: string, line?: string, status = 'в очереди', created = '2026-12-01 09:00') =>
   `---\nid: ${id}\nphase: f1\nstatus: ${status}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: ${created}\n${line === undefined ? '' : `check_run: ${line}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: in words.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
@@ -385,6 +393,11 @@ describe('a pattern', () => {
     ['go test ./a.js -run Cart', 'go test {файлы} -run {имена}'],
     ['cargo test cart', 'cargo test {имена}'],
     ['npm test', 'npm test'],
+    [
+      'node node_modules/vitest/vitest.mjs run a.js --only cart',
+      'node node_modules/vitest/vitest.mjs run {файлы} --only {имена}',
+    ],
+    ['node node_modules/@playwright/test/cli.js test a.js', 'node node_modules/@playwright/test/cli.js test {файлы}'],
   ])('is offered for %s', async (line, pattern) => {
     const p = start({ t1: line });
     expect((await p.state()).pattern).toBe(pattern);
@@ -421,6 +434,11 @@ describe('a pattern', () => {
     ['npx vite-node a.js', 'npx vite-node b.js'],
     ['pnpm exec electron a.js', 'pnpm exec electron b.js'],
     ['node18 a.js', 'node18 b.js'],
+    ['foo --only one', 'foo --only two'],
+    ['foo --grep one a.js', 'foo --grep two a.js'],
+    // The same programs by their file in the project.
+    ['node node_modules/tsx/dist/cli.mjs a.js', 'node node_modules/tsx/dist/cli.mjs b.js'],
+    ['node ./node_modules/electron/cli.js a.js', 'node ./node_modules/electron/cli.js b.js'],
     ['nodemon a.js', 'nodemon b.js'],
     ['time ./a.js', 'time ./b.js'],
     ['source a.js', 'source b.js'],
@@ -568,14 +586,14 @@ describe('the line of a card at the launch of its agent', { timeout: 60000 }, ()
   });
 
   it('is forgotten when the board is made anew and another card has its number', async () => {
-    const p = start({ t1: 'npm test a.js' });
+    const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' });
     await p.ok('npm test {файлы}');
     await p.launch();
-    const again = '2026-12-20 10:00';
-    p.write('t1', 'npm test c.js', 'в очереди', again);
+    p.write('t2', 'npm test b.js', 'в очереди', LATER);
+    p.write('t1', 'npm test c.js', 'в очереди', LATER);
     expect((await p.state()).st).toBe('ok');
     expect((await p.handle('creditsSend', 't1')).error).toBeUndefined();
-    p.write('t1', 'npm test b.js', 'в работе', again);
+    p.write('t1', 'npm test b.js', 'в работе', LATER);
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test c.js' });
   });
 
@@ -584,39 +602,50 @@ describe('the line of a card at the launch of its agent', { timeout: 60000 }, ()
     await p.ok('npm test {файлы}');
     p.write('t1', 'npm test a.js', 'в работе');
     await p.kept('t1');
-    const again = '2026-12-20 10:00';
-    p.write('t1', 'npm test c.js', 'в очереди', again);
+    p.write('t2', 'npm test b.js', 'в очереди', LATER);
+    p.write('t1', 'npm test c.js', 'в очереди', LATER);
     const seen = async () => {
       await p.handle('sync');
       return (await p.handle('board')).cards.find((c: any) => c.id === 't1').created;
     };
-    await expect.poll(seen, { timeout: 5000 }).toBe(again);
-    p.write('t1', 'npm test c.js', 'в работе', again);
-    p.write('t2', 'npm test b.js', 'в работе');
+    await expect.poll(seen, { timeout: 30000 }).toBe(LATER);
+    p.write('t1', 'npm test c.js', 'в работе', LATER);
+    p.write('t2', 'npm test b.js', 'в работе', LATER);
     await p.kept('t2');
     expect((await p.state()).st).toBe('ok');
   });
 
   it('comes back when the new card was not started after all', async () => {
-    const p = start({ t1: 'npm test a.js' });
+    const p = start({ t1: 'npm test a.js', t2: undefined });
     await p.ok('npm test {файлы}');
     await p.launch();
     const lines = () => JSON.parse(fs.readFileSync(p.store(), 'utf8')).lines;
-    p.write('t1', 'npm test c.js', 'в очереди', '2026-12-20 10:00');
+    for (const id of ['t2', 't1']) p.write(id, 'npm test c.js', 'в очереди', LATER);
     p.put('.kermach/credits');
     expect((await p.handle('creditsSend', 't1')).error).toContain('credits');
     expect(lines()).toEqual({ t1: 'npm test a.js' });
   });
 
   it('is not forgotten when the agent writes another date into its card', async () => {
+    const p = start({ t1: 'npm test a.js', t2: undefined });
+    await p.ok('npm test {файлы}');
+    await p.launch();
+    const changed = { st: 'changed', was: 'npm test a.js', line: 'npm test c.js' };
+    p.write('t1', 'npm test c.js', 'в работе', LATER);
+    expect(await p.state()).toMatchObject(changed);
+    // Back in the queue it looks like a new card, but the rest of the board is as it was.
+    p.write('t1', 'npm test c.js', 'в очереди', LATER);
+    expect(await p.state()).toMatchObject(changed);
+    expect((await p.handle('creditsSend', 't1')).error).toBeUndefined();
+    p.write('t1', 'npm test c.js', 'в работе', LATER);
+    expect(await p.state(), 'after the next launch').toMatchObject(changed);
+  });
+
+  it('is not forgotten on a board of one card: nothing there tells a new card from an old one', async () => {
     const p = start({ t1: 'npm test a.js' });
     await p.ok('npm test {файлы}');
     await p.launch();
-    p.write('t1', 'npm test c.js', 'в работе', '2026-12-20 10:00');
-    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
-    // Put back in the queue it looks like a new card, but nothing is run there: once it is done, the old line counts.
-    p.write('t1', 'npm test c.js', 'в очереди', '2026-12-20 10:00');
-    p.write('t1', 'npm test c.js', 'готово', '2026-12-20 10:00');
+    p.write('t1', 'npm test c.js', 'в очереди', LATER);
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
   });
 

@@ -4,13 +4,14 @@
  * Which check commands (check_run of a card) the person has approved on this computer. A board comes with the folder of a
  * project, from anywhere, so a command of it is only text until then. What is kept lies in the data folder of the program,
  * a file per project, and does not come with the board:
- *   check-allow/<name of the project path>.json: { project, allow: [{ pattern, at }], lines: { t1: "the command" }, born: { t1: "2026-12-01 09:00" } }
+ *   check-allow/<name of the project path>.json: { project, allow: [{ pattern, at }], lines: { t1: "the command" }, kept: { t1: "2026-12-01 09:00" } }
  * allow is what the person has approved in the window; lines is the command of a card as it was when its agent started, and
- * born is when that card was made: a board made anew has other cards under the same numbers.
+ * kept is when that was: a board made anew has other cards under the same numbers, all of them made later.
  * Nothing is run here: verdict() says whether a command may be run.
  */
 const fs = require('fs');
 const path = require('path');
+const board = require('./board.js');
 const projectKey = require('./project-key.js');
 
 const DIR = 'check-allow';
@@ -47,6 +48,8 @@ const RUN_WORDS = new Set(['run', 'exec', 'dlx', 'x']);
 /** Programs and scripts that check what they are given, by the whole name. */
 const CHECKS = /^(?:(?:tests?|spec|e2e|lint|check|typecheck)(?:[:-][\p{L}\p{N}:_-]+)?|vitest|jest|mocha|ava|playwright|eslint|oxlint|biome|prettier|stylelint|tsc|pytest|unittest|ruff|mypy|rspec|phpunit)$/u;
 const KEY = /^(?:-|\/{1,2}[a-z]+$)/i;
+/** The package a script lies in, without its scope: the name says what the script does with the files after it. */
+const PACKAGE = /.*node_modules[/\\](?:@[^/\\]+[/\\])?([^/\\]+)[/\\]/;
 /** Keys without a value. After any other one the word may be its value: a config, a module, a folder. */
 const FREE_KEYS = new Set(['--', '--test', '--run']);
 /** Keys after which the name of a check stands; the short ones mean something else to a program that checks nothing. */
@@ -66,7 +69,7 @@ class CheckError extends Error {
 }
 
 /**
- * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string>, born: Record<string, string> }} Store
+ * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string>, kept: Record<string, string> }} Store
  * @typedef {{ id: string, check_run?: string, words?: boolean, created?: string, status?: string }} Card words: the command is not of the key check_run, see ofJob
  * @typedef {'none' | 'new' | 'ok' | 'changed' | 'bad' | 'broken'} St
  * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean, absent?: string }} Verdict
@@ -84,15 +87,21 @@ const lineOf = (card) => String(card.check_run || '').trim().slice(0, LINE_MAX +
  */
 const ofJob = (card, check) => (lineOf(card) || !check ? card : { id: card.id, check_run: check, words: true, created: card.created, status: card.status });
 /**
- * The line kept under this number is of another card: the board was made anew. Only of a card that nobody has started yet:
- * the agent at work writes into its file too. @param {Store} s @param {Card} card
+ * The line kept under this number is of another card: the board was made anew, so all its cards are later than the line. The
+ * date of this card alone says nothing, its agent writes into the file too; nor does a board of one card: then the person is
+ * asked once more. Only of a card that nobody has started yet. @param {Store} s @param {Card} card
  */
-const anew = (s, card) => card.status === 'в очереди' && !!card.created && !!s.born[card.id] && s.born[card.id] !== card.created;
+function anew(s, card) {
+  const at = s.kept[card.id];
+  if (card.status !== 'в очереди' || !at || !(String(card.created || '') > at)) return false;
+  const others = board.read(s.project).cards.filter((/** @type {Card} */ c) => c.id !== card.id);
+  return others.length > 0 && others.every((/** @type {Card} */ c) => String(c.created || '') > at);
+}
 /** The command and what it was when the agent started. Words do not take the place of a command that has been taken out of the card. @param {Store} s @param {Card} card */
 function seen(s, card) {
-  const kept = Object.hasOwn(s.lines, card.id) && !anew(s, card) ? s.lines[card.id] : undefined;
-  const line = card.words && kept ? '' : lineOf(card);
-  return { line, was: kept === undefined || (card.words && !kept) ? line : kept };
+  const was = Object.hasOwn(s.lines, card.id) && !anew(s, card) ? s.lines[card.id] : undefined;
+  const line = card.words && was ? '' : lineOf(card);
+  return { line, was: was === undefined || (card.words && !was) ? line : was };
 }
 
 /** What one file keeps; null if there is no file. @param {string} file @param {string} [key] the project it must be of @returns {(Store & { mtime: number }) | null} */
@@ -113,14 +122,14 @@ function readFile(file, key) {
     && s.lines && typeof s.lines === 'object' && !Array.isArray(s.lines) && Object.values(s.lines).every((l) => typeof l === 'string');
   if (!good) throw new CheckError('broken', file);
   // Files of an earlier version have no dates.
-  const born = Object.fromEntries(Object.entries(s.born || {}).filter(([, at]) => typeof at === 'string'));
-  return { ...s, born, mtime };
+  const kept = Object.fromEntries(Object.entries(s.kept || {}).filter(([, at]) => typeof at === 'string'));
+  return { ...s, kept, mtime };
 }
 
-/** Keeps the line of a card with the date of the card. @param {Store} s @param {string} id @param {string} line @param {string} [created] */
-function keep(s, id, line, created) {
+/** Keeps the line of a card. @param {Store} s @param {string} id @param {string} line @param {string} [at] since when */
+function keep(s, id, line, at) {
   s.lines[id] = line;
-  if (created) s.born[id] = created; else delete s.born[id];
+  if (at) s.kept[id] = at; else delete s.kept[id];
 }
 
 /** All that is kept for the project, under its former names too: what the person has approved counts together, of two commands of a card the later one. @param {string} dataDir @param {string} project @returns {Store} */
@@ -128,10 +137,10 @@ function read(dataDir, project) {
   const key = projectKey.keyOf(project);
   const all = [...formerOf(dataDir, project).map((f) => readFile(f)), readFile(fileOf(dataDir, project), key)];
   /** @type {Store} */
-  const out = { project: key, allow: [], lines: {}, born: {} };
+  const out = { project: key, allow: [], lines: {}, kept: {} };
   for (const s of all.filter((x) => x !== null).sort((a, b) => a.mtime - b.mtime)) {
     for (const a of s.allow) if (!out.allow.some((x) => x.pattern === a.pattern)) out.allow.push(a);
-    for (const [id, line] of Object.entries(s.lines)) keep(out, id, line, s.born[id]);
+    for (const [id, line] of Object.entries(s.lines)) keep(out, id, line, s.kept[id]);
   }
   return out;
 }
@@ -262,6 +271,8 @@ function checked(project, id, ws) {
   /** run: the next word is what is run; open: things to check; shut: nobody knows. @type {'run' | 'open' | 'shut'} */
   let at = 'run';
   let runner = '';
+  /** The script gets what stands after it; one of a package that is no check may run it. @param {string} w */
+  const reads = (w) => { const [, name] = PACKAGE.exec(w) || []; return READERS.has(runner) && (!name || CHECKS.test(name)); };
   return ws.map((w, i) => {
     const here = at === 'open';
     if (at === 'shut') return false;
@@ -271,7 +282,7 @@ function checked(project, id, ws) {
     const program = programOf(w);
     if (RUNNERS.has(program)) { at = 'run'; runner = program; }
     else if (CHECKS.test(program)) at = 'open';
-    else if (!(i && RUN_WORDS.has(program))) at = (here && w === id) || ((here || READERS.has(runner)) && isFile(project, w)) ? 'open' : 'shut';
+    else if (!(i && RUN_WORDS.has(program))) at = (here && w === id) || ((here || reads(w)) && isFile(project, w)) ? 'open' : 'shut';
     return here;
   });
 }
@@ -284,7 +295,7 @@ function suggest(project, id, ws) {
   let files = false;
   ws.forEach((w, i) => {
     const prev = ws[i - 1] || '';
-    const named = NAME_KEYS.has(prev) || (open[i] && (TEST_KEYS.has(prev) || (i === 2 && ws[0] === 'cargo')));
+    const named = open[i] && (NAME_KEYS.has(prev) || TEST_KEYS.has(prev) || (i === 2 && ws[0] === 'cargo'));
     if (w === id && (named || CARD_KEYS.has(prev) || (open[i] && !isValue(ws, i)))) out.push(CARD);
     else if (i && named && isName(w)) out.push(NAMES);
     else if (open[i] && !isValue(ws, i) && isFile(project, w) && (/\.[\p{L}\p{N}]+"?$/u.test(w) || /[/\\]/.test(w))) {
@@ -373,15 +384,15 @@ function forget(dataDir, project, card) {
  * @param {string} dataDir @param {string} project @param {Card[]} cards @returns {{ error: string, undo: () => void }}
  */
 function remember(dataDir, project, cards) {
-  /** What was kept under these numbers before, if anything. @type {Map<string, { line: string, born: string } | null>} */
+  /** What was kept under these numbers before, if anything. @type {Map<string, { line: string, at: string } | null>} */
   const mine = new Map();
   try {
     const s = read(dataDir, project);
     for (const c of cards) {
       const had = Object.hasOwn(s.lines, c.id);
       if (had && !anew(s, c)) continue;
-      mine.set(c.id, had ? { line: s.lines[c.id] || '', born: s.born[c.id] || '' } : null);
-      keep(s, c.id, lineOf(c), c.created);
+      mine.set(c.id, had ? { line: s.lines[c.id] || '', at: s.kept[c.id] || '' } : null);
+      keep(s, c.id, lineOf(c), board.stamp());
     }
     if (mine.size) write(dataDir, project, s);
   } catch (e) {
@@ -394,7 +405,7 @@ function remember(dataDir, project, cards) {
       if (!mine.size) return;
       try {
         const s = read(dataDir, project);
-        for (const [id, had] of mine) { if (had) keep(s, id, had.line, had.born); else { delete s.lines[id]; delete s.born[id]; } }
+        for (const [id, had] of mine) { if (had) keep(s, id, had.line, had.at); else { delete s.lines[id]; delete s.kept[id]; } }
         write(dataDir, project, s);
       } catch { /* the line stays: the person will be asked once more than needed */ }
     },
