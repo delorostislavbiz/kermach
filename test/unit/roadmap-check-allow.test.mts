@@ -289,6 +289,24 @@ describe('a pattern', () => {
     expect(await p.state('t3')).not.toHaveProperty('absent');
   });
 
+  // It may be no file at all: a test runner takes a part of a name there.
+  it.each(['order', 'unit', 'src/order'])(
+    'does not stand in the way of approving the command as it is: %s',
+    async (word) => {
+      const p = start({ t1: `${TEST} test/a.test.ts`, t2: `${TEST} ${word}` });
+      await p.ok(`${TEST} {файлы}`);
+      const s = await p.state('t2');
+      expect(s).toMatchObject({ st: 'new', later: true, absent: word, pattern: `${TEST} ${word}` });
+      const w = form();
+      await w.show(s, { st: 'ok' });
+      expect(w.text()).toContain(`файла ${word} ещё нет`);
+      expect(w.box.innerHTML).toContain('data-act="chkOk"');
+      await w.f.click('chkOk');
+      const [, , sent] = w.calls.find((c) => c[0] === 'checkAllow')!;
+      expect(await p.handle('checkAllow', 't2', sent)).toMatchObject({ st: 'ok', pattern: `${TEST} ${word}` });
+    },
+  );
+
   it.each(['src/a.js', './src/a.js', 'src/[id]/a.js', '"src/(shop)/два слова.js"', 'Makefile'])(
     'takes for a file of the project: %s',
     async (word) => {
@@ -739,13 +757,20 @@ describe('the form of the card', () => {
     expect(w.text()).not.toContain('Образец не подходит');
   });
 
-  it('of an approved command without its file says so, and asks for no consent', async () => {
+  it('names the file an approved pattern waits for, and the command may be approved without it', async () => {
     const w = form();
     await w.show({ ...NEW, later: true, absent: 'src/new.test.ts' });
-    expect(w.text()).toContain('Команда утверждена');
-    expect(w.text()).toContain('Файла src/new.test.ts ещё нет');
-    expect(w.text()).not.toContain('пока вы её не утвердите');
-    expect(w.box.innerHTML).not.toMatch(/data-act="chkOk"|<input/);
+    expect(w.text()).toContain('файла src/new.test.ts ещё нет');
+    expect(w.text(), 'nobody has approved this one').not.toContain('Команда утверждена');
+    expect(w.box.innerHTML).toMatch(/<input[^]*data-act="chkOk"/);
+    // The same after a check that found no file.
+    await w.show({
+      ...NEW,
+      later: true,
+      absent: 'src/new.test.ts',
+      result: { st: 'failed', why: 'noFile', at: 'then' },
+    });
+    expect(w.box.innerHTML).toMatch(/<input[^]*data-act="chkOk"/);
     // A command the agent has changed needs the consent, whatever files are there.
     await w.show({ ...NEW, st: 'changed', was: 'npm run old', later: true, absent: 'src/new.test.ts' });
     expect(w.text()).toContain('Команда изменилась');
