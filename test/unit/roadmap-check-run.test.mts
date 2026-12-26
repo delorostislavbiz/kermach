@@ -606,6 +606,9 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
         status: 'не прошло',
         result: 'не прошло: проверка не прошла, код 3 — the end of red',
       });
+      // The card shows it: the command, how it went and the end of its output.
+      const { line, result } = await b.state('t1');
+      expect([line, result]).toMatchObject(['node test/red.cjs', { st: 'failed', code: 3, out: 'the end of red' }]);
     });
   });
 

@@ -18,6 +18,7 @@ const credits = require('../../plugins/credits/main.js');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
+const checkShow = require('../../plugins/roadmap/check-show.js');
 
 const LINE = 'node check.cjs';
 /** A command of a program that no computer has. */
@@ -29,9 +30,10 @@ while (fs.existsSync('../hold')) Atomics.wait(new Int32Array(new SharedArrayBuff
 console.log('total 1180, expected 1200');
 process.exit(Number(fs.readFileSync('../code', 'utf8')));
 `;
-type Card = { status?: string; line?: string; by?: string };
+/** words: the command stands only in the words "How to check", where a job on credits takes it from. */
+type Card = { status?: string; line?: string; by?: string; words?: string; heavy?: boolean };
 const cardFile = (id: string, c: Card) =>
-  `---\nid: ${id}\nphase: f1\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2020-01-01 09:00\n${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}${c.by ? `check_by: ${c.by}\n` : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: the command.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
+  `---\nid: ${id}\nphase: f1\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2020-01-01 09:00\n${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}${c.by ? `check_by: ${c.by}\n` : ''}${c.heavy ? 'check_heavy: да\n' : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: ${c.words ? `\`${c.words}\`` : 'the command'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what: () => unknown, ms = 20000) => {
@@ -286,6 +288,109 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     await until(async () => p.runs() > 0 || (await p.state()).result?.st === 'passed');
     const { result } = await p.state();
     expect([result.st, result.out, p.status(), p.runs()]).toEqual(['passed', 'run in the copy', 'готово', 0]);
+  });
+
+  /** What the agent has said in its close, as the card has it. */
+  const report = (p: Plugin) => {
+    const c = board.oneCard(p.project, 't1');
+    return [c.fields.done, c.fields.proof, c.tested.join()];
+  };
+  const REPORT = ['there', '.kermach/proofs/t1/out.txt', 'настоящая'];
+
+  it('a card that "Repeat" makes done has the report of its agent', async () => {
+    const p = start();
+    for (let i = 0; i < 3; i++) expect(await p.close()).toBe(4);
+    // The agent stops here: nobody else would write the report down.
+    expect([p.status(), ...report(p)]).toEqual(['ждёт ответа', ...REPORT]);
+    await p.open();
+    p.code(0);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.snapshot()).cards[0].chk === 'passed');
+    expect([p.status(), ...report(p)]).toEqual(['готово', ...REPORT]);
+  });
+
+  it('a card whose check did not start keeps the report of its agent for "Repeat"', async () => {
+    const p = start({ t1: { line: GONE } });
+    expect(await p.close()).toBe(4);
+    await p.open();
+    expect([p.status(), (await p.state()).again, ...report(p)]).toEqual(['ждёт ответа', true, ...REPORT]);
+  });
+
+  it('a red check that goes back to the agent writes no report into the card', async () => {
+    const p = start();
+    expect(await p.close()).toBe(4);
+    expect([p.status(), report(p)[0]]).toEqual(['в работе', '']);
+  });
+
+  it('the answer to another command is not shown beside this one', async () => {
+    const p = start();
+    await p.open();
+    p.edit();
+    await until(async () => (await p.state()).again);
+    fs.writeFileSync(
+      p.file('t1'),
+      p.text().replace(/^check_run: .*$/m, () => `check_run: ${GONE}`),
+    );
+    const s = await p.state();
+    expect([s.line, s.result, !!s.again]).toEqual([GONE, undefined, false]);
+    expect((await p.snapshot()).cards[0].chk).toBeUndefined();
+  });
+
+  it('says what the check waits for: another check, or the load flag', async () => {
+    const p = start({ t1: {}, t2: {}, t3: { heavy: true } }, { code: 0 });
+    const flag = path.join(p.project, 'СТОП-НАГРУЗКА.txt');
+    fs.writeFileSync(flag, '');
+    p.hold(true);
+    await p.open();
+    p.edit('t1');
+    await until(() => p.runs() === 1);
+    p.edit('t2');
+    p.edit('t3');
+    await until(async () => (await p.state('t2')).going === 'turn' && (await p.state('t3')).going === 'load');
+    const going = [];
+    for (const id of ['t1', 't2', 't3']) going.push((await p.state(id)).going);
+    fs.rmSync(flag);
+    p.hold(false);
+    expect(going).toEqual(['run', 'turn', 'load']);
+    expect(await until(async () => (await p.snapshot()).cards.every((c: any) => c.chk === 'passed'), 30000)).toBe(true);
+  });
+
+  it('the row says nothing of the last answer while the check goes', () => {
+    const p = start();
+    rule.ran(p.data, p.project, 't1', LINE, { st: 'failed', code: 1, out: '', why: '' });
+    const chk = (going: string) => {
+      const { cards } = board.read(p.project);
+      checkShow.marks(p.data, p.project, cards, () => going, {});
+      return cards[0].chk;
+    };
+    expect([chk(''), chk('run'), chk('turn')]).toEqual(['failed', undefined, undefined]);
+  });
+
+  it.each([
+    ['of a check that has gone to its end', LINE],
+    ['of one that did not start', GONE],
+  ])('"when" is the start of the command, not of the wait before it and not its end: %s', async (_name, line) => {
+    const p = start({ t1: { line } });
+    let clock = '2026-12-26 09:50';
+    const stamp = vi.spyOn(board, 'stamp').mockImplementation(() => clock);
+    try {
+      p.hold(true);
+      const end = rule.settle({
+        dataDir: p.data,
+        project: p.project,
+        card: board.oneCard(p.project, 't1'),
+        // The wait for a turn comes after this.
+        onRun: () => (clock = '2026-12-26 10:00'),
+        onStart: () => setTimeout(() => (clock = '2026-12-26 10:07'), 0),
+      });
+      await until(() => clock.endsWith('10:07') && (line === GONE || p.runs() === 1));
+      p.hold(false);
+      const { head } = await end;
+      expect(rule.shownOf(p.data, p.project, 't1').at).toBe('2026-12-26 10:00');
+      expect(head).toContain('2026-12-26 10:00');
+    } finally {
+      stamp.mockRestore();
+    }
   });
 
   it('says that a person has closed the card without the check', async () => {
@@ -567,8 +672,12 @@ describe('the mark in the row', () => {
 
 describe('a check on credits', { timeout: 60000 }, () => {
   /** A card made on credits in a copy, whose check has said this there; null: the job has not come to its check. */
-  async function onCredits(got: Record<string, unknown> | null, result = 'не прошло: проверка не прошла, код 3') {
-    const p = start({ t1: { status: 'в очереди' } });
+  async function onCredits(
+    got: Record<string, unknown> | null,
+    result = 'не прошло: проверка не прошла, код 3',
+    card: Card = {},
+  ) {
+    const p = start({ t1: { status: 'в очереди', ...card } });
     const c = copyOf(p, 3);
     await p.open();
     const { id } = await p.handle('creditsSend', 't1');
@@ -600,6 +709,65 @@ describe('a check on credits', { timeout: 60000 }, () => {
     expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ why: 'question', chk: 'failed', act: 'open' });
     const s = await p.state();
     expect([s.result.st, s.result.out, s.again]).toEqual(['failed', 'the end of red', true]);
+  });
+
+  /** A card without check_run: its job takes the command from the words. */
+  const WORDS: Card = { line: '', words: LINE, by: 'проверяющий — reads the changes' };
+
+  it('a red one of a command from the words of the card is shown the same way', async () => {
+    const { p } = await onCredits(RED, undefined, WORDS);
+    expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ why: 'question', chk: 'failed', act: 'open' });
+    const s = await p.state();
+    expect([s.st, s.line, s.result?.st, s.result?.out, s.again]).toEqual([
+      'ok',
+      LINE,
+      'failed',
+      'the end of red',
+      true,
+    ]);
+  });
+
+  it('"Repeat" of a command from the words runs it in the copy, a red one leaves the card with the person', async () => {
+    const { p, head } = await onCredits(RED, undefined, WORDS);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.state()).result?.out === 'run in the copy' && (await p.state()).again);
+    expect([head().status, p.status(), (await p.state()).again]).toEqual(['не прошло', 'ждёт ответа', true]);
+    expect([rowOf(await p.snapshot(), 't1').chk, p.runs()]).toEqual(['failed', 0]);
+  });
+
+  it('"Repeat" of a command from the words that is green makes the job passed', async () => {
+    const { p, c, head } = await onCredits(RED, undefined, WORDS);
+    c.says(0);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.snapshot()).cards[0].chk === 'passed');
+    expect([head().status, p.status(), p.runs()]).toEqual(['прошло', 'готово', 0]);
+    expect((await p.state()).result.st).toBe('passed');
+    expect(p.text()).toContain(c.copy);
+    // Taken back into work and done here, it is again a card without a command of its own: nothing is asked about it.
+    p.put('в работе');
+    await until(async () => (await p.snapshot()).cards[0].status === 'в работе');
+    await rest(600);
+    expect(await p.close()).toBe(0);
+    await rest(600);
+    expect([p.status(), p.runs()]).toEqual(['готово', 0]);
+  });
+
+  it('a card made with a command from its words is "checked", and never one without a command', async () => {
+    const p = start({ t1: { status: 'в очереди', ...WORDS } });
+    const c = copyOf(p, 0);
+    await p.open();
+    const { id } = await p.handle('creditsSend', 't1');
+    const file = path.join(p.project, credits.DIR, `${id}.md`);
+    // The card shows the command from the moment it is sent.
+    expect((await p.snapshot()).cards[0].chk).toBeUndefined();
+    credits.patchHead(file, { copy: c.copy, branch: 'none' });
+    const from = { root: c.copy, job: id };
+    rule.ran(p.data, p.project, 't1', LINE, { st: 'passed', code: 0, out: 'fine', why: '' }, from);
+    credits.patchHead(file, { status: 'прошло', result: 'прошло: проверка прошла', closed: board.stamp() });
+    await until(async () => (await p.snapshot()).cards[0].status === 'готово');
+    await rest(300);
+    expect((await p.snapshot()).cards[0].chk).toBe('passed');
+    expect((await p.state()).result).toMatchObject({ st: 'passed', out: 'fine' });
   });
 
   it('a job that has not come to its check asks for something else', async () => {
