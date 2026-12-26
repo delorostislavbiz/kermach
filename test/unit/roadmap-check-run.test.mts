@@ -63,6 +63,10 @@ let agentDir = '';
 let dir = '';
 let turn = '';
 
+/** What the test does with the helper of Windows as it starts. */
+let onHelper: ((h: any) => void) | null = null;
+const isHelper = (c: import('node:child_process').ChildProcess) => /powershell\.exe$/i.test(c.spawnfile);
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -80,6 +84,7 @@ beforeAll(() => {
     const agent = Array.isArray(args) && String(args[0]).endsWith('credits-tab.js');
     const c = agent ? spawn(file, [path.join(agentDir, 'agent.cjs'), ...args.slice(1)], o) : spawn(file, args, o);
     if (c.pid) started.push(c);
+    if (c.pid && isHelper(c) && onHelper) onHelper(c);
     return c;
   }) as any);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-set-'));
@@ -96,6 +101,7 @@ beforeEach(() => {
   fs.writeFileSync(path.join(dir, 'runner.cjs'), RUNNER);
 });
 afterEach(async () => {
+  onHelper = null;
   for (const s of stops.splice(0)) s();
   const left = () => started.filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.spawnfile);
   await expect.poll(left, { timeout: 5000 }).toEqual([]);
@@ -170,6 +176,10 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     [
       'yarn, a script',
       'error Command "none" not found.\ninfo Visit https://yarnpkg.com/en/docs/cli/run for documentation.',
+    ],
+    [
+      'npx that may not install',
+      'npm error npx canceled due to missing packages and no YES option: ["vitest@5.1.2"]\nnpm error A complete log of this run can be found in: npm-debug.log',
     ],
     ['bun, a script', 'error: Script not found "none"'],
     ['bun, a program', '$ none a\nbun: command not found: none\nerror: script "test" exited with code 1'],
@@ -275,6 +285,53 @@ describe('the tree of a check', { timeout: 40000 }, () => {
     stop.abort();
     expect(await p).toMatchObject({ st: 'notStarted', why: 'stopped' });
     await gone(lines(path.join(dir, 'pids.txt')).map(Number));
+  });
+});
+
+// When the helper goes, Windows ends the command with the code 0: the code alone says "passed".
+describe.runIf(WIN)('a check that has lost its helper', { timeout: 40000 }, () => {
+  /** Ends the helper when the check has begun. */
+  const loseHelper = async (at = dir) => {
+    await expect.poll(() => lines(path.join(at, 'spans.txt')), { timeout: 15000 }).toEqual(['start a']);
+    const all = started.filter(isHelper);
+    expect(all).toHaveLength(1);
+    all[0]!.kill();
+  };
+
+  it.each([
+    ['at once', 0],
+    ['later than the end of the command', 500],
+  ])('is not "passed" when the end of the helper is heard %s', async (_name, late) => {
+    onHelper = (h) => {
+      const { onexit } = h._handle;
+      if (late) h._handle.onexit = (...a: unknown[]) => setTimeout(() => onexit(...a), late);
+    };
+    const r = check('node dummy.cjs span spans.txt a 8000');
+    await loseHelper();
+    expect(await r).toMatchObject({ st: 'notStarted', why: 'lost' });
+    expect(lines(path.join(dir, 'spans.txt'))).toEqual(['start a']);
+  });
+
+  it('is not held against the work on credits, and is not "passed" there', async () => {
+    const b = board({ t1: { run: 'node dummy.cjs span spans.txt a 8000' } });
+    for (const at of [b.project, b.copy]) fs.writeFileSync(path.join(at, 'dummy.cjs'), DUMMY);
+    await b.allow('t1');
+    const run = b.run(await b.send('t1'));
+    await loseHelper(b.copy);
+    const r = await run;
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не проверено: проверка оборвалась.*node dummy\.cjs span/);
+  });
+
+  it('goes without it when the helper has the command but its word has not come', async () => {
+    onHelper = (h) => {
+      const { on } = h.stdout;
+      h.stdout.on = (name: string, fn: (d: string) => void) =>
+        on.call(h.stdout, name, name === 'data' ? () => fn('another word\n') : fn);
+    };
+    fs.writeFileSync(path.join(dir, 'ran.cjs'), `require('fs').writeFileSync('ran', ''); process.exitCode = 5;`);
+    expect(await check('node ran.cjs')).toMatchObject({ st: 'failed', code: 5 });
+    expect(fs.existsSync(path.join(dir, 'ran'))).toBe(true);
   });
 });
 
