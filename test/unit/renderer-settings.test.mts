@@ -245,30 +245,26 @@ describe('renderer/next: "Settings", "Appearance" (S16)', () => {
     expect(of({ ui: 'termius', theme: 'night' }, false)).toBe('termius');
     expect(of({ ui: '' })).toBe('termius');
   });
-  it('the list: three groups; Glass only while it is chosen; a choice goes in one call', async () => {
+  it('the list has the three themes and "Match system", nothing else; a choice goes in one call', async () => {
     const options = inPane('look', Locator.tag('option'));
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(inPane('look', Locator.tag('optgroup'))).toHaveCount(3);
-        yield* p.expect(options).toHaveCount(4 + SCHEMES.length + 4);
-        yield* p.change(theme, 'scheme:night');
+        for (const [value, name] of [
+          ['kermach:system', 'Match system'],
+          ['kermach:light', 'Light'],
+          ['kermach:dark', 'Dark'],
+          ['termius', 'Termius Dark'],
+        ] as const)
+          yield* p.expect(Locator.and(options, Locator.attr('value', value))).toHaveText(name);
+        yield* p.expect(options).toHaveCount(4);
+        yield* p.expect(inPane('look', Locator.tag('optgroup'))).toBeAbsent();
+        yield* p.change(theme, 'termius');
         yield* settled;
-        yield* p.expect(theme).toHaveValue('scheme:night');
-        yield* p.change(theme, 'deck:light');
+        yield* p.expect(theme).toHaveValue('termius');
+        yield* p.change(theme, 'kermach:light');
       }),
     );
-    expect(sent).toEqual([
-      { ui: 'termius', theme: 'night', plugins: { themes: true } },
-      { ui: 'deck', appearance: 'light' },
-    ]);
-    await settings(
-      (p) =>
-        Effect.gen(function* () {
-          yield* p.expect(options).toHaveCount(4 + SCHEMES.length + 5);
-          yield* p.expect(theme).toHaveValue('glass:dark');
-        }),
-      { ui: 'glass', appearance: 'dark' },
-    );
+    expect(sent).toEqual([{ ui: 'termius' }, { ui: 'kermach', appearance: 'light' }]);
   });
   it('the font of the terminal: rounded, 10–28, the buttons step by one, a text that is no number changes nothing', async () => {
     const took = (text: string) => patches((p) => Effect.andThen(p.type(font, text), p.change(font, text)));
