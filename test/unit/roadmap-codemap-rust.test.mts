@@ -1511,6 +1511,7 @@ fn align() {}
 fn rename() {}
 #[case(made())] // case
 #[case::named(kit::far(1), EDGE)] // named
+#[case(k.reach())] // method
 #[cfg_attr(feature = "x", case(made()))] // cfg_attr
 #[cfg(any(unix, not(windows)))]
 #[repr(align(8))]
@@ -1534,6 +1535,10 @@ made_by! {
     #[key = made()] // call in macro
     #[doc = any]
     fn v() {}
+}
+struct Kit;
+impl Kit {
+    fn reach(&self) {}
 }
 fn go() {
     assert!(cfg!(any(unix)));
@@ -1559,6 +1564,7 @@ fn go() {
     });
     expect(calledFrom(r, 'far')).toEqual({ 'src/kit.rs:1': at('named') });
     expect(calledFrom(r, 'EDGE')).toEqual({ 'src/lib.rs:4': at('named') });
+    expect(Object.values(calledFrom(r, 'reach'))).toEqual([at('method')]);
     expect(calledFrom(r, 'read_it')).toEqual({ 'src/lib.rs:3': at('field', 'value', 'value in macro') });
     for (const name of ['made', 'far', 'EDGE', 'read_it']) isCalled(r, name);
     for (const name of ['any', 'not', 'align', 'rename', 'outer'])
@@ -1711,6 +1717,383 @@ pub fn pick() {}
     expect(calledFrom(r, 'twin')).toEqual({ 'src/kit.rs:10': at('twin'), 'src/other.rs:6': [] });
     const pick = at('pick').map((x) => `${x} maybe`);
     expect(calledFrom(r, 'pick')).toEqual({ 'src/kit.rs:11': pick, 'src/other.rs:7': pick });
+  });
+
+  // One name on several levels, as the compiler reads it. A line says at its end whom it calls: `//= a` is the function (or Board::new) of a.rs,
+  // b that of b.rs, own the one of the sample itself; `?` is "maybe". A line without it must not be named at all.
+  it.each<[string, string, string?]>([
+    [
+      'the file, an inner module and the file again',
+      `use a::f;
+fn x() { f(); } //= a
+mod tests {
+    use crate::b::f;
+    fn t() { f(); } //= b
+}
+fn y() { f(); } //= a
+`,
+    ],
+    [
+      'a star in an inner module',
+      `use a::f;
+mod tests {
+    use crate::b::*;
+    fn t() {
+        f(); //= b
+        h(f); //= b
+        assert_eq!(f(), 1); //= b
+    }
+}
+`,
+    ],
+    [
+      'use super::*, also next to a star of a crate from outside and two modules up',
+      `use a::f;
+mod tests {
+    use super::*;
+    use gone::*;
+    fn t() { f(); } //= a
+}
+mod outer {
+    use crate::b::f;
+    mod inner {
+        use super::super::*;
+        fn t() { f(); } //= a
+    }
+    mod near {
+        use super::*;
+        fn t() { f(); } //= b
+    }
+}
+`,
+    ],
+    [
+      'a function of the inner module itself',
+      `pub use self::a::f;
+mod tests {
+    use super::*;
+    fn f() {}
+    fn t() {
+        f(); //= own
+        assert_eq!(f(), 1); //= own
+    }
+}
+fn y() { f(); } //= a
+`,
+    ],
+    [
+      'a function inside a function',
+      `use a::f;
+fn x() {
+    fn f() {}
+    f(); //= own
+}
+fn y() { f(); } //= a
+`,
+    ],
+    [
+      'a function inside a block, next to a use line of the function',
+      `fn x() {
+    use b::f;
+    {
+        fn f() {}
+        f(); //= own
+    }
+    f(); //= b
+}
+`,
+    ],
+    [
+      'a function of extern "C" in an inner module',
+      `use a::f;
+mod sys {
+    extern "C" {
+        fn f();
+    }
+    fn t() { f(); } //= own
+}
+`,
+    ],
+    [
+      'a star in a function',
+      `use a::f;
+fn x() {
+    use b::*;
+    f(); //= b
+}
+fn y() { f(); } //= a
+`,
+    ],
+    [
+      'use super::* in a function of an inner module',
+      `use a::f;
+mod tests {
+    use crate::b::f;
+    fn t() {
+        use super::*;
+        f(); //= a
+    }
+    fn u() { f(); } //= b
+}
+`,
+    ],
+    [
+      'a module inside a function does not see the names of the function',
+      `use b::f;
+fn x() {
+    use a::f;
+    mod m {
+        use super::*;
+        fn t() { f(); } //= b
+    }
+    f(); //= a
+}
+`,
+    ],
+    [
+      'a function under #[cfg] inside a function: otherwise it is the one outside',
+      `use a::f;
+fn x() {
+    #[cfg(unix)]
+    fn f() {}
+    f(); //= own? a?
+}
+`,
+    ],
+    [
+      'a function under #[cfg] in an inner module: otherwise it is the one of use super::*',
+      `use a::f;
+mod tests {
+    use super::*;
+    #[cfg(unix)]
+    fn f() {}
+    fn t() { f(); } //= own? a?
+}
+`,
+    ],
+    [
+      'a star of what is not in the map: it may have the name',
+      `use a::f;
+fn x() {
+    use gone::*;
+    f(); //= a?
+}
+fn y() {
+    use gone::Kind::*;
+    use std::cmp::*;
+    f(); //= a
+}
+fn z() {
+    use b::kit::*;
+    f(); //= a
+}
+mod tests {
+    use gone::*;
+    fn t() { f(); } //= a?
+}
+`,
+    ],
+    [
+      'a struct with fields and a module do not hide a function, a tuple struct does',
+      `use a::f;
+fn x() {
+    struct f { a: u8 }
+    f(); //= a
+}
+fn y() {
+    mod f { pub fn g() {} }
+    f(); //= a
+}
+fn z() {
+    struct f(u8);
+    f(1); //= own
+}
+`,
+    ],
+    [
+      'the path of a use line is read where the line is written',
+      `use a::f;
+mod tests {
+    use super::*;
+    use crate::b as a;
+    fn t() {
+        f(); //= a
+        a::f(); //= b
+    }
+}
+fn x() {
+    use b as a;
+    f(); //= a
+    a::f(); //= b
+}
+`,
+    ],
+    [
+      'a type by its path: of a star, of the function',
+      `use a::Board;
+mod star {
+    use crate::b::*;
+    fn t() { Board::new(); } //= b
+}
+fn y() { Board::new(); } //= a
+fn x() {
+    struct Board;
+    impl Board { fn new() {} }
+    Board::new(); //= own
+}
+`,
+      'new',
+    ],
+    [
+      'a type of the inner module itself',
+      `use a::Board;
+mod tests {
+    struct Board;
+    impl Board { fn new() {} }
+    fn t() { Board::new(); } //= own
+}
+fn y() { Board::new(); } //= a
+`,
+      'new',
+    ],
+    [
+      'a module with the name that a use line of the file gives',
+      `use b as kit;
+mod tests {
+    mod kit { pub fn f() {} }
+    fn t() { kit::f(); } //= own
+}
+fn y() { kit::f(); } //= b
+`,
+    ],
+  ])('one name on several levels: %s', async (title, text, name = 'f') => {
+    const lib = `mod a;\nmod b;\n${text}`;
+    const side =
+      'pub fn f() {}\npub struct Board;\nimpl Board {\n    pub fn new() {}\n}\npub mod kit {\n    pub fn other() {}\n}\n';
+    const r = await mapped(`levels ${title.replace(/\W+/g, ' ').trim()}`, {
+      'src/lib.rs': lib,
+      'src/a.rs': side,
+      'src/b.rs': side,
+    });
+    const want: Record<string, string[]> = { a: [], b: [], own: [] };
+    lib.split('\n').forEach((l, i) => {
+      for (const who of l.split(' //= ')[1]?.split(' ') || [])
+        want[who.replace('?', '')].push(`src/lib.rs:${i + 1}${who.endsWith('?') ? ' maybe' : ''}`);
+    });
+    const got = Object.entries(calledFrom(r, name));
+    // The exact ones go first there.
+    const of = (file: string) =>
+      got
+        .filter(([at]) => at.startsWith(file))
+        .flatMap(([, from]) => from)
+        .sort();
+    const sorted = Object.fromEntries(Object.entries(want).map(([who, from]) => [who, from.sort()]));
+    expect({ a: of('src/a.rs'), b: of('src/b.rs'), own: of('src/lib.rs') }).toEqual(sorted);
+  });
+
+  it('a name of the language does not turn into one of the project behind use super::*', async () => {
+    const lib = `use std::mem::swap;
+mod tests {
+    use super::*;
+    use gone::*;
+    fn t() { swap(a, b); }
+    fn u() {
+        use super::*;
+        swap(a, b);
+    }
+}
+`;
+    const r = await mapped('levels-std', { 'src/lib.rs': lib, 'src/z.rs': 'pub fn swap() {}\n' });
+    expect(calledFrom(r, 'swap')).toEqual({ 'src/z.rs:1': [] });
+  });
+
+  it('a module and a function of one name: use decode::decode', async () => {
+    const lib = `mod decode;
+use decode::decode;
+fn x() {
+    decode(); // call
+    decode::other(); // path
+}
+`;
+    const r = await mapped('same-name', {
+      'src/lib.rs': lib,
+      'src/decode.rs': 'pub fn decode() {}\npub fn other() {}\n',
+    });
+    const at = (mark: string) => [`src/lib.rs:${markIn(lib)(mark)}`];
+    expect(calledFrom(r, 'decode')).toEqual({ 'src/decode.rs:1': at('call') });
+    expect(calledFrom(r, 'other')).toEqual({ 'src/decode.rs:2': at('path') });
+  });
+
+  it('a macro of the file under #[cfg] and one of the same name by `use` otherwise', async () => {
+    const lib = `mod b;
+#[cfg(unix)]
+macro_rules! mk { () => {} }
+#[cfg(not(unix))]
+use b::mk;
+#[cfg(unix)]
+macro_rules! own { () => {} }
+#[cfg(unix)]
+pub(crate) use own;
+use b::*;
+fn go() {
+    mk!(); // mk
+    own!(); // own
+}
+`;
+    const r = await mapped('macro-variants', {
+      'src/lib.rs': lib,
+      'src/b.rs': 'macro_rules! mk { () => {} }\npub(crate) use mk;\n',
+      'src/c.rs': 'macro_rules! own { () => {} }\nfn go() { own!(); }\n',
+    });
+    const at = (mark: string) => `src/lib.rs:${markIn(lib)(mark)}`;
+    const both = [`${at('mk')} maybe`];
+    expect(calledFrom(r, 'mk')).toEqual({ 'src/lib.rs:3': both, 'src/b.rs:1': both });
+    expect(Object.values(calledFrom(r, 'own'))[0]).toContain(`${at('own')} maybe`);
+  });
+
+  it('a macro of the file itself with `pub(crate) use` under #[cfg] is that macro', async () => {
+    const lib = `#[cfg(unix)]
+macro_rules! own { () => {} }
+#[cfg(unix)]
+pub(crate) use own;
+mod m {
+    use crate::b::deep;
+    fn t() { own!(); } // own
+}
+`;
+    const r = await mapped('macro-own', { 'src/lib.rs': lib, 'src/c.rs': 'macro_rules! own { () => {} }\n' });
+    expect(calledFrom(r, 'own')).toEqual({ 'src/lib.rs:2': [`src/lib.rs:${markIn(lib)('own')}`], 'src/c.rs:1': [] });
+  });
+
+  it('by value: in brackets, as the whole body of a closure, in a comparison, as the number of a variant', async () => {
+    const lib = `const LIM: u8 = 1;
+static lower: u8 = 1;
+fn cb() {}
+enum E {
+    A = LIM, // variant
+    LIM = 2,
+    B = lower, // variant in small letters
+}
+struct Kit { cb: fn() }
+fn go(k: Kit) {
+    h((cb)); // brackets
+    (cb)(); // call
+    ((cb))(); // call twice
+    (k.cb)(); // field
+    h(move || cb); // closure
+    h(|cb| cb);
+    if cb == other {} // comparison
+    let y = lower + 1; // sum
+}
+`;
+    const r = await mapped('by-value', { 'src/lib.rs': lib });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)}`);
+    expect(calledFrom(r, 'LIM')).toEqual({ 'src/lib.rs:1': at('variant') });
+    expect(calledFrom(r, 'lower')).toEqual({ 'src/lib.rs:2': at('variant in small letters', 'sum') });
+    // Each place is named once.
+    expect(calledFrom(r, 'cb')).toEqual({
+      'src/lib.rs:3': at('brackets', 'call', 'call twice', 'closure', 'comparison'),
+    });
   });
 
   it('super of an inline module is counted from the module, not from the file', async () => {
@@ -1893,7 +2276,7 @@ fn own() {
 });
 
 describe('maps made before Rust', { timeout: 120000 }, () => {
-  it.each([7, 8, 9, 10])('the CLI does not answer by a map of the rules %i', async (extract) => {
+  it.each([7, 8, 9, 10, 11, 12])('the CLI does not answer by a map of the rules %i', async (extract) => {
     const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
     expect(code(r, 'find', 'helper').status).toBe(0);
     const old = cm.readMap(mapFile(r));
