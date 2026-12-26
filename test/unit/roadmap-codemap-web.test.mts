@@ -761,6 +761,55 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
     expect(script.rules).toEqual(['5 .r']);
   });
 
+  it('signs of templates in a style, a script or a comment are not a tag that goes on below it', async () => {
+    const note = '\n<b class="b">\n{# note #}\n<b class="c">';
+    for (const [i, [text, names]] of (
+      [
+        // Compressed CSS writes the sign of a comment of Django: "{#".
+        ['<style>@media print{#header{display:none}}</style>' + note, '.b .c'],
+        ['<style>@media print{#a{top:0}}@media screen{#b{top:0}}</style>' + note, '.b .c'],
+        ['<STYLE media="print">@media print{#header{top:0}}</STYLE >' + note, '.b .c'],
+        ['<script>class A{#x=1}</script>' + note, '.b .c'],
+        ['<script>var t={evaluate:"<%"}</script><b class="b"><script>var e="%>"</script><b class="c">', '.b .c'],
+        ['<script>var r=/<?x/</script><b class="b"><script>var q=/\\/?>/</script><b class="c">', '.b .c'],
+        ['<script>var s="{{!--"</script><b class="b">{{!-- note --}}<b class="c">', '.b .c'],
+        ['<!-- {# --><b class="b">{# note #}<b class="c">', '.b .c'],
+        ['<title>{# and <%</title><textarea>{#</textarea>' + note + '%>', '.b .c'],
+        ['<code>{#</code>' + note, '.b .c'],
+        [
+          '<b class="a"><?xml:namespace prefix = o /><b class="b"><script>var q=/\\/?>/</script><b class="c">',
+          '.a .b .c',
+        ],
+        // The tags of templates stay what they are, in a script and around it.
+        ['<script>{% if a %}f("{{ b }}"){% endif %}</script><b class="b {% if a %}c{% endif %}">', '.b .c'],
+        ['{#\n<b class="no">\n<script>f()</script><style>.no{}</style>\n#}<b class="b">', '.b'],
+        ['<%# <b class="no"><script></script> %><b class="b"><?php echo "</p><b class=no>"; ?>', '.b'],
+        ['<script <% if a %>async<% end %> src="{% static "a.js" %}"></script><b class="b">', '.b'],
+      ] as const
+    ).entries()) {
+      const got = await page(`template-sign-${i}`, text);
+      expect(got.uses.map((x) => x.replace(/^\d+ /, '')).sort(), text).toEqual(names.split(' '));
+    }
+  });
+
+  it('comments end where they end for a browser, and do not begin in a value', async () => {
+    for (const [i, [text, names]] of (
+      [
+        ['<!--><b class="a"><!-- <b class="no"> --><b class="b">', '.a .b'],
+        ['<!---><b class="a"><!-- <b class="no"> --><b class="b">', '.a .b'],
+        ['<!-- <b class="no"> --!><b class="a"><!-- z --><b class="b">', '.a .b'],
+        ['<!-- <!--><b class="a"><!-- <b class="no"> --><b class="b">', '.a .b'],
+        ['<!--!> <b class="no"> --><b class="a">', '.a'],
+        ['<script>s = "<!--"</script><!--><b class="a"><!-- z -->', '.a'],
+        ['<b title="<!-- c" class="a"><b class="b"><!-- z --><b class="c">', '.a .b .c'],
+        ["<b title = '<!-- c' class='a'><b class='b'><!-- <b class='no'> --><b class='c'>", '.a .b .c'],
+      ] as const
+    ).entries()) {
+      const got = await page(`comment-${i}`, text);
+      expect(got.uses.map((x) => x.replace(/^\d+ /, '')).sort(), text).toEqual(names.split(' '));
+    }
+  });
+
   it('pages with a byte order mark, with CRLF, and with next to nothing in them', async () => {
     expect((await page('page-bom', '\ufeff<b class="a">\r\n<b\r\nclass="b\r\nc">\r\n')).uses).toEqual([
       '1 .a',
@@ -810,12 +859,18 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
       ['small styles', (i: number) => `<style>.s${i} { top: 0 }</style>\n`],
       ['comments that are not closed', () => '<!-- <b class="a">\n'],
       ['fields that are not closed', () => '<textarea><b class="a">\n'],
+      ['signs of templates in styles', () => '<style>a{#b{top:0}}</style><script>x="<%"</script><!-- <? -->\n'],
+      ['short comments', () => '<!--><b title="<!-- c" class="a"><!-- --!>\n'],
+      ['scripts that are not closed', () => '<script><!-- <title>\n'],
       ['signs "less" alone', () => 'a < b <b < class="a"\n'],
     ] as const) {
-      const text = (n: number) => Array.from({ length: n }, (_, i) => one(i)).join('');
-      took(text(200));
-      const small = took(text(1000));
-      expect(took(text(10000)) / small, what).toBeLessThan(40);
+      // With closing signs at the very end each opening one may look for them through the whole page.
+      for (const end of ['', '#} %> ?> -->']) {
+        const text = (n: number) => Array.from({ length: n }, (_, i) => one(i)).join('') + end;
+        took(text(200));
+        const small = took(text(1000));
+        expect(took(text(10000)) / small, `${what} ${end}`).toBeLessThan(40);
+      }
     }
     ps.close();
   });
@@ -847,6 +902,46 @@ describe('kermach code, what an answer says of a name of CSS and HTML', { timeou
       );
       expect(a.out).not.toMatch(CERTAIN);
     }
+  });
+
+  it('the pattern for grep finds the name, whatever signs are in it', async () => {
+    const names = ['w-[100px]', '-mt-4', 'md:p-1.5', 'a*b', '(--x)', 'top-1/2', '!p-0', 'кнопка', 'a$b', 'x^y|z?+{1}'];
+    const r = await mapped('said-grep', {
+      'a.css': names.map((n) => `.${n.replace(/[^\w\u0400-\u04ff]/g, '\\$&')} { top: 0 }\n`).join(''),
+      'a.html': '<p>\n',
+      'a.js': 'function go() {}\n',
+    });
+    for (const n of names) {
+      const a = code(r, 'find', `.${n}`);
+      expect(styles(a), a.out).toHaveLength(1);
+      const pattern = /проверьте grep "(.*?)"$/m.exec(a.out)?.[1] || '';
+      // What grep, grep -E and rg read in the same way, and what is not a key of the command.
+      expect(pattern, n).toMatch(/^[\p{L}\d_.][\p{L}\d_.-]*$/u);
+      expect(`<b class="${n}">`, n).toMatch(new RegExp(pattern, 'u'));
+    }
+  });
+
+  it('a name with a text of a template right beside it is not counted, and the answer says so', async () => {
+    const r = await mapped('said-glued', {
+      'a.css': '.btn { top: 0 }\n.solo { top: 0 }\n',
+      'a.html':
+        '<b class="btn">\n<a class="btn<?= $x ? \' active\' : \'\' ?>">\n<a class="x {{ a }}btn solo{{ b }}" id="solo{{ c }}">\n<a class="btn-{{ a }} btn__{{ a }}">\n',
+      'in/b.html': '<a class="btn{% if a %}s{% endif %}">\n',
+    });
+    const said = (n: number, first: string, name = '.btn') =>
+      `в HTML есть ещё места, где к «${name}» вплотную стоит шаблон: ${n}, первое ${first} — в счёт не вошли, там может быть и другое имя`;
+    const a = code(r, 'find', '.btn');
+    expect(stands(a)).toEqual(['a.html:1 .btn']);
+    expect(a.lines).toContain(said(3, 'a.html:2'));
+    expect(code(r, 'find', 'btn').lines).toContain(said(3, 'a.html:2', 'btn'));
+    expect(code(r, 'find', '.btn', '--count').lines).toContain(said(3, 'a.html:2'));
+    expect(code(r, 'find', '.btn', '--in', 'in').lines).toContain(said(1, 'in/b.html:1'));
+    const solo = code(r, 'find', '.solo');
+    expect(stands(solo)).toEqual([]);
+    expect(solo.lines).toContain(said(1, 'a.html:3', '.solo'));
+    expect(solo.out).toContain('в HTML «.solo» не найдено, но это не ответ «не нужно»');
+    expect(code(r, 'find', '#solo').lines).toContain(said(1, 'a.html:3', '#solo'));
+    for (const no of ['.x', '.btn-', '.btn__']) expect(code(r, 'find', no).out, no).not.toContain('вплотную');
   });
 
   it('a place in HTML without a rule', () => {
