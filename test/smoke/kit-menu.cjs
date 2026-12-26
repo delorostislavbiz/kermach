@@ -329,6 +329,67 @@ const run = async () => {
     await key('Escape');
     same('… and Esc still closes it', await answers(), [ESC]);
 
+    // Items with one id, as those of a plugin that gave none: each is an item of its own, as in the menu of the program.
+    await open(200, 200, 'twins');
+    const twins = [];
+    for (let i = 0; i < 6; i++) {
+      await key('Down');
+      twins.push(await js('document.activeElement.textContent'));
+    }
+    same('items with one id: the arrows go over all of them', twins, ['One', 'Two', 'Three', 'Four', 'Last', 'One']);
+    for (const n of [1, 2, 4]) {
+      const said = [];
+      for (const part of ['old', 'kit']) {
+        if (await count('.dlg-menu')) await key('Escape');
+        await answers();
+        await show(part, 200, 200, 'twins');
+        await press(`.dlg-menu .item:nth-child(${n})`);
+        said.push([(await answers()).map((a) => a.slice(part.length + 1)), await count('.dlg-menu')]);
+      }
+      same(`items with one id: a press on item ${n} does what it does in the menu of the program`, said[1], said[0]);
+    }
+
+    // A key held down when it closes the menu: its repeats are not for what gets the focus.
+    const held = async (keyCode) => {
+      wc.sendInputEvent({ type: 'keyDown', keyCode });
+      if (keyCode === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+      await sleep(80);
+      for (let i = 0; i < 3; i++) {
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers: ['isAutoRepeat'] });
+        if (keyCode === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r', modifiers: ['isAutoRepeat'] });
+        await sleep(30);
+      }
+      wc.sendInputEvent({ type: 'keyUp', keyCode });
+      await sleep(60);
+    };
+    await open();
+    await key('Down');
+    const before = await area('keys');
+    await held('Enter');
+    same(
+      'Enter held down: one answer, the terminal gets the release only, no shortcut of the page takes it',
+      [await answers(), await focus(), await got(), await area('keys')],
+      [[chose('open')], 'term', ['keyup Enter'], before],
+    );
+    await key('Enter');
+    same('… and the next Enter is for the terminal', await got(), [
+      'keydown Enter',
+      'keypress Enter',
+      'input',
+      'keyup Enter',
+    ]);
+    await open();
+    await key('Down');
+    await key('Down');
+    await held('Enter');
+    same(
+      'Enter held down on an item that opens a dialog does not answer the dialog',
+      [await answers(), await focus()],
+      [[chose('confirm')], 'dialog.cancel'],
+    );
+    await key('Escape');
+    await answers();
+
     // Where the focus goes back.
     await js(
       `(() => { const o = document.getElementById('other'); o.value = 'abcd'; o.focus(); o.setSelectionRange(1, 3); })()`,
@@ -340,6 +401,29 @@ const run = async () => {
       await js(`(() => { const a = document.activeElement; return [a.id, a.selectionStart, a.selectionEnd]; })()`),
       ['other', 1, 3],
     );
+    // What took the focus in the meantime keeps it (D-051, D-053).
+    await answers();
+    await put('other');
+    await got();
+    await show('kit');
+    await js('void probe.askFocus()');
+    same('the focus was in a field, and the terminal asks for it: it waits for the menu', await focus(), 'menu');
+    await key('Escape');
+    same(
+      '… and keeps it when the menu has gone: the field does not take it back',
+      [await answers(), await focus(), await got()],
+      [[ESC], 'term', []],
+    );
+    await put('other');
+    await show('kit', 200, 200, 'field');
+    await key('Down');
+    await key('Enter');
+    same(
+      'a field that the page opens for an item keeps the focus too',
+      [await answers(), await focus()],
+      [[chose('field')], 'opened'],
+    );
+    await put('other');
     await show('kit');
     await js(`document.getElementById('other').remove()`);
     await key('Escape');

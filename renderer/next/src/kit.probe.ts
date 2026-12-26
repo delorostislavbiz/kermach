@@ -4,7 +4,7 @@
 // key and press it gets. #other is another field of the page.
 import { Effect, Layer, Schema } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
-import { UiSchema } from 'effect/ui';
+import { Component, Mount, UiSchema } from 'effect/ui';
 import { BrowserHost, Html, HtmlSubscription } from 'effect/ui/html';
 import { makeFake } from './adapter/fake.ts';
 import { pageLayer } from './mount.ts';
@@ -16,7 +16,7 @@ import { whenFree } from './shared/surface.ts';
 // The rules of projects.html that the parts lean on (box-sizing, .bbtn, [hidden]).
 import './projects/page.css';
 
-const ITEMS: Record<'plain' | 'german', readonly MenuEntry[]> = {
+const ITEMS: Record<'plain' | 'german' | 'field' | 'twins', readonly MenuEntry[]> = {
   plain: [
     { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
     { id: 'confirm', label: 'Remove', icon: 'trash', danger: true },
@@ -38,13 +38,38 @@ const ITEMS: Record<'plain' | 'german', readonly MenuEntry[]> = {
     '-',
     { id: 'remove', label: 'Verknüpfung aus der Projektübersicht entfernen', icon: 'trash', danger: true },
   ],
+  /** The page answers it with a field of its own, which takes the focus. */
+  field: [{ id: 'field', label: 'Write a name' }],
+  /** An item of a plugin that gave it no id has '' (shared/dialogs-host.ts). */
+  twins: [
+    { id: '', label: 'One', disabled: true },
+    { id: '', label: 'Two' },
+    { id: 'same', label: 'Three' },
+    { id: 'same', label: 'Four' },
+    { id: 'last', label: 'Last' },
+  ],
 };
 
-const At = Schema.Struct({ x: Schema.Finite, y: Schema.Finite, items: Schema.Literals(['plain', 'german']) });
+const TakeFocus = Mount.make('TakeFocus', {}, (node: HTMLElement) =>
+  Effect.sync(() => {
+    node.focus();
+    return Component.noop;
+  }),
+);
+
+const At = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  items: Schema.Literals(['plain', 'german', 'field', 'twins']),
+});
 const Asked = Schema.Struct({ part: Schema.Literals(['kit', 'second', 'old', 'confirm']), ...At.fields });
 const Msg = UiSchema.TaggedEnum({
   Opened: Asked.fields,
-  Answered: { part: Asked.fields.part, answer: Schema.String, next: Schema.optionalKey(Schema.Boolean) },
+  Answered: {
+    part: Asked.fields.part,
+    answer: Schema.String,
+    next: Schema.NullOr(Schema.Literals(['confirm', 'field'])),
+  },
   Pressed: { modal: Schema.Boolean },
   Reached: {},
   Ignored: {},
@@ -58,6 +83,8 @@ const Probe = Html.component({
     second: Slot,
     old: Slot,
     confirm: Slot,
+    /** The field that an item opens. */
+    field: Schema.Boolean,
     answers: Schema.Array(Schema.String),
     /** The presses a shortcut of the page would take. */
     keys: Schema.Finite,
@@ -66,15 +93,16 @@ const Probe = Html.component({
   }),
   message: Msg,
 }).make({
-  init: () => ({ kit: null, second: null, old: null, confirm: null, answers: [], keys: 0, reached: 0 }),
+  init: () => ({ kit: null, second: null, old: null, confirm: null, field: false, answers: [], keys: 0, reached: 0 }),
   update: ($, message) =>
     Msg.match(message, {
       Opened: ({ part, x, y, items }) => ({ ...$.model, [part]: { x, y, items } }),
       Answered: ({ part, answer, next }) => ({
         ...$.model,
         [part]: null,
-        // An item of a menu opens a dialog in the same update.
-        ...(next ? { confirm: { x: 0, y: 0, items: 'plain' as const } } : {}),
+        // An item of a menu opens a dialog or a field in the same update.
+        ...(next === 'field' ? { field: true } : {}),
+        ...(next === 'confirm' ? { confirm: { x: 0, y: 0, items: 'plain' as const } } : {}),
         answers: [...$.model.answers, `${part} ${answer}`],
       }),
       Pressed: ({ modal }) => (modal ? $.model : { ...$.model, keys: $.model.keys + 1 }),
@@ -87,7 +115,7 @@ const Probe = Html.component({
       Schema.is(Asked)(detail) ? Msg.Opened(detail) : Msg.Ignored(),
     ),
   ],
-  view: (h, { kit, second, old, confirm, answers, keys, reached }) => {
+  view: (h, { kit, second, old, confirm, field, answers, keys, reached }) => {
     const menu = (part: 'kit' | 'second', at: typeof Slot.Type) =>
       at &&
       KitMenu(h, {
@@ -95,7 +123,11 @@ const Probe = Html.component({
         props: { x: at.x, y: at.y, items: ITEMS[at.items] },
         onEmit: {
           Closed: ({ _tag, ...answer }) =>
-            Msg.Answered({ part, answer: JSON.stringify(answer), next: answer.id === 'confirm' }),
+            Msg.Answered({
+              part,
+              answer: JSON.stringify(answer),
+              next: answer.id === 'confirm' || answer.id === 'field' ? answer.id : null,
+            }),
         },
       });
     return h.div
@@ -112,17 +144,21 @@ const Probe = Html.component({
       .children(
         h.textarea.attrs({ id: 'term', style: 'position:absolute;inset:0 0 40px 0;width:100%;resize:none' }),
         h.input.attrs({ id: 'other', style: 'position:absolute;bottom:0;left:0' }),
+        field && h.input.attrs({ id: 'opened', style: 'position:absolute;bottom:0;right:0' }).onMount(TakeFocus()),
         menu('kit', kit),
         menu('second', second),
         old &&
           Menu(h, {
             props: { x: old.x, y: old.y, items: ITEMS[old.items] },
-            onEmit: { Closed: ({ _tag, ...answer }) => Msg.Answered({ part: 'old', answer: JSON.stringify(answer) }) },
+            onEmit: {
+              Closed: ({ _tag, ...answer }) =>
+                Msg.Answered({ part: 'old', answer: JSON.stringify(answer), next: null }),
+            },
           }),
         confirm &&
           Confirm(h, {
             props: { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true },
-            onEmit: { Closed: ({ yes }) => Msg.Answered({ part: 'confirm', answer: String(yes) }) },
+            onEmit: { Closed: ({ yes }) => Msg.Answered({ part: 'confirm', answer: String(yes), next: null }) },
           }),
       );
   },

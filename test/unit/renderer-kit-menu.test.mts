@@ -3,10 +3,12 @@
 // work of an element: the keys, the focus, the place and the presses run in a hidden window (test/smoke/kit-menu.cjs).
 import { describe, expect, it } from 'vite-plus/test';
 import { Effect, Layer, type Scope } from 'effect';
+import { AtomRegistry } from 'effect/reactivity';
 import { HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import { KitMenuCases } from '../../renderer/next/src/shared/kit/menu.cases.ts';
 import { KitMenu } from '../../renderer/next/src/shared/kit/menu.ts';
 import { Menu, type MenuEntry } from '../../renderer/next/src/shared/menu.ts';
@@ -14,12 +16,14 @@ import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
 
 const item = (id: string) => Locator.and(Locator.testId(TESTID.menuItem), Locator.attr('data-id', id));
+/** An icon of the person's own. */
+const OWN = 'my-0123abcd';
 const ITEMS: readonly MenuEntry[] = [
   { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
   { head: 'Group' },
   '-',
   { id: 'off', label: 'Not now', disabled: true, title: 'Not in this look' },
-  { id: 'more', label: 'More', sub: true },
+  { id: 'more', label: 'More', sub: true, icon: OWN },
   { id: 'remove', label: 'Remove', danger: true },
 ];
 const PROPS = { x: 10, y: 20, items: ITEMS };
@@ -53,6 +57,32 @@ describe('renderer/next: the menu on the kit', () => {
   it('a disabled item answers nothing', async () => {
     expect(await answers((p) => p.click(item('off')))).toEqual([]);
   });
+  it('items with one id, as a plugin gives them without any, are items of their own', async () => {
+    const twins = HtmlPlay.make(KitMenu, {
+      ...PROPS,
+      items: [
+        { id: '', label: 'One', disabled: true },
+        { id: '', label: 'Two' },
+      ],
+    });
+    const seen = await page(
+      Effect.gen(function* () {
+        const play = yield* twins;
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu')))
+          .filter((e) => e.attrs?.['data-testid'] === TESTID.menuItem)
+          .map((e) => [Locator.textOf(e), e.attrs?.['data-id'], e.attrs?.['aria-disabled']]);
+        yield* play.click(Locator.text('Two'));
+        return { drawn, answers: play.root.emitted.map(({ _tag, ...answer }) => answer) };
+      }),
+    );
+    expect(seen).toEqual({
+      drawn: [
+        ['One', '', 'true'],
+        ['Two', '', undefined],
+      ],
+      answers: [{ id: '' }],
+    });
+  });
   it('Esc answers null with `esc`; another menu in its place and a press outside, null', async () => {
     expect(await answers((p) => p.mounted(Surface, 'esc'))).toEqual([{ id: null, esc: true }]);
     expect(await answers((p) => p.mounted(Surface, 'close'))).toEqual([{ id: null }]);
@@ -61,12 +91,18 @@ describe('renderer/next: the menu on the kit', () => {
     expect(await answers((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([{ id: null }]);
   });
   it('the markup the themes, the pages and the plugins find it by is that of the menu of the program', async () => {
-    const LOOKED_AT = ['class', 'title', 'data-testid', 'data-id', 'data-kbd', 'aria-disabled', 'width', 'stroke'];
+    const LOOKED_AT = [
+      ...['class', 'title', 'data-testid', 'data-id', 'data-kbd', 'aria-disabled', 'width', 'stroke'],
+      ...['data-own', 'viewBox'],
+    ];
     const drawn = (which: 'kit' | 'old') =>
       page(
         Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
+          registry.set(ownAtom, acceptOwn([{ id: OWN, name: 'One', vb: '0 0 10 10', body: '<path d="M1 1h8"/>' }]));
           const play = which === 'kit' ? yield* kit : yield* old;
           yield* play.expect(Locator.className('dlg-menu-back')).toExist();
+          yield* play.expect(Locator.attr('data-own', OWN)).toExist();
           return Locator.elements(play.root.get(Locator.className('dlg-menu'))).map((e) =>
             [e.tag, ...LOOKED_AT.map((a) => `${a}=${e.attrs?.[a] ?? ''}`), Locator.textOf(e)].join(' '),
           );
