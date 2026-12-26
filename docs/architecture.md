@@ -484,5 +484,5 @@ loopback, with Effect UI's devtools and their MCP server. It is never built, and
   records of 1.1.1 on the legacy pages.
 - The window checks of the pages are in `test/smoke/` (`run-pages.cjs` and its phases).
 - What the legacy pages answered is kept as data in `test/fixtures/legacy-pages/` and `test/fixtures/legacy-smoke/`; the unit
-  tests and the window checks hold the pages to it.
+  tests and the window checks hold the pages to it. A window that is drawn anew has its record in `test/fixtures/window-smoke/`.
 - `renderer/next` is type-checked as strict by `scripts/typecheck.cjs`.

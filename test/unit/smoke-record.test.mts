@@ -1,19 +1,33 @@
-// The records of the legacy pages for the smoke checks (test/smoke/legacy-record.cjs, Migration 05 S10): each one is read by a
-// check, nothing of the machine that made them is in them, and what is missing or differs is red.
+// The records of the windows for the smoke checks (test/smoke/legacy-record.cjs, Migration 05 S10), of the legacy pages and of the
+// windows that are drawn anew: each one is read by a check, nothing of the machine that made them is in them, and what is
+// missing or differs is red.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import { apart, DIR, drawingOf, fileOf, find, recordOf, statesOf, without } from '../smoke/legacy-record.cjs';
+import {
+  apart,
+  DIR,
+  drawingOf,
+  fileOf,
+  find,
+  recordOf,
+  statesOf,
+  WINDOW_DIR,
+  without,
+} from '../smoke/legacy-record.cjs';
 
 const SMOKE = path.join(import.meta.dirname, '..', 'smoke');
-const FILES = fs.readdirSync(DIR).sort();
+/** The folder of each record. One that stands in both folders is in the list of names twice. */
+const FOLDERS = [DIR, WINDOW_DIR].flatMap((dir) => fs.readdirSync(dir).map((f) => [f, dir] as const));
+const FILES = FOLDERS.map(([f]) => f).sort();
+const folderOf = new Map(FOLDERS);
 const CHECKS = fs
   .readdirSync(SMOKE)
   .filter((f) => f.endsWith('.cjs') && f !== 'legacy-record.cjs')
   .map((f) => fs.readFileSync(path.join(SMOKE, f), 'utf8'))
   .join('\n');
-const read = (f: string) => fs.readFileSync(path.join(DIR, f), 'utf8');
+const read = (f: string) => fs.readFileSync(path.join(folderOf.get(f)!, f), 'utf8');
 
 /** An element as painted.cjs tells it, black on nothing. */
 const element = (name: string, more: Record<string, unknown> = {}) => ({
@@ -43,7 +57,7 @@ const PAINTED = [
 ];
 
 describe('the records of the legacy pages for the smoke checks', () => {
-  it('each record is read by a check, and each one a check reads is there', () => {
+  it('each record is read by a check, and each one a check reads is there, in one folder', () => {
     const names = [...CHECKS.matchAll(/\brecordOf\('([\w-]+)'/g)].map(([, name]) => `${name}.json`);
     expect([...new Set(names)].sort()).toEqual(FILES);
   });

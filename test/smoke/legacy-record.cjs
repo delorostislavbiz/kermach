@@ -3,6 +3,8 @@
 // were written from the legacy pages of 1.3.0 themselves, by the code of this file at 18db1b28; nothing writes them any more. The
 // projects window is as wide as the screen lets it be, so it is recorded for the screens of a desk and of the runners of CI
 // (`screen` below). A record that is missing, or has no answer for a state, is red: it is never made on the way.
+// A window that is drawn anew leaves its record of the legacy page: it is recorded from the new page, in the same form, in
+// test/fixtures/window-smoke/, and the commit says why each difference is right. A record stands in one of the two folders.
 //
 // What is kept does not depend on the fonts, the scale and the paths of a machine: the elements in their order, their classes,
 // attributes, tooltips and words, what a field holds, the focus, the colours, and what a check adds (the calls of main, the files).
@@ -17,6 +19,8 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..', 'fixtures', 'legacy-smoke');
+/** The records of the windows that are drawn anew. */
+const WINDOW_DIR = path.join(__dirname, '..', 'fixtures', 'window-smoke');
 
 /** @typedef {Record<string, any>} Painted an element of painted.cjs or of settings-next.cjs */
 /** @typedef {{ s: string, c: string, kids: Drawn[] }} Drawn an element: its line, its colours, what is inside */
@@ -218,16 +222,16 @@ const apart = (had, now) => {
 const asData = (/** @type {unknown} */ v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 /**
- * The record test/fixtures/legacy-smoke/<name>.json. `screen`: what of the screen the states depend on (the width it lets the
- * projects window have); a record that does not depend on it has none.
+ * The record <name>.json of window-smoke/, or of legacy-smoke/ while the window has none there. `screen`: what of the screen
+ * the states depend on (the width it lets the projects window have); a record that does not depend on it has none.
  * @param {string} name @param {string} [screen]
  */
 const recordOf = (name, screen = 'any') => {
-  const file = path.join(DIR, `${name}.json`);
+  const file = [WINDOW_DIR, DIR].map((dir) => path.join(dir, `${name}.json`)).find((f) => fs.existsSync(f));
   /** @type {States | undefined} */
   let read;
   const all = () => {
-    if (!fs.existsSync(file)) throw new Error(`there is no record ${name}.json in test/fixtures/legacy-smoke/`);
+    if (!file) throw new Error(`there is no record ${name}.json in test/fixtures/window-smoke/ or legacy-smoke/`);
     return (read ??= statesOf(fs.readFileSync(file, 'utf8')));
   };
   const states = () => {
@@ -259,4 +263,4 @@ const recordOf = (name, screen = 'any') => {
   };
 };
 
-module.exports = { DIR, recordOf, drawingOf, without, find, apart, fileOf, statesOf };
+module.exports = { DIR, WINDOW_DIR, recordOf, drawingOf, without, find, apart, fileOf, statesOf };
