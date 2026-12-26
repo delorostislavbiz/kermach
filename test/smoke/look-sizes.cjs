@@ -319,7 +319,13 @@ const corners = async (wc, look, table, screen) => {
     for (const [name, value] of Object.entries(row))
       if (typeof value !== 'string' && value.was !== undefined) (was[selector] ||= {})[name] = value.was;
   if (!Object.keys(was).length) return;
-  const got = await wc.executeJavaScript(`(${String(unset)})(${JSON.stringify(was)})`);
+  // As with the numbers, 3 s for an element that is not there: the terminal takes the card of a picture off when it draws the row
+  // under it again, and a moment later the card is back.
+  let got = [];
+  await until(async () => {
+    got = await wc.executeJavaScript(`(${String(unset)})(${JSON.stringify(was)})`);
+    return got.every(Boolean);
+  }, 30);
   const wrong = [];
   let n = 0;
   for (const [k, [selector, row]] of Object.entries(was).entries())
