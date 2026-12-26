@@ -7,6 +7,8 @@ const PAUSE_MS = 500;
 /** How much of the end of the screen a failure prints. */
 const TAIL = 2000;
 const count = (/** @type {string} */ text) => (text.match(/smoke-marker/g) || []).length;
+/** Whether PowerShell waits for a command at the end of the screen. @param {string} text */
+const prompted = (text) => /PS .*>\s*$/.test(text.trimEnd());
 
 /**
  * Reads the screen of the tab until the marker is there twice: once typed, once printed. 20 reads, 0.5 s apart.
@@ -63,4 +65,4 @@ async function pageSize(info, sleep, now = Date.now) {
   };
 }
 
-module.exports = { shellAnswer, pageSize };
+module.exports = { shellAnswer, pageSize, prompted };
