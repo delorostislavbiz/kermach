@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 
@@ -378,6 +378,20 @@ describe('the check of the project before a copy', { timeout: 120000 }, () => {
     expect(ok(await pilot().beforeCopy(project))).toMatchObject({ apart: ['secrets/.env'], unread: [] });
   });
 
+  it('a folder that cannot be read is named too', async () => {
+    const project = newProject({ '.gitignore': 'secrets/\nkeys/\n' }, { 'secrets/.env': ENV, 'keys/a.pem': 'x\n' });
+    const readdir = fs.promises.readdir as (...a: unknown[]) => Promise<never>;
+    const spy = vi
+      .spyOn(fs.promises, 'readdir')
+      .mockImplementation(((dir: string, ...rest: unknown[]) =>
+        path.basename(dir) === 'secrets' ? Promise.reject(new Error('EPERM')) : readdir(dir, ...rest)) as never);
+    try {
+      expect(await pilot().beforeCopy(project)).toMatchObject({ apart: ['keys/a.pem'], unread: ['secrets/'] });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('git does not answer: an error, not «nothing found»', async () => {
     const dir = path.join(work, 'no-git');
     fs.mkdirSync(dir, { recursive: true });
@@ -435,6 +449,16 @@ describe('the removal of a copy that was prepared', { timeout: 120000 }, () => {
     const { copy } = await ready();
     expect(await worktree.remove(copy.path, { made: MADE })).toMatchObject({ removed: true, branchDeleted: true });
     expect(fs.existsSync(copy.path)).toBe(false);
+  });
+
+  it('also inside a folder git ignores whole, while nothing else is there', async () => {
+    const project = newProject({ '.gitignore': 'out/\n' });
+    const copy = await newCopy(project);
+    put(copy.path, { 'out/build/x.js': '1\n', 'out/notes.md': 'n\n' });
+    const r = await worktree.remove(copy.path, { made: ['out/build'] });
+    expect('dirty' in r && r.dirty?.at(-1)?.trim()).toBe('out/');
+    fs.rmSync(path.join(copy.path, 'out/notes.md'));
+    expect(await worktree.remove(copy.path, { made: ['out/build'] })).toMatchObject({ removed: true });
   });
 
   it('also when git does not ignore them', async () => {
@@ -532,6 +556,8 @@ describe('the name of a copy', { timeout: 120000 }, () => {
     put(`${project}-копии`, { 'pilot-t12-11/x.txt': 'x\n' });
     expect(await next()).toBe('pilot-t12-12');
     expect(await next('pilot-t12-20', 'pilot-t12-3')).toBe('pilot-t12-21');
+    // One folder for Windows, whatever the case.
+    expect(await next('Pilot-T12-30')).toBe('pilot-t12-31');
     expect(await worktree.create(project, { name: 'pilot-t12-9', fromHead: true })).toMatchObject({ taken: true });
   });
 

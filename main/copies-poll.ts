@@ -37,6 +37,12 @@ const AGAIN = -1;
 
 const key = (p: string): string => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
 
+/**
+ * A copy the program itself made for a card of the roadmap (main/pilot-copies.ts). There may be ten of them in a night, and none is a project of the
+ * person, so they do not come into the list. The whole form of the name and not its beginning: copies of a project named pilot are pilot-<date>-<time>.
+ */
+export const isPilot = (name: string): boolean => /^pilot-t\d{1,6}-\d{1,9}$/.test(name);
+
 /** One round: true when the list changed. */
 export async function pollCopies<P extends PollProject>(io: PollIo<P>, seen: Seen): Promise<boolean> {
   let any = false;
@@ -63,7 +69,13 @@ export async function pollCopies<P extends PollProject>(io: PollIo<P>, seen: See
     if (!again)
       for (const w of list) {
         // By path and not by id: a project's id is not always the sha1 of the path (an import from Orca, a hand-edited projects.json).
-        if (w.missing || !inRoot(w.path) || io.projects().some((p) => key(p.path) === key(w.path))) continue;
+        if (
+          w.missing ||
+          !inRoot(w.path) ||
+          isPilot(path.basename(w.path)) ||
+          io.projects().some((p) => key(p.path) === key(w.path))
+        )
+          continue;
         io.add(main, w);
         any = true;
       }
