@@ -32,8 +32,8 @@ html:is([data-ui="kermach"], [data-ui="termius"])[data-ui] .dlg :is(button, inpu
 
 /* --- Общие элементы (t653) --- */
 
-/* Переключатель 32×18, ручка 14 px — поверх того же input type=checkbox (правило 2 КАРТЫ.md): щелчок, checked и change — как у флажка.
-   Новые места — класс k-switch; флажки окошек (.dlg .chk) — сразу переключатели. */
+/* A switch: 32x18, its knob 14 px. It is an input type=checkbox: the click, `checked` and `change` are those of a check box.
+   A new place takes the class k-switch; the check boxes of a dialog (.dlg .chk) are switches as they are. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]) {
   appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 32px; height: 18px; margin: 0; border: 0; border-radius: 10px;
   background: var(--off); cursor: pointer; outline-offset: 2px; transition: background .2s;
@@ -79,6 +79,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field) {
   height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--input); color: var(--text); font-size: 12px; outline: 0;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* A list to choose from in Settings is a field too. Its element has a style of its own (section.ts), which only !important wins over. */
+html:is([data-ui="kermach"], [data-ui="termius"]) .set-pane select { height: 30px !important; font-size: 12px !important; }
 
 /* --- Анимации (t654, ключевые кадры прототипа) ---
    Только transform и opacity. Бесконечные — k-ring, k-breathe, k-sweep, k-blink, k-frame: стоят при скрытом окне (класс k-hidden ставит theme.js)

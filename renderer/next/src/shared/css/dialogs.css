@@ -860,8 +860,8 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   background: rgba(var(--muted-rgb), 0.14);
 }
 
-/* Kermach и Termius Dark (этап d1, пачка 4: t666–t668) — ряд «Окошки» макета Claude Design (template.html 318–396). Тень --shadow-pop — только у окошка и меню (ui-kermach.css).
-     Цвет --c ставит окошко: выбранный цвет в «Цвет и значок», цвет терминала в «Переименовать»; тинт — доля --tint-a, как в макете. */
+/* The dialogs of Kermach and Termius Dark. A dialog and the menu have the shadow --shadow-pop (ui-kermach.css).
+     The dialog itself sets the colour --c: the chosen one in "Colour and icon", the one of the terminal in "Rename"; a tint is the share --tint-a of it. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg {
   border: 1px solid var(--line-strong);
   border-radius: 14px;
@@ -1065,8 +1065,8 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .agt :is(.arow .mng, .how
   height: 26px;
   padding: 0 8px;
 }
-/* The menu: an item is 28 px, under the mouse it is --selected; a dangerous one is --danger. Значки красятся цветом текста пункта.
-     Подсказка клавиш — из data-kbd через ::after: textContent пункта остаётся подписью (по ней ищут пункт проверки t164-pin). */
+/* The menu: an item is 28 px, under the mouse it is --selected; a dangerous one is --danger. An icon has the colour of the text.
+     The keys of an item come from data-kbd by ::after, so its textContent stays the label: the checks look for an item by it. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu {
   min-width: 220px;
   padding: 6px;
