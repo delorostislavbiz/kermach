@@ -64,6 +64,11 @@ const TEXT = {
     'Картки {ids} ще не дивився перевіряльник. Його запускає вікно проєкту: якщо воно закрите, відкрийте його. Дочекайтеся відповіді перевіряльника і виконайте kermach roadmap accept {id} ще раз.',
     'The checker agent has not looked at these cards yet: {ids}. The window of the project starts it: if the window is closed, open it. Wait for the answer of the checker and run kermach roadmap accept {id} again.',
     'Diese Karten hat der Prüfer noch nicht angesehen: {ids}. Ihn startet das Projektfenster: Ist es geschlossen, öffnen Sie es. Warten Sie die Antwort des Prüfers ab und führen Sie kermach roadmap accept {id} erneut aus.'],
+  blind: [
+    'Программа не ответила, работают ли сейчас агенты, поэтому проверка не начиналась. Подождите минуту и выполните kermach roadmap accept {id} ещё раз.',
+    'Програма не відповіла, чи працюють зараз агенти, тому перевірка не починалася. Зачекайте хвилину і виконайте kermach roadmap accept {id} ще раз.',
+    'The program did not answer whether agents are at work now, so the check was not started. Wait a minute and run kermach roadmap accept {id} again.',
+    'Das Programm hat nicht geantwortet, ob gerade Agenten arbeiten, daher wurde die Prüfung nicht gestartet. Warten Sie eine Minute und führen Sie kermach roadmap accept {id} erneut aus.'],
   without: [
     'Принять фазу без проверки может только человек. Если он так решил: kermach roadmap accept {id} --without-check.', 'Прийняти фазу без перевірки може тільки людина. Якщо вона так вирішила: kermach roadmap accept {id} --without-check.',
     'Only a person may accept the phase without the check. If they have decided so: kermach roadmap accept {id} --without-check.', 'Nur ein Mensch darf die Phase ohne Prüfung abnehmen. Hat er so entschieden: kermach roadmap accept {id} --without-check.'],
@@ -161,8 +166,19 @@ function over(b, f, held) {
 }
 /** What a result is about: the command and which "done" of which cards. @param {any} b @param {any} f @param {string} line */
 const keyOf = (b, f, line) => `${line}|${cardsOf(b, f).map((/** @type {any} */ c) => `${c.id}:${c.closed || '-'}`).join(',')}`;
-/** @param {string} dataDir @param {string} project */
-const verdictOf = (dataDir, project) => checkAllow.verdict(dataDir, project, cardOf(project));
+/**
+ * main: the main folder, if a command was called in a copy of the project (a work tree). The board and the files are those of the copy, as in a window that
+ * is open on it; the consent given in the main folder holds there too, and so does its command, if the passport of the copy names none.
+ * @param {string} dataDir @param {string} project @param {string} [main] @returns {import('./check-allow.js').Verdict}
+ */
+function verdictOf(dataDir, project, main = '') {
+  const own = cardOf(project);
+  const card = main && !own.check_run ? cardOf(main) : own;
+  const v = checkAllow.verdict(dataDir, project, card);
+  if (!main || (v.st !== 'new' && v.st !== 'none')) return v;
+  const there = checkAllow.verdict(dataDir, main, card, project);
+  return v.st === 'none' || there.st === 'ok' ? there : v;
+}
 
 /**
  * How the check stands of a phase whose cards are all done; null: there is nothing to check (no command, the phase is not over or is accepted).
@@ -227,8 +243,8 @@ const skip = (dataDir, project, b, f) => change(dataDir, project, (phases) => ({
  * Makes the check if a phase waits for it. One run answers for all phases that are over by then: the command is about the whole project.
  * So a phase that has passed earlier and is not accepted yet gets the new answer too.
  * again: the phase whose red check is to be made once more; the same files give the same answer without a run, unless the person wants one (force).
- * met: an agent has been seen at work since the start of the command.
- * @param {{ dataDir: string, project: string, read: () => any, held: (c: any) => boolean, busy: (b: any) => string[] | Promise<string[]>, again?: string, force?: boolean, met?: () => boolean, signal?: AbortSignal,
+ * met: an agent has been seen at work since the start of the command. main: the main folder of a copy, for its consent and its load flag.
+ * @param {{ dataDir: string, project: string, main?: string, read: () => any, held: (c: any) => boolean, busy: (b: any) => string[] | Promise<string[]>, again?: string, force?: boolean, met?: () => boolean, signal?: AbortSignal,
  *   onRun?: (line: string) => void, onWait?: (what: 'turn' | 'load') => void, log?: (m: string) => void }} o
  * @returns {Promise<Outcome>} none: no phase waits for it; stopped: it was called off, or the board has changed meanwhile; ids: the phases for which the answer is news
  */
@@ -240,7 +256,7 @@ async function settle(o) {
   const look = async () => {
     const b = await o.read();
     if (!b || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return { st: 'none' };
-    const v = verdictOf(dataDir, project);
+    const v = verdictOf(dataDir, project, o.main);
     if (v.st === 'none') return { st: 'none' };
     const due = b.phases.filter((/** @type {any} */ f) => over(b, f, o.held)).map((/** @type {any} */ f) => ({ id: f.id, key: keyOf(b, f, v.line) })).filter((/** @type {any} */ x) => {
       const r = recOf(x.id);
@@ -257,58 +273,72 @@ async function settle(o) {
   const { line } = at;
   /** A command taken out of the passport later is seen by this, also if no agent was ever launched. */
   const keep = () => {
+    if (line !== cardOf(project).check_run) return;
     try { checkAllow.remember(dataDir, project, [{ id: ID, check_run: line }]); } catch (e) { if (o.log) o.log(`команда общей проверки не запомнена: ${/** @type {any} */ (e).message}`); }
   };
   let print = await rule.printOf(project);
-  const { last } = rule.read(dataDir, project, true).whole || {};
-  const same = !!(print && last && !o.force && last.print === print && last.line === line);
-  /** @type {{ st: string, code: number, out: string, at: string, why?: string }} */
-  let r;
-  if (same && last) { keep(); r = last; } else {
-    const got = await checkRun.run({
-      cmd: line, cwd: project, heavy: true, flag: path.join(project, checkRun.LOAD_FLAG), signal: o.signal, onWait: o.onWait,
-      // It may have waited for hours: the cards, the agents, the line and the consent are looked at again.
-      may: async () => {
-        print = await rule.printOf(project);
-        at = await look();
-        if (at.st !== 'go' || at.line !== line) return 'moved';
-        keep();
-        if (o.onRun) o.onRun(line);
-        return '';
-      },
-    });
-    if (got.why === 'refused') return at.st === 'go' ? { st: 'stopped' } : at;
-    if (got.why === 'stopped') return { st: 'stopped' };
-    if (got.st === 'notStarted') r = { st: 'start', code: got.code, out: '', at: board.stamp(), why: got.why === 'program' ? 'program' : 'lost' };
-    else {
-      // Files an agent has changed meanwhile: a red answer may be about its half of the work, a green one says nothing of it.
-      const still = !!print && print === await rule.printOf(project);
-      if (!still) {
-        const ids = await o.busy(await o.read());
-        if (ids.length || (o.met && o.met())) return ids.length ? { st: 'busy', ids } : { st: 'stopped' };
+  /** The last answer, if it was about the same files. */
+  const known = () => { const { last } = rule.read(dataDir, project, true).whole || {}; return print && last && !o.force && last.print === print && last.line === line ? last : null; };
+  /** Writes down what the command has said, for all phases it is about. @param {import('./check-run.js').Result | null} got null: the last answer holds @param {{ st: string, code: number, out: string, at: string, why?: string }} [r] @returns {Promise<Outcome>} */
+  const put = async (got, r = { st: '', code: 0, out: '', at: '' }) => {
+    if (got) {
+      if (got.why === 'stopped') return { st: 'stopped' };
+      if (got.st === 'notStarted') r = { st: 'start', code: got.code, out: '', at: board.stamp(), why: got.why === 'program' ? 'program' : 'lost' };
+      else {
+        // Files an agent has changed meanwhile: a red answer may be about its half of the work, a green one says nothing of it.
+        const still = !!print && print === await rule.printOf(project);
+        if (!still) {
+          const ids = await o.busy(await o.read());
+          if (ids.length || (o.met && o.met())) return ids.length ? { st: 'busy', ids } : { st: 'stopped' };
+        }
+        r = { st: got.st, code: got.code, out: got.st === 'passed' ? '' : rule.tail(got.out, OUT_KEEP), at: board.stamp() };
+        if (still && got.st !== 'timeout') change(dataDir, project, () => ({}), { last: { line, print, ...r } });
       }
-      r = { st: got.st, code: got.code, out: got.st === 'passed' ? '' : rule.tail(got.out, OUT_KEEP), at: board.stamp() };
-      if (still && got.st !== 'timeout') change(dataDir, project, () => ({}), { last: { line, print, ...r } });
     }
-  }
-  const b = await o.read();
-  const due = at.st === 'go' ? at.due : [];
-  /** @type {{ id: string, key: string }[]} */
-  const ends = b.phases.filter((/** @type {any} */ f) => over(b, f, o.held)).map((/** @type {any} */ f) => ({ id: f.id, key: keyOf(b, f, line) }));
-  // A phase whose card was taken back into work meanwhile waits for its next end.
-  const mine = ends.filter((x) => due.some((y) => y.id === x.id && y.key === x.key));
-  if (!mine.length) return { st: 'stopped' };
-  // The phases that were checked earlier; a command that was not run now says nothing of them.
-  const also = same || !DONE.includes(r.st) ? [] : ends.filter((x) => !mine.includes(x) && (recOf(x.id) || {}).key === x.key);
-  const turned = also.filter((x) => (recOf(x.id) || {}).st !== r.st);
-  const ids = ends.filter((x) => mine.includes(x) || turned.includes(x)).map((x) => x.id);
-  change(dataDir, project, (phases) => Object.fromEntries([...mine, ...also].map((x) => [x.id, { ...((phases[x.id] || {}).skip ? { skip: phases[x.id].skip } : {}), key: x.key, st: r.st, code: r.code, out: r.out, at: r.at, ...(r.why ? { why: r.why } : {}) }])));
-  const lang = board.boardLang(project);
-  const head = r.st === 'passed' ? rule.say('passed', lang, { at: r.at }) : r.st === 'failed' ? rule.say('failed', lang, { code: r.code, at: r.at })
-    : r.st === 'timeout' ? rule.say('timeout', lang, { n: checkRun.LIMIT_MS / 60000, at: r.at }) : rule.say('waits', lang, { why: startWhy(r.why || '', line, lang), at: r.at });
-  for (const x of [...mine, ...also]) note(project, x.id, head, o.log);
-  const view = /** @type {View} */ (r.st === 'start' ? { st: 'start', line, why: r.why || '', at: r.at } : { st: r.st, line, code: r.code, out: r.out, at: r.at });
-  return { st: /** @type {'passed'} */ (r.st), ids, view, same };
+    const b = await o.read();
+    const due = at.st === 'go' ? at.due : [];
+    /** @type {{ id: string, key: string }[]} */
+    const ends = b.phases.filter((/** @type {any} */ f) => over(b, f, o.held)).map((/** @type {any} */ f) => ({ id: f.id, key: keyOf(b, f, line) }));
+    // A phase whose card was taken back into work meanwhile waits for its next end.
+    const mine = ends.filter((x) => due.some((y) => y.id === x.id && y.key === x.key));
+    if (!mine.length) return { st: 'stopped' };
+    // The phases that were checked earlier; a command that was not run now says nothing of them.
+    const also = !got || !DONE.includes(r.st) ? [] : ends.filter((x) => !mine.includes(x) && (recOf(x.id) || {}).key === x.key);
+    const turned = also.filter((x) => (recOf(x.id) || {}).st !== r.st);
+    const ids = ends.filter((x) => mine.includes(x) || turned.includes(x)).map((x) => x.id);
+    change(dataDir, project, (phases) => Object.fromEntries([...mine, ...also].map((x) => [x.id, { ...((phases[x.id] || {}).skip ? { skip: phases[x.id].skip } : {}), key: x.key, st: r.st, code: r.code, out: r.out, at: r.at, ...(r.why ? { why: r.why } : {}) }])));
+    const lang = board.boardLang(project);
+    const head = r.st === 'passed' ? rule.say('passed', lang, { at: r.at }) : r.st === 'failed' ? rule.say('failed', lang, { code: r.code, at: r.at })
+      : r.st === 'timeout' ? rule.say('timeout', lang, { n: checkRun.LIMIT_MS / 60000, at: r.at }) : rule.say('waits', lang, { why: startWhy(r.why || '', line, lang), at: r.at });
+    for (const x of [...mine, ...also]) note(project, x.id, head, o.log);
+    const view = /** @type {View} */ (r.st === 'start' ? { st: 'start', line, why: r.why || '', at: r.at } : { st: r.st, line, code: r.code, out: r.out, at: r.at });
+    return { st: /** @type {'passed'} */ (r.st), ids, view, same: !got };
+  };
+  const had = known();
+  if (had) { keep(); return put(null, had); }
+  /** @type {ReturnType<typeof known>} */
+  let now = null;
+  /** @type {Promise<Outcome> | null} */
+  let end = null;
+  const got = await checkRun.run({
+    cmd: line, cwd: project, heavy: true, flag: [project, ...(o.main ? [o.main] : [])].map((d) => path.join(d, checkRun.LOAD_FLAG)), signal: o.signal, onWait: o.onWait,
+    // It may have waited for hours: the cards, the agents, the line and the consent are looked at again.
+    may: async () => {
+      print = await rule.printOf(project);
+      at = await look();
+      if (at.st !== 'go' || at.line !== line) return 'moved';
+      now = known();
+      if (now) return 'known';
+      keep();
+      if (o.onRun) o.onRun(line);
+      return '';
+    },
+    // The next one in the queue may be another process that wants the same check: it must find this answer.
+    done: (r) => { end = put(r); return end.catch(() => {}); },
+  });
+  if (now) { keep(); return put(null, now); }
+  if (got.why === 'refused') return at.st === 'go' ? { st: 'stopped' } : at;
+  return end || put(got);
 }
 
 /** The copy of the result in the file of the phase. @param {string} project @param {string} id @param {string} head @param {(m: string) => void} [log] */
@@ -338,10 +368,10 @@ const outOf = (w, lang, max) => ((w.st === 'failed' || w.st === 'timeout') && w.
 /**
  * The answer of kermach roadmap accept in place of the steps of acceptance.
  * @param {View} w @param {string} id @param {string} lang
- * @param {{ busy: string[], judged: string[], same: boolean, agent: boolean }} o same: the command was not run again; agent: an agent asks, the way without the check is not for it
+ * @param {{ busy: string[], judged: string[], same: boolean, blind: boolean, agent: boolean }} o same: the command was not run again; blind: it is not known who is at work; agent: an agent asks, the way without the check is not for it
  */
-function refusal(w, id, lang, { busy, judged, same, agent }) {
-  const todo = w.st === 'ask' ? [say('approve', lang)] : w.st !== 'due' ? [say('mend', lang, { id })]
+function refusal(w, id, lang, { busy, judged, same, blind, agent }) {
+  const todo = blind ? [say('blind', lang, { id })] : w.st === 'ask' ? [say('approve', lang)] : w.st !== 'due' ? [say('mend', lang, { id })]
     : [(busy.length || !judged.length) && say('wait', lang, { id }), judged.length && say('judge', lang, { id, ids: judged.join(', ') })];
   return [say('early', lang, { id, why: whyOf(w, lang, busy) }), outOf(w, lang, OUT_KEEP), same && say('same', lang), ...todo, !agent && say('without', lang, { id })].filter(Boolean).join('\n');
 }
@@ -362,33 +392,48 @@ function message(w, ids, lang) {
 /** What the file of a phase says that was accepted without the check. @param {string} lang */
 const skippedHead = (lang) => say('skipped', lang, { at: board.stamp() });
 
+/** How the check of a phase stands, for a command. @param {string} dataDir @param {string} project @param {string} main the main folder, if the project is a copy of it, else '' @param {any} b @param {string} id @returns {View | null} */
+function standing(dataDir, project, main, b, id) {
+  const f = b.phases.find((/** @type {any} */ x) => x.id === id);
+  return f ? viewOf(dataDir, project, b, f, (c) => rule.held(dataDir, project, c), verdictOf(dataDir, project, main)) : null;
+}
+
 /**
  * kermach roadmap accept, before its answer: makes the check if it is due or was red, and tells how it stands. Who is at work is known
  * from the board and the launch records, and from the tabs if the daemon runs.
- * @param {{ dataDir: string, project: string, id: string, without: boolean, tabs: () => Promise<any[]>, print: (s: string) => void }} o
- * @returns {Promise<{ view: View | null, busy: string[], judged: string[], same: boolean }>} busy: who is at work; judged: the cards that wait only for their checker agent
+ * @param {{ dataDir: string, project: string, main: string, id: string, without: boolean, tabs: () => Promise<any[] | null>, print: (s: string) => void }} o
+ *   main: the main folder, if the project is a copy of it, else ''; tabs: null, if the daemon runs and has not told them
+ * @returns {Promise<{ view: View | null, busy: string[], judged: string[], same: boolean, blind: boolean }>} busy: who is at work; judged: the cards that wait only for their checker agent;
+ *   blind: it is not known who is at work, so the check was not made
  */
 async function forAccept(o) {
-  const { dataDir, project, id } = o;
+  const { dataDir, project, main, id } = o;
   const held = (/** @type {any} */ c) => rule.held(dataDir, project, c);
   const read = () => board.read(project);
   const lang = board.boardLang(project);
   let who = /** @type {{ work: string[], judged: string[] }} */ ({ work: [], judged: [] });
-  let same = false;
+  let same = false, blind = false;
   const find = (/** @type {any} */ b) => b.phases.find((/** @type {any} */ x) => x.id === id);
-  const now = () => { const b = read(), f = find(b); return f ? viewOf(dataDir, project, b, f, held) : null; };
+  const now = () => standing(dataDir, project, main, read(), id);
   const first = now();
   if (first && first.st !== 'passed' && o.without) { const b = read(); skip(dataDir, project, b, find(b)); }
   else if (first && first.st !== 'passed') {
     const r = await settle({
-      dataDir, project, read, held, again: id, busy: async (b) => { who = whoOf(b, project, require('./accept.js').recsOf(project, dataDir), await o.tabs()); return [...who.work, ...who.judged]; },
+      dataDir, project, main, read, held, again: id,
+      busy: async (b) => {
+        const tabs = await o.tabs();
+        who = whoOf(b, project, require('./accept.js').recsOf(project, dataDir), tabs || []);
+        const ids = [...who.work, ...who.judged];
+        blind = !tabs && !ids.length;
+        return blind ? ['?'] : ids;
+      },
       onRun: (line) => o.print(say('running', lang, { n: checkRun.LIMIT_MS / 60000, line: short(line) })),
       onWait: (what) => o.print(rule.say(what, lang, { flag: checkRun.LOAD_FLAG })),
     });
-    if (r.st !== 'busy') who = { work: [], judged: [] };
+    if (r.st !== 'busy') { who = { work: [], judged: [] }; blind = false; }
     same = 'same' in r && r.same;
   }
-  return { view: now(), busy: who.work, judged: who.judged, same };
+  return { view: now(), busy: who.work, judged: who.judged, same, blind };
 }
 
-module.exports = { ID, cardOf, verdictOf, busyOf, viewOf, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };
+module.exports = { ID, cardOf, verdictOf, busyOf, viewOf, standing, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };

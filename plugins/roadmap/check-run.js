@@ -33,8 +33,8 @@ const STOPPED = new Error('stopped');
 
 /**
  * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'fail', what: string, ms: number }} Result
- * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string, pollMs?: number, may?: () => string | Promise<string>, signal?: AbortSignal,
- *   onWait?: (what: 'turn' | 'load') => void, turn?: string, helper?: string }} Opt
+ * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string | string[], pollMs?: number, may?: () => string | Promise<string>, signal?: AbortSignal,
+ *   onWait?: (what: 'turn' | 'load') => void, done?: (r: Result) => Promise<unknown>, turn?: string, helper?: string }} Opt
  */
 
 /** @param {number} ms @param {AbortSignal} [signal] @returns {Promise<void>} */
@@ -383,14 +383,15 @@ const none = (why, what = '') => ({ st: 'notStarted', code: -1, out: '', why, wh
 
 /**
  * Runs the check when its turn comes. A heavy one also waits while the file flag is there, and looks again when it has its turn.
- * may() is asked right before the start: a reason not to run, or ''. onWait() says once what is waited for. An error is an outcome too.
+ * may() is asked right before the start: a reason not to run, or ''. done() gets the result before the next one in the queue has its turn,
+ * so that it finds what was written about it. onWait() says once what is waited for. An error is an outcome too.
  * @param {Opt} o @returns {Promise<Result>}
  */
 async function run(o) {
   const name = o.turn || TURN;
   const said = new Set();
   const waits = (/** @type {'turn' | 'load'} */ what) => { if (said.has(what)) return; said.add(what); if (o.onWait) o.onWait(what); };
-  const held = () => !!o.heavy && !!o.flag && fs.existsSync(o.flag);
+  const held = () => !!o.heavy && [o.flag].flat().some((f) => !!f && fs.existsSync(f));
   try {
     for (;;) {
       while (held()) { waits('load'); await sleep(o.pollMs || POLL_MS, o.signal); }
@@ -398,7 +399,10 @@ async function run(o) {
       try {
         if (held()) continue;
         const no = o.may ? await o.may() : '';
-        return no ? none('refused', no) : await start(o, name);
+        if (no) return none('refused', no);
+        const r = await start(o, name);
+        if (o.done) await o.done(r);
+        return r;
       } finally { if (free) await free(); }
     }
   } catch (e) {

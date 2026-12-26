@@ -1566,14 +1566,15 @@ function withoutHeld(b: any, project: string) {
   return b;
 }
 
-/** The tabs of a project at the daemon; none if it is not running: the check of the project then goes by the board and the launch records. */
-async function tabsNow(project: string): Promise<any[]> {
+/** The tabs of a project at the daemon; none if it is not running: the check of the project then goes by the board and the launch records. null: it runs, but has not told them. */
+async function tabsNow(project: string): Promise<any[] | null> {
   const key = require('../../plugins/roadmap/check-allow.js').projectKey;
   let c: any = null;
   try {
     c = await daemonClient().connect({ role: 'cli', name: 'kermach roadmap accept' });
-    const r = c ? await c.request('list', {}, undefined, 15000) : null;
-    return ((r && r.sessions) || [])
+    if (!c) return [];
+    const r = await c.request('list', {}, undefined, 15000);
+    return (r.sessions || [])
       .filter((s: any) => s.project && key(String(s.project)) === key(project))
       .map((s: any) => ({
         sid: s.sid,
@@ -1582,7 +1583,7 @@ async function tabsNow(project: string): Promise<any[]> {
         ownTitle: String(s.title || ''),
       }));
   } catch {
-    return [];
+    return null;
   } finally {
     if (c) c.close();
   }
@@ -1590,10 +1591,8 @@ async function tabsNow(project: string): Promise<any[]> {
 
 /** How the check of the whole project stands of a phase whose cards are all done; null — there is nothing to check. */
 function phaseView(b: any, f: any, project: string): any {
-  const home = copyMain(project) || project;
-  const data = roadmapDataDir();
-  const rule = require('../../plugins/roadmap/check-close.js');
-  return require('../../plugins/roadmap/check-phase.js').viewOf(data, home, b, f, (c: any) => rule.held(data, home, c));
+  const phase = require('../../plugins/roadmap/check-phase.js');
+  return phase.standing(roadmapDataDir(), project, copyMain(project), b, f.id);
 }
 
 /** t1328: a short summary of the board. @param b the result of board.read @param project its folder @param [only] fN — one phase, without folding
@@ -2195,13 +2194,14 @@ async function roadmap(o: any) {
     let check = '';
     if (b.phases.some((f: any) => f.id === o.accept)) {
       const phase = require('../../plugins/roadmap/check-phase.js');
-      const lang = board.boardLang(home);
+      const lang = board.boardLang(project);
       const r = await phase.forAccept({
         dataDir: roadmapDataDir(),
-        project: home,
+        project,
+        main: copyMain(project),
         id: o.accept,
         without: !!o.without,
-        tabs: () => tabsNow(home),
+        tabs: () => tabsNow(project),
         print: (s: string) => process.stderr.write(`kermach: ${clean(s)}\n`),
       });
       if (r.view && r.view.st !== 'passed' && !o.without) {

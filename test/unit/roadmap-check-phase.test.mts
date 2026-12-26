@@ -198,6 +198,10 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       await rest(600);
     },
     shut: () => api.stop('test'),
+    /** The launch record of a card, as the window keeps it. */
+    record: (id: string, rec: Record<string, unknown>) => {
+      bag.runs = { [allow.projectKey(project)]: { [id]: rec } };
+    },
     launch: async (id = 't1') => {
       const r = await api.handle('run', id, {});
       expect(r.error).toBeUndefined();
@@ -732,6 +736,80 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     const two = await p.cli(['accept', 'f1'], { cwd: c.at });
     expect([two.code, p.runs()], two.out).toEqual([0, 2]);
     expect(two.out).toContain(STEPS);
+  });
+
+  it('the command of the project holds there, if the passport of the copy names none', async () => {
+    const p = start(done, { git: true });
+    const c = p.copy();
+    // git may have given the copy other ends of lines.
+    fs.writeFileSync(c.file('passport'), fs.readFileSync(c.file('passport'), 'utf8').replace(/^check_all: .*$/m, ''));
+    expect(board.checkAll(c.at)).toBe('');
+    const r = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect([r.code, p.runs()], r.out).toEqual([4, 1]);
+    expect(c.head()).toMatch(/^не прошла, код 1/);
+    // Taken out of the passport of the project too: only the person may do that.
+    expect((await p.accept()).code).toBe(4);
+    p.passport('');
+    const gone = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect(gone.code, gone.out).toBe(4);
+    expect(gone.out).not.toContain(STEPS);
+  });
+
+  it('the load flag of the project holds the check there', async () => {
+    const p = start(done, { git: true });
+    const c = p.copy();
+    p.load(true);
+    const r = p.cli(['accept', 'f1'], { cwd: c.at });
+    await rest(3000);
+    expect(p.runs()).toBe(0);
+    p.load(false);
+    expect([(await r).code, p.runs()], (await r).out).toEqual([4, 1]);
+  });
+});
+
+describe('who is at work, for the command', { timeout: 60000 }, () => {
+  const red = { t1: { status: 'готово', closed: '2020-01-02 10:00' } };
+  /** The daemon with one tab of an agent. */
+  const withTab = (p: ReturnType<typeof start>, title: string, state: string) =>
+    daemon((cmd) =>
+      cmd === 'list'
+        ? { ok: true, sessions: [{ sid: 's9', project: p.project, title, meta: { kind: 'claude' }, state }] }
+        : { ok: true, pid: 1 },
+    );
+
+  it('an agent that has written "done" and still goes on in its tab holds the check', async () => {
+    const p = start(red, { code: 0 });
+    for (const [state, code, runs] of [
+      ['working', 4, 0],
+      ['done', 0, 1],
+    ] as const) {
+      const d = await withTab(p, 't1 Card t1', state);
+      try {
+        const r = await p.cli(['accept', 'f1'], { pipe: d.pipe });
+        expect([r.code, p.runs()], `${state}\n${r.out}`).toEqual([code, runs]);
+        if (state === 'working') expect(r.out).toContain('когда остановятся агенты: t1');
+      } finally {
+        d.stop();
+      }
+    }
+  });
+
+  it.each(['in a copy of the project', 'on credits'])("a card %s is in nobody's way", async (where) => {
+    const p = start({ ...red, t2: { phase: 'f2' } }, { code: 0, phases: { f1: 'идёт', f2: 'идёт' } });
+    const d = await withTab(p, 't2 Card t2', 'working');
+    try {
+      const held = await p.cli(['accept', 'f1'], { pipe: d.pipe });
+      expect([held.code, p.runs()], held.out).toEqual([4, 0]);
+      if (where === 'on credits') {
+        const jobs = path.join(p.project, '.kermach', 'credits');
+        fs.mkdirSync(jobs);
+        fs.writeFileSync(path.join(jobs, 'c1.md'), '---\nid: c1\ncard: t2\nstatus: идёт\n---\nthe job\n');
+      } else p.record('t2', { sid: 's9', copy: path.join(p.project, '..', 'copy') });
+      const r = await p.cli(['accept', 'f1'], { pipe: d.pipe });
+      expect([r.code, p.runs()], r.out).toEqual([0, 1]);
+    } finally {
+      d.stop();
+    }
   });
 });
 
