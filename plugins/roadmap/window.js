@@ -829,6 +829,9 @@ function roadmapSetup(host) {
     if (c.askScreen) meta += ` · ${c.askScreen}`;
     // t1633: the price of a finished check is the word "estimate": on a subscription no money is charged.
     if (c.gradeCost && !c.grading) meta += ` · ${T('gradeCost', 'проверка ≈{cost}, оценка', { cost: costText(c.gradeCost) })}`;
+    // The mark of the check command (check-form.js has its words).
+    const mk = c.chk && w.kermachCheckForm ? w.kermachCheckForm.mark(c.chk) : null;
+    if (mk) { meta += ` · ${mk.text}`; if (mk.tone !== 'quiet') tone = ' warn'; }
     // t1215 (d333): the "waits for an answer" or "done" line did not reach the tab that called kermach roadmap run: say so here.
     if (c.untold) { meta += ` · ⚠ ${T('untold', 'некому сообщить')}`; tone = ' warn'; }
     const on = pick && sel.ids.has(c.id) ? ' sel' : '';
@@ -1071,7 +1074,7 @@ function roadmapSetup(host) {
     wrong: last.decisions.filter(isWrong).length,
   });
   const bvStart = () => {
-    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f)) : ''), waveLine, bgHtml, materials, useRows, warnings, api,
+    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f)) : ''), checkMark: (/** @type {string} */ code) => (w.kermachCheckForm ? w.kermachCheckForm.mark(code) : null), waveLine, bgHtml, materials, useRows, warnings, api,
       healthWord: (/** @type {string[]} */ h) => T(`health.${h[1]}`, h[2]),
       settings: settingsHtml, draw: () => draw(), openInbox: () => openInbox(), newcard: () => newcardRun(), log: (/** @type {string} */ m) => host.log(m), untoldHint,
       note: (/** @type {string} */ phase, /** @type {string} */ text) => { if (text) waveNote = { phase, text }; else if (waveNote && waveNote.phase === phase) waveNote = null; },

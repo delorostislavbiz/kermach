@@ -928,6 +928,8 @@ async function run(dir, id, opt) {
       });
       log(`--- как проверить: ${cmd} (${ck.st}, код ${ck.code}, ${Math.round(ck.ms / 1000)} с)\n${plain(ck.out).trimEnd()}`);
       say(ck.out);
+      // The window shows in the card how its command went here too.
+      if (h.card) checkClose.ran(path.join(opt.dataDir, 'plugins-data', 'roadmap'), dir, h.card, cmd, ck);
       const last = plain(ck.out).trim().split('\n').pop() || '';
       if (ck.st === 'passed') {
         status = 'прошло'; result = `прошло: проверка прошла (${cmd})`;

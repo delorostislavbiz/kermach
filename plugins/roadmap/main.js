@@ -45,6 +45,7 @@ const grader = require('./grader');
 const acceptMod = require('./accept');
 const checkAllow = require('./check-allow');
 const checkWatch = require('./check-watch');
+const checkShow = require('./check-show');
 const checkPhase = require('./check-phase');
 const checkPhaseWatch = require('./check-phase-watch');
 const tabAsk = require('./tab-ask');
@@ -1626,7 +1627,10 @@ module.exports = (ctx) => {
       const job = card.check_run ? null : credJobs()[id];
       const c = checkAllow.ofJob(card, job ? job.head.check : '');
       if (act) act(c);
-      return { ...checkAllow.verdict(ctx.dataDir, project, c), folder: project };
+      const v = checkAllow.verdict(ctx.dataDir, project, c);
+      // How the command of a card went last; the command of the passport has its own view in the phase.
+      const uses = () => board.read(project, { primed: true }).cards.some((/** @type {any} */ x) => !!x.check_run);
+      return { ...v, folder: project, ...(id === checkPhase.ID ? {} : checkShow.card(ctx.dataDir, project, card, v, cmdChecks.going(id), uses)) };
     } catch (e) {
       if (e instanceof checkAllow.CheckError) return { error: e.code, what: e.what };
       return { error: 'fail', what: why(e) };
@@ -6184,6 +6188,8 @@ module.exports = (ctx) => {
       // over (t1421, V4): there are no more steps: a field for the window, the window does not write the line yet.
       if (n && n.tries > 1 && (n.over || n.model !== String(c.model || '') || n.effort !== String(c.effort || ''))) /** @type {any} */ (c).next = { tries: n.tries, model: n.model, effort: n.effort, ...(n.over ? { over: true } : {}) };
     }
+    // The short mark of the check command of each card, for the rows of the lists.
+    checkShow.marks(ctx.dataDir, project, b.cards, cmdChecks.going);
     // The compose tab (t568): the window draws above the board the line "composing…" (in Russian) while the tab with this number is alive in the window.
     const cp = composeOf();
     /** @type {any} */ (b).compose = cp ? { sid: cp.sid } : null;
@@ -6929,6 +6935,10 @@ module.exports = (ctx) => {
       // "Make an agreement" (t960): the agent creates a "Work rule: …" (in Russian) as a decision, the person changes the type (t925, FORMAT.md).
       // The check command of a card (check-allow.js): how it stands, the consent of the person to a pattern, the consent taken back.
       if (cmd === 'checkState') return checkOf(String(args[0] || ''));
+      if (cmd === 'checkAgain') {
+        const id = String(args[0] || '');
+        return cmdChecks.again(id) ? checkOf(id) : { error: 'again' };
+      }
       if (cmd === 'checkAllow') {
         const id = String(args[0] || ''), o = args[1] && typeof args[1] === 'object' ? args[1] : {};
         return checkOf(id, (c) => {

@@ -1,0 +1,60 @@
+// @ts-check
+'use strict';
+/**
+ * What the window shows of the check command of a card: in the open card how it went last, and in a row of a list one short
+ * mark. It reads what check-close.js keeps and changes nothing there.
+ */
+const rule = require('./check-close.js');
+const checkRun = require('./check-run.js');
+
+/** A card without a command is marked where the board asks who checks it, or checks others by commands: an old board has neither. @param {any} c @param {boolean} uses */
+const unchecked = (c, uses) => !c.check_run && (!!c.check_by || uses);
+
+/**
+ * The part of the open card that is added to the verdict on its command (check-allow.js).
+ * going: the check the window runs now; uses: some card of the board has a command.
+ * @param {string} dataDir @param {string} project @param {any} c @param {{ st: string, line: string, later?: boolean }} v @param {string} going @param {() => boolean} uses
+ */
+function card(dataDir, project, c, v, going, uses) {
+  const r = rule.read(dataDir, project, true).cards[c.id];
+  const shown = rule.shownOf(dataDir, project, c.id);
+  /** @type {Record<string, unknown>} */
+  const out = {};
+  if (going) out.going = going;
+  // An answer to another command says nothing of this one.
+  else if (shown && v.line && shown.line === v.line) out.result = { st: shown.st, why: shown.why, code: shown.code, out: shown.out, at: shown.at, min: checkRun.LIMIT_MS / 60000 };
+  if (!going && (v.st === 'ok' || v.later) && rule.repeatable(shown, c)) out.again = true;
+  if (c.status === 'готово' && r && r.ok && r.ok.by === 'person' && rule.accepted(r, c)) out.person = r.ok.at;
+  if (v.st === 'none' && !c.check_run && unchecked(c, uses())) Object.assign(out, { noCheck: true, by: c.check_by, byWhy: c.check_by_why });
+  return out;
+}
+
+/**
+ * The mark of one card: ask (waits for the consent), failed, timeout, start (did not start), passed, person (closed without
+ * the check), none (no command); '' means nothing to say.
+ * @param {any} c @param {any} r its record @param {any} shown its last answer @param {boolean} uses
+ */
+function markOf(c, r, shown, uses) {
+  const waits = c.status === 'ждёт ответа';
+  if (waits && r && r.consent) return 'ask';
+  if (!c.check_run) return unchecked(c, uses && c.status !== 'готово') ? 'none' : '';
+  if (c.status === 'готово') {
+    if (!(r && r.ok && rule.accepted(r, c))) return '';
+    return r.ok.by === 'person' ? 'person' : r.ok.by === 'program' ? 'passed' : '';
+  }
+  if (!shown || shown.line !== c.check_run || shown.st === 'passed') return '';
+  // A question of the agent is not about the check.
+  return waits && !shown.asks ? '' : shown.st;
+}
+
+/** Puts the mark on every card of a board that was just read. @param {string} dataDir @param {string} project @param {any[]} cards @param {(id: string) => string} going */
+function marks(dataDir, project, cards, going) {
+  const s = rule.read(dataDir, project);
+  const uses = cards.some((c) => !!c.check_run);
+  for (const c of cards) {
+    const m = going(c.id) ? '' : markOf(c, s.cards[c.id], (s.shown || {})[c.id], uses);
+    if (m) c.chk = m; else delete c.chk;
+  }
+}
+
+module.exports = { card, marks, markOf };

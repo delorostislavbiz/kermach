@@ -73,7 +73,7 @@ function roadmapView(kit) {
   /** The one action of a row. @param {string} group @param {any} r */
   const button = (group, r) => {
     if (!r.act) return '';
-    const text = r.why === 'question' ? T('ans.btn', 'Ответить') : r.act === 'go' ? T('grp.go', 'Перейти') : r.act === 'run' ? T('grp.run', 'Запустить') : T('grp.open', 'Открыть');
+    const text = r.why === 'question' && r.act !== 'open' ? T('ans.btn', 'Ответить') : r.act === 'go' ? T('grp.go', 'Перейти') : r.act === 'run' ? T('grp.run', 'Запустить') : T('grp.open', 'Открыть');
     const tip = r.act === 'go' ? T('grp.goTitle', 'Показать вкладку агента этой карты') : r.act === 'run' ? T('grp.runTitle', 'Запустить агента этой карты') : r.act === 'answer' ? T('grp.answerTitle', 'Открыть карту на поле ответа') : text;
     // In a narrow panel "Run" is a sign: the words take the place of the title.
     const sign = r.act === 'run' ? '<span class="sg">▶</span>' : r.act === 'go' && group === 'work' ? '<span class="sg">→</span>' : '';
@@ -95,11 +95,17 @@ function roadmapView(kit) {
     const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠ ${esc(T('untold', 'некому сообщить'))}</span>` : '';
     const by = r.why === 'human' ? '' : who(c);
     // The words are often longer than their column: the hint has them whole, without the time, which the clock rewrites in the row alone.
-    const said = note(group, r, c);
+    const own = note(group, r, c);
+    // The mark of the check command: one that asks for attention says more than why the card stands, a quiet one only fills an empty place.
+    const mk = r.chk && kit.checkMark ? kit.checkMark(r.chk) : null;
+    const marked = !!mk && (mk.tone !== 'quiet' || !own);
+    const since = r.since ? `<span data-since="${Number(r.since)}">${esc(lasted(Number(r.since)))}</span>` : '';
+    const said = marked ? [esc(mk.text), since].filter(Boolean).join(' · ') : own;
     const whole = said.replace(/( · )?<span.*/, '');
-    return `<div class="card grow-row ${group}${st().sel.ids.has(c.id) ? ' sel' : ''}" data-id="${esc(c.id)}" title="${esc(tip(c, st().wItems.get(c.id)))}"><span class="num">${esc(c.id)}</span>`
+    const hint = `${tip(c, st().wItems.get(c.id))}${mk && !marked ? `\n${mk.text}` : ''}`;
+    return `<div class="card grow-row ${group}${st().sel.ids.has(c.id) ? ' sel' : ''}" data-id="${esc(c.id)}" title="${esc(hint)}"><span class="num">${esc(c.id)}</span>`
       + `<span class="tt"><span class="tn">${esc(c.title || c.id)}</span>${c.askScreen && r.why === 'question' ? `<span class="qs">${esc(c.askScreen)}</span>` : ''}</span>`
-      + `${untold}${crBadge(c)}<span class="by">${esc(by)}</span><span class="why2${bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
+      + `${untold}${crBadge(c)}<span class="by">${esc(by)}</span><span class="why2${marked ? ` ck-${mk.tone}` : bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
   };
   /** The groups of a phase. @param {any} f @param {any} g @param {Map<string, any>} byId */
   const groups = (f, g, byId) => {
@@ -501,6 +507,11 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .grow-row .why2 { width: 168px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
   #plugin-roadmap-panel .bv .grow-row.wait .why2, #plugin-roadmap-panel .bv .grow-row .why2.bad { color: var(--rm-warn); }
   #plugin-roadmap-panel .bv .grow-row.work .why2:not(.bad) { color: var(--rm-info); }
+  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-bad { color: var(--rm-bad); }
+  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-warn { color: var(--rm-warn); }
+  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-quiet { color: var(--muted); }
+  /* A mark is longer than the word "question": it gives up its end before the button leaves the panel. */
+  #plugin-roadmap-panel .bv .grow-row .why2.ck-bad, #plugin-roadmap-panel .bv .grow-row .why2.ck-warn { flex-shrink: 1; min-width: 0; }
   #plugin-roadmap-panel .bv .grow-row .act { min-width: 88px; flex-shrink: 0; display: flex; justify-content: flex-end; }
   #plugin-roadmap-panel .bv .ra { height: 26px; padding: 0 10px; border: 1px solid var(--line, rgba(141,145,165,.25)); background: transparent; cursor: pointer; white-space: nowrap; }
   #plugin-roadmap-panel .bv .ra:hover:not(:disabled) { background: var(--raised, var(--hover)); }

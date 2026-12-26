@@ -376,7 +376,11 @@ describe('the mark in the row', () => {
       extra: {},
       ...(chk ? { chk } : {}),
     });
-    const cards = [card('t1', 'ждёт ответа', 'failed'), card('t2', 'ждёт ответа', 'start'), card('t3', 'в очереди', 'none')];
+    const cards = [
+      card('t1', 'ждёт ответа', 'failed'),
+      card('t2', 'ждёт ответа', 'start'),
+      card('t3', 'в очереди', 'none'),
+    ];
     const b: any = {
       phases: [{ id: 'f1', num: 1, title: 'Phase', status: 'идёт', criteria: [], cards: ['t1', 't2', 't3'] }],
       cards,
@@ -388,7 +392,12 @@ describe('the mark in the row', () => {
     };
     b.view = build(b, { depDone: () => false });
     const w = page();
-    vm.runInNewContext(fs.readFileSync(path.join(PLUGIN, 'board-view.js'), 'utf8'), { window: w, setTimeout, Map, Set });
+    vm.runInNewContext(fs.readFileSync(path.join(PLUGIN, 'board-view.js'), 'utf8'), {
+      window: w,
+      setTimeout,
+      Map,
+      Set,
+    });
     const none = () => '';
     const body = { innerHTML: '', classList: { add: none, remove: none, toggle: none }, querySelector: () => null };
     const view = w.kermachRoadmapView({
@@ -420,7 +429,7 @@ describe('the mark in the row', () => {
     view.size(1000);
     view.paint(b);
     const note = (id: string) =>
-      new RegExp(`data-id="${id}".*?<span class="why2([^"]*)"[^>]*>(.*?)</span><span class="act">`).exec(
+      new RegExp(`data-id="${id}".*?<span class="why2([^"]*)"[^>]*>(.*?)</span><span class="act">`, 's').exec(
         body.innerHTML,
       )!;
     expect(note('t1')[1]).toContain('ck-bad');
@@ -435,13 +444,13 @@ describe('a check on credits', () => {
   it('leaves its red answer for the window too', () => {
     const p = start();
     rule.ran(p.data, p.project, 't1', LINE, { st: 'failed', code: 3, out: 'the end of red', why: '' });
-    expect(rule.read(p.data, p.project, true).cards.t1.shown).toMatchObject({
+    expect(rule.shownOf(p.data, p.project, 't1')).toMatchObject({
       st: 'failed',
       code: 3,
       out: 'the end of red',
       line: LINE,
     });
     rule.ran(p.data, p.project, 't1', 'another command', { st: 'passed', code: 0, out: '', why: '' });
-    expect(rule.read(p.data, p.project, true).cards.t1.shown.st).toBe('failed');
+    expect(rule.shownOf(p.data, p.project, 't1').st).toBe('failed');
   });
 });

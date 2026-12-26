@@ -27,8 +27,10 @@ const STOP_MS = 5000;
  */
 function watch(d) {
   const { dataDir, project } = d;
-  /** The checks that go now, with the "done" each is about. @type {Map<string, { ctl: AbortController, key: string }>} */
+  /** The checks that go now, with the "done" each is about; st: what the window says of it. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load' }>} */
   const going = new Map();
+  /** The copy of the project a check the person asks to repeat is run in. @type {Map<string, string>} */
+  const repeats = new Map();
   /** After a failure of the program itself: not before this time. @type {Map<string, number>} */
   const later = new Map();
   /** Cards that stood closed by the person at the last look: an agent still at work may write its own "done" over it. @type {Set<string>} */
@@ -61,6 +63,7 @@ function watch(d) {
   const toPerson = async (c, r, q, wby) => {
     if (!await put(c, 'ждёт ответа', r.head, (cur) => waits(cur, wby))) return;
     rule.patch(dataDir, project, c.id, (x) => ({ ...x, fails: 0, ...(r.why === 'consent' ? { consent: true } : {}) }));
+    if (r.why !== 'consent') rule.asked(dataDir, project, c.id);
     d.log(`${c.id}: команда проверки — карта ждёт ответа: ${q.slice(0, 300)}`);
     d.ask(c.id, d.runs()[c.id] || d.solos()[c.id], q);
   };
@@ -101,19 +104,22 @@ function watch(d) {
 
   /** @param {any} c */
   const one = async (c) => {
-    const g = { ctl: new AbortController(), key: keyOf(c) };
+    const g = { ctl: new AbortController(), key: keyOf(c), st: /** @type {'run' | 'turn' | 'load'} */ ('run') };
     going.set(c.id, g);
+    const now = (/** @type {'run' | 'turn' | 'load'} */ st) => { if (g.st !== st) { g.st = st; d.changed(); } };
     let pause = false;
     try {
       const rec = d.runs()[c.id] || d.solos()[c.id];
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
-      const from = String((rec && rec.copy) || (rule.read(dataDir, project).cards[c.id] || {}).root || '');
+      const from = String(repeats.get(c.id) || (rec && rec.copy) || (rule.read(dataDir, project).cards[c.id] || {}).root || '');
+      repeats.delete(c.id);
       const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
       const r = await rule.settle({
         dataDir, project, card: c, root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => nearOf(c.id), signal: g.ctl.signal,
         now: () => d.card(c.id) || { ...c, check_run: '' },
-        onRun: (line) => d.log(`${c.id}: «готово» — запускаю команду проверки: ${line}`),
-        onWait: (what) => d.log(`${c.id}: ${rule.say(what, 'ru', { flag: '' }).trim()}`),
+        onRun: (line) => { d.log(`${c.id}: «готово» — запускаю команду проверки: ${line}`); d.changed(); },
+        onStart: () => now('run'),
+        onWait: (what) => { d.log(`${c.id}: ${rule.say(what, 'ru', { flag: '' }).trim()}`); now(what); },
       });
       if (!still(c)) return;
       if (r.st === 'stopped') { pause = true; return; }
@@ -142,6 +148,28 @@ function watch(d) {
   return {
     held: (/** @type {any} */ c) => rule.held(dataDir, project, c),
     any: () => rule.any(dataDir, project),
+    /** What the window says of a check that goes now; '' if none does. */
+    going: (/** @type {string} */ id) => { const g = going.get(id); return g ? g.st : ''; },
+    /**
+     * The person asks for the command once more, of a card that waits for them because of its answer: the card is "done" again
+     * and is judged anew, whatever was answered on the same files. False if it cannot be done now.
+     */
+    again(/** @type {string} */ id) {
+      const c = d.stopped() ? null : d.card(id);
+      const shown = c ? rule.shownOf(dataDir, project, id) : undefined;
+      if (!c || going.has(id) || !rule.repeatable(shown, c)) return false;
+      later.delete(id);
+      if (!rule.patch(dataDir, project, id, ({ last: _l, ok: _o, red: _r, near: _n, stop: _s, ...x }) => ({ ...x, fails: 0, open: c.check_run }))) return false;
+      try {
+        const w = d.writeStatus(id, 'готово', { closed: board.stamp() });
+        const cur = d.runs()[id];
+        if (cur) d.patchRuns({ [id]: { ...cur, ...w.own } });
+      } catch (e) { d.log(`${id}: статус «готово» для повтора проверки не записан: ${/** @type {any} */ (e).message}`); return false; }
+      if (shown && shown.root) repeats.set(id, shown.root);
+      d.log(`${id}: человек велел повторить команду проверки`);
+      d.sync();
+      return true;
+    },
     /** Looks at the board that was just read: starts the checks that are due and stops those that are not. @param {any} b */
     pass(b) {
       if (d.stopped() || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return;

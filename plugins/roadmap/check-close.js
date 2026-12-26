@@ -7,6 +7,7 @@
  * check_result of a card is a copy for reading, nothing here reads it.
  *   check-results/<name of the project path>.json: { project, since, cards: { t1: Rec }, phases, whole }
  * phases and whole are of the check of the whole project (check-phase.js); here they are only kept.
+ * shown is how the last run of the command of a card went, for the window (check-show.js): nothing is judged by it.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -22,6 +23,8 @@ const DIR = 'check-results';
 const TRIES = 3;
 /** The end of the output that is kept with a result. */
 const OUT_KEEP = 3000;
+/** Of a green run a person needs less, and a board has thousands of done cards. */
+const OUT_PASSED = 600;
 /** More files than this among those git does not follow, or more bytes in the changed ones, and the files have no print. */
 const TRACE_MAX = 5000, BYTES_MAX = 20 * 1024 * 1024;
 /** The folders of .kermach the program itself writes to while an agent works. All else there is as any other file: an agent keeps its proofs in .kermach, and scripts of checks among them. */
@@ -41,7 +44,9 @@ const FRESH_MS = 20;
  * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it.
  * @typedef {{ last?: { line: string, print: string, st: string, code: number, out: string, at: string }, told?: string }} Whole
  * last: the last answer of that command and the files it was about; told: which news of it was told last.
- * @typedef {{ project: string, since: number, cards: Record<string, Rec>, phases?: Record<string, PhaseRec>, whole?: Whole }} Store
+ * @typedef {{ st: 'passed' | 'failed' | 'timeout' | 'start', why: '' | 'noFile' | 'program' | 'lost', line: string, code: number, out: string, at: string, root?: string, asks?: boolean }} Shown
+ * st start: the command did not start, which says nothing of the work; root: the copy of the project it ran in; asks: the card waits for the person because of this answer.
+ * @typedef {{ project: string, since: number, cards: Record<string, Rec>, shown?: Record<string, Shown>, phases?: Record<string, PhaseRec>, whole?: Whole }} Store
  * @typedef {{ id: string, status: string, closed: string, check_run: string, check_heavy: boolean }} Card
  * @typedef {{ st: 'green', by: string, line: string, head: string, same: boolean } | { st: 'red', why: '' | 'timeout' | 'noFile', line: string, code: number, out: string, head: string, n: number, last: boolean, same: boolean, near: string[] }
  *   | { st: 'wait', why: string, text: string, head: string } | { st: 'stopped' }} Outcome
@@ -210,6 +215,33 @@ function patch(dataDir, project, id, fn) {
   try { change(dataDir, project, (s) => ({ [id]: fn(s.cards[id] || {}) })); return true; } catch { return false; }
 }
 
+// ── What the window shows ──
+
+/** @param {string} dataDir @param {string} project @param {string} id @returns {Shown | undefined} */
+const shownOf = (dataDir, project, id) => (read(dataDir, project).shown || {})[id];
+
+/** @param {string} dataDir @param {string} project @param {(all: Record<string, Shown>) => void} fn */
+function reshow(dataDir, project, fn) {
+  // The disk may refuse: the window then says nothing of this run, and no card is judged by it.
+  try { change(dataDir, project, (s) => { fn(s.shown || (s.shown = {})); return {}; }); } catch { /* see above */ }
+}
+
+/** @param {string} dataDir @param {string} project @param {string} id @param {Shown} shown */
+const show = (dataDir, project, id, shown) => reshow(dataDir, project, (all) => { all[id] = shown; });
+
+/** The card is given to the person because of the last answer of its command. @param {string} dataDir @param {string} project @param {string} id */
+const asked = (dataDir, project, id) => reshow(dataDir, project, (all) => { const x = all[id]; if (x && x.st !== 'passed') all[id] = { ...x, asks: true }; });
+
+/** "Repeat" is for a card that waits for the person because of the last answer, not for a question of its agent. @param {Shown | undefined} shown @param {Card} c */
+const repeatable = (shown, c) => !!shown && !!shown.asks && c.status === 'ждёт ответа' && shown.line === c.check_run;
+
+/** A run that was made outside of this file: a job on credits. @param {string} dataDir @param {string} project @param {string} id @param {string} line @param {{ st: string, code: number, out: string, why: string }} got what check-run.js has answered */
+function ran(dataDir, project, id, line, got) {
+  if (got.why === 'refused' || got.why === 'stopped' || (board.oneCard(project, id) || {}).check_run !== line) return;
+  const st = got.st === 'notStarted' ? 'start' : /** @type {Shown['st']} */ (got.st);
+  show(dataDir, project, id, { st, why: st !== 'start' ? '' : got.why === 'program' ? 'program' : 'lost', line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at: board.stamp() });
+}
+
 /** @param {Rec | undefined} r @param {Card} c */
 const accepted = (r, c) => !!(r && r.ok && r.ok.closed === (c.closed || '') && (r.ok.by === 'person' || r.ok.line === (c.check_run || '')));
 
@@ -278,7 +310,20 @@ function look(dataDir, project, b, launched) {
   }
   if (!b.errors.length) { const ids = new Set(b.cards.map((c) => c.id)); for (const id of Object.keys(s.cards)) if (!ids.has(id)) ch[id] = null; }
   if (Object.keys(ch).length || (!s.since && b.cards.length)) try { change(dataDir, project, (now) => Object.fromEntries(Object.entries(ch).map(([id, fn]) => [id, fn && fn(now.cards[id] || {})]))); } catch { /* kept in memory */ }
+  forgetShown(dataDir, project, b);
   return out;
+}
+
+/** A card that has left "awaiting answer" waits for its check no more, and of a card that is gone nothing is shown. @param {string} dataDir @param {string} project @param {{ cards: any[], errors: any[] }} b */
+function forgetShown(dataDir, project, b) {
+  const s = read(dataDir, project);
+  const byId = new Map(b.cards.map((c) => [c.id, c]));
+  const over = Object.keys(s.shown || {}).filter((id) => {
+    const c = byId.get(id);
+    // close writes its record (stop) before the status.
+    return c ? !!(s.shown || {})[id]?.asks && c.status !== 'ждёт ответа' && !(s.cards[id] || {}).stop : !b.errors.length;
+  });
+  if (over.length) reshow(dataDir, project, (all) => { for (const id of over) { const x = all[id]; if (x && byId.has(id)) all[id] = { ...x, asks: false }; else delete all[id]; } });
 }
 
 /** Which "done" it is. @param {Card} c */
@@ -373,7 +418,8 @@ function waiting(v, lang) {
  * The answer about the work on this card: by the command, or by its last answer if the files are the same. The red ones are
  * counted here; what becomes of the card is for the caller. near: which cards are at work beside this one in the same folder.
  * @param {{ dataDir: string, project: string, card: Card, root?: string, launched?: number, lang?: string, now?: () => Card, near?: () => string[], signal?: AbortSignal,
- *   onRun?: (line: string) => void, onWait?: (what: 'turn' | 'load') => void }} o root: where the files are, if in a copy of the project; now: the card as it is on the disk by then
+ *   onRun?: (line: string) => void, onStart?: () => void, onWait?: (what: 'turn' | 'load') => void }} o root: where the files are, if in a copy of the project; now: the card as it is on the disk by then
+ * onStart: the wait is over and the command starts.
  * @returns {Promise<Outcome>}
  */
 async function settle(o) {
@@ -393,6 +439,8 @@ async function settle(o) {
   const absent = v.st === 'new' && !!v.later;
   if (v.st !== 'ok' && !absent) return waiting(v, lang);
   const at = board.stamp();
+  const copy = path.resolve(root) === path.resolve(project) ? {} : { root };
+  if (absent) show(dataDir, project, card.id, { st: 'failed', why: 'noFile', line: v.line, code: -1, out: '', at, ...copy });
   let code = -1, out = '', same = false, head = say('noFile', lang, { at });
   /** @type {'' | 'timeout' | 'noFile'} */
   let why = 'noFile';
@@ -410,11 +458,17 @@ async function settle(o) {
       const got = await checkRun.run({
         cmd: v.line, cwd: root, heavy: !!card.check_heavy, flag: path.join(project, checkRun.LOAD_FLAG), signal: o.signal, onWait: o.onWait,
         // It may have waited for hours: the line and the consent are looked at again.
-        may: () => { const w = now(); return w.st === 'ok' && w.line === v.line ? '' : 'moved'; },
+        may: () => {
+          const w = now();
+          if (w.st !== 'ok' || w.line !== v.line) return 'moved';
+          if (o.onStart) o.onStart();
+          return '';
+        },
       });
       if (got.st === 'notStarted') {
         if (got.why === 'stopped') return { st: 'stopped' };
         if (got.why === 'refused') { const w = now(); return w.st === 'ok' || w.st === 'none' ? { st: 'stopped' } : waiting(w, lang); }
+        show(dataDir, project, card.id, { st: 'start', why: got.why === 'program' ? 'program' : 'lost', line: v.line, code: got.code, out: tail(got.out, OUT_KEEP), at, ...copy });
         const text = say(got.why === 'program' ? 'program' : 'lost', lang, { line: short(v.line) });
         return { st: 'wait', why: 'start', text, head: say('waits', lang, { why: text, at }) };
       }
@@ -422,7 +476,11 @@ async function settle(o) {
       // Files that have changed meanwhile, by a hand or by the check itself: what the answer is about is not known.
       const keep = got.st !== 'timeout' && print && print === await printOf(root);
       patch(dataDir, project, card.id, ({ last: _l, ...rest }) => (keep ? { ...rest, last: { line: v.line, print, st: /** @type {'passed'} */ (r.st), code: r.code, out: r.st === 'passed' ? '' : r.out, at: r.at } } : rest));
+      show(dataDir, project, card.id, { st: /** @type {Shown['st']} */ (r.st), why: '', line: v.line, code: r.code, out: r.st === 'passed' ? tail(r.out, OUT_PASSED) : r.out, at: r.at, ...copy });
     }
+    // The same answer for the same files: what is shown stays, unless there is nothing of it.
+    const had = same ? shownOf(dataDir, project, card.id) : undefined;
+    if (same && !(had && had.line === v.line && had.st === r.st)) show(dataDir, project, card.id, { st: /** @type {Shown['st']} */ (r.st), why: '', line: v.line, code: r.code, out: r.out, at: r.at, ...copy });
     if (r.st === 'passed') return { st: 'green', by: 'program', line: v.line, head: say('passed', lang, { at: r.at }), same };
     ({ code, out } = r);
     why = r.st === 'timeout' ? 'timeout' : '';
@@ -493,9 +551,12 @@ async function close(o) {
   return { ok: false, text: `${no}${r.text}. ${say('toPerson', lang)}`, head: r.head, status: 'ждёт ответа', keep: r.why === 'consent' };
 }
 /** Close gives the card to the person, and the red checks are counted anew. @param {string} dataDir @param {string} project @param {string} id @param {string} text @param {string} by @param {string} [root] the copy of the project it was called in */
-const stopped = (dataDir, project, id, text, by, root = '') => patch(dataDir, project, id, ({ consent: _c, root: _r, ...r }) => ({
-  ...r, fails: 0, stop: { at: Date.now(), text, by }, ...(by === 'consent' ? { consent: true, ...(root ? { root } : {}) } : {}),
-}));
+const stopped = (dataDir, project, id, text, by, root = '') => {
+  patch(dataDir, project, id, ({ consent: _c, root: _r, ...r }) => ({
+    ...r, fails: 0, stop: { at: Date.now(), text, by }, ...(by === 'consent' ? { consent: true, ...(root ? { root } : {}) } : {}),
+  }));
+  if (by !== 'consent') asked(dataDir, project, id);
+};
 
 /** What the person is asked. @param {Extract<Outcome, { st: 'red' | 'wait' }>} r @param {string} lang @param {'limit' | 'noAgent' | 'noTab'} [why] */
 function question(r, lang, why = 'limit') {
@@ -510,4 +571,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && path.resolve(a.trim()) === path.resolve(b.trim());
 }
 
-module.exports = { change, held, damage, byPerson, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read };
+module.exports = { change, held, damage, byPerson, any, look, accept, accepted, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran };

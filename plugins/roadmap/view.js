@@ -17,7 +17,7 @@ const SLOT = new Map([['лимит подписки', 'limit'], ['запись �
 /** The st of an item that its wave leads no more (WAVE_END of main.js): another wave may take the card. */
 const LEFT = new Set(['done', 'fail', 'closed', 'off']);
 
-/** @typedef {{ id: string, why?: string, act?: 'answer' | 'go' | 'run' | 'open', since?: number, ids?: string[], gone?: string[], check?: string[], text?: string }} Row */
+/** @typedef {{ id: string, why?: string, act?: 'answer' | 'go' | 'run' | 'open', since?: number, ids?: string[], gone?: string[], check?: string[], text?: string, chk?: string }} Row */
 /** @typedef {{ wait: Row[], work: Row[], ready: Row[], blocked: Row[], done: string[], free: string[] }} Groups */
 /**
  * depDone: the main part counts a dependency as finished (the wave asks the same); launches: the program opens tabs for the cards of the phase;
@@ -45,6 +45,11 @@ const held = (j) => !!j && (j.status === 'в очереди' || (j.status === '�
  * A record without them is taken as it is. @param {any} c @param {any} s
  */
 const about = (c, s) => (!s.st || s.st === c.status) && !(s.run !== undefined && c.run && !c.run.gone && Number(c.run.started) > Number(s.run));
+
+/** The marks of a check (check-show.js of the main part) by which a card waits for the person. */
+const BY_CHECK = new Set(['ask', 'failed', 'timeout', 'start']);
+/** The row with the mark of its check. Where the card waits for that, its button opens the card: there is no question to answer. @param {Row} row @param {string} chk @returns {Row} */
+const marked = (row, chk) => ({ ...row, chk, ...(row.act === 'answer' && BY_CHECK.has(chk) ? { act: /** @type {const} */ ('open') } : {}) });
 
 /** items: the place of a card in a wave, run is whether that wave goes on. @typedef {{ byId: Map<string, any>, items: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} X */
 /**
@@ -140,7 +145,7 @@ function build(b, opt) {
       const c = byId.get(id);
       if (!c) continue;
       const [name, row] = place(c, opens, x);
-      if (name === 'done') g.done.push(id); else g[name].push(row);
+      if (name === 'done') g.done.push(id); else g[name].push(c.chk ? marked(row, c.chk) : row);
       // The cards without a phase are in no wave.
       if (f && taken(c, opens, x)) g.free.push(id);
     }
