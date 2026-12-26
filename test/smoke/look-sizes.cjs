@@ -131,9 +131,10 @@ electron.ipcMain.handle = (channel, answer) =>
 const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./browser-common.cjs');
 
 // The agents are found in the PATH: stand-ins, never the real ones.
+// One that is not built in is among them: only such an agent has a tick in the dialog "Agents" and a switch in Settings.
 const BIN = path.join(DATA, 'bin');
 fs.mkdirSync(BIN, { recursive: true });
-for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
+for (const n of ['claude', 'codex', 'grok']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
 
 // The project is a repository with a commit, a change at the top and one two folders down, and a document:
