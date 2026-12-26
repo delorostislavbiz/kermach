@@ -23,13 +23,16 @@ const TRIES = 3;
 const OUT_KEEP = 3000;
 /** More files than this among those git does not follow, or more bytes in the changed ones, and the files have no print. */
 const TRACE_MAX = 5000, BYTES_MAX = 20 * 1024 * 1024;
+/** The folders of .kermach the program itself writes to while an agent works. All else there is as any other file: an agent keeps its proofs in .kermach, and scripts of checks among them. */
+const OURS = ['roadmap', 'reports', 'grades', 'runs', 'prompts', 'waves', 'codemap', 'credits'];
+const OURS_AT = new RegExp(`(?:^|/)\\.kermach/+(?:${OURS.join('|')})(?:/|$)`);
 /** Many cards are asked about in one go: the file is looked at once. */
 const FRESH_MS = 20;
 
 /**
  * @typedef {{ line: string, print: string, st: 'passed' | 'failed', code: number, out: string, at: string }} Last
  * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: { by: string, line: string, closed: string, at: string }, stop?: { at: number, text: string, by: string }, consent?: boolean, root?: string }} Rec
- * open: the card was seen here not done, with this command, so its "done" is for us to judge; since: the launch of the agent that fails belongs to;
+ * open: the card was seen here not done, with this command (the last one it had since it left the queue), so its "done" is for us to judge; since: the launch of the agent that fails belongs to;
  * red: the "done" that was counted and still stands in the file, the card has not been returned yet; near: the "done" whose red check had a neighbour at work and was not counted, "+" once the card has left it; last: the last answer of the command and the files it was about;
  * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); stop: close has given the card to the person;
  * consent: the card waits only because nobody has approved the command, root: and close was called for it in this copy of the project.
@@ -52,8 +55,8 @@ const TEXT = {
     'команду проверки изменили после запуска агента, было: {was}, стало: {line}', 'команду перевірки змінили після запуску агента, було: {was}, стало: {line}',
     'the check command was changed after the agent started, before: {was}, now: {line}', 'der Prüfbefehl wurde nach dem Start des Agenten geändert, vorher: {was}, jetzt: {line}'],
   gone: [
-    'команду проверки убрали из карты после запуска агента, была: {was}', 'команду перевірки прибрали з картки після запуску агента, була: {was}',
-    'the check command was taken out of the card after the agent started, it was: {was}', 'der Prüfbefehl wurde nach dem Start des Agenten aus der Karte entfernt, er war: {was}'],
+    'команду проверки убрали из карты, была: {was}', 'команду перевірки прибрали з картки, була: {was}',
+    'the check command was taken out of the card, it was: {was}', 'der Prüfbefehl wurde aus der Karte entfernt, er war: {was}'],
   bad: ['такую команду программа не запускает: {line}', 'таку команду програма не запускає: {line}', 'the program never runs such a command: {line}', 'einen solchen Befehl startet das Programm nicht: {line}'],
   broken: ['файл утверждений не читается: {what}', 'файл затверджень не читається: {what}', 'the file of approvals cannot be read: {what}', 'die Datei der Freigaben ist nicht lesbar: {what}'],
   program: [
@@ -124,8 +127,20 @@ const tail = (s, max) => { const t = plain(s).trim(); return t.length > max ? `�
 const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${checkAllow.nameOf(project)}.json`);
 /** The last text of a file that was read. @type {Map<string, { at: number, key: string, s: Store }>} */
 const cache = new Map();
+/** Files that were there and could not be read, and why: for the log. @type {Map<string, string>} */
+const damaged = new Map();
 /** What the disk has not taken: this process goes on by it. @type {Map<string, Record<string, Rec>>} */
 const unsaved = new Map();
+
+/** An antivirus or an indexer holds a file for a moment. @param {string} file */
+function textOf(file) {
+  for (let i = 0; ; i++) {
+    try { return fs.readFileSync(file, 'utf8'); } catch (e) {
+      if (i >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(String(/** @type {any} */ (e).code))) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
 
 /** @param {string} dataDir @param {string} project @param {boolean} [now] @returns {Store} */
 function read(dataDir, project, now = false) {
@@ -138,10 +153,22 @@ function read(dataDir, project, now = false) {
   /** @type {Store} */
   let s = { project: checkAllow.projectKey(project), since: 0, cards: {} };
   // A file that cannot be read is as none: the results are lost, and so is which cards were seen not done. A "done" written while no window was open is then taken as an old one, unless the program has started its agent.
-  if (key) try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && j.project === s.project && j.cards && typeof j.cards === 'object') s = j; } catch { /* as none */ }
+  if (key) try {
+    const j = JSON.parse(textOf(file));
+    if (!(j && j.project === s.project && j.cards && typeof j.cards === 'object')) throw new Error('not the results of this project');
+    s = j;
+  } catch (e) { damaged.set(file, `${file}: ${/** @type {any} */ (e).message}`); }
   Object.assign(s.cards, unsaved.get(file));
   cache.set(file, { at: Date.now(), key, s });
   return s;
+}
+
+/** Why the file of results could not be read, once; '' if it could. @param {string} dataDir @param {string} project */
+function damage(dataDir, project) {
+  const file = fileOf(dataDir, project);
+  const why = damaged.get(file) || '';
+  damaged.delete(file);
+  return why;
 }
 
 /** The records of cards, on a file read anew: the window and close write it at the same time. null removes a record. @param {string} dataDir @param {string} project @param {(s: Store) => Record<string, Rec | null>} fn */
@@ -181,6 +208,21 @@ function patch(dataDir, project, id, fn) {
 /** @param {Rec | undefined} r @param {Card} c */
 const accepted = (r, c) => !!(r && r.ok && r.ok.closed === (c.closed || '') && (r.ok.by === 'person' || r.ok.line === (c.check_run || '')));
 
+/**
+ * What was accepted is an earlier "done" of the card: close is called for it, or its "done" is to be judged. An agent may write only the status later, with the
+ * old "closed", and it would be taken for the accepted one. What stands now stays: the person may have closed the card a moment ago; red: only their word does.
+ * @param {string} dataDir @param {string} project @param {string} id @param {boolean} [red]
+ */
+function unaccept(dataDir, project, id, red = false) {
+  if (!(read(dataDir, project, true).cards[id] || {}).ok) return;
+  patch(dataDir, project, id, (r) => {
+    const c = board.oneCard(project, id);
+    if (c && c.status === 'готово' && accepted(r, c) && !(red && r.ok && r.ok.by !== 'person')) return r;
+    const { ok: _o, ...rest } = r;
+    return rest;
+  });
+}
+
 /** The person has closed the card without the check, and it is still done. @param {string} dataDir @param {string} project @param {Card} c */
 function byPerson(dataDir, project, c) {
   const r = read(dataDir, project, true).cards[c.id];
@@ -213,7 +255,8 @@ function look(dataDir, project, b, launched) {
     const r = s.cards[c.id];
     if (!r && !c.check_run) continue;
     if (c.status !== 'готово') {
-      const open = c.check_run || (r && r.open) || '';
+      // Until the card is started its command is still being written: without one it is a card without a command.
+      const open = c.check_run || (c.status !== 'в очереди' && r && r.open) || '';
       // close writes its record (stop) before the status.
       const waits = c.status === 'ждёт ответа' || !!(r && r.stop);
       // It has left the "done" that was counted: the next one is another one, even with the same "closed".
@@ -265,7 +308,7 @@ const git = (cwd, args) => new Promise((resolve) => {
 
 /**
  * One line for the state of all files of the folder: the commit, the text of every changed file, and the size and time of what git does not follow,
- * since a check may have failed for want of a build. The folder .kermach is left out: the board changes with every "done".
+ * since a check may have failed for want of a build. What the program writes into .kermach is left out (OURS): the board changes with every "done".
  * '' if it cannot be told (no git, too much to look at): then every check is made.
  * @param {string} root @returns {Promise<string>}
  */
@@ -274,12 +317,14 @@ async function printOf(root) {
   if (top === null) return '';
   const base = path.resolve(top.trim());
   const head = await git(root, ['rev-parse', '--verify', '-q', 'HEAD']);
-  const list = await git(base, ['status', '--porcelain', '-z', '-uall', '--ignored=matching', '--no-renames', '--', ':/', ':(top,exclude,glob)**/.kermach/**']);
+  const list = await git(base, ['status', '--porcelain', '-z', '-uall', '--ignored=matching', '--no-renames', '--', ':/', ...OURS.map((n) => `:(top,exclude,glob)**/.kermach/${n}/**`)]);
   if (list === null) return '';
   const h = crypto.createHash('sha1').update(head || '');
   let left = TRACE_MAX, bytes = BYTES_MAX;
   /** The size and time of a file, or of all files of a folder. @param {string} full @param {string} name @returns {Promise<void>} */
   const trace = async (full, name) => {
+    // The whole of .kermach may be one line of git, if the project does not keep it.
+    if (OURS_AT.test(name)) return;
     if (left-- <= 0) throw new Error('too many');
     const st = await fs.promises.lstat(full);
     if (!st.isDirectory()) { h.update(`${name}|${st.size}|${st.mtimeMs}\n`); return; }
@@ -330,10 +375,16 @@ async function settle(o) {
   const { dataDir, project, card, root = project, launched = 0, lang = '' } = o;
   // close may have accepted it a moment ago.
   if (card.status === 'готово' && accepted(read(dataDir, project, true).cards[card.id], card)) return { st: 'green', by: 'kept', line: card.check_run, head: '', same: true };
-  const v = checkAllow.verdict(dataDir, project, card, root);
-  if (v.st === 'none') return { st: 'green', by: 'none', line: '', head: '', same: false };
+  let v = checkAllow.verdict(dataDir, project, card, root);
+  const { open } = read(dataDir, project, true).cards[card.id] || {};
+  if (v.st === 'none') {
+    // It had a command when it was seen at work. If the program has started its agent, the command kept from then is what counts.
+    if (!open || checkAllow.keeps(dataDir, project, card.id)) return { st: 'green', by: 'none', line: '', head: '', same: false };
+    v = { ...v, st: 'changed', was: open };
+  }
+  unaccept(dataDir, project, card.id);
   // Perhaps no window has seen this card yet: from now on its "done" is for us to judge.
-  if ((read(dataDir, project).cards[card.id] || {}).open === undefined) patch(dataDir, project, card.id, (r) => ({ open: card.check_run, ...r }));
+  if (open === undefined) patch(dataDir, project, card.id, (r) => ({ open: card.check_run, ...r }));
   const absent = v.st === 'new' && !!v.later;
   if (v.st !== 'ok' && !absent) return waiting(v, lang);
   const at = board.stamp();
@@ -412,7 +463,9 @@ async function close(o) {
   };
   const before = decided();
   if (before) return before;
-  const near = () => (path.resolve(o.root) === path.resolve(project) ? nearOf(require('./accept.js').recsOf(project, dataDir), card.id, (id) => board.oneCard(project, id)) : []);
+  const copy = path.resolve(o.root) === path.resolve(project) ? '' : o.root;
+  if (copy) unaccept(dataDir, copy, card.id);
+  const near = () => (!copy ? nearOf(require('./accept.js').recsOf(project, dataDir), card.id, (id) => board.oneCard(project, id)) : []);
   const r = await settle({
     dataDir, project, root: o.root, card: { ...card, status: 'в работе' }, launched: o.launched, lang, near,
     now: () => board.oneCard(project, card.id) || card,
@@ -423,13 +476,15 @@ async function close(o) {
   const after = decided();
   if (after) return after;
   const no = say('notClosed', lang, { id: card.id });
+  // A card that was done all the time: what was accepted is not true any more.
+  if (r.st !== 'stopped') for (const p of copy ? [project, copy] : [project]) unaccept(dataDir, p, card.id, true);
   if (r.st === 'stopped') return { ok: false, text: `${no}${say('lost', lang, { line: short(card.check_run) })}`, head: '', status: '' };
   if (r.st === 'red') {
     const out = r.out ? `\n${say('output', lang)}\n${r.out}` : '';
     if (r.last) stopped(dataDir, project, card.id, question(r, lang), 'red');
     return { ok: false, text: `${no}${redText(r, lang)}${out}`, head: r.head, status: r.last ? 'ждёт ответа' : card.status === 'готово' ? 'в работе' : '' };
   }
-  stopped(dataDir, project, card.id, question(r, lang), r.why, path.resolve(o.root) === path.resolve(project) ? '' : o.root);
+  stopped(dataDir, project, card.id, question(r, lang), r.why, copy);
   return { ok: false, text: `${no}${r.text}. ${say('toPerson', lang)}`, head: r.head, status: 'ждёт ответа', keep: r.why === 'consent' };
 }
 /** Close gives the card to the person, and the red checks are counted anew. @param {string} dataDir @param {string} project @param {string} id @param {string} text @param {string} by @param {string} [root] the copy of the project it was called in */
@@ -450,4 +505,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && path.resolve(a.trim()) === path.resolve(b.trim());
 }
 
-module.exports = { held, byPerson, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read };
+module.exports = { held, damage, byPerson, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read };

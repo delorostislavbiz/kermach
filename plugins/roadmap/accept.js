@@ -280,20 +280,22 @@ function cardLine(c, L = '') {
  * The board facts for accepting phase ph. @param {any} b the result of board.read @param {string} ph @param {string} project
  * @param {string} [today] YYYY-MM-DD, today by default, for the until term of the agreements
  * @param {string} [dataDir] the plugin data folder: own copies of templates (t1632)
+ * @param {string} [home] the main project, if this one is its copy: the window records and the results of checks are under it
  * @returns {{ lines: string[], notes?: string[], error?: string }} notes is the list of new notes, accept() prints it after the steps (t1683)
  */
-function facts(b, ph, project, today = day(new Date()), dataDir = '') {
+function facts(b, ph, project, today = day(new Date()), dataDir = '', home = project) {
   const L = langOf(b.lang);
   const f = b.phases.find((/** @type {any} */ x) => x.id === ph);
   if (!f) return { lines: [], error: tr(L, 'фазы {id} на доске нет', { id: ph }) };
+  const data = dataDir || dataDirOf();
+  // "Done" in the file, but the check command of the card has not passed yet: no line below may count the card as done.
+  const held = new Set(data ? b.cards.filter((/** @type {any} */ c) => checkClose.held(data, home, c)).map((/** @type {any} */ c) => c.id) : []);
+  if (held.size) b = { ...b, cards: b.cards.map((/** @type {any} */ c) => (held.has(c.id) ? { ...c, status: 'на проверке' } : c)) };
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
   const own = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
-  const data = dataDir || dataDirOf();
-  // "Done" in the file, but the check command of the card has not passed yet.
-  const held = (/** @type {any} */ c) => !!data && checkClose.held(data, project, c);
-  const open = own.filter((/** @type {any} */ c) => c.status !== 'готово' || held(c));
+  const open = own.filter((/** @type {any} */ c) => c.status !== 'готово');
   const out = [tr(L, 'Приёмка фазы {id} «{title}» [{st}]: карт готово {n} из {m}.', { id: f.id, title: f.title, st: say(f.status, L), n: own.length - open.length, m: own.length })];
-  const recs = recsOf(project, dataDir);
+  const recs = recsOf(home, dataDir);
   const bare = bareLine(f, own, L, recs);
   if (bare) out.push(bare, tr(L, 'Их работу чужими глазами не смотрел никто: скажи это человеку прямо, их «Как проверить» прогони сам.', { c: say('Как проверить', L) }));
   // t2186: the checker is still running, so there is no verdict, but this is not "there was no checker". The person gets the result after its verdict.
@@ -303,7 +305,7 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   if (!own.length) out.push(tr(L, 'В фазе нет карт — принимать нечего, спроси человека.'));
   if (open.length) {
     out.push(tr(L, 'Фаза не кончилась — не готовы:'));
-    for (const c of open) out.push(`  ${c.id} [${held(c) ? checkClose.say('checking', L) : say(c.status, L)}] ${cut(c.title, 70)}`);
+    for (const c of open) out.push(`  ${c.id} [${held.has(c.id) ? checkClose.say('checking', L) : say(c.status, L)}] ${cut(c.title, 70)}`);
     out.push(tr(L, 'Скажи человеку, что фазу рано принимать. Приёмку продолжай, только если он так решил.'));
   }
   if (f.goal) out.push(`${say('Цель', L)}: ${cut(f.goal, 400)}`);
@@ -478,10 +480,10 @@ function instruction(vars, lang = '') {
 
 /**
  * The output of `kermach roadmap accept fN`: the facts and the instruction. An error (no phase) is { error }.
- * @param {any} b the result of board.read @param {string} ph @param {string} project @param {{ dataDir?: string }} [opts] the window passes its data folder @returns {{ text: string } | { error: string }}
+ * @param {any} b the result of board.read @param {string} ph @param {string} project @param {{ dataDir?: string, home?: string }} [opts] the window passes its data folder, the command the main project of a copy @returns {{ text: string } | { error: string }}
  */
 function accept(b, ph, project, opts = {}) {
-  const r = facts(b, ph, project, undefined, opts.dataDir);
+  const r = facts(b, ph, project, undefined, opts.dataDir, opts.home);
   if (r.error) return { error: r.error };
   const text = instruction({ 'фаза': ph, 'отчёт': `.kermach/reports/${ph}.md`, 'папка': b.root + path.sep }, b.lang);
   // t1683: the list of new notes goes after the steps: its length does not move the steps.

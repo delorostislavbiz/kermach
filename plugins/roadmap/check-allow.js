@@ -280,6 +280,11 @@ function verdict(dataDir, project, card, root = project) {
   return { st: 'new', line, pattern: suggest(root, card.id, ws), ...(find(true) ? { later: true } : {}), ...changed };
 }
 
+/** The command of the card, or that it has none, is kept from the start of its agent. @param {string} dataDir @param {string} project @param {string} id */
+function keeps(dataDir, project, id) {
+  try { return Object.hasOwn(read(dataDir, project).lines, id); } catch { return false; }
+}
+
 /**
  * The person approves a pattern for the command he sees; it also becomes the command of the card. A CheckError says why not.
  * @param {string} dataDir @param {string} project @param {Card} card @param {{ line: string, pattern: string, at: string }} o
@@ -342,4 +347,4 @@ function remember(dataDir, project, cards) {
   };
 }
 
-module.exports = { verdict, ofJob, approve, forget, remember, projectKey, nameOf, replace, CheckError };
+module.exports = { verdict, keeps, ofJob, approve, forget, remember, projectKey, nameOf, replace, CheckError };

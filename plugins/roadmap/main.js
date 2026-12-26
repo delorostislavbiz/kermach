@@ -626,12 +626,12 @@ const decOfPhase = (d, ids) => (d.card ? [d.card] : d.title.match(/\bt\d{1,6}\b/
 /**
  * The phase report text without the agent section; a phase with no cards or with an unclosed card is empty. There is no build time in the text:
  * the same board gives the same text, and the file is not rewritten at every board edit.
- * @param {import('./board').Board} b @param {import('./board').Phase} f
+ * @param {import('./board').Board} b @param {import('./board').Phase} f @param {(c: any) => boolean} [held] a "done" whose check command has not passed yet
  */
-function reportText(b, f) {
+function reportText(b, f, held = () => false) {
   const ix = boardIndex(b);
   const cards = f.cards.map((id) => ix.card.get(id)).filter((c) => !!c);
-  if (!cards.length || cards.some((c) => c.status !== 'готово')) return '';
+  if (!cards.length || cards.some((c) => c.status !== 'готово' || held(c))) return '';
   const ids = new Set(cards.map((c) => c.id));
   // The same selection as decOfPhase, but by the card → records pointer, in board order: going through 800 records with a regular expression for each of 67 phases cost ~25 ms (t1701).
   const pick = new Set();
@@ -6208,7 +6208,7 @@ module.exports = (ctx) => {
     const rep = {};
     const ix = boardIndex(b);
     for (const f of b.phases) {
-      if (!f.cards.length || f.cards.some((id) => { const c = ix.card.get(id); return !c || c.status !== 'готово'; })) continue;
+      if (!f.cards.length || f.cards.some((id) => { const c = ix.card.get(id); return !c || c.status !== 'готово' || cmdChecks.held(c); })) continue;
       const rel = reportRel(f.id);
       const sum = reportSum(path.join(project, rel));
       if (sum === null) continue;
@@ -6411,7 +6411,7 @@ module.exports = (ctx) => {
    */
   const reportOne = (b, f, seen) => {
     {
-      const text = reportText(b, f);
+      const text = reportText(b, f, cmdChecks.held);
       if (!text) return;
       try {
         const dir = path.join(project, REPORTS_DIR);
@@ -6517,7 +6517,7 @@ module.exports = (ctx) => {
     const b = board.read(project);
     const f = b.phases.find((x) => x.id === ph);
     if (!f) return { error: tr('roadmap.err39', 'phase {ph} is not on the board', { ph }) };
-    if (!reportText(b, f)) return { error: tr('roadmap.err40', 'not all cards in phase {ph} are done — no report', { ph }) };
+    if (!reportText(b, f, cmdChecks.held)) return { error: tr('roadmap.err40', 'not all cards in phase {ph} are done — no report', { ph }) };
     writeReports(b);
     const rel = reportRel(ph);
     if (!fs.existsSync(path.join(project, rel))) return { error: tr('roadmap.err41', 'report {rel} was not written — the reason is in the log', { rel }) };

@@ -2153,6 +2153,7 @@ async function roadmap(o: any) {
       project,
       {
         dataDir: b.phases.some((f: any) => f.id === o.accept) ? roadmapDataDir() : '',
+        home: copyMain(project) || project,
       },
     );
     if ('error' in r) return die(`roadmap accept: ${r.error}`, 4);

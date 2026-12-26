@@ -120,7 +120,7 @@ function watch(d) {
       if (r.st === 'green') {
         if (r.by === 'kept') return;
         rule.accept(dataDir, project, c, c.closed, r.by);
-        d.log(`${c.id}: команда проверки прошла${r.same ? ' на этих же файлах, второй раз не запускаю' : r.by === 'none' ? ': в карте её нет' : ''}`);
+        d.log(r.by === 'none' ? `${c.id}: «готово» принято без проверки: команды проверки в карте нет` : `${c.id}: команда проверки прошла${r.same ? ' на этих же файлах, второй раз не запускаю' : ''}`);
         if (r.head) try { board.update(project, c.id, { check_result: r.head }); } catch (e) { d.log(`${c.id}: итог проверки в карту не записан: ${/** @type {any} */ (e).message}`); }
         return;
       }
@@ -155,6 +155,8 @@ function watch(d) {
         else if (his.has(c.id)) rule.accept(dataDir, project, c, c.closed, 'person');
       }
       const due = rule.look(dataDir, project, b, launched);
+      const broken = rule.damage(dataDir, project);
+      if (broken) d.log(`итоги проверок не читаются, программа ведёт их заново: ${broken}`);
       const { cards } = rule.read(dataDir, project);
       for (const c of due) {
         if (going.has(c.id) || (later.get(c.id) || 0) > Date.now()) continue;
