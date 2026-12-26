@@ -37,6 +37,9 @@ for (const [name, dir] of Object.entries({
   process.env[name] = dir;
 }
 for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS']) delete process.env[name];
+// The page of prompts shows the instructions an agent gets. The home has a file of its own, so every machine has one to show.
+fs.mkdirSync(path.join(HOME, '.claude'), { recursive: true });
+fs.writeFileSync(path.join(HOME, '.claude', 'CLAUDE.md'), 'Write short answers.\n');
 
 const AT = '2026-12-10T10:00:00.000Z';
 const automation = (id, name, more = {}) => ({
