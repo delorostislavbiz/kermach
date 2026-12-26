@@ -828,8 +828,9 @@ const run = async () => {
     const bad = (list) => list.filter((l) => /ошибка|не загрузился|не включён|пропущен|не получен/.test(l));
     check('the journal has no error of a plugin', bad(plugged).length === 0, bad(plugged).join(' | ').slice(0, 400));
     // The browser's window part (request 16б of S7): its tag first, and KermachBrowser started with its host.
+    // Only the tag of a plugin counts, its window.js: a plugin that has run puts in tags for more of its own files.
     const br = await w.webContents.executeJavaScript(`(() => ({
-      first: (document.querySelector('script[src*="/plugins/"]') || {}).src || '',
+      first: (document.querySelector('script[src*="/plugins/"][src$="/window.js"]') || {}).src || '',
       tabs: typeof window.KermachBrowserTabs,
     }))()`);
     check(
