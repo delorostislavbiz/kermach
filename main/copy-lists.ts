@@ -1,6 +1,7 @@
 // The lists of cards (checklist.md) in a merge of a copy (worktree.mergeCopy). A card closed from the copy gives the project its list with the
 // paths from the project (plugins/roadmap/copy-proofs.js), while the branch has the one with the full paths into the copy, when the agent wrote
-// such. These are one list and not two edits of one file, so the merge takes the one of the project.
+// such. These are one list and not two edits of one file, so the merge takes the one of the project. The paths may be written through a link the
+// project is opened by, while the merge knows the real path of the copy from git: localWords knows both.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

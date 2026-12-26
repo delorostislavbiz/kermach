@@ -1108,10 +1108,16 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     } else {
       // An unknown key is not the words of the person; a text with a key in it is written in quotes.
       const key = rest.slice(2).find(isFlag);
+      if (key === '--text-file')
+        die(
+          'roadmap answer: --text-file ставится сразу после номера карты, без другого текста, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help',
+          1,
+        );
       if (key)
         die(`не понял аргумент ${key}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help`, 1);
     }
-    if (!text.trim()) die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
+    if (!text.trim() || text.trim() === '--')
+      die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
     return { answer: ref, text, from };
   }
   // t1327: accept fN — the facts of a phase and the "accept the phase" instruction for the main session (plugins\roadmap\accept.js).

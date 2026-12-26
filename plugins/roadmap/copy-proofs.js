@@ -115,19 +115,45 @@ function bring({ copy, home, id, named, stale, maxBytes = MAX_BYTES }) {
   return { brought };
 }
 
+/** The real path of a folder; of one that is gone, by the nearest folder above it that is there. @param {string} dir @returns {string} */
+function realOf(dir) {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    const up = path.dirname(dir);
+    return up === dir ? dir : path.join(realOf(up), path.basename(dir));
+  }
+}
+
+/** One case of the letters where the disk has one. @param {string} p */
+const keyOf = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+
+/**
+ * The files a text names; one in the copy under another spelling of its path (through a link, a short name) is given in that of copy.
+ * @param {string} text @param {string} copy @param {string[]} bases @param {any} card @returns {string[]}
+ */
+function filesOf(text, copy, bases, card) {
+  const real = realOf(copy);
+  return board.proofFiles(text, bases, card).map(({ file }) => {
+    if (!outside(path.relative(copy, file))) return file;
+    const rel = path.relative(real, path.join(realOf(path.dirname(file)), path.basename(file)));
+    return outside(rel) ? file : path.join(copy, rel);
+  });
+}
+
 /**
  * What the card names as its proof, in the copy: the files of --proof without the edited code and the journals, and those of the list
  * (checklist.md) that the project does not have. @param {string} proof @param {string} copy @param {string} home @param {any} card @param {string} cwd
  */
 function namedFiles(proof, copy, home, card, cwd) {
   const bases = [...new Set([copy, cwd])];
-  const files = board.proofFiles(proof, bases, card).filter((f) => !board.proofNotEvidence(f.file, bases, card));
+  const files = filesOf(proof, copy, bases, card).filter((f) => !board.proofNotEvidence(f, bases, card));
   let list = '';
   try { list = fs.readFileSync(path.join(copy, '.kermach', 'proofs', card.id, board.CHECKLIST), 'utf8'); } catch { /* a review has none */ }
-  for (const line of list.split(/\r?\n/)) for (const f of board.proofFiles(line.split(' — ').slice(1).join(' — '), bases, card)) {
-    if (!board.proofNotEvidence(f.file, bases, card) && !fs.existsSync(path.join(home, path.relative(copy, f.file)))) files.push(f);
+  for (const line of list.split(/\r?\n/)) for (const f of filesOf(line.split(' — ').slice(1).join(' — '), copy, bases, card)) {
+    if (!board.proofNotEvidence(f, bases, card) && !fs.existsSync(path.join(home, path.relative(copy, f)))) files.push(f);
   }
-  return files.map((f) => f.file);
+  return files;
 }
 
 /**
@@ -143,7 +169,7 @@ function closeWords({ copy, home, card, cwd, stale, words }) {
   if (words.used) out.used = localWords(words.used, copy);
   if (words.proof) {
     out.proof = localWords(words.proof, copy);
-    const said = board.proofFiles(words.proof, [...new Set([copy, cwd])], card).map((f) => f.file);
+    const said = filesOf(words.proof, copy, [...new Set([copy, cwd])], card);
     const seen = new Set(board.proofFiles(out.proof, [home], card).map((f) => path.resolve(f.file).toLowerCase()));
     const lost = said.map((f) => r.brought.get(f)).filter((at) => at && !seen.has(path.resolve(home, at).toLowerCase()));
     if (lost.length) out.proof = [out.proof, ...new Set(lost)].join('; ');
@@ -151,13 +177,52 @@ function closeWords({ copy, home, card, cwd, stale, words }) {
   return { words: out };
 }
 
+/** @param {string} s */
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Where a full path may begin. A network path does not count: a call to a server that is not there would hang. */
+const START = process.platform === 'win32' ? /(?<![\p{L}\p{N}])[a-z]:(?=[\\/])|(?<![\\/])\/[a-z](?=[\\/])/giu : /(?<![\p{L}\p{N}_.~/-])\//gu;
+
 /**
- * The full paths into the copy as paths from the project: D:\copies\t1\src\a.js:2 and /d/copies/t1/src/a.js:2 are src/a.js:2.
+ * The paths by which the text names the folder of the copy. A project may be opened through a link: its copy is then written in the text through
+ * the link, while git and the merge know the real path, or the other way round. The last name is one in all of them. The longest comes first.
+ * @param {string} text @param {string} copy @returns {string[]}
+ */
+function spellings(text, copy) {
+  const own = path.resolve(copy);
+  const real = keyOf(realOf(own));
+  /** @type {Map<string, string>} */
+  const found = new Map([[keyOf(own), own]]);
+  /** @type {Set<string>} */
+  const seen = new Set(found.keys());
+  const name = new RegExp(`[\\\\/]${esc(path.basename(own))}(?=[\\\\/])`, process.platform === 'win32' ? 'giu' : 'gu');
+  for (const line of text.split(/\r?\n/)) {
+    const starts = [...line.matchAll(START)].map((m) => m.index);
+    if (starts.length) for (const m of line.matchAll(name)) for (const at of starts) {
+      if (at >= m.index) break;
+      const said = line.slice(at, m.index + m[0].length);
+      const dir = path.resolve(process.platform === 'win32' ? said.replace(/^\/([a-z])(?=[\\/])/i, '$1:') : said);
+      // From the start of one path to the end of another: such a name cannot be, the disk is not asked.
+      if (seen.has(keyOf(dir)) || (process.platform === 'win32' && /[:*?"<>|]/.test(dir.slice(2)))) continue;
+      seen.add(keyOf(dir));
+      if (keyOf(realOf(dir)) === real) found.set(keyOf(dir), dir);
+    }
+  }
+  return [...found.values()].sort((a, b) => b.length - a.length);
+}
+
+/**
+ * The full paths into the copy as paths from the project: D:\copies\t1\src\a.js:2 and /d/copies/t1/src/a.js:2 are src/a.js:2, and so is
+ * the path through a link that leads there. close and the merge (main/copy-lists.ts) must get the same words, whichever path of the copy they know.
  * @param {string} text @param {string} copy
  */
 function localWords(text, copy) {
-  const esc = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = path.resolve(copy).split(/[\\/]+/);
+  return spellings(String(text), copy).reduce(withoutFolder, String(text));
+}
+
+/** @param {string} text @param {string} dir a full path */
+function withoutFolder(text, dir) {
+  const parts = dir.split(/[\\/]+/);
   const first = parts.shift() || '';
   // A drive letter is also written /d by Git Bash.
   const drive = /^([a-z]):$/i.exec(first);
@@ -166,7 +231,7 @@ function localWords(text, copy) {
     `(?:file:///?)?${head}[\\\\/]+${parts.map(esc).join('[\\\\/]+')}[\\\\/]+([^\\s"'\`«»<>|]*)`,
     process.platform === 'win32' ? 'giu' : 'gu',
   );
-  return String(text).replace(re, (_all, rest) => rest.replace(/[\\/]+/g, '/'));
+  return text.replace(re, (_all, rest) => rest.replace(/[\\/]+/g, '/'));
 }
 
 module.exports = { bring, closeWords, localWords, MAX_FILES, MAX_BYTES };

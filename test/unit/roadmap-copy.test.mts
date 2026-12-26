@@ -489,6 +489,20 @@ describe('the paths in the words of a card', () => {
       expect(words(s)).toBe(s);
   });
 
+  it('the ones through a link become paths from the project; a folder of the same name that is not the copy stays', () => {
+    const own = path.join(work, 'words', 'p-копии', 't1');
+    const other = path.join(work, 'words', 'q-копии', 't1');
+    for (const dir of [own, other]) fs.mkdirSync(dir, { recursive: true });
+    const link = path.join(work, 'words link');
+    fs.symlinkSync(path.join(work, 'words'), link, 'junction');
+    const linked = path.join(link, 'p-копии', 't1');
+    const foreign = `${path.join(other, 'b.js')}, ${path.join(link, 'q-копии', 't1', 'b.js')}`;
+    const text = `${path.join(own, 'src', 'a.js')}:2, ${path.join(linked, 'src', 'a.js')}:3; ${foreign}`;
+    // Whichever path of the copy is known, the words are the same.
+    for (const known of [own, linked])
+      expect(proofs.localWords(text, known)).toBe(`src/a.js:2, src/a.js:3; ${foreign}`);
+  });
+
   it.skipIf(process.platform !== 'win32')('as Git Bash writes them, and in another case', () => {
     const bash = `/${copy[0]!.toLowerCase()}${copy.slice(2).split(path.sep).join('/')}`;
     expect(words(`${bash}/src/a.js ${copy.toUpperCase()}\\B.TXT`)).toBe('src/a.js B.TXT');
