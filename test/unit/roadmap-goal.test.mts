@@ -1577,6 +1577,16 @@ describe('a folder in the place of the file of a goal', () => {
     expect(() => goal.update(project, 'g1', { title: 'x' })).toThrow(`g1.md: ${FOLDER[lang]}`);
   });
 
+  it.each(LANGS)('%s: a link to a folder is called a folder too', (lang) => {
+    const { project, folder } = newProject(lang, { 'g2.md': SHOP.replace('id: g1', 'id: g2') });
+    const real = path.join(project, 'elsewhere');
+    fs.mkdirSync(real);
+    // A junction needs no rights on Windows; elsewhere the type is not looked at.
+    fs.symlinkSync(real, path.join(folder, 'g4.md'), 'junction');
+    expect(reasons(goal.read(project).errors)).toEqual([`g4.md: ${FOLDER[lang]}`]);
+    expect(() => goal.update(project, 'g4', { title: 'x' })).toThrow(`g4.md: ${FOLDER[lang]}`);
+  });
+
   it('a folder with another name is a wrong name still', () => {
     const { project, folder } = newProject('ru', { 'g2.md': SHOP.replace('id: g1', 'id: g2') });
     fs.mkdirSync(path.join(folder, 'old'));

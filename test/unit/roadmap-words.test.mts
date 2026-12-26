@@ -508,6 +508,44 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     for (const value of ['- a list item', '--force does not work', '-h']) expect(made).toContain(value);
   });
 
+  /** A board with a card in work and a note: what the commands below would write to. */
+  function working() {
+    const made = newBoard('ru', { t1: card('t1', '').replace('status: в очереди', 'status: в работе') });
+    expect(roadmap(made.project, 'new', 'd', 'Мысль', '--type', 'заметка').status).toBe(0);
+    const all = () => fs.readdirSync(made.folder).map((n) => [n, fs.readFileSync(path.join(made.folder, n), 'utf8')]);
+    return { ...made, all };
+  }
+  const closing = ['close', 't1', '--tested', 'настоящая'];
+  it.each([
+    ['--goal', ['new', 'f', 'Phase', '--goal', '--files']],
+    ['--why', ['note', 'drop', 'd1', '--why', '--all']],
+    ['--title', ['note', 'take', 'd1', '--title', '--all']],
+    ['--phase', ['note', 'take', 'd1', '--phase', '--all']],
+    ['--done', [...closing, '--done', '--force', '--no-file', 'why']],
+    ['--done-file', [...closing, '--done-file', '--force', '--no-file', 'why']],
+    ['--proof', [...closing, '--done', 'x', '--proof', '--force']],
+    ['--used', [...closing, '--done', 'x', '--no-file', 'why', '--used', '--force']],
+    ['--tested', ['close', 't1', '--done', 'x', '--no-file', 'why', '--tested', '--force']],
+    ['--no-file', [...closing, '--done', 'x', '--no-file', '--force']],
+    ['--summary', ['start', '--summary', '--force']],
+    ['--text-file', ['answer', 't1', '--text-file', '--force']],
+    ['--skip', ['human', 'f1.1', '--skip', '--done']],
+  ])('%s does not take the next flag for its value: %j', (flag, args) => {
+    const { project, all } = working();
+    const before = all();
+    const r = roadmap(project, ...args);
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain(`после ${flag} нужн`);
+    expect(all()).toEqual(before);
+  });
+
+  it('a reason that only begins like a key is a reason still', () => {
+    const { project, folder } = working();
+    const r = roadmap(project, 'note', 'drop', 'd1', '--why', '--force does not work');
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    expect(fs.readFileSync(path.join(folder, 'd1.md'), 'utf8')).toContain('--force does not work');
+  });
+
   it.each([
     ['ru', 'не понял аргумент --all'],
     ['uk', 'не зрозумів аргумент --all'],

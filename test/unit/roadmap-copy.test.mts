@@ -268,6 +268,24 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     expect(card(project).status).not.toBe('готово');
   });
 
+  it('full paths into the copy in the list of the card become paths from the project', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    const file = prove(copy.path);
+    const shot = put(copy.path, 'spikes/t1/shot.txt', 'a shot\n');
+    put(copy.path, 'src/a.js', 'edited\n');
+    const slashes = copy.path.split(path.sep).join('/');
+    const list = `- сделано — ${file}\n- снимок — ${shot}\n- правка — ${slashes}/src/a.js:1\n`;
+    put(copy.path, '.kermach/proofs/t1/checklist.md', list);
+    expect(close(copy.path, tab(project)).err).toBe('');
+    expect(read(project, '.kermach/proofs/t1/checklist.md')).toBe(
+      `- сделано — ${PROOF}\n- снимок — spikes/t1/shot.txt\n- правка — src/a.js:1\n`,
+    );
+    // The list is true in the project without the copy, and the one of the copy stays as it was.
+    expect(board.proofChecklist(card(project), [project], { at: 0 })).toMatchObject({ ok: true });
+    expect(read(copy.path, '.kermach/proofs/t1/checklist.md')).toBe(list);
+  });
+
   it('the checks are the ones of the copy: no proof, an old one', async () => {
     const project = newProject();
     const copy = await newCopy(project);
@@ -336,6 +354,40 @@ describe('the paths in the words of a card', () => {
   });
 });
 
+describe('what is brought from a copy', () => {
+  /** Two plain folders: a copy with proofs and a project. */
+  function folders() {
+    const copy = path.join(work, `bring${++count}`);
+    const home = path.join(work, `bring${++count}`);
+    fs.mkdirSync(copy, { recursive: true });
+    fs.mkdirSync(home, { recursive: true });
+    return { copy, home, o: { copy, home, id: 't1', named: [], stale: () => false } };
+  }
+
+  it('more bytes than the limit: nothing is brought; exactly the limit goes', () => {
+    const { copy, home, o } = folders();
+    put(copy, '.kermach/proofs/t1/a.txt', '12345');
+    put(copy, '.kermach/proofs/t1/b.txt', '12345');
+    expect(proofs.MAX_BYTES).toBe(1024 ** 3);
+    expect(proofs.bring({ ...o, maxBytes: 9 })).toEqual({ many: 2 });
+    expect(fs.existsSync(path.join(home, '.kermach'))).toBe(false);
+    expect(proofs.bring({ ...o, maxBytes: 10 })).toHaveProperty('brought');
+    expect(read(home, '.kermach/proofs/t1/b.txt')).toBe('12345');
+  });
+
+  it('a list that is not UTF-8 is brought byte for byte; the same name in a folder of a probe is not touched', () => {
+    const { copy, home, o } = folders();
+    const full = `- x — ${path.join(copy, 'a.txt')}\n`;
+    const bytes = Buffer.concat([Buffer.from([0xe4, 0xee]), Buffer.from(full)]);
+    put(copy, '.kermach/proofs/t1/checklist.md');
+    fs.writeFileSync(path.join(copy, '.kermach/proofs/t1/checklist.md'), bytes);
+    put(copy, '.kermach/proofs/t1/probe/checklist.md', full);
+    expect(proofs.bring(o)).toHaveProperty('brought');
+    expect(fs.readFileSync(path.join(home, '.kermach/proofs/t1/checklist.md')).equals(bytes)).toBe(true);
+    expect(read(home, '.kermach/proofs/t1/probe/checklist.md')).toBe(full);
+  });
+});
+
 describe('as before', { timeout: 120000 }, () => {
   it('without KERMACH_BOARD: both boards get the card, the proof stays in the copy', async () => {
     const project = newProject();
@@ -373,6 +425,18 @@ describe('as before', { timeout: 120000 }, () => {
       expect(r.err, dir).toBe('');
       expect(fs.existsSync(path.join(boardOf(dir), file)), dir).toBe(true);
     }
+    expect(fs.existsSync(path.join(boardOf(project), 'd1.md'))).toBe(false);
+  });
+
+  it('a nearer board inside of the copy wins over KERMACH_BOARD', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    const inner = path.join(copy.path, 'inner');
+    put(inner, '.kermach/roadmap/passport.md', '# Паспорт проекта\n');
+    put(inner, 'deep/x.txt');
+    const r = kermach(path.join(inner, 'deep'), tab(project), 'new', 'd', 'Запись', '--type', 'заметка');
+    expect(r.err).toBe('');
+    expect(fs.existsSync(path.join(boardOf(inner), 'd1.md'))).toBe(true);
     expect(fs.existsSync(path.join(boardOf(project), 'd1.md'))).toBe(false);
   });
 

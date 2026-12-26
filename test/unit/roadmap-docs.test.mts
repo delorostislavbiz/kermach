@@ -418,6 +418,28 @@ describe('kermach docs find', { timeout: 60000 }, () => {
     expect(latin).toContain(OTHER[lang]);
   });
 
+  const MISSED: Record<Lang, string> = {
+    ru: 'слова не латиницей в их тексте могут не находиться',
+    uk: 'слова не латиницею в їхньому тексті можуть не знаходитися',
+    en: 'words that are not in plain Latin letters and digits may not be found in their text',
+    de: 'Wörter, die nicht nur aus einfachen lateinischen Buchstaben und Ziffern bestehen, werden in ihrem Text womöglich nicht gefunden',
+  };
+  it.each(LANGS)('%s: a file found by a Russian word is not said to give Latin letters only', (lang) => {
+    const { project, put } = newProject({}, lang);
+    // UTF-8 with one stray byte: the Russian words around it are read right.
+    put('mixed.md', Buffer.concat([Buffer.from('доставка zebra '), Buffer.from([0xe4, 0x20])]));
+    ok(project, 'add', 'mixed.md');
+    const out = ok(project, 'find', 'доставка');
+    expect(out).toContain('mixed.md');
+    expect(out).toContain(`${OTHER[lang]} — ${MISSED[lang]}\n`);
+  });
+
+  it('a value that only begins with two dashes and a space is a value of docs add', () => {
+    const { project, records } = newProject({ 'a.md': 'x\n' });
+    ok(project, 'add', 'a.md', '--kind', '-- черновик');
+    expect(records()).toMatchObject([{ path: 'a.md', kind: '-- черновик' }]);
+  });
+
   it('names no more than ten and says how many there are', () => {
     const { project } = newProject(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`n${i}.md`, 'zebra'])));
     for (let i = 0; i < 12; i++) ok(project, 'add', `n${i}.md`);
