@@ -7,12 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { drawn as windowRows } from './roadmap-window.mts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const PLUGIN = path.join(ROOT, 'plugins', 'roadmap');
 const guard = require('../guard.cjs');
+const credits = require('../../plugins/credits/main.js');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
@@ -140,7 +142,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
         p.text(id).replace(/^status: .*$/m, () => `status: ${status}`),
       ),
     /** kermach roadmap close, with no window open. */
-    close: (id = 't1') => {
+    close: (id = 't1', cwd = project) => {
       fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag));
       const proofs = path.join(project, '.kermach', 'proofs', id);
       fs.mkdirSync(proofs, { recursive: true });
@@ -152,7 +154,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
         delete env.ELECTRON_RUN_AS_NODE;
         const args = ['roadmap', 'close', id, '--done', 'there', '--proof', `.kermach/proofs/${id}/out.txt`];
         const c = spawn(process.execPath, [CLI, ...args, '--tested', 'настоящая'], {
-          cwd: project,
+          cwd,
           windowsHide: true,
           env: guard.childOptions({
             ...env,
@@ -167,6 +169,21 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
     },
   };
   return p;
+}
+
+type Plugin = ReturnType<typeof start>;
+/** A copy of the project (a work tree) whose check says where it was run. */
+function copyOf(p: Plugin, code: number) {
+  const copy = path.join(path.dirname(p.project), 'copy');
+  const git = (...a: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  git('worktree', 'add', '-q', copy);
+  const says = (n: number) =>
+    fs.writeFileSync(path.join(copy, 'check.cjs'), `console.log('run in the copy'); process.exit(${n});\n`);
+  says(code);
+  return { copy, says };
 }
 
 const rowsOf = (b: any): any[] => ['wait', 'work', 'ready', 'blocked'].flatMap((g) => b.view.phases.f1[g]);
@@ -235,6 +252,40 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     expect((await p.handle('checkAgain', 't1')).error).toBeTruthy();
     await rest(600);
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+  });
+
+  it('a question the agent asks after a red check was handed back is only a question', async () => {
+    const p = start();
+    await p.open();
+    p.edit();
+    await until(async () => p.status() === 'ждёт ответа' && (await p.state()).again);
+    expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ chk: 'failed', act: 'open' });
+    // The person has answered, the agent is at work again and then asks something of its own.
+    p.put('в работе');
+    await until(async () => (await p.snapshot()).cards[0].status === 'в работе');
+    await rest(600);
+    p.put('ждёт ответа');
+    await until(async () => (await p.snapshot()).cards[0].status === 'ждёт ответа');
+    await rest(600);
+    const row = rowOf(await p.snapshot(), 't1');
+    expect([row.why, row.act, row.chk]).toEqual(['question', 'answer', undefined]);
+    const s = await p.state();
+    expect([s.result.st, !!s.again]).toEqual(['failed', false]);
+  });
+
+  it('"Repeat" goes in the copy of the project where the check went before', async () => {
+    const p = start();
+    const c = copyOf(p, 1);
+    for (let i = 0; i < 3; i++) await p.close('t1', c.copy);
+    expect(p.status()).toBe('ждёт ответа');
+    await p.open();
+    expect((await p.state()).again).toBe(true);
+    // The files of the project itself stay red.
+    c.says(0);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => p.runs() > 0 || (await p.state()).result?.st === 'passed');
+    const { result } = await p.state();
+    expect([result.st, result.out, p.status(), p.runs()]).toEqual(['passed', 'run in the copy', 'готово', 0]);
   });
 
   it('says that a person has closed the card without the check', async () => {
@@ -364,33 +415,28 @@ describe('the mark in the row', () => {
     expect(mark('')).toBeNull();
   });
 
-  it('stands in the row of the board', () => {
+  type Row = Record<string, unknown> & { id: string; status: string };
+  /** The board as board-view.js draws it. */
+  const picture = (rows: Row[], more: { waves?: unknown[]; stalls?: Record<string, unknown> } = {}) => {
     const { build } = require('../../plugins/roadmap/view.js');
-    const card = (id: string, status: string, chk?: string) => ({
-      id,
-      title: `Card ${id}`,
-      status,
+    const cards = rows.map((r) => ({
+      title: `Card ${r.id}`,
       human: 'без человека',
       agent: 'claude',
       depends: [],
       extra: {},
-      ...(chk ? { chk } : {}),
-    });
-    const cards = [
-      card('t1', 'ждёт ответа', 'failed'),
-      card('t2', 'ждёт ответа', 'start'),
-      card('t3', 'в очереди', 'none'),
-    ];
+      ...r,
+    }));
     const b: any = {
-      phases: [{ id: 'f1', num: 1, title: 'Phase', status: 'идёт', criteria: [], cards: ['t1', 't2', 't3'] }],
+      phases: [{ id: 'f1', num: 1, title: 'Phase', status: 'идёт', criteria: [], cards: cards.map((c) => c.id) }],
       cards,
       inbox: [],
-      waves: [],
+      waves: more.waves ?? [],
       grades: [],
       creditJobs: {},
       errors: [],
     };
-    b.view = build(b, { depDone: () => false });
+    b.view = build(b, { depDone: () => false, stalls: more.stalls });
     const w = page();
     vm.runInNewContext(fs.readFileSync(path.join(PLUGIN, 'board-view.js'), 'utf8'), {
       window: w,
@@ -428,22 +474,117 @@ describe('the mark in the row', () => {
     });
     view.size(1000);
     view.paint(b);
-    const note = (id: string) =>
-      new RegExp(`data-id="${id}".*?<span class="why2([^"]*)"[^>]*>(.*?)</span><span class="act">`, 's').exec(
+    /** One row: its hint, the class and the words of the column that says why the card stands. */
+    const row = (id: string) => {
+      const [html] = new RegExp(`<div class="card grow-row[^>]* data-id="${id}".*?<span class="act">`, 's').exec(
         body.innerHTML,
       )!;
-    expect(note('t1')[1]).toContain('ck-bad');
-    expect(note('t1')[2]).toContain(w.kermachCheckForm.mark('failed').text);
-    expect(note('t2')[1]).toContain('ck-warn');
-    expect(note('t2')[2]).toContain(w.kermachCheckForm.mark('start').text);
-    expect(note('t3')[2]).toContain(w.kermachCheckForm.mark('none').text);
+      const [, cls, words] = /<span class="why2([^"]*)"[^>]*>(.*?)<\/span><span class="act">/s.exec(html)!;
+      return { html, hint: / title="([^"]*)"/.exec(html)![1], cls, words: words!.replace(/<[^>]*>/g, '') };
+    };
+    return { row, mark: w.kermachCheckForm.mark };
+  };
+
+  it('stands in the row of the board', () => {
+    const { row, mark } = picture([
+      { id: 't1', status: 'ждёт ответа', chk: 'failed' },
+      { id: 't2', status: 'ждёт ответа', chk: 'start' },
+      { id: 't3', status: 'в очереди', chk: 'none' },
+    ]);
+    expect(row('t1').cls).toContain('ck-bad');
+    expect(row('t1').words).toContain(mark('failed').text);
+    expect(row('t2').cls).toContain('ck-warn');
+    expect(row('t2').words).toContain(mark('start').text);
+    expect(row('t3').words).toContain(mark('none').text);
+  });
+
+  const gone = [{ id: 'w', phase: 'f1', state: 'run', items: [{ id: 't1', st: 'closed', why: '' }] }];
+  const STANDS: [
+    why: string,
+    c: { status: string; askMain?: boolean; depends?: string[] },
+    more: { waves?: unknown[]; stalls?: Record<string, unknown> },
+  ][] = [
+    ['остановился', { status: 'в работе' }, { stalls: { t1: { key: 'x', at: 1 } } }],
+    ['вкладка закрыта', { status: 'в работе' }, { waves: gone }],
+    ['спросила главную сессию', { status: 'ждёт ответа', askMain: true }, {}],
+    ['после t9', { status: 'в очереди', depends: ['t9'] }, {}],
+    ['пауза', { status: 'пауза' }, {}],
+  ];
+  it.each(STANDS)('does not take the place of why the card stands: %s', (why, c, more) => {
+    const others = c.depends ? [{ id: 't9', status: 'в работе' }] : [];
+    const before = picture([{ id: 't1', ...c }, ...others], more).row('t1');
+    expect(before.words).toContain(why);
+    for (const chk of ['failed', 'timeout', 'start']) {
+      const { row, mark } = picture([{ id: 't1', ...c, chk }, ...others], more);
+      const now = row('t1');
+      expect([now.words, now.cls]).toEqual([before.words, before.cls]);
+      // The mark is there too, and its words are in the hint of the row, whatever the width of the panel.
+      expect(now.html).toContain(`<span class="ckm ck-${mark(chk).tone}"`);
+      expect(now.hint).toContain(mark(chk).text);
+    }
+  });
+
+  it('is drawn by the window itself', async () => {
+    const p = start();
+    await p.open();
+    p.edit();
+    await until(async () => rowOf(await p.snapshot(), 't1')?.act === 'open');
+    expect((await windowRows(await p.snapshot())).t1).toContain('не прошла');
+  });
+
+  describe('in a row of a list', () => {
+    // The window part needs a page, so the function that draws a row is taken out of it.
+    const src = fs.readFileSync(path.join(PLUGIN, 'window.js'), 'utf8');
+    const body = /\n  const cardRow = (\(c, byId, pick = false\) => \{\n[\s\S]*?\n  \});\n/.exec(src)![1];
+    const row = vm.runInNewContext(`(${body})`, {
+      w: page(),
+      T: (_key: string, ru: string, v?: Record<string, unknown>) => fill(ru, v),
+      got: (o: any, k: string) => o[k],
+      RM_STATUS: { 'ждёт ответа': { icon: '?', tone: 'warn' }, готово: { icon: 'v', tone: 'ok' } },
+      shownWord: (c: any) => c.status,
+      wItems: new Map(),
+      crBadge: () => '',
+      when: () => '',
+      stampAt: () => 0,
+      esc: String,
+    });
+    const meta = (c: Record<string, unknown>) =>
+      /<span class="meta([^"]*)"[^>]*>([^<]*)</.exec(row({ id: 't1', depends: [], ...c }, new Map()))!.slice(1);
+
+    it('a done card says whether it was checked', () => {
+      expect(meta({ status: 'готово', chk: 'passed' })[1]).toContain('✓ проверена');
+      expect(meta({ status: 'готово', chk: 'person' })[1]).toContain('без проверки');
+      expect(meta({ status: 'готово' })[1]).not.toContain('провер');
+    });
+
+    it('a question to the main session keeps its calm colour', () => {
+      expect(meta({ status: 'ждёт ответа', chk: 'failed' })[0]).toBe(' warn');
+      expect(meta({ status: 'ждёт ответа', askMain: true })[0]).toBe(' info');
+      expect(meta({ status: 'ждёт ответа', askMain: true, chk: 'failed' })[0]).toBe(' info');
+    });
   });
 });
 
-describe('a check on credits', () => {
+describe('a check on credits', { timeout: 60000 }, () => {
+  /** A card made on credits in a copy, whose check has said this there; null: the job has not come to its check. */
+  async function onCredits(got: Record<string, unknown> | null, result = 'не прошло: проверка не прошла, код 3') {
+    const p = start({ t1: { status: 'в очереди' } });
+    const c = copyOf(p, 3);
+    await p.open();
+    const { id } = await p.handle('creditsSend', 't1');
+    const file = path.join(p.project, credits.DIR, `${id}.md`);
+    credits.patchHead(file, { copy: c.copy, branch: 'none' });
+    if (got) rule.ran(p.data, p.project, 't1', LINE, got, { root: c.copy, job: id });
+    credits.patchHead(file, { status: 'не прошло', result, closed: board.stamp() });
+    await until(async () => (await p.snapshot()).cards[0].status === 'ждёт ответа');
+    await rest(300);
+    return { p, c, id, head: () => credits.get(p.project, id).head };
+  }
+  const RED = { st: 'failed', code: 3, out: 'the end of red', why: '' };
+
   it('leaves its red answer for the window too', () => {
     const p = start();
-    rule.ran(p.data, p.project, 't1', LINE, { st: 'failed', code: 3, out: 'the end of red', why: '' });
+    rule.ran(p.data, p.project, 't1', LINE, RED);
     expect(rule.shownOf(p.data, p.project, 't1')).toMatchObject({
       st: 'failed',
       code: 3,
@@ -452,5 +593,52 @@ describe('a check on credits', () => {
     });
     rule.ran(p.data, p.project, 't1', 'another command', { st: 'passed', code: 0, out: '', why: '' });
     expect(rule.shownOf(p.data, p.project, 't1').st).toBe('failed');
+  });
+
+  it('a red one is why the card waits: the row has the mark, the card has "Repeat"', async () => {
+    const { p } = await onCredits(RED);
+    expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ why: 'question', chk: 'failed', act: 'open' });
+    const s = await p.state();
+    expect([s.result.st, s.result.out, s.again]).toEqual(['failed', 'the end of red', true]);
+  });
+
+  it('a job that has not come to its check asks for something else', async () => {
+    const { p } = await onCredits(null, 'не прошло: нужно разрешение npm ci');
+    const row = rowOf(await p.snapshot(), 't1');
+    expect([row.why, row.act, row.chk]).toEqual(['question', 'answer', undefined]);
+    expect(!!(await p.state()).again).toBe(false);
+  });
+
+  it('"Repeat" checks the work in the copy, and a green one makes the job passed: it can be accepted', async () => {
+    const { p, c, head } = await onCredits(RED);
+    c.says(0);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.snapshot()).cards[0].chk === 'passed');
+    expect([head().status, p.status(), p.runs()]).toEqual(['прошло', 'готово', 0]);
+    // The report names the copy: the changes are still there.
+    expect(p.text()).toContain(c.copy);
+  });
+
+  it('"Repeat" that is red again leaves the job as it is and the card with the person', async () => {
+    const { p, head } = await onCredits(RED);
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.state()).result?.out === 'run in the copy' && (await p.state()).again);
+    expect([head().status, p.status(), (await p.state()).again]).toEqual(['не прошло', 'ждёт ответа', true]);
+    expect(rowOf(await p.snapshot(), 't1').chk).toBe('failed');
+  });
+
+  it('is not repeated when the copy with the work is gone', async () => {
+    const { p, c } = await onCredits(RED);
+    fs.rmSync(c.copy, { recursive: true, force: true, maxRetries: 5 });
+    expect(!!(await p.state()).again).toBe(false);
+    expect((await p.handle('checkAgain', 't1')).error).toBeTruthy();
+    expect(p.status()).toBe('ждёт ответа');
+  });
+
+  it('a new start of the job forgets the answer of the one before', async () => {
+    const { p } = await onCredits(RED);
+    rule.jobStarts(p.data, p.project, 't1');
+    expect(!!(await p.state()).again).toBe(false);
+    expect(rowOf(await p.snapshot(), 't1').chk).toBeUndefined();
   });
 });

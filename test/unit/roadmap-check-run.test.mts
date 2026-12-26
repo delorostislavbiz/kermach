@@ -155,6 +155,17 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     expect((await check('node dummy.cjs say "the last words" 1')).out).toContain('the last words');
   });
 
+  it('can be read, also where the system speaks in an encoding of its own', async () => {
+    const gone = 'kermach-no-such-program a';
+    const alone = (await check(gone)).out;
+    // Beside it a program that speaks UTF-8.
+    const both = (await check(`node dummy.cjs say "сумма ✔" 0 ${WIN ? '&' : ';'} ${gone}`)).out;
+    expect(alone).toContain('kermach-no-such-program');
+    expect(both).toContain('сумма ✔');
+    expect(both).toContain(alone.trim());
+    expect(both).not.toContain('\ufffd');
+  });
+
   it.each([
     ['the program', 'kermach-no-such-program a'],
     ['the program, by a path', './tools/none a'],
@@ -237,6 +248,42 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
 
   it('gives the command no input to wait for', async () => {
     expect(await check(`node -e "require('fs').readFileSync(0)"`)).toMatchObject({ st: 'passed' });
+  });
+});
+
+describe('the bytes of a check as text', () => {
+  const text = () => require('../../plugins/roadmap/check-text.js');
+
+  it.each([
+    ['Russian and Ukrainian', 866, [0x8d, 0xa5, 0xe2, 0x20, 0xf5], 'Нет ї'],
+    ['German', 850, [0x66, 0x81, 0x72, 0x20, 0x99, 0xe1], 'für Öß'],
+    ['English', 437, [0x66, 0x81, 0x72, 0x20, 0x99, 0xe1], 'für Öß'],
+  ])('reads the encoding of the console: %s', (_lang, page, bytes, want) => {
+    expect(text().decode(Buffer.from(bytes), page)).toBe(want);
+  });
+
+  it('tells it from UTF-8 line by line', () => {
+    const utf = Buffer.from('сумма ✔\n');
+    const old = Buffer.from([0x8d, 0xa5, 0xe2, 0x0d, 0x0a]);
+    expect(text().decode(Buffer.concat([utf, old, utf]), 866)).toBe('сумма ✔\nНет\r\nсумма ✔\n');
+    // A page the program does not know: the rest is still read.
+    expect(text().decode(Buffer.concat([utf, old, utf]), 0)).toMatch(/^сумма ✔\n.*\r\nсумма ✔\n$/);
+  });
+
+  it('keeps a letter that comes in two pieces, with the other stream between them', async () => {
+    const c = text().collect(1000);
+    const bytes = Buffer.from('я✔');
+    c.add('out', bytes.subarray(0, 3));
+    c.add('err', Buffer.from('ж'));
+    c.add('out', bytes.subarray(3));
+    expect(await c.text(async () => 866)).toBe('яж✔');
+  });
+
+  it('keeps the end when there is too much, and no half of a letter', async () => {
+    const c = text().collect(10);
+    for (let i = 0; i < 100; i++) c.add('out', Buffer.from('ж✔'));
+    c.add('out', Buffer.from('the end'));
+    expect(await c.text(async () => 866)).toBe('✔ж✔the end'.slice(-10));
   });
 });
 
@@ -562,6 +609,20 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     });
   });
 
+  it('leaves a red answer for the window, with the job and the copy it is about', async () => {
+    const b = board({ t1: { run: 'node test/red.cjs' } });
+    const job = await b.send('t1');
+    await b.allow('t1');
+    const rule = require('../../plugins/roadmap/check-close.js');
+    const shown = () => rule.shownOf(path.join(dir, 'data', 'plugins-data', 'roadmap'), b.project, 't1');
+    await b.run(job);
+    expect(shown()).toMatchObject({ st: 'failed', code: 3, out: 'the end of red', job, root: b.copy });
+    // The next start stops before its check: the old answer is not the reason any more.
+    await b.forget('t1');
+    expect((await b.run(job)).result).toMatch(/^не проверено/);
+    expect(shown().job).toBeUndefined();
+  });
+
   it('leaves the result for the window, about the files of the copy', async () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
     cp.execFileSync('git', ['init', '-q'], { cwd: b.copy });
@@ -645,6 +706,9 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     expect(b.agents()).toHaveLength(1);
     expect(r).toMatchObject({ status: 'не прошло' });
     expect(r.result).toMatch(/^не прошло: в копии нет файла.*node test\/new\.cjs/);
+    const rule = require('../../plugins/roadmap/check-close.js');
+    const shown = rule.shownOf(path.join(dir, 'data', 'plugins-data', 'roadmap'), b.project, 't2');
+    expect(shown).toMatchObject({ st: 'failed', why: 'noFile', line: 'node test/new.cjs' });
   });
 
   it('is not held against the work when the program is not there', async () => {
