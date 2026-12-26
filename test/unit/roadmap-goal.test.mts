@@ -374,7 +374,7 @@ describe('what is wrong in a goal is said', () => {
     ['Состояние: выполнено 2026-13-45 — тест', '«2026-13-45» — нужна дата ГГГГ-ММ-ДД'],
     ['\n  Статус: выполнено — тест', 'нет строки «Состояние»'],
     ['\n  Состояние: выполнено — тест', 'нет строки «Состояние»'],
-  ])('%s: a remark, and the condition is still open', (line, reason) => {
+  ])('%j: a remark, and the condition is still open', (line, reason) => {
     const { project } = newProject('ru', {
       'g1.md': small(['- c1: Работает', '  Проверка: человек', `  ${line}`]),
     });
@@ -853,14 +853,19 @@ describe('an edit loses no condition', () => {
     expect(goal.read(project).warnings).toEqual([]);
   });
 
-  it('a check that becomes one of a person does not take the line below it, nor part the state from its condition', () => {
-    const first = ['- c1: Заказ', '  Проверка: программа — npm test'];
-    const lines = [...first, '  -- --bail', '  Состояние: выполнено 2026-12-21 — да'];
-    const { project, file } = newProject('ru', { 'g1.md': small(lines) });
-    const now = goal.update(project, 'g1', { conditions: [{ id: 'c1', by: 'человек', look: 'оформить' }] });
-    expect(now.conditions).toMatchObject([{ look: 'оформить', state: 'выполнено', day: '2026-12-21', why: 'да' }]);
-    expect(file('g1.md')).toContain('\n  -- --bail\n');
-  });
+  it.each(['открыто', 'выполнено 2026-12-21 — да'])(
+    'a check that becomes one of a person does not take the line below it, nor part the state from its condition: %s',
+    (state) => {
+      const own = ['- c1: Заказ', '  Проверка: программа — npm test'];
+      const { project, file } = newProject('ru', {
+        'g1.md': small([...own, '  -- --bail', `  Состояние: ${state}`]),
+      });
+      goal.update(project, 'g1', { conditions: [{ id: 'c1', by: 'человек', look: 'оформить' }] });
+      expect(file('g1.md')).toBe(
+        small([own[0], '  Проверка: человек — оформить', `  Состояние: ${state}`, '  -- --bail']),
+      );
+    },
+  );
 
   it('the state and the command are one line: what stands below is named and stays below its condition', () => {
     const second = [

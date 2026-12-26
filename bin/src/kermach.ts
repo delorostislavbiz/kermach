@@ -339,7 +339,8 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap goal [gN]            цель проекта из .kermach\\goals: результат, чем нельзя жертвовать, чего не делаем и условия
                                        с состоянием и проверкой; «снято» в счёт не идёт. Без номера — действующая. Только читает.
                                        Цели нет — так и сказано, код 0; действующих две или файл с ошибкой — код 4;
-                                       нет ни доски, ни папки целей — код 3
+                                       нет ни доски, ни папки целей — код 3. Берётся ближайший проект: текущая папка
+                                       или первая выше, где есть доска или цели
   kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
@@ -1621,14 +1622,15 @@ function statusLines(b: any, only?: string): string[] {
   return out;
 }
 
-/** The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap, or another folder there. */
-function boardProject(folder = 'roadmap'): string {
+/** The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap, or one of other folders there. */
+function boardProject(folders = ['roadmap']): string {
   for (let d = process.cwd(); ; d = path.dirname(d)) {
-    try {
-      if (fs.statSync(path.join(d, '.kermach', folder)).isDirectory()) return d;
-    } catch {
-      /* not here — go up */
-    }
+    for (const folder of folders)
+      try {
+        if (fs.statSync(path.join(d, '.kermach', folder)).isDirectory()) return d;
+      } catch {
+        /* not here — go up */
+      }
     if (path.dirname(d) === d) return '';
   }
 }
@@ -2094,8 +2096,9 @@ function uncheckedNote(board: any, b: any, id: string): string {
 
 /** kermach roadmap new (t684, t804): board.create hands out the number, the same as the button in the window; it prints the number, the path and the "looks like" hint. */
 async function roadmap(o: any) {
-  // The goals lie beside the board, not in it: they are read without a board too.
-  const project = boardProject() || (o.goalId === undefined ? '' : boardProject('goals'));
+  // The goals lie beside the board, not in it: they are read without a board too. The nearest project counts: one inside another may have
+  // goals of its own and no board.
+  const project = boardProject(o.goalId === undefined ? undefined : ['roadmap', 'goals']);
   if (!project)
     die(
       `доски «Роадмапа» нет: ни в ${process.cwd()}, ни выше нет папки .kermach\\roadmap. Откройте в Kermach окно проекта → «Роадмап» → «Составить роадмап»`,

@@ -35,12 +35,13 @@ const GOAL_KEYS = ['title', 'status', 'result', 'keep', 'avoid', 'conditions'];
 const CONDITION_KEYS = ['id', 'text', 'by', 'run', 'look', 'state', 'day', 'why'];
 /** "- c1: text". The letter may be the Cyrillic one: it looks the same and is typed without a change of the keyboard. */
 const CONDITION_RE = /^(\s*[-*]\s+[cс](\d{1,6})\s*:)([\s\S]*)$/i;
-/** A line that looks like a condition but is not one: a list item without a number, a number without a list mark. */
-const LOOSE_RE = /^\s*(?:[-*+]\s|\d+[.)]\s|[*_]*[cс]\d{1,6}[*_]*\s*:)/i;
-/** The number of a condition as a heading: "### c2: text". It is not a condition, and it does not end the section of conditions. */
-const HEADED_RE = /^\s*#+\s*[cс]\d{1,6}(?![\p{L}\p{N}])/iu;
-/** The number at the start of a line, whatever marks stand before it. */
-const NUMBER_RE = /^(?:[\s#*_|>+()[\]-]|\[x\]|\d+[.)]\s)*[cс](\d{1,6})(?![\p{L}\p{N}])/iu;
+/**
+ * The number of a condition at the start of a line: "c2. text", "• c2: text", "### c2", "1. [x] c2", "condition 2". Any signs may stand
+ * before it, not a list of known ones. A number apart from its letter needs a sign after it: "с 2 января" is plain Russian text.
+ */
+const START_RE = /^[^\p{L}\p{N}]*(?:(?:\p{N}+|[xх](?=\]))[^\p{L}\p{N}]+)*(?:(?:условие|умова|condition|bedingung)[\s№#]*(?:[cс]\s*)?|[cс](?:[._#№-]\s*)?|[cс]\s+(?=\d+\s*[:.)](?!\d)))(\d+)(?![\p{L}\p{N}])/iu;
+/** An item of a list without the number of a condition: a mark, a dash, "2." or "b)". */
+const ITEM_RE = /^\s*(?:[-*+]\s|-\p{L}|[–—―](?:\s|\p{L})|[•‣⁃∙·]|(?![№°©®™])\p{So}|\(?\p{L}\)\s)|^[^\p{L}\p{N}]*\d+\s*[.):](?!\d)/u;
 /** A table, a quote, a comment, a fence without a pair: never the rest of a text above. */
 const APART_RE = /^\s*(?:\||>|<!--|```)/;
 /** The lock of the writes, a hidden file in the folder of goals. */
@@ -51,8 +52,8 @@ const LOCK = '.goals.lock';
  * state: a word of STATE; day and why (what confirmed it or why it was dropped) stand beside "выполнено" and "снято".
  * @typedef {{ id: string, text: string, by: string, run: string, look: string, state: string, day: string, why: string }} Condition
  * @typedef {{ id: string, num: number, file: string, title: string, status: string, created: string, closed: string,
- *   result: string, keep: string, avoid: string, conditions: Condition[], extra: Record<string, string> }} Goal
- * Status, by and state are always Russian words, as in Board.
+ *   result: string, keep: string, avoid: string, conditions: Condition[], unread: number, extra: Record<string, string> }} Goal
+ * Status, by and state are always Russian words, as in Board. unread: how many lines look like a condition but are not read as one.
  * @typedef {{ file: string, reason: string }} Problem
  * @typedef {{ dir: string, lang: string, goals: Goal[], active: Goal | null, errors: Problem[], warnings: Problem[] }} Goals
  * @typedef {{ start: number, end: number, vals: string[], below: string[] }} Part the lines of one field of a condition, end is the first
@@ -181,6 +182,11 @@ const TEXT = {
     'Welches Ziel aktiv ist, ist unklar: zuerst die Zieldateien in {dir} korrigieren'],
   file: ['Файл: {v}', 'Файл: {v}', 'File: {v}', 'Datei: {v}'],
   score: ['Условия: выполнено {done} из {of}, снято {dropped}', 'Умови: виконано {done} з {of}, знято {dropped}', 'Conditions: {done} of {of} done, {dropped} dropped', 'Bedingungen: {done} von {of} erfüllt, {dropped} gestrichen'],
+  scoreUnread: [
+    '; похожи на условия, но не прочитаны: {unread}',
+    '; схожі на умови, але не прочитані: {unread}',
+    '; look like conditions but are not read: {unread}',
+    '; sehen aus wie Bedingungen, sind aber nicht gelesen: {unread}'],
   remarks: ['Замечания:', 'Зауваження:', 'Remarks:', 'Hinweise:'],
   others: ['Другие цели: {list}', 'Інші цілі: {list}', 'Other goals: {list}', 'Weitere Ziele: {list}'],
   // The keys goal of the cards, for `kermach roadmap check`.
@@ -231,8 +237,8 @@ const short = (l) => { const s = l.trim(); return s.length > 60 ? `${s.slice(0, 
 
 /** The width of the indent of a line; a tab is four spaces. @param {string} l */
 const indent = (l) => (/^\s*/.exec(l) || [''])[0].replace(/\t/g, '    ').length;
-/** The number that a line starts with, or 0. @param {string} l */
-const numberOf = (l) => Number((NUMBER_RE.exec(l) || [])[1] || 0);
+/** The number of a condition that a line starts with, or 0; one that a condition cannot have is not taken. @param {string} l */
+const numberOf = (l) => { const n = Number((START_RE.exec(l) || [])[1] || 0); return n > LAST ? 0 : n; };
 /** The number after the last given one. @param {string} letter @param {number} last @param {string} lang */
 function nextId(letter, last, lang) {
   if (last >= LAST) throw refuse('noNumbers', lang, { id: `${letter}${last}` });
@@ -256,7 +262,7 @@ function sectionsOf(p, code) {
     if (!key) continue;
     if (at[key]) { twice = twice || key; continue; }
     let end = i + 1;
-    const inside = (/** @type {string} */ l) => !/^#{1,2}\s/.test(l) || (key === 'conditions' && HEADED_RE.test(l));
+    const inside = (/** @type {string} */ l) => !/^#{1,2}\s/.test(l) || (key === 'conditions' && START_RE.test(l));
     while (end < p.lines.length && (code[end] || inside(p.lines[end]))) end++;
     at[key] = { start: i, end };
   }
@@ -273,8 +279,10 @@ function labelOf(line) {
 /**
  * The conditions of the section as lines. The text of a condition and what a person looks at go on over the next lines up to an empty line,
  * a label or a line of another kind. A command and a state are one line. Any other line below is not of the field: it is named, and an
- * edit leaves it where it is.
- * @param {any} p @param {boolean[]} code @param {{ start: number, end: number }} s @param {string} lang @returns {{ items: Item[], warn: string[] }}
+ * edit leaves it where it is. A line that looks like the start of a condition is never of the one above, nor are the lines below it.
+ * After an empty line there is free text: a label there is not of the condition.
+ * @param {any} p @param {boolean[]} code @param {{ start: number, end: number }} s @param {string} lang
+ * @returns {{ items: Item[], warn: string[], unread: number }} unread: the lines that may be conditions, without the sub-items of one
  */
 function itemsOf(p, code, s, lang) {
   /** @type {Item[]} */
@@ -287,17 +295,21 @@ function itemsOf(p, code, s, lang) {
   let part = null;
   let more = false; // the part goes on over the next lines
   let nested = Infinity; // the indent of a sub-item of the condition: deeper lines are of the sub-item
+  let unread = 0;
+  let list = Infinity; // the indent of the list: a deeper item is a sub-item
   // A line right under a condition stays with it when a new condition is added below.
   const keep = (/** @type {number} */ i) => { if (cur && cur.end === i) cur.end = i + 1; };
   for (let i = s.start + 1; i < s.end; i++) {
     const line = p.lines[i];
     const m = CONDITION_RE.exec(line);
-    if (code[i]) { if (m) warn.push(text('inCode', lang, { l: short(line) })); part = null; keep(i); continue; }
-    if (!line.trim()) { part = null; continue; }
+    const start = START_RE.test(line);
+    if (code[i]) { if (m || start) { warn.push(text('inCode', lang, { l: short(line) })); unread++; } part = null; keep(i); continue; }
+    if (!line.trim()) { cur = part = null; continue; }
     if (m) {
       part = { start: i, end: i + 1, vals: [m[3].trim()], below: [] };
       more = true;
       nested = Infinity;
+      list = indent(line);
       cur = { num: Number(m[2]), start: i, end: i + 1, text: part, check: null, state: null };
       items.push(cur);
       continue;
@@ -310,11 +322,12 @@ function itemsOf(p, code, s, lang) {
       more = l.key === 'check' && board.word(BY, halves(l.rest).word) === BY[1];
       continue;
     }
-    if (LOOSE_RE.test(line) || HEADED_RE.test(line)) {
+    if (start || ITEM_RE.test(line)) {
       warn.push(text('loose', lang, { l: short(line) }));
+      if (start || indent(line) <= list) unread++;
       part = null;
       // A sub-item is of its condition. Otherwise the lines below belong to this item, not to the condition above it.
-      if (cur && !numberOf(line) && indent(line) > indent(p.lines[cur.start])) { nested = Math.min(nested, indent(line)); keep(i); } else cur = null;
+      if (cur && !start && indent(line) > indent(p.lines[cur.start])) { nested = Math.min(nested, indent(line)); keep(i); } else cur = null;
       continue;
     }
     if (/^#|^\s+#+\s/.test(line)) { cur = part = null; continue; }
@@ -323,15 +336,16 @@ function itemsOf(p, code, s, lang) {
     more = more && !APART_RE.test(line);
     if (more) { part.vals.push(line.trim()); part.end = i + 1; } else part.below.push(line);
   }
-  return { items, warn };
+  return { items, warn, unread };
 }
 
 /**
  * Below the list a person may have parted it with a heading of their own: the conditions there are not read, and that is said.
- * @param {any} p @param {boolean[]} code @param {Record<string, { start: number, end: number }>} at @param {string} lang
+ * A line that starts with the number of a condition of the list is a note about it.
+ * @param {any} p @param {boolean[]} code @param {Record<string, { start: number, end: number }>} at @param {Item[]} items @param {string} lang
  * @returns {{ warn: string[], last: number }} last: the largest number that a line starts with, in the list and below it
  */
-function belowList(p, code, at, lang) {
+function belowList(p, code, at, items, lang) {
   /** @type {string[]} */
   const warn = [];
   let last = 0;
@@ -343,7 +357,7 @@ function belowList(p, code, at, lang) {
     last = Math.max(last, numberOf(line));
     if (i < at.conditions.end || code[i]) continue;
     if (/^#{1,2}\s/.test(line)) head = line.replace(/^#+\s*/, '');
-    else if (CONDITION_RE.test(line)) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
+    else if (CONDITION_RE.test(line) || (START_RE.test(line) && !items.some((x) => x.num === numberOf(line)))) warn.push(text('away', lang, { l: short(line), v: short(head), s: board.say(SECTIONS.conditions, lang) }));
   }
   return { warn, last };
 }
@@ -414,8 +428,8 @@ function parse(name, file, lang) {
   const code = board.codeMask(p.lines, p.headEnd);
   const { at, twice } = sectionsOf(p, code);
   if (twice) return { error: text('sectionTwice', lang, { v: board.say(SECTIONS[/** @type {keyof typeof SECTIONS} */ (twice)], lang) }) };
-  const list = at.conditions ? itemsOf(p, code, at.conditions, lang) : { items: [], warn: [] };
-  const rest = at.conditions ? belowList(p, code, at, lang) : { warn: [], last: 0 };
+  const list = at.conditions ? itemsOf(p, code, at.conditions, lang) : { items: [], warn: [], unread: 0 };
+  const rest = at.conditions ? belowList(p, code, at, list.items, lang) : { warn: [], last: 0 };
   const same = list.items.find((x, i) => list.items.findIndex((y) => y.num === x.num) !== i);
   if (same) return { error: text('numberTwice', lang, { id: `c${same.num}` }) };
 
@@ -426,6 +440,7 @@ function parse(name, file, lang) {
   const goal = {
     id: `g${num}`, num, file: name, title: tl < 0 ? '' : p.lines[tl].slice(1).trim(), status, created: head.created || '', closed: head.closed || '',
     result: section('result'), keep: section('keep'), avoid: section('avoid'), conditions: read.map((r) => r.condition),
+    unread: list.unread + rest.warn.length,
     extra: Object.fromEntries(Object.entries(head).filter(([k]) => !HEAD.includes(k))),
   };
   const warn = [...list.warn, ...read.flatMap((r) => r.warn), ...rest.warn];
@@ -452,6 +467,9 @@ function disk(lang, fn, own = (e) => e) {
     throw code === 'ENOTDIR' ? refuse('notFolder', lang) : refuse('system', lang, { v: code });
   }
 }
+
+/** What is wrong with the name of a file. @param {string} name @param {string} lang */
+const wrongName = (name, lang) => (FILE_RE.test(name) && !NAME_RE.test(name) ? text('capital', lang, { v: name.toLowerCase() }) : text('wrongName', lang));
 
 /** The files of goals of a project; the folder is there and does not lead out of the project. @param {string} project @param {string} dir @param {string} lang */
 function files(project, dir, lang) {
@@ -494,7 +512,7 @@ function read(project) {
   const fail = (file, e) => { r.errors.push({ file, reason: e instanceof Error ? e.message : String(e) }); };
   let found;
   try { found = files(project, dir, r.lang); } catch (e) { fail(path.basename(dir), e); return r; }
-  for (const n of found.wrong) fail(n, FILE_RE.test(n) && !NAME_RE.test(n) ? text('capital', r.lang, { v: n.toLowerCase() }) : text('wrongName', r.lang));
+  for (const n of found.wrong) fail(n, wrongName(n, r.lang));
   for (const [num, names] of [...found.byNum].sort((a, z) => a[0] - z[0])) {
     if (names.length > 1) { for (const n of names) fail(n, text('sameNumber', r.lang, { id: `g${num}`, list: names.join(', ') })); continue; }
     try {
@@ -510,11 +528,15 @@ function read(project) {
   return r;
 }
 
-/** How many conditions are done and how many are to be: a dropped one is in neither number. @param {Goal} goal */
+/**
+ * How many conditions are done and how many are to be: a dropped one is in neither number. unread: the lines that look like a condition
+ * but are not read. While there are any, "all are done" is not known.
+ * @param {Goal} goal
+ */
 function counts(goal) {
   const n = (/** @type {string} */ state) => goal.conditions.filter((c) => c.state === state).length;
   const [open, done, dropped] = STATE.map(n);
-  return { done, open, dropped, of: done + open };
+  return { done, open, dropped, of: done + open, unread: goal.unread };
 }
 
 /**
@@ -646,7 +668,11 @@ function editor(name, start, lang) {
           : at ? old.slice(0, old.indexOf(':') + 1) : `${margin(p, it)}  ${board.say(LABELS[part], lang)}:`;
         // What a person looks at may go on below, a command may not: an empty line keeps the foreign line below apart.
         const gap = part === 'check' && c.by === BY[1] && !!at && at.below.length > 0 && !APART_RE.test(at.below[0]);
-        if (at) board.put(p, at.start, at.end - at.start, [`${label} ${value}`, ...(gap ? [''] : [])]);
+        // The state below goes up to the check instead: after an empty line it would be free text.
+        const below = gap && it.state && it.state.start > at.start ? it.state : null;
+        const apart = below ? p.lines[below.start] : '';
+        if (below) board.put(p, below.start, 1, []);
+        if (at) board.put(p, at.start, at.end - at.start, [`${label} ${value}`, ...(gap ? [apart] : [])]);
         else {
           const above = part === 'state' && it.check ? it.check : it.text;
           board.put(p, above.end + above.below.length, 0, [`${label} ${value}`]);
@@ -738,8 +764,12 @@ function update(project, ref, changes) {
   files(project, dir, lang);
   return locked(dir, lang, () => {
     for (let i = 0; ; i++) {
-      const names = files(project, dir, lang).byNum.get(num) || [];
-      if (!names.length) throw refuse('noGoal', lang, { id: `g${num}` });
+      const found = files(project, dir, lang);
+      const names = found.byNum.get(num) || [];
+      if (!names.length) {
+        const other = found.wrong.find((n) => Number((FILE_RE.exec(n) || [])[1]) === num);
+        throw other ? new Error(`${text('notRead', lang, { id: `g${num}` })}: ${other}: ${wrongName(other, lang)}`) : refuse('noGoal', lang, { id: `g${num}` });
+      }
       if (names.length > 1) throw refuse('sameNumber', lang, { id: `g${num}`, list: names.join(', ') });
       const file = path.join(dir, names[0]);
       const old = textOf(file, lang);
@@ -794,7 +824,9 @@ function create(project, data) {
 /** One goal as text: the result, the prohibitions, every condition with its state and check. @param {Goals} r @param {Goal} g */
 function goalLines(r, g) {
   const { lang } = r;
-  const out = [`${g.id} (${board.say(g.status, lang)}) ${g.title}`, text('file', lang, { v: path.join(r.dir, g.file) }), text('score', lang, counts(g))];
+  const n = counts(g);
+  const score = text('score', lang, n) + (n.unread ? text('scoreUnread', lang, n) : '');
+  const out = [`${g.id} (${board.say(g.status, lang)}) ${g.title}`, text('file', lang, { v: path.join(r.dir, g.file) }), score];
   for (const key of /** @type {const} */ (['result', 'keep', 'avoid'])) if (g[key]) out.push('', board.say(SECTIONS[key], lang), g[key]);
   if (g.conditions.length) out.push('', board.say(SECTIONS.conditions, lang));
   for (const c of g.conditions) {
