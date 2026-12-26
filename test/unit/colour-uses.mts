@@ -28,18 +28,21 @@ const split = (text: string, by: string): string[] => {
 };
 
 /** A colour as it is written: a number, a function, a word. */
-const WRITTEN =
+export const WRITTEN =
   /#[\da-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\((?:[^()]|\([^()]*\))*\)|\bcolor(?:-mix)?\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|(?<![\w-])(?:transparent|currentcolor|white|black|red|green|blue|gray|grey|orange|yellow|canvas|canvastext)(?![\w-])/gi;
-const VARIABLE = /var\(--[\w-]+(?:,(?:[^()]|\([^()]*\))*)?\)/g;
+export const VARIABLE = /var\(--[\w-]+(?:,(?:[^()]|\([^()]*\))*)?\)/g;
 /** The properties that paint: a variable in them is a colour, or stands beside one. */
 const PAINTS =
   /^(?:-webkit-)?(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?(?:-color)?|outline(?:-color)?|box-shadow|text-shadow|text-decoration(?:-color)?|text-(?:fill|stroke)-color|text-stroke|column-rule(?:-color)?|fill|stroke|caret-color|accent-color|scrollbar-color|stop-color)$/;
+/** A property whose value is a colour, or a variable of a sheet, which may be one. */
+export const isPaint = (name: string): boolean => PAINTS.test(name) || name.startsWith('--');
 /** These change the colour of what is drawn already, whatever the value is. */
 const FADES = /^(?:opacity|filter|backdrop-filter|mix-blend-mode|color-scheme|forced-color-adjust)$/;
 /** `none` and `0` take a paint away: with them the rule under it does not show. */
 const NOTHING = /^(?:none|0|0px|unset|initial|inherit|revert)$/;
 
-const usesOf = (declaration: string): string => {
+/** The colours of one declaration (`border: 1px solid var(--line)`), '' for none. */
+export const usesOf = (declaration: string): string => {
   const at = declaration.indexOf(':');
   const name = declaration.slice(0, at).trim();
   const important = declaration.endsWith('!important') ? ' !important' : '';
