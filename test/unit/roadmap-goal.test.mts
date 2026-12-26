@@ -1587,6 +1587,20 @@ describe('a folder in the place of the file of a goal', () => {
     expect(() => goal.update(project, 'g4', { title: 'x' })).toThrow(`g4.md: ${FOLDER[lang]}`);
   });
 
+  const LINK: Record<Lang, string> = {
+    ru: 'это ссылка, а не файл цели: положите сюда сам файл',
+    uk: 'це посилання, а не файл цілі: покладіть сюди сам файл',
+    en: 'this is a link, not the file of a goal: put the file itself here',
+    de: 'das ist eine Verknüpfung, keine Zieldatei: die Datei selbst hier ablegen',
+  };
+  it.each(LANGS)('%s: a link that leads to no folder is called a link, neither a folder nor a wrong name', (lang) => {
+    const { project, folder } = newProject(lang, { 'g2.md': SHOP.replace('id: g1', 'id: g2') });
+    // A broken one: a link to a file needs rights on Windows.
+    fs.symlinkSync(path.join(project, 'nowhere'), path.join(folder, 'g4.md'), 'junction');
+    expect(reasons(goal.read(project).errors)).toEqual([`g4.md: ${LINK[lang]}`]);
+    expect(() => goal.update(project, 'g4', { title: 'x' })).toThrow(`g4.md: ${LINK[lang]}`);
+  });
+
   it('a folder with another name is a wrong name still', () => {
     const { project, folder } = newProject('ru', { 'g2.md': SHOP.replace('id: g1', 'id: g2') });
     fs.mkdirSync(path.join(folder, 'old'));

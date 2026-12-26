@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -142,6 +142,81 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
       expect(fs.existsSync(copy.path)).toBe(false);
       expect(read(project, PROOF)).toBe(`${PROOF}\n`);
     });
+
+  const LIST = '.kermach/proofs/t1/checklist.md';
+  /** The agent edits the code and writes the list with the full path of the proof. */
+  function proveFully(copy: string, n: number) {
+    put(copy, 'src/a.js', `module.exports = ${n};\n`);
+    put(copy, PROOF, `run ${n}\n`);
+    put(copy, LIST, `- run ${n} — ${path.join(copy, PROOF)}\n`);
+  }
+  const merges = async (project: string, copy: Awaited<ReturnType<typeof newCopy>>) => {
+    const r = await worktree.mergeCopy(project, copy);
+    expect(r).not.toHaveProperty('error');
+    expect(r).toHaveProperty('commit');
+  };
+
+  for (const fromHead of [true, false])
+    for (const first of ['close', 'the commit of the copy'] as const)
+      it(`the merge goes through with full paths in the list: ${first} first, ${fromHead ? 'from the last commit' : 'with the edits of the person'}`, async () => {
+        const project = newProject();
+        board.update(project, 't1', { status: 'в работе' });
+        const copy = await newCopy(project, { fromHead });
+        proveFully(copy.path, 1);
+        if (first === 'close') expect(close(copy.path, tab(project)).err).toBe('');
+        expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+        if (first !== 'close') expect(close(copy.path, tab(project)).err).toBe('');
+        await merges(project, copy);
+        expect(read(project, 'src/a.js')).toBe('module.exports = 1;\n');
+        // The merge does not bring the paths into the copy back, neither to the folder nor to the history.
+        expect(read(project, LIST)).toBe(`- run 1 — ${PROOF}\n`);
+        expect(git(project, 'show', `HEAD:${LIST}`)).toBe(`- run 1 — ${PROOF}\n`);
+        expect(git(project, 'status', '--porcelain', '--', LIST)).toBe('');
+      });
+
+  it('the merge goes through when the person has committed the closed card, and after a second round too', async () => {
+    const project = newProject();
+    const copy = await newCopy(project, { fromHead: true });
+    for (const n of [1, 2]) {
+      proveFully(copy.path, n);
+      const when = new Date(Date.now() + n * 60000);
+      for (const f of [PROOF, LIST]) fs.utimesSync(path.join(copy.path, f), when, when);
+      if (n === 2) board.update(project, 't1', { status: 'в работе' });
+      expect(close(copy.path, tab(project)).err).toBe('');
+      expect(await worktree.saveCopy(copy.path, `round ${n}`)).toMatchObject({ saved: true });
+      if (n === 1) {
+        git(project, 'add', '-A');
+        git(project, 'commit', '-qm', 'the board');
+      }
+      await merges(project, copy);
+      expect(read(project, 'src/a.js')).toBe(`module.exports = ${n};\n`);
+      expect(read(project, LIST)).toBe(`- run ${n} — ${PROOF}\n`);
+      expect(git(project, 'show', `HEAD:${LIST}`)).toBe(`- run ${n} — ${PROOF}\n`);
+    }
+  });
+
+  it('a list the person has changed after close still stops the merge', async () => {
+    const project = newProject();
+    const copy = await newCopy(project, { fromHead: true });
+    proveFully(copy.path, 1);
+    expect(close(copy.path, tab(project)).err).toBe('');
+    expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+    put(project, LIST, `- run 1 — ${PROOF}\n- mine — ${PROOF}\n`);
+    expect(await worktree.mergeCopy(project, copy)).toMatchObject({ humanDirty: [LIST] });
+    expect(read(project, LIST)).toContain('- mine');
+    expect(read(project, 'src/a.js')).toBe('module.exports = 0;\n');
+  });
+
+  it('the merge goes through with full paths in the list when the board is ignored', async () => {
+    const project = newProject('ignored');
+    const copy = await newCopy(project);
+    proveFully(copy.path, 1);
+    expect(close(copy.path, tab(project)).err).toBe('');
+    expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+    await merges(project, copy);
+    expect(read(project, 'src/a.js')).toBe('module.exports = 1;\n');
+    expect(read(project, LIST)).toBe(`- run 1 — ${PROOF}\n`);
+  });
 
   it('the removal of the copy after it, when the board is ignored: the proofs of the project stay', async () => {
     const project = newProject('ignored');
@@ -373,6 +448,26 @@ describe('what is brought from a copy', () => {
     expect(fs.existsSync(path.join(home, '.kermach'))).toBe(false);
     expect(proofs.bring({ ...o, maxBytes: 10 })).toHaveProperty('brought');
     expect(read(home, '.kermach/proofs/t1/b.txt')).toBe('12345');
+  });
+
+  it('without a limit given it is one gigabyte', () => {
+    const { copy, home, o } = folders();
+    const big = put(copy, '.kermach/proofs/t1/big.bin', 'x');
+    const stat = fs.statSync;
+    let size = proofs.MAX_BYTES + 1;
+    // A file of this size is not written for a test: only its size is said.
+    const spy = vi.spyOn(fs, 'statSync').mockImplementation(((file: fs.PathLike, opt?: fs.StatSyncOptions) => {
+      const st = stat(file, opt);
+      return st && file === big ? Object.assign(st, { size }) : st;
+    }) as typeof fs.statSync);
+    try {
+      expect(proofs.bring(o)).toEqual({ many: 1 });
+      expect(fs.existsSync(path.join(home, '.kermach'))).toBe(false);
+      size = proofs.MAX_BYTES;
+      expect(proofs.bring(o)).toHaveProperty('brought');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a list that is not UTF-8 is brought byte for byte; the same name in a folder of a probe is not touched', () => {

@@ -419,8 +419,8 @@ describe('kermach docs find', { timeout: 60000 }, () => {
   });
 
   const MISSED: Record<Lang, string> = {
-    ru: 'слова не латиницей в их тексте могут не находиться',
-    uk: 'слова не латиницею в їхньому тексті можуть не знаходитися',
+    ru: 'слова, где есть не только простые латинские буквы (a–z) и цифры, в их тексте могут не находиться',
+    uk: 'слова, де є не лише прості латинські літери (a–z) і цифри, у їхньому тексті можуть не знаходитися',
     en: 'words that are not in plain Latin letters and digits may not be found in their text',
     de: 'Wörter, die nicht nur aus einfachen lateinischen Buchstaben und Ziffern bestehen, werden in ihrem Text womöglich nicht gefunden',
   };

@@ -546,6 +546,32 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     expect(fs.readFileSync(path.join(folder, 'd1.md'), 'utf8')).toContain('--force does not work');
   });
 
+  it('close: a value that only begins like a key is a value still', () => {
+    const { project, folder } = working();
+    const r = roadmap(project, ...closing, '--done', '--force does not work', '--no-file', '--proof is not needed');
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    const text = fs.readFileSync(path.join(folder, 't1.md'), 'utf8');
+    for (const value of ['--force does not work', '--proof is not needed']) expect(text).toContain(value);
+  });
+
+  it('answer: an unknown key is an error, not the words of the person', () => {
+    const { project, all } = working();
+    const before = all();
+    for (const args of [['--force'], ['yes', '--force'], ['--force', 'yes']]) {
+      const r = roadmap(project, 'answer', 't1', ...args);
+      expect([r.status, r.stdout], args.join(' ')).toEqual([1, '']);
+      expect(r.stderr).toContain('не понял аргумент --force');
+      expect(all()).toEqual(before);
+    }
+  });
+
+  it('answer: words that only begin like a key are an answer still', () => {
+    const { project, folder } = working();
+    const r = roadmap(project, 'answer', 't1', '--force does not work');
+    expect(r.stderr).not.toContain('не понял аргумент');
+    expect(fs.readFileSync(path.join(folder, 't1.md'), 'utf8')).toContain('--force does not work');
+  });
+
   it.each([
     ['ru', 'не понял аргумент --all'],
     ['uk', 'не зрозумів аргумент --all'],
