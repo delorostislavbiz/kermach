@@ -1568,14 +1568,13 @@ function withoutHeld(b: any, project: string) {
 
 /** The tabs of a project at the daemon; none if it is not running: the check of the project then goes by the board and the launch records. null: it runs, but has not told them. */
 async function tabsNow(project: string): Promise<any[] | null> {
-  const key = require('../../plugins/roadmap/check-allow.js').projectKey;
   let c: any = null;
   try {
     c = await daemonClient().connect({ role: 'cli', name: 'kermach roadmap accept' });
     if (!c) return [];
     const r = await c.request('list', {}, undefined, 15000);
     return (r.sessions || [])
-      .filter((s: any) => s.project && key(String(s.project)) === key(project))
+      .filter((s: any) => s.project && projectKey().same(String(s.project), project))
       .map((s: any) => ({
         sid: s.sid,
         kind: String((s.meta && s.meta.kind) || 'shell'),
@@ -1737,9 +1736,13 @@ function copyMain(project: string) {
  * As with answers.json, this guards against an agent's mistake, not against deceit: the same Windows user can write the file by hand.
  */
 const NOTES_ALLOW = 'notes-allow.json';
-function notesAllowSha(project: string, ref: string) {
-  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
-  return crypto.createHash('sha1').update(`${key}|${ref}|notes: да`).digest('hex');
+/** One folder can be written in more than one way: under which name the Roadmap plugin keeps a project (project-key.js). */
+const projectKey = () => require('../../plugins/roadmap/project-key.js');
+/** The fingerprints this permission may have: the present one first, then those made when the project was named by its path as it was written. */
+function notesAllowShas(project: string, ref: string, items: Record<string, { at: string; where: string }>): string[] {
+  return projectKey()
+    .namesBeside(items, project)
+    .map((name: string) => crypto.createHash('sha1').update(`${name}|${ref}|notes: да`).digest('hex'));
 }
 function notesAllowFile(): string {
   const { DATA_DIR } = protocol();
@@ -1784,7 +1787,7 @@ function notesGuard(project: string, what: string) {
       } catch {
         return false;
       }
-      return notesHead(text) === 'да' && Object.hasOwn(items, notesAllowSha(home, ref));
+      return notesHead(text) === 'да' && notesAllowShas(home, ref, items).some((sha) => Object.hasOwn(items, sha));
     });
   if (!ok)
     die(
@@ -1809,9 +1812,9 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
   const items = notesAllowRead();
-  const sha = notesAllowSha(project, ref);
-  if (off) delete items[sha];
-  else items[sha] = { at: new Date().toISOString(), where: `${project}|${ref}` };
+  const shas = notesAllowShas(project, ref, items);
+  if (off) for (const sha of shas) delete items[sha];
+  else items[shas[0]] = { at: new Date().toISOString(), where: `${project}|${ref}` };
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const ftmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(ftmp, JSON.stringify({ items }, null, 1) + '\n', 'utf8');
@@ -1845,13 +1848,8 @@ function runStarted(project: string, id: string) {
       bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j),
       bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap),
     ];
-    const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
-    return Math.max(
-      0,
-      ...bags.flatMap((bag) =>
-        ['runs', 'solo'].map((n) => Number(bag[n] && bag[n][key] && bag[n][key][id] && bag[n][key][id].started) || 0),
-      ),
-    );
+    const started = (all: any) => Number((projectKey().recsIn(all, project)[id] || {}).started) || 0;
+    return Math.max(0, ...bags.flatMap((bag) => [started(bag.runs), started(bag.solo)]));
   } catch {
     return 0;
   }
@@ -2985,9 +2983,8 @@ function roadmapBags(project: string): { runs: Record<string, any>; solo: Record
       bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap),
       bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j),
     ];
-    const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
     for (const bag of bags)
-      for (const n of ['runs', 'solo'] as const) Object.assign(out[n], (bag[n] && bag[n][key]) || {});
+      for (const n of ['runs', 'solo'] as const) Object.assign(out[n], projectKey().recsIn(bag[n], project));
   } catch {
     /* no data folder — the bags are empty */
   }
@@ -3499,11 +3496,10 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
     return;
   }
   const names = all.map((c: any) => c.name).join(', ') || 'копий нет';
-  const key = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
   const c = o.name
     ? all.find((x: any) => x.name === o.name || x.branch === o.name || x.branch === `kermach/${o.name}`)
     : at.copy
-      ? all.find((x: any) => key(x.path) === key(at.copy as string))
+      ? all.find((x: any) => projectKey().same(x.path, at.copy))
       : all.length === 1
         ? all[0]
         : undefined;
@@ -3544,6 +3540,7 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
     process.stdout.write(`${clean(out.join('\n'))}\n`);
     return;
   }
+  const key = projectKey().keyOf;
   const cwd = key(process.cwd());
   if (cwd === key(c.path) || cwd.startsWith(key(c.path) + path.sep))
     die(`вы в папке копии — её нельзя удалить отсюда. Сначала: cd "${at.main}"`, 4);

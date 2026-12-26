@@ -11,6 +11,7 @@ const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
 const rule = require('./check-close.js');
 const checkJob = require('./check-job.js');
+const { same } = require('./project-key.js');
 
 /** How long an agent has to go on before its tab decides the status again is for main.js; here is how long a stop written by close may be ahead of the status. */
 const STOP_MS = 5000;
@@ -119,7 +120,7 @@ function watch(d) {
       const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
       const shown = rule.shownOf(dataDir, project, c.id);
       const { job = '', root: jobAt = '' } = shown || {};
-      if (job && from && from === jobAt && !copy) {
+      if (job && same(from, jobAt) && !copy) {
         // The project itself does not have the work of the job: a check there would say nothing of it.
         const text = rule.say('lost', lang(), { line: checkJob.shownLine(shown, c) });
         await toPerson(c, { st: 'wait', why: 'start', text, head: rule.say('waits', lang(), { why: text, at: board.stamp() }) }, rule.question({ st: 'wait', why: 'start', text, head: '' }, lang()), 'criteria');
@@ -139,7 +140,7 @@ function watch(d) {
       if (r.st === 'green') {
         if (r.by === 'kept') return;
         // The work is still in the copy: the job, not the card, says so to the checker and to "Accept".
-        if (job && r.by === 'program' && copy === jobAt && d.jobPassed(c.id, job, r.line)) {
+        if (job && r.by === 'program' && same(copy, jobAt) && d.jobPassed(c.id, job, r.line)) {
           d.log(`${c.id}: команда проверки прошла в копии задания ${job} — задание «прошло»`);
           if (await put(c, 'в работе', r.head, () => ({}))) d.jobCarry();
           return;

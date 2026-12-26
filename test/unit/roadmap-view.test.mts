@@ -367,7 +367,7 @@ function plugin(
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data);
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
-  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
+  const key = require('../../plugins/roadmap/project-key.js').keyOf(project);
   let bag: any = { maxRuns: 1, ...saved(key) };
   const tabs: any[] = [];
   const api = require('../../plugins/roadmap/main.js')({

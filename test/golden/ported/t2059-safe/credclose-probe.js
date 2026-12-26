@@ -62,7 +62,7 @@ if (process.argv[2] === 'child') {
   git('add', '-A');
   git('commit', '-q', '-m', 'начало');
 
-  const key = path.resolve(PROJ).toLowerCase();
+  const key = fs.realpathSync.native(PROJ).toLowerCase();
   const tabs = new Map([['src', { sid: 'src', kind: 'claude', state: 'done', hidden: false, ownTitle: 'оркестратор' }]]);
   /** @type {any} */
   let settings = { runs: {} };

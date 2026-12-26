@@ -8,9 +8,9 @@
  * allow is what the person has approved in the window; lines is the command of a card as it was when its agent started.
  * Nothing is run here: verdict() says whether a command may be run.
  */
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const projectKey = require('./project-key.js');
 
 const DIR = 'check-allow';
 const FILE_MAX = 8 * 1024 * 1024;
@@ -69,12 +69,10 @@ class CheckError extends Error {
  * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean }} Verdict
  */
 
-/** @param {string} project */
-const projectKey = (project) => (POSIX ? path.resolve(project) : path.resolve(project).toLowerCase());
-/** The name of the files kept for a project. @param {string} project */
-const nameOf = (project) => crypto.createHash('sha1').update(projectKey(project)).digest('hex').slice(0, 16);
 /** @param {string} dataDir @param {string} project */
-const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${nameOf(project)}.json`);
+const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${projectKey.nameOf(project)}.json`);
+/** @param {string} dataDir @param {string} project */
+const formerOf = (dataDir, project) => projectKey.formerFiles(path.join(dataDir, DIR), project);
 /** The command of a card; one sign past the limit is enough to see that it is too long. @param {Card} card */
 const lineOf = (card) => String(card.check_run || '').trim().slice(0, LINE_MAX + 1);
 /**
@@ -89,23 +87,37 @@ function seen(s, card) {
   return { line, was: kept === undefined || (card.words && !kept) ? line : kept };
 }
 
-/** @param {string} dataDir @param {string} project @returns {Store} */
-function read(dataDir, project) {
-  const file = fileOf(dataDir, project);
-  let text;
+/** What one file keeps; null if there is no file. @param {string} file @param {string} [key] the project it must be of @returns {(Store & { mtime: number }) | null} */
+function readFile(file, key) {
+  let text, mtime;
   try {
-    if (fs.statSync(file).size > FILE_MAX) throw new Error(`more than ${FILE_MAX} bytes`);
+    const st = fs.statSync(file);
+    if (st.size > FILE_MAX) throw new Error(`more than ${FILE_MAX} bytes`);
+    mtime = st.mtimeMs;
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    if (/** @type {any} */ (e).code === 'ENOENT') return { project: projectKey(project), allow: [], lines: {} };
+    if (/** @type {any} */ (e).code === 'ENOENT') return null;
     throw new CheckError('broken', `${file}: ${/** @type {any} */ (e).message}`);
   }
   let s;
   try { s = JSON.parse(text); } catch { throw new CheckError('broken', file); }
-  const good = s && s.project === projectKey(project) && Array.isArray(s.allow) && s.allow.every((/** @type {any} */ a) => a && typeof a.pattern === 'string')
+  const good = s && (!key || s.project === key) && Array.isArray(s.allow) && s.allow.every((/** @type {any} */ a) => a && typeof a.pattern === 'string')
     && s.lines && typeof s.lines === 'object' && !Array.isArray(s.lines) && Object.values(s.lines).every((l) => typeof l === 'string');
   if (!good) throw new CheckError('broken', file);
-  return s;
+  return { ...s, mtime };
+}
+
+/** All that is kept for the project, under its former names too: what the person has approved counts together, of two commands of a card the later one. @param {string} dataDir @param {string} project @returns {Store} */
+function read(dataDir, project) {
+  const key = projectKey.keyOf(project);
+  const all = [...formerOf(dataDir, project).map((f) => readFile(f)), readFile(fileOf(dataDir, project), key)];
+  /** @type {Store} */
+  const out = { project: key, allow: [], lines: {} };
+  for (const s of all.filter((x) => x !== null).sort((a, b) => a.mtime - b.mtime)) {
+    for (const a of s.allow) if (!out.allow.some((x) => x.pattern === a.pattern)) out.allow.push(a);
+    Object.assign(out.lines, s.lines);
+  }
+  return out;
 }
 
 /** A whole text in place of a file of the data folder. @param {string} file @param {string} text */
@@ -126,8 +138,12 @@ function replace(file, text) {
     throw new CheckError('unsaved', `${file}: ${/** @type {any} */ (e).message}`);
   }
 }
-/** @param {string} dataDir @param {string} project @param {Store} s */
-const write = (dataDir, project, s) => replace(fileOf(dataDir, project), `${JSON.stringify(s, null, 1)}\n`);
+/** s is what read() has given, with the change: the former files are in it, and what was taken back must not return from them. @param {string} dataDir @param {string} project @param {Store} s */
+function write(dataDir, project, s) {
+  const former = formerOf(dataDir, project);
+  replace(fileOf(dataDir, project), `${JSON.stringify(s, null, 1)}\n`);
+  try { projectKey.drop(former); } catch (e) { throw new CheckError('unsaved', /** @type {any} */ (e).message); }
+}
 
 /**
  * The words of a command or a pattern: divided by spaces outside of double quotes, each word as it is written.
@@ -347,4 +363,4 @@ function remember(dataDir, project, cards) {
   };
 }
 
-module.exports = { verdict, keeps, ofJob, approve, forget, remember, projectKey, nameOf, replace, CheckError };
+module.exports = { verdict, keeps, ofJob, approve, forget, remember, projectKey: projectKey.keyOf, replace, CheckError };

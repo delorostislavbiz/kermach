@@ -6,6 +6,7 @@
  */
 const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
+const projectKey = require('./project-key.js');
 const rule = require('./check-close.js');
 
 /** The command that checks the work on a card: its own, else the one of its job; '' if there is none. @param {any} c @param {any} [job] the last job of the card */
@@ -21,7 +22,7 @@ const shownLine = (shown, c) => c.check_run || (shown && shown.job && shown.line
  */
 function cardIn(dataDir, project, c, root) {
   const shown = c.check_run || !root ? undefined : rule.shownOf(dataDir, project, c.id);
-  return shown && shown.root === root ? { ...c, ...checkAllow.ofJob(c, shownLine(shown, c)) } : c;
+  return shown && projectKey.same(shown.root, root) ? { ...c, ...checkAllow.ofJob(c, shownLine(shown, c)) } : c;
 }
 
 /** The "done" of the card is the one its job has brought, and the command has passed there. Such a "done" without check_run is judged by nobody else. @param {any} c @param {any} shown @param {any} job */

@@ -12,6 +12,7 @@ const { spawn, execFile } = require('child_process');
 const { findProgram, fullGit } = require('../../dist/main/find-program');
 const agents = require('./agents');
 const prompt = require('./prompt');
+const projectKey = require('./project-key');
 /** @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
@@ -282,10 +283,8 @@ const ANSWERS_MAX = 1024 * 1024;
 const ANSWER_HEAD = /^##\s+Ответ (?:человека|главной сессии)(?:\s.*)?$/;
 const FIELD_LINE = /^(?:Что сделать|Зачем|Файлы|Как проверить|Особые указания|Что сделано|Доказательство):/;
 
-/** The project key: the full path, on Windows without case. @param {string} project */
-const projectKey = (project) => (process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project));
-/** An answer fingerprint: project, card and text; an answer moved to another card will not match. @param {string} project @param {string} ref @param {string} text */
-const answerSha = (project, ref, text) => require('crypto').createHash('sha1').update(`${projectKey(project)}|${ref}|${text}`).digest('hex');
+/** An answer fingerprint: project, card and text; an answer moved to another card will not match. @param {string} name of the project (project-key.js) @param {string} ref @param {string} text */
+const answerSha = (name, ref, text) => require('crypto').createHash('sha1').update(`${name}|${ref}|${text}`).digest('hex');
 
 /**
  * The person answer sections from the card text: the text up to the next heading or card field, with edges stripped of empty lines.
@@ -442,9 +441,10 @@ function* answerSteps(dataDir, project, ref, text, now, from) {
       const mine = answerSections(next).pop();
       if (!mine || mine.head !== head) throw new Error('ответ не разобрался после записи');
       if (!sha1) {
-        sha1 = answerSha(project, ref, mine.text);
+        const name = projectKey.keyOf(project);
+        sha1 = answerSha(name, ref, mine.text);
         const items = readAnswers(dataDir);
-        items[sha1] = { at: board.stamp(), where: `${projectKey(project)}|${ref}` };
+        items[sha1] = { at: board.stamp(), where: `${name}|${ref}` };
         const af = path.join(dataDir, ANSWERS), atmp = `${af}.${process.pid}.tmp`;
         fs.writeFileSync(atmp, JSON.stringify({ items }, null, 1) + '\n', 'utf8');
         yield* renameRetry(atmp, af);
@@ -490,7 +490,8 @@ function answersOf(body, o = {}) {
     return '';
   }
   const { project, ref } = /** @type {{ project: string, ref: string }} */ (o);
-  return answerSections(body).filter((a) => Object.hasOwn(items, answerSha(project, ref, a.text))).map((a) => `${a.head}\n${a.text}`).join('\n\n');
+  const names = projectKey.namesBeside(items, project);
+  return answerSections(body).filter((a) => names.some((n) => Object.hasOwn(items, answerSha(n, ref, a.text)))).map((a) => `${a.head}\n${a.text}`).join('\n\n');
 }
 
 /**

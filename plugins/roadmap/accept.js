@@ -10,6 +10,7 @@ const size = require('./size');
 const board = require('./board');
 const { langOf, langName, nameIn } = require('./prompt');
 const checkClose = require('./check-close');
+const projectKey = require('./project-key');
 
 /** How many card lines go into the check list: on a big board the output does not swell, the rest is in the files. */
 const MAX_CARDS = 80;
@@ -141,11 +142,10 @@ function recsOf(project, dataDir) {
   const dd = dataDir || dataDirOf();
   if (!dd || !project) return {};
   const bag = (/** @type {string} */ f, /** @type {(j: any) => any} */ pick) => { try { return pick(JSON.parse(fs.readFileSync(f, 'utf8'))) || {}; } catch { return {}; } };
-  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
   /** @type {Record<string, any>} */
   const out = {};
   for (const b of [bag(path.join(dd, '..', '..', 'settings.json'), (j) => j.pluginSettings.roadmap), bag(path.join(dd, 'run-state.json'), (j) => j)]) {
-    for (const n of ['runs', 'solo']) for (const [id, v] of Object.entries((b[n] && b[n][key]) || {})) if (v && typeof v === 'object') out[id] = { ...(out[id] || {}), ...v };
+    for (const n of ['runs', 'solo']) for (const [id, v] of Object.entries(projectKey.recsIn(b[n], project))) if (v && typeof v === 'object') out[id] = { ...(out[id] || {}), ...v };
   }
   return out;
 }

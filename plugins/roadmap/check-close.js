@@ -16,6 +16,7 @@ const { execFile } = require('child_process');
 const { fullGit } = require('../../dist/main/find-program');
 const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
+const projectKey = require('./project-key.js');
 const checkRun = require('./check-run.js');
 
 const DIR = 'check-results';
@@ -135,7 +136,7 @@ const tail = (s, max) => { const t = plain(s).trim(); return t.length > max ? `�
 // ── What is kept ──
 
 /** @param {string} dataDir @param {string} project */
-const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${checkAllow.nameOf(project)}.json`);
+const fileOf = (dataDir, project) => path.join(dataDir, DIR, `${projectKey.nameOf(project)}.json`);
 /** The last text of a file that was read. @type {Map<string, { at: number, key: string, s: Store }>} */
 const cache = new Map();
 /** Files that were there and could not be read, and why: for the log. @type {Map<string, string>} */
@@ -153,22 +154,38 @@ function textOf(file) {
   }
 }
 
+/** The records of one project from two files, b is the later one. What the person has decided stays, whatever was written later. @param {Store} a @param {Store} b @returns {Store} */
+function together(a, b) {
+  const cards = { ...a.cards, ...b.cards };
+  for (const [id, { ok }] of Object.entries(a.cards)) if (ok && ok.by === 'person' && !cards[id].ok) cards[id] = { ...cards[id], ok };
+  const out = { ...a, ...b, project: a.project, since: a.since && b.since ? Math.min(a.since, b.since) : a.since || b.since, cards };
+  if (a.shown) out.shown = { ...a.shown, ...b.shown };
+  if (a.phases) {
+    const phases = out.phases = { ...a.phases, ...b.phases };
+    for (const [id, { skip }] of Object.entries(a.phases)) if (skip && !phases[id].skip) phases[id] = { ...phases[id], skip };
+  }
+  return out;
+}
+
 /** @param {string} dataDir @param {string} project @param {boolean} [now] @returns {Store} */
 function read(dataDir, project, now = false) {
   const file = fileOf(dataDir, project);
   const had = cache.get(file);
   if (had && !now && Date.now() - had.at < FRESH_MS) return had.s;
-  let key = '';
-  try { const st = fs.statSync(file); key = `${st.mtimeMs}:${st.size}`; } catch { /* there is none yet */ }
+  /** The file and those kept under former names of the project, the older first. */
+  const files = [...projectKey.formerFiles(path.dirname(file), project), file].flatMap((f) => {
+    try { const st = fs.statSync(f); return [{ f, at: st.mtimeMs, size: st.size }]; } catch { return []; /* there is none yet */ }
+  }).sort((a, b) => a.at - b.at);
+  const key = files.map((x) => `${x.f === file ? '' : x.f}${x.at}:${x.size}`).join('|');
   if (had && had.key === key) { had.at = Date.now(); return had.s; }
   /** @type {Store} */
-  let s = { project: checkAllow.projectKey(project), since: 0, cards: {} };
+  let s = { project: projectKey.keyOf(project), since: 0, cards: {} };
   // A file that cannot be read is as none: the results are lost, and so is which cards were seen not done. A "done" written while no window was open is then taken as an old one, unless the program has started its agent.
-  if (key) try {
-    const j = JSON.parse(textOf(file));
-    if (!(j && j.project === s.project && j.cards && typeof j.cards === 'object')) throw new Error('not the results of this project');
-    s = j;
-  } catch (e) { damaged.set(file, `${file}: ${/** @type {any} */ (e).message}`); }
+  for (const { f } of files) try {
+    const j = JSON.parse(textOf(f));
+    if (!(j && (f !== file || j.project === s.project) && j.cards && typeof j.cards === 'object')) throw new Error('not the results of this project');
+    s = together(s, j);
+  } catch (e) { damaged.set(file, `${f}: ${/** @type {any} */ (e).message}`); }
   Object.assign(s.cards, unsaved.get(file));
   cache.set(file, { at: Date.now(), key, s });
   return s;
@@ -197,6 +214,7 @@ function change(dataDir, project, fn) {
     }
   }
   try {
+    const former = projectKey.formerFiles(path.dirname(file), project);
     const s = read(dataDir, project, true);
     const ch = fn(s);
     for (const [id, r] of Object.entries(ch)) if (r) s.cards[id] = r; else delete s.cards[id];
@@ -205,6 +223,7 @@ function change(dataDir, project, fn) {
       checkAllow.replace(file, `${JSON.stringify(s)}\n`);
       unsaved.delete(file);
       cache.delete(file);
+      try { projectKey.drop(former); } catch { /* they are read with this one until the next write */ }
     } catch (e) {
       unsaved.set(file, { ...unsaved.get(file), .../** @type {Record<string, Rec>} */ (ch) });
       throw e;
@@ -231,7 +250,7 @@ function reshow(dataDir, project, fn) {
 const show = (dataDir, project, id, shown) => reshow(dataDir, project, (all) => {
   const { job = '', root = '' } = all[id] || {};
   // The work of the job is judged once more.
-  all[id] = { ...(job && root === shown.root ? { job } : {}), ...shown };
+  all[id] = { ...(job && projectKey.same(root, shown.root) ? { job } : {}), ...shown };
 });
 
 /** The card is given to the person because of the last answer of its command. @param {string} dataDir @param {string} project @param {string} id */
@@ -452,7 +471,7 @@ async function settle(o) {
   const absent = v.st === 'new' && !!v.later;
   if (v.st !== 'ok' && !absent) return waiting(v, lang);
   let at = board.stamp();
-  const copy = path.resolve(root) === path.resolve(project) ? {} : { root };
+  const copy = projectKey.same(root, project) ? {} : { root };
   if (absent) show(dataDir, project, card.id, { st: 'failed', why: 'noFile', line: v.line, code: -1, out: '', at, ...copy });
   let code = -1, out = '', same = false, head = say('noFile', lang, { at });
   /** @type {'' | 'timeout' | 'noFile'} */
@@ -540,7 +559,7 @@ async function close(o) {
   };
   const before = decided();
   if (before) return before;
-  const copy = path.resolve(o.root) === path.resolve(project) ? '' : o.root;
+  const copy = projectKey.same(o.root, project) ? '' : o.root;
   if (copy) unaccept(dataDir, copy, card.id);
   const near = () => (!copy ? nearOf(require('./accept.js').recsOf(project, dataDir), card.id, (id) => board.oneCard(project, id)) : []);
   const r = await settle({
@@ -582,7 +601,7 @@ function question(r, lang, why = 'limit') {
 /** Whether the folder is a copy of the project (a work tree of the same repository). @param {string} project @param {string} dir */
 async function isCopy(project, dir) {
   const [a, b] = await Promise.all([project, dir].map((d) => git(d, ['rev-parse', '--path-format=absolute', '--git-common-dir'])));
-  return !!a && !!b && path.resolve(a.trim()) === path.resolve(b.trim());
+  return !!a && !!b && projectKey.same(a.trim(), b.trim());
 }
 
 module.exports = { change, held, damage, byPerson, any, look, accept, accepted, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };

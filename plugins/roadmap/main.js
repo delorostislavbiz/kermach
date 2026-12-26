@@ -44,6 +44,7 @@ const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
 const checkAllow = require('./check-allow');
+const projectKey = require('./project-key');
 const checkWatch = require('./check-watch');
 const checkClose = require('./check-close');
 const checkShow = require('./check-show');
@@ -713,6 +714,8 @@ const live = new Set();
 
 /** The ctx.settings bags keyed by "project path" (t1196, d210, d218): launches, attempt count, compose and new-card tabs, whether the panel is open, the roadmap check (t1438), the phase check (t1439), the checker cost and card placement (t1990). */
 const BY_PROJECT = ['runs', 'past', 'compose', 'newcard', 'orch', 'openIn', 'review', 'phaseReview', 'solo', 'gradeCost', 'stalls'];
+/** What goes over when the project had another name in the bags (project-key.js); single: one record per project. */
+const BY_NAME = { byCard: ['runs', 'past', 'phaseReview', 'solo', 'gradeCost', 'stalls', 'companions'], single: ['compose', 'newcard', 'orch', 'openIn', 'review'] };
 
 /** The task of the fresh roadmap checker (t1438): the review-roadmap.md template, an own copy is in the plugin data folder, like compose.md. */
 const REVIEW = 'review-roadmap.md';
@@ -1011,8 +1014,10 @@ function forgetOld(s, own, b, now = Date.now()) {
  *   terminals: () => Promise<any>, onState: (cb: (m: any) => void) => () => void, openTab: (o: any) => Promise<any> }} ctx */
 module.exports = (ctx) => {
   const project = ctx.project.path;
-  /** The project key in openIn: the full path, on Windows case-insensitive. */
-  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
+  /** The name of the project in the bags: one for every way to write its folder (project-key.js). */
+  const key = projectKey.keyOf(project);
+  /** A message sent before may wait for its answer under the path as it was written. */
+  const tgKeys = [...new Set([key, projectKey.asWritten(project)])];
   let stopped = false;
   /** @type {{ close: () => void } | null} */
   let watcher = null;
@@ -1113,6 +1118,13 @@ module.exports = (ctx) => {
     gradeWake(refusedUntil);
     return false;
   };
+  {
+    const bag = projectKey.moved(ctx.settings.get(), project, BY_NAME);
+    if (bag) {
+      const r = ctx.settings.set(bag);
+      ctx.log(r && r.refused ? `настройки: записи проекта под прежним написанием пути не перенесены — ${r.refused}` : 'настройки: записи проекта под прежним написанием пути перенесены под его полный путь');
+    }
+  }
   // The code map (t840): built and updated in the background, in a separate process (codemap\host.js: one executor per program).
   // The map is in the project .kermach\codemap\, only if .kermach already exists: we do not write into foreign folders. The unsubscribe is in stop().
   // If .kermach is not there (the folder was not created yet or it vanished), look once per MAP_WAIT_MS: when it appears, the map is built without reopening the window (t876).
@@ -3693,7 +3705,7 @@ module.exports = (ctx) => {
     stallBuf.delete(id);
     if (!stallsOf()[id]) return;
     if (!patchStalls({ [id]: null })) return;
-    if (telegram) telegram.close(key, id);
+    if (telegram) for (const k of tgKeys) telegram.close(k, id);
     ctx.log(`${id}: карта больше не стоит — ${how}`);
   };
   /**
@@ -4292,7 +4304,7 @@ module.exports = (ctx) => {
    * t1498: an owner reply from the Telegram group goes into the card as a person answer (grader.answer, fingerprint), then to the agent (deliverAnswer), like kermach roadmap answer.
    * Foreign accounts, messages without a reply and "irreversible / prod" questions are cut off by telegram.js; here only the card of this project. The answer is a line for the bot.
    */
-  const tgOff = telegram ? telegram.watch(key, async ({ card, text }) => {
+  const tgOffs = (telegram ? tgKeys : []).map((/** @type {string} */ k) => telegram.watch(k, async (/** @type {{ card: string, text: string }} */ { card, text }) => {
     const c = cardNowOf(card);
     if (!c) return { say: `${card}: карты больше нет — ответ не записан.`, done: true };
     if (c.status !== 'ждёт ответа') return { say: `${card}: карта уже не ждёт ответа (статус «${c.status}») — ответ не записан.`, done: true };
@@ -4307,7 +4319,7 @@ module.exports = (ctx) => {
     // t2021: an unclear write is not "did not go": the answer could have arrived, a repeat would give it to the agent twice.
     if (d && d.unsure) return { say: `${card}: ответ записан в карту; ${d.why}.`, done: true, saved: true };
     return { say: d && d.sent ? `${card}: ответ записан в карту, агент его получил.` : `${card}: ответ записан в карту, агенту пока не ушёл — ${d && d.why ? d.why : 'причина неизвестна'}.`, done: true, saved: true };
-  }) : () => {};
+  }));
 
   // ——— The card checker (t1330) ———
   /** The tab field state relative to our own line (t1653): first the screen with colors, if there are no colors, plain text. @param {string} sid @param {string} text */
@@ -5924,19 +5936,21 @@ module.exports = (ctx) => {
       credLaterText = text;
     } catch (e) { ctx.log(`кредиты: повтор записи запуска не сохранён в ${credLaterFile}: ${why(e)} — при закрытии окна он пропадёт`); }
   };
-  if (credLaterFile) {
+  // The name of the project may have been another one when the window was closed.
+  for (const file of credLaterFile ? [credLaterFile, ...projectKey.formerFiles(path.dirname(credLaterFile), project)] : []) {
     try {
-      const text = fs.readFileSync(credLaterFile, 'utf8');
+      const text = fs.readFileSync(file, 'utf8');
       const j = JSON.parse(text);
-      const later = j && typeof j === 'object' && j.project === key && j.later && typeof j.later === 'object' ? j.later : {};
+      const later = j && typeof j === 'object' && (file !== credLaterFile || j.project === key) && j.later && typeof j.later === 'object' ? j.later : {};
       for (const [cid, f] of Object.entries(later)) {
         if (!/^t\d{1,6}$/.test(cid) || !f || typeof f !== 'object' || !f.rec || typeof f.rec !== 'object' || typeof f.job !== 'string') continue;
         credRunLater.set(cid, { rec: f.rec, job: f.job, fails: Number(f.fails) || 0, next: 0, why: String(f.why || '') });
       }
-      credLaterText = text;
+      if (file === credLaterFile) credLaterText = text;
+      else { credLaterSave(); projectKey.drop([file]); }
       if (credRunLater.size) ctx.log(`кредиты: после прошлого окна не записаны записи запуска карт ${[...credRunLater.keys()].join(', ')} — пробую снова`);
     } catch (e) {
-      if (!e || /** @type {any} */ (e).code !== 'ENOENT') ctx.log(`кредиты: ${credLaterFile} не прочитан: ${why(e)}`);
+      if (!e || /** @type {any} */ (e).code !== 'ENOENT') ctx.log(`кредиты: ${file} не прочитан: ${why(e)}`);
     }
   }
   /**
@@ -7053,7 +7067,7 @@ module.exports = (ctx) => {
       return { error: `нет команды ${cmd}` };
     },
     // Running waves go to the file with the stop time until stopped: after the window opens they are "interrupted" (t1422).
-    stop(/** @type {string} */ how) { if (!stopped) { stallBye(how); tellBye(how); } for (const sid of [...hushedMine]) hushTab(sid, false); clearTimeout(stallFirst); saveWaves(Date.now()); stopped = true; cmdChecks.stop(); allChecks.stop(); GRADE_LINE.subs.delete(lineSub); for (const k of held) grader.release(k, GRADE_ADOPT_MS); held.clear(); if (wake) { clearTimeout(wake.h); wake = null; } if (checkedTimer) { clearTimeout(checkedTimer); checkedTimer = null; } if (credRetry) { clearTimeout(credRetry); credRetry = null; } if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; } clearTimeout(warm); if (shotTimer) clearTimeout(shotTimer); live.delete(sync); if (tellTimer) clearTimeout(tellTimer); if (stallTimer) clearTimeout(stallTimer); clearInterval(stallIv); tgOff(); if (answerTimer) clearTimeout(answerTimer); unwatch(); for (const t of closers.values()) clearTimeout(t); closers.clear(); if (mapWait) clearTimeout(mapWait); offMap(); },
+    stop(/** @type {string} */ how) { if (!stopped) { stallBye(how); tellBye(how); } for (const sid of [...hushedMine]) hushTab(sid, false); clearTimeout(stallFirst); saveWaves(Date.now()); stopped = true; cmdChecks.stop(); allChecks.stop(); GRADE_LINE.subs.delete(lineSub); for (const k of held) grader.release(k, GRADE_ADOPT_MS); held.clear(); if (wake) { clearTimeout(wake.h); wake = null; } if (checkedTimer) { clearTimeout(checkedTimer); checkedTimer = null; } if (credRetry) { clearTimeout(credRetry); credRetry = null; } if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; } clearTimeout(warm); if (shotTimer) clearTimeout(shotTimer); live.delete(sync); if (tellTimer) clearTimeout(tellTimer); if (stallTimer) clearTimeout(stallTimer); clearInterval(stallIv); for (const off of tgOffs) off(); if (answerTimer) clearTimeout(answerTimer); unwatch(); for (const t of closers.values()) clearTimeout(t); closers.clear(); if (mapWait) clearTimeout(mapWait); offMap(); },
   };
 };
 module.exports.prune = prune;
