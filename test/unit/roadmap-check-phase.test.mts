@@ -1,0 +1,441 @@
+// The check of the whole project (check_all of the passport) at the end of a phase: it goes when all cards of the phase are
+// done and no agent is at work, and a phase whose check is not green is not given to acceptance. The real main part of the
+// roadmap and the built CLI on a board of files; the command is a script of the test, which writes down that it was run.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
+const guard = require('../guard.cjs');
+const board = require('../../plugins/roadmap/board.js');
+const allow = require('../../plugins/roadmap/check-allow.js');
+
+const LINE = 'node check.cjs';
+const FLAG = 'СТОП-НАГРУЗКА.txt';
+/** Writes down its run outside of the project, waits while the file `hold` is there and ends as the file `code` says. */
+const CHECK = `const fs = require('fs');
+fs.appendFileSync('../runs.txt', 'run\\n');
+while (fs.existsSync('../hold')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+console.log('total 1180, expected 1200');
+process.exit(Number(fs.readFileSync('../code', 'utf8')));
+`;
+type Card = { status?: string; phase?: string; closed?: string };
+const cardFile = (id: string, c: Card) =>
+  `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2020-01-01 09:00\n${c.closed ? `closed: ${c.closed}\n` : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: by eye.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
+const phaseFile = (id: string, status = 'идёт') =>
+  `---\nid: ${id}\nstatus: ${status}\n---\n# Phase ${id}\nЦель: a phase.\nПризнаки готовности:\n- [ ] one\n`;
+
+const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const until = async (what: () => unknown, ms = 15000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (what()) return true;
+  return !!what();
+};
+
+const open: { stop: () => void; dir: string }[] = [];
+const dirs: string[] = [];
+beforeEach(() => {
+  vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+});
+afterEach(async () => {
+  for (const o of open.splice(0)) {
+    o.stop();
+    // A check that was cut off holds its folder until this process has ended it.
+    await until(() => {
+      try {
+        fs.rmSync(o.dir, { recursive: true, force: true });
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  }
+  vi.unstubAllEnvs();
+});
+// A check that ended as the window was closed still writes its result, into a folder that is gone by then.
+afterAll(async () => {
+  await rest(1000);
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+beforeAll(() => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-phase-set-'));
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
+  require('../../dist/main/settings.js').load(data);
+  fs.rmSync(data, { recursive: true, force: true });
+});
+
+type Opt = { code?: number; line?: string; approved?: boolean; git?: boolean; phases?: Record<string, string> };
+function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-phase-'));
+  dirs.push(dir);
+  const project = path.join(dir, 'shop');
+  const root = path.join(project, '.kermach', 'roadmap');
+  const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
+  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(path.join(project, 'check.cjs'), CHECK);
+  fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
+  const passport = (line: string) =>
+    fs.writeFileSync(
+      path.join(root, 'passport.md'),
+      `---\ncard_check: нет\n${line ? `check_all: ${line}\n` : ''}---\n# Passport\n\n## Что это\nA shop.\n`,
+    );
+  passport(o.line ?? LINE);
+  for (const [id, st] of Object.entries(o.phases ?? { f1: 'идёт' }))
+    fs.writeFileSync(path.join(root, `${id}.md`), phaseFile(id, st));
+  for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
+  if (o.git) execFileSync('git', ['init', '-q'], { cwd: project });
+  if (o.approved !== false)
+    allow.approve(data, project, { id: 't0', check_run: LINE }, { line: LINE, pattern: LINE, at: '2020-01-01 09:00' });
+  let bag: any = { stall: { pollSec: 0.04, firstSec: 0.04, gatherSec: 0.04 } };
+  const tabs: any[] = [];
+  const log: string[] = [];
+  const notes: string[] = [];
+  const make = () =>
+    require('../../plugins/roadmap/main.js')({
+      id: 'roadmap',
+      project: { id: 'p1', name: 'shop', path: project },
+      dataDir: data,
+      log: (m: string) => log.push(m),
+      settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+      send: () => true,
+      readTab: async () => ({ text: '' }),
+      writeTab: async () => ({ ok: true }),
+      terminals: async () => ({ tabs: structuredClone(tabs), waiting: [] }),
+      onState: () => () => {},
+      openTab: async (t: any) => {
+        const sid = `s${tabs.length + 1}`;
+        const tab = { sid, kind: t.kind, state: 'working', alive: true, pid: 4, ownTitle: t.title };
+        tabs.push(tab);
+        return { session: structuredClone(tab) };
+      },
+      showTab: async () => ({ ok: true }),
+      notify: (n: any) => notes.push(String(n.text)),
+    });
+  let api: any = null;
+  open.push({ stop: () => api?.stop('test'), dir });
+  const file = (id: string) => path.join(root, `${id}.md`);
+  const p = {
+    project,
+    log,
+    notes,
+    tabs,
+    passport,
+    text: (id: string) => fs.readFileSync(file(id), 'utf8'),
+    status: (id = 't1') => /^status: (.*)$/m.exec(p.text(id))![1],
+    head: (key: string, id = 'f1') => (new RegExp(`^${key}: (.*)$`, 'm').exec(p.text(id)) ?? ['', ''])[1],
+    runs: () =>
+      (fs.existsSync(path.join(dir, 'runs.txt')) ? fs.readFileSync(path.join(dir, 'runs.txt'), 'utf8') : '').split('\n')
+        .length - 1,
+    code: (n: number) => fs.writeFileSync(path.join(dir, 'code'), String(n)),
+    /** The command goes on until it is let go. */
+    hold: (on: boolean) =>
+      on ? fs.writeFileSync(path.join(dir, 'hold'), '') : fs.rmSync(path.join(dir, 'hold'), { force: true }),
+    /** The load flag of the project: a heavy check waits for its removal. */
+    load: (on: boolean) =>
+      on ? fs.writeFileSync(path.join(project, FLAG), '') : fs.rmSync(path.join(project, FLAG), { force: true }),
+    put: (status: string, id = 't1') =>
+      fs.writeFileSync(
+        file(id),
+        p
+          .text(id)
+          .replace(/^closed: .*\n/m, '')
+          .replace(
+            /^status: .*$/m,
+            () => `status: ${status}${status === 'готово' ? `\nclosed: ${board.stamp()}` : ''}`,
+          ),
+      ),
+    add: (id: string, c: Card) => fs.writeFileSync(file(id), cardFile(id, c)),
+    handle: (...a: any[]): Promise<any> => api.handle(...a),
+    /** What the window is told of the check of the phase. */
+    said: async (id = 'f1') => ((await api.handle('board')).phaseChecks ?? {})[id],
+    /** The report of the phase: the window offers it with the acceptance. */
+    report: async (id = 'f1') => ((await api.handle('board')).reports ?? {})[id],
+    open: async () => {
+      api = make();
+      await api.handle('board');
+      await rest(600);
+    },
+    shut: () => api.stop('test'),
+    launch: async (id = 't1') => {
+      const r = await api.handle('run', id, {});
+      expect(r.error).toBeUndefined();
+      await until(() => p.status(id) === 'в работе');
+      await rest(300);
+    },
+    /** kermach roadmap accept fN */
+    accept: (...more: string[]) =>
+      new Promise<{ code: number; out: string }>((done) => {
+        fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag));
+        const env = guard.scrub(process.env);
+        for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
+        delete env.ELECTRON_RUN_AS_NODE;
+        const c = spawn(process.execPath, [CLI, 'roadmap', 'accept', ...(more.length ? more : ['f1'])], {
+          cwd: project,
+          windowsHide: true,
+          env: guard.childOptions({
+            ...env,
+            KERMACH_PIPE: guard.mintPipe('test'),
+            KERMACH_DATA: path.join(dir, 'data'),
+            APPDATA: path.join(dir, 'appdata'),
+          }),
+        });
+        let out = '';
+        c.stdout.on('data', (d) => (out += d));
+        c.stderr.on('data', (d) => (out += d));
+        c.on('close', (code) => done({ code: code ?? -1, out }));
+      }),
+  };
+  return p;
+}
+/** The steps of acceptance the main session gets. */
+const STEPS = '1. Признаки готовности.';
+
+describe('the check of the project at the end of a phase', { timeout: 60000 }, () => {
+  it('code 1: the phase is not given to acceptance', async () => {
+    const p = start({ t1: {} }, { git: true });
+    await p.open();
+    p.put('готово');
+    await until(() => p.head('check_result'), 8000);
+    expect(p.runs(), 'the command was run').toBe(1);
+    expect(p.head('check_result')).toMatch(/^не прошла, код 1 — \d{4}-\d\d-\d\d \d\d:\d\d$/);
+    expect(await p.said()).toMatchObject({ st: 'failed', code: 1, out: 'total 1180, expected 1200' });
+    expect(await p.report(), 'the report of the phase').toBeUndefined();
+    expect(fs.existsSync(path.join(p.project, '.kermach', 'reports', 'f1.md'))).toBe(false);
+    expect((await p.handle('accept', 'f1')).text, 'the button of the window').toBeUndefined();
+    const r = await p.accept();
+    expect(r.code, r.out).toBe(4);
+    expect(r.out).toContain('total 1180, expected 1200');
+    expect(r.out).not.toContain(STEPS);
+    expect(p.runs(), 'the same files are not checked twice').toBe(1);
+  });
+
+  it('code 0: the phase is given to acceptance, and the check is made once', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    await p.open();
+    p.put('готово');
+    await until(() => p.head('check_result'), 8000);
+    expect(p.head('check_result')).toMatch(/^прошла — \d{4}-/);
+    await rest(1000);
+    expect(await p.said()).toMatchObject({ st: 'passed' });
+    expect(await p.report()).toBeTruthy();
+    const r = await p.accept();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(STEPS);
+    p.shut();
+    await p.open();
+    expect(p.runs()).toBe(1);
+  });
+
+  it('a card at work in another phase holds the check, and it goes after that card', async () => {
+    const p = start({ t1: {}, t2: { phase: 'f2' } }, { code: 0, phases: { f1: 'идёт', f2: 'идёт' } });
+    await p.open();
+    p.put('готово');
+    await rest(1500);
+    expect(p.runs(), 'an agent is at work').toBe(0);
+    expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t2'] });
+    const r = await p.accept();
+    expect([r.code, p.runs()], r.out).toEqual([4, 0]);
+    expect(r.out).toContain('t2');
+    p.put('ждёт ответа', 't2');
+    await until(() => p.head('check_result'), 8000);
+    expect(p.runs()).toBe(1);
+    expect(await p.report()).toBeTruthy();
+  });
+
+  it('an agent that has written "done" and still goes on in its tab holds the check', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    p.put('готово');
+    await rest(1500);
+    await p.handle('sync');
+    await rest(500);
+    expect(p.runs(), 'the tab is at work').toBe(0);
+    p.tabs[0].state = 'done';
+    await p.handle('sync');
+    await until(() => p.runs() === 1, 8000);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('an agent that has started while the check waited for its turn holds it too', async () => {
+    const p = start(
+      { t1: {}, t2: { phase: 'f2', status: 'в очереди' } },
+      { code: 0, phases: { f1: 'идёт', f2: 'идёт' } },
+    );
+    p.load(true);
+    await p.open();
+    p.put('готово');
+    await rest(1500);
+    expect(p.runs(), 'the load flag is there').toBe(0);
+    p.put('в работе', 't2');
+    p.load(false);
+    // The flag is looked at every five seconds.
+    await rest(7000);
+    expect(p.runs(), 'an agent is at work').toBe(0);
+    p.put('готово', 't2');
+    await until(() => p.head('check_result', 'f2'), 8000);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('a red check beside an agent that has started meanwhile does not count, and is made again after it', async () => {
+    const p = start(
+      { t1: {}, t2: { phase: 'f2', status: 'в очереди' } },
+      { phases: { f1: 'идёт', f2: 'идёт' }, git: true },
+    );
+    await p.open();
+    p.hold(true);
+    p.put('готово');
+    await until(() => p.runs() === 1);
+    p.put('в работе', 't2');
+    fs.writeFileSync(path.join(p.project, 't2.txt'), 'half\n');
+    await rest(500);
+    p.hold(false);
+    await rest(1500);
+    expect(p.head('check_result')).toBe('');
+    expect(p.notes.join('\n')).not.toContain('f1');
+    p.code(0);
+    p.put('ждёт ответа', 't2');
+    await until(() => p.head('check_result'), 8000);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect(p.runs()).toBe(2);
+  });
+
+  it('two phases that are over get one check, an accepted one gets none', async () => {
+    const done = { status: 'готово', closed: '2020-01-02 10:00' };
+    const p = start(
+      { t1: done, t2: { ...done, phase: 'f2' }, t3: { ...done, phase: 'f3' } },
+      { code: 0, phases: { f1: 'идёт', f2: 'идёт', f3: 'готова' } },
+    );
+    await p.open();
+    await until(() => p.head('check_result') && p.head('check_result', 'f2'), 8000);
+    await rest(800);
+    expect([p.runs(), p.head('check_result', 'f3')]).toEqual([1, '']);
+    expect(p.head('check_result', 'f2')).toMatch(/^прошла/);
+  });
+
+  it('a red check is told once and is not made again by itself', async () => {
+    const p = start();
+    await p.open();
+    p.put('готово');
+    await until(() => p.notes.some((x) => x.includes('f1')), 8000);
+    // The program writes into the file of the phase, and somebody into another card.
+    p.add('t7', { status: 'в очереди', phase: '' });
+    await rest(1500);
+    p.shut();
+    await p.open();
+    expect(p.runs()).toBe(1);
+    expect(p.notes.filter((x) => x.includes('f1'))).toHaveLength(1);
+  });
+});
+
+describe('the way out of a red check', { timeout: 60000 }, () => {
+  const red = { t1: { status: 'готово', closed: '2020-01-02 10:00' } };
+
+  it('accept makes the check by itself while the window is closed, and again after the files were corrected', async () => {
+    const p = start(red);
+    const one = await p.accept();
+    expect([one.code, p.runs()], one.out).toEqual([4, 1]);
+    expect(p.head('check_result')).toMatch(/^не прошла/);
+    p.code(0);
+    const two = await p.accept();
+    expect([two.code, p.runs()], two.out).toEqual([0, 2]);
+    expect(two.out).toContain(STEPS);
+  });
+
+  it('the button of the window makes it again', async () => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    p.code(0);
+    expect((await p.handle('phaseCheck', 'f1')).error).toBeUndefined();
+    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect(await p.report()).toBeTruthy();
+  });
+
+  it('a new card in the phase: the check goes when it is done', async () => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    p.add('t9', {});
+    await rest(800);
+    p.code(0);
+    p.put('готово', 't9');
+    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    expect(p.runs()).toBe(2);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+  });
+
+  it('the person may accept without the check, and it is said', async () => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    const r = await p.accept('f1', '--without-check');
+    expect([r.code, p.runs()], r.out).toEqual([0, 1]);
+    expect(r.out).toContain(STEPS);
+    expect(r.out.split('\n').slice(0, 2).join('\n')).toContain('Общая проверка проекта не пройдена');
+    expect((await p.handle('accept', 'f1', { without: true })).text).toContain('Общая проверка проекта не пройдена');
+    p.put('готова', 'f1');
+    await until(() => p.head('check_result').startsWith('принято'), 8000);
+    expect(p.head('check_result')).toMatch(/^принято без общей проверки — \d{4}-/);
+    expect(p.status('f1')).toBe('готова');
+  });
+});
+
+describe('the consent of the person', { timeout: 60000 }, () => {
+  it('a command nobody has approved is not run, and after the consent the phase is checked', async () => {
+    const p = start({ t1: {} }, { code: 0, approved: false });
+    await p.open();
+    p.put('готово');
+    await until(() => p.notes.some((x) => x.includes('f1')), 8000);
+    expect(p.notes.join('\n')).toContain(LINE);
+    expect(await p.said()).toMatchObject({ st: 'ask' });
+    const r = await p.accept();
+    expect([r.code, p.runs()], r.out).toEqual([4, 0]);
+    expect(r.out).toContain(LINE);
+    expect((await p.handle('checkState', 'passport')).st).toBe('new');
+    expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
+    await until(() => p.head('check_result'), 8000);
+    expect(p.runs()).toBe(1);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+  });
+
+  it.each([
+    ['changed', 'node --version'],
+    ['taken out', ''],
+  ])('a command an agent has %s after its launch is not run and opens nothing', async (_how, line) => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    p.passport(line);
+    p.put('готово');
+    p.tabs[0].state = 'done';
+    await p.handle('sync');
+    await rest(1500);
+    expect(p.runs()).toBe(0);
+    expect(await p.said()).toMatchObject({ st: 'ask' });
+    expect(await p.report()).toBeUndefined();
+    expect((await p.accept()).code).toBe(4);
+    expect((await p.handle('checkState', 'passport')).was).toBe(LINE);
+  });
+});
+
+it('a board without the key goes as before', { timeout: 60000 }, async () => {
+  const p = start({ t1: {} }, { line: '' });
+  await p.open();
+  p.put('готово');
+  await rest(1500);
+  expect(await p.report()).toBeTruthy();
+  expect(await p.said()).toBeUndefined();
+  const r = await p.accept();
+  expect(r.code, r.out).toBe(0);
+  expect(r.out).toContain(STEPS);
+  expect(r.out.slice(0, r.out.indexOf('1. Признаки готовности'))).not.toMatch(/общ(?:ая|ей) проверк/i);
+  expect(p.text('f1')).toBe(phaseFile('f1'));
+  expect(p.runs()).toBe(0);
+});
