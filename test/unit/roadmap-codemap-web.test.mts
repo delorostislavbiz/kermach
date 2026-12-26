@@ -127,6 +127,9 @@ li:nth-child(2n + 1 of .nth), a[href$='.fake'], [data-x=".fake"], *|*.space { co
   @apply font-bold fake.fake;
   color: red;
 }
+@nest .nested & { color: red } /*> .nested */
+.outer { @nest & > .nest-in { color: red } } /*> .outer .nest-in */
+.outer-2 { @at-root .at-root { color: red } } /*> .outer-2 .at-root */
 @media screen and (max-width: 10.5px) { .media { color: red } } /*> .media */
 @supports (display: grid) and (not (--fake: 1)) { .supports { color: red } } /*> .supports */
 @container card (min-width: 1px) { .container { color: red } } /*> .container */
@@ -371,20 +374,49 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
   it('a name of the code is answered by the code alone, letter for letter as without styles', () => {
     for (const name of ['open', 'close', 'toggle', 'main', 'render', 'LIMIT', 'title', 'body', 'go']) {
       for (const cmd of ['find', 'callers', 'calls']) {
-        // Every key for a name or two of each language, the rest as they are: each answer is a process of its own.
-        const keys = ['open', 'close', 'render', 'title', 'body'].includes(name)
-          ? [[], ['--short'], ['--count'], ['--in', 'src'], ['--in', 'lib']]
-          : [[]];
-        for (const more of keys) {
+        for (const more of [[], ['--short'], ['--count'], ['--in', 'src'], ['--in', 'lib']]) {
           const args = [cmd, name, ...more];
           const want = code(plain, ...args);
           const got = code(both, ...args);
-          expect(body(got), args.join(' ')).toBe(body(want));
+          // The code of lib does not declare this name and the styles of lib do: the answer says so, nothing else in it changes.
+          if (args.join(' ') === 'find close --in lib') {
+            const hint = 'в стилях (CSS) в папке lib есть .close — спросите со знаком: kermach code find ".close"';
+            expect(got.lines).toContain(hint);
+            expect(body(got).replace(`${hint}\n`, '').replace('«close» в коде нет', '«close» нет')).toBe(body(want));
+          } else expect(body(got), args.join(' ')).toBe(body(want));
           expect(got.status, args.join(' ')).toBe(want.status);
         }
       }
     }
   }, 240000);
+
+  it('a folder whose styles have the name and whose code does not: the answer says how to ask', async () => {
+    const r = await mapped('sign', {
+      'js/a.js': 'function main() {}\nfunction gap() {}\nfunction alone() {}\n',
+      'css/app.css': '.main { color: red }\n#main .main { color: red }\n.x { --gap: 1px }\n',
+      'both/b.js': 'main();\n',
+      'both/b.css': '.main { color: red }\n',
+    });
+    const a = code(r, 'find', 'main', '--in', 'css');
+    expect(a.status, a.out).toBe(6);
+    expect(a.out).toContain('в папке css объявления «main» в коде нет (вне неё: 1)');
+    expect(a.lines).toContain(
+      'в стилях (CSS) в папке css есть .main, #main — спросите со знаком: kermach code find ".main"',
+    );
+    expect(code(r, 'find', 'gap', '--in', 'css').out).toContain(
+      'есть --gap — спросите со знаком: kermach code find -- "--gap"',
+    );
+    // The folder has lines of code with the name.
+    const b = code(r, 'find', 'main', '--in', 'both');
+    expect(b.status, b.out).toBe(0);
+    expect(b.out).toContain('объявления «main» в коде в папке both нет (вне неё: 1)');
+    expect(b.out).toContain('в стилях (CSS) в папке both есть .main — спросите');
+    expect(styles(b)).toEqual([]);
+    // Nothing to add: no such class there, or the name is answered.
+    for (const args of [['alone', '--in', 'css'], ['main'], ['main', '--in', 'js'], ['.main', '--in', 'js']]) {
+      expect(code(r, 'find', ...args).out, args.join(' ')).not.toContain('спросите со знаком');
+    }
+  });
 
   it('top does not count styles', () => {
     for (const more of [[], ['--short'], ['--in', 'src']]) {
@@ -451,6 +483,60 @@ describe('kermach code, the other languages beside CSS', { timeout: 120000 }, ()
       }
     }
   });
+});
+
+describe('the landmark in the prompt of a card, in a project with styles', { timeout: 120000 }, () => {
+  /** What the prompt says to two cards of the project; in a process of its own, because a big map is watched after it is read. */
+  function landmarks(root: string): string[] {
+    const cards = [{ title: 'saveSession' }, { title: 'saveSession', fields: { files: 'src/session.js, css/a0.css' } }];
+    const script = `const p = require(${JSON.stringify(path.join(ROOT, 'plugins', 'roadmap', 'prompt.js'))});
+      const said = ${JSON.stringify(cards)}.map((c) => p.orient(process.cwd(), c));
+      process.stdout.write(JSON.stringify(said), () => process.exit(0));`;
+    const r = spawnSync(process.execPath, ['-e', script], {
+      cwd: root,
+      env: guard.childOptions(guard.scrub(process.env)),
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60000,
+    });
+    expect(r.status, r.stderr).toBe(0);
+    return JSON.parse(r.stdout);
+  }
+  /** Ten sheets with the word of the cards. */
+  const sheets = (rules: number) =>
+    Object.fromEntries(
+      Array.from({ length: 10 }, (_, k) => [
+        `css/a${k}.css`,
+        Array.from(
+          { length: rules },
+          (_, i) => `.saveSession .part-${k}-${i}:hover > .${'long-name-'.repeat(7)}${i} { top: 0 }\n`,
+        ).join(''),
+      ]),
+    );
+  /** A bigger map is read another way: only the lines that are needed. */
+  const BIG_MAP = 4 * 1048576;
+
+  // 400 files of code are the most that is searched by words.
+  for (const [n, says] of [
+    [396, 'src/session.js:1 function saveSession'],
+    [401, 'проект большой (401 файлов в карте кода)'],
+  ] as const) {
+    for (const [how, rules] of [
+      ['small', 1],
+      ['big', 1300],
+    ] as const) {
+      it(`${n} files of code and a ${how} map: the same with styles as without them`, async () => {
+        const js: Record<string, string> = { 'src/session.js': 'function saveSession() {}\n' };
+        for (let i = 1; i < n; i++) js[`src/m${i}.js`] = `function part${i}() {}\n`;
+        const want = landmarks(await mapped(`landmark-${n}-${how}-code`, js));
+        expect(want[0]).toContain(says);
+        expect(want[1]).toContain('src/session.js:1 function saveSession');
+        const r = await mapped(`landmark-${n}-${how}`, { ...js, ...sheets(rules) });
+        expect(fs.statSync(mapFile(r)).size > BIG_MAP).toBe(how === 'big');
+        expect(landmarks(r)).toEqual(want);
+      });
+    }
+  }
 });
 
 describe('kermach code, style sheets that are not taken', { timeout: 120000 }, () => {
@@ -525,6 +611,39 @@ describe('kermach code, style sheets that are not taken', { timeout: 120000 }, (
     });
     expect(left(code(r, 'find', '.btn'))).toEqual([]);
     expect(styles(code(r, 'find', '.own7'))).toHaveLength(1);
+  });
+
+  it('a compressed sheet cut into lines, or under a long comment, is still a compressed one', async () => {
+    const line = (k: number) =>
+      Array.from({ length: 60 }, (_, i) => `.k${k}-${i}{color:red;margin:0 auto}`)
+        .join('')
+        .slice(0, 1800);
+    const r = await mapped('cut-lines', {
+      'lines.css': Array.from({ length: 10 }, (_, k) => line(k)).join('\n'),
+      'comment.css': `/*\n${' * a line of the licence\n'.repeat(3000)}*/\n${PACKED}`,
+      // An animation in one line, and comments that go on to the line of the next rule.
+      'own.css': `@keyframes k { ${Array.from({ length: 21 }, (_, i) => `${i * 5}% { top: ${i}px }`).join(' ')} }\n.own { color: red }\n`,
+      'talk.css': Array.from({ length: 60 }, (_, i) => `.t${i} { color: red } /* about\n the next one */ `).join(''),
+    });
+    const a = code(r, 'find', '.own');
+    expect(left(a)).toEqual(['стили не в карте кода (ищите там grep): comment.css (сжатый), lines.css (сжатый)']);
+    expect(styles(a)).toEqual(['own.css:2 .own']);
+    expect(styles(code(r, 'find', '.t59'))).toEqual(['talk.css:60 .t59']);
+  });
+
+  it('a sheet in UTF-16 is named, not taken as one without declarations', async () => {
+    const r = await mapped('utf16', { 'a.css': '.a { color: red }\n' });
+    const text = '.wide { color: red }\n';
+    const le = Buffer.from(`\ufeff${text}`, 'utf16le');
+    fs.writeFileSync(path.join(r, 'le.css'), le);
+    fs.writeFileSync(path.join(r, 'be.css'), Buffer.from(le).swap16());
+    fs.writeFileSync(path.join(r, 'bare.css'), Buffer.from(text, 'utf16le'));
+    cm.writeMap(mapFile(r), await cm.build(r));
+    const a = code(r, 'find', '.wide');
+    expect(a.status, a.out).toBe(6);
+    expect(left(a)).toEqual([
+      'стили не в карте кода (ищите там grep): bare.css (не удалось разобрать), be.css (не удалось разобрать), le.css (не удалось разобрать)',
+    ]);
   });
 
   it('Sass and Less are still named as languages that are not read', async () => {
