@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 // git by its full path (t1280): Windows looks for a short name in the project folder first.
 import { gitExe } from './find-program.ts';
+import { marksOf, wholeMark } from './settings-marks.ts';
 
 /** Texts: in the program they come from the window's i18n; kermach copy without Electron substitutes its own (useText), otherwise i18n would pull in settings.js and electron. */
 let tr = (k: string, ru: string, v?: any): string => require('./i18n').t(k, ru, v);
@@ -27,6 +28,8 @@ const GIT_MS = 60000;
 const GIT_ADD_MS = Number(process.env.KERMACH_GIT_ADD_MS) > 0 ? Number(process.env.KERMACH_GIT_ADD_MS) : 10 * 60000;
 /** A file outside git that is larger is not copied (caches, dumps); .env and keys are small. */
 const MAX_COPY_BYTES = 5 * 1024 * 1024;
+/** The most git may print, and the largest file that is compared with the settings files of the person. */
+const MAX_GIT_BYTES = 64 * 1024 * 1024;
 /** The total of files outside git per copy is no more than this (t1065). */
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 /**
@@ -88,7 +91,7 @@ function git(
         cwd,
         timeout: ms,
         windowsHide: true,
-        maxBuffer: 64 * 1024 * 1024,
+        maxBuffer: MAX_GIT_BYTES,
         encoding: 'utf8',
         env: env && { ...process.env, ...env },
       },
@@ -151,10 +154,13 @@ function slug(s: string) {
   );
 }
 
+/** The end of the name of the copies folder. */
+const COPIES = '-копии';
+
 /** The copies folder and a copy name that do not yet exist on disk; a custom name (kermach copy new name, t1172) is used as is, without a number. @param {string} dir @param {Date} now @param {string} [own] */
 function target(dir: string, now: Date, own?: string) {
   const base = path.basename(dir) || 'project';
-  const root = path.join(path.dirname(dir), `${base}-копии`);
+  const root = path.join(path.dirname(dir), `${base}${COPIES}`);
   if (own) return { root, name: slug(own), dir: path.join(root, slug(own)) };
   const stamp = `${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
   let name = `${slug(base)}-${stamp}`;
@@ -416,7 +422,7 @@ async function create(
     );
   const all = [...(await extras(dir)), ...from.settings];
   const skipped = all.filter((f) => !isSettings(f));
-  const take: { f: string; size: number }[] = [];
+  const take: { f: string; mark: string }[] = [];
   let total = 0;
   for (const f of all.filter(isSettings)) {
     try {
@@ -425,7 +431,7 @@ async function create(
         skipped.push(f);
         continue;
       }
-      take.push({ f, size: st.size });
+      take.push({ f, mark: wholeMark(await fs.promises.readFile(path.join(dir, f), 'utf8')) });
       total += st.size;
     } catch {
       skipped.push(f);
@@ -435,17 +441,9 @@ async function create(
     `копия ${t.dir}: файлов вне git ${all.length}, копируются настройки — ${take.length} (${mb(total)}), пропущено ${skipped.length}`,
   );
   const copied: string[] = [];
-  if (take.length) {
-    try {
-      writeCarried(
-        t.dir,
-        take.map((x) => x.f),
-      );
-    } catch {
-      // The list comes first, and without it no file is copied: nothing would keep it out of the history.
-      skipped.push(...take.splice(0).map((x) => x.f));
-    }
-  }
+  // The list comes first, and without it no file is copied: nothing would keep it out of the history.
+  if (!writeCarried(t.dir, Object.fromEntries(take.map((x) => [x.f, x.mark]))))
+    skipped.push(...take.splice(0).map((x) => x.f));
   for (const { f } of take) {
     const to = path.join(t.dir, f);
     try {
@@ -578,10 +576,9 @@ async function remove(
  * @param {string} dir @returns {Promise<string[] | null>}
  */
 async function leftovers(dir: string): Promise<string[] | null> {
-  const st = await git(['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored'], dir);
-  if (st.code !== 0) return null;
-  const lines = st.out.split('\n').filter(Boolean);
-  const main = await mainOf(dir);
+  const lines = await statusOf(dir, '--ignored');
+  if (!lines) return null;
+  const main = await projectOf(dir);
   // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create).
   // git collapses a folder into one line (".claude/"), so we check the folder by its files, no more than 200, and beyond that we count it as vanishing.
   // Reading through fs.promises (d318): up to 200 files of 5 MB read synchronously would hold the main process.
@@ -610,12 +607,10 @@ async function leftovers(dir: string): Promise<string[] | null> {
       return true;
     }
   };
-  // A settings file create brought and git does not ignore is not the copy's work, while it is the same as in the main project.
-  const carried = [...(readCarried(dir) || [])];
-  const brought = (f: string) => carried.some((c) => (f.endsWith('/') ? c.startsWith(keyOf(f)) : c === keyOf(f)));
-  const changed: string[] = [];
-  for (const l of lines.filter((x) => !x.startsWith('!! ')))
-    if (!l.startsWith('?? ') || !brought(l.slice(3)) || (await lost(l.slice(3)))) changed.push(l);
+  const changed = await withoutBrought(
+    dir,
+    lines.filter((x) => !x.startsWith('!! ')),
+  );
   const ignored: string[] = [];
   for (const f of lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3))) if (await lost(f)) ignored.push(f);
   if (!ignored.length) return changed;
@@ -635,6 +630,23 @@ async function mainOf(dir: string): Promise<string | null> {
   const r = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], dir);
   const gitDir = r.code === 0 ? r.out.trim() : '';
   return path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
+}
+
+/**
+ * The project a copy was made from: the folder beside whose copies folder it lies (target), if git says it is the same repository.
+ * It is not always the main folder of the repository: a project can itself be a linked working folder, with its own branch and its own files.
+ * @param {string} copy @returns {Promise<string | null>}
+ */
+async function projectOf(copy: string): Promise<string | null> {
+  const main = await mainOf(copy);
+  const root = path.dirname(path.resolve(copy));
+  if (!root.endsWith(COPIES)) return main;
+  const beside = root.slice(0, -COPIES.length);
+  if (!isGit(beside)) return main;
+  const [a, b] = await Promise.all(
+    [copy, beside].map((d) => git(['rev-parse', '--path-format=absolute', '--git-common-dir'], d)),
+  );
+  return a!.code === 0 && b!.code === 0 && samePath(a!.out.trim(), b!.out.trim()) ? beside : main;
 }
 
 /** @param {string} a @param {string} b */
@@ -673,32 +685,134 @@ function carriedFile(copy: string): string | null {
   }
 }
 
-/** @param {string} copy @param {string[]} files */
-function writeCarried(copy: string, files: string[]) {
+/**
+ * Writes the list: the path of a file and its mark (settings-marks.ts), not its text. An empty one says that nothing was brought, so a settings file
+ * that appears in the copy is the agent's.
+ * @param {string} copy @param {Record<string, string>} [files] @returns {boolean} written
+ */
+function writeCarried(copy: string, files: Record<string, string> = {}): boolean {
   const file = carriedFile(copy);
-  if (!file) throw new Error('not a copy');
-  fs.writeFileSync(file, JSON.stringify(files));
+  if (!file) return false;
+  try {
+    fs.writeFileSync(file, JSON.stringify(files));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** The list, as keyOf; null when there is none: an earlier version made the copy, or nothing was brought into it. @param {string} copy */
-function readCarried(copy: string): Set<string> | null {
+/** The list: keyOf of a path to the path and the mark; null when there is none, an earlier version made the copy. @param {string} copy */
+function readCarried(copy: string): Map<string, { f: string; mark: string }> | null {
   try {
     const list = JSON.parse(fs.readFileSync(carriedFile(copy) || '', 'utf8'));
-    return Array.isArray(list) ? new Set(list.map((f) => keyOf(String(f)))) : null;
+    if (!list || typeof list !== 'object' || Array.isArray(list)) return null;
+    return new Map(Object.entries(list).map(([f, mark]) => [keyOf(f), { f, mark: String(mark) }]));
   } catch {
     return null;
   }
 }
 
+/** The text of a file; null when it cannot be read or is larger than max, by default than create copies. @param {string} file @param {number} [max] */
+async function textOf(file: string, max: number = MAX_COPY_BYTES): Promise<string | null> {
+  try {
+    if ((await fs.promises.stat(file)).size > max) return null;
+    return await fs.promises.readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** The files of the list that are in the copy as create brought them, as keyOf. @param {string} copy */
+async function untouched(copy: string): Promise<Set<string>> {
+  const same = new Set<string>();
+  for (const [key, { f, mark }] of readCarried(copy) || []) {
+    const text = await textOf(path.join(copy, f));
+    if (text !== null && wholeMark(text) === mark) same.add(key);
+  }
+  return same;
+}
+
+/** git status as lines "XY path"; null if git did not answer. With -z: otherwise git puts a name with a space in quotes. @param {string} dir @param {string[]} args */
+async function statusOf(dir: string, ...args: string[]): Promise<string[] | null> {
+  const st = await git(['status', '--porcelain', '-z', ...args], dir);
+  if (st.code !== 0) return null;
+  const recs = zList(st.out);
+  const lines: string[] = [];
+  for (let i = 0; i < recs.length; i++) {
+    const l = recs[i]!;
+    // A renamed file is two records: the new name, then the old one.
+    lines.push(/[RC]/.test(l.slice(0, 2)) ? `${l.slice(0, 3)}${recs[++i]} -> ${l.slice(3)}` : l);
+  }
+  return lines;
+}
+
+/**
+ * The lines of statusOf without the settings files create brought: they are not the work of the copy while nobody edited them.
+ * git gives a new folder as one line with a slash; it goes when every new file in it is such a file.
+ * @param {string} dir @param {string[]} lines
+ */
+async function withoutBrought(dir: string, lines: string[]): Promise<string[]> {
+  if (!lines.some((l) => l.startsWith('?? '))) return lines;
+  const quiet = await untouched(dir);
+  if (!quiet.size) return lines;
+  const fresh = await untrackedOf(dir);
+  return lines.filter((l) => {
+    if (!l.startsWith('?? ')) return true;
+    const p = l.slice(3);
+    const inside = p.endsWith('/') ? fresh.filter((f) => f.startsWith(p)) : [p];
+    return !inside.length || inside.some((f) => !quiet.has(keyOf(f)));
+  });
+}
+
+/**
+ * The marks of the settings files of the person outside git: those in the project folder and those create brought.
+ * @param {string | null} main the project folder @param {string | null} copy
+ */
+async function personMarks(main: string | null, copy: string | null): Promise<Set<string>> {
+  const marks = new Set<string>();
+  const add = async (file: string) => {
+    for (const m of marksOf((await textOf(file)) || '')) marks.add(m);
+  };
+  if (main)
+    for (const f of [...(await extras(main)), ...(await untrackedOf(main))])
+      if (isSecret(f)) await add(path.join(main, f));
+  if (copy) {
+    const list = readCarried(copy);
+    for (const { mark } of list?.values() || []) marks.add(mark);
+    for (const key of await untouched(copy)) await add(path.join(copy, list!.get(key)!.f));
+  }
+  return marks;
+}
+
+/** What each commit of the copy wrote: a path to the objects of its versions. @param {string} out git log --raw -z */
+function writtenIn(out: string): Map<string, Set<string>> {
+  const res = new Map<string, Set<string>>();
+  const recs = zList(out);
+  for (let i = 0; i < recs.length; i++) {
+    const m = /^\s*:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [A-Z]/.exec(recs[i]!);
+    if (!m) continue;
+    const f = recs[++i] || '';
+    const was = res.get(f) || new Set();
+    if (!/^0+$/.test(m[1]!)) was.add(m[1]!);
+    res.set(f, was);
+  }
+  return res;
+}
+
 /**
  * The settings files of the person that a copy could bring into the project's history. Such a file is neither in the project's last commit nor in
- * the common base, and it is on the copy's list, or lies in the project folder, or, in a copy without a list, is a .env.
+ * the common base, and one of these is true:
+ * - its place: it is on the copy's list or lies in the project folder;
+ * - its content: it has a value or the whole text of a settings file of the person (settings-marks.ts) that the project's history does not have;
+ * - the copy has no list (an earlier version made it), and the file is a .env: nothing tells whose it is.
  * Another new settings file is the agent's own work and goes as any file.
  * recorded: in some commit of the copy, also when a later one took it out, for the merge brings every commit.
  * seen: not in a commit, but git sees it in the copy's folder as new or has it in the index.
+ * own: those of seen that are not just as create brought them; silence about them would lose them with the copy.
+ * placed: those of seen that are the person's by their place.
  * @param {string} dir where git runs @param {string | null} main the project folder @param {string} H the project's commit
  * @param {string} B the copy's commit @param {string | null} copy the copy folder, null when it is gone
- * @returns {Promise<{ recorded: string[], seen: string[] } | { error: string }>}
+ * @returns {Promise<{ recorded: string[], seen: string[], own: string[], placed: string[] } | { error: string }>}
  */
 async function settingsIn(
   dir: string,
@@ -706,39 +820,80 @@ async function settingsIn(
   H: string,
   B: string,
   copy: string | null,
-): Promise<{ recorded: string[]; seen: string[] } | { error: string }> {
+): Promise<{ recorded: string[]; seen: string[]; own: string[]; placed: string[] } | { error: string }> {
   const list = copy ? readCarried(copy) : null;
-  const mine = (f: string) =>
-    isSecret(f) &&
-    (!!list?.has(keyOf(f)) ||
-      (!!main && fs.existsSync(path.join(main, f))) ||
-      (!list && /^\.env(\.|$)/i.test(path.posix.basename(f))));
-  const pick = (out: string) => [...new Set(zList(out).map((f) => f.replace(/^\n+/, '')))].filter(mine);
   // -m: a file that a merge commit itself added is shown too.
   const log = await git(
-    ['log', '--no-show-signature', '--format=', '--name-only', '--no-renames', '--root', '-m', '-z', `${H}..${B}`],
+    [
+      'log',
+      '--no-show-signature',
+      '--format=',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '--root',
+      '-m',
+      '-z',
+      `${H}..${B}`,
+    ],
     dir,
   );
   if (log.code !== 0) return { error: `git log: ${failText(log)}` };
-  let recorded = pick(log.out);
+  const written = writtenIn(log.out);
+  let recorded = [...written.keys()].filter(isSecret);
   let seen: string[] = [];
   if (copy) {
     const ls = await git(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], copy);
     if (ls.code !== 0) return { error: `git ls-files: ${failText(ls)}` };
-    seen = pick(ls.out);
+    seen = [...new Set(zList(ls.out))].filter(isSecret);
   }
-  if (recorded.length || seen.length) {
-    const known = new Set<string>();
-    const mb = await git(['merge-base', H, B], dir);
-    for (const c of [H, ...(mb.code === 0 ? [mb.out.trim()] : [])]) {
-      const t = await git(['ls-tree', '-r', '--name-only', '--full-tree', '-z', c], dir);
-      if (t.code !== 0) return { error: `git ls-tree: ${failText(t)}` };
-      for (const f of zList(t.out)) known.add(f);
+  if (!recorded.length && !seen.length) return { recorded, seen, own: [], placed: [] };
+  const known = new Set<string>();
+  const mb = await git(['merge-base', H, B], dir);
+  for (const c of [H, ...(mb.code === 0 ? [mb.out.trim()] : [])]) {
+    const t = await git(['ls-tree', '-r', '--name-only', '--full-tree', '-z', c], dir);
+    if (t.code !== 0) return { error: `git ls-tree: ${failText(t)}` };
+    for (const f of zList(t.out)) known.add(f);
+  }
+  const placed = (f: string) => !!list?.has(keyOf(f)) || (!!main && fs.existsSync(path.join(main, f)));
+  const blob = async (what: string) => {
+    const r = await git(['cat-file', 'blob', what], dir);
+    return r.code === 0 ? r.out : null;
+  };
+  let person: Set<string> | null = null;
+  let open: Set<string> | null = null;
+  /** The person's by content. A text that cannot be read counts as the person's. @param {(string | null)[]} texts */
+  const copied = async (texts: (string | null)[]): Promise<boolean> => {
+    for (const text of texts) {
+      if (text === null) return true;
+      person ||= await personMarks(main, copy);
+      const common = [...marksOf(text)].filter((m) => person!.has(m));
+      if (!common.length) continue;
+      if (!open) {
+        // What the settings files and the samples in the project's last commit say is no secret: both files may have begun with one sample.
+        open = new Set();
+        for (const f of known) if (isSettings(f)) for (const m of marksOf((await blob(`${H}:${f}`)) || '')) open.add(m);
+      }
+      if (common.some((m) => !open!.has(m))) return true;
     }
-    recorded = recorded.filter((f) => !known.has(f));
-    seen = seen.filter((f) => !known.has(f));
-  }
-  return { recorded, seen };
+    return false;
+  };
+  const mine = async (f: string, texts: () => Promise<(string | null)[]>) =>
+    !known.has(f) &&
+    (placed(f) || (!list && /^\.env(\.|$)/i.test(path.posix.basename(f))) || (await copied(await texts())));
+  const keep = async (files: string[], texts: (f: string) => Promise<(string | null)[]>) => {
+    const res: string[] = [];
+    for (const f of files) if (await mine(f, () => texts(f))) res.push(f);
+    return res;
+  };
+  recorded = await keep(recorded, (f) => Promise.all([...written.get(f)!].map(blob)));
+  // In the index and gone from the folder: there is nothing to record.
+  seen = await keep(seen, async (f) => {
+    const file = path.join(copy!, f);
+    return fs.existsSync(file) ? [await textOf(file, MAX_GIT_BYTES)] : [];
+  });
+  const quiet = copy && seen.length ? await untouched(copy) : new Set<string>();
+  return { recorded, seen, own: seen.filter((f) => !quiet.has(keyOf(f))), placed: seen.filter(placed) };
 }
 
 /** @param {string[]} files */
@@ -749,7 +904,7 @@ const someOf = (files: string[]) =>
 const seenText = (files: string[]) =>
   i18n.t(
     'worktree.err26',
-    'git in the copy sees settings files of the project: {list}. They must not get into the project history, so nothing changed. Add them to .gitignore in the copy and commit .gitignore. If a file has no passwords and belongs in git, commit it in the project',
+    'git in the copy sees settings files that the project does not have in git: {list}. They must not get into the project history, so nothing changed. Add them to .gitignore in the copy and commit .gitignore. If a file has no passwords and belongs in git, commit it in the project',
     { list: someOf(files) },
   );
 
@@ -757,7 +912,7 @@ const seenText = (files: string[]) =>
 const recordedText = (files: string[]) =>
   i18n.t(
     'worktree.err27',
-    "the commits of the copy have settings files of the project: {list}. The merge would bring them into the project history, so nothing changed. Add them to .gitignore in the project and commit .gitignore, then make a new copy (kermach copy new) and move the agent's changes into it without these files",
+    "the commits of the copy have settings files that the project does not have in git: {list}. The merge would bring them into the project history, so nothing changed. Add them to .gitignore in the project and commit .gitignore, then make a new copy (kermach copy new) and move the agent's changes into it without these files",
     { list: someOf(files) },
   );
 
@@ -774,17 +929,31 @@ async function openIn(dir: string, tree: string, files: string[]): Promise<strin
     const folders = new Set(['']);
     for (const f of files)
       for (let i = f.indexOf('/'); i >= 0; i = f.indexOf('/', i + 1)) folders.add(f.slice(0, i + 1));
-    for (const d of folders) {
-      const r = await git(['cat-file', 'blob', `${tree}:${d}.gitignore`], dir);
+    const ls = await git(['ls-tree', '-r', '--name-only', '--full-tree', '-z', tree], dir);
+    if (ls.code !== 0) return files;
+    for (const f of zList(ls.out)) {
+      const d = f.slice(0, f.lastIndexOf('/') + 1);
+      if (f !== `${d}.gitignore` || !folders.has(d)) continue;
+      const r = await git(['cat-file', 'blob', `${tree}:${f}`], dir);
       if (r.code !== 0) continue;
       fs.mkdirSync(path.join(tmp, d), { recursive: true });
-      fs.writeFileSync(path.join(tmp, d, '.gitignore'), r.out);
+      fs.writeFileSync(path.join(tmp, f), r.out);
     }
     const env = { GIT_DIR: common.out.trim(), GIT_WORK_TREE: tmp };
-    const open: string[] = [];
-    for (const f of files)
-      if ((await git(['check-ignore', '-q', '--no-index', '--', `./${f}`], tmp, env)).code !== 0) open.push(f);
-    return open;
+    // git prints the ignored ones as they were given, so many go in one call; a name it would print in quotes goes alone, by the exit code.
+    const odd = (f: string) => /["\\\p{Cc}]/u.test(f);
+    const groups = files.filter(odd).map((f) => [f]);
+    const usual = files.filter((f) => !odd(f));
+    for (let i = 0; i < usual.length; i += 50) groups.push(usual.slice(i, i + 50));
+    const ignored = new Set<string>();
+    for (const g of groups) {
+      const ask = ['-c', 'core.quotePath=false', 'check-ignore', '--no-index', '--', ...g.map((f) => `./${f}`)];
+      const r = await git(ask, tmp, env);
+      if (r.code !== 0) continue;
+      const said = new Set(r.out.split('\n'));
+      for (const f of g) if (g.length === 1 || said.has(`./${f}`)) ignored.add(f);
+    }
+    return files.filter((f) => !ignored.has(f));
   } finally {
     try {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -818,18 +987,14 @@ async function copies(
     const p = path.resolve(wt[1]!);
     const missing = !fs.existsSync(p);
     const ahead = await git(['rev-list', '--count', `HEAD..${br[1]}`], main);
-    const st = missing ? null : await git(['status', '--porcelain'], p);
-    const carried = readCarried(p);
+    const st = missing ? null : await statusOf(p);
     res.push({
       name: path.basename(p),
       path: p,
       branch: br[1]!,
       missing,
       ahead: ahead.code === 0 ? Number(ahead.out.trim()) || 0 : 0,
-      dirty:
-        st && st.code === 0
-          ? st.out.split('\n').filter((l) => l && !(l.startsWith('?? ') && carried?.has(keyOf(l.slice(3))))).length
-          : 0,
+      dirty: st ? (await withoutBrought(p, st)).length : 0,
     });
   }
   return res;
@@ -837,7 +1002,7 @@ async function copies(
 
 /**
  * The differences of the copy from the project (t1172, the git design document (a), (c)): from the common base (merge-base, like three dots) to the copy's working folder
- * together with unsaved and new files (workTree). The project's own edits after the copy was created do not get in, nor do its settings files that git sees in the copy (settingsIn).
+ * together with unsaved and new files (workTree). The project's own edits after the copy was created do not get in, nor do its settings files that git sees in the copy (settingsIn, placed).
  * @param {string} main @param {{ path: string, branch: string }} c @param {{ stat?: boolean, paths?: string[] }} [opt]
  * @returns {Promise<{ files: { path: string, add: number, del: number, binary: boolean }[], add: number, del: number } | { patch: string } | { error: string }>}
  */
@@ -855,7 +1020,7 @@ async function diffCopy(
     return { error: i18n.t('worktree.err12', 'no common base of the project and {branch}', { branch: c.branch }) };
   const s = await settingsIn(main, main, 'HEAD', c.branch, c.path);
   if ('error' in s) return s;
-  const w = await workTree(c.path, { leave: (f) => s.seen.includes(f) });
+  const w = await workTree(c.path, { leave: (f) => s.placed.includes(f) });
   if ('error' in w) return w;
   const range = [base.out.trim(), w.tree];
   if (!opt.stat) {
@@ -909,14 +1074,19 @@ async function saveCopy(
     GIT_COMMITTER_NAME: 'Kermach',
     GIT_COMMITTER_EMAIL: 'copy@kermach.local',
   };
-  const H = 'main-worktree/HEAD'; // the project's last commit, as git names it in a copy
-  const s = await settingsIn(dir, await mainOf(dir), H, 'HEAD', dir);
+  const project = await projectOf(dir);
+  const head = project ? await git(['rev-parse', '--verify', 'HEAD'], project) : null;
+  // The project's last commit; main-worktree/HEAD is how git names the one of the main folder in a copy.
+  const H = head?.code === 0 ? head.out.trim() : 'main-worktree/HEAD';
+  const s = await settingsIn(dir, project, H, 'HEAD', dir);
   if ('error' in s) return s;
   if (s.recorded.length) return { error: recordedText(s.recorded) };
   let skip: string[] = [];
   if (s.seen.length) {
     const rest = await changesBut(dir, s.seen);
-    if (rest && !rest.length) return { saved: false };
+    // Nothing but these files. As create brought them they are no work to save; another one has to be named, or it goes away with the copy.
+    const idle = !!rest && !rest.length;
+    if (idle && !s.own.length) return { saved: false };
     // What the merge would give, before anything is recorded: the commit here has no branch.
     const w = await workTree(dir, { leave: (f) => s.seen.includes(f) });
     if ('error' in w) return w;
@@ -924,8 +1094,9 @@ async function saveCopy(
     if (tip.code !== 0) return { error: `git commit-tree: ${failText(tip)}` };
     const mt = await git(['merge-tree', '--write-tree', '--name-only', '-z', '--no-messages', H, tip.out.trim()], dir);
     if (mt.code !== 0 && mt.code !== 1) return { error: `git merge-tree: ${failText(mt)}` };
-    const open = await openIn(dir, zList(mt.out)[0] || w.tree, s.seen);
+    const open = await openIn(dir, zList(mt.out)[0] || w.tree, idle ? s.own : s.seen);
     if (open.length) return { error: seenText(open) };
+    if (idle) return { saved: false };
     const rm = await withPaths(s.seen, (list) =>
       git(['rm', '-q', '-f', '--cached', '--ignore-unmatch', ...list], dir, { GIT_LITERAL_PATHSPECS: '1' }),
     );
@@ -1123,7 +1294,10 @@ async function mergeCopy(
       error: i18n.t('worktree.err14', 'the copy has unsaved changes — commit them in the copy'),
       copyDirty: dirty,
     };
-  if ((await git(['merge-base', '--is-ancestor', B, H], main)).code === 0) return { nothing: true };
+  if ((await git(['merge-base', '--is-ancestor', B, H], main)).code === 0) {
+    const own = s.own.length ? await openIn(main, H, s.own) : [];
+    return own.length ? { error: seenText(own) } : { nothing: true };
+  }
   // The person's edits: the working folder against HEAD (below, whether they get in the merge's way).
   const w = await workTree(main);
   if ('error' in w) return w;
@@ -1337,6 +1511,7 @@ export {
   extras,
   isSettings,
   isSecret,
+  writeCarried,
   target,
   slug,
   leftovers,

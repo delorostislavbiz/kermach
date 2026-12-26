@@ -52,6 +52,8 @@ async function make(project, id, stamp) {
   require('fs').mkdirSync(t.root, { recursive: true });
   const add = await git(['worktree', 'add', '-q', '-b', branch, t.dir, base], project);
   if (add.code !== 0) return { error: add.err.trim().split('\n').pop() || 'git worktree add не удался' };
+  // An empty list: no settings file was brought, so a new one in the copy is the agent's (worktree.settingsIn).
+  worktree.writeCarried(t.dir);
   return { path: t.dir, branch, name: t.name };
 }
 

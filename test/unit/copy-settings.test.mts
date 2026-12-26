@@ -332,40 +332,57 @@ describe('a settings file outside git and a copy of the project', { timeout: 120
 describe('a file of the person under another name', { timeout: 120000 }, () => {
   const LONG = `${ENV}PORT=3000\nNODE_ENV=development\nMAIL_HOST=mail.example.test\n`;
   const copied = (copy: string, to: string) => fs.copyFileSync(path.join(copy, '.env'), path.join(copy, to));
-  const moves: { say: string; ignore: string; to: string; agent: (copy: string, to: string) => void }[] = [
+  type How = 'edits' | 'alone' | 'committed' | 'taken out';
+  const ALL: How[] = ['edits', 'alone', 'committed', 'taken out'];
+  interface Move {
+    say: string;
+    ignore: string;
+    to: string;
+    hows: How[];
+    agent: (copy: string, to: string) => void;
+  }
+  const moves: Move[] = [
     {
       say: 'moved into a folder',
       ignore: '/.env\n',
       to: 'server/.env',
+      hows: ALL,
       agent: (copy, to) => {
         fs.mkdirSync(path.join(copy, 'server'));
         fs.renameSync(path.join(copy, '.env'), path.join(copy, to));
       },
     },
-    ...['.env.bak', '.env.local', '.env.production'].map((to) => ({
+    ...['.env.bak', '.env.local', '.env.production'].map((to, i) => ({
       say: 'copied',
       ignore: '.env\n',
       to,
+      hows: [ALL[i]!],
       agent: copied,
     })),
     {
       say: 'copied with an edit',
       ignore: '.env\n',
       to: '.env.test',
+      hows: ALL,
       agent: (copy, to) => put(copy, { [to]: `# for the tests\r\nPORT=4000\r\n${ENV.trim()}\r\n` }),
     },
   ];
   for (const m of moves) {
-    it(`${m.say}, ${m.to}: refused with the edits, alone and committed`, async () => {
-      for (const how of ['edits', 'alone', 'committed'] as const) {
+    it(`${m.say}, ${m.to}: refused, ${m.hows.join(', ')}`, async () => {
+      for (const how of m.hows) {
         const project = newProject({ '.gitignore': m.ignore }, { '.env': LONG });
         const copy = await newCopy(project);
         m.agent(copy.path, m.to);
         if (how !== 'alone') put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
-        if (how === 'committed') commit(copy.path, 'agent');
+        const own = how === 'committed' || how === 'taken out';
+        if (own) commit(copy.path, 'agent');
+        if (how === 'taken out') {
+          fs.rmSync(path.join(copy.path, m.to));
+          commit(copy.path, 'undo');
+        }
         const before = [state(project), state(copy.path)];
         expect(await take(project, copy), how).toContain(m.to);
-        expect(leaked(project, how === 'committed' ? 'HEAD' : '--all'), how).toBe(false);
+        expect(leaked(project, own ? 'HEAD' : '--all'), how).toBe(false);
         expect([state(project), state(copy.path)], how).toEqual(before);
       }
     });
@@ -476,7 +493,8 @@ describe('the names of the folders and the place of the project', { timeout: 120
 
   /** The project itself is a linked working folder on its own branch. */
   function linked(committed: Files, files: Files = {}) {
-    const main = newProject();
+    // The main folder has a .env of its own: it is not the project the copy is made from.
+    const main = newProject({}, { '.env': 'PORT=3\n' });
     const project = `${main}-linked`;
     git(main, 'worktree', 'add', '-q', '-b', 'feature', project);
     put(project, { 'own.txt': 'feature\n', ...committed });
@@ -504,8 +522,14 @@ describe('the names of the folders and the place of the project', { timeout: 120
     const names = Array.from({ length: 60 }, (_, i) => `d ${String(i).padStart(2, '0')}/.env`);
     const project = newProject({}, Object.fromEntries(names.map((f) => [f, ENV])));
     const copy = await newCopy(project);
-    put(copy.path, { '.gitignore': '.env\n!/d 07/.env\n', 'd 58/.gitignore': '!.env\n' });
-    const said = await take(project, copy);
+    // Only the project has the .gitignore yet: git sees all of them in the copy.
+    put(project, { '.gitignore': '.env\n!/d 07/.env\n', 'd 58/.gitignore': '!.env\n' });
+    git(project, 'add', '.gitignore', 'd 58/.gitignore');
+    git(project, 'commit', '-qm', 'ignore');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    const before = state(copy.path);
+    const said = JSON.stringify(await worktree.saveCopy(copy.path, 'x'));
+    expect(state(copy.path)).toEqual(before);
     expect(said.match(/d \d\d\/\.env/g)).toEqual(['d 07/.env', 'd 58/.env']);
     expect(leaked(project, '--all')).toBe(false);
   });
