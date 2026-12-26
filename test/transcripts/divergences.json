@@ -4208,6 +4208,38 @@
     }
   },
   {
+    "id": "D-092",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "close.copyStale",
+      "keys": {
+        "close.copyProof": "докази з копії не потрапили до проєкту: {err}. Що зробити: усуньте причину й закрийте картку знову",
+        "close.copyMany": "у доказах картки {n} файлів або понад 1 ГБ — стільки з копії до проєкту не переноситься. Що зробити: залиште в {dir} тільки докази, до {max} файлів, і закрийте картку знову"
+      }
+    }
+  },
+  {
+    "id": "D-092",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "term.linkDir",
+      "keys": {
+        "term.copyDir": "папка {dir} — не копія цього проєкту",
+        "term.copyCard": "у копії проєкту відкривається тільки вкладка агента картки, з дошкою цього проєкту"
+      }
+    }
+  },
+  {
     "id": "D-091",
     "session": "settings",
     "launch": 0,

@@ -207,7 +207,7 @@ describe('no other folder', { timeout: 60000 }, () => {
     const copy = await newCopy(p);
     await refused(p, `${copy}${path.sep}..${path.sep}t1`);
     await refused(p, `${p.path}${path.sep}..${path.sep}${path.basename(path.dirname(copy))}${path.sep}t1`);
-    await refused(p, path.relative(process.cwd(), copy));
+    await refused(p, path.relative(work, copy));
     await refused(p, '\\\\127.0.0.1\\none\\t1');
     await refused(p, `${copy}\0`);
   });
@@ -217,6 +217,10 @@ describe('no other folder', { timeout: 60000 }, () => {
     const b = newProject();
     await newCopy(a);
     await refused(a, await newCopy(b));
+    // It lies among the copies of this project, and its own git names it: only the repository is another one.
+    const among = path.join(`${a.path}-копии`, 'theirs');
+    git(b.path, 'worktree', 'add', '-q', '-b', 'theirs', among);
+    await refused(a, among);
   });
 
   it('a link among the copies: to a foreign folder, to a copy of another project, to another copy', async () => {
@@ -304,6 +308,11 @@ describe('who cannot get the mark', { timeout: 60000 }, () => {
     const mark = { [(spec as any).COPY_DIR]: copy };
     for (const more of [{ cwd: copy }, { cwd: copy, copy: true, COPY_DIR: copy }, { cwd: copy, ...mark }])
       for (const from of [undefined, { core: false }, { core: true }]) {
+        // With all that the core asks of the tab of a card, the board too: only the mark is missing.
+        const env = { KERMACH_CARD: 't1', KERMACH_BOARD: boardOf(p) };
+        const whole: any = await terminals.openFromPlugin(p, card({ ...more, env }), from);
+        expect(whole.session).toBeUndefined();
+        expect(whole.error).toMatch(/вне папки проекта/);
         const r: any = await terminals.openFromPlugin(p, card(more), from);
         expect(r.session).toBeUndefined();
         expect(r.error).toMatch(/вне папки проекта/);

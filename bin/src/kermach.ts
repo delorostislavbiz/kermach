@@ -505,6 +505,10 @@ const CLOSE_KEYS = {
     'close.whyOnlyEmpty',
   '«Как проверить» велит прогнать --only, а в --proof нет файла only-result.txt. Что сделать: прогоните --only, скопируйте итог в {dir}only-result.txt и назовите этот путь в --proof':
     'close.whyNoOnly',
+  'доказательства из копии не попали в проект: {err}. Что сделать: устраните причину и закройте карту снова':
+    'close.copyProof',
+  'в доказательствах карты {n} файлов или больше 1 ГБ — столько из копии в проект не переносится. Что сделать: оставьте в {dir} только доказательства, до {max} файлов, и закройте карту снова':
+    'close.copyMany',
 } as Record<string, string>;
 /** t1682: lines about the load flag — the answers of wave and status, and a close refusal. The dictionary keys are flag.* */
 const FLAG_SAY = {
@@ -863,6 +867,7 @@ function bomText(buf: Buffer) {
  * on 17.11 Windows Defender cut off the close of agent t2034 because of a list of network commands in --done. "-" is standard input, as in notes -.
  * A file that is neither UTF-8 nor UTF-16 with a BOM (for example cp1251 from Notepad) is refused, instead of putting garbled text in the card.
  * The path is relative to the current folder; if the file is not there, to the project folder (as with --proof): an agent that did cd into a subfolder names the path from the project root.
+ * From a copy with the board of the project (cardCopy) the folder of the copy comes first.
  * @param flag the flag name for the refusal
  */
 function fileText(p: string, flag: string) {
@@ -873,7 +878,8 @@ function fileText(p: string, flag: string) {
   }
   let full = path.resolve(p);
   if (!path.isAbsolute(p) && !fs.existsSync(full)) {
-    const home = boardProject();
+    const at = cardCopy();
+    const home = at && fs.existsSync(path.join(at.copy, p)) ? at.copy : boardProject();
     if (home && fs.existsSync(path.join(home, p))) full = path.join(home, p);
   }
   let buf;
@@ -1622,8 +1628,57 @@ function statusLines(b: any, only?: string): string[] {
   return out;
 }
 
-/** The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap, or one of other folders there. */
+let cardCopyCache: { home: string; copy: string } | null | undefined;
+/**
+ * The command is called from a copy of the project whose board KERMACH_BOARD names: the core gives it to the tab of a card, in a copy too (terminals/service.ts
+ * openCardInCopy). The board is then the one of the project, and the files are the ones of the copy. null: as without the variable; so it is
+ * in the project itself, in a copy of another project and under a nearer board. A board that is not there is a refusal in a copy: a card done only there is lost.
+ */
+function cardCopy(): { home: string; copy: string } | null {
+  if (cardCopyCache !== undefined) return cardCopyCache;
+  cardCopyCache = null;
+  const named = String(ENV('BOARD') || '').trim();
+  const home =
+    /[\\/]\.kermach[\\/]roadmap[\\/]?$/.test(named) && path.isAbsolute(named) ? path.resolve(named, '..', '..') : '';
+  if (!home) return null;
+  const isDir = (d: string) => fs.statSync(d, { throwIfNoEntry: false })?.isDirectory() === true;
+  const real = (d: string) => {
+    try {
+      return fs.realpathSync.native(d);
+    } catch {
+      return d;
+    }
+  };
+  for (let d = process.cwd(); path.dirname(d) !== d; d = path.dirname(d)) {
+    let git = '';
+    try {
+      git = fs.readFileSync(path.join(d, '.git'), 'utf8');
+    } catch {
+      /* .git is a folder, or there is none: not a copy */
+    }
+    if (/^gitdir:.*[\\/]worktrees[\\/][^\\/]+\s*$/m.test(git)) {
+      if (!isDir(named))
+        die(
+          `доски «Роадмапа» нет: KERMACH_BOARD ведёт в ${named}, а такой папки нет. Команду вызвали из копии проекта: запись только в копию человек не увидит, поэтому ничего не записано`,
+          3,
+        );
+      const { copyAt } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
+      // The system may give the current folder by its real path, while the project is known by a link.
+      const copy = copyAt(home, d) || copyAt(real(home), real(d));
+      if (copy) return (cardCopyCache = { home, copy });
+    }
+    if (isDir(path.join(d, '.kermach', 'roadmap'))) return null;
+  }
+  return null;
+}
+
+/**
+ * The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap, or one of other folders there.
+ * From a copy, in the tab of a card, the project itself (cardCopy).
+ */
 function boardProject(folders = ['roadmap']): string {
+  const at = cardCopy();
+  if (at) return at.home;
   for (let d = process.cwd(); ; d = path.dirname(d)) {
     for (const folder of folders)
       try {
@@ -1693,8 +1748,11 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
 /**
  * The main project folder, when the command is called from a copy (t1638): the copy's .git is a file with the line "gitdir: <project>/.git/worktrees/<name>".
  * The launch record and the reviewer's grades lie under the main project, a copy has none. Not a copy: ''.
+ * In the tab of a card in a copy (cardCopy) it is the project of its board, which may be a linked working folder itself.
  */
 function copyMain(project: string) {
+  const at = cardCopy();
+  if (at) return project === at.copy ? at.home : '';
   try {
     const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/m.exec(
       fs.readFileSync(path.join(project, '.git'), 'utf8'),
@@ -1766,6 +1824,37 @@ function notesGuard(project: string, what: string) {
       5,
     );
 }
+/**
+ * A card is closed from a copy: its proofs go to the project, and the words of the card name them there (plugins/roadmap/copy-proofs.js).
+ * Not brought: a refusal, the card stays as it was. The answer is the project, whose board gets the card.
+ */
+function proofsHome(at: { home: string; copy: string }, board: any, o: any): string {
+  const card = board.oneCard(at.home, o.close);
+  if (!card) return at.home;
+  const proofs = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'copy-proofs.js'));
+  const no = (ru: string, vars: Record<string, string>) =>
+    die(closeSay('карта не закрыта: {why}', { why: closeSay(ru, vars) }), 4);
+  let r: any;
+  try {
+    const words = { done: o.done, proof: o.proof, used: o.used };
+    r = proofs.closeWords({ ...at, card, cwd: process.cwd(), stale: copyStale(at.copy, at.home), words });
+  } catch (e) {
+    return no(
+      'доказательства из копии не попали в проект: {err}. Что сделать: устраните причину и закройте карту снова',
+      {
+        err: String(e instanceof Error ? e.message : e),
+      },
+    );
+  }
+  if ('many' in r)
+    return no(
+      'в доказательствах карты {n} файлов или больше 1 ГБ — столько из копии в проект не переносится. Что сделать: оставьте в {dir} только доказательства, до {max} файлов, и закройте карту снова',
+      { n: String(r.many), dir: `.kermach/proofs/${card.id}/`, max: String(proofs.MAX_FILES) },
+    );
+  Object.assign(o, r.words);
+  return at.home;
+}
+
 /** note allow tN [--off] (t1694): notes: yes in the card header and a fingerprint; --off removes both. */
 function notesAllow(project: string, ref: string, off: boolean) {
   const file = path.join(project, '.kermach', 'roadmap', `${ref}.md`);
@@ -2098,7 +2187,7 @@ function uncheckedNote(board: any, b: any, id: string): string {
 async function roadmap(o: any) {
   // The goals lie beside the board, not in it: they are read without a board too. The nearest project counts: one inside another may have
   // goals of its own and no board.
-  const project = boardProject(o.goalId === undefined ? undefined : ['roadmap', 'goals']);
+  let project = boardProject(o.goalId === undefined ? undefined : ['roadmap', 'goals']);
   if (!project)
     die(
       `доски «Роадмапа» нет: ни в ${process.cwd()}, ни выше нет папки .kermach\\roadmap. Откройте в Kermach окно проекта → «Роадмап» → «Составить роадмап»`,
@@ -2344,6 +2433,9 @@ async function roadmap(o: any) {
   }
   if (o.close) {
     let c: any;
+    // From a copy with the board of the project: the work and its proofs are checked in the copy, the card is that of the project.
+    const at = cardCopy();
+    if (at) project = at.copy;
     // t1697: a card's tab closes only its own cards: KERMACH_CARD=t12, or a batch t12,t13. The main session (no KERMACH_CARD) closes any.
     const own = String(ENV('CARD') || '')
       .split(',')
@@ -2441,6 +2533,7 @@ async function roadmap(o: any) {
         }
       }
     }
+    if (at) project = proofsHome(at, board, o);
     try {
       const fields = {
         status: 'готово',

@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vite-plus/test';
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
+const proofs = require('../../plugins/roadmap/copy-proofs.js');
 const CLI = path.join(import.meta.dirname, '..', '..', 'dist', 'bin', 'kermach.cjs');
 
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-roadmap-copy-')));
@@ -136,7 +137,21 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
       expect(read(project, 'src/a.js')).toBe('module.exports = 1;\n');
       expect(card(project)).toMatchObject({ status: 'готово' });
       expect(read(project, PROOF)).toBe(`${PROOF}\n`);
+      // The proofs that stayed in the copy do not hold it, and those of the project outlive it.
+      expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+      expect(fs.existsSync(copy.path)).toBe(false);
+      expect(read(project, PROOF)).toBe(`${PROOF}\n`);
     });
+
+  it('the removal of the copy after it, when the board is ignored: the proofs of the project stay', async () => {
+    const project = newProject('ignored');
+    const copy = await newCopy(project);
+    prove(copy.path);
+    expect(close(copy.path, tab(project)).code).toBe(0);
+    expect(await worktree.remove(copy.path)).toMatchObject({ removed: true });
+    expect(read(project, PROOF)).toBe(`${PROOF}\n`);
+    expect(card(project)).toMatchObject({ status: 'готово' });
+  });
 
   it('also from a folder inside of the copy, and by the absolute path of the proof', async () => {
     const project = newProject();
@@ -165,6 +180,32 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     // Under git and not changed since the copy was made: the project has it.
     expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/spikes/old.txt'))).toBe(false);
     expect(read(project, 'src/a.js')).toBe('module.exports = 0;\n');
+  });
+
+  it('a proof named from the folder the agent stands in: the card says where it is in the project', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    put(copy.path, 'src/run.txt', 'passed\n');
+    put(copy.path, 'src/more.txt', 'more\n');
+    put(copy.path, '.kermach/proofs/t1/checklist.md', '- одно — run.txt\n- другое — src/more.txt\n');
+    expect(close(path.join(copy.path, 'src'), tab(project), 'run.txt').err).toBe('');
+    expect(card(project).fields.proof).toBe('run.txt; .kermach/proofs/t1/src/run.txt');
+    expect(read(project, '.kermach/proofs/t1/src/run.txt')).toBe('passed\n');
+    // Only the list names it.
+    expect(read(project, '.kermach/proofs/t1/src/more.txt')).toBe('more\n');
+  });
+
+  it('too many files among the proofs: a refusal in the language of the board, nothing is brought', async () => {
+    const project = newProject('ignored');
+    put(project, '.kermach/roadmap/passport.md', '---\nlang: en\n---\n# Project\n');
+    const copy = await newCopy(project);
+    prove(copy.path);
+    for (let i = 0; i <= proofs.MAX_FILES; i++) put(copy.path, `.kermach/proofs/t1/cache/${i}`, '');
+    const r = close(copy.path, tab(project));
+    expect(r.code).toBe(4);
+    expect(r.err).toMatch(/card not closed: the proofs of the card are 20\d\d files/);
+    expect(card(project).status).not.toBe('готово');
+    expect(read(project, PROOF)).toBe(null);
   });
 
   it('the newer of two proofs stays, and an old one of the project is not touched', async () => {
@@ -197,6 +238,21 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     fs.symlinkSync(foreign, path.join(copy.path, '.kermach/proofs/t1/link'), 'junction');
     expect(close(copy.path, tab(project)).code).toBe(0);
     expect(read(project, PROOF)).not.toBe(null);
+    expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/link'))).toBe(false);
+  });
+
+  it('a proof named through a link: a refusal, the foreign file does not get to the project', async () => {
+    const project = newProject();
+    const copy = await newCopy(project);
+    prove(copy.path);
+    const foreign = path.join(work, `foreign${++count}`);
+    put(foreign, 'secret.txt');
+    fs.symlinkSync(foreign, path.join(copy.path, '.kermach/proofs/t1/link'), 'junction');
+    const r = close(copy.path, tab(project), `${PROOF}; .kermach/proofs/t1/link/secret.txt`);
+    expect(r.code).toBe(4);
+    expect(r.err).toContain('ELOOP');
+    expect(card(project).status).not.toBe('готово');
+    expect(read(project, PROOF)).toBe(null);
     expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/link'))).toBe(false);
   });
 
@@ -239,7 +295,7 @@ describe('the other commands from a copy', { timeout: 120000 }, () => {
     const copy = await newCopy(project);
     // There is no board in this copy at all.
     expect(fs.existsSync(boardOf(copy.path))).toBe(false);
-    expect(kermach(copy.path, tab(project), 'status').out).toContain('Первая');
+    expect(kermach(copy.path, tab(project), 'status').out).toContain('карт 1 (в очереди 1)');
     const r = kermach(copy.path, tab(project), 'new', 'd', 'Нашёл ошибку', '--type', 'заметка');
     expect(r.err).toBe('');
     expect(read(project, '.kermach/roadmap/d1.md')).toContain('Нашёл ошибку');
@@ -255,6 +311,28 @@ describe('the other commands from a copy', { timeout: 120000 }, () => {
     const args = ['close', 't1', '--done-file', 'done.txt', '--proof', PROOF, '--tested', 'настоящая'];
     expect(kermach(path.join(copy.path, 'src'), tab(project), ...args).err).toBe('');
     expect(card(project).fields.done).toBe('Слова копии.');
+  });
+});
+
+describe('the paths in the words of a card', () => {
+  const copy = path.resolve('/work/p (1)-копии/t1');
+  const words = (text: string) => proofs.localWords(text, copy);
+
+  it('the ones into the copy become paths from the project, with either slash, as an address too', () => {
+    const slashes = copy.split(path.sep).join('/');
+    expect(
+      words(`${path.join(copy, 'src', 'a.js')}:2, «${slashes}/b c.txt» и file:///${slashes.replace(/^\//, '')}/d.txt.`),
+    ).toBe('src/a.js:2, «b c.txt» и d.txt.');
+  });
+
+  it('the copy itself, its neighbour and other paths stay', () => {
+    for (const s of [copy, `${copy}0${path.sep}a.js`, 'src/a.js:2', path.resolve('/work/p/a.js')])
+      expect(words(s)).toBe(s);
+  });
+
+  it.skipIf(process.platform !== 'win32')('as Git Bash writes them, and in another case', () => {
+    const bash = `/${copy[0]!.toLowerCase()}${copy.slice(2).split(path.sep).join('/')}`;
+    expect(words(`${bash}/src/a.js ${copy.toUpperCase()}\\B.TXT`)).toBe('src/a.js B.TXT');
   });
 });
 

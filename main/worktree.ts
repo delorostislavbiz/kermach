@@ -766,6 +766,55 @@ const samePath = (a: string, b: string) =>
     ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
     : path.resolve(a) === path.resolve(b);
 
+/** The text of a small file of git, '' when it cannot be read. @param {string} file */
+function gitNote(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Git's own folder of a working folder: .git itself, or the folder its file .git names; '' when there is none. @param {string} dir */
+function gitDirOf(dir: string): string {
+  const at = path.join(dir, '.git');
+  if (isDir(at)) return at;
+  const m = /^gitdir:\s*(.+)$/.exec(gitNote(at));
+  return m ? path.resolve(dir, m[1]!) : '';
+}
+
+/**
+ * Whether a folder is a copy of this very project, by the records of git and without starting it: terminals/launch-spec.ts asks before it opens
+ * a tab outside of the project, `kermach roadmap` before it takes the board of the project. Both sides must agree: the folder names a record in
+ * the repository of the project, and the record names the folder. A link is not a copy, neither in the place of it nor of the folder of the copies.
+ * The disk is not touched until the path itself is that of a copy. Not a copy: null. A copy: its path in the spelling of the project.
+ * @param {string} project @param {unknown} dir @returns {string | null}
+ */
+function copyAt(project: string, dir: unknown): string | null {
+  if (typeof dir !== 'string' || dir.includes('\0') || !path.isAbsolute(dir) || dir.split(/[\\/]+/).includes('..'))
+    return null;
+  const { root } = target(path.resolve(project), new Date(), 'copy');
+  if (!samePath(path.dirname(path.resolve(dir)), root)) return null;
+  try {
+    // lstat: a junction of Windows is a link here, not a folder.
+    if (!fs.lstatSync(root).isDirectory() || !fs.lstatSync(dir).isDirectory()) return null;
+    const real = fs.realpathSync.native(dir);
+    const file = path.join(real, '.git');
+    if (!fs.lstatSync(file).isFile()) return null;
+    const home = gitDirOf(project);
+    if (!home) return null;
+    // A project that is a linked working folder itself: commondir leads to the repository.
+    const common = path.resolve(home, gitNote(path.join(home, 'commondir')) || '.');
+    const record = fs.realpathSync.native(gitDirOf(real));
+    if (!samePath(path.dirname(record), path.join(fs.realpathSync.native(common), 'worktrees'))) return null;
+    const back = gitNote(path.join(record, 'gitdir'));
+    if (!back || !samePath(fs.realpathSync.native(path.resolve(record, back)), file)) return null;
+    return path.join(root, path.basename(real));
+  } catch {
+    return null; // something of it is not there
+  }
+}
+
 /**
  * Where we are (kermach copy, t1172): the main project and the copy, if the folder is inside a copy. If it is not git, null.
  * @param {string} dir @returns {Promise<{ main: string, copy: string | null } | null>}
@@ -1696,6 +1745,7 @@ export {
   isSecret,
   writeCarried,
   target,
+  copyAt,
   branchOf,
   slug,
   leftovers,

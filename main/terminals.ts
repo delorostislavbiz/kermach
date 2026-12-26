@@ -30,6 +30,7 @@ import { resumeIdOf } from './terminals/conversations.ts';
 import { onState } from './terminals/dispatch.ts';
 import {
   openAutoContinue,
+  openCardInCopy,
   openLinkTerminal,
   projectTabs,
   openFromPlugin,
@@ -62,6 +63,7 @@ export {
   onState,
   openFromPlugin,
   openAutoContinue,
+  openCardInCopy,
   openLinkTerminal,
   readTab,
   writeTab,

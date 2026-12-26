@@ -876,6 +876,8 @@
  "term.noDir": "нет папки {dir}",
  "term.autoDir": "Папка {dir} — не папка прогона общей автоматизации: {why}",
  "term.linkDir": "Папка {dir} — не открыть во вкладке «Терминал»: {why}",
+ "term.copyDir": "папка {dir} — не копия этого проекта",
+ "term.copyCard": "в копии проекта открывается только вкладка агента карты, с доской этого проекта",
  "term.noConversation": "разговора {agent} {id} нет в {dir}",
  "term.noAgent": "агента Claude {name} нет ни в ~/.claude/agents, ни в .claude\\agents проекта",
  "term.bypassOnlyClaude": "без вопросов о разрешениях — только у вкладки Claude",
