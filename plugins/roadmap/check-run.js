@@ -238,13 +238,14 @@ const NOT_LOADED = new Set([9009, 0xC0000135, 0xC0000139, 0xC000007B]);
 /** What programs say when what they were to run is not there. Each is a whole line. */
 const MISSING = [
   /^npm (?:error|ERR!) (?:Missing script: |could not determine executable to run|code E404$)/,
-  /^\W*(?:ERR_PNPM_\w+\s+)?(?:Command "[^"]+" not found\.?|Missing script: \S+)$/,
+  /^\W*(?:ERR_PNPM_\w+\s+|error\s+)?(?:Command "[^"]+" not found\.?|Missing script: \S+|None of the packages has a "[^"]+" script)$/,
+  /^(?:error: Script not found "[^"]+"|bun: command not found: \S+)$/,
   /python[\d.]*(?:\.exe)?: No module named [\w.]+$/i,
   /^error: no such command: `/,
   /FullyQualifiedErrorId : CommandNotFoundException$/,
 ];
 /** What package managers add after the words of the program they ran. */
-const AFTER = /^(?:\s*|npm (?:error|ERR!|warn|WARN|notice)\b.*|.*\[?ELIFECYCLE\b.*|error Command failed with exit code.*|info Visit https:\/\/yarnpkg.*|help: .*)$/;
+const AFTER = /^(?:\s*|npm (?:error|ERR!|warn|WARN|notice)\b.*|.*\[?ELIFECYCLE\b.*|error Command failed with exit code.*|info Visit https:\/\/yarnpkg.*|error: script "[^"]+" exited with code \d+|\s*help: .*)$/;
 /** The shells of other systems have a code for it, but a check may end with this code too: the last line must be of the shell. */
 const SHELL_SAYS = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\.exe)?: /;
 
@@ -265,12 +266,14 @@ const unknownText = () => {
 /** The output as plain lines. @param {string} s */
 const plain = (s) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r+\n/g, '\n');
 
-/** The first word of a command names a file by its path, and the file is not there. @param {string} cmd @param {string} cwd */
+/** The first word of a command, as cmd reads it, names a file by its path, and the file is not there. @param {string} cmd @param {string} cwd */
 function noFile(cmd, cwd) {
-  const w = (/^\s*(?:"([^"]+)"|([^\s"&|;<>]+))/.exec(cmd) || []).slice(1).find(Boolean) || '';
+  const full = cmd.replace(/%([^%:]+)%/g, (as, name) => process.env[name] ?? as);
+  // Without quotes a slash ends the word: "cmd/c".
+  const w = (/^[\s(@]*(?:"([^"]+)"|([^\s"&|;<>()/]+))/.exec(full) || []).slice(1).find(Boolean) || '';
   if (!/[/\\]/.test(w)) return false;
-  const full = path.resolve(cwd, w);
-  return !['', ...(WIN ? String(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';') : [])].some((x) => fs.existsSync(full + x));
+  const at = path.resolve(cwd, w);
+  return !['', ...String(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';')].some((x) => fs.existsSync(at + x));
 }
 
 /**
@@ -279,7 +282,7 @@ function noFile(cmd, cwd) {
  * @param {string} cmd @param {string} cwd @param {number} code @param {string} out
  */
 async function missing(cmd, cwd, code, out) {
-  if (WIN ? NOT_LOADED.has(code >>> 0) || noFile(cmd, cwd) : false) return true;
+  if (WIN && NOT_LOADED.has(code >>> 0)) return true;
   const lines = plain(out).split('\n').map((l) => l.trimEnd()).slice(-40);
   while (lines.length) {
     const l = lines[lines.length - 1];
@@ -288,6 +291,8 @@ async function missing(cmd, cwd, code, out) {
     lines.pop();
   }
   if (!lines.length) return false;
+  // Of a folder, a disk or a computer that is not there cmd says one line, each time another one, and ends with 1.
+  if (WIN && code === 1 && lines.length === 1 && noFile(cmd, cwd)) return true;
   if ((code === 126 || code === 127) && SHELL_SAYS.test(lines[lines.length - 1])) return true;
   const says = WIN ? await unknownText() : null;
   return !!says && says.test(lines.map((l) => l.trim()).join('\n'));
@@ -305,7 +310,7 @@ async function start(o, name) {
     if (!fs.statSync(o.cwd).isDirectory()) return fail(o.cwd);
     // On Windows the command stands at "set /p" until it is in the job: it reads a line from the fourth stream, its own input stays empty.
     root = WIN
-      ? cp.spawn(process.env.ComSpec || system32('cmd.exe'), ['/d', '/s', '/c', `"set /p KERMACH_CHECK_GO=<&3&${o.cmd}"`],
+      ? cp.spawn(process.env.ComSpec || system32('cmd.exe'), ['/d', '/s', '/c', `"set /p KERMACH_CHECK_GO=<&3&set KERMACH_CHECK_GO=&${o.cmd}"`],
         { cwd: o.cwd, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
       : cp.spawn('/bin/sh', ['-c', o.cmd], { cwd: o.cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) { return fail(/** @type {any} */ (e).message); }
