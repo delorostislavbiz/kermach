@@ -264,6 +264,17 @@
 .dlg .ci-own .g:hover .del {
   display: flex;
 }
+/* The name of a project stands in a column, where `flex` is the height. */
+.dlg.ci .ci-name {
+  flex: none;
+}
+/* The button has the look of the page around the dialog, and its size is that of the buttons of a dialog. */
+.dlg.ci .ci-upload {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--corner, 8px);
+  font-size: 12px;
+}
 .dlg .ci-own-add {
   height: 26px;
   padding: 0 10px;
