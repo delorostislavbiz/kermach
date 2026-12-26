@@ -11,6 +11,7 @@
 //     "240px minmax(0px, 1fr)", "calc(100% - 28px)", "calc(100vw - 32px)". Its own numbers are held, what the page makes of it is not.
 //   - What the styles say in units of the text moves in another font, and that is red.
 //   - An element that the page squeezes when the text grows is held to what the styles say.
+//   - `font-size` and `font-weight` are held in the own font only, `box-shadow` as any other number.
 // The scale and the size of the page are set here, so the screen of the computer does not matter either. The looks have pages of
 // two sizes: a number that the page counted from its own size is not the same in both.
 // To change a number: change it in the style and in the table; a red line says what the page has now.
@@ -133,7 +134,7 @@ const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./bro
 // The agents are found in the PATH: stand-ins, never the real ones.
 const BIN = path.join(DATA, 'bin');
 fs.mkdirSync(BIN, { recursive: true });
-for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
+for (const n of ['claude', 'codex', 'grok']) fs.writeFileSync(path.join(BIN, `${n}.cmd`), '@exit /b 0\r\n');
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
 
 // The project is a repository with a commit, a change at the top and one two folders down, and a document:
@@ -295,6 +296,8 @@ const sizes = async (wc, look, table, screen) => {
       return page[0] === want
         ? `is ${want} on the page, and no number of the styles: they say ${styles[0] || 'nothing'}`
         : `is ${styles[0] || 'nothing'}, the table says ${want}`;
+    // The size and the weight of a font are read in the own font alone: the other two change them.
+    if (name.startsWith('font-')) return '';
     const moved = styles.find((x) => x !== want);
     if (moved) return `follows the text: ${want}, then ${moved}`;
     // A share of the room: the page makes a number of it that is nobody's.
