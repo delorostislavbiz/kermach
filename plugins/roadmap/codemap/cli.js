@@ -58,7 +58,8 @@ const HELP = `kermach code — поиск по карте кода проект�
 стили — пишите со знаком. Анимаций (@keyframes) и шрифтов среди объявлений нет, find покажет строки с ними.
 Места в HTML: виды html-class и html-id, после имени — тег. Правила из <style> внутри страницы — такие же css-class, как в файле .css.
 Классы, которые собирает скрипт во время работы, карта не видит: classList.add('btn'), innerHTML, :class и [ngClass]. Не видит и HTML
-внутри PHP, JSX, Vue и других файлов, и имена, склеенные шаблоном (btn-{{ size }}). Поэтому «в HTML не найдено» — не ответ «класс
+внутри PHP, JSX, Vue и других файлов, и имена, склеенные шаблоном (btn-{{ size }}). Места вида btn{{ more }}, где имя может быть
+и целым, ответ .btn называет отдельной строкой и в счёт не берёт. Поэтому «в HTML не найдено» — не ответ «класс
 не нужен»: сначала поищите его grep, без точки. Скрипты внутри страниц карта не разбирает: функций и вызовов из них в ответах нет.
 Стили и страницы, которые вошли в карту не целиком или не вошли, названы в конце ответа.
 
@@ -636,15 +637,18 @@ function besides(rules, here) {
 /**
  * What is missing in an answer about a class or an id that has only its rules or only its places in HTML. It never says that a name is not used:
  * the map does not see what scripts and templates put.
- * @param {string} asked @param {{ rules: any[], uses: any[], styles: any[], stands: any[] }} got everything of the name, and the part in the folder of --in @param {string} dir
+ * @param {string} asked @param {{ rules: any[], uses: any[], styles: any[], stands: any[], parts: any[] }} got everything of the name, and what is in the folder of --in;
+ * parts are the places with a text of a template right beside the name @param {string} dir
  */
-function halves(asked, { rules, uses, styles, stands }, dir) {
+function halves(asked, { rules, uses, styles, stands, parts }, dir) {
   const first = (/** @type {any[]} */ l) => `${brief(l[0].file, 100)}:${l[0].start}`;
-  const bare = require('./css.js').unescape(asked).replace(/^[.#]/, '').replace(/["`$\\]/g, '.');
+  // Any sign that grep, rg or the shell may read in its own way is a dot: w-[100px]. A dash is one at the start: there it is a key.
+  const bare = require('./css.js').unescape(asked).replace(/^[.#]/, '').replace(/^-|[^\p{L}\p{N}_-]/gu, '.');
   /** @type {string[]} */
   const out = [];
   if (!uses.length) out.push(`в HTML «${asked}» не найдено, но это не ответ «не нужно»: имя может ставить скрипт, шаблон, PHP или JSX — проверьте grep "${bare}"`);
   else if (!stands.length && styles.length) out.push(`в HTML вне папки ${dir}: мест ${uses.length}, первое ${first(uses)}`);
+  if (parts.length) out.push(`в HTML есть ещё места, где к «${asked}» вплотную стоит шаблон: ${parts.length}, первое ${first(parts)} — в счёт не вошли, там может быть и другое имя`);
   if (stands.length && !rules.length) out.push(`правила CSS для «${asked}» в карте нет: оно может быть в Sass, Less, в стилях не из карты или на другом сайте`);
   else if (stands.length && !styles.length) out.push(`правила CSS вне папки ${dir}: ${rules.length}, первое ${first(rules)}`);
   return out.map((l) => clip(l));
@@ -865,7 +869,7 @@ function main(argv) {
     const paged = map.files.some(html.isPage);
     /** A variable has no places in HTML. */
     const ofPages = signed ? /^[.#]/.test(q) : byWeb && web.some((s) => /^[.#]/.test(s.name));
-    if (cmd === 'find' && paged && ofPages && !syms.length) closing.unshift(...halves(asked, { rules, uses, styles, stands }, shownDir));
+    if (cmd === 'find' && paged && ofPages && !syms.length) closing.unshift(...halves(asked, { rules, uses, styles, stands, parts: html.find(map.files, q, 'parts').filter((s) => inDir(s.file)) }, shownDir));
     styled = signed && cmd !== 'find' && !named.length && rules.length + uses.length > 0;
     outside = named.length - syms.length + (signed && cmd === 'find' ? rules.length + uses.length - web.length : 0);
     if (signed && uses.length > stands.length) away = [rules.length > styles.length ? `правил CSS ${rules.length - styles.length}` : '', `мест в HTML ${uses.length - stands.length}`].filter(Boolean).join(', ');

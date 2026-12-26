@@ -18,8 +18,13 @@ const QUERY = `
 /** There are no calls in a page. */
 const CALLS = '';
 
-/** Tags of templates by how they open; `${` is of templates in scripts. A comment of Handlebars may have braces inside. */
-const OPEN = /\{\{!--|\{\{|\{%|\{#|<%|<\?|\$\{/g;
+/** Tags of templates by how they open; `${` is of templates in scripts. A comment of Handlebars may have braces inside. <?xml … > is not of PHP. */
+const OPEN = /\{\{!--|\{\{|\{%|\{#|<%|<\?(?!xml)|\$\{/;
+/** What has only a text inside, by how it opens: a tag of a template that begins there ends there. */
+const TEXT = /<!--|<(?:script|style|textarea|title)(?=[\s/>])/;
+/** The two together, in the order of the page, and the second alone. */
+const SIGNS = new RegExp(`${OPEN.source}|${TEXT.source}`, 'gi');
+const TEXTS = new RegExp(TEXT.source, 'gi');
 /** @type {Record<string, string>} */
 const CLOSE = { '{{!--': '--}}', '{{': '}}', '{%': '%}', '{#': '#}', '<%': '%>', '<?': '?>', '${': '}' };
 /** Words of a tag that chooses or repeats a part of the page and puts no text of its own. */
@@ -44,27 +49,68 @@ function kindOf(s, open) {
   return 'out';
 }
 
+/** Looks for the nearest sign after a place; the places asked about go forward, so each sign is looked for once and not for every place. @param {string} text */
+function nearest(text) {
+  /** @type {Record<string, number>} */
+  const near = {};
+  return (/** @type {string} */ sign, /** @type {number} */ from) => {
+    if (!(near[sign] >= from)) { const i = text.indexOf(sign, from); near[sign] = i < 0 ? Infinity : i; }
+    return near[sign];
+  };
+}
+
+/** Looks for the end of what TEXT opens, in the same way. A comment is closed by --!> too, and <!--> is a whole one: it is looked for from its dashes. @param {string} text */
+function endOf(text) {
+  /** @type {Record<string, number>} */
+  const near = {};
+  return (/** @type {string} */ open, /** @type {number} */ at) => {
+    const key = open.toLowerCase();
+    const from = at + 2;
+    if (!(near[key] >= from)) {
+      const close = key === '<!--' ? /-->|(?<!<!)--!>/g : new RegExp(`</${key.slice(1)}(?=[\\s/>])`, 'gi');
+      close.lastIndex = from;
+      const m = close.exec(text);
+      near[key] = m ? m.index : Infinity;
+    }
+    return near[key];
+  };
+}
+
+/** Does a value of an attribute begin right here: title="<!-- a" has no comment. @param {string} text @param {number} at */
+const opensValue = (text, at) => /=[ \t\n\r\f]*["']$/.test(text.slice(Math.max(0, at - 20), at));
+
 /** The tags of templates in a page, in order. @param {string} text */
 function piecesOf(text) {
   /** @type {Piece[]} */
   const out = [];
-  /** The nearest closing sign of each kind: it is looked for once, not for every opening one. @type {Record<string, number>} */
-  const near = {};
-  OPEN.lastIndex = 0;
-  for (let m = OPEN.exec(text); m; m = OPEN.exec(text)) {
+  const next = nearest(text);
+  const textEnd = endOf(text);
+  /** Where the style, the script or the comment around ends. */
+  let wall = 0;
+  SIGNS.lastIndex = 0;
+  for (let m = SIGNS.exec(text); m; m = SIGNS.exec(text)) {
     const open = m[0];
     const close = CLOSE[open];
+    if (!close) {
+      const end = m.index < wall || (open === '<!--' && opensValue(text, m.index)) ? Infinity : textEnd(open, m.index);
+      if (end !== Infinity) wall = end;
+      continue;
+    }
     const from = m.index + open.length;
-    if (!(near[close] >= from)) { const i = text.indexOf(close, from); near[close] = i < 0 ? Infinity : i; }
-    let end = near[close];
+    let end = next(close, from);
     if (end === Infinity) continue;
+    // @media print{#menu{…}} in a style, evaluate: "<%" in a script: the closing sign below is of another tag.
+    if (m.index < wall && end >= wall) continue;
     // {{{ a }}}
     if (open === '{{' && text[end + 2] === '}' && text[from] === '{') end++;
     end += close.length;
     // Braces also stand in a text about templates and in scripts: a tag between them is a tag of the page.
-    if (/^(?:\{\{|\{%|\$\{)$/.test(open) && (end - from > 1000 || /<[a-z/!]/i.test(text.slice(from, end)))) continue;
+    if (/^(?:\{\{|\{%|\$\{)$/.test(open)) {
+      if (end - from > 1000 || /<[a-z/!]/i.test(text.slice(from, end))) continue;
+      // These do hold tags: a comment, a code. But they do not stand one in another: the first sign is a text when the second one comes before the end.
+    } else if (next(open, from) < end) continue;
     out.push({ at: m.index, end, kind: kindOf(text.slice(m.index, end), open) });
-    OPEN.lastIndex = end;
+    SIGNS.lastIndex = end;
   }
   return out;
 }
@@ -83,10 +129,11 @@ function plain(text, pieces) {
 
 /**
  * The names in the value of an attribute, with their places. A name glued to the text of a template, or made of several parts, is not known: btn-{{ size }}.
- * @param {string} text @param {number} from @param {number} to @param {Piece[]} pieces those of the value @returns {{ at: number, raw: string }[]}
+ * It is marked as a part when it may be a whole name too: btn{{ more }} may put "btn active".
+ * @param {string} text @param {number} from @param {number} to @param {Piece[]} pieces those of the value @returns {{ at: number, raw: string, part?: boolean }[]}
  */
 function namesIn(text, from, to, pieces) {
-  /** @type {{ at: number, raw: string }[]} */
+  /** @type {{ at: number, raw: string, part?: boolean }[]} */
   const out = [];
   /** What stands without a blank in between: words, and tags of a template as their kind. @type {({ at: number, raw: string } | Piece['kind'])[]} */
   let run = [];
@@ -95,6 +142,7 @@ function namesIn(text, from, to, pieces) {
     // {% if a %}on{% else %}off{% endif %}: each word stands alone after its choice.
     const whole = !run.includes('out') && (words.length === 1 || run.every((x, i) => typeof x === 'string' || run[i - 1] === 'choice'));
     if (whole) out.push(.../** @type {{ at: number, raw: string }[]} */ (words));
+    else run.forEach((x, i) => { if (typeof x !== 'string' && !(i && /^[-_:]/.test(x.raw)) && !(i < run.length - 1 && /[-_:]$/.test(x.raw))) out.push({ ...x, part: true }); });
     run = [];
   };
   /** @param {number} a @param {number} b */
@@ -129,11 +177,36 @@ const ANGLE = /<(?:[a-z][^\s/<>]*|(?![a-z/!?]))/gi;
 const TEXTUAL = /^<(?:script|style|(textarea|title))$/i;
 
 /**
+ * The page with its comments as the grammar understands them, of the same length: it does not know that <!--> is a whole comment and that --!> closes one,
+ * and it takes a comment for begun at the start of a value, title="<!-- a". @param {string} p
+ */
+function tidy(p) {
+  const textEnd = endOf(p);
+  let out = '';
+  let done = 0;
+  /** @param {number} at @param {string} s */
+  const put = (at, s) => { out += p.slice(done, at) + s; done = at + s.length; };
+  TEXTS.lastIndex = 0;
+  for (let m = TEXTS.exec(p); m; m = TEXTS.exec(p)) {
+    const at = m.index;
+    const comment = m[0] === '<!--';
+    if (comment && opensValue(p, at)) { put(at, '    '); continue; }
+    const end = textEnd(m[0], at);
+    if (end === Infinity) continue;
+    if (comment && end < at + 4) put(at, ' '.repeat(end + 3 - at));
+    else if (comment && p[end + 2] === '!') put(end, ' -->');
+    TEXTS.lastIndex = Math.max(done, end);
+  }
+  return out + p.slice(done);
+}
+
+/**
  * The page for the grammar, with every common tag as <br>: the grammar keeps a stack of open tags, and its time grows as the square of their depth.
  * Covered for the same reason: a sign "less" alone, and what nothing closes after it, a comment or a <textarea> that somebody is still writing.
  * back gives the place in the page by a place here: a name of one letter gets longer. @param {string} p
  */
 function flat(p) {
+  p = tidy(p);
   /** @type {number[]} places of the letters added */
   const added = [];
   const last = p.lastIndexOf('-->');
@@ -202,6 +275,7 @@ const CODE = /^(?:module|text\/babel|(?:text|application)\/(?:x-)?(?:java|ecma|t
 
 /**
  * The names and the rules of one page, in the form of index.js extract. uses: [name with its sign, line, line…], a line once, in the order of the page.
+ * parts: the same for names with a text of a template right beside them.
  * scripts: there is code inside the page. tight: a <style> inside is compressed, and its rules are not taken. broken: a name is not in UTF-8 and is lost.
  * @param {any} ps the parser from openParser @param {string} text
  */
@@ -210,10 +284,10 @@ function extract(ps, text) {
   if (/^(?:\ufffd\ufffd|[^\0]?\0)/.test(text)) throw new Error('not UTF-8');
   const out = {
     symbols: /** @type {ReturnType<typeof css.extract>['symbols']} */ ([]), ns: /** @type {string[]} */ ([]), broken: false,
-    calls: /** @type {any[][]} */ ([]), imports: /** @type {string[][]} */ ([]), uses: /** @type {any[][]} */ ([]), scripts: false, tight: false,
+    calls: /** @type {any[][]} */ ([]), imports: /** @type {string[][]} */ ([]), uses: /** @type {any[][]} */ ([]), parts: /** @type {any[][]} */ ([]), scripts: false, tight: false,
   };
   const lineOf = css.liner(text);
-  /** @type {{ at: number, name: string }[]} */
+  /** @type {{ at: number, name: string, part: boolean }[]} */
   const found = [];
 
   /** The rules of a <style>. @param {number} from @param {number} to */
@@ -272,7 +346,7 @@ function extract(ps, text) {
         if (a.name === 'id' && names.length > 1 && !inside.length) continue;
         for (const n of names) {
           if (n.raw.includes('\ufffd')) { out.broken = true; continue; }
-          found.push({ at: base + n.at, name: `${a.name === 'id' ? '#' : '.'}${decoded(n.raw)}` });
+          found.push({ at: base + n.at, name: `${a.name === 'id' ? '#' : '.'}${decoded(n.raw)}`, part: !!n.part });
         }
       }
     });
@@ -286,14 +360,19 @@ function extract(ps, text) {
   };
   read(0, text);
 
-  /** @type {Map<string, any[]>} */
-  const rows = new Map();
-  for (const { at, name } of found.sort((a, b) => a.at - b.at)) {
-    const line = lineOf(at);
-    const row = rows.get(name);
-    if (!row) rows.set(name, [name, line]); else if (row[row.length - 1] !== line) row.push(line);
-  }
-  out.uses = [...rows.values()];
+  found.sort((a, b) => a.at - b.at);
+  const rowsOf = (/** @type {boolean} */ part) => {
+    /** @type {Map<string, any[]>} */
+    const rows = new Map();
+    for (const { at, name } of found.filter((x) => x.part === part)) {
+      const line = lineOf(at);
+      const row = rows.get(name);
+      if (!row) rows.set(name, [name, line]); else if (row[row.length - 1] !== line) row.push(line);
+    }
+    return [...rows.values()];
+  };
+  out.uses = rowsOf(false);
+  out.parts = rowsOf(true);
   out.symbols.sort((a, b) => a.start - b.start || b.end - a.end);
   return out;
 }
@@ -312,12 +391,12 @@ const kinds = (files) => [files.some(css.isSheetPath) ? 'стилях (CSS)' : '
 
 /**
  * Where a class or an id stands: by its name with the sign or without it. The map may come from a foreign repository: only rows of the known shape are taken.
- * @param {any[]} files map files @param {string} asked @returns {{ file: string, start: number, end: number, kind: string, name: string, q: string }[]}
+ * @param {any[]} files map files @param {string} asked @param {'uses' | 'parts'} [of] @returns {{ file: string, start: number, end: number, kind: string, name: string, q: string }[]}
  */
-function find(files, asked) {
+function find(files, asked, of = 'uses') {
   const name = css.unescape(asked);
   const names = new Set(css.isSigned(name) ? [name] : [`.${name}`, `#${name}`]);
-  return files.filter((rec) => isPage(rec) && Array.isArray(rec.uses)).flatMap((rec) => rec.uses.filter((/** @type {any} */ u) => Array.isArray(u) && names.has(u[0]))
+  return files.filter((rec) => isPage(rec) && Array.isArray(rec[of])).flatMap((rec) => rec[of].filter((/** @type {any} */ u) => Array.isArray(u) && names.has(u[0]))
     .flatMap((/** @type {any[]} */ [q, ...lines]) => lines.filter(Number.isSafeInteger).map((start) => ({ file: rec.file, start, end: start, kind: q[0] === '#' ? 'html-id' : 'html-class', name: q, q }))));
 }
 

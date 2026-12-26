@@ -776,6 +776,7 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
         ['<!-- {# --><b class="b">{# note #}<b class="c">', '.b .c'],
         ['<title>{# and <%</title><textarea>{#</textarea>' + note + '%>', '.b .c'],
         ['<code>{#</code>' + note, '.b .c'],
+        ['<p title="<!-- a"><script>e="<%"</script><b class="b"><!-- %> --><b class="c">', '.b .c'],
         [
           '<b class="a"><?xml:namespace prefix = o /><b class="b"><script>var q=/\\/?>/</script><b class="c">',
           '.a .b .c',

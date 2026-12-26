@@ -371,7 +371,7 @@ const keyOf = (n) => `${n.startIndex}:${n.endIndex}:${n.type}`;
  * @param {any} ps the parser from openParser
  * @param {string} lang
  * @param {string} text
- * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][], packed?: boolean, uses?: any[][], scripts?: boolean, tight?: boolean }}
+ * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][], packed?: boolean, uses?: any[][], parts?: any[][], scripts?: boolean, tight?: boolean }}
  */
 function extract(ps, lang, text) {
   if (lang === 'css') return css.extract(ps, text);
@@ -648,6 +648,7 @@ function fill(rec, x) {
   if (x.broken) Object.assign(rec, { broken: true });
   if (x.packed) Object.assign(rec, { packed: true });
   if (x.uses && x.uses.length) Object.assign(rec, { uses: x.uses });
+  if (x.parts && x.parts.length) Object.assign(rec, { parts: x.parts });
   for (const k of ['scripts', 'tight']) if (x[k]) Object.assign(rec, { [k]: true });
   if (x.calls.length) Object.assign(rec, { calls: x.calls });
   if (x.imports.length) Object.assign(rec, { imports: x.imports });
@@ -670,8 +671,8 @@ const breathe = () => new Promise((res) => setImmediate(res));
  * 11: Rust calls in attributes and on types of the language, `use` lines of inner modules and of functions, variants under #[cfg].
  * 12: Rust names given by `use … as` in the text of a macro and to a module of the same folder, #[key = f], <f32 as Make>::new().
  * 13: a Rust name is looked for scope by scope, an inner module does not see the names of its file; Rust functions by value in brackets, closures and comparisons.
- * 14 adds CSS. 15 adds HTML. */
-const EXTRACT = 15;
+ * 14 adds CSS. 15 adds HTML. 16: signs of templates inside styles and scripts of HTML, names with a text of a template beside them. */
+const EXTRACT = 16;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.
