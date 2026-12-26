@@ -10,13 +10,13 @@
     "#panes > .pane.page > .bbar > .bb": {
       "width": { "studio": "30px", "deck": "26px", "new": "28px" },
       "height": { "studio": "30px", "deck": "24px", "new": "26px" },
-      "border-radius": { "studio": "7px", "deck": "4px", "new": "4px" }
+      "border-radius": { "studio": "7px", "deck": "4px", "new": "0px", "was": "4px" }
     },
     "#panes > .pane.page > .bbar > input": {
       "height": { "studio": "32px", "deck": "24px", "new": "26px" },
       "padding": { "studio": "0px 14px", "deck": "0px 9px", "new": "0px 10px" },
       "margin": { "studio": "0px 0px 0px 8px", "deck": "0px 0px 0px 6px", "new": "0px 0px 0px 6px" },
-      "border-radius": { "studio": "10px", "deck": "4px", "new": "4px" }
+      "border-radius": { "studio": "10px", "deck": "4px", "new": "0px", "was": "4px" }
     },
     ".bbar .bb[data-b=\"pick\"]": { "margin": "0px 0px 0px 6px" },
     ".bview .bmsg": { "padding": "20px" },

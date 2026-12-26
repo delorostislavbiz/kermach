@@ -3,6 +3,7 @@
 //   "28px"                                 the same in every look
 //   { "studio": "36px", "deck": "36px", "new": "46px" }    "new" is Kermach and Termius Dark; a look that is not named has
 //                                          no such element, or its styles give no number for it
+//   "was" beside them is no look: what Kermach and Termius Dark have again when the line of --corner is deleted
 // A selector may end with ::before or ::after: the part that the styles draw is measured.
 // A table has only what the styles say: a size that follows from the text or from the room that is left does not belong in it,
 // the fonts of a runner of CI are others. The check holds that itself. It reads each number twice, from the page and from the
@@ -276,6 +277,96 @@ const steady = async (wc) => {
   return wc;
 };
 
+/** The looks of the new design. Their corners are straight, by one variable: --corner of renderer/ui-kermach.css. */
+const STRAIGHT = /^(kermach|termius)$/;
+/**
+ * What stays round in them, `[selector, the drawn part]`: a switch, a dot of a state, a bubble with a count, a sample of
+ * a colour, the ring of "working" when nothing may move.
+ */
+const ROUND = [
+  ['input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]'],
+  ['input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]', '::before'],
+  ['.phead > i, #curTab > i, .status i, .cr > i, .nd, .dot'],
+  ['#autosN.new', '::after'],
+  ['.wn'],
+  ['.dlg .sw, .dlg .own > i'],
+  ['.tab.busy .tt svg, .term.busy .tile svg'],
+];
+/** The parts whose own styles do not read --corner yet: their corners are not looked at here. */
+const NOT_YET = [
+  '#plugin-limits-dlg',
+  '#plugin-history-handoff',
+  '.gitdlg .dlg > :not(.dlg-title)',
+  '#plugin-credits-panel',
+  '.mdpane',
+  '.prpane',
+];
+const NOT_YET_WINDOWS = ['automations', 'dashboard', 'tasks'];
+/** In the page: every element and drawn part on the screen that has a corner and is not in the lists above. */
+const rounded = (round, later) => {
+  const found = new Set();
+  const name = (el) => el.localName + (el.id ? `#${el.id}` : '') + [...el.classList].map((c) => `.${c}`).join('');
+  for (const el of document.querySelectorAll('*')) {
+    if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+    if (later.length && el.closest(later.join())) continue;
+    for (const part of ['', '::before', '::after']) {
+      const style = getComputedStyle(el, part || null);
+      if (part && (style.content === 'none' || style.content === 'normal' || style.display === 'none')) continue;
+      const radius = style.borderRadius;
+      if (!radius || /^(0px ?)+$/.test(radius)) continue;
+      if (round.some(([of, drawn = '']) => drawn === part && el.matches(of))) continue;
+      const up = el.parentElement;
+      found.add(`${up ? `${name(up)} > ` : ''}${name(el)}${part}: ${radius}`);
+    }
+  }
+  return [...found];
+};
+/** In the page: the corners of the asked rows while there is no --corner, as if its line were deleted. */
+const unset = (asked) => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('html { --corner: initial !important; }');
+  document.adoptedStyleSheets.push(sheet);
+  const got = Object.entries(asked).map(([selector, row]) => {
+    const [, of, part] = /^(.*?)(::before|::after)?$/.exec(selector);
+    const el = [...document.querySelectorAll(of)].find((x) => x.getClientRects().length);
+    return el ? Object.keys(row).map((n) => getComputedStyle(el, part).getPropertyValue(n)) : null;
+  });
+  document.adoptedStyleSheets.pop();
+  return got;
+};
+/**
+ * The corners of a screen in a look of the new design: none but the round ones, and without --corner each number that a
+ * table keeps under `was` is there again.
+ */
+const corners = async (wc, look, table, screen) => {
+  const where = `${table}, ${screen}, ${look}`;
+  if (!NOT_YET_WINDOWS.includes(table)) {
+    const found = await wc.executeJavaScript(
+      `(${String(rounded)})(${JSON.stringify(ROUND)}, ${JSON.stringify(NOT_YET)})`,
+    );
+    check(`${where}: no corner but the round ones`, !found.length);
+    for (const line of found) check(`${where}: a corner: ${line}`, false);
+  }
+  /** @type {Record<string, Record<string, string>>} */
+  const was = {};
+  for (const [selector, row] of Object.entries(TABLES[table]?.[screen] || {}))
+    for (const [name, value] of Object.entries(row))
+      if (typeof value !== 'string' && value.was !== undefined) (was[selector] ||= {})[name] = value.was;
+  if (!Object.keys(was).length) return;
+  const got = await wc.executeJavaScript(`(${String(unset)})(${JSON.stringify(was)})`);
+  const wrong = [];
+  let n = 0;
+  for (const [k, [selector, row]] of Object.entries(was).entries())
+    if (!got[k]) wrong.push(`${selector}: not on the screen`);
+    else
+      for (const [i, [name, want]] of Object.entries(row).entries()) {
+        n++;
+        if (got[k][i] !== want) wrong.push(`${selector} { ${name} } is ${got[k][i]}, it was ${want}`);
+      }
+  check(`${where}: ${n} corners as before without --corner`, !wrong.length);
+  for (const line of wrong) check(`${where}: without --corner ${line}`, false);
+};
+
 /** The screens that were measured, `table, screen, look`. */
 const measured = new Set();
 /** The sizes that the page squeezes when the text grows: of these only what the styles give is held. */
@@ -340,6 +431,7 @@ const sizes = async (wc, look, table, screen) => {
   }, 30);
   check(`${where}: ${n} numbers`, n > 0 && !wrong.length);
   for (const line of wrong) check(`${where}: ${line}`, false);
+  if (STRAIGHT.test(look)) await corners(wc, look, table, screen);
 };
 
 const steps = async (p, d) => {
