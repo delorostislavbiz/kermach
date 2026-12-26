@@ -4,6 +4,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -122,10 +123,10 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   const tabs: any[] = [];
   const log: string[] = [];
   const notes: string[] = [];
-  const make = () =>
+  const make = (at: string) =>
     require('../../plugins/roadmap/main.js')({
       id: 'roadmap',
-      project: { id: 'p1', name: 'shop', path: project },
+      project: { id: 'p1', name: 'shop', path: at },
       dataDir: data,
       log: (m: string) => log.push(m),
       settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
@@ -191,8 +192,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     said: async (id = 'f1') => ((await api.handle('board')).phaseChecks ?? {})[id],
     /** The report of the phase: the window offers it with the acceptance. */
     report: async (id = 'f1') => ((await api.handle('board')).reports ?? {})[id],
-    open: async () => {
-      api = make();
+    open: async (at = project) => {
+      api = make(at);
       await api.handle('board');
       await rest(600);
     },
@@ -206,18 +207,20 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     /** kermach roadmap accept fN */
     accept: (...more: string[]) => p.acceptFrom('', ...more),
     /** The same from the tab of the agent of a card. */
-    acceptFrom: (card: string, ...more: string[]) =>
+    acceptFrom: (card: string, ...more: string[]) => p.cli(['accept', ...(more.length ? more : ['f1'])], { card }),
+    /** kermach roadmap …; cwd: in another folder; pipe: with this daemon. */
+    cli: (args: string[], { card = '', cwd = project, pipe = guard.mintPipe('test') } = {}) =>
       new Promise<{ code: number; out: string }>((done) => {
         fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag));
         const env = guard.scrub(process.env);
         for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
         delete env.ELECTRON_RUN_AS_NODE;
-        const c = spawn(process.execPath, [CLI, 'roadmap', 'accept', ...(more.length ? more : ['f1'])], {
-          cwd: project,
+        const c = spawn(process.execPath, [CLI, 'roadmap', ...args], {
+          cwd,
           windowsHide: true,
           env: guard.childOptions({
             ...env,
-            KERMACH_PIPE: guard.mintPipe('test'),
+            KERMACH_PIPE: pipe,
             KERMACH_DATA: path.join(dir, 'data'),
             APPDATA: path.join(dir, 'appdata'),
             ...(card ? { KERMACH_CARD: card } : {}),
@@ -228,8 +231,43 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
         c.stderr.on('data', (d) => (out += d));
         c.on('close', (code) => done({ code: code ?? -1, out }));
       }),
+    /** A copy of the project (a work tree) with all that lies in the project now. */
+    copy: () => {
+      const at = path.join(dir, 'copy');
+      const git = (...a: string[]) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: project, stdio: 'ignore' });
+      git('add', '-A');
+      git('commit', '-qm', 'one');
+      git('worktree', 'add', '-q', at);
+      const its = (id: string) => path.join(at, '.kermach', 'roadmap', `${id}.md`);
+      const head = () => (/^check_result: (.*)$/m.exec(fs.readFileSync(its('f1'), 'utf8')) ?? ['', ''])[1]!;
+      return { at, file: its, head };
+    },
   };
   return p;
+}
+/** Stands in for the daemon: it answers the questions of a client. */
+async function daemon(answer: (cmd: string) => Record<string, unknown>) {
+  const pipe = guard.mintPipe('test');
+  const socks = new Set<net.Socket>();
+  const srv = net.createServer((s) => {
+    socks.add(s);
+    let buf = '';
+    s.setEncoding('utf8');
+    s.on('error', () => {});
+    s.on('data', (d) => {
+      const lines = (buf + String(d)).split('\n');
+      buf = lines.pop()!;
+      for (const m of lines.filter(Boolean).map((l) => JSON.parse(l)))
+        s.write(`${JSON.stringify({ id: m.id, ...answer(m.cmd) })}\n`);
+    });
+  });
+  await new Promise<void>((ok) => srv.listen(pipe, ok));
+  const stop = () => {
+    for (const s of socks) s.destroy();
+    srv.close();
+  };
+  return { pipe, stop };
 }
 /** The steps of acceptance the main session gets. */
 const STEPS = '1. Признаки готовности.';
@@ -660,6 +698,85 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     expect(r.out).toContain('t1');
     expect(r.out).toMatch(/агент-проверяющий.*окно/s);
     expect(r.out).not.toContain('когда остановятся агенты');
+  });
+});
+
+describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
+  const done = { t1: { status: 'готово', closed: '2020-01-02 10:00' } };
+
+  it('its window and the command say the same, also without a board in the main folder', async () => {
+    const p = start(done, { git: true });
+    const c = p.copy();
+    fs.rmSync(path.join(p.project, '.kermach'), { recursive: true, force: true });
+    allow.approve(p.data, c.at, { id: 't0', check_run: LINE }, { line: LINE, pattern: LINE, at: '2020-01-01 09:00' });
+    await p.open(c.at);
+    await until(() => c.head(), 8000);
+    expect((await p.handle('accept', 'f1')).text, 'the window').toBeUndefined();
+    const r = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect([r.code, p.runs()], r.out).toEqual([4, 1]);
+    expect(r.out).toContain('total 1180, expected 1200');
+    expect(r.out).not.toContain(STEPS);
+    expect((await p.cli(['status'], { cwd: c.at })).out).toMatch(/f1 .*1\/1 готово, общая проверка проекта не прошла/);
+  });
+
+  it('the card is done only there: its files are checked, by the consent for the project', async () => {
+    const p = start({ t1: {} }, { git: true });
+    const c = p.copy();
+    fs.writeFileSync(c.file('t1'), cardFile('t1', done.t1));
+    const one = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect([one.code, p.runs()], one.out).toEqual([4, 1]);
+    expect(one.out).not.toContain(STEPS);
+    expect(c.head()).toMatch(/^не прошла, код 1/);
+    expect(p.head('check_result'), 'the board of the main folder').toBe('');
+    fs.writeFileSync(path.join(c.at, 'check.cjs'), CHECK.replace(/process\.exit.*/, 'process.exit(0);'));
+    const two = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect([two.code, p.runs()], two.out).toEqual([0, 2]);
+    expect(two.out).toContain(STEPS);
+  });
+});
+
+describe('what is not known, and two at once', { timeout: 60000 }, () => {
+  const red = { t1: { status: 'готово', closed: '2020-01-02 10:00' } };
+
+  it.each([
+    ['the list of tabs', 'list'],
+    ['the greeting', 'hello'],
+  ])('a daemon that refuses %s: agents may be at work, so the check is not made, and it is said', async (_what, no) => {
+    const p = start(red, { code: 0 });
+    const d = await daemon((cmd) => (cmd === no ? { ok: false, error: 'busy' } : { ok: true, pid: 1 }));
+    try {
+      const r = await p.cli(['accept', 'f1'], { pipe: d.pipe });
+      expect([r.code, p.runs()], r.out).toEqual([4, 0]);
+      expect(r.out).toContain('работают ли сейчас агенты');
+      expect(r.out).not.toContain(STEPS);
+    } finally {
+      d.stop();
+    }
+    expect((await p.accept()).code, 'without a daemon there are no tabs').toBe(0);
+  });
+
+  it('two commands at once make one check', async () => {
+    const p = start(red, { git: true });
+    p.hold(true);
+    const both = [p.accept(), p.accept()];
+    await until(() => p.runs() === 1);
+    await rest(2000);
+    p.hold(false);
+    const [a, b] = await Promise.all(both);
+    expect([a!.code, b!.code, p.runs()], a!.out + b!.out).toEqual([4, 4, 1]);
+    for (const r of [a!, b!]) expect(r.out).toContain('total 1180, expected 1200');
+  });
+
+  it('the window and the command at once make one check', async () => {
+    const p = start(red, { git: true });
+    p.hold(true);
+    await p.open();
+    await until(() => p.runs() === 1);
+    const cmd = p.accept();
+    await rest(2000);
+    p.hold(false);
+    const r = await cmd;
+    expect([r.code, p.runs()], r.out).toEqual([4, 1]);
   });
 });
 
