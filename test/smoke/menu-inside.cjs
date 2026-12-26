@@ -1,6 +1,6 @@
 // A menu opened at an edge of the smallest page stands inside it, whole, in the new looks and with the longest words, the
 // German ones. The page of the menu counts its place from its size (renderer/next/src/shared/menu.ts); the styles may move or
-// stretch it after that, so what is held here is where it really stands. The last step of look-sizes.cjs: it leaves the pages
+// stretch it after that, so what is held here is where it really stands. The last step of windows-open.cjs: it leaves the pages
 // small and in German.
 'use strict';
 const fs = require('fs');

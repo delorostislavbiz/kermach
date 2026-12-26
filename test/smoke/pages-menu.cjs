@@ -1,7 +1,6 @@
 // The menu of a project and the two ways to add one (docs/renderer-inventory.md W11, W12, W13; the menus of §7.2) in the
-// projects window. Each step is held to the record of the legacy page of 1.3.0 (legacy-record.cjs, menu.json): what is
-// painted, what main was asked, where the focus is and what is on the disk. The mouse and the keys are real events of the
-// window. No window is ever shown.
+// projects window. Each step is held to a record (window-record.cjs, menu.json): what a person reads, what main was asked, where
+// the focus is and what is on the disk. The mouse and the keys are real events of the window. No window is ever shown.
 // Usage: electron test/smoke/pages-menu.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_WORK; by hand
 // SMOKE_SHOTS, a folder for a picture of each menu and dialog)
 // Main is the real one: projects are added, made, copied and deleted, with git, all under SMOKE_WORK, a folder of this run. The
@@ -44,10 +43,9 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-const { paintedOf } = require('./painted.cjs');
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
-const { recordOf, drawingOf } = require('./legacy-record.cjs');
+const { recordOf, linesOf, ROOM } = require('./window-record.cjs');
 const { version: VERSION } = require('../../package.json');
 const SHOTS = process.env.SMOKE_SHOTS;
 
@@ -121,6 +119,8 @@ const until = async (fn, tries = 100) => {
   }
   return null;
 };
+/** What a person reads in these parts. */
+const readOf = (...parts) => linesOf(parts, { out: ROOM });
 /** What the window does when a wait is in vain, in one line (#216). */
 const stuck = watch(app);
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
@@ -248,7 +248,8 @@ const run = async () => {
     wc.focus();
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
 
-    const seen = {};
+    /** The steps that were made: those of LOOKS are made in each look, and say the same. */
+    const seen = new Set();
     const record = recordOf('menu');
     /** The folder of the run, as the system writes it and as it was given: a project of another phase is in the list by its path. */
     const bases = [path.dirname(WORK), path.dirname(String(process.env.SMOKE_WORK))];
@@ -258,16 +259,17 @@ const run = async () => {
       for (const base of bases) s = s.replaceAll(JSON.stringify(base).slice(1, -1), '<base>');
       return JSON.parse(s);
     };
-    /** Holds a step against the same step of the record: what is painted, and the facts. */
-    const hold = (name, { painted = [], ...facts }) => {
-      check(`${name}: done once`, !(name in seen));
-      seen[name] = plain({ painted, facts });
-      lines.push(`info ${name}: ${JSON.stringify(seen[name].facts)}`);
-      const kept = lasting({ draw: drawingOf(seen[name].painted), facts: seen[name].facts });
-      const other = record.differs(name, kept);
-      check(`${name}: as recorded of the legacy page (${painted.length} elements)`, !other, other);
+    /** Holds a step against the same step of the record: what is read, and the facts. `look`: a step that is made in each look. */
+    const hold = (name, { lines: read, ...facts }, look = '') => {
+      const title = look ? `${look}, ${name}` : name;
+      check(`${title}: done once`, !seen.has(title));
+      seen.add(title);
+      const now = lasting(plain({ lines: read, facts }));
+      lines.push(`info ${title}: ${JSON.stringify(now.facts)}`);
+      const other = record.differs(name, now);
+      check(`${title}: as recorded`, !other, other);
     };
-    /** What is painted with the mouse out of the page: a hidden window lights what a mouse stood on at a time of its own. */
+    /** What is read with the mouse out of the page: a hidden window takes what a mouse stood on for hovered at a time of its own. */
     const unlit = async (...parts) => {
       const lit = `document.querySelectorAll('#bar :hover, #secs :hover, #count :hover, #list :hover').length`;
       const dark = await until(async () => {
@@ -276,7 +278,7 @@ const run = async () => {
         return (await js(lit)) === 0;
       }, 30);
       check('the mouse is out of the page', !!dark);
-      return js(paintedOf(...parts));
+      return js(readOf(...parts));
     };
     const has = (sel) => until(() => js(`!!document.querySelector(${JSON.stringify(sel)})`), 60);
     const gone = (sel) => until(() => js(`!document.querySelector(${JSON.stringify(sel)})`), 60);
@@ -388,12 +390,12 @@ const run = async () => {
       const image = await wc.capturePage(undefined, { stayHidden: true });
       fs.writeFileSync(path.join(SHOTS, `${name.replace(/[ ,"+]+/g, '-')}.png`), image.toPNG());
     };
-    const paint = async (name, sel, facts = {}) => {
+    const tell = async (name, sel, facts = {}, look = '') => {
       // The mouse stands over the item or the row that was pressed: it goes out of the way.
       wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
       await sleep(120);
-      hold(name, { painted: await js(paintedOf(sel)), focus: await focus(), asked: asked(), ...facts });
-      await shot(name);
+      hold(name, { lines: await js(readOf(sel)), focus: await focus(), asked: asked(), ...facts }, look);
+      await shot(look ? `${look}, ${name}` : name);
     };
     /**
      * What lies over what in the dialog on the screen; nothing is right. The page is 600 high, so a tall
@@ -437,7 +439,7 @@ const run = async () => {
       search: await js(`document.getElementById('q').value`),
     });
 
-    // What is drawn, in two looks. Nothing is agreed to: main must be asked for nothing but the variants of a new project.
+    // What is said, the same in two looks. Nothing is agreed to: main must be asked for nothing but the variants of a new project.
     for (const look of LOOKS) {
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       await need(
@@ -448,7 +450,7 @@ const run = async () => {
       const at = `${look.ui} ${look.appearance}`;
       for (const name of ['notes', 'shop', 'spare']) {
         await menuOf(name);
-        await paint(`${at}, menu of ${name}`, '.dlg-menu');
+        await tell(`menu of ${name}`, '.dlg-menu', {}, at);
         await escape();
       }
       await menuOf('notes');
@@ -457,7 +459,7 @@ const run = async () => {
         'the groups',
         until(() => js(`document.querySelector('.dlg-menu').textContent.includes('Clients')`), 60),
       );
-      await paint(`${at}, the groups`, '.dlg-menu');
+      await tell('the groups', '.dlg-menu', {}, at);
       await escape();
       for (const [name, words] of [
         ['notes', 'Color and icon'],
@@ -469,17 +471,17 @@ const run = async () => {
         ['notes', 'Remove from list'],
       ]) {
         await ask(name, words);
-        await paint(`${at}, ${name}, ${words.replace('…', '')}`, '.dlg');
+        await tell(`${name}, ${words.replace('…', '')}`, '.dlg', {}, at);
         const wrong = await crowded();
         check(`${at}, ${name}, ${words}: nothing lies over another in the dialog`, !wrong.length, wrong.join('; '));
         await escape();
       }
       await press('#addMenu');
       await need('the menu "+ Project"', has('.dlg-menu .item'));
-      await paint(`${at}, menu + Project`, '.dlg-menu');
+      await tell('menu + Project', '.dlg-menu', {}, at);
       await choose('New project');
       await need('the dialog "New project"', has('.dlg.np'));
-      await paint(`${at}, new project`, '.dlg');
+      await tell('new project', '.dlg', {}, at);
       await escape();
     }
 
@@ -530,16 +532,16 @@ const run = async () => {
     await press('.dlg .tl[data-i="1"]');
     key('Return');
     await sleep(300);
-    await paint('new project, a variant is chosen, Enter', '.dlg');
+    await tell('new project, a variant is chosen, Enter', '.dlg');
     await press('.dlg .nm');
     key('Return');
     await need(
       'an error at the name',
       until(() => js(`!!document.querySelector('.dlg .e-name').textContent`), 60),
     );
-    await paint('new project, no name', '.dlg');
+    await tell('new project, no name', '.dlg');
     await type('made');
-    await paint('new project, the folder follows the name', '.dlg');
+    await tell('new project, the folder follows the name', '.dlg');
     await press('.dlg .dir');
     await type(NOTES);
     key('Return');
@@ -547,7 +549,7 @@ const run = async () => {
       'an error at the folder',
       until(() => js(`!!document.querySelector('.dlg .e-dir').textContent`), 60),
     );
-    await paint('new project, the folder has files', '.dlg');
+    await tell('new project, the folder has files', '.dlg');
     picks.push(at('new', 'made'));
     await press('.dlg .pick');
     await need(
@@ -561,7 +563,7 @@ const run = async () => {
     await sleep(400);
     await learn();
     hold('new project, made', {
-      painted: await unlit('#list'),
+      lines: await unlit('#list'),
       ...(await fresh()),
       notice: await notice(),
       focus: await focus(),
@@ -580,7 +582,7 @@ const run = async () => {
     await need('the dialog of the colour', has('.dlg.ci'));
     await sleep(400);
     await learn();
-    await paint('add folder, its colour, icon and name', '.dlg', await fresh());
+    await tell('add folder, its colour, icon and name', '.dlg', await fresh());
     await type('Late one');
     key('Return');
     await need('the dialog closes', gone('.dlg'));
@@ -589,7 +591,7 @@ const run = async () => {
       until(() => js(`document.querySelector('#list .fresh .n')?.textContent === 'Late one'`), 60),
     );
     hold('add folder, named', {
-      painted: await unlit('#list'),
+      lines: await unlit('#list'),
       ...(await fresh()),
       focus: await focus(),
       asked: asked(),
@@ -629,7 +631,7 @@ const run = async () => {
     await until(() => js(`document.getElementById('list').scrollTop > 0`), 20);
     await sleep(400);
     hold('add folder, its block was collapsed', {
-      painted: await unlit('#secs', '#count', '#list'),
+      lines: await unlit('#secs', '#count', '#list'),
       ...(await fresh()),
       scrolled: await js(`document.getElementById('list').scrollTop > 0`),
       asked: asked(),
@@ -646,7 +648,7 @@ const run = async () => {
       );
     };
     await toDirty();
-    await paint('delete copy, unsaved files', '.dlg', { disk: disk() });
+    await tell('delete copy, unsaved files', '.dlg', { disk: disk() });
     await press('.dlg .btns button:first-child');
     await need('"Cancel" closes', gone('.dlg'));
     await sleep(300);
@@ -698,7 +700,7 @@ const run = async () => {
     await choose('Clients');
     await need('the group is open', has(`${clients}:not(.shut)`));
     await sleep(400);
-    hold('move to a collapsed group', { painted: await unlit('#secs', '#list'), asked: asked() });
+    hold('move to a collapsed group', { lines: await unlit('#secs', '#list'), asked: asked() });
 
     // "Turn on change history" and the pin.
     await ask('filler-10', 'Turn on change history');
@@ -729,18 +731,14 @@ const run = async () => {
     await need('the window "Settings"', has('.dlg.set .set-nav'));
     await need('its first section is drawn', has('.dlg.set .set-pane:not([hidden])'));
     await sleep(300);
-    await paint('settings: opened by the button of the header', '.dlg');
+    await tell('settings: opened by the button of the header', '.dlg');
     await escape();
     await sleep(200);
     hold('settings: closed by Esc', { focus: await focus(), asked: asked() });
 
-    check(`${Object.keys(seen).length} steps are made`, Object.keys(seen).length > 45);
-    const wanted = Object.keys(record.states());
-    check(
-      `every step of the record is made (${wanted.length})`,
-      Object.keys(seen).join() === wanted.join(),
-      `not made: ${wanted.filter((x) => !seen[x]).join('; ')}`,
-    );
+    check(`${seen.size} steps are made`, seen.size > 45);
+    const left = record.left();
+    check('every step of the record is made', !left.length, `not made: ${left.join('; ')}`);
     check('the page wrote no error', !errors.length, errors.join('; '));
     check(
       'no window is visible',

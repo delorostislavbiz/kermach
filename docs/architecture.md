@@ -483,6 +483,7 @@ loopback, with Effect UI's devtools and their MCP server. It is never built, and
 - The transcript sessions run by their twins in `test/transcripts/next/` (the job `transcripts`). The baselines are the
   records of 1.1.1 on the legacy pages.
 - The window checks of the pages are in `test/smoke/` (`run-pages.cjs` and its phases).
-- What the legacy pages answered is kept as data in `test/fixtures/legacy-pages/` and `test/fixtures/legacy-smoke/`; the unit
-  tests and the window checks hold the pages to it. A window that is drawn anew has its record in `test/fixtures/window-smoke/`.
+- What the legacy pages answered is kept as data in `test/fixtures/legacy-pages/`; the unit tests hold the pages to it. What a
+  person reads in a window at each step, and what the step asks of main, is in `test/fixtures/window-smoke/`; the window checks
+  hold the pages to it. Nothing of the look is there.
 - `renderer/next` is type-checked as strict by `scripts/typecheck.cjs`.

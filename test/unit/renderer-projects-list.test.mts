@@ -217,6 +217,7 @@ describe('renderer/next: the list of the projects window', () => {
           'D:/work/',
           'shop',
         ]);
+        expect(page.all(Locator.className('p')).map((p) => p.attrs['title'])[1]).toBe('D:/work/shop');
         expect(page.one('projects.list').attrs['class']).toBe('tbl');
       }),
     );
@@ -258,6 +259,8 @@ describe('renderer/next: the list of the projects window', () => {
         expect(args(page, 'projects:mode')).toEqual([['tiles']]);
         expect(args(page, 'projects:list')).toHaveLength(1);
         expect(classes(page.all(Locator.testId('projects.row')))[0]).toBe('tile ktile need');
+        const hidden = page.all(Locator.className('bg'))[0]!;
+        expect([Locator.textOf(hidden), hidden.attrs['title']]).toEqual([' · 2 in background', '2 in background']);
         expect([page.one('projects.list').attrs['class'], page.one('projects.view-tiles').attrs['class']]).toEqual([
           'tl',
           'on',

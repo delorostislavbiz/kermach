@@ -31,7 +31,7 @@ const LEGS = [
     'node test/smoke/run-updater.mts',
   ],
   [CHANNEL_NEXT, `SMOKE_ONLY=list,restart,hide,ends,more,plugin-pages ${PAGES}`],
-  [`SMOKE_ONLY=settings,side,term,agent,sizes ${PAGES}`],
+  [`SMOKE_ONLY=settings,side,term,agent,windows ${PAGES}`],
   ['node test/smoke/run.cjs', 'node test/smoke/run-plugins-pre04.cjs', `SMOKE_ONLY=live,own,views,marks ${PAGES}`],
 ];
 

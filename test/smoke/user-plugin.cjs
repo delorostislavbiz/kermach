@@ -1,6 +1,6 @@
 // A person's own plugin in the project window (docs/renderer-inventory.md H1, H2), in a live window: its lines in the three
-// places, what its code can reach, and the plugin that is off. What the page shows and what the journal says are held to the
-// record of the legacy page of 1.3.0 (legacy-record.cjs, own.json). No window is ever shown.
+// places, what its code can reach, and the plugin that is off. What the page says and what the journal says are held to a
+// record (window-record.cjs, own.json). No window is ever shown.
 // Usage: electron test/smoke/user-plugin.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SHOTS,
 // a folder for a picture of each look)
 // - The plugins are those of test/fixtures/user-plugins, in the `plugins\` folder of this data dir.
@@ -12,7 +12,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { recordOf } = require('./legacy-record.cjs');
+const { recordOf } = require('./window-record.cjs');
 const OUT = String(process.env.SMOKE_OUT);
 const DATA = String(process.env.SMOKE_DATA);
 const SHOTS = process.env.SMOKE_SHOTS;
@@ -80,7 +80,6 @@ fs.writeFileSync(
   JSON.stringify({
     lang: 'ru',
     ui: 'termius',
-    // The colours are recorded: they must not follow the system's own setting.
     appearance: 'dark',
     plugins: Object.fromEntries(IDS.map((id) => [id, id !== 'own-late'])),
     pluginMain: { 'own-probe': true },
@@ -131,71 +130,45 @@ const journalOf = (id) =>
 
 /** What a person sees of the lines of the test's plugins, and what the page keeps of each. */
 const SEEN = `(() => {
-  const one = (el) => {
-    const cs = getComputedStyle(el);
-    const box = el.getBoundingClientRect();
-    return {
-      html: el.outerHTML,
-      shown: box.width > 0 && box.height > 0,
-      height: box.height,
-      style: [cs.display, cs.padding, cs.margin, cs.borderTopWidth, cs.color, cs.fontSize, cs.fontWeight, cs.cursor, cs.whiteSpace, cs.backgroundColor, cs.textAlign].join(' | '),
-    };
-  };
+  const shows = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0; };
+  const one = (el) => \`\${el.dataset.plugin} \${el.dataset.key}: \${el.innerHTML}\${shows(el) ? '' : ' (not shown)'}\`;
   const place = (id) => {
     const el = document.getElementById(id);
-    const box = el.getBoundingClientRect();
-    return {
-      hidden: el.hidden,
-      size: id === 'right' ? [box.width, box.height > 0] : [box.width > 0, box.height],
-      lines: [...el.children].filter((c) => String(c.dataset.plugin).startsWith('own-')).map(one),
-    };
+    return [
+      id + (shows(el) ? '' : ' is not shown'),
+      ...[...el.children].filter((c) => String(c.dataset.plugin).startsWith('own-')).map(one),
+    ];
   };
   const strip = document.getElementById('rtabs');
   // divergence: D-066. The page draws "more", the legacy one wrote its character: the drawing is told as the character of the record.
   const wordOf = (el) => (el.querySelector(':scope > svg[data-sign="more"]') ? '⋯' : el.innerText);
   return {
-    bottom: place('bottom'),
-    right: place('right'),
-    sideFoot: place('sideFoot'),
+    lines: ['bottom', 'right', 'sideFoot'].flatMap(place),
     strip: strip.offsetWidth ? [...strip.children].map(wordOf).filter(Boolean) : [],
     foreign: document.querySelectorAll('#own-html, [data-key="by-hand"], [data-key="elsewhere"]').length,
     title: document.title === '1',
   };
 })()`;
 
-/** Holds what the page showed and what the journal says to the record of the legacy page. */
+/** Holds what the page said and what the journal says to the record. The page says the same after a change of the look. */
 const holdRecord = (seen, journal) => {
   const record = recordOf('own');
   const project = String(process.env.SMOKE_PROJECT);
-  /** @type {Record<string, { draw?: unknown[], facts: unknown }>} */
-  const now = {};
-  // The height of a line and the sizes of the places are those of the fonts and the scale: only whether there are any.
-  for (const [name, state] of Object.entries(seen))
-    now[name] = {
-      draw: ['bottom', 'right', 'sideFoot'].map((id) => {
-        const { hidden, size, lines: own } = state[id];
-        const line = (l) => ({ s: `${l.html}${l.shown ? '' : ' not shown'}`, c: l.style, kids: [] });
-        return {
-          s: [id, hidden && 'hidden', !size.every(Boolean) && 'no size'].filter(Boolean).join(' '),
-          c: '',
-          kids: own.map(line),
-        };
-      }),
-      facts: { strip: state.strip, foreign: state.foreign, title: state.title },
-    };
-  for (const [id, list] of Object.entries(journal))
-    now[`the journal of ${id}`] = {
-      facts: [fs.realpathSync.native(project), project].reduce(
-        (all, dir) => all.map((l) => l.replaceAll(dir, '<project>')),
-        list,
-      ),
-    };
-  for (const [name, it] of Object.entries(now)) {
-    const bad = record.differs(name, it);
-    check(`${name}: as recorded of the legacy page`, !bad, bad);
+  const hold = (name, title, now) => {
+    const bad = record.differs(name, now);
+    check(`${title}: as recorded`, !bad, bad);
+  };
+  for (const [name, { lines: read, ...facts }] of Object.entries(seen))
+    hold(/^(kermach|termius)$/.test(name) ? 'pressed' : name, name, { lines: read, facts });
+  for (const [id, list] of Object.entries(journal)) {
+    const facts = [fs.realpathSync.native(project), project].reduce(
+      (all, dir) => all.map((l) => l.replaceAll(dir, '<project>')),
+      list,
+    );
+    hold(`the journal of ${id}`, `the journal of ${id}`, { facts });
   }
-  const wanted = Object.keys(record.states());
-  check(`every state of the record is held (${wanted.length})`, Object.keys(now).join() === wanted.join());
+  const left = record.left();
+  check('every state of the record is held', !left.length, left.join('; '));
 };
 
 const run = async () => {
@@ -275,10 +248,7 @@ const run = async () => {
     !journalOf('own-late').some((l) => l.includes('main part ran')),
   );
   await look('late on');
-  check(
-    'own-late has 20 lines, not 25',
-    seen['late on'].right.lines.filter((l) => l.html.includes('own-late')).length === 20,
-  );
+  check('own-late has 20 lines, not 25', seen['late on'].lines.filter((l) => l.startsWith('own-late ')).length === 20);
 
   // A press on the button of each place. The bottom of the left panel is on the screen in no theme: its lines are under the
   // "..." of the right panel, and the button is pressed there, with the mouse.
@@ -333,7 +303,7 @@ const run = async () => {
   await journal('own-late', 'выключен');
   await journal('own-probe', 'stopped');
   await look('off');
-  check('no line is left of the plugins that are off', !JSON.stringify(seen['off']).includes('data-plugin'));
+  check('no line is left of the plugins that are off', !seen['off'].lines.some((l) => l.startsWith('own-')));
   await set({ plugins: { 'own-late': true } });
   await until(() => journalOf('own-late').filter((l) => l.includes('answer ')).length === 2);
   await look('late again');

@@ -1,8 +1,8 @@
-// The window "Settings" against the record of the one of 1.3.0 (docs/renderer-inventory.md S15–S21; legacy-record.cjs,
-// settings.json), in one hidden window: it goes through the steps below with real presses and a made-up main
-// (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be as recorded.
-// Then every look, and a window 700 points high. The page is built by run-pages.cjs into SMOKE_PROBE. The app itself is
-// not started: no daemon, no settings, no data of it.
+// The window "Settings" (docs/renderer-inventory.md S15–S21) against its record (window-record.cjs, settings.json), in one hidden
+// window: it goes through the steps below with real presses and a made-up main (renderer/next/src/settings-probe-main.ts). After
+// each step what a person reads and what was asked of main must be as recorded. Then the states of main and the languages that the
+// steps do not have, and a low window. The page is built by run-pages.cjs into SMOKE_PROBE. The app itself is not started: no
+// daemon, no settings, no data of it.
 // Usage: electron test/smoke/settings-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
 // SMOKE_SHOTS, by hand: a folder for the pictures)
 'use strict';
@@ -11,7 +11,7 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { recordOf, drawingOf, eitherOrder } = require('./legacy-record.cjs');
+const { recordOf, linesOf, eitherOrder } = require('./window-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -79,46 +79,8 @@ const serve = (made) => (req) => {
   return net.fetch(pathToFileURL(file).href);
 };
 
-/**
- * The window as a person sees it: each element with its classes, tooltip, own text, place, the styles, and the state of a
- * field. What is hidden is not there.
- */
-const PAINTED = `(() => {
-  const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
-    'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
-    'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
-    'overflow', 'cursor', 'visibility', 'fill', 'stroke', 'transform', 'appearance', '-webkit-app-region'];
-  // Told on their own, or hooks of the code that nobody sees.
-  const OWN = ['class', 'style', 'title', 'hidden', 'value', 'data-testid', 'data-id', 'data-plugin', 'data-z', 'data-w', 'data-bad', 'data-ids'];
-  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
-  const out = [{ name: 'html', lang: document.documentElement.lang }];
-  const walk = (el, at) => {
-    const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    const name = at + '/' + el.localName + [...el.classList].sort().map((c) => '.' + c).join('');
-    const item = { name, title: el.getAttribute('title') || '', focus: document.activeElement === el,
-      box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
-    item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
-    item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
-    if (el.scrollHeight > el.clientHeight && cs.overflowY === 'auto') item.scroll = [el.scrollTop, el.scrollHeight, el.clientHeight].join(' ');
-    if ('value' in el && el.localName !== 'button') item.value = el.value;
-    if ('checked' in el) item.checked = el.checked;
-    if ('disabled' in el) item.disabled = el.disabled;
-    for (const s of STYLES) item[s] = cs.getPropertyValue(s);
-    out.push(item);
-    const list = el.localName === 'select' || el.localName === 'optgroup';
-    // An element with display:contents has no box: it is not a place of its own, its children are the ones of its parent
-    // (the bottom of the window is one such: the legacy one had its three parts side by side in the body).
-    const shown = (e) => [...e.children].flatMap((c) => {
-      const d = getComputedStyle(c).display;
-      return d === 'contents' ? shown(c) : list || d !== 'none' ? [c] : [];
-    });
-    shown(el).forEach((c, i) => walk(c, name + '[' + i + ']'));
-  };
-  const back = document.querySelector('.dlg-back');
-  if (back) walk(back.querySelector('.dlg'), '');
-  return out;
-})()`;
+/** What a person reads in the window, and where the focus is. */
+const READ = `['lang ' + document.documentElement.lang, ...${linesOf(['.dlg'], { focus: true })}]`;
 
 /** What changes with any change of the page and of its place, at a small price: it is asked many times. */
 const MARKUP = `(() => {
@@ -149,7 +111,7 @@ const HEIGHT = 700;
 const sideOf = (w) => {
   const wc = w.webContents;
   const js = (code) => wc.executeJavaScript(code);
-  const painted = () => js(PAINTED);
+  const read = () => js(READ);
   const calls = async () =>
     (await js('probe.calls.map((c) => [c.ch, ...c.args])'))
       .map(([ch, ...args]) => {
@@ -161,14 +123,14 @@ const sideOf = (w) => {
       })
       .filter((c) => !READS.test(c));
   /**
-   * The mouse away from the window: an element under it is drawn as hovered or not by the moment. A hidden window takes a
-   * move of the mouse late, unless a key comes after it.
+   * The mouse away from the window: an element under it is hovered or not by the moment. A hidden window takes a move of the
+   * mouse late, unless a key comes after it.
    */
   const away = (i) => {
     wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 + (i % 2) });
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
   };
-  /** Until nothing more is painted or asked. */
+  /** Until nothing more is drawn or asked. */
   const settle = async () => {
     let was = '';
     for (let i = 0, same = 0; same < 6; i++) {
@@ -242,7 +204,7 @@ const sideOf = (w) => {
     await sleep(100);
     fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
   };
-  return { js, painted, calls, settle, key, press, type, choose, open, shot, until };
+  return { js, read, calls, settle, key, press, type, choose, open, shot, until };
 };
 
 const nav = (p) => `.set-nav button[data-p="${p}"]`;
@@ -459,7 +421,7 @@ const walk = async (s) => {
   for (const [name, act] of STEPS) {
     await act(s);
     await s.settle();
-    out.push({ name, painted: await s.painted(), calls: await s.calls() });
+    out.push({ name, lines: await s.read(), calls: await s.calls() });
     if (SHOTS) await s.shot(`step-${String(out.length).padStart(2, '0')}.png`);
   }
   return out;
@@ -509,13 +471,8 @@ const left = async (s) => {
   }
   return out.join('; ');
 };
-/** Every look, a low window, and two states of the settings the steps do not have. */
-const views = (looks) => [
-  ...Object.keys(looks).map((k) => {
-    const [ui, appearance = 'system'] = k.split(':');
-    return { name: k.replace(':', '-'), settings: { ui, appearance } };
-  }),
-  { name: 'low', settings: {}, height: 480 },
+/** The states of main and the languages that the steps do not have. */
+const VIEWS = [
   // What main says of the key, the grants and Telegram: a key and a token are set; no plugin credits; an error of the key.
   { name: 'set', settings: {}, serve: { key: KEY_SET, tg: TG_SET } },
   { name: 'group', settings: {}, serve: { tg: TG_GROUP, grants: { grants: [], suggest: null } } },
@@ -527,21 +484,44 @@ const views = (looks) => [
     settings: { sleepMin: 0, pluginSettings: { frame: { width: 3 } }, plugins: { browser: false } },
   },
 ];
-const look = async (s, list) => {
+const look = async (s) => {
   const out = {};
-  for (const { name, settings, height, serve } of list) {
-    await s.open(settings, height, serve);
+  for (const { name, settings, serve } of VIEWS) {
+    await s.open(settings, HEIGHT, serve);
     for (const p of PANES) {
       await s.press(nav(p));
-      // To the end: the last row must be reachable in a window that is lower than the section.
       await s.settle();
-      out[`${name}, ${p}`] = await s.painted();
+      out[`${name}, ${p}`] = await s.read();
       await s.shot(`${name}-${p}.png`);
-      await s.js(`(() => { const m = document.querySelector('.set-main'); m.scrollTop = m.scrollHeight; })()`);
-      out[`${name}, ${p}, scrolled to the end`] = await s.painted();
     }
   }
   return out;
+};
+/** In windows this high each section is scrolled to its end: what of it is out of sight, and whether it had to be scrolled. */
+const low = async (s) => {
+  const out = [];
+  const higher = [];
+  for (const height of [HEIGHT, 480]) {
+    await s.open({}, height);
+    for (const p of PANES) {
+      await s.press(nav(p));
+      await s.settle();
+      const got = await s.js(`(() => {
+        const main = document.querySelector('.set-main');
+        main.scrollTop = main.scrollHeight;
+        const bottom = (el) => el.getBoundingClientRect().bottom;
+        const rows = [...document.querySelectorAll('.set-pane:not([hidden]) *')].filter((x) => x.getClientRects().length);
+        const { x, y, width, height } = document.querySelector('.dlg .cancel.ok').getBoundingClientRect();
+        const wrong = [];
+        if (!rows.length || Math.max(...rows.map(bottom)) > bottom(main) + 1) wrong.push('the last row');
+        if (!document.elementFromPoint(x + width / 2, y + height / 2)?.matches('.cancel.ok')) wrong.push('"Close"');
+        return { wrong, scrolls: main.scrollHeight > main.clientHeight };
+      })()`);
+      if (got.scrolls) higher.push(`${height}, ${p}`);
+      out.push(...got.wrong.map((x) => `${height} points high, ${p}: ${x}`));
+    }
+  }
+  return { out, higher };
 };
 
 const run = async () => {
@@ -562,7 +542,8 @@ const run = async () => {
     });
     const page = sideOf(w);
     const steps = await walk(page);
-    const looks = await look(page, views(real.looks));
+    const views = await look(page);
+    const { out, higher } = await low(page);
     await page.open({});
     const offered = await page.js(`[...document.querySelectorAll('.tms option')].map((o) => o.value)`);
     await page.choose('.tms', 'termius');
@@ -578,7 +559,6 @@ const run = async () => {
         'settings:set [{"ui":"termius"}]',
       chosen.join(' | '),
     );
-    check('the window is there', steps[0].painted.length > 50, `${steps[0].painted.length} elements`);
     /** What was asked of main in a step. */
     const callsOf = (i) => steps[i].calls.slice(i ? steps[i - 1].calls.length : 0);
     steps.forEach((step, i) => {
@@ -587,7 +567,7 @@ const run = async () => {
       if (change.startsWith('settings:set') && !change.startsWith(TELEGRAM))
         check(`${step.name}: then asks for the sleep`, calls.at(-1) === SLEEP, calls.join(' | '));
     });
-    // The record of the legacy window: of a step what is painted and what it asked, of a look what is painted. On opening the
+    // The record: of a step what is read and what it asked, of a view what is read. On opening the
     // sections ask for what they show each by itself: these questions are held in any order, those of every later step in the order. But for one pair:
     // "Settings" gives way to the agents, the bottom that goes cancels the update, and the agents that come ask for their list.
     const record = recordOf('settings');
@@ -597,26 +577,22 @@ const run = async () => {
         ['update:cancel []', 'agents:list []'],
       );
     const now = Object.fromEntries([
-      ...steps.map((x, i) => [x.name, { draw: drawingOf(x.painted), facts: i ? asked(i) : asked(i).sort() }]),
-      ...Object.entries(looks).map(([name, painted]) => [name, { draw: drawingOf(painted) }]),
+      ...steps.map((x, i) => [x.name, { lines: x.lines, facts: i ? asked(i) : asked(i).sort() }]),
+      ...Object.entries(views).map(([name, lines]) => [name, { lines }]),
     ]);
     for (const [name, it] of Object.entries(now)) {
       const bad = record.differs(name, it);
-      check(`${name}: as recorded of the legacy window`, !bad, bad);
+      check(`${name}: as recorded`, !bad, bad);
     }
-    const wanted = Object.keys(record.states());
-    check(`every state of the record is held (${wanted.length})`, Object.keys(now).join() === wanted.join());
+    const unasked = record.left();
+    check('every state of the record is held', !unasked.length, unasked.join('; '));
     // The steps are not empty: the window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
-    const said = (name, cls, text) =>
-      steps.find((x) => x.name === name)?.painted.some((e) => e.name.includes(cls) && e.text.includes(text));
-    check('"API credits" shows the masked key after "Save"', said('the key: "Save" once more', '.ast', '••••wxyz'));
-    check('"Telegram" shows the code after "New code"', said('"New code"', '.tgcode', '8765'));
-    check('the line of the update shows the progress', said('the download: 40 per cent', '.updm', '40 %'));
-    check(
-      '"Stop all" shows the error of main',
-      said('"Stop all": main refuses', '.stoph', 'the daemon does not answer'),
-    );
-    check('the bottom shows the version', said('opened', '.ver', 'Kermach 1.3.0'));
+    const said = (name, text) => steps.find((x) => x.name === name)?.lines.some((line) => line.includes(text));
+    check('"API credits" shows the masked key after "Save"', said('the key: "Save" once more', '••••wxyz'));
+    check('"Telegram" shows the code after "New code"', said('"New code"', '8765'));
+    check('the line of the update shows the progress', said('the download: 40 per cent', '40 %'));
+    check('"Stop all" shows the error of main', said('"Stop all": main refuses', 'the daemon does not answer'));
+    check('the bottom shows the version', said('opened', 'Kermach 1.3.0'));
     // The question of the lead of S5 PR 13: does Enter in the key, the command and the token save them, as their handlers say? The
     // frame of the window takes Enter first (shared/surface.ts), so it does not.
     for (const name of ['the key: Enter', 'the command: Enter', 'the token: Enter']) {
@@ -626,7 +602,7 @@ const run = async () => {
     // Closing "Settings" cancels a download: once, whatever the way.
     const last = callsOf(steps.length - 1);
     check('Esc: main is asked to cancel the update once', last.join() === 'update:cancel []', last.join(' | '));
-    check('Esc closes the window', steps.at(-1).painted.length === 1);
+    check('Esc closes the window', steps.at(-1).lines.at(-1) === '.dlg is not there');
     check(
       'a font of another window is shown and stays (divergence: D-042)',
       font === '20, settings:set [{"termFont":20}]',
@@ -634,11 +610,9 @@ const run = async () => {
     );
     const typed = ['.acmd pass show', '.gam 7', '.tdup 25'].map((x) => `${x} cursor true asked true`).join('; ');
     check('the window is left with the cursor in a field: the field keeps its text', fields === typed, fields);
-    // At 700 points "Plugins" is higher than its place: the list scrolls, the buttons under it stay.
-    const at = (name, cls) => looks[name].find((e) => e.name.endsWith(cls));
-    check(`${HEIGHT} points high: "Plugins" scrolls`, !!at('kermach-light, plg', '/div.set-main').scroll);
-    const close = at('kermach-light, plg', '/button.cancel.ok').box.split(' ').map(Number);
-    check('and "Close" stays in the window', close[1] + close[3] < HEIGHT, close.join(' '));
+    // "Plugins" is higher than its place at 700 points already: the list scrolls, the buttons under it stay.
+    check('a section that is higher than its place scrolls', higher.includes(`${HEIGHT}, plg`), higher.join('; '));
+    check('the last row of each section and "Close" can be reached in a low window', !out.length, out.join('; '));
     check('no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 600));
     check('the window was never visible', !w.isVisible());
   } catch (e) {

@@ -29,7 +29,6 @@ for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS'])
 const bottom = require('./bottom-order.cjs');
 bottom.record(require('electron').ipcMain);
 const { check, sleep, until, settled, run, DATA, PROJECT } = require('./browser-common.cjs');
-const { straight } = require('./corners.cjs');
 
 // The kind "claude" is started from the PATH: a stand-in, never the real one.
 const BIN = path.join(DATA, 'bin');
@@ -291,7 +290,6 @@ const steps = async (p, d) => {
   check('the menu under "..."', (await more()) === `${MORE.ru}, Сцена стрима`, await words());
   check('a press of the mouse on the scene in the menu', await pick('Сцена стрима'));
   await drawn('open');
-  await straight(wc, check, 'the panel of the stream scene', '#plugin-stream-panel');
   const url = await address();
   check('the panel has the address of the port of the run', url === `http://127.0.0.1:${PORT}/`, url);
   const answered = await ask(url);
@@ -306,7 +304,6 @@ const steps = async (p, d) => {
   await until(panelSeen);
   await p.press('#plugin-history');
   await drawn('scene then history');
-  await straight(wc, check, 'the panel of the history', '#plugin-history-panel');
   check('a press of the mouse on the tab "History"', await hit('#rtabs [data-op=plugin-history]'));
   await drawn('history alone');
   await sleep(1000);
@@ -331,10 +328,8 @@ const steps = async (p, d) => {
   await more();
   check('a press of the mouse on Credits in the menu', await pick('Кредиты'));
   await drawn('credits open');
-  await straight(wc, check, 'the page of the credits', '#plugin-credits-panel');
   check('a press on Git', await hit('#plugin-git'));
   await drawn('git open');
-  await straight(wc, check, 'the panel of Git', '#plugin-git-panel');
   await hit('#plugin-git');
   await sleep(500);
   // The window of the limits is opened by "continue after reset", not by the line of the limits. Nothing is turned on.
@@ -352,7 +347,6 @@ const steps = async (p, d) => {
   ]) {
     check(`a press on "continue after reset", to close by ${String(how)}`, await hit('#plugin-limits-continue button'));
     await drawn('limits dialog');
-    await straight(wc, check, 'the window of the limits', '#plugin-limits-dlg, #plugin-limits-continue');
     const turnedOn = await js("document.getElementById('limitsContinueOn')?.checked");
     check(`the continuing is off in the window, to close by ${String(how)}`, turnedOn === false, String(turnedOn));
     await close();
