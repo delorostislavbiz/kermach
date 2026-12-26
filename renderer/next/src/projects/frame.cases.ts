@@ -1,5 +1,5 @@
 // The states of the projects window as `Case`s (docs/renderer-design.md §8.3), over the fake bridge with made-up projects.
-// The looks Kermach and Termius Dark have the table and the tiles with a path; `old…` is the list of the other themes.
+// The looks Kermach and Termius Dark have the table and the tiles with a path; `old…` is the list of the themes that went (D-090).
 import { Effect, Layer } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Case } from 'effect/ui/testing';

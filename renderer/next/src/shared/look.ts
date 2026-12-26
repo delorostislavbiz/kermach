@@ -73,7 +73,7 @@ export const modeOf = (look: LookValue): 'light' | 'dark' =>
 /** A colour of the theme by its name (muted, accent…), '' without a theme. */
 export const colorOf = (look: LookValue, name: string): string => (look && look.window && look.window[name]) || '';
 
-/** The two looks with the sections, the table and the new tiles; the other themes keep the older list and header. */
+/** The two looks with the sections, the table and the new tiles; since D-090 there is no other, but for a look that did not come. */
 export const isNewLook = (look: LookValue): boolean => ['kermach', 'termius'].includes(uiOf(look));
 /**
  * A colour for an icon, which is painted with a value and not with a variable: the theme's, else what the style sheets

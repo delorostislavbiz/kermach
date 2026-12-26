@@ -8,7 +8,7 @@
 // Search is by name as you type, and the "search in text" checkbox searches lines inside files; both are in the main part, and a new request cancels the previous one.
 // Next to Git: both panels are in one column with "Files" on top; the Git list under them is at most 40% high (the style below), and each opens with its own button.
 // Under the new frame (data-ui kermach and termius, t2144) the look follows the mockup: no headers or icons, "..." to the right of the field, a row of 28. The markup is one for all
-// themes, and the new look is only the FRAME style below; other themes are drawn as before.
+// themes, and the new look is only the FRAME style below; both themes left since D-090 have it.
 // The row is in the left panel, not the bottom one: the bottom row of Git and "Limits" hides when both are off.
 const FILES_DOC = /\.(?:md|markdown|txt)$/i;
 /** The pause after typing before a search: almost none for a name search, longer for a text search so files are not read on every letter. */
