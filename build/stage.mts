@@ -147,6 +147,12 @@ function stageApp(version: string): void {
   for (const d of ['xterm', 'addon-fit', 'addon-webgl'])
     if (fs.existsSync(path.join(APP, 'node_modules', '@xterm', d)))
       fail(`@xterm/${d} (a dev dependency) got into the staged node_modules`);
+  // So their licence goes with the app in the notices, with the version that is built in.
+  const dev = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).devDependencies;
+  const notices = fs.readFileSync(path.join(APP, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+  for (const d of ['@xterm/xterm', '@xterm/addon-webgl'])
+    if (!notices.includes(`${d} ${dev[d]}`))
+      fail(`THIRD-PARTY-NOTICES.txt does not name ${d} ${dev[d]}, which is in renderer/dist`);
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'verify-layout.cjs'), APP], { stdio: 'inherit' });
   say(`app staged: ${APP}`);
 }
