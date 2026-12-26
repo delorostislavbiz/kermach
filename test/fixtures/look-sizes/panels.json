@@ -81,7 +81,7 @@
       "padding": { "studio": "0px 10px 0px 26px", "deck": "0px 10px 0px 26px", "new": "0px 4px 0px 16px" }
     },
     "#rtabs:not([hidden])": { "border-width": { "new": "0px 0px 1px" } },
-    "#tabrow": { "padding-right": { "new": "8px" } }
+    "#tabrow": { "padding-right": { "new": "12px" } }
   },
   "history": {
     "#plugin-history-panel": { "border-radius": "0px" },
