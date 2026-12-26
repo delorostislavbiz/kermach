@@ -443,6 +443,22 @@ async function commitCopy(copy, msg) {
   return r.saved;
 }
 
+/** Records the edits after a run; for the journal, how it went. @param {string} copy @param {string} msg */
+async function keepEdits(copy, msg) {
+  try { return (await commitCopy(copy, msg)) ? 'закоммичены' : 'не появились'; } catch (e) { return `не записаны: ${e instanceof Error ? e.message : e}`; }
+}
+
+/**
+ * The copy for a job. After "Reject" the unmerged branch stays (remove deletes only a merged one), so the next run takes a name with a number.
+ * @param {string} dir @param {string} id @param {(m: string) => void} log
+ */
+async function jobCopy(dir, id, log) {
+  const wt = worktree();
+  let r = await wt.create(dir, { name: `credits-${id}`, log });
+  for (let n = 2; 'error' in r && r.taken && n < 20; n++) r = await wt.create(dir, { name: `credits-${id}-${n}`, log });
+  return r;
+}
+
 /** Whether the process is alive. @param {string} pid */
 function alive(pid) {
   const n = Number(pid);
@@ -810,16 +826,13 @@ async function run(dir, id, opt) {
   const say = opt.out || (() => {});
   const logFile = path.join(root(dir), `${id}.log`);
   const log = (/** @type {string} */ s) => { try { fs.appendFileSync(logFile, s.endsWith('\n') ? s : `${s}\n`); } catch { /* the journal is secondary */ } };
-  const wt = worktree();
   let copy = h.copy;
   let branch = h.branch;
   if (!copy || !fs.existsSync(copy)) {
     // The copy's progress goes to the job journal too: a runner started from the panel has no output (stdio: ignore).
     const step = (/** @type {string} */ m) => { say(`${m}\n`); log(`копия: ${plain(String(m)).trim()}`); };
     try {
-      // After "Reject" the unmerged branch stays (remove deletes only a merged one), so the next run takes a name with a number.
-      let r = await wt.create(dir, { name: `credits-${id}`, log: step });
-      for (let n = 2; 'error' in r && /уже есть/.test(r.error) && n < 20; n++) r = await wt.create(dir, { name: `credits-${id}-${n}`, log: step });
+      const r = await jobCopy(dir, id, step);
       if ('error' in r) throw new Error(`копия проекта не создана: ${r.error}`);
       copy = r.path;
       branch = r.branch;
@@ -870,9 +883,8 @@ async function run(dir, id, opt) {
   }
   const runCost = Number(res.cost) || 0;
   const cost = String(Math.round(((Number(h.cost) || 0) + runCost) * 1e4) / 1e4);
-  let committed = false;
-  try { committed = await commitCopy(copy, `Kermach: задание ${id} (${session.slice(0, 8)})`); } catch (e) { log(`коммит копии не удался: ${e instanceof Error ? e.message : e}`); }
-  log(`агент: ${res.subtype}${res.error ? ` — ${res.error}` : ''} · $${runCost} · правки в копии ${committed ? 'закоммичены' : 'не появились'}`);
+  const kept = await keepEdits(copy, `Kermach: задание ${id} (${session.slice(0, 8)})`);
+  log(`агент: ${res.subtype}${res.error ? ` — ${res.error}` : ''} · $${runCost} · правки в копии ${kept}`);
   // A permission is needed: commands rejected by the gatekeeper and the agent's line saying it lacked permission for X.
   const need = [...new Set([
     ...(Array.isArray(res.denied) ? res.denied : []).filter((d) => /^(Bash|PowerShell)$/.test(d.tool) && d.command).map((d) => norm(d.command)),
@@ -1680,4 +1692,4 @@ function make(ctx) {
 // The storage is properties of the factory: cli.js and request.js take them as before (require('./main').read and so on).
 module.exports = Object.assign(make, { DIR, KINDS, EFFORTS, STATUS, MODEL, EDITABLE, root, read, scan, scanMemo, add, get, done, edit, guessKind, list, parse,
   cmdAllowed, splitCmd, alive, sameProc, procState, procStateAsync, busyAsync, running, selfStart, run, accept, reject, retry, diff, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
-  journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, runCheck, readOut });
+  journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, runCheck, readOut, keepEdits, jobCopy });

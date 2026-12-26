@@ -3396,9 +3396,10 @@ function copyArgs(rest: string[]) {
 
 async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boolean }) {
   const worktree = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
-  // An empty language: i18n touches neither the disk nor settings.js (which needs electron), so the refusal texts stay in Russian.
+  // The command speaks Russian, so its refusals come from ru.json; the language of the settings is not asked, settings.js needs electron.
   const i18n = require(path.join(__dirname, '..', '..', 'dist', 'main', 'i18n.js'));
-  worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {} }).t);
+  const ruFile = () => path.join(__dirname, '..', '..', 'plugins', 'translate', 'ru.json');
+  worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {}, ruFile }).t);
   const at = await worktree.placeOf(process.cwd());
   // t1669 (d447): when Git is missing, the refusal names Git instead of saying "not a project under git".
   if (!at && !(await worktree.hasGit(process.cwd()))) die(`kermach copy: ${worktree.noGitText()}`, 3);
