@@ -677,7 +677,8 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
     const p = path.join(dir, rel);
     const st = await fsp.lstat(p);
     if (st.isSymbolicLink()) return true;
-    if (st.isDirectory() && inMade?.(`${rel.split(path.sep).join('/')}/`)) return true;
+    // git names a file of a folder of the preparation by itself when a line of .gitignore is about the file and not the folder.
+    if (inMade?.(rel.split(path.sep).join('/') + (st.isDirectory() ? '/' : ''))) return true;
     if (!main || --budget < 0) return false;
     if (st.isDirectory()) {
       for (const n of await fsp.readdir(p)) if (!(await same(path.join(rel, n)))) return false;
@@ -754,7 +755,7 @@ async function projectOf(copy: string): Promise<string | null> {
   const main = path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
   const root = path.dirname(path.resolve(copy));
   const beside = root.endsWith(COPIES) ? root.slice(0, -COPIES.length) : '';
-  if (!gitDir || !beside || !isGit(beside) || (main && samePath(main, beside))) return main;
+  if (!gitDir || !beside || !isGit(beside) || (main && sameFolder(main, beside))) return main;
   const other = await common(beside);
   return other && samePath(other, gitDir) ? beside : main;
 }
@@ -770,6 +771,19 @@ const samePath = (a: string, b: string) =>
   process.platform === 'win32'
     ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
     : path.resolve(a) === path.resolve(b);
+
+/**
+ * One folder, however it is spelled. git answers with the real path, and ours may go through a link or have a short 8.3 name in it.
+ * @param {string} a @param {string} b
+ */
+function sameFolder(a: string, b: string): boolean {
+  if (samePath(a, b)) return true;
+  try {
+    return samePath(fs.realpathSync.native(a), fs.realpathSync.native(b));
+  } catch {
+    return false;
+  }
+}
 
 /** The text of a small file of git, '' when it cannot be read. @param {string} file */
 function gitNote(file: string): string {
