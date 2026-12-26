@@ -134,13 +134,16 @@ const run = async () => {
       await show('kit', x, y, items);
     };
     const closed = async (name) => check(`${name}: nothing is left open`, !(await count('.dlg-menu-back, .dlg-back')));
-    const picture = async (name) => {
-      if (!SHOTS) return;
-      // A hidden window draws a frame only when it is asked for one: the first picture may be the frame before.
+    /** A hidden window draws a frame for sure only when it is asked for one, and the first may be the frame before. */
+    const frames = async () => {
       for (let i = 0; i < 3; i++) {
         await wc.capturePage();
         await sleep(100);
       }
+    };
+    const picture = async (name) => {
+      if (!SHOTS) return;
+      await frames();
       fs.writeFileSync(path.join(SHOTS, `${name}.png`), (await wc.capturePage()).toPNG());
     };
 
@@ -203,10 +206,11 @@ const run = async () => {
     same('a key does not answer', await answers(), []);
     await key('Enter');
     same('Enter chooses the item', await answers(), [chose('copy')]);
+    // The menu goes at the press, so the release is heard where the focus went; xterm writes nothing of it to the program.
     same(
-      'after Enter the focus is where it was, and the terminal got no key',
+      'after Enter the focus is where it was, and the terminal got the release of the key only',
       [await focus(), await got()],
-      ['term', []],
+      ['term', ['keyup Enter']],
     );
     await closed('Enter');
     await open();
@@ -248,13 +252,50 @@ const run = async () => {
     await open();
     mouse(600, 400);
     same('a press outside: one answer', await answers(), [LEFT]);
-    same('it reaches neither the terminal nor the page', [await got(), await area('reached')], [[], '0']);
+    same('no click of it reaches the page', await area('reached'), '0');
     same('after a press outside the focus is where it was', await focus(), 'term');
     await closed('a press outside');
-    await open();
-    mouse(600, 400, 'right');
-    same('a right press outside: one answer, no other menu', [await answers(), await count('.dlg-menu')], [[LEFT], 0]);
-    same('after a right press outside the focus is where it was', await focus(), 'term');
+    // The menu goes at the press, so its release, and the right click it makes, are the page's: as with the menu of the program.
+    for (const button of ['left', 'right']) {
+      const after = [];
+      for (const part of ['old', 'kit']) {
+        if (await count('.dlg-menu')) await key('Escape');
+        await answers();
+        await put('term');
+        await show(part);
+        await got();
+        mouse(600, 400, button);
+        const said = (await answers()).map((a) => a.slice(part.length + 1));
+        const at = (await count('.dlg-menu')) ? Object.values(await rect('.dlg-menu')).slice(0, 2) : [];
+        after.push([said, await got(), at, await area('reached')]);
+      }
+      same(`a ${button} press outside does what it does with the menu of the program`, after[1], after[0]);
+      same(`… and it was heard once (${button})`, after[1][0], [LEFT.slice(4)]);
+    }
+    // The kit has a state of its own until the first frames of the menu are drawn: the same after them.
+    const settled = async (name) => {
+      await open();
+      await frames();
+      check(
+        `${name}: the first frames are drawn`,
+        !!(await until("getComputedStyle(document.querySelector('.dlg-menu').parentElement).pointerEvents === 'auto'")),
+      );
+    };
+    await settled('a press on an item');
+    await press(item('off'));
+    same('after the frames a disabled item chooses nothing', [await answers(), await count('.dlg-menu')], [[], 1]);
+    await press(item('open'));
+    same('after the frames a press chooses the item', [await answers(), await focus()], [[chose('open')], 'term']);
+    await settled('a press outside');
+    mouse(600, 400);
+    same('after the frames a press outside: one answer', [await answers(), await focus()], [[LEFT], 'term']);
+    await settled('Esc');
+    await key('Escape');
+    same('after the frames Esc: one answer', [await answers(), await focus()], [[ESC], 'term']);
+    await settled('Enter');
+    await key('Down');
+    await key('Enter');
+    same('after the frames Enter chooses the item', [await answers(), await focus()], [[chose('open')], 'term']);
     // As a program presses: at once, before a frame is drawn.
     if (await count('.dlg-menu')) await key('Escape');
     await answers();
@@ -373,7 +414,7 @@ const run = async () => {
     await key('Escape');
     await answers();
     await closed('the dialog');
-    lines.push(`info after that dialog the focus is on: ${await focus()}`);
+    same('… and when that dialog has gone too, the focus is where it was before the menu', await focus(), 'term');
 
     // The place and the look, beside the menu of the program at the same point.
     const PAINTED = `(() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
@@ -426,9 +467,9 @@ const run = async () => {
     );
     const r = await rect(item('copy'));
     wc.sendInputEvent({ type: 'mouseMove', x: Math.round(r.x + 20), y: Math.round(r.y + 10) });
-    await sleep(60);
+    await frames();
     wc.sendInputEvent({ type: 'mouseMove', x: Math.round(r.x + 24), y: Math.round(r.y + 12) });
-    await sleep(100);
+    await frames();
     same('the pointer over an item: one item is chosen, that one', [await lit(), await focus()], ['copy', 'copy']);
     await key('Up');
     lines.push(

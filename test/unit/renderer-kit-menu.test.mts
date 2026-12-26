@@ -7,6 +7,7 @@ import { HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { KitMenuCases } from '../../renderer/next/src/shared/kit/menu.cases.ts';
 import { KitMenu } from '../../renderer/next/src/shared/kit/menu.ts';
 import { Menu, type MenuEntry } from '../../renderer/next/src/shared/menu.ts';
 import { Surface } from '../../renderer/next/src/shared/surface.ts';
@@ -72,5 +73,9 @@ describe('renderer/next: the menu on the kit', () => {
         }),
       );
     expect(await drawn('kit')).toEqual(await drawn('old'));
+  });
+  it('each case of the workbench mounts', async () => {
+    for (const one of Object.values(KitMenuCases))
+      await page(Effect.flatMap(HtmlPlay.fromCase(one), (p) => p.expect(Locator.className('dlg-menu')).toExist()));
   });
 });
