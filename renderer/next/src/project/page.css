@@ -491,7 +491,7 @@ body.dragging iframe {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 200px;
+  min-width: min(200px, 100%);
   max-width: 100%;
 }
 .lslot button {
