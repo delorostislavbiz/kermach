@@ -186,3 +186,46 @@ describe('the copies poll beside the window handlers (main/copies-poll.ts)', () 
     expect(w.did).toEqual([]);
   });
 });
+
+describe('the copies the program makes for the cards of the roadmap', () => {
+  /** One round over copies that were made without a window; the names of those that came into the list. */
+  async function listed(project: string, ...names: string[]) {
+    const main = path.resolve('/w', project);
+    const root = `${main}-копии`;
+    const list: PollProject[] = [{ id: 'main', path: main }];
+    const copies = names.map((n) => ({ path: path.join(root, n), branch: `kermach/${n}`, missing: false }));
+    const io = {
+      projects: () => list,
+      stamp: () => 100,
+      ok: () => true,
+      isNet: () => false,
+      copies: async () => copies,
+      root: () => root,
+      add: (_m: PollProject, w: ListedCopy) => void list.push({ id: w.path, path: w.path }),
+      drop: () => {},
+      busy: new Set<string>(),
+    };
+    const any = await pollCopies(io, new Map());
+    expect(any).toBe(list.length > 1);
+    return list.slice(1).map((p) => path.basename(p.path));
+  }
+
+  it('do not come into the list, any others do', async () => {
+    expect(await listed('alpha', 'pilot-t12-1')).toEqual([]);
+    const others = [
+      'alpha-1226-0540',
+      'auto-a-1-r1',
+      'credits-c1',
+      't12',
+      'my-pilot-t12-1',
+      'pilot-light',
+      'pilot-t12',
+    ];
+    expect(await listed('alpha', 'pilot-t1-1', ...others, 'pilot-t123456-20')).toEqual(others);
+  });
+
+  it('a project that is itself named pilot: its copies have a date in the name, not a card', async () => {
+    const names = ['pilot-1226-0540', 'pilot-1226-0540-2'];
+    expect(await listed('pilot', ...names)).toEqual(names);
+  });
+});
