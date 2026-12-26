@@ -80,7 +80,7 @@
     "#plugin-credits-panel .cr-tbl": { "border-width": "1px" }
   },
   "A document": {
-    "#panes > .pane.page.mdpane": { "border-radius": { "studio": "0px", "deck": "0px", "new": "10px" } },
+    "#panes > .pane.page.mdpane": { "border-radius": { "studio": "0px", "deck": "0px", "new": "0px" } },
     ".mdpane > .mdbar": {
       "height": { "studio": "46px", "deck": "34px", "new": "36px" },
       "padding": { "studio": "0px 14px", "deck": "0px 8px", "new": "0px 10px" },

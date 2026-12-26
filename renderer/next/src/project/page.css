@@ -169,14 +169,10 @@ svg {
   line-height: 13px;
   min-height: 13px;
 }
-/* "Needs a reply": an orange background and a line on the left. */
+/* "Needs a reply": a line on the left. */
 .term.need,
 .term.need:hover {
-  background: rgba(var(--need-rgb), 0.08);
   box-shadow: inset 2px 0 0 var(--need);
-}
-.term.need.on {
-  background: rgba(var(--need-rgb), 0.14);
 }
 /* The menu "+" at the end of the strip (t199). */
 #plus {

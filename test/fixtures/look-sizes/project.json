@@ -145,7 +145,7 @@
     },
     "#plugin-limits": { "gap": { "studio": "24px", "deck": "18px", "new": "24px" } },
     "#plugin-limits-continue": { "gap": "12px", "margin": "0px 0px 0px 24px" },
-    "#sideProj .ch": { "width": "10px" },
+    "#sideProj .ch": { "width": { "studio": "10px", "deck": "10px", "new": "8px" } },
     "#sideProj.h-half #sideProjList": { "max-height": "calc(50vh - 40px)" },
     "#sideProj .grip": { "margin": "-2px 0px 0px" },
     "#sideProj .prow .d": { "width": "12px", "height": "12px" },
@@ -278,8 +278,8 @@
   "two columns": {
     "#panes > .pane.focus": {
       "border-radius": { "studio": "0px", "deck": "0px", "new": "0px" },
-      "left": { "studio": "calc(0% + 16px)", "deck": "calc(0% + 16px)", "new": "calc(0% + 0px)" },
-      "top": { "studio": "calc(0% + 16px)", "deck": "calc(0% + 16px)", "new": "calc(0% + 0px)" },
+      "left": { "studio": "calc(0% + 16px)", "deck": "calc(0% + 16px)", "new": "0%" },
+      "top": { "studio": "calc(0% + 16px)", "deck": "calc(0% + 16px)", "new": "0%" },
       "width": { "studio": "calc(50% - 32px)", "deck": "calc(50% - 32px)" },
       "height": { "studio": "calc(100% - 32px)", "deck": "calc(100% - 32px)" }
     },
