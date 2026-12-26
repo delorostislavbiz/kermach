@@ -15,6 +15,7 @@ const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
+const checkRun = require('../../plugins/roadmap/check-run.js');
 
 const LINE = 'node check.cjs';
 const FLAG = 'СТОП-НАГРУЗКА.txt';
@@ -83,6 +84,8 @@ type Opt = {
   code?: number;
   line?: string;
   approved?: boolean;
+  /** A command approved in place of LINE. */
+  allowed?: string;
   git?: boolean;
   checker?: boolean;
   phases?: Record<string, string>;
@@ -107,8 +110,14 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     fs.writeFileSync(path.join(root, `${id}.md`), phaseFile(id, st));
   for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
   if (o.git) execFileSync('git', ['init', '-q'], { cwd: project });
+  const allowed = o.allowed ?? LINE;
   if (o.approved !== false)
-    allow.approve(data, project, { id: 't0', check_run: LINE }, { line: LINE, pattern: LINE, at: '2020-01-01 09:00' });
+    allow.approve(
+      data,
+      project,
+      { id: 't0', check_run: allowed },
+      { line: allowed, pattern: allowed, at: '2020-01-01 09:00' },
+    );
   let bag: any = { stall: { pollSec: 0.04, firstSec: 0.04, gatherSec: 0.04 } };
   const tabs: any[] = [];
   const log: string[] = [];
@@ -139,6 +148,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   const file = (id: string) => path.join(root, `${id}.md`);
   const p = {
     project,
+    root,
+    data,
     log,
     notes,
     tabs,
@@ -193,7 +204,9 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       await rest(300);
     },
     /** kermach roadmap accept fN */
-    accept: (...more: string[]) =>
+    accept: (...more: string[]) => p.acceptFrom('', ...more),
+    /** The same from the tab of the agent of a card. */
+    acceptFrom: (card: string, ...more: string[]) =>
       new Promise<{ code: number; out: string }>((done) => {
         fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag));
         const env = guard.scrub(process.env);
@@ -207,6 +220,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
             KERMACH_PIPE: guard.mintPipe('test'),
             KERMACH_DATA: path.join(dir, 'data'),
             APPDATA: path.join(dir, 'appdata'),
+            ...(card ? { KERMACH_CARD: card } : {}),
           }),
         });
         let out = '';
@@ -464,6 +478,170 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect(p.head('check_result')).toMatch(/^принято без общей проверки — \d{4}-/);
     expect(p.status('f1')).toBe('готова');
   });
+
+  it.each(['t1', 't1,t2', 'compose'])('an agent (%s) may not accept without the check', async (card) => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    const r = await p.acceptFrom(card, 'f1', '--without-check');
+    expect(r.code, r.out).toBe(5);
+    expect(r.out).not.toContain(STEPS);
+    expect((await p.handle('accept', 'f1')).text, 'the window').toBeUndefined();
+    expect(await p.report()).toBeUndefined();
+    const said = await p.acceptFrom(card);
+    expect(said.code, said.out).toBe(4);
+    expect(said.out, 'the way out is not offered to it').not.toContain('--without-check');
+  });
+
+  it('the word of the person is about this end of the phase: a card taken back asks for the check again', async () => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    expect((await p.accept('f1', '--without-check')).code).toBe(0);
+    expect(await p.report()).toBeTruthy();
+    p.put('в работе');
+    await rest(800);
+    p.put('готово');
+    await until(() => p.runs() === 2, 8000);
+    await until(() => p.notes.filter((x) => x.includes('f1')).length === 2, 8000);
+    expect((await p.handle('accept', 'f1')).text).toBeUndefined();
+    expect(await p.report()).toBeUndefined();
+    expect((await p.accept()).code).toBe(4);
+  });
+
+  it('the button is not lost while the check of another phase goes on', async () => {
+    const p = start({ ...red, t2: { phase: 'f2' } }, { phases: { f1: 'идёт', f2: 'идёт' } });
+    p.put('ждёт ответа', 't2');
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    p.hold(true);
+    p.put('готово', 't2');
+    await until(() => p.runs() === 2, 8000);
+    await p.handle('phaseCheck', 'f1');
+    await rest(300);
+    p.hold(false);
+    await until(() => p.runs() === 3, 8000);
+    expect(p.runs()).toBe(3);
+  });
+});
+
+describe('only a check that has passed opens the acceptance', { timeout: 60000 }, () => {
+  const red = { t1: { status: 'готово', closed: '2020-01-02 10:00' } };
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const shut = async (p: ReturnType<typeof start>) => {
+    expect((await p.handle('accept', 'f1')).text, 'the button of the window').toBeUndefined();
+    expect((await p.handle('phaseSum', 'f1')).error, 'the result of the phase').toContain('has not passed');
+    expect(await p.report()).toBeUndefined();
+    const r = await p.accept();
+    expect(r.code, r.out).toBe(4);
+    expect(r.out).not.toContain(STEPS);
+  };
+
+  it('code 1', async () => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    await shut(p);
+  });
+
+  it('the time was over', async () => {
+    const p = start(red);
+    // Ten minutes are not waited for here: the runner of commands has its own test.
+    const late = { st: 'timeout', code: 1, out: 'half of it', why: '' };
+    const run = vi.spyOn(checkRun, 'run').mockImplementation(async (o: any) => {
+      expect(await o.may()).toBe('');
+      return late;
+    });
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(p.head('check_result')).toMatch(/^не уложилась в 10 мин/);
+    expect(await p.said()).toMatchObject({ st: 'timeout' });
+    await shut(p);
+  });
+
+  it('there is no such program', async () => {
+    const line = 'kermach-no-such-program check';
+    const p = start(red, { line, allowed: line });
+    await p.open();
+    await until(() => p.head('check_result'), 8000);
+    expect(p.head('check_result')).toMatch(/^не проверено/);
+    expect(await p.said()).toMatchObject({ st: 'start' });
+    await shut(p);
+  });
+
+  it('a "done" whose own command has not passed: the project is not checked yet', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    const own = 'node own.cjs';
+    fs.writeFileSync(path.join(p.project, 'own.cjs'), 'process.exit(1);');
+    fs.writeFileSync(path.join(p.root, 't1.md'), p.text('t1').replace('\nkind: ', `\ncheck_run: ${own}\nkind: `));
+    allow.approve(p.data, p.project, { id: 't1', check_run: own }, { line: own, pattern: own, at: '2020-01-01 09:00' });
+    await p.open();
+    p.put('готово');
+    await until(() => p.head('check_result', 't1'), 8000);
+    expect(p.head('check_result', 't1')).toMatch(/^не прошла/);
+    await rest(1000);
+    expect(p.runs()).toBe(0);
+    expect(p.head('check_result')).toBe('');
+  });
+
+  it('a red check at the end of another phase shuts this one too, and the main session is told', async () => {
+    const p = start({ ...red, t2: { phase: 'f2' } }, { code: 0, git: true, phases: { f1: 'идёт', f2: 'идёт' } });
+    p.put('ждёт ответа', 't2');
+    await p.open();
+    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    expect(await p.report()).toBeTruthy();
+    fs.writeFileSync(path.join(p.project, 't2.txt'), 'broken\n');
+    p.code(1);
+    p.put('готово', 't2');
+    await until(() => p.head('check_result', 'f2'), 8000);
+    expect(p.head('check_result')).toMatch(/^не прошла, код 1/);
+    await until(() => p.notes.some((x) => /f1, f2.*не прошла/.test(x)), 8000);
+    expect(p.notes.join('\n')).toMatch(/f1, f2.*не прошла/);
+    await shut(p);
+    // The cause is removed: one check opens both.
+    const n = p.runs();
+    p.code(0);
+    fs.writeFileSync(path.join(p.project, 't2.txt'), 'mended\n');
+    await p.handle('phaseCheck', 'f2');
+    await until(() => p.head('check_result', 'f2').startsWith('прошла'), 8000);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect(p.runs()).toBe(n + 1);
+    expect(await p.report()).toBeTruthy();
+  });
+
+  it('a check that did not start says nothing of a phase that has passed', async () => {
+    const p = start({ ...red, t2: { phase: 'f2' } }, { code: 0, phases: { f1: 'идёт', f2: 'идёт' } });
+    p.put('ждёт ответа', 't2');
+    await p.open();
+    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    vi.spyOn(checkRun, 'run').mockImplementation(async (o: any) => {
+      expect(await o.may()).toBe('');
+      return { st: 'notStarted', code: 1, out: '', why: 'program' };
+    });
+    p.put('готово', 't2');
+    await until(() => p.head('check_result', 'f2'), 8000);
+    expect(p.head('check_result', 'f2')).toMatch(/^не проверено/);
+    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect(await p.report()).toBeTruthy();
+  });
+
+  it('a card that only waits for its checker agent: the answer names the window, which starts it', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0, checker: true });
+    p.judge(true);
+    await p.open();
+    await p.launch();
+    p.tabs[0].state = 'done';
+    p.shut();
+    p.put('готово');
+    const r = await p.accept();
+    expect([r.code, p.runs()], r.out).toEqual([4, 0]);
+    expect(r.out).toContain('t1');
+    expect(r.out).toMatch(/агент-проверяющий.*окно/s);
+    expect(r.out).not.toContain('когда остановятся агенты');
+  });
 });
 
 describe('the consent of the person', { timeout: 60000 }, () => {
@@ -508,6 +686,39 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     expect((await p.accept()).code).toBe(4);
     expect((await p.handle('checkState', 'passport')).was).toBe(LINE);
   });
+
+  it.each([
+    ['the check was made', true],
+    ['the person has approved it', false],
+  ])('a command taken out after %s opens nothing, though no agent was launched', async (_when, made) => {
+    const p = start({ t1: {} }, { approved: made });
+    await p.open();
+    if (made) {
+      p.put('готово');
+      await until(() => p.head('check_result'), 8000);
+      p.passport('');
+    } else {
+      expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
+      p.passport('');
+      p.put('готово');
+    }
+    await rest(1000);
+    expect(await p.said()).toMatchObject({ st: 'ask', was: LINE });
+    expect(await p.report()).toBeUndefined();
+    const r = await p.accept();
+    expect(r.code, r.out).toBe(4);
+    // The person takes it out: then there is nothing to check.
+    expect((await p.handle('checkAllow', 'passport', { line: '', pattern: '' })).st).toBe('none');
+    expect((await p.accept()).code).toBe(0);
+  });
+
+  it('a command taken out after kermach roadmap accept has made the check opens nothing', async () => {
+    const p = start({ t1: { status: 'готово', closed: '2020-01-02 10:00' } });
+    expect((await p.accept()).code).toBe(4);
+    p.passport('');
+    const r = await p.accept();
+    expect(r.code, r.out).toBe(4);
+  });
 });
 
 it('a board without the key goes as before', { timeout: 60000 }, async () => {
@@ -523,6 +734,24 @@ it('a board without the key goes as before', { timeout: 60000 }, async () => {
   expect(r.out.slice(0, r.out.indexOf('1. Признаки готовности'))).not.toMatch(/общ(?:ая|ей) проверк/i);
   expect(p.text('f1')).toBe(phaseFile('f1'));
   expect(p.runs()).toBe(0);
+});
+
+it('a board without the key: the approvals are not read once more for every phase', { timeout: 60000 }, async () => {
+  const many = Array.from({ length: 40 }, (_x, i) => i + 1);
+  const p = start(
+    Object.fromEntries(
+      many.map((n) => [`t${n}`, { phase: `f${n}`, status: 'готово', closed: '2020-01-02 10:00' } as Card]),
+    ),
+    { line: '', phases: Object.fromEntries(many.map((n) => [`f${n}`, 'идёт'])) },
+  );
+  await p.open();
+  const read = vi.spyOn(fs, 'readFileSync');
+  try {
+    await p.handle('board');
+    expect(read.mock.calls.filter(([f]) => String(f).includes('check-allow')).length).toBeLessThan(5);
+  } finally {
+    read.mockRestore();
+  }
 });
 
 describe('the window', () => {
@@ -582,18 +811,24 @@ describe('the window', () => {
     expect(src.split(`\n  const ${name} = (`)[1]!.split('\n  };\n')[0]).toContain('ckp.refresh()');
   });
 
-  const acceptBox = (check: any) => {
+  /** How the window shows a phase, all cards of which are done: its state and the box of acceptance. */
+  const shows = (check: any, f: any = { id: 'f1', status: 'идёт', criteria: [] }) => {
     const names = {
       esc: String,
       T,
-      phDone: () => false,
       fz: null,
+      last: { phaseChecks: check ? { f1: check } : {} },
       ckAll: page().kermachCheckForm.phase({ esc: String }),
-      allCheck: () => check,
     };
-    const make = vm.runInNewContext(`(${cut(/\n {2}const acceptBox = (\([\s\S]*?\n {2}\});\n/)})`, names);
-    return make({ id: 'f1', criteria: [] }, [{}], [{}]) as string;
+    const code = [
+      cut(/\n( {2}const phDone = [\s\S]*?\n {2}const phStatus = .*;\n)/),
+      cut(/\n( {2}const allCheck = .*;\n)/),
+      `const acceptBox = ${cut(/\n {2}const acceptBox = (\([\s\S]*?\n {2}\});\n/)};`,
+      '(f) => ({ done: phDone(f), status: phStatus(f), box: acceptBox(f, [{}], [{}]) })',
+    ].join('\n');
+    return vm.runInNewContext(code, names)(f) as { done: boolean; status: string; box: string };
   };
+  const acceptBox = (check: any) => shows(check).box;
   const acts = (html: string) => [...html.matchAll(/data-zact="(\w+)"/g)].map((x) => x[1]);
 
   it('a phase whose check is red has no acceptance button, but the reason and two ways on', () => {
@@ -602,6 +837,46 @@ describe('the window', () => {
     expect(html).toContain('код 1');
     expect(html).toContain('total 1180');
     expect(html).not.toContain('фазу можно принять');
+  });
+
+  it.each(['failed', 'timeout', 'start', 'ask', 'due', 'busy', 'run'])(
+    'all signs are checked, but the check is "%s": the phase is not done',
+    (st) => {
+      const ticked = { id: 'f1', status: 'идёт', ready: true, criteria: [{ text: 'one', done: true }] };
+      const check = { st, line: LINE, code: 1, out: 'total 1180', ids: ['t2'] };
+      const now = shows(check, ticked);
+      expect([now.done, now.status]).toEqual([false, 'идёт']);
+      expect(acts(now.box)).toContain('without');
+      if (st === 'failed') expect(now.box).toContain('код 1');
+      for (const c of [null, { st: 'passed', line: LINE }])
+        expect(shows(c, ticked)).toMatchObject({ done: true, status: 'готова' });
+    },
+  );
+
+  it('the current phase is not left while its check is red', () => {
+    const { build } = require('../../plugins/roadmap/view.js');
+    const phase = (id: string, ready: boolean) => ({
+      id,
+      status: 'идёт',
+      ready,
+      criteria: [{ text: 'one', done: ready }],
+      cards: [],
+    });
+    const now = (phaseChecks?: any) =>
+      build({ cards: [], phases: [phase('f1', true), phase('f2', false)], phaseChecks }, { depDone: () => true })
+        .current;
+    expect(now({ f1: { st: 'failed' } })).toBe('f1');
+    expect([now({ f1: { st: 'passed' } }), now({}), now()]).toEqual(['f2', 'f2', 'f2']);
+  });
+
+  it('German calls the passport as the window does', () => {
+    const de = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'de.json'), 'utf8'));
+    const name = de['roadmap.passport'];
+    expect(de['roadmap.chk.all.ask']).toContain(name);
+    expect(de['roadmap.chk.all.open']).toBe(de['roadmap.promptPass']);
+    const { say, whyOf } = require('../../plugins/roadmap/check-phase.js');
+    const gone = whyOf({ st: 'ask', v: { st: 'changed', line: '', was: LINE, pattern: '' } }, 'de');
+    for (const text of [say('approve', 'de'), say('humanAsk', 'de'), gone]) expect(text).toContain(name);
   });
 
   it.each([
