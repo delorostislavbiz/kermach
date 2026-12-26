@@ -1,9 +1,8 @@
 // The sizes of every window against the tables of test/fixtures/look-sizes/: heights, widths, paddings, gaps and corners that
 // the styles give as a number. Each window has a table of its own; each of its screens names elements and what they measure.
-//   "28px"                                 the same in every look
-//   { "studio": "36px", "deck": "36px", "new": "46px" }    "new" is Kermach and Termius Dark; a look that is not named has
-//                                          no such element, or its styles give no number for it
-//   "was" beside them is no look: what Kermach and Termius Dark have again when the line of --corner is deleted
+//   "28px"                                 the same in Termius Dark and in Kermach, which is Light and Dark
+//   { "new": "0px", "was": "6px" }         a corner: what it is, and what it is again when the line of --corner is deleted
+// A table has no other name: a number of a theme that went is red.
 // A selector may end with ::before or ::after: the part that the styles draw is measured.
 // A table has only what the styles say: a size that follows from the text or from the room that is left does not belong in it,
 // the fonts of a runner of CI are others. The check holds that itself. It reads each number twice, from the page and from the
@@ -164,11 +163,11 @@ repo('commit', '-q', '-m', 'the first one');
 fs.writeFileSync(path.join(PROJECT, 'kept.txt'), 'one\ntwo\n');
 fs.writeFileSync(path.join(DEEP, 'more.txt'), 'one\ntwo\n');
 
-/** The looks of Windows; Glass is of macOS only (main/ui-themes.ts). */
-const LOOKS = ['studio', 'deck', 'kermach', 'termius'];
+/** The looks of the three themes (main/ui-themes.ts). Light and Dark are one look, "kermach": they differ in colours alone. */
+const LOOKS = ['kermach', 'termius'];
 /**
- * The page of every window: larger than any step of the styles for a narrow or a low one. Half of the looks have another,
- * so a number that the page makes of its own size is not the same in all of them.
+ * The page of every window: larger than any step of the styles for a narrow or a low one. The two looks have different ones,
+ * so a number that the page makes of its own size is not the same in both.
  */
 const VIEWS = [
   { width: 1440, height: 900 },
@@ -184,11 +183,14 @@ for (const file of fs.readdirSync(DIR)) {
   for (const [screen, rows] of Object.entries(JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8')))) {
     if (screen in TABLES[table]) check(`${file}: another file has the screen "${screen}" too`, false);
     TABLES[table][screen] = rows;
+    for (const [selector, row] of Object.entries(rows))
+      for (const [name, value] of Object.entries(row))
+        if (typeof value !== 'string' && !/^new(,was)?$/.test(Object.keys(value).join()))
+          check(`${file}: ${screen}: ${selector} { ${name} } is for ${Object.keys(value).join(', ')}`, false);
   }
 }
-/** What a number is in a look; undefined: this look has no such element. */
-const wantedIn = (value, look) =>
-  typeof value === 'string' ? value : (value[look] ?? (/^(kermach|termius)$/.test(look) ? value.new : undefined));
+/** The number of a row; undefined: it is for a theme that is not there, which is red above. */
+const numberOf = (value) => (typeof value === 'string' ? value : value.new);
 
 // Nothing moves: a hidden window draws no frames, and a transition would stand at its beginning.
 const STILL = '*, *::before, *::after { transition: none !important; animation: none !important; }';
@@ -341,7 +343,7 @@ const sizes = async (wc, look, table, screen) => {
   const asked = {};
   for (const [selector, row] of Object.entries(TABLES[table]?.[screen] || {}))
     for (const [name, value] of Object.entries(row)) {
-      const want = wantedIn(value, look);
+      const want = numberOf(value);
       if (want !== undefined) (asked[selector] ||= {})[name] = want;
     }
   const ask = () => wc.executeJavaScript(`(${String(read)})(${JSON.stringify(asked)}, ${JSON.stringify(OTHER_FONTS)})`);
@@ -588,11 +590,8 @@ const steps = async (p, d) => {
     await shown('.gitdlg .marows select');
     await at('dialogs', 'A task for several agents');
     await press('.gitdlg .cancel');
-    if (ui === 'studio') await press('[data-testid="projects.new-project"]', projects);
-    else {
-      await press('[data-testid="projects.add-menu"]', projects);
-      await choose('new', projects);
-    }
+    await press('[data-testid="projects.add-menu"]', projects);
+    await choose('new', projects);
     await shown('.dlg', projects);
     await at('dialogs', 'New project', projects);
     escape(projects);
