@@ -1,0 +1,1387 @@
+{
+  "answers": {
+    "limits get": {
+      "claude": {
+        "status": "ok",
+        "ts": 1,
+        "rate_limits": {
+          "five_hour": {
+            "used_percentage": 38,
+            "resets_at": null
+          },
+          "seven_day": {
+            "used_percentage": 60,
+            "resets_at": null
+          }
+        }
+      },
+      "codex": {
+        "status": "ok",
+        "ts": 1,
+        "rate_limits": {
+          "five_hour": {
+            "used_percentage": 15,
+            "resets_at": null
+          },
+          "seven_day": {
+            "used_percentage": 30,
+            "resets_at": null
+          }
+        }
+      },
+      "agents": {
+        "grok": {
+          "label": "Grok",
+          "status": "ok",
+          "ts": 1,
+          "rate_limits": {
+            "seven_day": {
+              "used_percentage": 40,
+              "resets_at": null
+            }
+          }
+        }
+      },
+      "credits": {
+        "month": 4.2,
+        "turns": 7,
+        "from": 1764547200000,
+        "nearest": {
+          "left": 7.5,
+          "expires": "2026-12-31"
+        }
+      },
+      "continue": {
+        "on": false,
+        "onTabs": 0,
+        "text": "",
+        "defaultText": "Go on",
+        "claudeSelf": false,
+        "timerDefault": "Look",
+        "timerTabs": 0,
+        "cases": [
+          {
+            "key": "k1",
+            "sid": "one",
+            "title": "the first tab",
+            "at": 4102444800000
+          },
+          {
+            "key": "k2",
+            "sid": "two",
+            "title": "the second tab",
+            "at": 4102444800000
+          }
+        ],
+        "tabs": [
+          {
+            "sid": "one",
+            "kind": "claude",
+            "title": "the first tab",
+            "on": null,
+            "text": "",
+            "timer": {
+              "on": false,
+              "min": 60,
+              "text": ""
+            }
+          },
+          {
+            "sid": "two",
+            "kind": "codex",
+            "title": "the second tab",
+            "on": true,
+            "text": "Go",
+            "timer": {
+              "on": false,
+              "min": 90,
+              "text": ""
+            }
+          }
+        ]
+      }
+    },
+    "limits continueSet": null,
+    "limits continueTabSet": null,
+    "limits timerSet": null,
+    "limits continueCancel": null
+  },
+  "at the start": [
+    [
+      "limits get"
+    ]
+  ],
+  "steps": {
+    "the row": {
+      "calls": [],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ]
+      }
+    },
+    "a timer reads the limits": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ],
+        "asked again in": [
+          30000
+        ]
+      }
+    },
+    "and once more": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "asked again in": [
+          30000
+        ]
+      }
+    },
+    "the console of the credits": {
+      "calls": [
+        [
+          "link:open",
+          "https://platform.claude.com/settings/billing",
+          null
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ]
+      }
+    },
+    "the window opens": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": false,
+          "text": "",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "",
+              "timer": [
+                false,
+                "1",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "it is turned on": {
+      "calls": [
+        [
+          "limits continueSet",
+          {
+            "on": true
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "",
+              "timer": [
+                false,
+                "1",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "its text": {
+      "calls": [
+        [
+          "limits continueSet",
+          {
+            "text": "Go on, please"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "",
+              "timer": [
+                false,
+                "1",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "a tab is turned off": {
+      "calls": [
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "on": false
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "",
+              "timer": [
+                false,
+                "1",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "the text of a tab": {
+      "calls": [
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "text": "Go on here"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                false,
+                "1",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "the timer of a tab": {
+      "calls": [
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": true,
+            "min": 60,
+            "text": ""
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "1",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "the hours of the timer": {
+      "calls": [
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": true,
+            "min": 120,
+            "text": ""
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "0",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "the minutes of the timer": {
+      "calls": [
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": true,
+            "min": 150,
+            "text": ""
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                ""
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "the text of the timer": {
+      "calls": [
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": true,
+            "min": 150,
+            "text": "Look again"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "messages"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k1",
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "a message is cancelled in the window": {
+      "calls": [
+        [
+          "limits continueCancel",
+          "k1"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "cancel"
+        ],
+        "window": {
+          "on": true,
+          "text": "Go on, please",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "k2"
+          ],
+          "note": false
+        }
+      }
+    },
+    "Escape keeps what was typed": {
+      "calls": [
+        [
+          "limits continueSet",
+          {
+            "text": "Typed last"
+          }
+        ],
+        [
+          "limits continueSet",
+          {
+            "text": "Typed last"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "cancel"
+        ]
+      }
+    },
+    "the other message is cancelled in the row": {
+      "calls": [
+        [
+          "limits continueCancel",
+          "k2"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings"
+        ]
+      }
+    },
+    "main tells of two messages, timers and Claude itself": {
+      "calls": [],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ]
+      }
+    },
+    "the number of the messages opens the window": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ],
+        "window": {
+          "on": true,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "it is closed": {
+      "calls": [],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ]
+      }
+    },
+    "the number of the timers opens the window": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ],
+        "window": {
+          "on": true,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "off",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "a tab is turned on": {
+      "calls": [
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "on": true
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ],
+        "window": {
+          "on": true,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "on",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "a tab is as all of them": {
+      "calls": [
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "on": null
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ],
+        "window": {
+          "on": true,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "Go on here",
+              "timer": [
+                true,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "the timer of a tab is turned off": {
+      "calls": [
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": false,
+            "min": 150,
+            "text": "Look again"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages",
+          "Claude itself"
+        ],
+        "window": {
+          "on": true,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "Go on here",
+              "timer": [
+                false,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "it is turned off": {
+      "calls": [
+        [
+          "limits continueSet",
+          {
+            "on": false
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ],
+        "window": {
+          "on": false,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "Go on here",
+              "timer": [
+                false,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "the tabs change while the text of one is typed": {
+      "calls": [
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "text": "Half a word"
+          }
+        ],
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "text": "Half a word"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ],
+        "window": {
+          "on": false,
+          "text": "Typed last",
+          "tabs": [
+            {
+              "sid": "one",
+              "on": "",
+              "text": "Half a word",
+              "timer": [
+                false,
+                "2",
+                "30",
+                "Look again"
+              ]
+            },
+            {
+              "sid": "two",
+              "on": "on",
+              "text": "Go",
+              "timer": [
+                false,
+                "1",
+                "30",
+                ""
+              ]
+            }
+          ],
+          "waiting": [
+            "n1",
+            "n2"
+          ],
+          "note": true
+        }
+      }
+    },
+    "Escape keeps the text of a tab": {
+      "calls": [
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "text": "Typed for the tab"
+          }
+        ],
+        [
+          "limits continueTabSet",
+          {
+            "sid": "one",
+            "text": "Typed for the tab"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ]
+      }
+    },
+    "Escape keeps the text of a timer": {
+      "calls": [
+        [
+          "limits get"
+        ],
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": false,
+            "min": 150,
+            "text": "Typed for the timer"
+          }
+        ],
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": false,
+            "min": 150,
+            "text": "Typed for the timer"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ]
+      }
+    },
+    "Escape keeps the minutes of a timer": {
+      "calls": [
+        [
+          "limits get"
+        ],
+        [
+          "limits timerSet",
+          {
+            "sid": "one",
+            "on": false,
+            "min": 165,
+            "text": "Typed for the timer"
+          }
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ]
+      }
+    },
+    "a press beside the window closes it": {
+      "calls": [
+        [
+          "limits get"
+        ]
+      ],
+      "shows": {
+        "row": [
+          "claude",
+          "claude-week",
+          "codex",
+          "grok",
+          "credits"
+        ],
+        "beside": [
+          "settings",
+          "timers",
+          "messages"
+        ]
+      }
+    }
+  }
+}
