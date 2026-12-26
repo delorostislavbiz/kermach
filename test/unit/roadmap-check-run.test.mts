@@ -193,9 +193,17 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     ],
     ['with its first key right after it', 'cmd/c "echo red& exit 1"', 1],
     ['with a sign the runner does not read', '%SystemRoot%\\System32\\cm^d.exe /c "echo red& exit 3"', 3],
+    ['with that sign, and the program says one line', '%SystemRoot%\\System32\\cm^d.exe /c "echo red& exit 1"', 1],
+    ['with a variable only cmd knows', '"%CD%\\red.cmd"', 1],
+    ['another one is not there, and the check goes on', '.\\none\\x a & node dummy.cjs say red 3', 3],
     ['in brackets', '(%SystemRoot%\\System32\\cmd.exe /c "echo red& exit 1")', 1],
   ])('is "failed" when the program is there, however its path is written: %s', async (_name, cmd, code) => {
+    fs.writeFileSync(path.join(dir, 'red.cmd'), '@echo red\r\n@exit /b 1\r\n');
     expect(await check(cmd)).toMatchObject({ st: 'failed', code });
+  });
+
+  it.runIf(WIN)('is "not started" when there is no such folder after a variable', async () => {
+    expect(await check('%SystemRoot%\\none\\x.exe a')).toMatchObject({ st: 'notStarted', why: 'program' });
   });
 
   it('gives the command nothing of its own but the name of the place', async () => {

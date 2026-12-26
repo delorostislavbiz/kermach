@@ -271,7 +271,8 @@ function noFile(cmd, cwd) {
   const full = cmd.replace(/%([^%:]+)%/g, (as, name) => process.env[name] ?? as);
   // Without quotes a slash ends the word: "cmd/c".
   const w = (/^[\s(@]*(?:"([^"]+)"|([^\s"&|;<>()/]+))/.exec(full) || []).slice(1).find(Boolean) || '';
-  if (!/[/\\]/.test(w)) return false;
+  // A variable only cmd knows and its sign "^": what the path is in the end is not known here.
+  if (!/[/\\]/.test(w) || /[%^]/.test(w)) return false;
   const at = path.resolve(cwd, w);
   return !['', ...String(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';')].some((x) => fs.existsSync(at + x));
 }
