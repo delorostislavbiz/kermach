@@ -132,6 +132,7 @@ electron.ipcMain.handle = (channel, answer) =>
 
 const { check, info, until, run, DATA, PROJECT, BrowserWindow } = require('./browser-common.cjs');
 const menusInside = require('./menu-inside.cjs');
+const { ROUND, rounded } = require('./corners.cjs');
 
 // The agents are found in the PATH: stand-ins, never the real ones. One more than Claude and Codex, which have items of
 // their own: the menu "+" has its group of agents then, on a computer with no agent at all too.
@@ -279,48 +280,8 @@ const steady = async (wc) => {
 
 /** The looks of the new design. Their corners are straight, by one variable: --corner of renderer/ui-kermach.css. */
 const STRAIGHT = /^(kermach|termius)$/;
-/**
- * What stays round in them, `[selector, the drawn part]`: a switch, a dot of a state, a bubble with a count, a sample of
- * a colour, the ring of "working" when nothing may move.
- */
-const ROUND = [
-  ['input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]'],
-  ['input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]', '::before'],
-  ['.phead > i, #curTab > i, .status i, .cr > i, .nd, .dot'],
-  ['#autosN.new', '::after'],
-  ['.wn'],
-  ['.dlg .sw, .dlg .own > i'],
-  ['.tab.busy .tt svg, .term.busy .tile svg'],
-];
-/** The parts whose own styles do not read --corner yet: their corners are not looked at here. */
-const NOT_YET = [
-  '#plugin-limits-dlg',
-  '#plugin-history-handoff',
-  '.gitdlg .dlg > :not(.dlg-title)',
-  '#plugin-credits-panel',
-  '.mdpane',
-  '.prpane',
-];
+/** The windows whose own styles do not read --corner yet: their corners are not looked at here. */
 const NOT_YET_WINDOWS = ['automations', 'dashboard', 'tasks'];
-/** In the page: every element and drawn part on the screen that has a corner and is not in the lists above. */
-const rounded = (round, later) => {
-  const found = new Set();
-  const name = (el) => el.localName + (el.id ? `#${el.id}` : '') + [...el.classList].map((c) => `.${c}`).join('');
-  for (const el of document.querySelectorAll('*')) {
-    if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
-    if (later.length && el.closest(later.join())) continue;
-    for (const part of ['', '::before', '::after']) {
-      const style = getComputedStyle(el, part || null);
-      if (part && (style.content === 'none' || style.content === 'normal' || style.display === 'none')) continue;
-      const radius = style.borderRadius;
-      if (!radius || /^(0px ?)+$/.test(radius)) continue;
-      if (round.some(([of, drawn = '']) => drawn === part && el.matches(of))) continue;
-      const up = el.parentElement;
-      found.add(`${up ? `${name(up)} > ` : ''}${name(el)}${part}: ${radius}`);
-    }
-  }
-  return [...found];
-};
 /** In the page: the corners of the asked rows while there is no --corner, as if its line were deleted. */
 const unset = (asked) => {
   const sheet = new CSSStyleSheet();
@@ -341,9 +302,7 @@ const unset = (asked) => {
 const corners = async (wc, look, table, screen) => {
   const where = `${table}, ${screen}, ${look}`;
   if (!NOT_YET_WINDOWS.includes(table)) {
-    const found = await wc.executeJavaScript(
-      `(${String(rounded)})(${JSON.stringify(ROUND)}, ${JSON.stringify(NOT_YET)})`,
-    );
+    const { found } = await wc.executeJavaScript(`(${String(rounded)})(${JSON.stringify(ROUND)}, 'html')`);
     check(`${where}: no corner but the round ones`, !found.length);
     for (const line of found) check(`${where}: a corner: ${line}`, false);
   }

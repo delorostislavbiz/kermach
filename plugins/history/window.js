@@ -40,23 +40,23 @@ function historySetup(host) {
     .pane.page > #plugin-history-panel { outline: 0; }
     #plugin-history-panel .hh { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
     #plugin-history-panel .hh b { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #plugin-history-panel .ib { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); flex-shrink: 0; cursor: pointer; }
+    #plugin-history-panel .ib { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); flex-shrink: 0; cursor: pointer; }
     #plugin-history-panel .ib:hover { background: var(--hover); color: var(--text); }
     #plugin-history-panel .hs { margin: 8px 10px 6px; display: flex; align-items: center; gap: 6px; background: var(--input, transparent); border: 1px solid var(--line, rgba(141,145,165,.2));
-      border-radius: 6px; padding: 0 2px 0 8px; height: 30px; flex-shrink: 0; color: var(--faint, var(--muted)); }
+      border-radius: var(--corner, 6px); padding: 0 2px 0 8px; height: 30px; flex-shrink: 0; color: var(--faint, var(--muted)); }
     #plugin-history-panel .hs:focus-within { border-color: var(--accent); }
     #plugin-history-panel .hs input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); font: inherit; outline: none; }
     #plugin-history-panel .hs .ib { width: 22px; height: 22px; }
     #plugin-history-panel .seg { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 0 10px 6px; flex-shrink: 0; }
     #plugin-history-panel .seg > div { display: flex; flex-wrap: wrap; gap: 4px; }
-    #plugin-history-panel .seg span { padding: 2px 8px; border-radius: 5px; color: var(--muted); border: 1px solid var(--line, rgba(141,145,165,.2)); font-size: 12px; cursor: pointer; white-space: nowrap; }
+    #plugin-history-panel .seg span { padding: 2px 8px; border-radius: var(--corner, 5px); color: var(--muted); border: 1px solid var(--line, rgba(141,145,165,.2)); font-size: 12px; cursor: pointer; white-space: nowrap; }
     #plugin-history-panel .seg span:hover { color: var(--text); }
-    #plugin-history-panel .seg select { padding: 1px 4px; border-radius: 5px; color: var(--text); background: var(--bg, #1e1f26); border: 1px solid var(--line, rgba(141,145,165,.2)); font: inherit; font-size: 12px; cursor: pointer; max-width: 100%; }
+    #plugin-history-panel .seg select { padding: 1px 4px; border-radius: var(--corner, 5px); color: var(--text); background: var(--bg, #1e1f26); border: 1px solid var(--line, rgba(141,145,165,.2)); font: inherit; font-size: 12px; cursor: pointer; max-width: 100%; }
     #plugin-history-panel .seg select:hover, #plugin-history-panel .seg select:focus { border-color: var(--accent); outline: none; }
     #plugin-history-panel .seg span.on { color: var(--text); background: var(--hover); border-color: var(--accent); }
     #plugin-history-panel .st { padding: 0 10px 6px; font-size: 11px; color: var(--faint, var(--muted)); flex-shrink: 0; overflow-wrap: anywhere; }
-    #plugin-history-panel .st .bar { height: 2px; background: var(--line, rgba(141,145,165,.2)); margin-top: 3px; border-radius: 1px; }
-    #plugin-history-panel .st .bar i { display: block; height: 2px; width: 0; background: var(--accent); border-radius: 1px; }
+    #plugin-history-panel .st .bar { height: 2px; background: var(--line, rgba(141,145,165,.2)); margin-top: 3px; border-radius: var(--corner, 1px); }
+    #plugin-history-panel .st .bar i { display: block; height: 2px; width: 0; background: var(--accent); border-radius: var(--corner, 1px); }
     #plugin-history-panel .hl { flex: 1; min-height: 0; overflow: auto; }
     #plugin-history-panel .grp { padding: 8px 10px 3px; font-size: 11px; color: var(--faint, var(--muted)); overflow-wrap: anywhere; }
     #plugin-history-panel .grp.wg { padding: 10px 10px 4px; font-size: 12px; font-weight: 600; color: var(--text); }
@@ -68,7 +68,7 @@ function historySetup(host) {
     #plugin-history-panel .t1 .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     #plugin-history-panel .t1 .ib { width: 22px; height: 22px; }
     #plugin-history-panel .t2 { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--muted); margin-top: 2px; }
-    #plugin-history-panel .badge { font-size: 10px; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; flex-shrink: 0; line-height: 15px; }
+    #plugin-history-panel .badge { font-size: 10px; padding: 0 5px; border-radius: var(--corner, 4px); border: 1px solid currentColor; flex-shrink: 0; line-height: 15px; }
     #plugin-history-panel .b-claude { color: var(--claude, #d97757); }
     #plugin-history-panel .b-codex { color: var(--codex, #8d91a5); }
     #plugin-history-panel .b-agy { color: var(--agy, #4f8ff7); }
@@ -84,9 +84,9 @@ function historySetup(host) {
     #plugin-history-panel .wb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
     #plugin-history-panel .wb .btn { padding: 1px 8px; font-size: 11.5px; }
     #plugin-history-panel .modal input[type="date"] { margin-top: 8px; width: 100%; box-sizing: border-box; background: var(--input, transparent); color: var(--text);
-      border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: 5px; padding: 3px 6px; font: inherit; color-scheme: dark light; }
+      border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 5px); padding: 3px 6px; font: inherit; color-scheme: dark light; }
     #plugin-history-panel .hit mark { background: none; color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); }
-    #plugin-history-panel .det { margin: 6px 0 2px; padding: 8px; background: var(--card, transparent); border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 6px; font-size: 12px; cursor: auto; }
+    #plugin-history-panel .det { margin: 6px 0 2px; padding: 8px; background: var(--card, transparent); border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: var(--corner, 6px); font-size: 12px; cursor: auto; }
     #plugin-history-panel .det .k { color: var(--faint, var(--muted)); font-size: 11px; margin-top: 6px; }
     #plugin-history-panel .det > .k:first-child, #plugin-history-panel .det > .kv:first-child > .k, #plugin-history-panel .det > .dmore:first-child > .k:first-child { margin-top: 0; }
     #plugin-history-panel .det .v { color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
@@ -94,26 +94,26 @@ function historySetup(host) {
     #plugin-history-panel .det .turn b { color: var(--text); font-weight: 500; }
     #plugin-history-panel .det .why { color: var(--warn, #e3b341); margin-top: 6px; overflow-wrap: anywhere; }
     #plugin-history-panel .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    #plugin-history-panel .btn { padding: 3px 10px; border-radius: 5px; border: 1px solid var(--line, rgba(141,145,165,.25)); color: var(--text); background: var(--hover); font: inherit; font-size: 12px; cursor: pointer; }
+    #plugin-history-panel .btn { padding: 3px 10px; border-radius: var(--corner, 5px); border: 1px solid var(--line, rgba(141,145,165,.25)); color: var(--text); background: var(--hover); font: inherit; font-size: 12px; cursor: pointer; }
     #plugin-history-panel .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
     #plugin-history-panel .btn.red { background: var(--danger, #e5534b); border-color: var(--danger, #e5534b); color: #fff; }
     #plugin-history-panel .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
     #plugin-history-panel .more { display: block; width: 100%; padding: 8px 10px; text-align: center; color: var(--accent); border: 0; border-top: 1px solid var(--line, rgba(141,145,165,.14)); background: none; font: inherit; cursor: pointer; }
     #plugin-history-panel .menu { position: absolute; z-index: 5; width: 250px; max-width: calc(100% - 16px); box-sizing: border-box; background: var(--menu, var(--card, #222));
-      border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: 7px; box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 4px; font-size: 12px; }
-    #plugin-history-panel .menu div { padding: 5px 8px; border-radius: 4px; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+      border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 7px); box-shadow: 0 8px 24px rgba(0,0,0,.45); padding: 4px; font-size: 12px; }
+    #plugin-history-panel .menu div { padding: 5px 8px; border-radius: var(--corner, 4px); color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
     #plugin-history-panel .menu div:hover { background: var(--hover); }
     #plugin-history-panel .menu div[aria-disabled="true"] { opacity: .45; cursor: default; background: none; }
     #plugin-history-panel .menu hr { border: 0; border-top: 1px solid var(--line, rgba(141,145,165,.2)); margin: 4px 2px; }
     #plugin-history-panel .menu .red { color: var(--danger, #e5534b); }
     #plugin-history-panel .shade { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 8; }
     #plugin-history-panel .modal { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: 320px; max-width: calc(100% - 20px); box-sizing: border-box;
-      background: var(--menu, var(--card, #222)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,.55); padding: 14px; z-index: 9; }
+      background: var(--menu, var(--card, #222)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 8px); box-shadow: 0 12px 32px rgba(0,0,0,.55); padding: 14px; z-index: 9; }
     #plugin-history-panel .modal .q { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
     #plugin-history-panel .modal .w { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
     #plugin-history-panel .modal .why { color: var(--danger, #e5534b); font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
     #plugin-history-panel .modal .acts { justify-content: flex-end; margin-top: 12px; }
-    #plugin-history-panel .toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 10px; border-radius: 5px; background: var(--menu, var(--card, #222));
+    #plugin-history-panel .toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 10px; border-radius: var(--corner, 5px); background: var(--menu, var(--card, #222));
       border: 1px solid var(--line, rgba(141,145,165,.25)); color: var(--text); font-size: 12px; z-index: 6; max-width: calc(100% - 20px); overflow-wrap: anywhere; }
     /* Обёртки поля для старых оформлений не существует: поле остаётся прямым участником колонки. */
     #plugin-history-panel .hq { display: contents; }
@@ -192,19 +192,19 @@ function historySetup(host) {
     #plugin-history-handoff { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--text); }
     #plugin-history-handoff .shade { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
     #plugin-history-handoff .box { position: relative; width: 560px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow: auto; box-sizing: border-box;
-      background: var(--menu, var(--card, #222)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,.55); padding: 16px; }
+      background: var(--menu, var(--card, #222)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 8px); box-shadow: 0 12px 32px rgba(0,0,0,.55); padding: 16px; }
     #plugin-history-handoff .q { font-weight: 600; font-size: 13.5px; margin-bottom: 4px; overflow-wrap: anywhere; }
     #plugin-history-handoff .w { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
     #plugin-history-handoff .hrow { display: flex; height: auto; flex-wrap: wrap; gap: 10px; margin-top: 12px; } /* не .row: у темы kermach .row — строка списка высотой 48px */
     #plugin-history-handoff label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 12px; }
     #plugin-history-handoff select, #plugin-history-handoff textarea { background: var(--input, var(--bg, #1e1f26)); color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.25));
-      border-radius: 5px; font: inherit; font-size: 12.5px; padding: 4px 6px; box-sizing: border-box; width: 100%; }
+      border-radius: var(--corner, 5px); font: inherit; font-size: 12.5px; padding: 4px 6px; box-sizing: border-box; width: 100%; }
     #plugin-history-handoff textarea { min-height: 220px; resize: vertical; font-family: var(--mono, Consolas, monospace); font-size: 12px; line-height: 1.4; }
     #plugin-history-handoff select:focus, #plugin-history-handoff textarea:focus { border-color: var(--accent); outline: none; }
-    #plugin-history-handoff .warn { margin-top: 10px; padding: 6px 8px; border-radius: 5px; border: 1px solid var(--warn, #d29922); color: var(--warn, #d29922); overflow-wrap: anywhere; }
+    #plugin-history-handoff .warn { margin-top: 10px; padding: 6px 8px; border-radius: var(--corner, 5px); border: 1px solid var(--warn, #d29922); color: var(--warn, #d29922); overflow-wrap: anywhere; }
     #plugin-history-handoff .why { color: var(--danger, #e5534b); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
     #plugin-history-handoff .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-    #plugin-history-handoff .btn { padding: 4px 12px; border-radius: 5px; border: 1px solid var(--line, rgba(141,145,165,.25)); color: var(--text); background: var(--hover); font: inherit; font-size: 12.5px; cursor: pointer; }
+    #plugin-history-handoff .btn { padding: 4px 12px; border-radius: var(--corner, 5px); border: 1px solid var(--line, rgba(141,145,165,.25)); color: var(--text); background: var(--hover); font: inherit; font-size: 12.5px; cursor: pointer; }
     #plugin-history-handoff .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
     #plugin-history-handoff .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
   `;

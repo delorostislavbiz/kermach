@@ -21,6 +21,7 @@ const {
   run,
   DATA,
 } = require('./browser-common.cjs');
+const { straight } = require('./corners.cjs');
 
 // Before anything of the program: the three folders it writes to are folders of this run, or the run ends here. The
 // program removes old pictures of the temporary folder, and a download ends in "Downloads".
@@ -261,6 +262,7 @@ const steps = async (p, d) => {
   await hit(button(tab.sid, 'more'));
   const item = `${pane(tab.sid)} .bvitem[data-v="c:narrow"]`;
   const words = await until(() => js(`(document.querySelector('${item}') || {}).textContent || ''`));
+  await straight(wc, check, 'the menu of the views', `${pane(tab.sid)} .bvmenu`);
   await hit(item);
   const custom = await settled(viewBox, sized(500, 300));
   const customInner = await settled(inner, (w) => Math.abs(w - 500) <= 1);
@@ -413,6 +415,7 @@ const steps = async (p, d) => {
   let begun = Date.now();
   await start(tab.guest, 'yes.txt');
   const ask = await lineAs(tab.sid, /Сохранить в/);
+  await straight(wc, check, 'the question of a download', `${pane(tab.sid)} .bnote`);
   const before = fs.readdirSync(DOWNLOADS);
   const waiting = temps();
   let answered = Date.now();
@@ -571,6 +574,7 @@ const steps = async (p, d) => {
   await press(button(tab.sid, 'shot'));
   let w = await ready();
   const visible = !!w && w.isVisible();
+  if (w) await straight(w.webContents, check, 'the window that edits a snapshot', 'body');
   await press(button(tab.sid, 'shot'));
   const again = await lineAs(tab.sid, /уже открыт/);
   await hush(tab.sid);

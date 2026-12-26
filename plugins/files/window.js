@@ -43,10 +43,10 @@ function filesSetup(host) {
     #plugin-files-panel[hidden] { display: none; }
     #plugin-files-panel .fh { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
     #plugin-files-panel .fh .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    #plugin-files-panel .fbtn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); cursor: default; }
+    #plugin-files-panel .fbtn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); cursor: default; }
     #plugin-files-panel .fbtn:hover { background: var(--hover); color: var(--text); }
     #plugin-files-panel .fs { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 6px; }
-    #plugin-files-panel .fs input[type=text] { height: 28px; padding: 0 8px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.18); border-radius: 4px; color: var(--text); font: inherit; outline: none; }
+    #plugin-files-panel .fs input[type=text] { height: 28px; padding: 0 8px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.18); border-radius: var(--corner, 4px); color: var(--text); font: inherit; outline: none; }
     #plugin-files-panel .fs input[type=text]:focus { border-color: rgba(var(--accent-rgb),.6); }
     #plugin-files-panel .fs label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; width: max-content; }
     #plugin-files-panel .ftree, #plugin-files-panel .fres { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 8px; }
@@ -56,7 +56,7 @@ function filesSetup(host) {
     #plugin-files-panel .frow .n { overflow: hidden; text-overflow: ellipsis; }
     #plugin-files-panel .frow .sub { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
     #plugin-files-panel .frow.hit { flex-wrap: wrap; row-gap: 0; padding-top: 3px; padding-bottom: 3px; }
-    #plugin-files-panel .frow.hit .line mark { background: rgba(var(--accent-rgb),.3); color: var(--text); border-radius: 2px; }
+    #plugin-files-panel .frow.hit .line mark { background: rgba(var(--accent-rgb),.3); color: var(--text); border-radius: var(--corner, 2px); }
     #plugin-files-panel .frow.hit .line {flex-basis: 100%; padding-left: 20px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
     #plugin-files-panel .fstat, #plugin-files-panel .fnote { flex-shrink: 0; padding: 4px 14px; color: var(--muted); font-size: 11.5px; white-space: normal; }
     #plugin-files-panel .fnote { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
