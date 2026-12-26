@@ -473,6 +473,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect(r.out).toContain(STEPS);
     expect(r.out.split('\n').slice(0, 2).join('\n')).toContain('Общая проверка проекта не пройдена');
     expect((await p.handle('accept', 'f1', { without: true })).text).toContain('Общая проверка проекта не пройдена');
+    expect(await p.said()).toMatchObject({ st: 'failed', skipped: true });
     p.put('готова', 'f1');
     await until(() => p.head('check_result').startsWith('принято'), 8000);
     expect(p.head('check_result')).toMatch(/^принято без общей проверки — \d{4}-/);
@@ -725,6 +726,10 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     expect(await p.report()).toBeUndefined();
     const r = await p.accept();
     expect(r.code, r.out).toBe(4);
+    expect(r.out, 'there was no agent').not.toContain('после запуска агента');
+    p.passport('node --version');
+    expect((await p.accept()).out).not.toContain('после запуска агента');
+    p.passport('');
     // The person takes it out: then there is nothing to check.
     expect((await p.handle('checkAllow', 'passport', { line: '', pattern: '' })).st).toBe('none');
     expect((await p.accept()).code).toBe(0);
@@ -830,17 +835,18 @@ describe('the window', () => {
   });
 
   /** How the window shows a phase, all cards of which are done: its state and the box of acceptance. */
-  const shows = (check: any, f: any = { id: 'f1', status: 'идёт', criteria: [] }) => {
+  const shows = (check: any, f: any = { id: 'f1', status: 'идёт', criteria: [] }, acc: any = undefined) => {
     const names = {
       esc: String,
       T,
-      fz: null,
+      fz: acc ? { acc } : null,
       last: { phaseChecks: check ? { f1: check } : {} },
       ckAll: page().kermachCheckForm.phase({ esc: String }),
     };
     const code = [
       cut(/\n( {2}const phDone = [\s\S]*?\n {2}const phStatus = .*;\n)/),
       cut(/\n( {2}const allCheck = .*;\n)/),
+      cut(/\n( {2}const accText = [\s\S]*?\n {2}\};\n)/),
       `const acceptBox = ${cut(/\n {2}const acceptBox = (\([\s\S]*?\n {2}\});\n/)};`,
       '(f) => ({ done: phDone(f), status: phStatus(f), box: acceptBox(f, [{}], [{}]) })',
     ].join('\n');
@@ -871,6 +877,15 @@ describe('the window', () => {
     },
   );
 
+  it('all signs are checked and the person accepts without the check: the phase is done, the text for the main session stays', () => {
+    const ticked = { id: 'f1', status: 'идёт', ready: true, criteria: [{ text: 'one', done: true }] };
+    const check = { st: 'failed', line: LINE, code: 1, out: '', skipped: true };
+    expect(shows(check, ticked)).toEqual({ done: true, status: 'готова', box: '' });
+    const now = shows(check, ticked, { busy: false, text: 'the steps', err: '' });
+    expect(now.box).toContain('the steps');
+    expect(now.box).not.toContain('рано');
+  });
+
   it('the current phase is not left while its check is red', () => {
     const { build } = require('../../plugins/roadmap/view.js');
     const phase = (id: string, ready: boolean) => ({
@@ -884,7 +899,8 @@ describe('the window', () => {
       build({ cards: [], phases: [phase('f1', true), phase('f2', false)], phaseChecks }, { depDone: () => true })
         .current;
     expect(now({ f1: { st: 'failed' } })).toBe('f1');
-    expect([now({ f1: { st: 'passed' } }), now({}), now()]).toEqual(['f2', 'f2', 'f2']);
+    const free = [{ f1: { st: 'passed' } }, { f1: { st: 'failed', skipped: true } }, {}, undefined];
+    expect(free.map(now)).toEqual(['f2', 'f2', 'f2', 'f2']);
   });
 
   it('German calls the passport as the window does', () => {
