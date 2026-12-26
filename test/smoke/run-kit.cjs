@@ -11,7 +11,7 @@ const { spawnSync } = require('child_process');
 const guard = require('../guard.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
-const PARTS = ['menu'];
+const PARTS = ['menu', 'dialog'];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((p) => !PARTS.includes(p));
 if (unknown.length) {

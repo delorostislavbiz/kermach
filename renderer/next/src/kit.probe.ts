@@ -1,22 +1,29 @@
-// A page with the parts on the kit over the fake bridge, for test/smoke/kit-menu.cjs: never part of the app
-// (run-kit.cjs). A field of the model says what is open, as a screen does it. The check opens a part with the event
+// A page with the parts on the kit over the fake bridge, for test/smoke/kit-menu.cjs and kit-dialog.cjs: never part of the
+// app (run-kit.cjs). A field of the model says what is open, as a screen does it. The check opens a part with the event
 // `probe-open`, or by a right click; each answer is in `data-answers`. #term stands for the terminal: it writes down every
 // key and press it gets. #other is another field of the page.
-import { Effect, Layer, Schema } from 'effect';
+import { Effect, Layer, Schema, Stream } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
-import { Component, Mount, UiSchema } from 'effect/ui';
+import { Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { BrowserHost, Html, HtmlSubscription } from 'effect/ui/html';
 import { makeFake } from './adapter/fake.ts';
 import { pageLayer } from './mount.ts';
+import { asks, PluginAnswer } from './project/plugin-asks.ts';
 import { Confirm } from './shared/confirm.ts';
+import { Ask, pageDialogs } from './shared/dialogs-host.ts';
+import { KitConfirm } from './shared/kit/confirm.ts';
 import { KitMenu } from './shared/kit/menu.ts';
+import { KitModal } from './shared/kit/modal.ts';
+import { KitRename } from './shared/kit/rename.ts';
 import { lookAtom, lookWriter, type LookValue } from './shared/look.ts';
 import { Menu, type MenuEntry } from './shared/menu.ts';
+import { Modal } from './shared/modal.ts';
+import { Rename } from './shared/rename.ts';
 import { whenFree } from './shared/surface.ts';
 // The rules of projects.html that the parts lean on (box-sizing, .bbtn, [hidden]).
 import './projects/page.css';
 
-const ITEMS: Record<'plain' | 'german' | 'field' | 'twins', readonly MenuEntry[]> = {
+const ITEMS: Record<'plain' | 'german' | 'field' | 'twins' | 'dialog', readonly MenuEntry[]> = {
   plain: [
     { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
     { id: 'confirm', label: 'Remove', icon: 'trash', danger: true },
@@ -48,7 +55,24 @@ const ITEMS: Record<'plain' | 'german' | 'field' | 'twins', readonly MenuEntry[]
     { id: 'same', label: 'Four' },
     { id: 'last', label: 'Last' },
   ],
+  /** The page answers it with a dialog on the kit, in the same update. */
+  dialog: [{ id: 'kitConfirm', label: 'Remove', icon: 'trash', danger: true }],
 };
+
+/** The dialogs of the program and those on the kit. `Plain` and `Later`: a frame with a body of the check's own (`framed`). */
+const Dialogs = Schema.Literals([
+  'oldConfirm',
+  'kitConfirm',
+  'oldRename',
+  'kitRename',
+  'oldPlain',
+  'kitPlain',
+  'oldLater',
+  'kitLater',
+]);
+type Dialogs = typeof Dialogs.Type;
+const CONFIRM = { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true };
+const RENAME = { value: 'One', icon: 'cpu', color: '#C87814' };
 
 const TakeFocus = Mount.make('TakeFocus', {}, (node: HTMLElement) =>
   Effect.sync(() => {
@@ -60,16 +84,24 @@ const TakeFocus = Mount.make('TakeFocus', {}, (node: HTMLElement) =>
 const At = Schema.Struct({
   x: Schema.Finite,
   y: Schema.Finite,
-  items: Schema.Literals(['plain', 'german', 'field', 'twins']),
+  items: Schema.Literals(['plain', 'german', 'field', 'twins', 'dialog']),
 });
 const Asked = Schema.Struct({ part: Schema.Literals(['kit', 'second', 'old', 'confirm']), ...At.fields });
+const AskedDialog = Schema.Struct({ part: Dialogs });
 const Msg = UiSchema.TaggedEnum({
   Opened: Asked.fields,
   Answered: {
     part: Asked.fields.part,
     answer: Schema.String,
-    next: Schema.NullOr(Schema.Literals(['confirm', 'field'])),
+    next: Schema.NullOr(Schema.Literals(['confirm', 'field', 'kitConfirm'])),
   },
+  OpenedDialog: AskedDialog.fields,
+  AnsweredDialog: { part: Dialogs, answer: Schema.String },
+  /** The tab with the dialogs has gone from the screen: they go with it, unanswered. */
+  Dropped: {},
+  /** The code of a plugin asks for a menu or a dialog, or its ask has ended. */
+  PluginAsked: { ask: Schema.NullOr(Ask) },
+  PluginAnswered: { ask: Schema.Finite, value: Schema.NullOr(Schema.String) },
   Pressed: { modal: Schema.Boolean },
   Reached: {},
   Ignored: {},
@@ -83,6 +115,8 @@ const Probe = Html.component({
     second: Slot,
     old: Slot,
     confirm: Slot,
+    dialogs: Schema.Array(Dialogs),
+    ask: Schema.NullOr(Ask),
     /** The field that an item opens. */
     field: Schema.Boolean,
     answers: Schema.Array(Schema.String),
@@ -93,7 +127,18 @@ const Probe = Html.component({
   }),
   message: Msg,
 }).make({
-  init: () => ({ kit: null, second: null, old: null, confirm: null, field: false, answers: [], keys: 0, reached: 0 }),
+  init: () => ({
+    kit: null,
+    second: null,
+    old: null,
+    confirm: null,
+    dialogs: [],
+    ask: null,
+    field: false,
+    answers: [],
+    keys: 0,
+    reached: 0,
+  }),
   update: ($, message) =>
     Msg.match(message, {
       Opened: ({ part, x, y, items }) => ({ ...$.model, [part]: { x, y, items } }),
@@ -103,8 +148,18 @@ const Probe = Html.component({
         // An item of a menu opens a dialog or a field in the same update.
         ...(next === 'field' ? { field: true } : {}),
         ...(next === 'confirm' ? { confirm: { x: 0, y: 0, items: 'plain' as const } } : {}),
+        ...(next === 'kitConfirm' ? { dialogs: [...$.model.dialogs, next] } : {}),
         answers: [...$.model.answers, `${part} ${answer}`],
       }),
+      OpenedDialog: ({ part }) => ({ ...$.model, dialogs: [...$.model.dialogs.filter((d) => d !== part), part] }),
+      AnsweredDialog: ({ part, answer }) => ({
+        ...$.model,
+        dialogs: $.model.dialogs.filter((d) => d !== part),
+        answers: [...$.model.answers, `${part} ${answer}`],
+      }),
+      Dropped: () => ({ ...$.model, dialogs: [] }),
+      PluginAsked: ({ ask }) => ({ ...$.model, ask }),
+      PluginAnswered: (answer) => $.run(PluginAnswer.make(answer)),
       Pressed: ({ modal }) => (modal ? $.model : { ...$.model, keys: $.model.keys + 1 }),
       Reached: () => ({ ...$.model, reached: $.model.reached + 1 }),
       Ignored: () => $.model,
@@ -112,10 +167,56 @@ const Probe = Html.component({
   subscriptions: () => [
     HtmlSubscription.onDocument('keydown', ({ modal }) => Msg.Pressed({ modal })),
     HtmlSubscription.onCustomEvent('probe-open', ({ detail }) =>
-      Schema.is(Asked)(detail) ? Msg.Opened(detail) : Msg.Ignored(),
+      Schema.is(Asked)(detail)
+        ? Msg.Opened(detail)
+        : Schema.is(AskedDialog)(detail)
+          ? Msg.OpenedDialog(detail)
+          : Msg.Ignored(),
     ),
+    HtmlSubscription.onCustomEvent('probe-drop', () => Msg.Dropped()),
+    Subscription.make('asks', asks.pipe(Stream.map((ask) => Msg.PluginAsked({ ask })))),
   ],
-  view: (h, { kit, second, old, confirm, field, answers, keys, reached }) => {
+  view: (h, { kit, second, old, confirm, dialogs, ask, field, answers, keys, reached }) => {
+    const dialog = (part: Dialogs) => {
+      const say = (answer: string) => Msg.AnsweredDialog({ part, answer });
+      const yes = { Closed: ({ yes: agreed }: { readonly yes: boolean }) => say(String(agreed)) };
+      const named = { Closed: ({ name }: { readonly name: string | null }) => say(String(name)) };
+      const framed = {
+        key: part,
+        props: { title: 'A frame', width: 400, enter: true },
+        onEmit: { Cancelled: () => say('cancelled'), Entered: () => say('entered') },
+        slots: {
+          body: [
+            h.div.class('btns').children(
+              // What removes comes first, and nothing says that it must not have the focus.
+              h.button.class('danger').attr('data-testid', 'erase').on('click', say('erased')).children('Erase'),
+              h.button.attrs({ 'data-testid': 'off', disabled: '' }).children('Off'),
+              h.button.attrs({ 'data-testid': 'hidden', hidden: '' }).children('Hidden'),
+            ),
+            h.input
+              .class('field')
+              .attrs({ 'data-testid': 'words', 'data-focus': part.endsWith('Later') ? '' : undefined })
+              .value('abcd'),
+            h.button.attr('data-testid', 'keep').on('click', say('kept')).children('Keep'),
+          ],
+        },
+      };
+      switch (part) {
+        case 'oldConfirm':
+          return Confirm(h, { key: part, props: CONFIRM, onEmit: yes });
+        case 'kitConfirm':
+          return KitConfirm(h, { key: part, props: CONFIRM, onEmit: yes });
+        case 'oldRename':
+          return Rename(h, { key: part, props: RENAME, onEmit: named });
+        case 'kitRename':
+          return KitRename(h, { key: part, props: RENAME, onEmit: named });
+        case 'oldPlain':
+        case 'oldLater':
+          return Modal(h, framed);
+        default:
+          return KitModal(h, framed);
+      }
+    };
     const menu = (part: 'kit' | 'second', at: typeof Slot.Type) =>
       at &&
       KitMenu(h, {
@@ -126,7 +227,7 @@ const Probe = Html.component({
             Msg.Answered({
               part,
               answer: JSON.stringify(answer),
-              next: answer.id === 'confirm' || answer.id === 'field' ? answer.id : null,
+              next: answer.id === 'confirm' || answer.id === 'field' || answer.id === 'kitConfirm' ? answer.id : null,
             }),
         },
       });
@@ -160,6 +261,20 @@ const Probe = Html.component({
             props: { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true },
             onEmit: { Closed: ({ yes }) => Msg.Answered({ part: 'confirm', answer: String(yes), next: null }) },
           }),
+        ...dialogs.map(dialog),
+        // As the project window draws what a plugin asks for (project/frame.ts).
+        ask?.kind === 'menu' &&
+          KitMenu(h, {
+            key: `ask ${ask.n}`,
+            props: { x: ask.x, y: ask.y, items: ask.items },
+            onEmit: { Closed: ({ id }) => Msg.PluginAnswered({ ask: ask.n, value: id }) },
+          }),
+        ask?.kind === 'rename' &&
+          KitRename(h, {
+            key: `ask ${ask.n}`,
+            props: { value: ask.value, ...(ask.title === undefined ? {} : { title: ask.title }) },
+            onEmit: { Closed: ({ name }) => Msg.PluginAnswered({ ask: ask.n, value: name }) },
+          }),
       );
   },
 });
@@ -171,7 +286,7 @@ if (root)
       Layer.effectDiscard(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
-          yield* BrowserHost.mountEffect(Probe, {}, root);
+          yield* BrowserHost.mountEffect(Probe.pipe(Component.provide(PluginAnswer.layer)), {}, root);
           const write = lookWriter(document.documentElement);
           const got: string[] = [];
           const term = document.getElementById('term');
@@ -181,6 +296,8 @@ if (root)
             probe: {
               /** What #term got. */
               got,
+              /** `Dialogs` for the code of the plugins. */
+              dialogs: pageDialogs,
               look: (look: LookValue) => {
                 write(look);
                 registry.set(lookAtom, look);
