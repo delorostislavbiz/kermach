@@ -269,6 +269,10 @@ const recordOf = (name, screen = 'any') => {
  * call keeps its place, and a call that is missing or made twice stays so.
  * @param {string[]} calls @param {[string, string]} pair
  */
-const eitherOrder = (calls, pair) => calls;
+const eitherOrder = (calls, pair) => {
+  const places = calls.flatMap((c, i) => (pair.includes(c) ? [i] : []));
+  if (places.length !== 2 || calls[places[0]] === calls[places[1]]) return calls;
+  return calls.map((c, i) => (places.includes(i) ? pair[places.indexOf(i)] : c));
+};
 
 module.exports = { DIR, WINDOW_DIR, recordOf, drawingOf, without, find, apart, fileOf, statesOf, eitherOrder };
